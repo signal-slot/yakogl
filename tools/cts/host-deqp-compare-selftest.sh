@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/host-deqp-run.sh
 #
 # Self-check for host-deqp-run.sh --compare (tools/cts/README.md 2b).
 #

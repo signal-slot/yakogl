@@ -6,6 +6,13 @@
 # compiler prints skip without it, never a gap.
 # gate-row: row: tools   glmark2-mali-tally-selftest.sh (Mali glmark2 per-scene tally)
 # gate-row: run: no_board_env bash tools/cts/glmark2-mali-tally-selftest.sh
+# gate-row: reads: tools/cts/common-tally.py tools/cts/glmark2-host-ref.sh
+# gate-row:   tools/cts/glmark2-mali-tally.py tools/cts/glmark2-pictures.txt
+# gate-row:   tools/cts/testdata/glmark2-mali-tally-forecast.clean.expected
+# gate-row:   tools/cts/testdata/glmark2-mali-tally-forecast.faults.expected
+# gate-row:   tools/cts/testdata/glmark2-mali-tally-forecast.ok.txt
+# gate-row:   tools/cts/testdata/glmark2-mali-tally-forecast.verdicts.txt
+# gate-row:   tools/cts/testdata/glmark2-mali-tally/**
 #
 #   tools/cts/glmark2-mali-tally-selftest.sh
 #

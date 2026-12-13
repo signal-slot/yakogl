@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_bootfs_check.py tools/selftest_checks.py
 """tools/mp2s_bootfs_check.py without a board (plan #362, item bootfs-check).
 
     python3 -I tools/mp2s_bootfs_check_selftest.py

@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_env_diff.py tools/uboot_env.py
 #
 # mp2s_env_diff_selftest.sh - tools/mp2s_env_diff.py on generated dumps, no board.
 #

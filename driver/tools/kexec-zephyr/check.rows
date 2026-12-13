@@ -20,6 +20,7 @@ row: tools   board-sudo-setup.sh --dry-run runs from a clean environment
 run: env -u FAULT_RECORD_ADDR -u KO_DIR -u KEXEC_DIR BOARD_HOST=torizon@gate.invalid
   driver/tools/kexec-zephyr/board-sudo-setup.sh --dry-run
 scope: tools drivers
+reads: driver/tools/kexec-zephyr/board-sudo-setup.sh
 
 # The board lock every board runner takes (board_lock.sh), without a board:
 # a second taker refuses at once and names the holder's pid and script, and
@@ -30,6 +31,14 @@ scope: tools drivers
 row: tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits
 run: driver/tools/kexec-zephyr/board_lock_selftest.sh
 scope: tools drivers
+reads: driver/boards/friendlyarm/nanopc_t6/nanopc_t6.dts driver/rust/src/board/*
+  driver/tools/kexec-zephyr/* driver/tools/kexec-zephyr/testdata/t6-proc-interrupts.txt
+  driver/tools/kexec-zephyr/testdata/t6_hello-uboot-pass.uart driver/tools/uboot-t6/prompt-go.py
+  driver/tools/uboot-t6/prompt-go.sh driver/tools/uboot-t6/prompt-lib.sh
+  driver/tools/uboot-t6/prompt-reads.py driver/tools/uboot-t6/prompt-reads.sh
+  driver/tools/uboot-t6/selftest.sh driver/tools/uboot-t6/stage.sh
+  driver/tools/uboot-t6/testdata/prompt-go/*.txt driver/tools/uboot-t6/testdata/prompt-reads/*.txt
+  tools/board.sh
 
 # The judge of a NanoPC-T6 record (t6-verdict.sh, what nanopc-t6.sh's record
 # is read with), without a board: the predicted records in testdata/ pass,
@@ -38,6 +47,9 @@ scope: tools drivers
 # runs every time.
 row: tools   t6-verdict.sh: the predicted records pass, each altered record is named
 run: driver/tools/kexec-zephyr/t6-verdict-test.sh
+reads: driver/rust/include/** driver/tools/kexec-zephyr/t6-verdict-test.sh
+  driver/tools/kexec-zephyr/t6-verdict.sh driver/tools/kexec-zephyr/testdata/**
+  tools/probes/nanopc_t6/common/**
 
 # tools/board.sh's dry-run matrix (tools/board_selftest.sh) runs these two
 # scripts.

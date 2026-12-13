@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/hostharness/glmark2/report.py tools/hostharness/glmark2/testdata/draw-steps/**
+# gate-reads: tools/hostharness/glmark2/testdata/gc-cost/**
 #
 #   bash tools/hostharness/glmark2/report-selftest.sh
 #
