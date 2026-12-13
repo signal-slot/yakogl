@@ -11,10 +11,11 @@
 # the same slices' cases.tsv give (tools/cts/slices.py state over those slices alone), that compare.tsv has one row
 # per such case, and that no committed file changed.
 #
-# finish.sh runs in a scratch root under $TMPDIR: the live tool scripts and their tools/cts tables, and the data it
-# reads as frozen in tools/cts/testdata/imx8mp-gles3-finish/ (the five 9bc82915 slices as recorded, with the files
+# finish.sh runs in a scratch root under $TMPDIR: the live tool scripts and their cause and campaign files, the
+# table and the mustpass list frozen in tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/, and the data it reads as
+# frozen in tools/cts/testdata/imx8mp-gles3-finish/ (the five 9bc82915 slices as recorded, with the files
 # merge.py, report.py and slices.py read, and the HOST-ONLY not-pass list of 5454be1b, gzipped). Neither the
-# slices under tools/cts/log, which grow, nor the list under docs/ is read.
+# slices under tools/cts/log, which grow, nor the list under docs/, nor the live table is read.
 #
 #   TMPDIR=<dir> sh tools/cts/imx8mp-gles3-finish-selftest.sh
 set -u
@@ -32,10 +33,13 @@ ck() { if cmp -s "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
 R=$O/root
 H=docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv
 mkdir -p "$R/tools/cts" "$R/${H%/*}" || exit 2
-for f in "$HERE"/imx8mp-*.py "$HERE"/imx8mp-*.sh "$HERE/slices.py" "$HERE/gles3-mustpass.txt" \
-    "$HERE/imx8mp-gles3-tree.txt" "$HERE/imx8mp-gles3-causes.tsv" "$HERE/imx8mp-gles3-campaign.txt"; do
+for f in "$HERE"/imx8mp-*.py "$HERE"/imx8mp-*.sh "$HERE/slices.py" \
+    "$HERE/imx8mp-gles3-causes.tsv" "$HERE/imx8mp-gles3-campaign.txt"; do
   cp "$f" "$R/tools/cts/" || exit 2
 done
+FROZEN=$HERE/testdata/imx8mp-gles3-e2e/tools/cts
+cp "$FROZEN/imx8mp-gles3-tree.txt" "$R/tools/cts/" || exit 2
+gzip -dc "$FROZEN/gles3-mustpass.txt.gz" >"$R/tools/cts/gles3-mustpass.txt" || exit 2
 cp -r "$FIX/tools/cts/log" "$R/tools/cts/" || exit 2
 gzip -dc "$FIX/$H.gz" >"$R/$H" || exit 2
 # every file of the scratch root but Python's bytecode cache, which importing a tool may write
@@ -52,7 +56,7 @@ grep -qi 'warn' "$O/def.err" && { echo "FAIL stderr has a warning"; fail=1; } ||
 [ "$(grep -c '^[1-6] ' "$O/summary.txt")" -eq 6 ] && echo "ok   six summary lines" || { echo "FAIL summary lines"; fail=1; }
 mkdir "$O/log"
 for d in "$R"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows*; do ln -s "$d" "$O/log/"; done
-python3 -I "$HERE/slices.py" state --log "$O/log" --board imx8mp,x2 --set gles3 --mustpass "$HERE/gles3-mustpass.txt" --cases |
+python3 -I "$HERE/slices.py" state --log "$O/log" --board imx8mp,x2 --set gles3 --mustpass "$R/tools/cts/gles3-mustpass.txt" --cases |
   awk -F'\t' '/^  [A-Za-z]+\t/ { sub(/^  /, "", $1); print $2 "\t" $1 }' | LC_ALL=C sort >"$O/slices.txt"
 grep -v '^#' "$O/out/notpass.tsv" | grep -v ':NoResult ' | sed 's/^e[0-9]*:\([A-Za-z]*\) \(.*\)$/\2	\1/' | LC_ALL=C sort >"$O/finish.txt"
 [ -s "$O/slices.txt" ] && ck "notpass.tsv's rows other than NoResult == the slices' cases ($(wc -l <"$O/slices.txt" | tr -d ' '))" \

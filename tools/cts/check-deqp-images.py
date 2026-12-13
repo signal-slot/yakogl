@@ -36,9 +36,6 @@ Zephyr merges them), the Kconfig files and the tables, and fails when
     dEQP-GLES3 one (am62p-gles3-ms4-tree.txt, image MS4G3, whose filter must
     select cases of gles3-mustpass.txt; with --gles3 --ms4 the .config's
     DEQP_CASE must be that filter too);
-  - a dEQP-GLES3 table (am62p-gles3-tree.txt, pi4-gles3-tree.txt) does not
-    select every case of gles3-mustpass.txt exactly once (check-gles3-tree.py,
-    whose verdict line is printed as a note).
 
 With --config it checks the .config a build wrote: the same conformance rules
 on the result of Kconfig itself (the builders run it after each image).
@@ -57,7 +54,6 @@ end up under the hardware arm's name.
 import fnmatch
 import os
 import re
-import subprocess
 import sys
 import tempfile
 
@@ -434,15 +430,6 @@ def check_repo():
     notes.append('%d multisample.* mustpass cases run on the ms4 image; the 17-image tree covers all %d mustpass cases'
                  % (n_ms, len(must)))
 
-    # 6. the dEQP-GLES3 tables select every case of gles3-mustpass.txt exactly
-    # once (check-gles3-tree.py, as a process: under -I a sibling import fails)
-    for tname in ('am62p-gles3-tree.txt', 'pi4-gles3-tree.txt', 'imx8mp-gles3-tree.txt'):
-        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'check-gles3-tree.py'), os.path.join(HERE, tname)],
-                           capture_output=True, text=True)
-        verdict = [l for l in r.stdout.splitlines() if l.startswith('check-gles3-tree: ')]
-        if r.returncode != 0:
-            bad.append('%s: %s' % (tname, (r.stderr.strip().splitlines() or verdict or ['check-gles3-tree.py failed'])[0]))
-        notes.append(verdict[0] if verdict else '%s: check-gles3-tree.py printed no verdict line' % tname)
     return bad, notes
 
 

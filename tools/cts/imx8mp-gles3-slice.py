@@ -6,6 +6,7 @@
   imx8mp-gles3-slice.py --commit HASH40 --rows AA-BB|LIST --date YYYY-MM-DD --lines FILE [--lines FILE...]
                         [--records DIR...] [--results results.tsv] [--out DIR]
                         [--artefacts FILE] [--preflight FILE] [--window START/END] [--run-date YYYY-MM-DD]
+                        [--campaign [--table FILE] [--mustpass FILE]]
 
 --rows is the slice's table rows (one range AA-BB, or a comma list of rows and ranges in rising order, e.g.
 67,69-80,85-90: the directory suffix is then rows67p69-80p85-90, the scope= line and the README name the exact rows,
@@ -70,7 +71,9 @@ Besides the README (and the eNN.meta.txt copies) it writes:
   cases.tsv          every case of the slice's entries: the status of its `deqp: <Status> <case>` line in the entry's
                      console (the console.txt of its run directory under --records, the last by name), with the
                      message of its `  <Status> (<message>)` line, and NoResult for each mustpass case of the entry
-                     with no such line (not begun, or begun without a result). listed=all, so a Pass here replaces
+                     with no such line (not begun, or begun without a result). An entry's cases are those of
+                     --table (default tools/cts/imx8mp-gles3-tree.txt) in --mustpass (default
+                     tools/cts/gles3-mustpass.txt). listed=all, so a Pass here replaces
                      an older listed=notpass slice's Fail of the case.
   tally-results.tsv  --results verbatim (board.sh tally's count table; slices.py check refuses a count table named
                      results.tsv in a listed=all slice, and imx8mp-gles3-merge.py reads the one *results.tsv),
@@ -357,12 +360,12 @@ def console_of(records, e):
     return found[1] if found else None
 
 
-def campaign_cases(want, records, results_path):
+def campaign_cases(want, records, results_path, table_path, mustpass_path):
     """-> ({case: (status, '-', message)}, [problems]): each entry's console checked against its record."""
     merge = load('imx8mp-gles3-merge.py', 'merge_for_slice')
-    table = merge.load_table(os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
+    table = merge.load_table(table_path)
     ents = [e for e in want if e < len(table)]
-    per = dict(zip(ents, merge.entry_cases([table[e] for e in ents], os.path.join(HERE, 'gles3-mustpass.txt'))))
+    per = dict(zip(ents, merge.entry_cases([table[e] for e in ents], mustpass_path)))
     rows = {r[0]: r for r in merge.read_rows(results_path)}
     out, probs = {}, []
 
@@ -712,7 +715,7 @@ def campaign_prepare(a):
     if os.path.exists(os.path.join(a.out, 'results.tsv')):
         raise Refuse('--campaign: %s holds a results.tsv; a listed=all slice keeps the count table as %s only'
                      % (name, CAMPAIGN_RESULTS))
-    cases, probs = campaign_cases(rw.entries, a.records, a.results)
+    cases, probs = campaign_cases(rw.entries, a.records, a.results, a.table, a.mustpass)
     if probs:
         raise Refuse('--campaign: the consoles do not make a complete slice (rerun the entry with the console, or '
                      'leave it to a later slice):\n  ' + '\n  '.join(probs))
@@ -788,6 +791,10 @@ def main():
     ap.add_argument('--run-date', metavar='YYYY-MM-DD')
     ap.add_argument('--campaign', action='store_true',
                     help='also write slice.txt, cases.tsv (listed=all) and tally-results.tsv: a one-commit X2 campaign slice')
+    ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'),
+                    help="--campaign: the table whose entries give cases.tsv's cases")
+    ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'),
+                    help="--campaign: the mustpass list those cases come from")
     a = ap.parse_args()
     camp = None
     try:
