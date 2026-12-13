@@ -21,7 +21,7 @@
 # (tools/cts/pi4-rerun-set.py reads it to list the images the reTerminal reruns). A family
 # with no commit is not fixed on main: texture.shadow (RC5), the builtin_functions
 # precision programs (they wait for four draw targets, plan #368), the RC8, RC14 and
-# fragment_out RC14 rows, the compile rows of fragment_out.random and the depth-stencil
+# fragment_out RC14 rows (including the four-target fragment_out.random programs) and the depth-stencil
 # fbo.render rows. Where a family's fixes are several commits, the latest is named.
 #
 # ---- RC8 / plan #339: multisample, 4-sample renderbuffers ----
@@ -66,7 +66,6 @@ RC3-transform-feedback-oom	dEQP-GLES3.functional.transform_feedback.*	OUT_OF_MEM
 # ---- shaders: compile failures ----
 v3d-texfunc-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*		8ae0a44be
 v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*		06bd7bc5b
-v3d-builtin-compile	dEQP-GLES3.functional.shaders.builtin_functions.*
 v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*		8a5da05e4
 v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*		8ae0a44be
 v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*		23edacff4
@@ -75,7 +74,7 @@ v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*		eba55f88a
 v3d-compile-small-metamorphic	dEQP-GLES3.functional.shaders.metamorphic.*		eba55f88a
 #
 # ---- fragment_out ----
-v3d-fragout-random-compile	dEQP-GLES3.functional.fragment_out.random.*	ompile
+RC14-fragout-random-draw-buffers	dEQP-GLES3.functional.fragment_out.random.*	ompile
 v3d-fragout-random-image	dEQP-GLES3.functional.fragment_out.random.*		f137d383a
 #
 # ---- fbo ----
