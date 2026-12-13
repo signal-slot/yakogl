@@ -1,0 +1,7 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+ *
+ * mp2_bootstate_sweep: mp2_bootstate's devicetree (the GPU only).
+ */
+#include "../../mp2_bootstate/boards/stm32mp257f_dk_stm32mp257fxx_a35.overlay"
