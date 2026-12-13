@@ -889,8 +889,8 @@ check "--dry-run is passed through to the runner for each of the five verbs (bef
 check "the runner's exit code passes through (2 and 3 kept)" \
     eval 'MP2S_STUB_RC=3 mp2s_case " [nodefault]" stm32mp257f-dk nodefault && [ "$MP2S_RC" = 3 ] &&
           BOARD_BOOT=sd-default MP2S_STUB_RC=2 mp2s_case " [status]" stm32mp257f-dk status && [ "$MP2S_RC" = 2 ]'
-check "stm32mp257f-dk stage, gm, gm-lines, tally, diff, an unknown verb: rc 2, no runner run, the runners named" \
-    eval 'ok=1; for v in stage gm gm-lines tally diff bogus; do
+check "stm32mp257f-dk stage, gm, gm-lines, an unknown verb: rc 2, no runner run, the runners named" \
+    eval 'ok=1; for v in stage gm gm-lines bogus; do
               : > "$MP2S_STUB_LOG"; "$B" stm32mp257f-dk $v x y > "$S/mp2s.out" 2>&1; rc=$?
               [ "$rc" = 2 ] && [ ! -s "$MP2S_STUB_LOG" ] && grep -q "board-stm32mp2.sh" "$S/mp2s.out" && grep -q "board-stm32mp2-uboot.sh" "$S/mp2s.out" || ok=0; done; [ "$ok" = 1 ]'
 # the U-Boot one-shot verbs reach MP2_RUNNER (a stub), never the standalone runner
@@ -989,6 +989,26 @@ check "BOARD_BOOT=standalone is refused (rc 2) on the DK and every other board, 
               BOARD_BOOT=standalone "$B" --dry-run $b $v "$dkimg" "$S/logs" > "$S/mp2o.out" 2>&1; rc=$?
               [ "$rc" = 2 ] && [ ! -s "$MP2O_STUB_LOG" ] && [ ! -s "$MP2U_STUB_LOG" ] && [ ! -s "$MP2S_STUB_LOG" ] &&
                   grep -q "BOARD_BOOT=uboot-sd" "$S/mp2o.out" || ok=0; done; done; [ "$ok" = 1 ]'
+# tally and diff are host-only reads: tally <rundir> reaches the one-shot
+# runner (stub) as 'tally <rundir>', diff <a> <b> reaches the diff tool (stub)
+# as --baseline <a> <b>, a directory meaning its results.tsv; no lease line.
+cat > "$S/mp2d-stub.py" <<'STUB'
+import sys
+print("diff stub ran:" + "".join(" [%s]" % a for a in sys.argv[1:]))
+sys.exit(1)
+STUB
+export MP2_DIFF_TOOL=$S/mp2d-stub.py
+mkdir -p "$S/mp2td/a" "$S/mp2td/b"
+check "uboot-sd: tally <rundir> reaches the one-shot runner as 'tally', rc kept, no lease line" \
+    eval 'mp2o_case " [tally] [$S/mp2td/a]" stm32mp257f-dk tally "$S/mp2td/a" && [ "$MP2O_RC" = 0 ] && ! grep -q "lease" "$S/mp2o.out" &&
+          MP2O_STUB_RC=3 mp2o_case " [tally] [$S/mp2td/a]" stm32mp257f-dk tally "$S/mp2td/a" && [ "$MP2O_RC" = 3 ]'
+check "uboot-sd: diff <a> <b> reaches the diff tool as --baseline <a> <b> (directories: results.tsv), rc kept, no runner run" \
+    eval ': > "$MP2O_STUB_LOG"; "$B" stm32mp257f-dk diff "$S/mp2td/a" "$S/x.tsv" > "$S/mp2o.out" 2>&1; rc=$?
+          [ "$rc" = 1 ] && grep -qxF "diff stub ran: [--baseline] [$S/mp2td/a/results.tsv] [$S/x.tsv]" "$S/mp2o.out" && [ ! -s "$MP2O_STUB_LOG" ]'
+check "uboot-sd: tally and diff with the wrong number of arguments: rc 2, nothing run" \
+    eval 'ok=1; : > "$MP2O_STUB_LOG"; "$B" stm32mp257f-dk tally > "$S/mp2o.out" 2>&1; [ $? = 2 ] || ok=0
+          "$B" stm32mp257f-dk diff "$S/mp2td/a" > "$S/mp2o.out" 2>&1; [ $? = 2 ] || ok=0; ! grep -q "stub" "$S/mp2o.out" || ok=0; [ ! -s "$MP2O_STUB_LOG" ] && [ "$ok" = 1 ]'
+unset MP2_DIFF_TOOL
 unset MP2_ONESHOT_RUNNER MP2O_STUB_LOG
 unset MP2_RUNNER MP2U_STUB_LOG
 unset MP2S_STANDALONE_RUNNER
