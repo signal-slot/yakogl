@@ -61,7 +61,9 @@ families  The not-pass cases of the current state, grouped by cause family.
             is decided, the issue) one rule per line, `<case glob> [TAB
             <message regex>]`. A not-pass case belongs to the family whose
             rules match it (fnmatch on the case, re.search on its first
-            message). A case two families name is refused (stderr, exit 1),
+            message). A line `@variant <word>` makes the rules after it in
+            that file apply to the slices of that variant only (without it a
+            rule applies to every variant). A case two families name is refused (stderr, exit 1),
             after the view is printed: the rules contradict each other. A
             case no family names is in the view as `unclassified` and listed
             after it (`no family names: ...`), and a rule that matches no case
@@ -840,8 +842,9 @@ RULE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.txt$")
 
 
 def read_rules(path):
-    """[(family, [globs], regex or None, fixing commit, where)]: a directory
-    of family files (one glob a rule) or one ordered rule file"""
+    """[(family, [globs], regex or None, fixing commit, where, variant)]: a
+    directory of family files (one glob a rule) or one ordered rule file.
+    variant is "" (the rule applies to every variant) or the one it names"""
     if os.path.isdir(path):
         return read_rule_dir(path)
     rules = []
@@ -857,7 +860,7 @@ def read_rules(path):
         except re.error as e:
             die("%s line %d: %s" % (path, n, e))
         rules.append((f[0], [g for g in f[1].split(",") if g], rx, f[3] if len(f) > 3 else "",
-                      "%s:%d" % (os.path.relpath(path), n)))
+                      "%s:%d" % (os.path.relpath(path), n), ""))
     return rules
 
 
@@ -870,10 +873,15 @@ def read_rule_dir(path):
     if not names:
         die("%s: no family file" % path)
     for name in names:
-        fam, fpath, n_rules = name[:-4], os.path.join(path, name), 0
+        fam, fpath, n_rules, variant = name[:-4], os.path.join(path, name), 0, ""
         for n, l in enumerate(open(fpath, encoding="utf-8"), 1):
             l = l.rstrip("\n")
             if not l.strip() or l.startswith("#"):
+                continue
+            if l.startswith("@"):  # `@variant <word>`: the rules after it apply to that slice variant only
+                variant = l[len("@variant "):] if l.startswith("@variant ") else ""
+                if not WORD.match(variant):
+                    die("%s line %d: @variant <word>" % (fpath, n))
                 continue
             f = l.split("\t")
             if len(f) > 2 or not f[0] or f[0] != f[0].strip() or "," in f[0] or (len(f) == 2 and not f[1]):
@@ -882,7 +890,7 @@ def read_rule_dir(path):
                 rx = re.compile(f[1]) if len(f) == 2 else None
             except re.error as e:
                 die("%s line %d: %s" % (fpath, n, e))
-            rules.append((fam, [f[0]], rx, "", "%s:%d" % (os.path.relpath(fpath), n)))
+            rules.append((fam, [f[0]], rx, "", "%s:%d" % (os.path.relpath(fpath), n), variant))
             n_rules += 1
         if not n_rules:
             die("%s: no rule" % fpath)
@@ -890,7 +898,7 @@ def read_rule_dir(path):
 
 
 def rule_matches(rule, case, detail):
-    _, globs, rx, _, _ = rule
+    _, globs, rx, _, _, _ = rule
     return any(fnmatch.fnmatchcase(case, x) for x in globs) and (rx is None or rx.search(detail) is not None)
 
 
@@ -914,7 +922,7 @@ def cmd_families(a):
             st, _, det, s = state[case]
             if st == "Pass":
                 continue
-            hits = [r for r in rules if rule_matches(r, case, det)]
+            hits = [r for r in rules if r[5] in ("", key[2]) and rule_matches(r, case, det)]
             if one_family:
                 used.update(r[4] for r in hits)
                 names = sorted({r[0] for r in hits})
