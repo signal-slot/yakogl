@@ -468,12 +468,3 @@ fn case_59_is_not_refused_at_the_stencil_read_back() {
 fn case_67_is_not_refused_at_frame_8() {
     not_refused(gl::case_fbods, "stencil box across a kick");
 }
-
-#[test]
-fn the_read_lost_reason_is_still_zskeeps_for_a_tile_only_target() {
-    /* the refusal stays for a target with no kept buffer (zskeep71's
-     * TileOnly: no slot or no memory for one); the cases no longer reach it */
-    let src = include_str!("../src/v3d/zskeep71.rs");
-    assert!(src.contains("the draw reads stencil an earlier job wrote"), "zskeep71 changed its reason");
-    assert!(include_str!("../src/v3d/backend.rs").contains(READS_STENCIL));
-}

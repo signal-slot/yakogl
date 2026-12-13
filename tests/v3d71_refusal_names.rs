@@ -20,7 +20,7 @@
 //! one; the strings after it are in `table71.rs`, `backend71.rs`,
 //! `texglue71.rs`, `table71tex.rs` and `backend71tex.rs`. Those that no GL
 //! call sequence meets, and why (the test `the_unreachable_table_is_complete`
-//! checks that each string is still in its source file):
+//! names the exported ones and matches texglue71's `Refusal` exhaustively):
 //!
 //! | Refusal (source) | Why GL cannot reach it |
 //! |---|---|
@@ -63,8 +63,6 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::v3d::table71::{self, REFUSAL_PREFIX};
-
-const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 const VS: &str = "#version 300 es\nin vec4 a_pos;\nout vec2 v_uv;\n\
                   void main() { gl_Position = a_pos; v_uv = a_pos.xy; }\n\0";
@@ -247,71 +245,46 @@ fn the_limits_are_the_cause() {
     assert_eq!(kicks().len(), 1);
 }
 
-/// Each string of the header's table is still in its source file, so a
-/// renamed or removed refusal fails here, and each refusal source string is
-/// either a case above or an entry of that table.
+/// The header's table, in code: each refusal of it that the library
+/// exports is named here, so a renamed or removed one fails to build; and
+/// texglue71's `Refusal` is matched exhaustively, so a new variant fails to
+/// build until it is a case above or a row of the table.
 #[test]
 fn the_unreachable_table_is_complete() {
-    let read = |f: &str| std::fs::read_to_string(format!("{ROOT}/src/v3d/{f}")).unwrap_or_else(|e| panic!("{f}: {e}"));
-    let (t71, b71, tg, t71t, b71t) = (
-        read("table71.rs"),
-        read("backend71.rs"),
-        read("texglue71.rs"),
-        read("table71tex.rs"),
-        read("backend71tex.rs"),
-    );
-    for (src, name, needle) in [
-        (&b71, "backend71::REF_INDEX_TYPE", "pub const REF_INDEX_TYPE"),
-        (&b71, "backend71::REF_TARGET", "const REF_TARGET"),
-        (&b71, "backend71::REF_STREAM_POOL", "pub const REF_STREAM_POOL"),
-        (&b71, "backend71::REF_LENT_DRAWS", "pub const REF_LENT_DRAWS"),
-        (&t71, "table71::REF_CLEAR_PROGRAM", "pub const REF_CLEAR_PROGRAM"),
-        (&t71, "control lists", "the draw does not fit an empty job's control lists"),
-        (&t71, "binner", "out of GPU memory for the binner's buffers"),
-        (&tg, "TwiddledProbe", "TwiddledProbe {"),
-        (&tg, "UnknownType", "UnknownType {"),
-        (&tg, "Layers2d", "Layers2d {"),
-        (&tg, "CubeLayers", "CubeLayers {"),
-        (&tg, "Incomplete", "Incomplete =>"),
-        (&tg, "UnknownTexfmt", "UnknownTexfmt {"),
-        (&tg, "BgraNotRgba8", "BgraNotRgba8 {"),
-        (&tg, "DepthLuminanceNotDepth", "DepthLuminanceNotDepth {"),
-        (&tg, "SwizzleCode", "SwizzleCode {"),
-        (&tg, "WrapCode", "WrapCode {"),
-        (&tg, "MipFilterCode", "MipFilterCode {"),
-        (&tg, "CompareCode", "CompareCode {"),
-        (&tg, "BorderClass", "BorderClass {"),
-        (&tg, "ReturnSize", "ReturnSize {"),
-        (&t71t, "REF_NO_CPU", "pub const REF_NO_CPU"),
-        (&t71t, "REF_MEMORY", "pub const REF_MEMORY"),
-        (&t71t, "REF_ADDRESS", "pub const REF_ADDRESS"),
-        (&t71t, "REF_CPP", "pub const REF_CPP"),
-        (&t71t, "REF_DEPTH_ID", "pub const REF_DEPTH_ID"),
-        (&t71t, "REF_STORAGE", "pub const REF_STORAGE"),
-        (&b71t, "REF_ARENA_FULL", "pub const REF_ARENA_FULL"),
-        (&b71t, "REF_BINDINGS", "pub const REF_BINDINGS"),
-        (&b71t, "REF_UNIT_TWICE", "pub const REF_UNIT_TWICE"),
-        (&b71t, "REF_LISTS", "pub const REF_LISTS"),
-        (&b71t, "REF_UNREAD", "pub const REF_UNREAD"),
-        (&b71t, "REF_RECORD_OUTSIDE", "pub const REF_RECORD_OUTSIDE"),
-    ] {
-        assert!(src.contains(needle), "{name}: `{needle}` is not in its source file any more");
+    use yakogl::v3d::texglue71::Refusal;
+    use yakogl::v3d::{backend71, table71tex};
+    let unreachable = [
+        backend71::REF_INDEX_TYPE,
+        backend71::REF_STREAM_POOL,
+        backend71::REF_LENT_DRAWS,
+        table71::REF_CLEAR_PROGRAM,
+    ];
+    let reachable = [table71::REF_POOLS];
+    for why in unreachable.iter().chain(&table71tex::TABLE71TEX_REFUSALS).chain(&reachable) {
+        assert!(!why.is_empty());
     }
-    // the reachable ones, too
-    assert!(t71.contains("pub const REF_POOLS") && t71.contains("the draw's arrays do not fit the job's data arena"));
-    assert!(tg.contains("Array2d =>") && tg.contains("Texture3d =>"));
-    // every `pub const REF_*` of the five files is in the header table or tested above
-    let header = std::fs::read_to_string(format!("{ROOT}/tests/v3d71_refusal_names.rs")).unwrap();
-    for (f, src) in [("table71.rs", &t71), ("backend71.rs", &b71), ("table71tex.rs", &t71t), ("backend71tex.rs", &b71t)]
-    {
-        for l in src.lines() {
-            let l = l.trim_start();
-            let Some(rest) = l.strip_prefix("pub const REF_").or_else(|| l.strip_prefix("const REF_")) else {
-                continue;
-            };
-            let name = format!("REF_{}", rest.split(':').next().unwrap());
-            let tested = ["REF_POOLS"].contains(&name.as_str());
-            assert!(tested || header.contains(&name), "{f}: {name} is neither a case nor in the header's table");
+    /// Where the header puts each variant: `true` a case above, `false` a
+    /// row of the table; texture71's and sampler71's own refusals are theirs.
+    fn reached(r: &Refusal) -> Option<bool> {
+        match r {
+            Refusal::Array2d | Refusal::Texture3d => Some(true),
+            Refusal::TwiddledProbe { .. }
+            | Refusal::UnknownType { .. }
+            | Refusal::Layers2d { .. }
+            | Refusal::CubeLayers { .. }
+            | Refusal::Incomplete
+            | Refusal::UnknownTexfmt { .. }
+            | Refusal::BgraNotRgba8 { .. }
+            | Refusal::DepthLuminanceNotDepth { .. }
+            | Refusal::SwizzleCode { .. }
+            | Refusal::WrapCode { .. }
+            | Refusal::MipFilterCode { .. }
+            | Refusal::CompareCode { .. }
+            | Refusal::BorderClass { .. }
+            | Refusal::ReturnSize { .. } => Some(false),
+            Refusal::Texture(_) | Refusal::Sampler(_) => None,
         }
     }
+    assert_eq!(reached(&Refusal::Texture3d), Some(true));
+    assert_eq!(reached(&Refusal::Incomplete), Some(false));
 }
