@@ -526,7 +526,9 @@ fi
 # ---- the STM32MP257F-DK's verbs, by BOARD_BOOT, before anything else
 #   uboot-sd (the default; BOOTS below): run [--expect-watchdog], probe,
 #     status, install, uninstall and disarm go to tools/board-stm32mp2.sh
-#     under the board lease (mp2_oneshot, after the lease's code); tree goes
+#     under the board lease (mp2_oneshot, after the lease's code); tally
+#     <rundir> is that runner's tally and diff <a> <b> is
+#     tools/cts/mp2-p9-diff.py (both host-only, no lease; see mp2_hostread); tree goes
 #     on to the main flow (refused there with a pointer).
 #   sd-default: the counted default's status, install and uninstall,
 #     exec'd to tools/board-stm32mp2-standalone.sh.
@@ -546,7 +548,7 @@ if [ "$BOARD" = stm32mp257f-dk ]; then
     *:default | *:nodefault | sd-default:status | sd-default:install | sd-default:uninstall)
         exec bash "${MP2S_STANDALONE_RUNNER:-$HERE/board-stm32mp2-standalone.sh}" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$VERB" "$@"
         ;;
-    uboot-sd:run | uboot-sd:probe | uboot-sd:status | uboot-sd:install | uboot-sd:uninstall | uboot-sd:disarm | uboot-sd:tree) ;;
+    uboot-sd:run | uboot-sd:probe | uboot-sd:status | uboot-sd:install | uboot-sd:uninstall | uboot-sd:disarm | uboot-sd:tree | uboot-sd:tally | uboot-sd:diff) ;;
     uboot-mmc:run | uboot-mmc:probe | uboot-mmc:disarm | uboot-mmc:uboot-status | uboot-mmc:tree) ;;
     uboot-tftp:run | uboot-tftp:probe | uboot-tftp:disarm | uboot-tftp:uboot-status | uboot-tftp:tree) ;;
     uboot-sd:* | uboot-mmc:* | uboot-tftp:* | sd-default:*)
@@ -4330,6 +4332,35 @@ mp2_oneshot() {
     lease_release
     return "$rc"
 }
+# mp2_hostread: tally and diff read files on this host only: no lease, no board.
+#   tally <rundir>  -> tools/board-stm32mp2.sh tally <rundir> (its verdict line, its rc)
+#   diff <a> <b>    -> tools/cts/mp2-p9-diff.py --baseline <a> <b>; a directory
+#                      argument means its results.tsv. Exit code kept.
+mp2_hostread() {
+    local verb=$1 runner=${MP2_ONESHOT_RUNNER:-$HERE/board-stm32mp2.sh} tool=${MP2_DIFF_TOOL:-$HERE/cts/mp2-p9-diff.py} f a=() x
+    shift
+    case "$verb" in
+    tally)
+        [ $# -eq 1 ] || die "usage: board.sh stm32mp257f-dk tally <rundir>" 2
+        [ -f "$runner" ] || die "no $runner" 2
+        bash "$runner" tally "$1"
+        ;;
+    diff)
+        [ $# -eq 2 ] || die "usage: board.sh stm32mp257f-dk diff <results-a> <results-b>" 2
+        [ -f "$tool" ] || die "no $tool" 2
+        for x in "$1" "$2"; do
+            f=$x
+            [ -d "$x" ] && f=$x/results.tsv
+            a+=("$f")
+        done
+        python3 -I "$tool" --baseline "${a[0]}" "${a[1]}"
+        ;;
+    esac
+}
+if [ "$BOARD" = stm32mp257f-dk ] && [ "$BOOT" = uboot-sd ] && { [ "$VERB" = tally ] || [ "$VERB" = diff ]; }; then
+    mp2_hostread "$VERB" "$@"
+    exit $?
+fi
 if [ "$BOARD" = stm32mp257f-dk ] && [ "$BOOT" = uboot-sd ] && [ "$VERB" != tree ]; then
     mp2_oneshot "$VERB" "$@"
     exit $?
