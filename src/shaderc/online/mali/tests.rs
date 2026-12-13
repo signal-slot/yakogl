@@ -5189,6 +5189,23 @@ fn the_colour_preload_is_mesa_s() {
     assert_eq!(trim(&words), board, "the board's Mesa 25.0.7 preload");
 }
 
+/// The MRT preload's colour BLEND carries the register format of an fp32
+/// colour target (`Op::Blend { fmt: RegFmt::F32 }`, as `colour` builds it
+/// since 4cb61ef04 replaced the f32/u32 fields by `fmt`): its words for
+/// target 0 alone are the one-target preload's, and the board's.
+#[test]
+fn the_mrt_preload_blend_is_the_f32_blend() {
+    let (one, mrt) = store::with_scratch(|s| {
+        let mut a = vec![0u64; 64];
+        let one = super::preload::colour(&mut a, s).expect("the preload compiles").code.to_vec();
+        let mut b = vec![0u64; 64];
+        let mrt = super::preload::colour_targets(&mut b, s, 1).expect("the preload compiles").code.to_vec();
+        (one, mrt)
+    })
+    .expect("the scratch arena is free");
+    assert_eq!(trim(&mrt), trim(&one), "target 0 alone is the one-target preload");
+}
+
 /// The depth/stencil preload program (`super::preload::zs`) against Mesa
 /// 26.2.1's on drm-shim (preload_zs.expect.json: `gl_ref.py --second-frame
 /// --depth-stencil`), and against the board's Mesa 25.0.7
