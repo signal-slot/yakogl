@@ -7,14 +7,12 @@
 # by process id, the global guard, one test per compiler-resetting binary, no
 # printf or echo piped into a reader that may stop early), as a row of their
 # own rather than inside the whole-suite test rows, which every change under
-# src/ and tests/ would then reach. The scope covers what the rules read:
-# every .rs file under src/ and tests/ (treekey), the other files under
-# src/ and capi/ (their GPUs' scopes; capi/ is `all`) and the .sh files under
-# tools/ and driver/ (tools, drivers, samples). Its self-test,
+# src/ and tests/ would then reach. Its reads are what the rules read:
+# the files under src/, capi/ and tests/ and the .sh files under tools/ and
+# driver/. Its self-test,
 # tools/source_rules_selftest.py, is a row of its own.
 # gate-row: row: tools   source rules: src/, capi/, tests/ and shell script text (tools/source_rules.py)
 # gate-row: run: python3 -I tools/source_rules.py
-# gate-row: scope: tools treekey mali pvr v3d v3d71 vivante drivers samples
 # gate-row: reads: capi/** driver/** src/** tests/** tools/**
 """Rules about the text of src/, capi/, tests/ and the shell scripts that no
 compiler checks.

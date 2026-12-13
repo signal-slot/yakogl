@@ -37,7 +37,6 @@ run: cargo_test -p yakogl-femtovg-check
 # driver/src/fw/pvr_fw_blob.h, which the checkout does not carry.
 row: zephyr  am62p examples/triangle image, -Werror on our C files
 run: zephyr_werror_image verdin_am62p/am62p54/a53 examples/triangle am62p-triangle
-scope: pvr drivers samples
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** third_party/mesa-26.2.1/include/*
@@ -48,7 +47,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 
 row: zephyr  imx8mp examples/triangle image, -Werror on our C files
 run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 examples/triangle imx8mp-triangle
-scope: vivante drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** tools/check_rustc_slot.py
   tools/cts/zephyr-modules.sh tools/shaders/gl_test_es100/interp_color.frag
@@ -56,7 +54,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 
 row: zephyr  rpi4 examples/triangle image, -Werror on our C files
 run: zephyr_werror_image rpi_4b examples/triangle rpi4-triangle
-scope: v3d drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** third_party/mesa-26.2.1/include/**
   third_party/mesa-26.2.1/src/broadcom/** third_party/mesa-26.2.1/src/util/**
@@ -69,7 +66,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # would build and boot an empty main).
 row: zephyr  am62p examples/triangle-rust image, -Werror on our C files, the Rust main
 run: zephyr_triangle_rust_image verdin_am62p/am62p54/a53 am62p-triangle-rust
-scope: pvr drivers samples
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle-rust/**
   examples/triangle/** examples/zephyr.cmake include/** src/** tests/reference/**
@@ -80,7 +76,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 
 row: zephyr  imx8mp examples/triangle-rust image, -Werror on our C files, the Rust main
 run: zephyr_triangle_rust_image verdin_imx8mp/mimx8ml8/a53 imx8mp-triangle-rust
-scope: vivante drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle-rust/**
   examples/triangle/** examples/zephyr.cmake include/** src/** tests/reference/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
@@ -89,7 +84,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 
 row: zephyr  rpi4 examples/triangle-rust image, -Werror on our C files, the Rust main
 run: zephyr_triangle_rust_image rpi_4b rpi4-triangle-rust
-scope: v3d drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle-rust/**
   examples/triangle/** examples/zephyr.cmake include/** src/** tests/reference/**
   third_party/mesa-26.2.1/include/** third_party/mesa-26.2.1/src/broadcom/**
@@ -105,7 +99,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # it the row is a gap naming the file.
 row: zephyr  nanopc_t6 examples/triangle image (Mali, the board layer), -Werror on our C files, fits the kexec window
 run: zephyr_nanopc_t6_mali_image $MALI_CSFFW examples/triangle nanopc_t6-triangle
-scope: mali drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
@@ -117,7 +110,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # with the same firmware embedded: the same gap without it.
 row: zephyr  verdin_imx95 examples/triangle image (Mali-G310, built only), -Werror on our C files
 run: zephyr_verdin_imx95_triangle_image $MALI_CSFFW
-scope: mali drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**

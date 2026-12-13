@@ -5,8 +5,8 @@
 # The row pool (--jobs): the same log with one job and four, and a lane
 # that orders a writer before its reader.
 # gate-row: row: tools   check.sh --jobs: the log in order, the counts, a lane
+# gate-row: scope: local
 # gate-row: run: tools/check_pool_selftest.sh
-# gate-row: scope: tools local
 # gate-row: reads: **/*.rs **/Cargo.toml tools/check.sh tools/check_rustc_slot.py
 # gate-row:   tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py tools/gate/*.sh
 # gate-row:   tools/reads/rowtrace.c tools/selftest_checks.sh tools/vivante/*.patch

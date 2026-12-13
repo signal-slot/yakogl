@@ -10,7 +10,6 @@
 # place), so the row is in their lane, after them.
 # gate-row: row: run     v3d71 host checks (tools/v3d/check71.sh)
 # gate-row: run: tools/gate/rows/v3d71-checks.sh
-# gate-row: scope: v3d71
 # gate-row: uses: w:v3d-mesa
 # gate-row: reads: driver/rust/** driver/samples/zephyr/gl_test/CMakeLists.txt
 # gate-row:   driver/samples/zephyr/gl_test/src/** driver/src/v3d/**

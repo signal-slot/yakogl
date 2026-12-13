@@ -27,7 +27,6 @@
 # (tools/check.sh).
 # gate-row: row: gen     precompiled table gpu-powervr: deterministic, rows == fresh compiles, counts pinned, compiles
 # gate-row: run: tools/precompile/prove.sh gpu-powervr
-# gate-row: scope: pvr precompile
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-powervr
 # gate-row: quick: no
@@ -40,7 +39,6 @@
 #
 # gate-row: row: gen     precompiled table gpu-vivante: deterministic, rows == fresh compiles, counts pinned, compiles
 # gate-row: run: tools/precompile/prove.sh gpu-vivante
-# gate-row: scope: vivante precompile
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-vivante
 # gate-row: quick: no
@@ -51,7 +49,6 @@
 #
 # gate-row: row: gen     precompiled table gpu-powervr,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
 # gate-row: run: tools/precompile/prove.sh gpu-powervr,report-es2
-# gate-row: scope: pvr precompile
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-powervr,report-es2
 # gate-row: quick: no
@@ -64,7 +61,6 @@
 #
 # gate-row: row: gen     precompiled table gpu-vivante,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
 # gate-row: run: tools/precompile/prove.sh gpu-vivante,report-es2
-# gate-row: scope: vivante precompile
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-vivante,report-es2
 # gate-row: quick: no

@@ -12,7 +12,6 @@
 # runs every time.
 # gate-row: row: tools   board.sh dry-run matrix and replays
 # gate-row: run: no_board_env tools/board_selftest.sh
-# gate-row: scope: tools
 # gate-row: reads: **/Cargo.toml .gitignore Cargo.lock build.rs docs/es3/board-recipe-imx8mp.md
 # gate-row:   driver/** examples/*/Kconfig include/*/egl.h include/*/gl2ext.h include/*/gl32.h
 # gate-row:   src/** tests/reference/**

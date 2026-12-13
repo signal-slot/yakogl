@@ -6,8 +6,8 @@
 # and gives one row per pair (it compares the two counts itself). The rows
 # are not judged here: the landing rules are `compare` of two trees.
 # gate-row: row: run     mali route.sh measure on tools/mali/testdata (one row per pair)
+# gate-row: scope: local
 # gate-row: run: tools/gate/rows/mali-route-measure.sh
-# gate-row: scope: mali local
 # gate-row: reads: **/Cargo.toml Cargo.lock build.rs driver/rust/** examples/triangle/** src/**
 # gate-row:   tests/* tests/mali_ref/* tools/check_rustc_slot.py tools/mali/route.sh
 # gate-row:   tools/mali/testdata/**

@@ -412,14 +412,22 @@ hasnt "reduce-row: a row that failed has no record" "S files " "$rec"
 has "merge: every row's record, each from its own file" "T files docs/a.md" "$rec"
 
 # check.sh with a record of this tree: a recorded row is reached by what it
-# read, a recorded row that did not read the path is skipped, a row with no
-# record reaches by its scopes; an added document reaches no recorded row
-# that did not list docs/, an added test target reaches the recorded test
-# rows by its scopes and targets (cargo's discovery is not traced).
+# read, a recorded row that did not read the path is skipped, a row that
+# declares its reads is reached by them and not by the record; an added
+# document reaches no recorded row that did not list docs/, an added test
+# target reaches the recorded test rows by its scopes and targets (cargo's
+# discovery is not traced). The recorded rows are rows of this tree with a
+# scope (the record answers for no row that declares its reads), and none
+# of the scope `all`, which an added path reaches.
 unset YAKOGL_CHECK_CONFIGS MESA_V3D_TREE
 export CONNECTED_DEPS_DIR=$top/build/check/no-layout
-reader="tools   tools/check_rows_selftest.sh"
-other="tools   tools/check_selftests_selftest.sh"
+{ IFS= read -r reader && IFS= read -r other; } < <(python3 -I tools/check_rows.py --blocks |
+  awk -F'\x1f' '$1 == "row" && $14 == "" && $4 !~ /(^| )all( |$)/ && $3 !~ /^(test|clippy) / { print $3 }')
+# rows that declare their reads and read the document, the added one
+readsrow=$(python3 -I tools/check_rows.py --blocks | cut -d$'\x1f' -f3,14 | grep -v $'\x1f$' |
+  python3 -I tools/check_reads.py reached docs/ci.md | head -1)
+readsrow_new=$(python3 -I tools/check_rows.py --blocks | cut -d$'\x1f' -f3,14 | grep -v $'\x1f$' |
+  python3 -I tools/check_reads.py reached docs/a-new-document.md | head -1)
 # a test row of this tree, the first one a test file declares
 IFS=$'\t' read -r _ tfeat ttarget tform _ < <(python3 -I tools/check_rows.py)
 if [ "$tform" = every-declared ]; then testrow="test    $tfeat (tests/$ttarget.rs, every declared test)"; else testrow="test    $tfeat (tests/$ttarget.rs)"; fi
@@ -443,15 +451,13 @@ out=$(cat "$tmp/known")
 has "check.sh: the row that read the document is planned" "plan  $reader" "$out"
 has "check.sh: the recorded row that did not read it is skipped" "skip  $other" "$out"
 has "check.sh: the recorded test row that did not read it is skipped" "skip  $testrow" "$out"
-grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
-check "check.sh: a row with no record reaches by its scopes (a document still reaches the tools rows)" $?
+has "check.sh: a row that declares its reads is reached by them" "plan  $readsrow" "$out"
 grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 3 row\(s\) answer by what they read, 1 of them reached; 0 added path\(s\) it cannot answer for' <<<"$out"
 check "check.sh: it says how many rows the record answers for" $?
 out=$(cat "$tmp/new")
 has "check.sh: an added document reaches no recorded row that did not list its directory" "skip  $other" "$out"
 has "check.sh: an added document does not reach a recorded test row" "skip  $testrow" "$out"
-grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
-check "check.sh: an added document reaches a row with no record by its scopes" $?
+has "check.sh: an added document reaches a row whose reads match it" "plan  $readsrow_new" "$out"
 out=$(cat "$tmp/newtest")
 has "check.sh: an added test target reaches the recorded test rows by its scopes and targets" "plan  $testrow" "$out"
 has "check.sh: an added test target does not reach a recorded tools row" "skip  $other" "$out"

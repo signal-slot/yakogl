@@ -9,7 +9,6 @@
 # incomplete shape, redaction, usage), offline.
 row: tools   rpi5_gl_scanout verdicts.sh on synthetic logs (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_gl_scanout/test/console_timestamped.txt
   tools/probes/rpi_5/rpi5_gl_scanout/verdicts.sh
   tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh
@@ -21,7 +20,6 @@ reads: tools/probes/rpi_5/rpi5_gl_scanout/test/console_timestamped.txt
 # host cc) is a gap.
 row: tools   rpi5_gl_scanout frame layout at 1920x1080 (host cc, V3D 7.1)
 run: selftest_row tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh
-scope: samples v3d v3d71
 reads: driver/src/v3d/* driver/src/v3d/generated/* third_party/mesa-26.2.1/include/*
   third_party/mesa-26.2.1/src/broadcom/cle/** third_party/mesa-26.2.1/src/util/*
   tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh tools/probes/rpi_5/rpi5_gl_scanout/src/**
@@ -31,50 +29,42 @@ reads: driver/src/v3d/* driver/src/v3d/generated/* third_party/mesa-26.2.1/inclu
 # rpi5_clear: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_clear verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_clear/verdicts.sh tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh
 
 # rpi5_dispregs: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_dispregs verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_dispregs/verdicts.sh
   tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh
 
 # rpi5_dlmap: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_dlmap verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_dlmap/verdicts.sh tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh
 
 # rpi5_dtb: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_dtb verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_dtb/verdicts.sh tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh
 
 # rpi5_hello: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_hello verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_hello/verdicts.sh tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh
 
 # rpi5_ident: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_ident verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_ident/verdicts.sh tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh
 
 # rpi5_mbox: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_mbox verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_mbox/verdicts.sh tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh
 
 # rpi5_scanout16: frame16_selftest.sh, host only, offline.
 row: tools   rpi5_scanout16 frame16 self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh
-scope: samples
 reads: driver/zephyr/lib/board/common/** driver/zephyr/lib/board/rpi5_scanout/**
   tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh tools/probes/rpi_5/rpi5_scanout16/src/**
   tools/probes/rpi_5/rpi5_scanout16/test/** tools/probes/rpi_5/rpi5_scanout16/verdicts.sh
@@ -82,7 +72,6 @@ reads: driver/zephyr/lib/board/common/** driver/zephyr/lib/board/rpi5_scanout/**
 # rpi5_scanout16: hold_check_selftest.sh, host only, offline.
 row: tools   rpi5_scanout16 hold_check self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh
-scope: samples
 reads: driver/zephyr/lib/board/rpi5_scanout/**
   tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh tools/probes/rpi_5/rpi5_scanout16/src/**
   tools/probes/rpi_5/rpi5_scanout16/test/**
@@ -90,42 +79,36 @@ reads: driver/zephyr/lib/board/rpi5_scanout/**
 # rpi5_scanout16: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_scanout16 verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_scanout16/verdicts.sh
   tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh
 
 # rpi5_scanout32: io_filter_selftest.sh, host only, offline.
 row: tools   rpi5_scanout32 io_filter self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh
-scope: samples
 reads: driver/zephyr/lib/board/rpi5_scanout/**
   tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh tools/probes/rpi_5/rpi5_scanout32/src/**
 
 # rpi5_scanout32: swap_check_selftest.sh, host only, offline.
 row: tools   rpi5_scanout32 swap_check self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_scanout32/src/**
   tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh tools/probes/rpi_5/rpi5_scanout32/test/*
 
 # rpi5_scanout32: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_scanout32 verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_scanout32/verdicts.sh
   tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh
 
 # rpi5_triangle: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_triangle verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_triangle/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_triangle/verdicts.sh
   tools/probes/rpi_5/rpi5_triangle/verdicts_selftest.sh
 
 # rpi5_wdog: verdicts_selftest.sh, host only, offline.
 row: tools   rpi5_wdog verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/rpi_5/rpi5_wdog/verdicts.sh tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh
 
 # Every Zephyr image under tools/probes/rpi_5/ (each directory with a
@@ -133,7 +116,6 @@ reads: tools/probes/rpi_5/rpi5_wdog/verdicts.sh tools/probes/rpi_5/rpi5_wdog/ver
 # files: one row for all of them, so a new probe needs no new row.
 row: zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files
 run: zephyr_rpi5_probe_images
-scope: drivers samples
 reads: driver/** third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/broadcom/**
   third_party/mesa-26.2.1/src/util/** tools/cts/zephyr-modules.sh tools/probes/rpi5_display/src/*
   tools/probes/rpi_5/** tools/v3d/tri-shaders71/** zephyr/**

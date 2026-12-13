@@ -19,7 +19,6 @@
 # gate-row: row: tools   cts-selftest.sh check {}
 # gate-row: run: no_board_env bash tools/cts/cts-selftest.sh --check {}
 # gate-row: rows-from: bash tools/cts/cts-selftest.sh --list
-# gate-row: scope: tools
 # gate-row: reads: **/Cargo.toml .gitignore Cargo.lock build.rs docs/notes/mali-gles2-forecast.md
 # gate-row:   driver/compat/** driver/rust/** driver/samples/zephyr/gl_test/Kconfig
 # gate-row:   driver/src/pvr/generated/** driver/tools/kexec-zephyr/board_lock.sh

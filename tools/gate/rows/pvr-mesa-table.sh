@@ -12,7 +12,6 @@
 # gate-row: row: gen     tests/reference/blobs.rs == tools/glsl2usc.sh on precompiled.list (pco_shc)
 # gate-row: run: tools/gate/rows/pvr-mesa-table.sh
 # gate-row: gap-unless: tools/gate/rows/pvr-mesa-table.sh --probe
-# gate-row: scope: pvr precompile
 # gate-row: rowkey: key_mesa_table
 # gate-row: quick: no
 # gate-row: reads: **/Cargo.toml Cargo.lock build.rs driver/compat/** driver/rust/**

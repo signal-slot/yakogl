@@ -28,7 +28,6 @@
 # explains each.
 # gate-row: row: run     pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer)
 # gate-row: run: tools/gate/rows/pvr-rgx.sh rgxlayer
-# gate-row: scope: pvr drivers
 # gate-row: uses: w:rgx-target
 # gate-row: reads: **/Cargo.toml Cargo.lock driver/compat/* driver/rust/**
 # gate-row:   driver/tools/offsetof/ddk-cflags.sh examples/triangle/** src/**
@@ -37,7 +36,6 @@
 #
 # gate-row: row: run     pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers)
 # gate-row: run: tools/gate/rows/pvr-rgx.sh km
-# gate-row: scope: pvr drivers
 # gate-row: uses: w:rgx-target
 # gate-row: reads: **/Cargo.toml Cargo.lock driver/compat/* driver/rust/** driver/src/*
 # gate-row:   driver/tools/offsetof/ddk-cflags.sh examples/triangle/** src/**

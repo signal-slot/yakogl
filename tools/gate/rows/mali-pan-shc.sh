@@ -19,7 +19,6 @@
 # gate-row: row: run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)
 # gate-row: run: tools/gate/rows/mali-pan-shc.sh
 # gate-row: gap-unless: tools/gate/rows/mali-pan-shc.sh --probe
-# gate-row: scope: mali
 # gate-row: reads: src/** tools/mali/* tools/mali/*/blend_deqp.words
 # gate-row:   tools/mali/*/blend_min_f32.words tools/mali/*/blend_random.sha
 # gate-row:   tools/mali/*/blend_u32.words tools/mali/*/pan_context.h tools/mali/*/pan_shader.h

@@ -28,7 +28,6 @@ scope: samples
 # is defined, and without a west workspace it is in the zephyr images' gap.
 row: zephyr  rpi_5 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
-scope: v3d v3d71 gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   include/** src/** third_party/mesa-26.2.1/include/** third_party/mesa-26.2.1/src/broadcom/**
   third_party/mesa-26.2.1/src/util/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
@@ -46,7 +45,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # docs/notes/rk3572-gpu-power.md.
 row: zephyr  ok3572_c gl_test image (Mali), -Werror on our C files
 run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
-scope: mali gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   include/** src/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh zephyr/**
@@ -58,7 +56,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # does, and needs a glmark2 checkout (GLMARK2_SRC; the row is a gap without).
 row: zephyr  ok3572_c glmark2 image (Mali-G310, no screen, built only), -Werror on our C files
 run: zephyr_werror_image ok3572_c glmark2 ok3572_c-glmark2 -DGLMARK2_SRC=$GLMARK2_SRC
-scope: mali drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
@@ -90,7 +87,6 @@ scope: drivers pvr vivante
 row: zephyr  am62p gl_test image, -Werror on our C files
 run: zephyr_werror_image verdin_am62p/am62p54/a53 gl_test am62p
   -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
-scope: pvr gltest drivers samples precompile
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   include/** src/** tests/reference/** third_party/mesa-26.2.1/include/*
@@ -103,7 +99,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # scratch region the OSAL lends it is in it.
 row: zephyr  am62p gl_test image without a compiler (precompiled shaders only), -Werror
 run: zephyr_precompiled_only_image
-scope: pvr gltest drivers samples precompile
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 reads: **/*.rs **/Cargo.toml .gitignore Cargo.lock capi/** driver/** examples/triangle/** include/**
   src/** tests/fixtures/precompile_refused_powervr.txt tests/reference/**
@@ -113,7 +108,6 @@ reads: **/*.rs **/Cargo.toml .gitignore Cargo.lock capi/** driver/** examples/tr
 
 row: zephyr  imx8mp gl_test image, -Werror on our C files
 run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
-scope: vivante gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   include/** src/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh zephyr/**
 
@@ -122,14 +116,12 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # so no present hook is linked: zephyr_triangle_image leaves that check out.
 row: zephyr  imx8mp gc_triangle image, -Werror on our C files
 run: zephyr_triangle_image verdin_imx8mp/mimx8ml8/a53 gc_triangle imx8mp-gc_triangle
-scope: vivante gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** tools/check_rustc_slot.py
   tools/cts/zephyr-modules.sh zephyr/**
 
 row: zephyr  stm32mp257f-dk gc_triangle image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_triangle stm32mp257f-dk-gc_triangle
-scope: vivante gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** tools/check_rustc_slot.py
   tools/cts/zephyr-modules.sh zephyr/**
@@ -137,7 +129,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 row: zephyr  stm32mp257f-dk gl_test image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 gl_test stm32mp257f-dk-gl_test
   -DCONFIG_GL_TEST_MP2_SET_HEAD=y
-scope: vivante gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   include/** src/** tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
   zephyr/**
@@ -146,21 +137,18 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # hook to check).
 row: zephyr  stm32mp257f_dk gc_fence image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_fence stm32mp257f_dk-gc_fence
-scope: vivante gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** tools/check_rustc_slot.py
   tools/cts/zephyr-modules.sh zephyr/**
 
 row: zephyr  stm32mp257f_dk gc_clear image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_clear stm32mp257f_dk-gc_clear
-scope: vivante gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** tools/check_rustc_slot.py
   tools/cts/zephyr-modules.sh zephyr/**
 
 row: zephyr  rpi4 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_4b gl_test rpi4
-scope: v3d gltest drivers samples
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   include/** src/** third_party/mesa-26.2.1/include/** third_party/mesa-26.2.1/src/broadcom/**
   third_party/mesa-26.2.1/src/util/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
@@ -172,7 +160,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # board and for the Verdin iMX95 with a payload linked in.
 row: zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), boot_stage2 for both and for verdin_imx95, -Werror
 run: zephyr_direct_images
-scope: pvr vivante drivers samples tools
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
   examples/zephyr.cmake include/** src/** tests/reference/** third_party/mesa-26.2.1/include/*
@@ -188,7 +175,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # gap naming the file.
 row: zephyr  nanopc_t6 gl_test image (Mali), -Werror on our C files, fits the kexec window
 run: zephyr_nanopc_t6_mali_image $MALI_CSFFW gl_test nanopc_t6-gl_test
-scope: mali gltest drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
@@ -198,7 +184,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # same firmware, the same gap.
 row: zephyr  verdin_imx95 gl_test image (Mali-G310, read-back, built only), -Werror on our C files
 run: zephyr_verdin_imx95_gltest_image $MALI_CSFFW
-scope: mali gltest drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
 reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
@@ -211,7 +196,6 @@ reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/t
 # the row is a gap naming it (one gap at a time: the glmark2 tree wins).
 row: zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files
 run: zephyr_verdin_imx95_glmark2_image $MALI_CSFFW
-scope: mali drivers samples
 needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
