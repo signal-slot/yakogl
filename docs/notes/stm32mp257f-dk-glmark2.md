@@ -504,9 +504,11 @@ so the difference is the ST profile or the ST part.
   register spill or a texture-coordinate problem. Scene 12 has a literal too
   (so it is also "likely" in the exposure table), but its blue cast where
   black is expected is the same symptom. Both are **possibly affected by the
-  lane-z fault**, not confirmed. Expected fix: plan #426's lane-z-gate work
-  (gating lane-z on texld results, and probably also literals), not on main
-  yet; check scenes 12 and 13 on the board once it is. Other scenes that
+  lane-z fault**, not confirmed. Expected fix: plan #426's lane-z work
+  (gating lane-z on texld results, and probably also literals). The
+  literal gate `4bba247ee` is on main; no change that gates texld results
+  is on main as of `c3fd05362af6`. Check scenes 12 and 13 on the board
+  once one is. Other scenes that
   sample textures (2, 3, 4, 15, 16, 24) may share it; the G4 and G1 wording
   for them stays until that check. Issue draft: "DK: lane-z fault hits the
   blue channel of texld results (glmark2 scenes 12 and 13, dEQP texture.format)".
@@ -544,4 +546,4 @@ so the difference is the ST profile or the ST part.
 What is left: the eye check of all 33 pictures (the by-eye column is pending
 KVM), a DK column in
 `tools/cts/glmark2-pictures.txt` from the looked-at lines, the per-boot
-lane-z cause (`mp2_bootstate`, under study), and a rerun of the exposed
+lane-z cause (`mp2_bootstate`, under study), and a rerun of the exposed scenes (G1, G2 and G3) once that cause is fixed.
