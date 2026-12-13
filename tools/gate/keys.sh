@@ -140,8 +140,8 @@ key_perf_page_row() {
 # (their bytes hold everything they were compiled from), the toolchain
 # (rustc compiles the table against the rlib), and what the tool reads at
 # run time, measured with strace: the list and its sources (tools/shaders),
-# the pinned counts (tests/fixtures/precompile_counts/) and the refusal
-# lists (tests/fixtures/precompile_*, online_refused_*). Not in the key: the
+# the pinned counts (tests/fixtures/precompile_counts/) and the refused
+# steps (tests/fixtures/precompile_*). Not in the key: the
 # commit and the work tree's state, which the tool writes into the table as
 # its mark. `--verify` does compare marks, but the two it compares are made
 # by the same row from the same checkout, so the commit's value cannot
@@ -157,7 +157,7 @@ key_prove() {
     key_program tool "$tool" && key_exe rlib "$rlib" || return 1
   fi
   key_toolchain && key_tree tools/precompile/prove.sh tools/shaders tests/fixtures/precompile_counts \
-    ':(glob)tests/fixtures/precompile_*' ':(glob)tests/fixtures/online_refused_*'
+    ':(glob)tests/fixtures/precompile_*'
 }
 # The input key of the Mesa table (tools/gate/rows/pvr-mesa-table.sh): the
 # yakogl-tools binary tools/glsl2usc.sh runs (`cargo run`, so its bytes),
