@@ -471,9 +471,14 @@ Failure classes (observed, not root-caused):
   `mul` writes lane z. The texture descriptor and tiling path
   (`src/vivante/texture.rs`) was ruled out: the descriptor/tiling question is
   answered no. Why a8 passes does not fit the predicate yet and is open.
-- (c) `fragment_ops.interaction`: 10 new failures. It fits the same
-  predicate (a fragment `mul`/`mad` that writes the colour's z or w), so it
-  is the lane-z cause as well.
+- (c) `fragment_ops.interaction.basic_shader`: new failures against the
+  i.MX8MP. They share one predicate: a fragment-shader `mul` or `mad` writes
+  the colour's z or w, and the excess is visible in the framebuffer. This is
+  the lane-z cause itself, not a separate one. Lane-z knob modes 2 and 3 do
+  not touch these cases (the offending result is an FS `mul`/`mad`, not a
+  literal read). Mode 4 (`LANE_Z_FS_ZW_SPLIT`, which keeps FS `mul`/`mad`
+  results out of lanes z and w) is the arm that tests the predicate; it is
+  not yet confirmed on the board.
 - NotSupported: negative_api compressedtexsubimage2d 9, multisample 16,
   clip_control 8, msrtt 1.
 
@@ -955,11 +960,13 @@ source study and not confirmed on the board.
    with these groups is the long one, shard 117 (125 of 125 Fail) took 413.3 s
    of the 600 s lifetime, so a slower failure path would end the shard at the
    lifetime.
-3. **Title:** `DK (GC8000): dEQP-GLES2.functional.fragment_ops.interaction.basic_shader fails, 14 cases`
-   **Body:** 14 new Fail in shards 26 and 27 (slice 2). Not root-caused; the
-   `a5f1dc8e` sweep had 10 and the list sweep 14. It fits issue 1's
-   predicate (a fragment `mul`/`mad` writing the colour's z or w), so it is
-   the lane-z cause in the fragment-ops shader.
+3. **Title:** `DK (GC8000): dEQP-GLES2.functional.fragment_ops.interaction.basic_shader fails`
+   **Body:** New Fail in the fragment-ops interaction shards. They share
+   one predicate: a fragment-shader `mul` or `mad` writes the colour's z or
+   w, and the excess is visible. This is the lane-z cause of issue 1, not a
+   separate cause, and lane-z knob modes 2 and 3 do not touch it. Mode 4
+   (`LANE_Z_FS_ZW_SPLIT`, FS `mul`/`mad` results kept out of lanes z and w)
+   is the arm that tests it; not yet confirmed on the board.
 4. **Title:** `DK: MP2_RAMLOG ring does not come back after a one-shot run`
    **Body:** Not a Vivante defect. The RAM ring is lost because the warm reset
    loses DDR (`driver/samples/zephyr/ramlog/README.md` (not in the tree: removed or never committed); c465a879), so blind
