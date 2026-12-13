@@ -109,6 +109,12 @@ scen() { # scen LABEL RC TEXTFILE|none [DATASIZE]
     if [ "$3" = none ]; then printf '%s\nnone\n' "$2" > "$F/scen/$1"
     else python3 -I "$F/mkring.py" "$3" "${4:-$((SIZE - 32))}" > "$F/scen/$1.bin"; printf '%s\n%s\n' "$2" "$F/scen/$1.bin" > "$F/scen/$1"; fi
 }
+# The memory file of this self-test is a plain file, where mmap.flush works;
+# /dev/mem refuses it (msync is not valid there). So the board-side program
+# must not call flush at all: look at its text.
+board_text=$(awk '/^BOARD_PY=/{p=1} p{print} p&&/^.$/{exit}' "$HERE/pi4-ring-session.sh")
+want "the board-side python is found in the runner" '[ -n "$board_text" ] && printf "%s" "$board_text" | grep -q "op == \"clear\""' "$board_text"
+want "the board-side python never calls flush (/dev/mem refuses msync)" '! printf "%s" "$board_text" | grep -Eq "\.flush[[:space:]]*\("' "$(printf '%s' "$board_text" | grep -n flush)"
 CASE_A1=dEQP-GLES3.functional.color_clear.complex_rgb
 con 01234567 "$CASE_A1" > "$F/A1.txt"
 { for i in $(seq 1 60); do printf 'filler line %03d of a long console\n' "$i"; done; con 01234567 dEQP-GLES3.functional.x.y; } > "$F/C1.txt"
