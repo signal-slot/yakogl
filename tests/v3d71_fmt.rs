@@ -14,8 +14,8 @@
 //!   exactly for the sRGB pipe formats, no R/B swap and no reverse;
 //! * the refusals are the named variants, and no GL format of the list
 //!   falls to a default;
-//! * the 4.2 answers `src/v3d/texture.rs` `tmu_format` gives (read from its
-//!   source) equal the 7.1 table's except where Mesa's table differs.
+//! * the 4.2 answers `src/v3d/texture.rs` `tmu_format` gives (called) equal
+//!   the 7.1 table's except where Mesa's table differs.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_fmt
@@ -33,6 +33,8 @@ mod format71;
 
 use format71::*;
 use std::collections::BTreeMap;
+use yakogl::backend;
+use yakogl::v3d::texture;
 
 const MESA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/third_party/mesa-26.2.1/src/");
 
@@ -295,99 +297,66 @@ fn refusals_are_named() {
     }
 }
 
-/// What `tmu_format` in src/v3d/texture.rs answers at 4.2 for a class: the
-/// class name, the type constant, the swizzle, and the GL format that class
-/// stands for. Transcribed from texture.rs (the `tmu_format` match,
-/// `etc2_row`); `texture_rs_still_says_it` checks the source for each.
-const TEXTURE_RS: &[(&str, &str, &str, u32, u32)] = &[
-    ("GLES_TEXFMT_R16F", "R16F", "X001", 0x822D, 0),
-    ("GLES_TEXFMT_RGB565", "RGB565", "XYZ1", 0x8D62, 0),
-    ("GLES_TEXFMT_R11G11B10F", "R11F_G11F_B10F", "XYZ1", 0x8C3A, 0),
-    ("GLES_TEXFMT_RGB9E5", "RGB9_E5", "XYZ1", 0x8C3D, 0),
-    ("GLES_TEXFMT_RGBA16F", "RGBA16F", "XYZW", 0x881A, 0),
-    ("GLES_TEXFMT_RGBA32F", "RGBA32F", "XYZW", 0x8814, 0),
-    ("GLES_TEXFMT_RGB10A2", "RGB10_A2", "XYZW", 0x8059, 0),
-    ("GLES_TEXFMT_RGB10A2UI", "RGB10_A2UI", "XYZW", 0x906F, 0),
-    ("GLES_TEXFMT_RGBA8_SNORM", "RGBA8_SNORM", "XYZW", 0x8F97, 0),
-    ("GLES_TEXFMT_RGBA8UI", "RGBA8UI", "XYZW", 0x8D7C, 0),
-    ("GLES_TEXFMT_RGBA8I", "RGBA8I", "XYZW", 0x8D8E, 0),
-    ("GLES_TEXFMT_RGBA16UI", "RGBA16UI", "XYZW", 0x8D76, 0),
-    ("GLES_TEXFMT_RGBA16I", "RGBA16I", "XYZW", 0x8D88, 0),
-    ("GLES_TEXFMT_RGBA32UI", "RGBA32UI", "XYZW", 0x8D70, 0),
-    ("GLES_TEXFMT_RGBA32I", "RGBA32I", "XYZW", 0x8D82, 0),
-    ("GLES_TEXFMT_L8", "R8", "XXX1", 0x1909, 0x1401),
-    ("GLES_TEXFMT_A8", "R8", "000X", 0x1906, 0x1401),
-    ("GLES_TEXFMT_LA8", "RG8", "XXXY", 0x190A, 0x1401),
-    ("GLES_TEXFMT_R32F", "R32F", "X001", 0x822E, 0),
-    // the default arm: RGBA8, also what GLES_TEXFMT_SRGB8_A8 samples (the sRGB bit is outside tmu_format)
-    ("_ =>", "RGBA8", "XYZW", 0x8058, 0),
-    // the bgra arm (XRGB8888 EGLImage): B, G, R, ONE
-    ("b.bgra", "RGBA8", "ZYX1", 0, 0),
+/// The 4.2 classes `tmu_format` (src/v3d/texture.rs) answers for: the class
+/// name, its `GLES_TEXFMT_*`, the bind's `bgra`, and the GL format and type
+/// that class stands for.
+const TEXTURE_RS: &[(&str, u8, u8, u32, u32)] = &[
+    ("R16F", backend::GLES_TEXFMT_R16F, 0, 0x822D, 0),
+    ("RGB565", backend::GLES_TEXFMT_RGB565, 0, 0x8D62, 0),
+    ("R11G11B10F", backend::GLES_TEXFMT_R11G11B10F, 0, 0x8C3A, 0),
+    ("RGB9E5", backend::GLES_TEXFMT_RGB9E5, 0, 0x8C3D, 0),
+    ("RGBA16F", backend::GLES_TEXFMT_RGBA16F, 0, 0x881A, 0),
+    ("RGBA32F", backend::GLES_TEXFMT_RGBA32F, 0, 0x8814, 0),
+    ("RGB10A2", backend::GLES_TEXFMT_RGB10A2, 0, 0x8059, 0),
+    ("RGB10A2UI", backend::GLES_TEXFMT_RGB10A2UI, 0, 0x906F, 0),
+    ("RGBA8_SNORM", backend::GLES_TEXFMT_RGBA8_SNORM, 0, 0x8F97, 0),
+    ("RGBA8UI", backend::GLES_TEXFMT_RGBA8UI, 0, 0x8D7C, 0),
+    ("RGBA8I", backend::GLES_TEXFMT_RGBA8I, 0, 0x8D8E, 0),
+    ("RGBA16UI", backend::GLES_TEXFMT_RGBA16UI, 0, 0x8D76, 0),
+    ("RGBA16I", backend::GLES_TEXFMT_RGBA16I, 0, 0x8D88, 0),
+    ("RGBA32UI", backend::GLES_TEXFMT_RGBA32UI, 0, 0x8D70, 0),
+    ("RGBA32I", backend::GLES_TEXFMT_RGBA32I, 0, 0x8D82, 0),
+    ("L8", backend::GLES_TEXFMT_L8, 0, 0x1909, 0x1401),
+    ("A8", backend::GLES_TEXFMT_A8, 0, 0x1906, 0x1401),
+    ("LA8", backend::GLES_TEXFMT_LA8, 0, 0x190A, 0x1401),
+    ("R32F", backend::GLES_TEXFMT_R32F, 0, 0x822E, 0),
+    ("RGBA8", backend::GLES_TEXFMT_RGBA8, 0, 0x8058, 0),
+    // sRGB is outside tmu_format: it samples as RGBA8
+    ("SRGB8_A8", backend::GLES_TEXFMT_SRGB8_A8, 0, 0x8058, 0),
+    // the bgra arm (XRGB8888 EGLImage): Mesa's B8G8R8X8_UNORM row, no GL format
+    ("bgra", backend::GLES_TEXFMT_RGBA8, 1, 0, 0),
 ];
 
-/// The ETC2 rows of texture.rs `etc2_row`: variant, type, swizzle, GL enum.
-const TEXTURE_RS_ETC2: &[(&str, &str, &str, u32)] = &[
-    ("Etc2::Rgb8", "RGB8_ETC2", "XYZ1", 0x9274),
-    ("Etc2::Srgb8", "RGB8_ETC2", "XYZ1", 0x9275),
-    ("Etc2::Rgb8A1", "RGB8_PUNCHTHROUGH_ALPHA1", "XYZW", 0x9276),
-    ("Etc2::Srgb8A1", "RGB8_PUNCHTHROUGH_ALPHA1", "XYZW", 0x9277),
-    ("Etc2::Rgba8", "RGBA8_ETC2_EAC", "XYZW", 0x9278),
-    ("Etc2::Srgba8", "RGBA8_ETC2_EAC", "XYZW", 0x9279),
-    ("Etc2::R11", "R11_EAC", "X001", 0x9270),
-    ("Etc2::R11Snorm", "SIGNED_R11_EAC", "X001", 0x9271),
-    ("Etc2::Rg11", "RG11_EAC", "XY01", 0x9272),
-    ("Etc2::Rg11Snorm", "SIGNED_RG11_EAC", "XY01", 0x9273),
+/// The ETC2 rows of texture.rs `etc2_row`: variant and GL enum.
+const TEXTURE_RS_ETC2: &[(texture::Etc2, u32)] = &[
+    (texture::Etc2::Rgb8, 0x9274),
+    (texture::Etc2::Srgb8, 0x9275),
+    (texture::Etc2::Rgb8A1, 0x9276),
+    (texture::Etc2::Srgb8A1, 0x9277),
+    (texture::Etc2::Rgba8, 0x9278),
+    (texture::Etc2::Srgba8, 0x9279),
+    (texture::Etc2::R11, 0x9270),
+    (texture::Etc2::R11Snorm, 0x9271),
+    (texture::Etc2::Rg11, 0x9272),
+    (texture::Etc2::Rg11Snorm, 0x9273),
 ];
 
-fn swz_values(s: &str) -> [u8; 4] {
-    let v: Vec<u8> = s
-        .bytes()
-        .map(|b| match b {
-            b'X' => SWIZZLE_RED,
-            b'Y' => SWIZZLE_GREEN,
-            b'Z' => SWIZZLE_BLUE,
-            b'W' => SWIZZLE_ALPHA,
-            b'0' => SWIZZLE_ZERO,
-            _ => SWIZZLE_ONE,
-        })
-        .collect();
-    [v[0], v[1], v[2], v[3]]
-}
-
-fn texture_rs() -> String {
-    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/v3d/texture.rs")).expect("texture.rs")
-}
-
-#[test]
-fn texture_rs_still_says_it() {
-    let src = texture_rs();
-    // a line names the class and its type constant (texture.rs is read, not changed)
-    for (cls, ty, _, _, _) in TEXTURE_RS {
-        let want = format!("V3D_TEXTURE_DATA_FORMAT_{ty}");
-        if cls.starts_with("GLES_TEXFMT_") {
-            assert!(
-                src.lines().any(|l| l.contains(&format!("{cls} ")) && l.contains(&want) && l.contains("=>")),
-                "{cls}"
-            );
-        } else if *cls == "b.bgra" {
-            assert!(src.lines().any(|l| l.contains("_ if b.bgra != 0") && l.contains(&want)));
-        }
-    }
-    for (e, ty, _, _) in TEXTURE_RS_ETC2 {
-        let want = format!("V3D_TEXTURE_DATA_FORMAT_{ty}");
-        assert!(src.lines().any(|l| l.contains(&format!("{e} =>")) && l.contains(&want)), "{e}");
-    }
+/// A 4.2 bind of `format`, the compare off as the GL core binds a texture
+/// without GL_COMPARE_REF_TO_TEXTURE.
+fn bind(format: u8, bgra: u8) -> backend::GlesTextureBind {
+    backend::GlesTextureBind { format, bgra, compare_op: texture::COMPARE_OFF as u8, ..backend::GlesTextureBind::ZERO }
 }
 
 #[test]
 fn texture_rs_4_2_answers_differ_only_where_mesa_differs() {
-    let types = xml_types();
     let mut rows: Vec<(String, u32, [u8; 4], u32, u32)> = Vec::new(); // name, type, swizzle, gl, ty
-    for (cls, ty, swz, gl, t) in TEXTURE_RS {
-        rows.push((cls.to_string(), types[*ty], swz_values(swz), *gl, *t));
+    for &(name, format, bgra, gl, ty) in TEXTURE_RS {
+        let (t, swz) = texture::tmu_format(&bind(format, bgra));
+        rows.push((name.to_string(), t, swz, gl, ty));
     }
-    for (e, ty, swz, gl) in TEXTURE_RS_ETC2 {
-        rows.push((e.to_string(), types[*ty], swz_values(swz), *gl, 0));
+    for &(e, gl) in TEXTURE_RS_ETC2 {
+        let (t, swz, _, _) = texture::etc2_row(e);
+        rows.push((format!("{e:?}"), t, swz, gl, 0));
     }
     let mut differs = Vec::new();
     for (name, t, swz, gl, ty) in &rows {
@@ -404,15 +373,15 @@ fn texture_rs_4_2_answers_differ_only_where_mesa_differs() {
     }
     assert!(differs.is_empty(), "4.2 answers of texture.rs that Mesa's table does not give: {differs:?}");
 
-    // The two places texture.rs answers something Mesa's table has no row for,
-    // both documented in its comments, are not in the lists above:
-    //  - DEPTH_COMPONENT is an R32F look-up (X001, return 32) whereas Mesa's
-    //    depth rows are DEPTH_COMP16 / DEPTH24_X8 / DEPTH_COMP32F, XXXX;
-    //  - `depth_luminance` samples that R32F as XXX1 (ES 2.0 OES_depth_texture),
-    //    a swizzle Mesa has for no depth row.
-    // The 7.1 table answers depth with Mesa's rows (return size 32 for all).
-    let src = texture_rs();
-    assert!(src.contains("GLES_TEXFMT_R32F if b.depth_luminance != 0"));
+    // The place texture.rs answers something Mesa's table has no row for is
+    // not in the lists above: `depth_luminance` samples the R32F depth
+    // look-up as XXX1 (ES 2.0 OES_depth_texture), a swizzle Mesa has for no
+    // depth row (Mesa's depth rows are DEPTH_COMP16 / DEPTH24_X8 /
+    // DEPTH_COMP32F, XXXX). The 7.1 table answers depth with Mesa's rows
+    // (return size 32 for all).
+    let lum = backend::GlesTextureBind { depth_luminance: 1, ..bind(backend::GLES_TEXFMT_R32F, 0) };
+    let (_, swz) = texture::tmu_format(&lum);
+    assert_eq!(swz, [SWIZZLE_RED, SWIZZLE_RED, SWIZZLE_RED, SWIZZLE_ONE], "depth_luminance's XXX1");
     for gl in [0x81A5, 0x81A6, 0x8CAC] {
         let a = tmu_format71(gl, 0).unwrap();
         assert_eq!(a.swizzle, [SWIZZLE_RED; 4], "{gl:#x}");
