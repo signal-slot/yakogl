@@ -4,8 +4,9 @@
 //! stencil kept between jobs (roadmap P9, map71's gap G3).
 //!
 //! Pure functions over plain values; no `crate::` import, so a test includes
-//! this file with `#[path]` (tests/v3d71_zskeep.rs). Nothing hooks it into
-//! `src/v3d/mod.rs` yet: the 7.1 table (backend71) does that.
+//! this file with `#[path]` (tests/v3d71_zskeep.rs). The 4.2 table takes its
+//! read-lost refusals from [`ZsRefusal71::message`], so both tables refuse
+//! with one text.
 //!
 //! The V3D 4.2 table keeps a history per depth/stencil buffer
 //! (`ZsKnown`, src/v3d/backend.rs) and decides each job's load and store in
