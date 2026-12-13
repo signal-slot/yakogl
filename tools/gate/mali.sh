@@ -102,17 +102,6 @@ mali_lib_tests() {
   done
   return "$bad"
 }
-# mali_known_failures <set> <cargo_test argument>...: run cargo_test (libtest)
-# and judge its log by the lines of <set> in tools/mali/known-failures.txt
-# (tools/mali/known-failures.sh says how: a failure the list does not have is
-# red, and so is a listed test that passed). A test outside what the Mali
-# does today is not listed: it says so itself
-# (`cfg_attr(feature = "gpu-mali", ignore = ...)`).
-mali_known_failures() {
-  local set=$1
-  shift
-  cargo_test --libtest "$@" 2>&1 | tools/mali/known-failures.sh "$set"
-}
 # cargo_test_judged <judge> -- <cargo_test arguments>: the tests run as
 # cargo_test runs them, and the judge decides the row: it reads their whole
 # output (libtest's lines) on stdin and cargo_test's status in
