@@ -43,6 +43,7 @@ scope: tools tests
 row: tools   am62p-gles3-tree: generator self-test and table check
 run: sh -c 'python3 tools/cts/gen-am62p-gles3-tree.py --self-test && python3 tools/cts/gen-am62p-gles3-tree.py --check'
 rowkey: key_python_row tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpass.txt tools/cts/am62p-gles3-tree.txt
+reads: tools/cts/am62p-gles3-tree.txt tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpass.txt
 
 # The live pictures table (tools/cts/glmark2-pictures.txt) through its own
 # checker: 33 lines in the host column's order, one header with an 8-hex
@@ -51,6 +52,7 @@ rowkey: key_python_row tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpas
 # purpose. Two or more commands, so it stays here.
 row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
 run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt "$c" --check || exit 1; done'
+reads: tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt
 
 # The OK3572-C dEQP tree tooling without a board: ok3572-deqp-images.sh
 # --run (one `tools/board.sh ok3572-c run` per row, here a fake board.sh),
@@ -59,6 +61,7 @@ run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-c
 # functions) on consoles the self-test makes.
 row: tools   ok3572-tree-selftest.sh (the OK3572-C tree runner on a fake board.sh, and its slice writer)
 run: selftest_row tools/cts/ok3572-tree-selftest.sh
+reads: tools/board.sh tools/selftest_checks.sh tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-tree-slice.py tools/cts/ok3572_tree_row.py tools/cts/slices.py tools/cts/t6-*.py
 
 # The AM62P gl_test slice writer: a synthetic record (clean, a failing case,
 # another build, a missing case, an existing output) written as a slice that

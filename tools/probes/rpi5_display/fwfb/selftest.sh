@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/fwfb/** tools/probes/rpi_5/common/fdt/*
 #
 # Host self-test of fw_fb_dt (the simple-framebuffer node of the DTB a kernel=
 # image receives). Builds with -Wall -Wextra -Werror and ASan+UBSan into a

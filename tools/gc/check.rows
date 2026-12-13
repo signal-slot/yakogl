@@ -9,3 +9,4 @@ scope: vivante
 row: run     gc7000 osal_frees_check (frees back at once with no frame open)
 run: tools/host_c_check.sh build/gc-check/osal_frees_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/gc/osal_frees_check.c
+reads: src/osal/** tools/gc/** tools/host_c_check.sh

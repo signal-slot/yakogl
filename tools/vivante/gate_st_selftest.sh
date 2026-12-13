@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/src/vivante/hw/** tools/vivante/cs_decode.py tools/vivante/gate_st.sh
+# gate-reads: tools/vivante/hwdb_compare.py
 #
 # gate_st_selftest.sh - checks tools/vivante/gate_st.sh without a Mesa tree.
 #

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/uboot-t6/console-check.sh driver/tools/uboot-t6/prompt-lib.sh
 # console-check-selftest.sh - console-check.sh against a fake board and a
 # fake UART under $TMPDIR. No board, no network.
 #
