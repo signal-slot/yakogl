@@ -5,6 +5,8 @@
 # is idle while it waits: its CPU time over a few idle seconds is small, with
 # no process holding the pty and with a reader holding it open.
 # Usage: t6-console-pty-selftest.sh [path of t6-console-pty.py]
+# gate-row: row: tools   t6-console-pty-selftest.sh (t6-console-pty.py blocks while idle and still relays)
+# gate-row: run: no_board_env bash tools/cts/t6-console-pty-selftest.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tool=${1:-$here/t6-console-pty.py}

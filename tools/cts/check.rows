@@ -52,64 +52,11 @@ rowkey: key_python_row tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpas
 row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
 run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt "$c" --check || exit 1; done'
 
-# tools/cts/selftest-pi4-ring-session.sh: pi4-ring-session.sh (a Pi 4 GLES3
-# session whose consoles come from the image's RAM ring, issue #27027) with a
-# fake ssh and a fake board.sh: the stale ring cleared, no ring, a wrapped
-# ring, no end line, a wrong build, rc 5 stopping the chain, and a complete
-# console that pi4-session-readme.py --slice takes. Host only.
-row: tools   selftest-pi4-ring-session.sh (pi4-ring-session.sh judges each image's RAM-ring console; rc 5 stops the chain)
-run: selftest_row tools/cts/selftest-pi4-ring-session.sh
-
-# tools/cts/slices-unnamed-selftest.sh: slices.py state --cases Unnamed names
-# the mustpass cases no slice names (a row that aborted wrote no slice), on
-# synthetic slices. Host only.
-row: tools   slices-unnamed-selftest.sh (slices.py state names the mustpass cases that no slice names)
-run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
-
 # tools/cts/host-deqp-run-selftest.sh: host-deqp-run.sh's case list (LIST_ONLY=1)
 # comes from gles3-mustpass.txt, the AM62P tree's list, not only the checkout's
 # android lists. Host only; no CTS, no build.
 row: tools   host-deqp-run-selftest.sh (host-deqp-run.sh takes its gles3 case list from gles3-mustpass.txt)
 run: no_board_env bash tools/cts/host-deqp-run-selftest.sh
-
-# tools/cts/t6-tree-slice-selftest.sh: t6-tree-slice.py turns T6 Zephyr tree
-# console records (and reruns) into a t6-gles2 slice, on synthetic run
-# directories. Host only.
-row: tools   t6-tree-slice-selftest.sh (t6-tree-slice.py writes a checked t6-gles2 slice from the tree's console records)
-run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
-
-# tools/cts/t6-gles2-families-selftest.sh: the form of t6-gles2-families.txt
-# (the T6 dEQP-GLES2 cause rules) and its classification of a fixture of
-# board messages under tools/cts/testdata/t6-gles2-families/. Reads no record.
-# Host only.
-row: tools   t6-gles2-families-selftest.sh (t6-gles2-families.txt parses and classifies its message fixture)
-run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
-
-# tools/cts/mp2-bootstate-table.py: one row per boot from mp2_bootstate
-# console logs (reset reason, power-on level, real clock, lane-z level, alpha
-# excess, differing register words); its self-test runs synthetic logs. Host only.
-row: tools   mp2-bootstate-table.py self-test (synthetic mp2_bootstate console logs)
-run: python3 -I tools/cts/mp2-bootstate-table.py --self-test
-rowkey: key_python_row tools/cts/mp2-bootstate-table.py
-
-# tools/cts/x2-es2-slice-selftest.sh: x2-es2-slice.py (the Armadillo-X2 ES 2.0
-# regression slice, one directory filled by several sessions) on fake session
-# records: write, extend, wrong commit, duplicate entry and a planted address
-# refused, slices.py check on the result. Host only.
-row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
-run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
-
-# tools/cts/t6-console-pty-selftest.sh: t6-console-pty.py relays the console's
-# bytes (its --self-test) and its CPU time stays near zero while it waits, with
-# and without a reader holding the pty. Host only.
-row: tools   t6-console-pty-selftest.sh (t6-console-pty.py blocks while idle and still relays)
-run: no_board_env bash tools/cts/t6-console-pty-selftest.sh
-
-# tools/cts/slices-cutoff-selftest.sh: slices.py cases gives no verdict to a
-# dEQP result line a console-loss note cut (fixture testdata/slices-cutoff).
-# Host only.
-row: tools   slices-cutoff-selftest.sh (slices.py cases ignores result lines cut by a console-loss note)
-run: no_board_env bash tools/cts/slices-cutoff-selftest.sh
 
 # tools/cts/pi5-images-selftest.sh: pi5-deqp-images.sh --dry-run over
 # pi5-full-tree.txt lists one build per image block and builds nothing.
