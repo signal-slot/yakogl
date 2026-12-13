@@ -16,7 +16,15 @@
 //! - `sampler_array_bvec`: `uniform_api.random.0` (two look-ups of a
 //!   `sampler2D[2]` beside a `bvec4`, the varying kept);
 //! - `mixed_scalar_struct`: `uniform_api.random.20` (eight masks: int,
-//!   bool, struct and plain matrix compares).
+//!   bool, struct and plain matrix compares);
+//! - `mat_int_array_elems`: `uniform_api.random.34` (mat3, mat2, `int[4]`
+//!   and `ivec2[2]` array elements);
+//! - `sampler_struct_bvec_arrays`: `uniform_api.random.47` (a sampler2D, a
+//!   struct with an int array, `bvec4` array elements);
+//! - `struct_bvec_mat_arrays`: `uniform_api.random.4` (a struct, a `bvec4[4]`
+//!   element, a `mat3[2]` element, a mat4);
+//! - `unused_mat4_mat2`: `uniform_api.info_query.unused_uniforms.mat4_mat2_fragment`
+//!   (a struct of which `m0` and `m3[1]` are read).
 //!
 //! Each reference was drawn with `tools/mali/deqp_ref.sh <vert> <frag>
 //! tools/mali/testdata/deqp_fclane3_uapi_<shape> --instrument shim`, that is
@@ -26,9 +34,10 @@
 //!
 //! The struct shapes (step A of the uniform_api lowering: a chain of
 //! checks of float struct members, nir_fs.rs `pair_members16`) are
-//! byte-equal and their tests run (`MATCHED`). The others are refused: each
-//! test is ignored with its refusal quoted, and `refusals_pinned` asserts
-//! each one's exact current refusal and names every one that moved. A
+//! byte-equal and their tests run (`MATCHED`); `unused_mat4_mat2` compiles
+//! to other words (`DIFFERS`). The others are refused: each test is ignored
+//! with its refusal quoted, and `refusals_pinned` asserts each one's exact
+//! current refusal and names every one that moved. A
 //! lowering removes the `ignore` and moves the reference from `REFUSALS` to
 //! `MATCHED` together (or, while it compiles to other words, to `DIFFERS`).
 //!
@@ -77,6 +86,30 @@ fn uapi_unused_elems() {
     assert_matches("deqp_fclane3_uapi_unused_elems");
 }
 
+#[test]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+fn uapi_mat_int_array_elems() {
+    assert_matches("deqp_fclane3_uapi_mat_int_array_elems");
+}
+
+#[test]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+fn uapi_sampler_struct_bvec_arrays() {
+    assert_matches("deqp_fclane3_uapi_sampler_struct_bvec_arrays");
+}
+
+#[test]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+fn uapi_struct_bvec_mat_arrays() {
+    assert_matches("deqp_fclane3_uapi_struct_bvec_mat_arrays");
+}
+
+#[test]
+#[ignore = "differs: the mat2 array element m3[1] is converted per lane with FADD.f32 and compared with pushed constants, not V2F32_TO_V2F16 and FADD_IMM; pinned by refusals_pinned"]
+fn uapi_unused_mat4_mat2() {
+    assert_matches("deqp_fclane3_uapi_unused_mat4_mat2");
+}
+
 const COLOUR_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
@@ -85,13 +118,16 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fclane3_uapi_mat_array", COLOUR_FORM),
     ("deqp_fclane3_uapi_mixed_scalar_struct", COLOUR_FORM),
     ("deqp_fclane3_uapi_sampler_array_bvec", COLOUR_FORM),
+    ("deqp_fclane3_uapi_mat_int_array_elems", COLOUR_FORM),
+    ("deqp_fclane3_uapi_sampler_struct_bvec_arrays", COLOUR_FORM),
+    ("deqp_fclane3_uapi_struct_bvec_mat_arrays", COLOUR_FORM),
 ];
 
 /// The references that compile byte-equal to Mesa's (their tests run).
 const MATCHED: &[&str] = &["deqp_fclane3_uapi_mat_struct", "deqp_fclane3_uapi_unused_elems"];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["deqp_fclane3_uapi_unused_mat4_mat2"];
 
 fn on_disk() -> Vec<String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
