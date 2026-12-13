@@ -6,6 +6,8 @@
 # row whose rerun is a second directory, a row whose console carries board
 # addresses, a serial number, a UUID and a node@addr (written into a copy here, never into the tree), and a noboot row.
 # Host only; no board, no pinned count.
+# gate-row: row: tools   t6-tree-slice-selftest.sh (t6-tree-slice.py writes a checked t6-gles2 slice from the tree's console records)
+# gate-row: run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/t6-tree-slice.py"

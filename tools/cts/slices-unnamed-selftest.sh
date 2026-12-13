@@ -4,6 +4,8 @@
 # slices.py state --mustpass L --cases Unnamed lists exactly the cases of L
 # that no slice names: three synthetic rows, the middle one has no slice.
 # Host only; no count is pinned.
+# gate-row: row: tools   slices-unnamed-selftest.sh (slices.py state names the mustpass cases that no slice names)
+# gate-row: run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/slices.py"

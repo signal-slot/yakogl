@@ -13,6 +13,8 @@
 # keeps no count of the rules or of the tree. Host only, a second.
 #
 #   tools/cts/t6-gles2-families-selftest.sh   prints "t6-gles2-families-selftest: N checks passed, M failed"
+# gate-row: row: tools   t6-gles2-families-selftest.sh (t6-gles2-families.txt parses and classifies its message fixture)
+# gate-row: run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh
