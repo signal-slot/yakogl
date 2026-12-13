@@ -137,7 +137,7 @@ pub fn colour_targets<'s>(out: &'s mut [u64], scratch: &Arena<'_>, mask: u8) -> 
         let col = alu(&mut p, Op::Collect, &[Src::ssa(w[0]), Src::ssa(w[1]), Src::ssa(w[2]), Src::ssa(w[3])])?;
         alu(
             &mut p,
-            Op::Blend { sr_count: 4, f32: true, u32: false },
+            Op::Blend { sr_count: 4, fmt: RegFmt::F32 },
             &[
                 Src::ssa(col),
                 Src::of(Idx::Reg(60)),
