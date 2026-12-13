@@ -1,6 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: docs/notes/imx8mp-glmark2-pictures-by-eye.md tools/board.sh tools/cts/*.py
+# gate-reads: tools/cts/glmark2-host-ref.sh tools/cts/glmark2-pictures.txt
+# gate-reads: tools/cts/imx8mp-glmark2-dumps.sh tools/cts/imx8mp-glmark2-session.sh
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-lookedat-fill/note.md
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-verdicts/skeleton.md
 #
 #   tools/cts/imx8mp-glmark2-session-selftest.sh
 #

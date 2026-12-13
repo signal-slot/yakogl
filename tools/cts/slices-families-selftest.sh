@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/am62p-gles3-families/** tools/cts/log/* tools/cts/log/*/cases.tsv
+# gate-reads: tools/cts/log/*/results.tsv tools/cts/log/*/slice.txt tools/cts/slices.py
+# gate-reads: tools/selftest_checks.sh
 #
 # The self-test of `tools/cts/slices.py families` with a directory of family
 # files (one file per cause family, one rule per line):

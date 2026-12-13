@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd tools/mp2s_script_sim.py
 #
 # mp2s_script_sim_selftest.sh - the DK standalone product script
 # (driver/tools/mp2-standalone/mp2-standalone.cmd) run boot after boot in

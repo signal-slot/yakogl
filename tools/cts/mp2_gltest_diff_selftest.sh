@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/pvrlab/runner/src/* tools/cts/mp2-gltest-diff.py
+# gate-reads: tools/cts/mp2-gltest-expected.txt
 #
 #   tools/cts/mp2_gltest_diff_selftest.sh
 #

@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/mp2-log-redact-check.sh
 # Selftest of mp2-log-redact-check.sh. The ipv4 hit fixtures use the RFC 5737
 # range 198.51.100.0/24 (TEST-NET-2) and private-range quads, and the check's
 # exempt range is only the runner's own 192.0.2.0/24 (TEST-NET-1). The

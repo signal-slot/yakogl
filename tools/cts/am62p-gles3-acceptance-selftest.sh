@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/am62p-gles3-acceptance.sh tools/cts/am62p-gles3-merge.py
+# gate-reads: tools/cts/check-gles3-tree.py tools/cts/gen-am62p-gles3-tree.py
+# gate-reads: tools/cts/gles3-notpass.py tools/cts/gles3_rows.py
+# gate-reads: tools/cts/testdata/am62p-gles3-acceptance/**
 #
 # Self-test of tools/cts/am62p-gles3-acceptance.sh: fixture repositories under
 # mktemp -d in $TMPDIR, each holding a copy of the tree generator, the

@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/setup-gate-host.sh tools/v3d/README.md
 #
 # Pins setup-gate-host.sh --check's lines for the Pi 5 rows' inputs: aarch64
 # gcc, dtc, V3D_SHC, MESA_V3D_TREE's libraries and ZEPHYR_SDK_INSTALL_DIR,

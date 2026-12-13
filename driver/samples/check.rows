@@ -29,6 +29,27 @@ scope: samples
 row: zephyr  rpi_5 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
 scope: v3d v3d71 gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/*/*/board.yml driver/boards/*/armadillo_x2/board.yml
+  driver/boards/*/nanopc_t6/board.yml driver/boards/*/ok3572_c/board.yml
+  driver/boards/*/rpi_zero_2w/board.yml driver/boards/*/stm32mp257f_dk/board.yml
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/** driver/rust/Cargo.toml
+  driver/rust/src/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/** driver/samples/zephyr/gl_test/** driver/soc/** driver/src/*
+  driver/src/v3d/** driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/rpi4/**
+  driver/zephyr/lib/board/rpi5/** driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/v3d/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  third_party/mesa-26.2.1/include/** third_party/mesa-26.2.1/src/broadcom/**
+  third_party/mesa-26.2.1/src/util/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
+  tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml tools/v3d/*
+  tools/yakogl-tools/Cargo.toml zephyr/**
 
 # gl_test for the Forlinx OK3572-C (RK3572, Mali-G310; boards/ok3572_c.conf,
 # read-back only, no display), built with -DYAKOGL_WERROR=ON as the other
@@ -44,6 +65,25 @@ row: zephyr  ok3572_c gl_test image (Mali), -Werror on our C files
 run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
 scope: mali gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/include/yakogl_drv/**
+  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/* driver/rust/src/board/*
+  driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/** driver/samples/zephyr/gl_test/** driver/soc/** driver/src/*
+  driver/tools/mkmalifw.sh driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/** driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
+  src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The AM62P second-stage loader's logic (zephyr/boot_stage2/loader, the
 # yakogl-boot-stage2 crate): lint and host tests (header, CRC-32, inflate),
@@ -72,6 +112,27 @@ run: zephyr_werror_image verdin_am62p/am62p54/a53 gl_test am62p
   -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
 scope: pvr gltest drivers samples precompile
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/compat/** driver/drivers/** driver/dts/**
+  driver/include/yakogl_drv/** driver/lib/tisci_zephyr/* driver/rust/Cargo.toml
+  driver/rust/include/** driver/rust/src/* driver/rust/src/board/* driver/rust/src/ffi/**
+  driver/rust/src/firmware/** driver/rust/src/gpu/* driver/rust/src/gpu/pvr/* driver/rust/src/ip/*
+  driver/rust/src/soc/* driver/rust/src/soc/am62p/*
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/**
+  driver/samples/zephyr/gl_test/** driver/soc/** driver/src/* driver/src/pvr/generated/**
+  driver/tools/offsetof/** driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/** driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
+  third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/**
+  third_party/mesa-26.2.1/src/util/* third_party/ti-img-rogue-ddk-25.2/** tools/check_rustc_slot.py
+  tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml
+  tools/shaders/internal/es/fbload.frag tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The image without a compiler (the precompiled shaders of gl_test's ES 1.00
 # set its whole back end): it builds, and neither the compiler nor the
@@ -80,10 +141,50 @@ row: zephyr  am62p gl_test image without a compiler (precompiled shaders only), 
 run: zephyr_precompiled_only_image
 scope: pvr gltest drivers samples precompile
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+reads: **/*.rs .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/compat/** driver/drivers/** driver/dts/**
+  driver/include/yakogl_drv/** driver/lib/tisci_zephyr/* driver/rust/Cargo.toml
+  driver/rust/include/** driver/rust/src/* driver/rust/src/board/* driver/rust/src/ffi/**
+  driver/rust/src/firmware/** driver/rust/src/gpu/* driver/rust/src/gpu/pvr/* driver/rust/src/ip/*
+  driver/rust/src/soc/* driver/rust/src/soc/am62p/*
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/**
+  driver/samples/zephyr/gl_test/** driver/soc/** driver/src/* driver/src/pvr/generated/**
+  driver/tools/offsetof/** driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/** driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tests/fixtures/precompile_refused_powervr.txt tests/reference/** third_party/mesa-26.2.1/include/*
+  third_party/mesa-26.2.1/src/imagination/** third_party/mesa-26.2.1/src/util/*
+  third_party/ti-img-rogue-ddk-25.2/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
+  tools/mali/panthor/Cargo.toml tools/precompile/** tools/shaders/** tools/yakogl-tools/** zephyr/**
 
 row: zephyr  imx8mp gl_test image, -Werror on our C files
 run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
 scope: vivante gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/vivante/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/imx8mp/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/* driver/samples/zephyr/gl_test/** driver/soc/** driver/src/*
+  driver/src/display/** driver/src/vivante/* driver/src/vivante/hw/** driver/tools/pvrlab/**
+  driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
+  driver/zephyr/lib/board/common/** driver/zephyr/lib/board/imx8mp/*
+  driver/zephyr/lib/board/include/** driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/select/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 # gc_triangle (the three-apex read-back check) for the i.MX8MP and the
 # STM32MP257F-DK, and the DK's gl_test image. gc_triangle makes no GL call,
@@ -91,29 +192,140 @@ scope: vivante gltest drivers samples
 row: zephyr  imx8mp gc_triangle image, -Werror on our C files
 run: zephyr_triangle_image verdin_imx8mp/mimx8ml8/a53 gc_triangle imx8mp-gc_triangle
 scope: vivante gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/vivante/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/imx8mp/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/* driver/samples/zephyr/gc_triangle/** driver/soc/** driver/src/*
+  driver/src/display/** driver/src/vivante/* driver/src/vivante/hw/**
+  driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/* driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
+  examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+  examples/triangle-rust/Cargo.toml examples/triangle/** examples/zephyr.cmake include/*
+  include/EGL/** include/GLES3/** include/KHR/* src/* src/core/* src/gl/** src/mali/** src/msaa_hw/*
+  src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
+  src/shaderc/online/powervr/** src/shaderc/online/select/** src/shaderc/online/vivante/**
+  src/v3d/** src/vivante/** tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
+  tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  stm32mp257f-dk gc_triangle image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_triangle stm32mp257f-dk-gc_triangle
 scope: vivante gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**
+  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/yakogl_dir.cmake
+  driver/samples/zephyr/gc_triangle/** driver/soc/** driver/src/* driver/src/vivante/*
+  driver/src/vivante/hw/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/*
+  driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/*
+  src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/select/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  stm32mp257f-dk gl_test image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 gl_test stm32mp257f-dk-gl_test
   -DCONFIG_GL_TEST_MP2_SET_HEAD=y
 scope: vivante gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**
+  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/**
+  driver/samples/zephyr/gl_test/** driver/soc/** driver/src/* driver/src/vivante/*
+  driver/src/vivante/hw/** driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/select/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
+  tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The DK's fence and clear samples (no GL call, as gc_triangle: no present
 # hook to check).
 row: zephyr  stm32mp257f_dk gc_fence image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_fence stm32mp257f_dk-gc_fence
 scope: vivante gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**
+  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/yakogl_dir.cmake
+  driver/samples/zephyr/gc_fence/** driver/soc/** driver/src/* driver/src/vivante/*
+  driver/src/vivante/hw/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/*
+  driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/*
+  src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/select/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  stm32mp257f_dk gc_clear image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_clear stm32mp257f_dk-gc_clear
 scope: vivante gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**
+  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/yakogl_dir.cmake
+  driver/samples/zephyr/gc_clear/** driver/soc/** driver/src/* driver/src/vivante/*
+  driver/src/vivante/hw/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/*
+  driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/*
+  src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/select/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  rpi4 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_4b gl_test rpi4
 scope: v3d gltest drivers samples
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/*/*/board.yml driver/boards/*/armadillo_x2/board.yml
+  driver/boards/*/nanopc_t6/board.yml driver/boards/*/ok3572_c/board.yml
+  driver/boards/*/rpi_zero_2w/board.yml driver/boards/*/stm32mp257f_dk/board.yml
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/** driver/rust/Cargo.toml
+  driver/rust/src/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/* driver/samples/zephyr/gl_test/** driver/soc/** driver/src/*
+  driver/src/v3d/** driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/rpi4/**
+  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
+  examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+  examples/triangle-rust/Cargo.toml examples/triangle/** include/** src/* src/core/* src/gl/**
+  src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/v3d/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** third_party/mesa-26.2.1/include/**
+  third_party/mesa-26.2.1/src/broadcom/** third_party/mesa-26.2.1/src/util/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/v3d/* tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The direct-boot images (docs/notes/am62p-direct-boot.md,
 # docs/notes/imx8mp-direct-boot.md): examples/triangle for each board's
@@ -123,6 +335,25 @@ row: zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), bo
 run: zephyr_direct_images
 scope: pvr vivante drivers samples tools
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/compat/** driver/drivers/** driver/dts/**
+  driver/include/yakogl_drv/** driver/lib/tisci_zephyr/* driver/rust/Cargo.toml
+  driver/rust/include/** driver/rust/src/** driver/samples/zephyr/boot_stage2/**
+  driver/samples/zephyr/cluster/include/** driver/samples/zephyr/common/* driver/soc/**
+  driver/src/** driver/tools/offsetof/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/*
+  driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/** driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/* driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/**
+  examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+  examples/triangle-rust/Cargo.toml examples/triangle/** examples/zephyr.cmake include/** src/*
+  src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/select/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tests/reference/** third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/**
+  third_party/mesa-26.2.1/src/util/* third_party/ti-img-rogue-ddk-25.2/** tools/* tools/*/Cargo.toml
+  tools/*/gl_test_es100/interp_color.frag tools/*/gl_test_es100/passthrough.vert
+  tools/*/internal/es/fbload.frag tools/*/panthor/Cargo.toml tools/*/zephyr-modules.sh zephyr/**
 
 # gl_test on the Mali (the GL core, the online compiler, the Mali backend,
 # the OSAL over our own kernel side). The image embeds the Mali's CSF
@@ -135,6 +366,25 @@ run: zephyr_nanopc_t6_mali_image $MALI_CSFFW gl_test nanopc_t6-gl_test
 scope: mali gltest drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/** driver/samples/zephyr/gl_test/** driver/soc/** driver/src/*
+  driver/tools/mkmalifw.sh driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
+  src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 # gl_test on the Verdin iMX95's Mali-G310 (read-back, no display): the
 # same firmware, the same gap.
@@ -143,6 +393,24 @@ run: zephyr_verdin_imx95_gltest_image $MALI_CSFFW
 scope: mali gltest drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/**
+  driver/samples/zephyr/gl_test/* driver/samples/zephyr/gl_test/src/** driver/soc/** driver/src/*
+  driver/tools/mkmalifw.sh driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/**
+  examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+  examples/triangle-rust/Cargo.toml examples/triangle/** include/** src/* src/core/* src/gl/**
+  src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  src/shaderc/online/mali/* src/shaderc/online/mali/isa/** src/shaderc/online/powervr/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 # glmark2-es2 on the Verdin iMX95's Mali-G310 (driver/samples/zephyr/
 # glmark2, boards/verdin_imx95_mimx9596_a55.conf): built only. It needs
@@ -155,3 +423,21 @@ needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/*.cmake
+  driver/samples/zephyr/glmark2/** driver/soc/** driver/src/* driver/tools/mkmalifw.sh
+  driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/include/**
+  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
+  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/**
+  examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+  examples/triangle-rust/Cargo.toml examples/triangle/** include/* include/EGL/** include/GLES3/**
+  include/KHR/* src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+  src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
+  src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
+  tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**

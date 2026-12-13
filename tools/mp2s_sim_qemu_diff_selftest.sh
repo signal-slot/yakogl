@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd tools/mp2s_script_sim.py
+# gate-reads: tools/mp2s_sim_qemu_diff.sh
 #
 # Selftest of mp2s_sim_qemu_diff.sh's comparison logic on canned sequences, of
 # its simulator-side normalizer on the real simulator, and of its clean skip

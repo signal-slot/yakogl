@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_model.py
 #
 # mp2s_model_selftest.sh - tools/mp2s_model.py without a board (plan #362,
 # item fault-model).

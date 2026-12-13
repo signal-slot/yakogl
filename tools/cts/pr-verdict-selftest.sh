@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/pr-verdict.py tools/cts/testdata/pr-verdict/**
 #
 #   tools/cts/pr-verdict-selftest.sh
 #

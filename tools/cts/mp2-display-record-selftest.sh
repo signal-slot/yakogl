@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/mp2-display-record.py
 #
 # mp2-display-record-selftest.sh - mp2-display-record.py on synthetic logs.
 #   bash tools/cts/mp2-display-record-selftest.sh

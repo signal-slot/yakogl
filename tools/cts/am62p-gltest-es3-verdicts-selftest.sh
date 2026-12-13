@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/am62p-gltest-es3-verdicts.py tools/cts/check-tree-log.py
+# gate-reads: tools/cts/common-tally.py tools/cts/pr-verdict.py
 # Selftest of tools/cts/am62p-gltest-es3-verdicts.py on synthetic, redacted AM62P serial-log
 # snippets of the gl_test ES 3.0 image (cases 196-205), written under a mktemp dir in $TMPDIR:
 # a clean run, a GPU reset inside case 203, a watchdog restart inside case 203, case 201

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/board-session-lib.sh tools/board.sh tools/cts/x2-common.sh
+# gate-reads: tools/rpi5/boot-config.sh tools/uboot-netboot-lib.sh
 #
 # board-x2-selftest.sh: tools/board.sh's x2 paths are bounded and logged, without
 # a board. The x2 block of board.sh (b, act, x2_timed, the step log) and its

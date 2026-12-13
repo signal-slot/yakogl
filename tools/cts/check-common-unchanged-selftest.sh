@@ -6,6 +6,7 @@
 # throwaway tree. Host only, no board.
 # gate-row: row: tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)
 # gate-row: run: no_board_env bash tools/cts/check-common-unchanged-selftest.sh
+# gate-row: reads: tools/cts/check-common-unchanged.py tools/cts/common-tally.py
 #
 #   tools/cts/check-common-unchanged-selftest.sh
 #
