@@ -100,9 +100,9 @@ in the check.rows file of the directory of what it checks:
 - `run:` is the command, split as a POSIX shell splits words (quotes, no
   expansion), run from the top of the checkout. Its first word is a
   program on PATH, a tracked file (a path with a `/`), or one of check.sh's
-  shared functions (no_board_env, selftest_row, cargo_test,
-  mali_known_failures, cargo; in a script's header also cargo_test_judged
-  <the script> -- <cargo_test arguments>, the script reading the tests'
+  shared functions (no_board_env, selftest_row, cargo_test, cargo; in a
+  script's header also cargo_test_judged <the script> -- <cargo_test
+  arguments>, the script reading the tests'
   output on stdin and cargo_test's status in CARGO_TEST_STATUS; in a zephyr
   row also zephyr_werror_image and the other zephyr_* helpers).
 - `scope:` the scopes that reach the row (the words of check.sh's `scope`

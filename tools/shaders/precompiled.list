@@ -94,10 +94,10 @@
 #
 # Our compiler's sources: the PowerVR build takes the `src` lines and every
 # source a `pair` names; the GC7000 build every shader of a `gc7000`
-# directory and the pair sources in them. A source our compiler refuses
-# (tests/fixtures/online_refused_<gpu>[_es2].txt, which tests/online_corpus.rs
-# pins message for message) is reported and left out, with every pair that
-# names it; any other failure fails the run. The internal directories hold
+# directory and the pair sources in them. A source our compiler refuses by
+# design (desktop GLSL; GLSL ES 3.00 in a build that reports ES 2.0, as
+# tests/online_corpus.rs holds the corpus to) is reported and left out, with
+# every pair that names it; any other failure fails the run. The internal directories hold
 # no table's sources: `internal/` is GLSL 450 for Mesa (the reference
 # programs in tests/reference/, tools/glsl2usc.sh's usc-blob calls and
 # gen_shader_table.py's clear_shader), `internal/es/` the GLSL ES twins our
