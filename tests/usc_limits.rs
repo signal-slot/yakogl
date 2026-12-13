@@ -3048,9 +3048,9 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
      * is a smaller number reported as the same fact. */
     assert!(total >= 113, "the source table shrank to {total}");
     /* How many vertex shaders the path carries through (`ok`, printed) is a
-     * record of progress, not a check: a source the compiler newly refuses
-     * moves its line of tests/fixtures/online_refused_powervr*.txt
-     * (tests/online_corpus.rs), and the list of refusals above is printed. */
+     * record of progress, not a check: tests/online_corpus.rs holds every
+     * source to compile or be refused by design, and the list of refusals
+     * above is printed. */
     /* Each peak against what holds it. These are the numbers step (3) will
      * rely on, and a corpus that grows past one of them must say so here
      * rather than in a wrong picture on the board. */

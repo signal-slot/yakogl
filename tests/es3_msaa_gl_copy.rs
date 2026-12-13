@@ -678,6 +678,10 @@ fn copy_with_a_4x_draw_framebuffer_and_a_1x_read_framebuffer() {
 /// Resolve into a texture level, then draw a program that samples it: the
 /// back end is handed that texture, holding the resolved colour.
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "https://github.com/signal-slot/yakogl/issues/18093: texture(s, vec2(0.5)) in a highp GLSL ES 3.00 fragment shader fails an invariant (MaliError::Defect(Operand))"
+)]
 fn a_later_draw_samples_the_resolved_texture() {
     let _g = context_ms4();
     let tex = texture();

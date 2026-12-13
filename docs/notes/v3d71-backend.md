@@ -990,7 +990,7 @@ host-test,gpu-v3d,shaderc-online,no-shader-table`. The corpora marked
 | dEQP-GLES2 `.test` library (external) | `shaderc71_es2_corpus.rs` | 1778 | 1778 | 0 (list empty) | 1819 of 1832 stage rows (`deqp_es2_lib_counts_71.tsv`) |
 | dEQP-GLES2 harvested programs (external) | `shaderc71_deqp_programs.rs` | 10599 | 9720 | 879, 6 of them 7.1-only | 9760 of 10599 (`deqp_es2_gen_counts_71.tsv`) |
 | in-tree dEQP repro shaders | `shaderc71_deqp_repro.rs` | 3 (`PROGRAMS`) | 3 (`COMPILE_71`; 4.2: `COMPILE_42` 3) | 0 (`REFUSED_71` empty) | 4 rows, 3 compiled, 1 refused (`deqp_repro_counts_71.tsv` header) |
-| tools/mali/testdata pairs | `shaderc71_mali_testdata.rs` | 1818 (`PAIRS`) | 1815 (`COMPILED_71`; 4.2: `COMPILED_42` 1814) | 3; `ONLY_71_REFUSED` 0, `known-uncompilable-v3d71-mali.txt` empty | 1454 of 1515 (`mali_testdata_counts_71.tsv` header) |
+| tools/mali/testdata pairs | `shaderc71_mali_testdata.rs` | 1818 (`PAIRS`) | 1815 (`COMPILED_71`; 4.2: `COMPILED_42` 1814) | printed, not listed (the tree is the Mali's); floors on the pairs each back end compiles | 1454 of 1515 (`mali_testdata_counts_71.tsv` header) |
 | GLES2 implementation-limit shaders | `shaderc71_limits.rs` | 19 (`PROGRAMS`) | 17 (`COMPILED_71`; 4.2: `COMPILED_42` 19) | 2, both 7.1-only (`EXPECTED_REFUSED_71`: varyings14, varyings15) | none |
 
 - **glmark2**: the other 24 of the 93 pairs are the cross product of an
