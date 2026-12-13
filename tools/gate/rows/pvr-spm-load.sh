@@ -24,6 +24,7 @@
 # gate-row: scope: pvr
 # gate-row: rowkey: key_spm_load
 # gate-row: quick: no
+# gate-row: reads: tools/pco_shc/**
 set -u
 capture() {
   local p

@@ -8,6 +8,9 @@
 # gate-row: row: gen     driver/src/pvr/generated == Mesa's csbgen on third_party
 # gate-row: run: tools/gate/rows/pvr-generated.sh
 # gate-row: scope: pvr
+# gate-row: reads: driver/src/pvr/generated/csbgen/**
+# gate-row:   third_party/mesa-26.2.1/src/imagination/csbgen/gen_pack_header.py
+# gate-row:   third_party/mesa-26.2.1/src/imagination/csbgen/rogue/*.xml
 set -u
 m=third_party/mesa-26.2.1/src/imagination/csbgen
 g=driver/src/pvr/generated/csbgen/rogue

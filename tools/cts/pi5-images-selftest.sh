@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deqp-tree-images.sh tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt
 #
 # Selftest of tools/cts/pi5-deqp-images.sh --dry-run over the repository's own
 # pi5-full-tree.txt: one build is listed per "# image <LABEL>:" block, with and

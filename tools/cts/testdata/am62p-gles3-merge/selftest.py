@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/am62p-gles3-merge.py tools/cts/check-tree-log.py
+# gate-reads: tools/cts/testdata/am62p-gles3-merge/**
 """Selftest of tools/cts/am62p-gles3-merge.py and check-tree-log.py on the made-up
 fixture slices next to this file (mkfixtures.py made them; no board data).
 

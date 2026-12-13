@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/*.py tools/cts/testdata/mali-fail-triage/*
 #
 #   sh tools/cts/imx95-uart-slice-selftest.sh
 #

@@ -11,6 +11,7 @@
 # gate-row: run: tools/gate/rows/drivers-imx95-regs.sh
 # gate-row: gap-unless: tools/gate/rows/drivers-imx95-regs.sh --probe
 # gate-row: scope: drivers
+# gate-row: reads: driver/rust/src/soc/imx95/** tools/hal-nxp/gen_regs.py
 set -u
 hal_nxp_dir=${HAL_NXP_DIR:-$HOME/com/github/zephyrproject-rtos/modules/hal/nxp}
 if [ "${1-}" = --probe ]; then

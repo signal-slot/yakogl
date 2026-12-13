@@ -7,6 +7,9 @@
 # and --notpass (slices.py state output) inputs. Host only.
 # gate-row: row: tools   pi4-rerun-set-selftest.sh (the Pi 4 dEQP-GLES3 images a set of fixed cases needs rerun)
 # gate-row: run: no_board_env bash tools/cts/pi4-rerun-set-selftest.sh
+# gate-row: reads: tools/cts/gles3-mustpass.txt tools/cts/pi4-gles3-resplit.py
+# gate-row:   tools/cts/pi4-gles3-tree.txt tools/cts/pi4-rerun-set.py
+# gate-row:   tools/cts/testdata/pi4-rerun-set/reterminal/notpass.tsv
 #
 #   tools/cts/pi4-rerun-set-selftest.sh
 #

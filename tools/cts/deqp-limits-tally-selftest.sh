@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deqp-limits-tally.py tools/cts/gles3-mustpass.txt
+# gate-reads: tools/cts/testdata/deqp-limits-tally/**
 #
 #   tools/cts/deqp-limits-tally-selftest.sh
 #

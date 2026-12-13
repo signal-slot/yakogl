@@ -31,11 +31,13 @@ for_readers_row() {
   unset "FOR_READERS[$1]"
   ROW_KEY= ROW_NEEDS= ROW_NEEDS_HOW= ROW_WEIGHT= ROW_TESTS=
   ROW_USES=${b[4]}
+  ROW_READS= ROW_READS_AT=
+  [ -z "${b[13]}" ] || reads "${b[1]}" "${b[13]}"
   [ -z "${b[5]}" ] || rowkey "${b[5]}"
   [ -z "${b[6]}" ] || needs "${b[6]}" "${b[7]}"
   [ -z "${b[10]}" ] || weight "${b[10]}"
   [ -z "${b[11]}" ] || tests_row ${b[11]}
-  step "${b[2]}" "${b[@]:13}"
+  step "${b[2]}" "${b[@]:14}"
   ROW_KEY=$key ROW_NEEDS=$needs ROW_NEEDS_HOW=$how ROW_WEIGHT=$w ROW_TESTS=$tests
 }
 # rowkey <function> [args]: the row after it has an input key (below).
@@ -184,7 +186,8 @@ declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=()
 ROWS_REFUSED=0
 LANE_PULL=0
 ONLY_PULLER_LEFT=1
-# lane_skipped <uses> <scopes> <label> <key> <needs> <needs how> <command...>
+# lane_skipped <uses> <scopes> <label> <key> <needs> <needs how> <reads>
+# <reads at> <command...>
 lane_skipped() {
   local u saved
   saved=$(printf '%q ' "$@")
@@ -204,13 +207,14 @@ lane_writers() {
       eval "w=(${LANE_SKIPPED[$name]})"
       unset "LANE_SKIPPED[$name]"
       ROW_SCOPES=${w[1]} ROW_USES=${w[0]} ROW_KEY=${w[3]} ROW_NEEDS=${w[4]} ROW_NEEDS_HOW=${w[5]} LANE_PULL=1
+      ROW_READS=${w[6]} ROW_READS_AT=${w[7]}
       if [ -n "${LANE_SKIPPED_ONLY[$name]+x}" ]; then
         only_left_n=$((only_left_n - 1))
       else
         skips=$((skips - 1))
       fi
       saved=$only_left_n
-      step "${w[2]}" "${w[@]:6}"
+      step "${w[2]}" "${w[@]:8}"
       [ "$only_left_n" -gt "$saved" ] ||
         queue_line "      (planned for '$label': it reads lane $name, which that row writes)"
       ROW_SCOPES=$scopes

@@ -12,6 +12,17 @@
 # gate-row: run: tools/gate/rows/v3d71-checks.sh
 # gate-row: scope: v3d71
 # gate-row: uses: w:v3d-mesa
+# gate-row: reads: driver/rust/include/** driver/samples/zephyr/gl_test/CMakeLists.txt
+# gate-row:   driver/samples/zephyr/gl_test/src/** driver/src/v3d/**
+# gate-row:   driver/zephyr/lib/board/common/** driver/zephyr/lib/board/include/**
+# gate-row:   driver/zephyr/lib/board/rpi4/** driver/zephyr/lib/board/rpi5/**
+# gate-row:   driver/zephyr/lib/board/rpi5_scanout/** driver/zephyr/lib/board/test/** include/EGL/**
+# gate-row:   include/KHR/* third_party/mesa-26.2.1/include/**
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/** third_party/mesa-26.2.1/src/c11/**
+# gate-row:   third_party/mesa-26.2.1/src/compiler/* third_party/mesa-26.2.1/src/gallium/**
+# gate-row:   third_party/mesa-26.2.1/src/util/** tools/board.sh tools/gate/lib.sh
+# gate-row:   tools/probes/rpi_5/common/tri_check/** tools/probes/rpi_5/rpi5_clear/src/**
+# gate-row:   tools/v3d/** tools/vivante/es100.py tools/vivante/glsl2vivante.py
 set -u
 . tools/gate/lib.sh
 tools/v3d/check71.sh

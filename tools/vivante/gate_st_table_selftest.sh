@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/vivante/gate_st_table.sh
 #
 # gate_st_table_selftest.sh - checks tools/vivante/gate_st_table.sh with stub
 # etna_shc and generator programs, without a Mesa tree.

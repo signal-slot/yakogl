@@ -31,6 +31,20 @@
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-powervr
 # gate-row: quick: no
+# gate-row: reads: **/*.rs Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/**
+# gate-row:   driver/rust/Cargo.toml driver/rust/src/*
+# gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
+# gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
+# gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+# gate-row:   src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+# gate-row:   src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
+# gate-row:   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+# gate-row:   tests/fixtures/online_refused_powervr.txt tests/fixtures/precompile_counts/**
+# gate-row:   tests/fixtures/precompile_refused_powervr.txt
+# gate-row:   third_party/mesa-26.2.1/src/imagination/csbgen/*
+# gate-row:   third_party/mesa-26.2.1/src/imagination/include/* tools/check_rustc_slot.py
+# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/** tools/shaders/**
+# gate-row:   tools/yakogl-tools/**
 #
 # gate-row: row: gen     precompiled table gpu-vivante: deterministic, rows == fresh compiles, counts pinned, compiles
 # gate-row: run: tools/precompile/prove.sh gpu-vivante
@@ -38,6 +52,18 @@
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-vivante
 # gate-row: quick: no
+# gate-row: reads: **/*.rs Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/rust/Cargo.toml
+# gate-row:   driver/rust/src/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+# gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
+# gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+# gate-row:   src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+# gate-row:   src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
+# gate-row:   src/shaderc/online/powervr/** src/shaderc/online/select/**
+# gate-row:   src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+# gate-row:   tests/fixtures/online_refused_gc7000.txt tests/fixtures/precompile_counts/**
+# gate-row:   tests/fixtures/precompile_refused_gc7000.txt tools/check_rustc_slot.py
+# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/** tools/shaders/**
+# gate-row:   tools/yakogl-tools/**
 #
 # gate-row: row: gen     precompiled table gpu-powervr,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
 # gate-row: run: tools/precompile/prove.sh gpu-powervr,report-es2
@@ -45,6 +71,20 @@
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-powervr,report-es2
 # gate-row: quick: no
+# gate-row: reads: **/*.rs Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/**
+# gate-row:   driver/rust/Cargo.toml driver/rust/src/*
+# gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
+# gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
+# gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+# gate-row:   src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+# gate-row:   src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
+# gate-row:   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+# gate-row:   tests/fixtures/online_refused_powervr_es2.txt tests/fixtures/precompile_counts/**
+# gate-row:   tests/fixtures/precompile_refused_powervr_es2.txt
+# gate-row:   third_party/mesa-26.2.1/src/imagination/csbgen/*
+# gate-row:   third_party/mesa-26.2.1/src/imagination/include/* tools/check_rustc_slot.py
+# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/** tools/shaders/**
+# gate-row:   tools/yakogl-tools/**
 #
 # gate-row: row: gen     precompiled table gpu-vivante,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
 # gate-row: run: tools/precompile/prove.sh gpu-vivante,report-es2
@@ -52,6 +92,18 @@
 # gate-row: uses: w:precompile-bin
 # gate-row: rowkey: key_prove gpu-vivante,report-es2
 # gate-row: quick: no
+# gate-row: reads: **/*.rs Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/rust/Cargo.toml
+# gate-row:   driver/rust/src/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+# gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
+# gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+# gate-row:   src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+# gate-row:   src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
+# gate-row:   src/shaderc/online/powervr/** src/shaderc/online/select/**
+# gate-row:   src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+# gate-row:   tests/fixtures/online_refused_gc7000_es2.txt tests/fixtures/precompile_counts/**
+# gate-row:   tests/fixtures/precompile_refused_gc7000_es2.txt tools/check_rustc_slot.py
+# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/** tools/shaders/**
+# gate-row:   tools/yakogl-tools/**
 set -euo pipefail
 
 ARTEFACTS=0

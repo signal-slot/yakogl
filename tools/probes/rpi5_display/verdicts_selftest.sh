@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/verdicts.sh
 #
 #   tools/probes/rpi5_display/verdicts_selftest.sh
 #

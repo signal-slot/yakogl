@@ -15,3 +15,6 @@ row: run     pvr ddk_abi_check (FWIF numbers = the vendored DDK 25.2 headers)
 run: sh -c 'exec tools/host_c_check.sh build/pvr-check/ddk_abi_check
   cc -std=gnu11 -Wall -Wextra -Werror $(driver/tools/offsetof/ddk-cflags.sh)
   driver/tools/offsetof/ddk_abi_check.c'
+reads: driver/compat/* driver/tools/offsetof/** third_party/ti-img-rogue-ddk-25.2/config/**
+  third_party/ti-img-rogue-ddk-25.2/hwdefs/** third_party/ti-img-rogue-ddk-25.2/include/**
+  third_party/ti-img-rogue-ddk-25.2/services/include/* tools/host_c_check.sh

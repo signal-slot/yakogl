@@ -17,6 +17,8 @@ scope: mali local
 
 row: tools   mali known-failures judge self-test
 run: tools/mali/known-failures-selftest.sh
+reads: src/* src/shaderc/* tools/mali/known-failures-selftest.sh tools/mali/known-failures.sh
+  tools/selftest_checks.sh
 
 # The Mali's crates of their own (yakogl-mali-isa, yakogl-mali-genxml: the
 # packages under MALI_TEST_SOURCES), linted with every target; they read no
