@@ -12,7 +12,11 @@
 # (src/pvr/backend.rs:5246). Commit 86ab29e89 addresses it (spilled
 # attachments restored by the frame load, spilled clear drawn). This is not
 # the half-float array spill of pvr-f16-array-tilebuffer-spill. Issue #313.
-# The next board run at a commit containing 86ab29e89 (tree-r6) decides
-# whether the family is fixed; once these cases pass, drop the family.
+# Host tests: tests/es3_pvr_spill_load.rs guards 86ab29e89 (frame load and
+# spilled clear; gate features host-test,gpu-powervr,shaderc-online);
+# tests/pvr_tb_spill_layout.rs guards 11514517c (the store dword; same features).
+# The first AM62P gles3 slice at a commit containing 86ab29e89 decides
+# whether the family is fixed (ff166d68 does not contain it, so its rows are
+# expected to still fail these cases); once they pass, drop the family.
 dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*	^Shader output 0 is outside acceptable range$
 dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*	^Shader output 0 is outside acceptable range$
