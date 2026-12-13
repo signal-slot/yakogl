@@ -1538,11 +1538,14 @@ fn fold_const16(a: AluOp, p: u32, q: u32) -> Result<u32, MaliError> {
 /// (`bi_vectorize_filter`), `p[i]` and `q[i]` lane `i`'s operands (fp32
 /// bits, at most four lanes). `nir_opt_algebraic` runs before
 /// `nir_opt_constant_folding` in the optimisation loop, and its
-/// `fmul(nsz,nnan) a, 0.0 -> 0.0` (nir_opt_algebraic.py:277-278) matches
-/// an operand that is +0.0 or -0.0 in every lane of the instruction: the
-/// product is then +0.0 in every lane. A zero product of a pair whose zero
-/// operand is not zero in both lanes is the fold's IEEE product, the sign
-/// kept (`0.0 * -1.0` is -0.0). So a lane alone that multiplies by a zero
+/// `fmul(nsz,nnan) a, 0.0 -> 0.0` and `a, -0.0 -> 0.0`
+/// (nir_opt_algebraic.py:277-278) match an operand that is +0.0 in every
+/// lane of the instruction, or -0.0 in every lane (a rule's constant
+/// matches a source whose every lane equals it, the sign of a zero
+/// checked, nir_search.c; [`zero_lanes`]): the product is then +0.0 in
+/// every lane. A zero product of a pair whose zero operand is not one zero
+/// in both lanes (`(0.0, -0.0)`, fold-audit-fs item 2) is the fold's IEEE
+/// product, the sign kept (`0.0 * -1.0` is -0.0). So a lane alone that multiplies by a zero
 /// is +0.0 (deqp_kfold_c_cmp29_fs's lane z, `0.0 * e` with the constant
 /// global `e = -1.0`; deqp_mixcol_f2i_dead's `n * float(m)`, `0.0 * -2.0`:
 /// Mesa's FAU half 0x0000 where the IEEE product is 0x8000). A product of
@@ -1552,15 +1555,22 @@ fn fold_const16(a: AluOp, p: u32, q: u32) -> Result<u32, MaliError> {
 /// deqp_cfdead_vs_unread_nested's `vec4(1, -0.5, 1, 0.5).argb * vec4(1, 0,
 /// false, 0)`, lane z the FAU half 0x8000).
 fn fold_group16(a: AluOp, p: &[u32], q: &[u32], front_end: bool) -> Result<[u32; 4], MaliError> {
-    let zero = |s: &[u32]| s.iter().all(|&b| b & !F32_NEG_ZERO == 0);
     let mut r = [0; 4];
-    if a == AluOp::Fmul && !front_end && (zero(p) || zero(q)) {
+    if a == AluOp::Fmul && !front_end && (zero_lanes(p) || zero_lanes(q)) {
         return Ok(r);
     }
     for (o, (&p, &q)) in r.iter_mut().zip(p.iter().zip(q)) {
         *o = fold_const16(a, p, q)?;
     }
     Ok(r)
+}
+
+/// The lanes `s` (fp32 bits) are one zero of one sign, +0.0 in every lane
+/// or -0.0 in every lane: the constant source NIR's `fmul(a, 0.0)` or
+/// `fmul(a, -0.0)` matches on a 16-bit instruction (nir_search.c checks
+/// the sign of a zero on every lane), where `(0.0, -0.0)` matches neither.
+fn zero_lanes(s: &[u32]) -> bool {
+    [0, F32_NEG_ZERO].iter().any(|&z| s.iter().all(|&b| b == z))
 }
 
 /// IR value `v` is a constant expression of the GLSL source, which Mesa's
@@ -10800,11 +10810,19 @@ fn walk_instr(
             for &(g0, g1, split) in &groups[..ng] {
                 let lanes = g0..g1;
                 let all = |k: usize, bits: &[u32]| lanes.clone().all(|i| f.is_const(lane(vals, s[k], i), bits));
-                let rule = if all(1, ident) {
+                /* a rule's constant is one constant on every lane of the
+                 * pair, the sign of a zero checked (nir_search.c): `+
+                 * vec2(0.0, -0.0)` is no identity of `fadd` and `*
+                 * vec2(0.0, -0.0)` no zero of `fmul`, Mesa keeps the
+                 * operation (fold-audit-fs items 2 and 3: foldfs_zero_mul's
+                 * and _add's `FMA.v2f16` by the FAU word 0x80000000,
+                 * [`zero_lanes`]) */
+                let one = |k: usize, bits: &[u32]| bits.iter().any(|&b| all(k, &[b]));
+                let rule = if one(1, ident) {
                     Rule::IdentitySecond
-                } else if all(0, ident) {
+                } else if one(0, ident) {
                     Rule::IdentityFirst
-                } else if a == AluOp::Fmul && (all(1, &[0, F32_NEG_ZERO]) || all(0, &[0, F32_NEG_ZERO])) {
+                } else if a == AluOp::Fmul && (one(1, &[0, F32_NEG_ZERO]) || one(0, &[0, F32_NEG_ZERO])) {
                     Rule::Zero
                 } else if a == AluOp::Fmul && (all(1, &[F32_MINUS_ONE]) || all(0, &[F32_MINUS_ONE])) {
                     Rule::Negate
