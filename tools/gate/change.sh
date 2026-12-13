@@ -188,6 +188,9 @@ script_row_wanted() {
   shift
   [ -n "$SCRIPT_ROWS" ] || return 1
   grep -qxF -- "$label" "$SCRIPT_ROWS" && return 0
+  # a row that declares its reads is reached by a change of this script
+  # when it reads the script (wanted)
+  [ -z "${row_reads-}" ] || return 1
   for w in "$@"; do
     case "$w" in *.sh | *.py) ;; */*) [ -x "$w" ] || continue ;; *) continue ;; esac
     [ -f "$w" ] && grep -qE '^[[:space:]]*[^#[:space:]].*(^|[^A-Za-z0-9_.-])check\.sh' -- "$w" && return 0
@@ -218,6 +221,9 @@ claim_changes() {
   echo "check.sh: the claims of $(printf '%s\n' "$CLAIM_PATHS" | grep -c .) path(s) changed; they reach the scopes they had and have: ${CLAIM_SCOPES:-none}"
 }
 SCOPES=all
+# 1: the change reaches every row that declares its reads (wanted): this
+# script's machinery changed, or what its change reaches cannot be told
+GATE_ALL=0
 TEST_TARGETS=
 TESTS_NARROW=0
 # The targets of tests/ whose test code the change adds or edits (issue
@@ -264,9 +270,13 @@ if [ -n "$CHANGED_BASE" ]; then
   defs_re='tools/check\.sh|(.*/)?check\.rows'
   # a part of this script is this script (GATE_PARTS)
   for gate_file in ${GATE_PARTS[@]+"${GATE_PARTS[@]}"}; do defs_re="$defs_re|${gate_file//./\\.}"; done
-  if grep -qxE "$defs_re" <<<"$changed_paths" && rows_changed_by_script; then
-    scope_paths=$(printf '%s\n' "$changed_paths" | grep -vxE "$defs_re")
-    grep -qxE '(.*/)?check\.rows' <<<"$changed_paths" && claim_changes
+  if grep -qxE "$defs_re" <<<"$changed_paths"; then
+    if rows_changed_by_script; then
+      scope_paths=$(printf '%s\n' "$changed_paths" | grep -vxE "$defs_re")
+      grep -qxE '(.*/)?check\.rows' <<<"$changed_paths" && claim_changes
+    else
+      GATE_ALL=1
+    fi
   fi
   # shellcheck disable=SC2086  # the scopes are words
   SCOPES=$( { for cp in $scope_paths; do scope_of_path "$cp"; done; printf '%s\n' $CLAIM_SCOPES; } | grep . | sort -u | tr '\n' ' ')
@@ -275,9 +285,9 @@ if [ -n "$CHANGED_BASE" ]; then
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
   # tests/ (a tool, a table proof) reads a changed file, so every row; else
   # the targets. The rules about the text of tests/ are the row `tools   source
-  # rules` (tools/source_rules.py, scope treekey), not a test target; the scan
+  # rules` (tools/source_rules.py, reached by its reads), not a test target; the scan
   # of the whole tree for private values is the row `tools   redaction scan`
-  # (tools/release/check.rows, scope licence: every change reaches it).
+  # (tools/release/check.rows, which reads every tracked file: every change reaches it).
   case " $SCOPES " in *" tests "*)
     tests_paths=$(for cp in $changed_paths; do case " $(scope_of_path "$cp") " in *" tests "*) echo "$cp" ;; esac; done
       # a path whose claim changed, as a changed path
