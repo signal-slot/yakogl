@@ -1,6 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/samples/zephyr/deqp/boards/stm32mp257f_dk_stm32mp257fxx_a35.conf
+# gate-reads: tools/board-stm32mp2.sh tools/cts/deqp-uart-tally.py tools/cts/es2-accepted.txt
+# gate-reads: tools/cts/gles2-mustpass.txt tools/cts/imx8mp-full-tree.txt
+# gate-reads: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv
+# gate-reads: tools/cts/mp2-deqp-gles2-exclude.txt tools/cts/mp2-deqp-gles2.txt
+# gate-reads: tools/cts/mp2-deqp-list-check.sh tools/cts/mp2-deqp-shards.py
+# gate-reads: tools/cts/mp2-deqp-slot.py tools/cts/mp2-deqp-sweep.sh
+# gate-reads: tools/cts/mp2-log-redact-check.sh tools/cts/mp2-p9-diff.py
 #
 #   tools/cts/mp2_deqp_sweep_selftest.sh
 #
