@@ -37,180 +37,8 @@ not-read: tools/gate/rows/v3d-mesa.sh names tools/v3d/README.md	the gap text poi
 
 # Unreached readers on 9562cb5b1, all for plan #374's item scope-readers-fix.
 gen tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build) reads tools/cts/deps-env.sh	plan #374, item scope-readers-fix
-run mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-run mali route.sh measure on tools/mali/testdata (one row per pair) reads tools/mali/testdata/	plan #374, item scope-readers-fix
 run pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers) reads tools/pvr/km/README.md	plan #374, item scope-readers-fix
 run pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer) reads tools/pvr/km/README.md	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_487d.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_77c5.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_arith_const.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_bool_and.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_bool_uniform.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_const_fold.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_const_rcp16.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_constprod_left.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_corpus_diff.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_algrewrite.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_ar4dyn.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_arith.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_arithres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_audit.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_boolpix.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_cfdead.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_cfold2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_colourpair.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_constfdot.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_constop.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_constop_rcp16.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_constprod.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_constres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_constrnd.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_ctrlflow.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_ctrlres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_defects.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fcf2c.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fclane.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fclane2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fclres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fcr4.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fmaloc.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fmares.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fmares2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fr6u.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsarx.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsint.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsint2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsint3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsintres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsopform.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunif.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunif2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunif3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunif4.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunif5.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunif6.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunif7.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_fsunires.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_gaps.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_highpfs.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_idxloc.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_intrnd.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_intval.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_intval3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_intval4.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_intval5.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_intval_uniapi.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_intvalvs.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irdef.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irdefect.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irindex.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irindex2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irindex3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irindex4.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irvalues.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_irx.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_kfold.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_loops.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_loops2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_loops3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_loops4.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_loopundef.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_loopvs.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_misc.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_misc2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_misc3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_missing.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixcol.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixprec.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixprec2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixprec3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixprec4.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixprec5.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixprec6.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mixres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_mpunif.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_negzero.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_newtext.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_nonfin.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_opform.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_posvary.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_posvaryres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_precmix.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_res3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_structmember.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_t3gap.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_t4gap.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_tc5.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_texcoord.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_texmisc.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_texmiscres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_uniarr_dyn.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_uniarray.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_unif2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_unifmp.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_unitype.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_varydup.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_varylink.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_varylink2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_varyload.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_varyload2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_varyres.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vlx.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vrinflow.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vs16ref.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsconst.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsconst2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsconst3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vscprod.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsloop.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsloop2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsloop3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsloop4.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsmix.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsuarr.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsuniarr.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsuniarr2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsuniarr3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsunif.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_deqp_vsunif3.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_effect2d_tex.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_fau_page.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_fea0.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_fragcolor_lane.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_fragcoord16.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_fs_arith.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_fs_operand.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_fs_refract.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_ideas.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_int_loops.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_int_value_ideas.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_locals.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_loop_fp16.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_lower5_pow2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_lower6_dot.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_lower6_late.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_lower6_reflect.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_mploop.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_nonfinite_const.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_ref_selftest.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_sweep_shrink.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_terrain_fs.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_tex_dependent.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_tex_multi.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_tex_swizzle.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_tex_vertex.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_texcoord2.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_texcoord_425b.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_texcoord_lane.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_varying_branch.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_varying_load.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_vec_div.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_vs_arith.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_vs_cube_edge.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_vs_fma.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_vs_tex2d_cube.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir (tests/mali_locals.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir (tests/mali_shader_nir.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
 test host-test,gpu-powervr reads docs/notes/pre-study-rpi5.md	plan #374, item scope-readers-fix
 test host-test,gpu-powervr reads driver/docs/rpi5-v3d71-facts.md	plan #374, item scope-readers-fix
 test host-test,gpu-powervr reads driver/src/v3d/generated/v3d_packet_v71_pack.h	plan #374, item scope-readers-fix
@@ -377,7 +205,6 @@ test host-test,gpu-powervr,shaderc-online reads src/v3d/texuni71.rs	plan #374, i
 test host-test,gpu-powervr,shaderc-online reads src/v3d/tfuplan71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads src/v3d/uniform71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads src/v3d/zskeep71.rs	plan #374, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tests/fixtures/deqp_random_dead_cube/	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tests/gc_depth_format.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tests/gc_pe_overwrite.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tests/gc_pe_zs.rs	plan #374, item scope-readers-fix
@@ -441,7 +268,6 @@ test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads src/v3d/texu
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads src/v3d/tfuplan71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads src/v3d/uniform71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads src/v3d/zskeep71.rs	plan #374, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tests/fixtures/deqp_random_dead_cube/	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tests/gc_depth_format.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tests/gc_pe_overwrite.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tests/gc_pe_zs.rs	plan #374, item scope-readers-fix
@@ -505,7 +331,6 @@ test host-test,gpu-powervr,shaderc-online,report-es2 reads src/v3d/texuni71.rs	p
 test host-test,gpu-powervr,shaderc-online,report-es2 reads src/v3d/tfuplan71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads src/v3d/uniform71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads src/v3d/zskeep71.rs	plan #374, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/fixtures/deqp_random_dead_cube/	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/gc_depth_format.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/gc_pe_overwrite.rs	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/gc_pe_zs.rs	plan #374, item scope-readers-fix
@@ -688,12 +513,10 @@ test host-test,gpu-vivante,shaderc-online reads src/v3d/texuni71.rs	plan #374, i
 test host-test,gpu-vivante,shaderc-online reads src/v3d/tfuplan71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads src/v3d/uniform71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads src/v3d/zskeep71.rs	plan #374, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tests/fixtures/deqp_random_dead_cube/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tests/mali_libm_fold.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tests/reference/vivante_blobs_st.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tests/v3d_ds_plane.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/board.sh	plan #374, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/wedge-shaders/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/cts/wedge_probe/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/	plan #374, item scope-readers-fix
@@ -752,12 +575,10 @@ test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads src/v3d/texu
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads src/v3d/tfuplan71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads src/v3d/uniform71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads src/v3d/zskeep71.rs	plan #374, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tests/fixtures/deqp_random_dead_cube/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tests/mali_libm_fold.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tests/reference/vivante_blobs_st.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tests/v3d_ds_plane.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/board.sh	plan #374, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/wedge-shaders/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/wedge_probe/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/	plan #374, item scope-readers-fix
@@ -810,12 +631,10 @@ test host-test,gpu-vivante,shaderc-online,report-es2 reads src/v3d/texuni71.rs	p
 test host-test,gpu-vivante,shaderc-online,report-es2 reads src/v3d/tfuplan71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads src/v3d/uniform71.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads src/v3d/zskeep71.rs	plan #374, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tests/fixtures/deqp_random_dead_cube/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tests/mali_libm_fold.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tests/reference/vivante_blobs_st.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tests/v3d_ds_plane.rs	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/board.sh	plan #374, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/wedge-shaders/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/	plan #374, item scope-readers-fix
