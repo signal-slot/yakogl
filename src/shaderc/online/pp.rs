@@ -239,10 +239,17 @@ fn scan_version(src: &str) -> R<'_, (u32, Version)> {
          * up. Saying "desktop" there would send the author looking in the
          * wrong direction. */
         (300 | 310 | 320, false) => Err(Error::new(1, "#version", "an ES version number needs 'es' after it")),
-        (_, false) => Err(Error::new(1, "#version", "desktop GLSL source; this is an OpenGL ES compiler")),
+        (_, false) => Err(Error::new(1, "#version", DESKTOP_GLSL)),
         _ => Err(Error::new(1, "#version", "unsupported shading language version")),
     }
 }
+
+/// The refusal of a desktop GLSL source (a `#version` without `es` that is
+/// not 100): a class of refusal every build makes, by design.
+pub const DESKTOP_GLSL: &str = "desktop GLSL source; this is an OpenGL ES compiler";
+/// The refusal of a GLSL ES 3.00 source by a build that reports OpenGL ES 2.0
+/// (`report-es2`): a class of refusal by design.
+pub const ES300_IN_ES2: &str = "GLSL ES 3.00 source; this build reports OpenGL ES 2.0";
 
 /// Why a shader of `version` is refused, naming the dialect it is written in,
 /// or `None` when this build compiles it. The dialect is part of the fact:
@@ -252,7 +259,7 @@ fn out_of_scope(version: u32) -> Option<&'static str> {
     match version {
         310 => Some("GLSL ES 3.10 source; this compiler implements GLSL ES 1.00 and 3.00"),
         320 => Some("GLSL ES 3.20 source; this compiler implements GLSL ES 1.00 and 3.00"),
-        300 if cfg!(feature = "report-es2") => Some("GLSL ES 3.00 source; this build reports OpenGL ES 2.0"),
+        300 if cfg!(feature = "report-es2") => Some(ES300_IN_ES2),
         _ => None,
     }
 }

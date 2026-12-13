@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Criterion c1: after tools/mali/corpus-verdicts.sh, the femtovg and fvgtest
-programs of tools/mali/corpus-verdicts.txt are ok or refused for a texture
-only.  Prints each other refusal and exits 1; else prints a summary, exits 0.
+"""Criterion c1: the femtovg and fvgtest programs of the Mali back end's
+verdicts (what tools/mali/corpus-verdicts.sh prints, `<path>: ok` or
+`<path>: <refusal>`) are ok or refused for a texture only. Prints each other
+refusal and exits 1; else prints a summary, exits 0.
 
-    python3 -I tools/mali/fvg_refusals.py [tools/mali/corpus-verdicts.txt]
+    tools/mali/corpus-verdicts.sh | python3 -I tools/mali/fvg_refusals.py [-]
+    python3 -I tools/mali/fvg_refusals.py <verdicts file>
 """
 import sys
 
-DEFAULT = "tools/mali/corpus-verdicts.txt"
 PREFIXES = ("tools/shaders/femtovg/", "tools/shaders/fvgtest/", "tools/shaders/fvgtest_")
 
 # The refusal texts (after "<path>: Valhall: ") that count as texture refusals.
@@ -43,9 +44,12 @@ def classify(lines):
 
 
 def main(argv):
-    path = argv[1] if len(argv) > 1 else DEFAULT
-    with open(path, encoding="utf-8") as fh:
-        ok, texture, other = classify(fh)
+    path = argv[1] if len(argv) > 1 else "-"
+    if path == "-":
+        ok, texture, other = classify(sys.stdin)
+    else:
+        with open(path, encoding="utf-8") as fh:
+            ok, texture, other = classify(fh)
     for line in other:
         print(line)
     print(f"{ok} ok, {texture} texture refusal(s), {len(other)} other")
