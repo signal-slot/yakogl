@@ -41,14 +41,14 @@ locations dEQP looks up: `u.m0`, an array member element by element
 declaration order (`uniform_leaves()`). Each such member takes the next
 uniform index k, so the uniforms declared after a struct move up by its
 member count less one; a program without a struct numbers as before
-(`uniform_settings()`). A sampler member is not set (the run stops), nor is
-a struct defined inline in the uniform declaration. A plain array uniform
+(`uniform_settings()`). A sampler member is bound to a texture unit, not set (below); a struct defined inline in the uniform declaration. A plain array uniform
 (`uniform vec4 u[3];`) stays unset, as before: its location lookup is -1.
 
-`--struct-samplers` binds the sampler members of a struct uniform: each
-sampler leaf of `uniform_leaves()` (`u.m0`, `u.m2[1]`, ...) gets the next
-texture unit after the plain samplers, as a plain sampler does, and
-`--uniform-values` skips it instead of stopping.
+The sampler members of a struct uniform are bound like plain samplers, in
+structs, arrays of structs and nested structs: each sampler leaf of
+`uniform_leaves()` (`u.m0`, `u.m2[1]`, ...) takes the next texture unit at its
+declaration's place, and `--uniform-values` skips it. `--struct-samplers` is
+accepted and does nothing (it was the opt-in before this was the default).
 
 `--second-frame` draws again after the glFlush, without a clear, and flushes:
 the second frame starts from the first one's image, which Mesa reloads
@@ -384,7 +384,7 @@ def uniform_leaves(decl, ty, structs, defines=None):
     return expand(m.group(1), ty, u._resolve_size(m.group(2), defines or {}))
 
 
-def sampler_leaves(vs_text, fs_text, struct_samplers=False):
+def sampler_leaves(vs_text, fs_text, struct_samplers=True):
     """The (GL name, type) of every sampler to bind, in unit order: the
     plain sampler uniforms of `uniforms()`; with struct_samplers also the
     sampler leaves of the struct uniforms, each at its declaration's place."""
@@ -399,13 +399,13 @@ def sampler_leaves(vs_text, fs_text, struct_samplers=False):
     return out
 
 
-def uniform_settings(vs_text, fs_text, struct_samplers=False):
+def uniform_settings(vs_text, fs_text, struct_samplers=True):
     """What --uniform-values sets, in order: (GL name, type, floats, values),
     floats False for glUniform*iv. Value index k counts the uniforms of
     `uniforms()` in declaration order, each sampler keeping its place, and
     each member a struct uniform expands to (`uniform_leaves()`) taking the
     next k: a program without a struct numbers as `enumerate(uniforms())`.
-    Stops on a type it does not set (a sampler struct member among them)."""
+    Stops on a type it does not set (a sampler struct member too, when struct_samplers is False)."""
     structs = struct_types(vs_text, fs_text)
     defines = u._scan_defines(u.strip_comments(vs_text) + "\n" + u.strip_comments(fs_text))
     out, k = [], 0
@@ -491,8 +491,8 @@ def main():
     except (ValueError, IndexError, KeyError):
         print(__doc__, file=sys.stderr)
         return 2
-    struct_samplers = "--struct-samplers" in args
-    if struct_samplers:
+    struct_samplers = True
+    if "--struct-samplers" in args:
         args.remove("--struct-samplers")
     set_uniforms = "--uniform-values" in args
     if set_uniforms:
