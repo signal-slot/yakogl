@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Fixture of tools/cts/mp2_p9_diff_selftest.sh and mp2_deqp_results_selftest.sh: a copy of the results.tsv of an i.MX8MP dEQP-GLES2 whole-tree slice (29 entries, 19 failing names), written by tools/board.sh imx8mp tally.
