@@ -109,7 +109,7 @@ row_weight() {
     fi
     [ "${1-}" != no_board_env ] || shift
     case "${1-}" in
-    cargo_test | mali_known_failures)
+    cargo_test)
       w=$((POOL_CORES / 4))
       for a in "${@:2}"; do
         case "$a" in

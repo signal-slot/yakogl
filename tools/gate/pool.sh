@@ -20,9 +20,8 @@
 #
 # The weight comes from what the row runs (row_weight), not from a list of
 # rows:
-#   - a whole-suite test row (cargo_test or mali_known_failures that names
-#     no target: every test binary of a feature set) weighs a quarter of
-#     the cores. One alone does not fill the machine: its build has long
+#   - a whole-suite test row (cargo_test that names no target: every test
+#     binary of a feature set) weighs a quarter of the cores. One alone does not fill the machine: its build has long
 #     stretches of one compiler. On 8 cores a run of every row (docs/ci.md,
 #     section 1) took 1174 s one row at a time, 877 s with two and 547-593 s
 #     with four; and four whole-suite rows at once fill the CPU (above). So
