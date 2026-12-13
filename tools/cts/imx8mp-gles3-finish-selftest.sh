@@ -55,12 +55,12 @@ grep -qi 'warn' "$O/def.err" && { echo "FAIL stderr has a warning"; fail=1; } ||
 mkdir "$O/log"
 for d in "$R"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows*; do ln -s "$d" "$O/log/"; done
 python3 -I "$HERE/slices.py" state --log "$O/log" --board imx8mp,x2 --set gles3 --mustpass "$HERE/gles3-mustpass.txt" --cases |
-  awk -F'\t' '/^  [A-Za-z]+\t/ { sub(/^  /, "", $1); print $2 "\t" $1 }' | sort >"$O/slices.txt"
-grep -v '^#' "$O/out/notpass.tsv" | grep -v ':NoResult ' | sed 's/^e[0-9]*:\([A-Za-z]*\) \(.*\)$/\2	\1/' | sort >"$O/finish.txt"
+  awk -F'\t' '/^  [A-Za-z]+\t/ { sub(/^  /, "", $1); print $2 "\t" $1 }' | LC_ALL=C sort >"$O/slices.txt"
+grep -v '^#' "$O/out/notpass.tsv" | grep -v ':NoResult ' | sed 's/^e[0-9]*:\([A-Za-z]*\) \(.*\)$/\2	\1/' | LC_ALL=C sort >"$O/finish.txt"
 [ -s "$O/slices.txt" ] && ck "notpass.tsv's rows other than NoResult == the slices' cases ($(wc -l <"$O/slices.txt" | tr -d ' '))" \
   "$O/finish.txt" "$O/slices.txt" || { echo "FAIL no case from the slices"; fail=1; }
-grep -v '^#' "$O/out/compare.tsv" | cut -f5 | sort >"$O/compare-cases.txt"
-cut -f1 "$O/slices.txt" >"$O/slice-cases.txt"
+grep -v '^#' "$O/out/compare.tsv" | cut -f5 | LC_ALL=C sort >"$O/compare-cases.txt"
+cut -f1 "$O/slices.txt" | LC_ALL=C sort >"$O/slice-cases.txt"
 ck "compare.tsv has one row per case of the slices" "$O/compare-cases.txt" "$O/slice-cases.txt"
 # without --partial the four slices are an incomplete campaign: the chain stops at step 1
 if sh "$R/tools/cts/imx8mp-gles3-finish.sh" --commit 9bc82915 "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
