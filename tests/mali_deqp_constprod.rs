@@ -64,6 +64,9 @@ const LOWERED: &[&str] = &[
      * them (plan #377 lower-constfold-transc, nir_fs.rs `all_const`) */
     "foldcall_reflect_fs",
     "litfirst_vs",
+    /* `reflect` of highp floats, `ffma(-(N + N), I * N, I)` (plan #435
+     * fmavs-lower-arith, nir.rs `is_reflect1`) */
+    "fma_geom_reflect_vs",
 ];
 
 /// The references that compile with other words than Mesa's: each has an
@@ -81,10 +84,6 @@ const REFUSED: &[(&str, &str)] = &[
     (
         "constchain_loop_vs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "fma_geom_reflect_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
         "fma_geom_refract_vs",
@@ -186,8 +185,8 @@ fn fma_foldcall_refract_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_foldcall_refract_vs");
 }
 
+/// operator.geometric.reflect.highp_float_vertex.
 #[test]
-#[ignore = "refused: operator.geometric.reflect.highp_float_vertex (pinned by refusals_pinned)"]
 fn fma_geom_reflect_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_geom_reflect_vs");
 }
