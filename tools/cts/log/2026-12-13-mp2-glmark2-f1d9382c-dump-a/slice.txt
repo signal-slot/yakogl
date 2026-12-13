@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-mp2-glmark2-f1d9382c-dump-a: console frame dumps of glmark2-es2 scenes 2,3,4,12-17,19,24 at 800x600, one scene a boot, by-eye verdicts (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=f1d9382c4527648a34be5c48d3a5d3f9b6a58331
+date=2026-12-13
+result=cases
+value=ms
+scope=rows 2,3,4,12,13,14,15,16,17,19,24 of the default list; CONFIG_GLMARK2_SIZE="800x600", CONFIG_GLMARK2_FRAME_DUMP=y and CONFIG_GLMARK2_ARGS="-b <scene>" from conf fragments; value is the image's own frame time (glmark2-frame), not upstream's FrameTime, which counts the dump
