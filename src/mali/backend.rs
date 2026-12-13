@@ -183,8 +183,12 @@ pub const NOT_BUILT_TARGETS_PRELOAD: &str =
 /// a draw): the clear quad writes target 0 only.
 pub const NOT_BUILT_TARGETS_CLEAR: &str =
     "mali: a colour clear of several targets other than one whole clear of every target before any draw is not built yet";
-/// glDrawBuffers({GL_NONE, ATT1}): the list starts past fragment output 0.
-pub const NOT_BUILT_OUTPUT_SHIFT: &str = "mali: a draw whose first draw buffer is GL_NONE is not built yet";
+/// A colour clear drawn as a quad (masked or scissored, or after a draw)
+/// in a frame whose draw buffer list starts with GL_NONE
+/// (`GlesDrawTarget::out_shift`): the clear program writes output 0, which
+/// such a frame stores nowhere ([`frame::OpenFrame::empty_slots`]).
+pub const NOT_BUILT_SHIFTED_CLEAR: &str =
+    "mali: a colour clear drawn as a quad into a framebuffer whose first draw buffer is GL_NONE is not built yet";
 pub const NOT_BUILT_TARGET_FORMAT: &str =
     "mali: a colour target other than RGBA8888, XRGB8888, RGB565 or RGBA16F is not built yet";
 /// The row pitch in bytes does not fit the Render Target descriptor's
@@ -462,6 +466,11 @@ struct TargetKey {
     /// (`more[k - 1]`), (0, 0) past the last: the sample store's key of
     /// each ([`sample_id_of`]), as `id` / `gen` are target 0's.
     more_ids: [(u32, u32); DRAW_TARGETS - 1],
+    /// `targets[0].out_shift`: the draw buffers before target 0 that are
+    /// GL_NONE, the frame's render target slots with no surface
+    /// ([`frame::begin_frame_slots`]); 0 for a depth-only draw. Another
+    /// shift stores the program's outputs elsewhere: another frame.
+    out_shift: u8,
 }
 
 /// Where one plane of the open frame's attachment starts.
@@ -1591,8 +1600,11 @@ fn check(d: &GlesDraw) -> Result<(), FrameError> {
     }
     /* a depth-only draw has no colour target to check */
     if !depth_only(d) {
-        if d.targets[0].out_shift != 0 {
-            return not_built(NOT_BUILT_OUTPUT_SHIFT);
+        /* glDrawBuffers({GL_NONE, ATT1}): target k is stored by fragment
+         * output k + out_shift, slots 0.. out_shift - 1 have no surface
+         * (`open_frame`) */
+        if usize::from(d.targets[0].out_shift) + usize::from(d.num_targets.max(1)) > DRAW_TARGETS {
+            return Err(FrameError::Invalid(INVALID_TARGET_COUNT));
         }
         target_format(d)?;
         if d.num_targets > 1 {
@@ -3148,6 +3160,7 @@ impl TargetKey {
             id: d.target_id,
             gen: d.target_gen,
             more_ids,
+            out_shift: if depth_only(d) { 0 } else { d.targets[0].out_shift },
         }
     }
 
@@ -3257,7 +3270,9 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     let mut f = if depth_only {
         frame::begin_frame_depth_only(&mut a.desc, &mut cs)?
     } else {
-        frame::begin_frame_targets(&mut a.desc, &mut cs, &more[..n])?
+        /* slots 0..out_shift have no surface (`check` bounds the shift) */
+        let empty = ((1u16 << key.out_shift) - 1) as u8;
+        frame::begin_frame_slots(&mut a.desc, &mut cs, &more[..n], empty)?
     };
     f.alpha_bits = key.alpha_bits;
     let store = if target.samples == 4 && !depth_only {
@@ -3748,6 +3763,10 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     /* the clear quad's program writes output 0, target 0 only */
     if quad.colour && key.more[0].is_some() {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGETS_CLEAR).into());
+    }
+    /* and output 0 is stored nowhere when the list starts with GL_NONE */
+    if quad.colour && key.out_shift != 0 {
+        return Err(FrameError::NotBuilt(NOT_BUILT_SHIFTED_CLEAR).into());
     }
     let o = g.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     for aspect in 0..2 {

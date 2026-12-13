@@ -902,6 +902,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         let mut two_buffers = two_clear;
         two_buffers.clear_target_mask = 0x3;
         let shifted = state(|d| d.targets[0].out_shift = 1);
+        let shifted_scissored = state(|d| (d.targets[0].out_shift, d.clear_quad) = (1, true));
+        let shifted_past = state(|d| (d.targets[0].out_shift, d.num_targets) = (DRAW_TARGETS as u8, 1));
         let multisampled = state(|d| d.samples = 4);
         let two_samples = state(|d| d.samples = 2);
         let msaa_depth = state(|d| (d.samples, d.depth_test, d.depth_func) = (4, true, backend::GLES_CMP_LESS));
@@ -1048,7 +1050,9 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
                 not_built(NOT_BUILT_TARGETS_CLEAR),
             ),
             ("a blend shader into two targets", why(&two(const_blend)), not_built(frame::NOT_BUILT_MRT)),
-            ("draw buffer 0 GL_NONE", why(&shifted), not_built(NOT_BUILT_OUTPUT_SHIFT)),
+            ("draw buffer 0 GL_NONE is built", why(&shifted), built),
+            ("a scissored clear, draw buffer 0 GL_NONE", why(&shifted_scissored), not_built(NOT_BUILT_SHIFTED_CLEAR)),
+            ("draw buffer 0 GL_NONE, past the targets", why(&shifted_past), invalid(INVALID_TARGET_COUNT)),
             ("a 4x target is built", why(&multisampled), built),
             ("a 2x target", why(&two_samples), not_built(frame::NOT_BUILT_SAMPLES)),
             ("a 4x target whose D24S8 the draw does not use", why(&with_ds(multisampled)), built),

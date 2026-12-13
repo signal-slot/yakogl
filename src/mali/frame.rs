@@ -276,6 +276,11 @@ pub const INVALID_OPEN_FRAME: &str = "mali frame: an open frame without its fram
 /// targets 1..; the caller's defect (there is no image to load or keep).
 pub const INVALID_DEPTH_ONLY: &str =
     "mali frame: a frame with no colour surface given a colour preload, a sample store or more colour targets";
+/// [`OpenFrame::empty_slots`] that names a slot past the frame's last
+/// colour target: the caller's defect (a slot with no surface after the
+/// last one that has one stores nothing and is not there in GL's list
+/// either, which the GL core cuts after its last written draw buffer).
+pub const INVALID_EMPTY_SLOT: &str = "mali frame: a render target slot with no surface past the last colour target";
 
 /// The bin levels of a tiler (`PAN_BIN_LEVEL_COUNT`, Mesa 26.2.1
 /// pan_desc.c:21).
@@ -1783,6 +1788,17 @@ pub struct OpenFrame {
     /// [`begin_frame_targets`]): 0 is a GL format without alpha, which the
     /// colour preload reads as alpha 1 ([`TargetFormat::preload_swizzle`]).
     pub alpha_bits: u8,
+    /// The render target slots that have no surface (bit k: slot k), set
+    /// by [`begin_frame_slots`]: GL's draw buffer GL_NONE before a written
+    /// one. The frame's colour targets (`t`, then
+    /// [`OpenFrame::more_targets`]) take the other slots in order, so
+    /// fragment output k is stored by the target in slot k, if any. A slot
+    /// with no surface is Mesa's for a NULL `cbufs[k]` (`pan_emit_rt` for
+    /// `!rt`, Mesa 26.2.1 pan_desc.c:999-1017): a render target that
+    /// stores nothing, at the tile-buffer offset of the next target, and a
+    /// blend descriptor that is off. 0 for every frame whose list starts
+    /// with a written draw buffer and has no gap.
+    pub empty_slots: u8,
 }
 
 impl OpenFrame {
@@ -1797,10 +1813,43 @@ impl OpenFrame {
         1 + self.more_targets.iter().take_while(|t| t.is_some()).count() as u32
     }
 
+    /// The frame's render target slots: its colour targets and the slots
+    /// with no surface between them ([`OpenFrame::empty_slots`]), the
+    /// framebuffer descriptor's `Render Target Count`.
+    pub fn slot_count(&self) -> u32 {
+        self.target_count() + self.empty_slots.count_ones()
+    }
+
+    /// The frame's render target slots in order: the colour target that
+    /// takes slot k, or None for a slot with no surface.
+    fn slots<'a>(&'a self, t: &'a Target) -> impl Iterator<Item = Option<&'a Target>> + 'a {
+        let mut targets = self.colour_targets(t);
+        let empty = self.empty_slots;
+        (0..self.slot_count()).map(move |k| if empty >> k & 1 != 0 { None } else { targets.next() })
+    }
+
+    /// The slots that hold a colour target (bit k: slot k).
+    fn target_slots(&self) -> u32 {
+        ((1u32 << self.slot_count()) - 1) & !u32::from(self.empty_slots)
+    }
+
+    /// The slot of target 0 (`t`): the first without a surface's bit.
+    fn first_slot(&self) -> u32 {
+        self.target_slots().trailing_zeros()
+    }
+
     /// What a frame of several targets must be, checked by [`add_draw`] and
     /// [`end_frame`] against target 0 `t` ([`NOT_BUILT_MRT`],
     /// [`INVALID_MRT_SIZE`]).
     fn check_targets(&self, t: &Target) -> Result<(), FrameError> {
+        if self.empty_slots != 0 {
+            /* the last slot holds a target; at most 8 slots */
+            let n = self.slot_count();
+            require(n as usize <= MAX_COLOUR_TARGETS, NOT_BUILT_MRT)?;
+            if u32::from(self.empty_slots) >> (n - 1) != 0 {
+                return Err(FrameError::Invalid(INVALID_EMPTY_SLOT));
+            }
+        }
         if self.target_count() == 1 {
             return Ok(());
         }
@@ -1853,6 +1902,7 @@ impl OpenFrame {
         let has_colour_state = self.colour_preload.is_some()
             || self.sample_store.is_some()
             || self.more_targets[0].is_some()
+            || self.empty_slots != 0
             || self.more_stores.iter().any(Option::is_some);
         if self.no_colour && has_colour_state {
             return Err(FrameError::Invalid(INVALID_DEPTH_ONLY));
@@ -2145,7 +2195,7 @@ pub fn build_frame(desc: &mut Arena, cs: &mut Stream, ctx: &Context, input: &Fra
     check_target(&t)?;
     let clear = input.clear_rgba.ok_or(FrameError::NotBuilt(NOT_BUILT_NO_CLEAR))?;
     if let Some(d) = &input.draw {
-        check_draw(d, ctx, &t, &[], input.zs.is_some())?;
+        check_draw(d, ctx, &t, &[], 0, input.zs.is_some())?;
     }
     let mut open = begin_frame(desc, cs)?;
     if let Some(d) = &input.draw {
@@ -2171,7 +2221,26 @@ pub fn begin_frame(desc: &mut Arena, cs: &mut Stream) -> Result<OpenFrame, Frame
 /// one render target descriptor a target (`alloc_fbd`: `rt_count`
 /// RENDER_TARGETs after the ZS/CRC extension).
 pub fn begin_frame_targets(desc: &mut Arena, cs: &mut Stream, more: &[Target]) -> Result<OpenFrame, FrameError> {
-    require(more.len() < MAX_COLOUR_TARGETS, NOT_BUILT_MRT)?;
+    begin_frame_slots(desc, cs, more, 0)
+}
+
+/// [`begin_frame_targets`] with render target slots that have no surface
+/// ([`OpenFrame::empty_slots`], bit k: slot k): glDrawBuffers({GL_NONE,
+/// GL_COLOR_ATTACHMENT1}) is the frame of one target, `empty` 0b1, whose
+/// target is stored by fragment output 1. The framebuffer descriptor's
+/// room holds one render target a slot (`alloc_fbd`'s `rt_count` is
+/// `nr_cbufs`, NULL ones counted).
+pub fn begin_frame_slots(
+    desc: &mut Arena,
+    cs: &mut Stream,
+    more: &[Target],
+    empty: u8,
+) -> Result<OpenFrame, FrameError> {
+    let slots = 1 + more.len() + empty.count_ones() as usize;
+    require(more.len() < MAX_COLOUR_TARGETS && slots <= MAX_COLOUR_TARGETS, NOT_BUILT_MRT)?;
+    if empty != 0 && u32::from(empty) >> (slots - 1) != 0 {
+        return Err(FrameError::Invalid(INVALID_EMPTY_SLOT));
+    }
     for m in more {
         check_target(m)?;
     }
@@ -2187,7 +2256,7 @@ pub fn begin_frame_targets(desc: &mut Arena, cs: &mut Stream, more: &[Target]) -
         ..Default::default()
     }))?;
     cs.push(Instr::SetSbEntry(CsSetSbEntry { endpoint_entry: SB_RENDER, other_entry: SB_LS, ..Default::default() }))?;
-    let fbd = desc.alloc(fbd_bytes(1 + more.len()), 64)?;
+    let fbd = desc.alloc(fbd_bytes(slots), 64)?;
     let tls = desc.alloc(LocalStorage::LENGTH, 64)?;
     Ok(OpenFrame {
         layout: Layout { fbd: Some(fbd), tls: Some(tls), ..Default::default() },
@@ -2203,6 +2272,7 @@ pub fn begin_frame_targets(desc: &mut Arena, cs: &mut Stream, more: &[Target]) -
         float_blend: false,
         no_colour: false,
         alpha_bits: 8,
+        empty_slots: empty,
     })
 }
 
@@ -2260,7 +2330,7 @@ pub fn add_draw(
     check_target(t)?;
     open.check_targets(t)?;
     open.check_depth_only()?;
-    check_draw(d, ctx, t, &open.more_targets, has_zs)?;
+    check_draw(d, ctx, t, &open.more_targets, open.empty_slots, has_zs)?;
     /* a draw whose scissor is empty draws nothing (pan_cmdstream.c:3186-3191
      * and `panfrost_batch_skip_rasterization`) */
     let Some(sbox) = draw_box(d, t) else {
@@ -2368,7 +2438,7 @@ pub fn end_frame(
     } else {
         tile_size_of(ctx.tile_budget, t.samples, open.colour_targets(t))
     };
-    let rt_count = open.target_count();
+    let rt_count = open.slot_count();
     let mut params = FramebufferParameters {
         pre_frame_0: PrePostFrameShaderMode::NEVER,
         pre_frame_1: PrePostFrameShaderMode::NEVER,
@@ -2447,7 +2517,7 @@ pub fn end_frame(
     let reload = store.filter(|s| s.reload);
     if open.colour_preload.is_some() || zs_part.is_some() {
         params.frame_shader_dcds =
-            preload_dcds(desc, t, open.alpha_bits, zs_part, open.colour_preload, reload, tls.gpu)?;
+            preload_dcds(desc, t, open.alpha_bits, open.first_slot(), zs_part, open.colour_preload, reload, tls.gpu)?;
         if open.colour_preload.is_some() {
             /* INTERSECT loads only the tiles the frame's draws reach, the
              * others keep their memory; a resolve writes every tile
@@ -2490,7 +2560,17 @@ pub fn end_frame(
     if open.no_colour {
         desc.write(fbd, rt_at, &dummy_render_target().pack()?)?;
     }
-    for (i, ti) in open.colour_targets(t).enumerate().filter(|_| !open.no_colour) {
+    /* a slot with no surface ([`OpenFrame::empty_slots`]) is Mesa's dummy
+     * at the offset the next target takes (`pan_emit_rts` does not move
+     * `cbuf_offset` past a NULL view, pan_desc.c:1328-1340): `k` counts
+     * the slots, `i` the colour targets */
+    let mut i: usize = 0;
+    for (k, slot) in open.slots(t).enumerate().filter(|_| !open.no_colour) {
+        let Some(ti) = slot else {
+            let dummy = RgbRenderTarget { internal_buffer_offset, ..dummy_render_target() };
+            desc.write(fbd, rt_at + k * RgbRenderTarget::LENGTH, &dummy.pack()?)?;
+            continue;
+        };
         let (internal_format, writeback_format) = ti.format.formats();
         let (writeback_msaa, writeback_buffer) = match open.more_stores.get(i.wrapping_sub(1)).copied().flatten() {
             _ if i == 0 => (writeback_msaa, writeback_buffer),
@@ -2532,8 +2612,9 @@ pub fn end_frame(
             rt.writeback_format = ColorFormat::default();
             rt.writeback_float_format = FloatColorFormat::RGBA16F;
         }
-        desc.write(fbd, rt_at + i * RgbRenderTarget::LENGTH, &rt.pack()?)?;
+        desc.write(fbd, rt_at + k * RgbRenderTarget::LENGTH, &rt.pack()?)?;
         internal_buffer_offset += ti.format.tib_bytes() * tile * ti.samples;
+        i += 1;
     }
     desc.write(tls, 0, &LocalStorage::default().pack()?)?;
     let fbd_pointer = pack_u64(
@@ -2641,11 +2722,12 @@ fn check_draw(
     ctx: &Context,
     t: &Target,
     more: &[Option<Target>],
+    empty_slots: u8,
     has_zs: bool,
 ) -> Result<(), FrameError> {
     let (vs, fs) = (&d.vs.meta, &d.fs.meta);
     let targets = || core::iter::once(t).chain(more.iter().map_while(Option::as_ref));
-    let rt_count = targets().count() as u32;
+    let rt_count = targets().count() as u32 + empty_slots.count_ones();
     require(vs.stage == ShaderStage::VERTEX && fs.stage == ShaderStage::FRAGMENT, NOT_BUILT_STAGE)?;
     if let Some(i) = d.indices {
         if i.gpu % 2 != 0 {
@@ -2668,9 +2750,16 @@ fn check_draw(
      * mali-discard.md); the other side effects are not */
     require(!(fs.writes_depth || fs.writes_stencil || fs.writes_coverage || fs.writes_global), NOT_BUILT_FS_EFFECTS)?;
     /* output 0 written (its alpha is the one ATEST reads,
-     * docs/notes/mali-fragment-outputs.md), none past the targets */
-    require(fs.colour_outputs & 1 == 1 && fs.colour_outputs >> rt_count == 0, NOT_BUILT_FS_OUTPUTS)?;
-    /* a blend shader is target 0's descriptor only */
+     * docs/notes/mali-fragment-outputs.md), none past the targets; in a
+     * frame with slots that have no surface, outputs past the last slot
+     * are stored nowhere, as the outputs of those slots are (`emit_draw`
+     * pads the blend array with descriptors that are off): GL's draw
+     * buffer list ends at its last written entry, which the program's
+     * outputs need not (gl_test 163 drawbuf0's three outputs, list {NONE,
+     * ATT1}) */
+    let last = if empty_slots == 0 { rt_count } else { MAX_COLOUR_TARGETS as u32 };
+    require(fs.colour_outputs & 1 == 1 && fs.colour_outputs >> last == 0, NOT_BUILT_FS_OUTPUTS)?;
+    /* a blend shader is slot 0's descriptor only */
     require(rt_count == 1 || d.blend_shader.is_none(), NOT_BUILT_MRT)?;
     if fs.samples_texture == d.textures.is_empty() || vs.samples_texture == d.vs_textures.is_empty() {
         return Err(FrameError::Invalid(INVALID_TEXTURE));
@@ -2766,11 +2855,14 @@ fn check_draw(
 /// pixels, uploaded once for both parts; Mesa's three DCDs (pre frame 0 and
 /// 1, post frame), the unused ones left zero; then the depth/stencil part
 /// into DCD 1 and the colour part into DCD 0, in Mesa's order (`alpha_bits`
-/// is [`OpenFrame::alpha_bits`]). Returns the DCD array's address.
+/// is [`OpenFrame::alpha_bits`]; `rt` the slot of target 0,
+/// [`OpenFrame::first_slot`]). Returns the DCD array's address.
+#[allow(clippy::too_many_arguments)]
 fn preload_dcds(
     desc: &mut Arena,
     t: &Target,
     alpha_bits: u8,
+    rt: u32,
     zs: Option<(&ZsAttachment, ZsPreload)>,
     colour: Option<FrameShader>,
     store: Option<SampleStore>,
@@ -2793,7 +2885,7 @@ fn preload_dcds(
     }
     if let Some(p) = colour {
         let planes = zs.map_or((false, false), |(_, p)| (p.z, p.s));
-        let draw = colour_preload_dcd(desc, t, alpha_bits, planes, coords.gpu, tls, p, store)?;
+        let draw = colour_preload_dcd(desc, t, (alpha_bits, rt), planes, coords.gpu, tls, p, store)?;
         desc.write(dcds, 0, &draw.pack()?)?;
     }
     Ok(dcds.gpu)
@@ -2895,8 +2987,9 @@ fn preload_zsd(desc: &mut Arena, (z, s): (bool, bool)) -> Result<Block, FrameErr
 /// The colour part (`pan_preload_emit_dcd`, pan_fb_preload.c:1019-1162, for
 /// one single-sampled RGBA8 target): the target as a 2D RGBA8 texture of
 /// one level (alpha read as 1 for a GL format without alpha, `alpha_bits`
-/// 0: [`TargetFormat::preload_swizzle`]), an opaque blend into target 0
-/// (`pan_preload_emit_blend`, :100-160), the preload ZSD
+/// 0: [`TargetFormat::preload_swizzle`]), an opaque blend into target 0,
+/// whose render target slot is `rt` (`pan_preload_emit_blend`, :100-160),
+/// the preload ZSD
 /// ([`preload_zsd`] of the planes the frame also preloads), and
 /// the DCD that names them: early depth/stencil forced (no ATEST in the
 /// program), forward pixel kill allowed, the tiles still clean.
@@ -2911,7 +3004,7 @@ fn preload_zsd(desc: &mut Arena, (z, s): (bool, bool)) -> Result<Block, FrameErr
 fn colour_preload_dcd(
     desc: &mut Arena,
     t: &Target,
-    alpha_bits: u8,
+    (alpha_bits, rt): (u8, u32),
     zs: (bool, bool),
     coords: u64,
     tls: u64,
@@ -2963,9 +3056,13 @@ fn colour_preload_dcd(
         equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0xf },
         internal: InternalBlend {
             mode: BlendMode::OPAQUE,
+            /* the program BLENDs through descriptor 0, which stores into
+             * target 0's slot: 0 but after slots with no surface
+             * (`OpenFrame::empty_slots`); Mesa's descriptor of slot k has
+             * `RT` k (pan_fb_preload.c:143) */
             fixed_function: BlendFixedFunction {
                 num_comps: 4,
-                rt: 0,
+                rt,
                 conversion: InternalConversion { memory_format: t.format.preload_blend_format(), raw: false },
             },
             ..Default::default()
@@ -3325,13 +3422,20 @@ fn emit_draw(
      * written and the equation keeps the source (`pan_blend_is_opaque`),
      * the destination loaded when the equation or a partial mask reads it
      * (`pan_blend_reads_dest`); blending off is "replace" under the mask */
-    let rt_count = open.target_count();
-    /* one descriptor a target, in order (`pan_pool_alloc_desc_array` of
+    let rt_count = open.slot_count();
+    /* one descriptor a slot, in order (`pan_pool_alloc_desc_array` of
      * `MAX2(rt_count, 1)` BLENDs, pan_cmdstream.c:286-300); GL's one blend
      * state and colour mask for every draw buffer, so they differ only in
      * `RT` and what the target's format decides (fsout_55_es3mrt.trace:
-     * `Blend RT 0` and `Blend RT 1` but for `RT: 1`) */
-    let blend = desc.alloc(Blend::LENGTH * rt_count as usize, 64)?;
+     * `Blend RT 0` and `Blend RT 1` but for `RT: 1`). A slot with no
+     * surface ([`OpenFrame::empty_slots`]) has a descriptor that is off;
+     * in such a frame the array also covers every output the program
+     * writes past the last slot (`check_draw`), each off, so that no BLEND
+     * of the program reads a descriptor past the array's count (Mesa's
+     * count is `nr_cbufs`) */
+    let blend_count =
+        if open.empty_slots == 0 { rt_count } else { rt_count.max(u32::BITS - fs.meta.colour_outputs.leading_zeros()) };
+    let blend = desc.alloc(Blend::LENGTH * blend_count as usize, 64)?;
     let mask = u32::from(d.colour_mask & 0xf);
     /* no channel written: no fragment shader unless alpha-to-coverage is
      * on, which "can modify occlusion query results" (`panfrost_fs_required`,
@@ -3352,6 +3456,23 @@ fn emit_draw(
     let load_dest = (mask != 0xf && writes_colour) || blending.is_some_and(|b| super::blend::reads_dest(&b));
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
+    /* "Disable blending" for a target the draw does not write
+     * (`panfrost_emit_blend`, pan_cmdstream.c:298-307): enable off, mode
+     * Off. Mesa leaves the equation all zero there, whose operand A v10.xml
+     * does not name, and the packer refuses an unnamed zero; a disabled
+     * blend's equation is not read, so it is "replace" with no channel
+     * (frame_zs_tests.rs names the word). A slot with no surface takes it
+     * too (Mesa's `!rt` slot, pan_cmdstream.c:298-307) */
+    let off = Blend {
+        enable: false,
+        equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
+        internal: InternalBlend {
+            mode: BlendMode::OFF,
+            fixed_function: BlendFixedFunction { num_comps: 1, ..Default::default() },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
     /* the descriptor of target `rt`, of layout `format` */
     let blend_of = |format: TargetFormat, rt: u32| {
         /* a fixed-function DST_ALPHA, INV_DST_ALPHA add on a target without
@@ -3401,28 +3522,23 @@ fn emit_draw(
                 ..Default::default()
             }
         } else {
-            /* "Disable blending" for a target the draw does not write
-             * (`panfrost_emit_blend`, pan_cmdstream.c:298-307): enable off,
-             * mode Off. Mesa leaves the equation all zero there, whose operand
-             * A v10.xml does not name, and the packer refuses an unnamed zero;
-             * a disabled blend's equation is not read, so it is "replace" with
-             * no channel (frame_zs_tests.rs names the word) */
-            Blend {
-                enable: false,
-                equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
-                internal: InternalBlend {
-                    mode: BlendMode::OFF,
-                    fixed_function: BlendFixedFunction { num_comps: 1, ..Default::default() },
-                    ..Default::default()
-                },
-                ..Default::default()
-            }
+            off
         }
     };
-    for (rt, ti) in open.colour_targets(t).enumerate().skip(1) {
-        desc.write(blend, rt * Blend::LENGTH, &blend_of(ti.format, rt as u32).pack()?)?;
+    /* target 0's slot, written last (below); the others' descriptor, or
+     * off for a slot with no surface and past the last slot */
+    let first = open.first_slot();
+    for (rt, slot) in open.slots(t).enumerate() {
+        match slot {
+            _ if rt as u32 == first => {}
+            Some(ti) => desc.write(blend, rt * Blend::LENGTH, &blend_of(ti.format, rt as u32).pack()?)?,
+            None => desc.write(blend, rt * Blend::LENGTH, &off.pack()?)?,
+        }
     }
-    let mut packed = blend_of(t.format, 0).pack()?;
+    for rt in rt_count..blend_count {
+        desc.write(blend, rt as usize * Blend::LENGTH, &off.pack()?)?;
+    }
+    let mut packed = blend_of(t.format, first).pack()?;
     /* a blend shader's descriptor (`panfrost_emit_blend`, pan_cmdstream.c:
      * 329-377 with `blend_shaders[0]` set): word 0 as for fixed function
      * but no constant, word 1 (the equation) not written, the internal
@@ -3450,7 +3566,7 @@ fn emit_draw(
          * v10.xml has (the packer refuses it): written as such */
         packed[4..8].fill(0);
     }
-    desc.write(blend, 0, &packed)?;
+    desc.write(blend, first as usize * Blend::LENGTH, &packed)?;
     /* the vertex attributes, packed when the vertex elements are created
      * (`panfrost_pack_attribute`, pan_cmdstream.c:3606-3639), and one
      * buffer each (`panfrost_emit_vertex_buffers`, :869-900), attribute n
@@ -3675,7 +3791,7 @@ fn emit_draw(
      * pan_csf.c:1506-1507, `generic_size_B`) */
     cs.move32(reg::VARY_SIZE, vs.meta.varying_bytes)?;
     /* `batch->blend | MAX2(nr_cbufs, 1)` (pan_csf.c:1508-1509) */
-    cs.move64(reg::BLEND_DESC, tagged(blend.gpu, u64::from(rt_count), INVALID_BLEND_ALIGN)?)?;
+    cs.move64(reg::BLEND_DESC, tagged(blend.gpu, u64::from(blend_count), INVALID_BLEND_ALIGN)?)?;
     cs.move64(reg::ZSD, ds.gpu)?;
     /* the primitive flags: rotating allowed unless the
      * draw makes lines (no flat shading; `allow_rotating_primitives`,
@@ -3790,7 +3906,9 @@ fn emit_draw(
     /* `ctx->fb_rt_mask` is 0 with no colour buffer (pan_context.c:457-462),
      * so a depth-only frame's draw writes no target even when its shader
      * runs (it discards) */
-    let fb_rt_mask = if open.no_colour { 0 } else { (1 << rt_count) - 1 };
+    /* a slot with no surface is not in it (`fb_rt_mask` has a bit for
+     * each non-NULL `cbufs[i]`, pan_context.c:457-462) */
+    let fb_rt_mask = if open.no_colour { 0 } else { open.target_slots() };
     let rt_mask = if fs_required { fs.meta.colour_outputs & fb_rt_mask } else { 0 };
     /* `rast->multisample ? ctx->sample_mask : 0xFFFF` (pan_csf.c:1639).
      * st/mesa's mask is all ones cut by glSampleCoverage, its invert over

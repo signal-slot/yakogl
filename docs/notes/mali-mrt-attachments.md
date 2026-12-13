@@ -69,8 +69,15 @@ FAIL to REFUSED (draw). The back end now draws it (`src/mali/backend.rs`):
   `two_4x_colour_targets_keep_and_resolve_their_own_samples`
   (tests/es3_msaa_mali.rs). It has not been checked on the board.
 - `check_targets` checks each target's format (`NOT_BUILT_TARGET_FORMAT`, the
-  same four formats as target 0) and size. `out_shift` is still refused for
-  every draw (`NOT_BUILT_OUTPUT_SHIFT`).
+  same four formats as target 0) and size. A draw with `out_shift` k opens
+  a frame whose render target slots 0..k have no surface
+  (`frame::begin_frame_slots`, `OpenFrame::empty_slots`): Mesa's NULL
+  `cbufs[i]`, a render target that stores nothing and a blend descriptor
+  that is off, with the program's outputs past the last slot covered by
+  more descriptors that are off; the colour preload stores into target 0's
+  slot (src/mali/frame_drawbuf0_tests.rs, issue #33). A clear drawn as a
+  quad in such a frame is refused (`NOT_BUILT_SHIFTED_CLEAR`): the clear
+  program writes output 0.
 - `src/mali/program.rs`: the fragment meta took `colour_outputs` as 1 for
   every program. It now takes the record's (`MaliShader::colour_outputs`,
   bit 0 always), so DCD1's render target mask is 0x3 for case 55, as Mesa

@@ -73,7 +73,7 @@ listed.
 | several targets, the first not at the linear pitch of its width | `NOT_BUILT_TARGETS_PITCH` | `src/mali/backend.rs:196` | `src/mali/backend.rs:1512` |
 | several targets in a frame that does not start from a whole clear (`open_frame()`) | `NOT_BUILT_TARGETS_PRELOAD` | `src/mali/backend.rs:200` | `src/mali/backend.rs:2888` |
 | colour clear of several targets that is not one whole clear before any draw | `NOT_BUILT_TARGETS_CLEAR` | `src/mali/backend.rs:205` | `src/mali/backend.rs:1521`, `src/mali/backend.rs:3347` |
-| first draw buffer is GL_NONE (`check()`) | `NOT_BUILT_OUTPUT_SHIFT` | `src/mali/backend.rs:208` | `src/mali/backend.rs:1460` |
+| colour clear drawn as a quad when the first draw buffer is GL_NONE (`record_in()`) | `NOT_BUILT_SHIFTED_CLEAR` | `src/mali/backend.rs:190` | `src/mali/backend.rs:3769` |
 | colour target other than RGBA8888, XRGB8888, RGB565 or RGBA16F (`surface_format()`) | `NOT_BUILT_TARGET_FORMAT` | `src/mali/backend.rs:209` | `src/mali/backend.rs:1547` |
 | depth/stencil attachment smaller than the colour target (`check()`) | `NOT_BUILT_ZS_SIZE` | `src/mali/backend.rs:233` | `src/mali/backend.rs:1469` |
 | Z/S drawn by an earlier frame and not cleared, and no Z/S preload program (`add_to_open()`) | `NOT_BUILT_ZS_PRELOAD` | `src/mali/backend.rs:237` | `src/mali/backend.rs:3114` |
