@@ -61,10 +61,12 @@ families  The not-pass cases of the current state, grouped by cause family.
             is decided, the issue) one rule per line, `<case glob> [TAB
             <message regex>]`. A not-pass case belongs to the family whose
             rules match it (fnmatch on the case, re.search on its first
-            message). Each case must match the rules of exactly one family,
-            and each rule must match a case: a case no family names, a case
-            two families name and a rule that matches nothing are refused
-            (stderr, exit 1), after the view is printed. So two changes that
+            message). A case two families name is refused (stderr, exit 1),
+            after the view is printed: the rules contradict each other. A
+            case no family names is in the view as `unclassified` and listed
+            after it (`no family names: ...`), and a rule that matches no case
+            is listed there too (`rule matches no not-pass case: ...`): both are triage still to do, not an error, so a
+            new slice is never refused for its new cases. Two changes that
             add rules to different families touch different files.
           - a file (tools/cts/<board>-<set>-families.txt): one rule per line,
             `<family> TAB <case globs, comma-separated> [TAB <message regex>
@@ -77,8 +79,8 @@ families  The not-pass cases of the current state, grouped by cause family.
           gles3-triage.py and the other not-pass TSV readers take).
 
 Exit 0: done. 1: a slice is malformed (check, or any slice the views read),
-a reader found nothing to read (cases), or a family rule directory was
-refused (families). 2: usage.
+a reader found nothing to read (cases), or a case is in two families
+(families). 2: usage.
 """
 import argparse
 import fnmatch
@@ -902,7 +904,7 @@ def cmd_families(a):
     if not g:
         print("no slice with cases matches")
         return 0
-    refused, used = [], set()
+    refused, used, unnamed = [], set(), []
     for key in sorted(g):
         state = current(g[key], times)
         if mp is not None:
@@ -922,7 +924,7 @@ def cmd_families(a):
                 elif names:
                     fid = names[0]
                 else:
-                    refused.append("%s %s: no family names it (message %r)" % (st, case, det))
+                    unnamed.append("%s %s (message %r)" % (st, case, det))
                     fid = "unclassified"
             else:
                 fid = hits[0][0] if hits else "unclassified"
@@ -952,12 +954,17 @@ def cmd_families(a):
                 for case, st, s in sorted(rows):
                     print("      %s\t%s\t%s" % (st, case, s.commit[:8]))
     if one_family:
-        refused += ["%s: the rule matches no not-pass case" % r[4] for r in rules if r[4] not in used]
+        if not a.tsv:
+            for u in unnamed:
+                print("no family names: %s" % u)
+            for r in rules:
+                if r[4] not in used:
+                    print("rule matches no not-pass case: %s" % r[4])
         for r in refused:
             print("families: " + r, file=sys.stderr)
         if refused:
-            print("families: %d refusal(s): every not-pass case is in exactly one family of %s, "
-                  "and every rule names a case" % (len(refused), os.path.relpath(a.rules)), file=sys.stderr)
+            print("families: %d case(s) in more than one family of %s"
+                  % (len(refused), os.path.relpath(a.rules)), file=sys.stderr)
             return 1
     return 0
 
