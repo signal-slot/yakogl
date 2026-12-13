@@ -49,17 +49,16 @@ run: cargo_test --leave @same-ran --no-fail-fast --no-default-features
   --features host-test,gpu-v3d,shaderc-online,no-shader-table --tests
 scope: v3d tests
 
-# The Mali's, judged by tools/mali/known-failures.txt (its sets `tests` and
-# `tests-es2`). The tests/mali_deqp_*.rs files #[ignore] the references the
-# compiler still refuses and pin the refusal text in one test of each file,
-# so these rows compare failures, not the ignored count. A file that needs
-# one more feature (`msaa-fbo`) is not reached here and keeps its own row.
-row: test    host-test,gpu-mali,shaderc-online,no-shader-table (every tests/ target, failures as tools/mali/known-failures.txt)
-run: mali_known_failures tests --leave @same-ran --no-fail-fast --no-default-features
+# The Mali's. A test the Mali fails today for a defect with an open issue
+# is `cfg_attr(feature = "gpu-mali", ignore = "<issue>: <reason>")` at the
+# test. A file that needs one more feature (`msaa-fbo`) is not reached here
+# and keeps its own row.
+row: test    host-test,gpu-mali,shaderc-online,no-shader-table (every tests/ target)
+run: cargo_test --leave @same-ran --no-fail-fast --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --tests
 scope: mali local tests
 
-row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)
-run: mali_known_failures tests-es2 --leave @same-ran --no-fail-fast --no-default-features
+row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (every tests/ target)
+run: cargo_test --leave @same-ran --no-fail-fast --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --tests
 scope: mali local tests
