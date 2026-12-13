@@ -2478,10 +2478,17 @@ impl<'s> Fs<'s> {
              * `* 0.04 + 0.5`, two `FMA.v2f16`): measured on these two only,
              * the cause not established (docs/notes/mali-deqp-constop.md
              * 10.5), so the product of two constants exact in fp16 is the
-             * criterion */
+             * criterion. A product of ±0.0 is left alone: the pair's
+             * `fmul(a, 0.0)` is 0.0 only where both its lanes are zero
+             * (`Rule::Zero` above, nir_opt_algebraic.py:277-278 on the
+             * vec2), and Mesa keeps a lane's product by 0.0 or -0.0 beside
+             * a computed lane, -0.0 or NaN at run time, not 0.0
+             * (link_varyread_bx49: `(2.375 * e) * -0.0`, `MKVEC.v2i16 r2,
+             * u2.w1.h0, ..` with the half `0x8000`) */
             (AluOp::Fmul, _)
                 if self.const_product(x, y).is_some_and(|(_, c1, c2)| {
-                    f16_exact((f32::from_bits(c1) * f32::from_bits(c2)).to_bits()).is_some()
+                    let r = (f32::from_bits(c1) * f32::from_bits(c2)).to_bits();
+                    r & !F32_NEG_ZERO != 0 && f16_exact(r).is_some()
                 }) =>
             {
                 let (b, c1, c2) = self.const_product(x, y).ok_or(MaliError::Defect(Defect::IrIndex))?;
@@ -2489,7 +2496,6 @@ impl<'s> Fs<'s> {
                 match r {
                     F32_ONE => Ok(b),
                     F32_MINUS_ONE => self.neg(b, at),
-                    0 | F32_NEG_ZERO => Ok(Val::Const(0)),
                     /* the rule's folded constant first, as it stands in
                      * the `ffma` the sum fuses it into
                      * (deqp_loops2_fs_idx_tmp_float_dldl's `FMA.v2f16 r2,
@@ -2523,7 +2529,9 @@ impl<'s> Fs<'s> {
              * Mesa's program). Another sum is folded at fp16 ([`fold_const16`],
              * lower_precision narrowed the constants first) and the product
              * is `fmul(a, b + c)`, `a` first, under the rules of a constant
-             * (-1.0 an fneg, 0.0 the constant): deqp_misc_constmat_mat2
+             * (-1.0 an fneg; a sum of ±0.0 keeps the product, as the
+             * vector rule leaves `fmul(a, 0.0)` to `Rule::Zero`'s pair
+             * fold, which needs both lanes zero): deqp_misc_constmat_mat2
              * _mediump's `res[0][1] + res[1][1]`, `FMA.v2f16 r0, r0^.h00,
              * u2.w1, 0x0.neg` by `0x3c663c66` (0.7 + 0.4), and the mat4's
              * `FMA.v2f16 r1, r0.h00, u2.w0` by `0x32664400` (four 1.0) */
@@ -2533,7 +2541,6 @@ impl<'s> Fs<'s> {
                 match r {
                     F32_ONE => Ok(a),
                     F32_MINUS_ONE => self.neg(a, at),
-                    0 | F32_NEG_ZERO => Ok(Val::Const(0)),
                     _ => self.node(Alu::Fmul, [a, Val::Const(r), Val::Undef], at),
                 }
             }
@@ -17350,6 +17357,14 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
          * `v.y`), else its own conversion's (`r1^.h00` of `v.z`) */
         (None, None, _) if f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS || loc == FRAG_Z) => {
             let (loc, c) = f.input_lane(v).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            /* a lane no colour root reads, met as the pair partner of one
+             * that is (a lane's product by 0.0 kept where Mesa keeps it,
+             * its root folded later: deqp_kfold_c_conv74_fs's z lane
+             * `(0.0 * (k * -3.0)) * 0.0` beside w): the layout placed it
+             * nowhere, where Mesa loads it, a place no reference draws */
+            if !placed(f, loc, c) {
+                return Err(MaliError::FsOperandForm);
+            }
             let (k, c) = index(f, loc, c)?;
             if pair_read(f, k, c) {
                 P::Leaf(Leaf::Half { k, h: c / 2, swz: if c % 2 == 0 { Swz::H00 } else { Swz::H11 } })
