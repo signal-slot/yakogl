@@ -447,6 +447,14 @@ impl<'s> Fs<'s> {
              * r2^`): the `log2` a node the `pow` reads, left to the dead
              * code; `log2` and `exp2` alone have no highp reference */
             AluOp::Flog2 => self.op32(Alu::Flog2, [x, u, u], at),
+            /* `sin`, `cos` of a highp varying's island in a mediump shader
+             * ([`Fs::hp32`]): the fp32 kernel on the load's word, narrowed
+             * where a mediump variable takes it (deqp_highpfs_hp_sin_vec3:
+             * the three kernels, then three `FADD.f32 rN.h0`). A highp
+             * shader's has no reference (deqp_arith_constexpr_fsin_fs_highp
+             * keeps its refusal) */
+            AluOp::Fsin if !self.prec.highp => self.op32(Alu::Fsin, [x, u, u], at),
+            AluOp::Fcos if !self.prec.highp => self.op32(Alu::Fcos, [x, u, u], at),
             AluOp::Fexp2 => match self.pow32_of(x) {
                 Some((a, b)) if !matches!(f32::from_bits(b), 1.0 | 2.0 | 3.0 | 4.0) => {
                     self.op32(Alu::Fpow, [a, Val::Const(b), u], at)
@@ -456,9 +464,39 @@ impl<'s> Fs<'s> {
                  * with the sum it is read by, byte-equal to gm2_fclane_3's
                  * `vd.r * vd.r`); 1.0, 3.0 and 4.0 have no reference */
                 Some((a, b)) if f32::from_bits(b) == 2.0 => self.op32(Alu::Fmul, [a, a, u], at),
+                /* `pow` of two highp varyings' lanes in a mediump shader
+                 * (the island, [`Fs::hp32`]): `fpow(a, y)` on the loads'
+                 * fp32 words, the mediump shape's words
+                 * (deqp_arith_op_exponential_pow_fs_highp) */
+                None => match self.hp_pow32_of(x) {
+                    Some((a, y)) => self.op32(Alu::Fpow, [a, y, u], at),
+                    None => Err(MaliError::Arithmetic),
+                },
                 _ => Err(MaliError::Arithmetic),
             },
             _ => Err(MaliError::Arithmetic),
+        }
+    }
+
+    /// `v` is the fp32 `fmul(flog2(a), y)` (either order) of two highp
+    /// varyings' lanes in a mediump shader ([`Fs::hp_lane`]): Some((a, y)),
+    /// the operands of the fp32 `fpow` an `exp2` of it is
+    /// ([`Fs::pow_lanes`]'s in the highp varying's island).
+    pub(super) fn hp_pow32_of(&self, v: Val) -> Option<(Val, Val)> {
+        let Val::Lane(n, _) = v else { return None };
+        let nd = self.nir.nodes[n as usize];
+        let (Kind::Alu(Alu::Fmul), 32) = (nd.kind, nd.bits) else { return None };
+        let log_of = |l: Val| match l {
+            Val::Lane(m, _) => match self.nir.nodes[m as usize] {
+                NirNode { kind: Kind::Alu(Alu::Flog2), bits: 32, src: [a, ..], .. } if self.hp_lane(a) => Some(a),
+                _ => None,
+            },
+            _ => None,
+        };
+        match (log_of(nd.src[0]), log_of(nd.src[1])) {
+            (Some(a), None) if self.hp_lane(nd.src[1]) => Some((a, nd.src[1])),
+            (None, Some(a)) if self.hp_lane(nd.src[0]) => Some((a, nd.src[0])),
+            _ => None,
         }
     }
 

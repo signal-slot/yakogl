@@ -186,6 +186,10 @@ pub(super) fn instr_alu_forms(
                     || (a == AluOp::Ffma && super::super::nir::is_fmod(m, &s))
                     || mix_ffma(m, a, &s)
                     || float_reflect(m, a, &s, vals).is_some())
+                /* `exp2` only as `pow`'s ([`Fs::hp_pow32_of`]): alone
+                 * it has no reference (deqp_highpfs_hp_exp2_float keeps
+                 * its refusal) */
+                && (a != AluOp::Fexp2 || (0..4).any(|i| f.hp_pow32_of(lane(vals, s[0], i)).is_some()))
                 && ((0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
                     || reflect_inner(m, a, id.0 as usize, vals))
                 && (0..ir_arity(a)).all(|k| {

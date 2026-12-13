@@ -48,6 +48,14 @@ const LOWERED: &[&str] = &[
     "hp_sqrt_float",
     "hp_sqrt_vec4",
     "hp_step",
+    /* byte-equal since plan #402 lower-mixprec-old (the highp island's fp32
+     * kernels) */
+    "hp_cos",
+    "hp_log",
+    "hp_log2",
+    "hp_pow",
+    "hp_sin",
+    "hp_tan",
     "rnd_block_store",
 ];
 
@@ -100,7 +108,6 @@ fn hp_bin_eq_vec3() {
 /// `cos(in0)` of a highp float (`operator.angle_and_trigonometry.cos.highp_float_fragment`,
 /// step MR2): the fp32 `FSIN_TABLE`/`FCOS_TABLE` kernel, narrowed once.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_cos() {
     mali_ref::assert_matches("deqp_mixres_hp_cos");
 }
@@ -132,14 +139,12 @@ fn hp_inout_param() {
 /// `log(in0)` of a highp float (`operator.exponential.log.highp_float_fragment`,
 /// step MR2): `FREXPE`, `FLOGD.f32` and two `FMA.f32`, narrowed once.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_log() {
     mali_ref::assert_matches("deqp_mixres_hp_log");
 }
 
 /// `log2(in0)` of a highp float (`operator.exponential.log2.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_log2() {
     mali_ref::assert_matches("deqp_mixres_hp_log2");
 }
@@ -212,7 +217,6 @@ fn hp_mat4_sub() {
 
 /// `pow(in0, in1)` of highp floats (`operator.exponential.pow.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_pow() {
     mali_ref::assert_matches("deqp_mixres_hp_pow");
 }
@@ -233,7 +237,6 @@ fn hp_seq_vec4() {
 
 /// `sin(in0)` of a highp float (`operator.angle_and_trigonometry.sin.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_sin() {
     mali_ref::assert_matches("deqp_mixres_hp_sin");
 }
@@ -262,7 +265,6 @@ fn hp_step() {
 /// `tan(in0)` of a highp float (`operator.angle_and_trigonometry.tan.highp_float_fragment`,
 /// step MR2): the sine and cosine tables, `FRCP.f32` and the product.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_tan() {
     mali_ref::assert_matches("deqp_mixres_hp_tan");
 }
