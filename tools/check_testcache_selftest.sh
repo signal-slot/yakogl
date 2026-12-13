@@ -9,6 +9,7 @@
 # gate-row: run: tools/check_testcache_selftest.sh
 # gate-row: scope: tools local
 # gate-row: uses: w:tree
+# gate-row: reads: **
 #
 # Pins tools/check.sh's test cache (cargo_test). A binary that passed in a
 # run with YAKOGL_CHECK_RECORD is skipped by the next run with the same key;

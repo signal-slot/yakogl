@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mali/panthor/imx95-sdcard.config tools/mali/panthor/imx95-sdcard.sh
+# gate-reads: tools/mali/panthor/imx95_sdcard.py tools/selftest_checks.sh
 #
 # The self-test of tools/mali/panthor/imx95-sdcard.sh's pure parts
 # (imx95_sdcard.py): the kernel fragment's check against a .config, the

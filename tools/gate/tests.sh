@@ -232,10 +232,10 @@ live_test_targets() {
   cargo_args=("${kept[@]}")
 }
 
-# untraced <command...>: in a recording run, the command's programs run
+# untraced <command...>: in a traced row, the command's programs run
 # without the trace (cargo_test's cache keys); else the command as it is.
 untraced() {
-  if [ -n "$READS_DIR" ]; then (unset LD_PRELOAD; "$@"); else "$@"; fi
+  if [ -n "${ROWTRACE_DIR-}" ]; then (unset LD_PRELOAD; "$@"); else "$@"; fi
 }
 
 # row_phase <build|tests> <start>: the seconds since <start> go to the row's
@@ -318,11 +318,11 @@ for line in sys.stdin:
     t = m["target"]
     print("\t".join([m["executable"], os.path.dirname(m["manifest_path"]), t["name"], "/".join(t["kind"])]))
 ') || return 1
-  # A recording run: the dep-info of every unit of this tree the build made
+  # A traced row: the dep-info of every unit of this tree the build made
   # or found fresh, and the build scripts' outputs (their rerun-if-changed
   # inputs). A fresh unit runs no compiler, so the trace alone would not see
   # its sources (tools/check_reads.py).
-  if [ -n "$READS_DIR" ] && [ -n "${ROW_SEQ-}" ]; then
+  if [ -n "${ROWTRACE_DIR-}" ] && [ -n "$TRACE_DIR" ] && [ -n "${ROW_SEQ-}" ]; then
     printf '%s\n' "$listing" | env -u LD_PRELOAD python3 -I -c '
 import json, os, sys
 for line in sys.stdin:
@@ -342,7 +342,7 @@ for line in sys.stdin:
                 print("d " + d)
     elif m.get("reason") == "build-script-executed" and m.get("out_dir"):
         print("b " + os.path.join(os.path.dirname(m["out_dir"]), "output"))
-' >> "$READS_DIR/deps/$ROW_SEQ"
+' >> "$TRACE_DIR/deps/$ROW_SEQ"
   fi
   if [ -z "$bins" ]; then
     echo "cargo_test: cargo listed no test binary for: cargo test ${cargo_args[*]}"

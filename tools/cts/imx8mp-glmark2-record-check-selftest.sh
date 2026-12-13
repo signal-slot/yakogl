@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/glmark2-pictures.txt tools/cts/imx8mp-glmark2-dumps.sh
+# gate-reads: tools/cts/imx8mp-glmark2-record-check.py
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-record-check/**
 # Self-test of imx8mp-glmark2-record-check.py: builds synthetic records under $TMPDIR.
 # Host only, no board. Usage: bash tools/cts/imx8mp-glmark2-record-check-selftest.sh
 set -u

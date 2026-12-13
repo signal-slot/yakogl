@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx8mp-es2-regress.py tools/cts/imx8mp-es2-summary.py
+# gate-reads: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv
 # imx8mp-es2-summary-selftest.sh - selftest of imx8mp-es2-summary.py: the real baseline (exit 0), synthetic verdict lines
 # of board.sh imx8mp (Verdin) and board.sh x2 (Armadillo-X2, fake data): the board named in the header, the X2 line
 # for an X2 record or an X2 line with no record, mixed boards, one entry missing (exit 1) and a bad path (exit 2).

@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/stm32mp257f_dk/display_check/colorbars.py
 #
 # selftest.sh - colorbars.py against synthetic screenshots, no board.
 #

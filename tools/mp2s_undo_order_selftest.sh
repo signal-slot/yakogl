@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/build.sh driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: tools/board-stm32mp2-standalone.sh tools/mp2s_boot_manifest.py
+# gate-reads: tools/mp2s_image_check.py tools/mp2s_uimg_check.py tools/mp2s_undo_order.py
+# gate-reads: tools/uboot_script.py
 # Host selftest of tools/mp2s_undo_order.py: no board, python3 only. It runs
 # the runner's own --dry-run for every verb, then breaks the transcripts.
 set -u

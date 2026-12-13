@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/check.sh tools/gate/*.sh tools/check_live_tests.py tools/reads/rowtrace.c
+# gate-reads: tools/testdata/check_live_tests/**
 """Self-test of tools/check_live_tests.py and of the arguments tools/check.sh
 makes from it (live_test_targets). No build: stand-in trees under TMPDIR for
 the tool, and `tools/check.sh --live-test-args` on this tree for the gate.

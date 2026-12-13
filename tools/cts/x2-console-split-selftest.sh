@@ -11,6 +11,7 @@
 #
 # gate-row: row: tools   x2-console-split self-test
 # gate-row: run: sh tools/cts/x2-console-split-selftest.sh
+# gate-row: reads: tools/cts/x2-console-split.py
 set -u
 HERE=$(dirname "$0")
 TOOL=$HERE/x2-console-split.py

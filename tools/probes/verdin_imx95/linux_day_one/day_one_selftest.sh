@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/docs/imx95-display-allow.txt tools/probes/verdin_imx95/linux_day_one/day_one.sh
+# gate-reads: tools/probes/verdin_imx95/linux_day_one/run_day_one.sh
 # Host selftest of day_one.sh and run_day_one.sh on a fake board: a fake
 # /proc, /sys and /etc tree and fake commands (dmesg, i2cdetect, i2cdump,
 # uname, findmnt, python3 without mmap, devmem2, ssh) on PATH, and a

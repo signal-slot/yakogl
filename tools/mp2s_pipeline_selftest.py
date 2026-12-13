@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd tools/mp2s_record_check.py
+# gate-reads: tools/mp2s_report.py tools/mp2s_script_sim.py
 """mp2s_pipeline_selftest.py - the DK standalone c6 verdict chain end to end on
 the host (plan #362): tools/mp2s_script_sim.py's boots of
 driver/tools/mp2-standalone/mp2-standalone.cmd, rendered as a console record,

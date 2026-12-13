@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/*.py tools/mp2s_comeback.sh tools/mp2s_fakeboard.sh tools/mp2s_session.sh
+# gate-reads: tools/testdata/mp2s-env/pristine.bin
 #
 # tools/mp2s_session_selftest.sh - tools/mp2s_session.sh end to end without a
 # board. Everything lives in $TMPDIR: the board is tools/mp2s_fakeboard.sh

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/build.sh driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: tools/mp2s_uimg_check.py tools/uboot_script.py
 #
 # mp2s_build_repro_selftest.sh: driver/tools/mp2-standalone/build.sh builds a
 # reproducible boot.scr.uimg that tools/mp2s_uimg_check.py accepts. No board,

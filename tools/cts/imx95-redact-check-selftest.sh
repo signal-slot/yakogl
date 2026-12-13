@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx95-redact-check.py
 # Selftest of imx95-redact-check.py on a synthetic Verdin iMX95 U-Boot console: a printenv
 # listing, the Toradex banner, a typed setenv, Linux staging lines and the dEQP start line.
 # Made-up values only: MACs from the locally administered range (02:..), RFC 5737 and
