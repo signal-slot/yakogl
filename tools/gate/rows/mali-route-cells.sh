@@ -6,7 +6,6 @@
 # product route, main -> tip) on synthetic rows. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali route_cells self-test
 # gate-row: run: tools/gate/rows/mali-route-cells.sh
-# gate-row: scope: mali
 # gate-row: reads: tools/mali/route_cells.py tools/mali/test_route_cells.py
 set -u
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_route_cells.py 2>&1) ||

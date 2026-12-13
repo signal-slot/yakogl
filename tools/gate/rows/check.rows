@@ -17,7 +17,7 @@ scope: pvr
 
 # the licence audit reads every tracked file
 paths: licence-*
-scope: licence
+scope: tools
 
 paths: host-replay.sh
 scope: samples

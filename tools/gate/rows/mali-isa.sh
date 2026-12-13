@@ -8,7 +8,6 @@
 # no output on any table it cannot vouch for, which differs too.
 # gate-row: row: gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py on third_party
 # gate-row: run: tools/gate/rows/mali-isa.sh
-# gate-row: scope: mali
 # gate-row: reads: src/shaderc/online/mali/isa/**
 # gate-row:   third_party/mesa-26.2.1/src/panfrost/compiler/bifrost/valhall/ISA.xml
 # gate-row:   third_party/mesa-26.2.1/src/panfrost/compiler/bifrost/valhall/valhall.py

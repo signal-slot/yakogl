@@ -6,7 +6,6 @@
 # between revisions) on synthetic records. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali sweep_passsets self-test
 # gate-row: run: tools/gate/rows/mali-sweep-passsets.sh
-# gate-row: scope: mali
 # gate-row: reads: tools/mali/sweep-host-fixed.txt tools/mali/sweep-record-dates.txt
 # gate-row:   tools/mali/sweep_passsets.py tools/mali/test_sweep_passsets.py
 set -u

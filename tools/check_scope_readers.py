@@ -12,11 +12,18 @@ file, and main goes red after the merge: c35b3702 edited
 docs/es3-cts-failures.md, which tools/cts/check-gles3-failures-doc-selftest.sh
 read, and that self-test's row was not reached by a change of the document.
 
-What this checks, for every row:
+What this checks, for every row that does not declare its reads. A row
+that does (`reads:`, the rows of the kinds tools, gen, run and zephyr and
+the self-tests' rows; tools/check_rows.py) is reached by the paths its
+globs match, and the trace of every run fails it on a read its globs do not
+match (tools/check_reads.py check-row): it is not judged here, and an
+allow line of it is stale.
+
+What this checks, for every other row:
 
   rows      check.sh's own: the script runs in plan mode (YAKOGL_CHECK_PLAN=1,
             every row, nothing executed) under `bash -x`, and each `scope`,
-            `tests_row` and `step` call of the trace is read, so loops and
+            `tests_row`, `reads` and `step` call of the trace is read, so loops and
             variables are already expanded. Nothing of check.sh is parsed
             except the bodies of its functions (below).
   readers   of a row's command:
@@ -43,8 +50,7 @@ What this checks, for every row:
             every tracked file under it is.
   reached   `tools/check.sh --scope-of <path>` gives the path's scopes, and
             the row is selected as check.sh's wanted() selects it: the path's
-            scopes hold `all`, or the row's hold `all`, `licence` or one of
-            the path's, or the row runs a test target that
+            scopes hold `all`, or the row's hold `all` or one of the path's, or the row runs a test target that
             tools/check_tests_reach.py names for a path of the `tests` scope.
             A whole-suite row narrowed to those targets (tests_narrow_row)
             reaches the path only when they include every target reading it.
@@ -96,7 +102,7 @@ LIVE = "tools/check_live_tests.py"
 TESTS = "tests"
 JOBS = max(1, min(8, os.cpu_count() or 1))
 
-TRACE_CALL = re.compile(r"^\++ (step|scope|tests_row)(?: |$)")
+TRACE_CALL = re.compile(r"^\++ (step|scope|tests_row|reads)(?: |$)")
 GATE_PART = re.compile(r'^gate_file=(tools/gate/[a-z_]+\.sh); eval "\$GATE_PART"$', re.M)
 FUNCTION = re.compile(r"^(\w+)\(\) [{(]\n(.*?)^[})]\n", re.M | re.S)
 ASSIGN = re.compile(r"^\s*(?:(?:local|export|readonly|declare)\s+(?:-\w+\s+)*)?(\w+)=(.*)$", re.M)
@@ -184,6 +190,7 @@ class Row:
         self.scopes = scopes
         self.tests = tests
         self.argv = argv
+        self.reads = False  # it declares its reads (`reads:`)
         self.suite = False
         # path (a file, or "<dir>/") -> the test targets of this row that read
         # it, or None when something other than a test target does
@@ -225,7 +232,7 @@ def plan_rows(root):
         die("%s could not list its rows (exit 2):\n%s" % (GATE, out[-2000:]))
     gaps = [ln for ln in out.splitlines() if ln.startswith("gap ")]
 
-    rows, scopes, tests = [], ["all"], []
+    rows, scopes, tests, reads = [], ["all"], [], False
     lines = trace.split("\n")
     i = 0
     while i < len(lines):
@@ -252,13 +259,16 @@ def plan_rows(root):
             scopes = " ".join(args).split()
         elif call == "tests_row":
             tests = " ".join(args).split()
+        elif call == "reads":
+            reads = True
         elif args:
             row_tests = list(tests)
             for k in range(1, len(args) - 1):
                 if args[k] == "--test":
                     row_tests.append(args[k + 1])
             rows.append(Row(" ".join(args[0].split()), list(scopes), row_tests, args[1:]))
-            tests = []
+            rows[-1].reads = reads
+            tests, reads = [], False
     if not rows:
         die("%s planned no row:\n%s" % (GATE, out[-2000:]))
     return rows, gaps
@@ -541,7 +551,7 @@ class Reach:
         wanted = bool(row.tests and tt and (tt == "ALL" or tt.intersection(row.tests)))
         other = False  # a scope of the row besides `tests` selects it
         for s in row.scopes:
-            if s in ("all", "licence"):
+            if s == "all":
                 return True
             if s in scopes:
                 wanted = True
@@ -587,6 +597,21 @@ def load_allow(path):
     return entries, not_read, problems
 
 
+def declared_reads(root):
+    """The labels of the rows that declare their reads (field 13 of the
+    --blocks lines of tools/check_rows.py and tools/check_selftests.py),
+    planned on this host or not."""
+    out = set()
+    for tool in ("check_rows.py", "check_selftests.py"):
+        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, tool), "--blocks"], cwd=root,
+                           capture_output=True, text=True)
+        for line in p.stdout.splitlines():
+            f = line.split("\x1f")
+            if len(f) > 13 and f[13]:
+                out.add(" ".join(f[2].split()))
+    return out
+
+
 def main(argv):
     root, allow, listing = os.path.dirname(HERE), None, False
     args = list(argv)
@@ -609,6 +634,11 @@ def main(argv):
     tree = Tree(root)
     entries, not_read, problems = load_allow(allow)
     rows, gaps = plan_rows(root)
+    # A row that declares its reads is held to them by the trace of every
+    # run (tools/check_reads.py check-row), and a change reaches it by them:
+    # it is not judged here, and an allow line of it is stale.
+    script_labels = declared_reads(root) | {row.label for row in rows if row.reads}
+    rows = [row for row in rows if not row.reads]
     used = find_readers(tree, rows, not_read)
     reach = Reach(tree)
     need = set()
@@ -653,6 +683,11 @@ def main(argv):
         if pair in unreached:
             continue
         label = pair.rsplit(" reads ", 1)[0]
+        if label in script_labels:
+            fails += 1
+            print("stale: allow line %d: %s (the row declares its reads, which the trace holds it to): remove "
+                  "the line" % (n, pair))
+            continue
         if label not in labels and gaps:
             notes += 1
             print("note: allow line %d not judged here: this host's plan has %d gap(s) and no row '%s'" %

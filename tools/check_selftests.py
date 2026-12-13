@@ -21,10 +21,9 @@ Prints the self-tests no runner names, one path per line, sorted.
 tools/check.sh gives each of them a row, so a self-test is in the gate from the
 commit that adds it: --blocks prints those rows as tools/check_rows.py
 --blocks prints a declared row (the same fields), each labelled `tools
-<path>`, run by check.sh's selftest_row (no argument, a TMPDIR of its own)
-and under the scopes of its path (`@path`: check.sh's map of paths; `tools`
-where the path reaches every row), reading what the `# gate-reads:` lines of
-its header name and itself (reads_of). One that needs an argument, a lane or a host input
+<path>`, run by check.sh's selftest_row (no argument, a TMPDIR of its own),
+with no scope: it reads what the `# gate-reads:` lines of its header name
+and itself (reads_of), and a change reaches it by those. One that needs an argument, a lane or a host input
 has a row of its own, which names it. A self-test that runs others and is not in RUNNERS costs
 a second run of those; it never leaves one out.
 """
@@ -155,11 +154,9 @@ def unnamed():
 
 
 def blocks(paths):
-    """The rows of the self-tests no runner names, as --blocks lines. The
-    scope is `@path`: check.sh gives the row the scopes of its path, by its
-    own map of paths (scopes_of there; `tools` where the path reaches every
-    row)."""
-    return [US.join(["row", p, "tools   " + p, "@path", "", "", "", "", "", "", "", "", "", " ".join(reads_of(p)),
+    """The rows of the self-tests no runner names, as --blocks lines, with
+    no scope and the reads of reads_of."""
+    return [US.join(["row", p, "tools   " + p, "", "", "", "", "", "", "", "", "", "", " ".join(reads_of(p)),
                      "selftest_row", p])
             for p in paths]
 

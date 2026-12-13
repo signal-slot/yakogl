@@ -13,7 +13,6 @@
 # gate-row: row: run     mali snir fold vectors == nir_fold_vectors.sh, the translator's tests (MESA_PAN_TREE)
 # gate-row: run: tools/gate/rows/mali-snir-fold-vectors.sh
 # gate-row: gap-unless: tools/gate/rows/mali-snir-fold-vectors.sh --probe
-# gate-row: scope: mali
 # gate-row: reads: src/shaderc/online/mali/snir/* tools/mali/*
 # gate-row:   tools/mali/testdata/nir_fold_vectors.txt
 set -u
