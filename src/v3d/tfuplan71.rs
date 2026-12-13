@@ -14,6 +14,11 @@
 //! ONE job makes every level after the base (`NUMMM` = last - base, `DIMTW`),
 //! so there is no split: the 4-bit field (bits 4..7) holds at most 15 and a
 //! 16384 px side halves 14 times. A cube face or array layer is one job.
+//!
+//! Core-only (no allocator): a job's levels are a fixed [`Levels`] of at
+//! most [`MAX_LEVELS`], and [`plan_first`] gives the first layer's job (the
+//! others differ only in `layer`, [`Job::at_layer`]). [`plan`] gives
+//! every layer's job in a fixed [`Jobs`] of at most [`MAX_LAYERS`].
 
 /// `V3D_TFU71_MAX_DIM` (`v3d_tfu71.h`).
 pub const MAX_DIM: u32 = 16384;
@@ -63,6 +68,8 @@ pub enum Refusal {
     /// the source is not the base level's layout (another level, or a
     /// source tiling that differs from the destination's).
     SourceNotBase,
+    /// more layers than a cube map's 6 faces ([`MAX_LAYERS`]).
+    LayerCount,
 }
 
 impl Refusal {
@@ -75,6 +82,7 @@ impl Refusal {
             Refusal::NoLevels => "v3d71 tfu: no level after the base to generate",
             Refusal::RasterDestination => "v3d71 tfu: mipmaps need a tiled (UIF) destination",
             Refusal::SourceNotBase => "v3d71 tfu: source must be the base level in the destination's layout",
+            Refusal::LayerCount => "v3d71 tfu: more than 6 layers (a cube map's faces)",
         }
     }
 }
@@ -95,6 +103,48 @@ pub struct Level {
     pub tiling: Tiling,
 }
 
+/// Levels a job's [`Levels`] holds: NUMMM's 15 and level 0.
+pub const MAX_LEVELS: usize = 16;
+
+const NO_LEVEL: Level = Level { level: 0, width: 0, height: 0, bytes: 0, offset: 0, tiling: Tiling::LinearTile };
+
+/// The levels a job writes, at most [`MAX_LEVELS`], read as a `[Level]`
+/// (`len`, indexing, `iter`, `windows`).
+#[derive(Clone, Copy)]
+pub struct Levels {
+    items: [Level; MAX_LEVELS],
+    len: u8,
+}
+
+impl core::ops::Deref for Levels {
+    type Target = [Level];
+    fn deref(&self) -> &[Level] {
+        &self.items[..self.len as usize]
+    }
+}
+
+impl<'a> IntoIterator for &'a Levels {
+    type Item = &'a Level;
+    type IntoIter = core::slice::Iter<'a, Level>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl core::fmt::Debug for Levels {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl PartialEq for Levels {
+    fn eq(&self, o: &Self) -> bool {
+        **self == **o
+    }
+}
+
+impl Eq for Levels {}
+
 /// One TFU job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Job {
@@ -108,7 +158,14 @@ pub struct Job {
     /// Offset of `in_level` in the buffer, layer 0 (the TFU's IIA/IOA point
     /// here; the hardware writes the smaller levels below it).
     pub base_offset: u64,
-    pub levels: Vec<Level>,
+    pub levels: Levels,
+}
+
+impl Job {
+    /// The same job for another layer (cube face or array layer).
+    pub fn at_layer(&self, layer: u32) -> Job {
+        Job { layer, ..self.clone() }
+    }
 }
 
 /// Plan inputs.
@@ -172,7 +229,9 @@ fn ub_pad(uh: u32, height: u32) -> u32 {
 /// starts on 4 KiB (:738-754). Returns levels 1..=last and level 0's offset.
 /// The pot padding of levels >= 2 follows level 1 (:597-607), so a chain
 /// planned from a base above level 0 assumes `width`/`height` are level 0's.
-fn mesa_levels(width: u32, height: u32, cpp: u32, last: u32) -> (Vec<Level>, u64) {
+/// `last` is at most [`MAX_NUMMM`] (the caller checked it), so the levels
+/// fit [`MAX_LEVELS`].
+fn mesa_levels(width: u32, height: u32, cpp: u32, last: u32) -> (Levels, u64) {
     let (uw, uh) = (
         if cpp <= 2 {
             8
@@ -190,7 +249,8 @@ fn mesa_levels(width: u32, height: u32, cpp: u32, last: u32) -> (Vec<Level>, u64
     let (bw, bh) = (uw * 2, uh * 2);
     let pot = |d: u32| 2 * (d >> 1).max(1).next_power_of_two();
     let (pw, ph) = (pot(width), pot(height));
-    let mut slices = vec![(Tiling::LinearTile, 0u64, 0u64); last as usize + 1];
+    let last = last.min(MAX_LEVELS as u32 - 1);
+    let mut slices = [(Tiling::LinearTile, 0u64, 0u64); MAX_LEVELS];
     let mut off = 0u64;
     for i in (0..=last).rev() {
         let (mut lw, mut lh) =
@@ -227,25 +287,108 @@ fn mesa_levels(width: u32, height: u32, cpp: u32, last: u32) -> (Vec<Level>, u64
         off += total;
     }
     let shift = u64::from(align(slices[0].1 as u32, 4096)) - slices[0].1;
-    let levels = (1..=last)
-        .map(|i| {
-            let (t, o, size) = slices[i as usize];
-            Level {
-                level: i,
-                width: (width >> i).max(1),
-                height: (height >> i).max(1),
-                bytes: size,
-                offset: o + shift,
-                tiling: t,
-            }
-        })
-        .collect();
+    let mut levels = Levels { items: [NO_LEVEL; MAX_LEVELS], len: last as u8 };
+    for i in 1..=last {
+        let (t, o, size) = slices[i as usize];
+        levels.items[i as usize - 1] = Level {
+            level: i,
+            width: (width >> i).max(1),
+            height: (height >> i).max(1),
+            bytes: size,
+            offset: o + shift,
+            tiling: t,
+        };
+    }
     (levels, slices[0].1 + shift)
 }
 
-/// Plan the jobs: `layer_count` jobs (at least 1), each generating levels
-/// `base_level+1 ..= last_level` from `base_level`.
-pub fn plan(a: &Args) -> Result<Vec<Job>, Refusal> {
+/// Jobs a plan has: one per layer, at least 1.
+pub fn job_count(a: &Args) -> u32 {
+    a.layer_count.max(1)
+}
+
+/// Layers a plan makes jobs for: a cube map's 6 faces (the 7.1 table has
+/// no array textures, texture71's `Target`).
+pub const MAX_LAYERS: u32 = 6;
+
+const NO_JOB: Job = Job {
+    in_level: 0,
+    out_level: 0,
+    layer: 0,
+    nummm: 0,
+    ioc_mm: 0,
+    base_offset: 0,
+    levels: Levels { items: [NO_LEVEL; MAX_LEVELS], len: 0 },
+};
+
+/// The jobs of a plan, at most [`MAX_LAYERS`], read as a `[Job]` (`len`,
+/// indexing, `iter`); `remove` takes one out as `Vec::remove` does.
+#[derive(Clone)]
+pub struct Jobs {
+    items: [Job; MAX_LAYERS as usize],
+    len: u8,
+}
+
+impl Jobs {
+    /// Removes and returns job `i`, shifting the later ones down.
+    ///
+    /// # Panics
+    /// When `i` is not below `len()`, as `Vec::remove` does.
+    pub fn remove(&mut self, i: usize) -> Job {
+        let len = self.len as usize;
+        assert!(i < len, "removal index (is {i}) should be < len (is {len})");
+        self.items[i..len].rotate_left(1);
+        self.len -= 1;
+        core::mem::replace(&mut self.items[len - 1], NO_JOB)
+    }
+}
+
+impl core::ops::Deref for Jobs {
+    type Target = [Job];
+    fn deref(&self) -> &[Job] {
+        &self.items[..self.len as usize]
+    }
+}
+
+impl<'a> IntoIterator for &'a Jobs {
+    type Item = &'a Job;
+    type IntoIter = core::slice::Iter<'a, Job>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl core::fmt::Debug for Jobs {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl PartialEq for Jobs {
+    fn eq(&self, o: &Self) -> bool {
+        **self == **o
+    }
+}
+
+impl Eq for Jobs {}
+
+/// Plan the jobs: `layer_count` jobs (at least 1, at most [`MAX_LAYERS`]),
+/// each generating levels `base_level+1 ..= last_level` from `base_level`.
+/// The product path takes [`plan_first`] and [`Job::at_layer`] instead, so
+/// it holds one job at a time.
+pub fn plan(a: &Args) -> Result<Jobs, Refusal> {
+    let first = plan_first(a)?;
+    let n = job_count(a);
+    let mut jobs = Jobs { items: [NO_JOB; MAX_LAYERS as usize], len: n as u8 };
+    for k in 0..n {
+        jobs.items[k as usize] = first.at_layer(a.layer + k);
+    }
+    Ok(jobs)
+}
+
+/// The first job of the plan (layer `a.layer`); job `k` of
+/// [`job_count`] is `at_layer(a.layer + k)`.
+pub fn plan_first(a: &Args) -> Result<Job, Refusal> {
     utile_height(a.cpp).ok_or(Refusal::BadCpp)?;
     if a.width == 0 || a.height == 0 || a.width > MAX_DIM || a.height > MAX_DIM {
         return Err(Refusal::Dimension);
@@ -275,17 +418,17 @@ pub fn plan(a: &Args) -> Result<Vec<Job>, Refusal> {
     if a.src_level != a.base_level || a.src_tiling != a.dst_tiling {
         return Err(Refusal::SourceNotBase);
     }
+    if a.layer_count > MAX_LAYERS {
+        return Err(Refusal::LayerCount);
+    }
     let (levels, base_offset) = mesa_levels(a.width, a.height, a.cpp, nummm);
-    let n = a.layer_count.max(1);
-    Ok((0..n)
-        .map(|k| Job {
-            in_level: a.base_level,
-            out_level: a.base_level + 1,
-            layer: a.layer + k,
-            nummm,
-            ioc_mm: 1 | nummm << IOC_NUMMM_SHIFT,
-            base_offset,
-            levels: levels.clone(),
-        })
-        .collect())
+    Ok(Job {
+        in_level: a.base_level,
+        out_level: a.base_level + 1,
+        layer: a.layer,
+        nummm,
+        ioc_mm: 1 | nummm << IOC_NUMMM_SHIFT,
+        base_offset,
+        levels,
+    })
 }
