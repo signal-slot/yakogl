@@ -2519,15 +2519,21 @@ impl<'s> Nir<'s> {
                     self.note_user(Prod::Identity);
                     return Ok(Val::Const(F32_ZERO));
                 }
-                if let Some(r) = self.cancelled_sum(a, b).or_else(|| self.cancelled_sum(b, a)) {
-                    self.note_user(Prod::Identity);
-                    return Ok(r);
+                /* `~fadd`: not in an invariant output's exact arithmetic
+                 * (deqp_foldvs_exact_cancel) */
+                if !self.exact_build {
+                    if let Some(r) = self.cancelled_sum(a, b).or_else(|| self.cancelled_sum(b, a)) {
+                        self.note_user(Prod::Identity);
+                        return Ok(r);
+                    }
                 }
             }
             _ => {}
         }
         match op {
-            Alu::Fmul if uniform && (is_zero(a) || is_zero(b)) => {
+            /* `fmul(nsz,nnan)`: an invariant output's product keeps NaN and
+             * is kept (deqp_foldvs_exact_mulzero) */
+            Alu::Fmul if uniform && !self.exact_build && (is_zero(a) || is_zero(b)) => {
                 self.note_user(Prod::Identity);
                 /* the zero's own sign: GLSL's `-0.0` is `neg(0.0)`, and
                  * `fmul(a, fneg(b))` is `fneg(fmul(a, b))` before
@@ -2536,7 +2542,10 @@ impl<'s> Nir<'s> {
                  * `bcsel(c, -0.0, ..)` of `a_position * z`) */
                 return Ok(if is_zero(a) { a } else { b });
             }
-            /* `ffma(0.0, a, b)` is `b` (nir_opt_algebraic.py:305-306) */
+            /* `ffma(0.0, a, b)` is `b` (nir_opt_algebraic.py:305-306). With
+             * no `exact_build` guard: the walk's `ffma` of a zero is a
+             * matrix product's term, which Mesa builds inexact
+             * ([`is_mat_product_term`]; deqp_foldvs_exact_fmazero) */
             Alu::Ffma if uniform && (is_zero(a) || is_zero(b)) => {
                 self.note_user(Prod::Identity);
                 return Ok(c);
@@ -3005,6 +3014,11 @@ fn vs_fmod(vs: &mut Nir<'_>, x: Val, y: Val, neg_floor: Val) -> Result<Val, Mali
 /// `FADD_IMM.f32 r0, r0^, #0xBF000000` (`id - 0.5`) before the fused
 /// product (vsfma_221_instmix.expect.json).
 fn vs_fadd(vs: &mut Nir<'_>, m: &Module<'_>, srcs: &[ir::Src; 3], x: Val, y: Val) -> Result<Val, MaliError> {
+    /* both rules are `~fadd`: an invariant output's sum stays as written
+     * (deqp_foldvs_exact_addup) */
+    if vs.exact_build {
+        return vs.alu(Alu::Fadd, x, y, Val::Undef);
+    }
     let once = |k: usize| super::nir_fs::ir_uses(m, srcs[k].val) == 1;
     let inner = match (x, y) {
         (o, Val::Const(_)) if once(0) => Some((o, y)),
@@ -3065,7 +3079,9 @@ fn split_const(w: &Walk<'_>, s: &[ir::Src; 3], width: usize) -> [bool; 2] {
 /// walk keeps the other factor read, in a node nothing folds.
 fn vs_fmul(vs: &mut Nir<'_>, split: [bool; 2], a: Val, b: Val) -> Result<Val, MaliError> {
     let ab = [a, b];
-    let late = (0..2).find(|&k| split[k] && is_zero(ab[k]) && !matches!(ab[1 - k], Val::Const(_)));
+    /* `fmul(nsz,nnan)`: not on an invariant output's product
+     * (deqp_foldvs_exact_mulzero_s) */
+    let late = (0..2).find(|&k| !vs.exact_build && split[k] && is_zero(ab[k]) && !matches!(ab[1 - k], Val::Const(_)));
     if let Some(k) = late {
         if vs.numbering_walk {
             return Ok(Val::Lane(vs.push(Kind::Alu(Alu::Mov), [ab[1 - k], Val::Undef, Val::Undef])?, 0));
@@ -3103,6 +3119,16 @@ fn vs_fmul_const_up(
         if vs.uses(id).count() != 0 || !(ir_once(m, srcs[k].val) || ir_last_load(m, srcs[k])) {
             continue;
         }
+        /* `~fmul`: not in an invariant output's tree, the product kept as
+         * written (deqp_foldvs_exact_mulup). A mediump one is Mesa's fp16
+         * product, which this fp32 arm does not make: refused by name, as
+         * the rewrite's own exact product was (deqp_vscprod_inv_cse2_mediump) */
+        if vs.exact_build {
+            if vs_class_of(vs, m, srcs[k].val)? == Prec::Medium {
+                return Err(MaliError::ArithConstant);
+            }
+            return Ok(None);
+        }
         let ac = vs.alu(Alu::Fmul, a, c, Val::Undef)?;
         return vs.alu(Alu::Fmul, ac, b, Val::Undef).map(Some);
     }
@@ -3133,6 +3159,22 @@ pub(super) fn is_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     let splat = srcs[1].swizzle.iter().all(|&s| s == srcs[1].swizzle[0]);
     let acc = matches!(m.def(srcs[2].val), Some(IrOp::Alu(AluOp::Fmul | AluOp::Ffma, _)));
     is_mat && splat && acc
+}
+
+/// The IR value `id` is a term of a matrix product the front end made
+/// (`mat_times_column`): an `ffma` [`is_mat_term`] or
+/// [`is_const_mat_term`], or the head `fmul` such a term adds to. The IR
+/// spells the head as any product (`[col, scale, scale]`); its reader, the
+/// next term, tells it apart from a source's own product.
+fn is_mat_product_term(m: &Module<'_>, id: ValueId) -> bool {
+    let term = |s: &[ir::Src; 3]| is_mat_term(m, s) || is_const_mat_term(m, s);
+    match m.def(id) {
+        Some(IrOp::Alu(AluOp::Ffma, s)) => term(s),
+        Some(IrOp::Alu(AluOp::Fmul, _)) => {
+            m.instrs.iter().any(|op| matches!(op, IrOp::Alu(AluOp::Ffma, s) if s[2].val == id && term(s)))
+        }
+        _ => false,
+    }
 }
 
 /// A front-end `ffma` is a term of a `const` matrix's product with a
@@ -9891,7 +9933,14 @@ fn vs_split_alu_of_phi(
 /// `propagate_invariance` makes every variable an invariant output's
 /// assignment reads invariant too, and glsl_to_nir makes the assignments
 /// to them exact. A local read is every store to it. The pragma's
-/// outputs are refused before this matters ([`build`]).
+/// outputs are refused before this matters ([`build`]). A matrix
+/// product's term ([`is_mat_product_term`]) is not exact: Mesa splits the
+/// product out of the assignment into `ir_var_temporary` columns
+/// (lower_mat_op_to_vec.cpp) after the last `propagate_invariance`
+/// (glsl_parser_extras.cpp:2291-2318), and glsl_to_nir builds exact only an
+/// assignment to an invariant or precise variable (glsl_to_nir.cpp:1899):
+/// the zero term of `u_mat * vec4(p.xyz, 0.0)` folds away
+/// (deqp_foldvs_exact_fmazero). What the term reads stays marked.
 fn invariant_values<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [bool], MaliError> {
     let marks = scratch.alloc_filled(m.instrs.len(), false).map_err(|_| MaliError::OutOfScratch)?;
     for (i, op) in m.instrs.iter().enumerate() {
@@ -9922,9 +9971,15 @@ fn invariant_values<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [
             }
         }
         if !changed {
-            return Ok(marks);
+            break;
         }
     }
+    for (i, x) in marks.iter_mut().enumerate() {
+        if *x && is_mat_product_term(m, ValueId(i as u32)) {
+            *x = false;
+        }
+    }
+    Ok(marks)
 }
 
 /// The IR instructions of vertex module `m` Mesa's `nir_opt_dce` keeps,
@@ -11622,6 +11677,14 @@ fn walk<'s>(
                         }
                         AluOp::Fexp2 if !matches!(x(0), Val::Const(_)) => match vs_alu_of(&vs, x(0)) {
                             Some((Alu::Fmul, [p, q, _])) if vs.is_alu(p, Alu::Flog2) || vs.is_alu(q, Alu::Flog2) => {
+                                /* an invariant output's: the rules below are
+                                 * `fexp2(contract)` and NIR's exact `fpow` is
+                                 * kept, the product by the exponent an
+                                 * `FMA_RSCALE` factor of the `FEXP`
+                                 * (deqp_foldvs_exact_pow2); not lowered */
+                                if vs.exact_build {
+                                    return Err(MaliError::AlgebraicForm);
+                                }
                                 let (l, b) = if vs.is_alu(p, Alu::Flog2) { (p, q) } else { (q, p) };
                                 let base = vs_alu_of(&vs, l).map(|(_, s)| s[0]).unwrap_or(Val::Undef);
                                 /* `fexp2(fmul(flog2(a), 2.0))` is `fmul(a,
@@ -11735,7 +11798,9 @@ fn walk<'s>(
                          * constant first (deqp_constrnd_sqrt_zero_vs:
                          * `FMA.f32 r0, u.w, r0^, 0x0.neg` of log2 e / 2,
                          * one `FEXP.f32` and no `FRSQ`/`FRCP`) */
-                        AluOp::Fsqrt if vs.is_alu(x(0), Alu::Fexp2) => {
+                        /* `fsqrt(contract)`: not in an invariant output's
+                         * tree (deqp_foldvs_exact_sqrtexp, _sqrtexp2) */
+                        AluOp::Fsqrt if !vs.exact_build && vs.is_alu(x(0), Alu::Fexp2) => {
                             let e = vs_alu_of(&vs, x(0)).map(|(_, s)| s[0]).unwrap_or(Val::Undef);
                             let half = |k: u32| {
                                 let h = f32::from_bits(k) * 0.5;

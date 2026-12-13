@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #336 item fold-vs-exact (fold-audit-vs V7), not a dEQP file: an invariant gl_Position of sqrt(exp2(a_position.x)), fsqrt(contract) of nir_opt_algebraic.py:1889; tests/mali_deqp_foldvs_exact.rs.
