@@ -84,10 +84,37 @@ pub mod common {
 
     /// One level of `w` x `h` RGBA8 texels into the next, as the GL core's
     /// glGenerateMipmap filters 8-bit channels: each side halved (rounded
-    /// down) unless it is 1, the box two texels along a halved side and one
+    /// down) unless it is 1 (an odd step is the bilinear sample, below), the box two texels along a halved side and one
     /// along a side of 1, the sum's average rounded half up.
     pub fn box_level(src: &[u8], w: u32, h: u32) -> Vec<u8> {
         let (dw, dh) = ((w / 2).max(1), (h / 2).max(1));
+        if (w > 1 && w % 2 == 1) || (h > 1 && h % 2 == 1) {
+            /* an odd step (75 -> 37) is the bilinear sample at the texel
+             * centre, integer weights over 2 n1, rounded half up (gl_test
+             * 250 miplevels), not a box */
+            let axis = |n0: u32, n1: u32, i: u32| {
+                let (num, den) = ((2 * i + 1) * n0 - n1, 2 * n1);
+                let lo = num / den;
+                (lo, (lo + 1).min(n0 - 1), u64::from(num % den))
+            };
+            let (dx, dy) = (2 * u64::from(dw), 2 * u64::from(dh));
+            let mut out = Vec::with_capacity((dw * dh * 4) as usize);
+            for y in 0..dh {
+                let (y0, y1, fy) = axis(h, dh, y);
+                for x in 0..dw {
+                    let (x0, x1, fx) = axis(w, dw, x);
+                    for c in 0..4 {
+                        let at = |xx: u32, yy: u32| u64::from(src[((yy * w + xx) * 4 + c) as usize]);
+                        let sum = (dx - fx) * (dy - fy) * at(x0, y0)
+                            + fx * (dy - fy) * at(x1, y0)
+                            + (dx - fx) * fy * at(x0, y1)
+                            + fx * fy * at(x1, y1);
+                        out.push(((2 * sum + dx * dy) / (2 * dx * dy)) as u8);
+                    }
+                }
+            }
+            return out;
+        }
         let (sx, sy) = (if w > 1 { 2 } else { 1 }, if h > 1 { 2 } else { 1 });
         let mut out = Vec::with_capacity((dw * dh * 4) as usize);
         for y in 0..dh {
