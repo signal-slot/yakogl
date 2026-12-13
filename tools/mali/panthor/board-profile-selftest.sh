@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mali/panthor/run-modes.sh tools/selftest_checks.sh
 #
 # The self-test of tools/mali/panthor/board-profile.sh (the board profile of
 # the Linux route): the NanoPC-T6's defaults are the values the scripts had

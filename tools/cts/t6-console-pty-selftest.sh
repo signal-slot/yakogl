@@ -7,6 +7,7 @@
 # Usage: t6-console-pty-selftest.sh [path of t6-console-pty.py]
 # gate-row: row: tools   t6-console-pty-selftest.sh (t6-console-pty.py blocks while idle and still relays)
 # gate-row: run: no_board_env bash tools/cts/t6-console-pty-selftest.sh
+# gate-row: reads: tools/cts/t6-console-pty.py
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tool=${1:-$here/t6-console-pty.py}

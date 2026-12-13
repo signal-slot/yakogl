@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py tools/vivante/*
+# gate-reads: tools/vivante/testdata/hwdb-compare-st-6205.txt
 #
 # gate_st_hwdb_tree_selftest.sh - a gate row of the STM32MP257F's GPU
 # (issues #7, #1281): the ST row's hwdb comparison (gate_st.sh hwdb)
