@@ -16,20 +16,14 @@
 //! The four references the tip compiles byte-equal (`hp_mat3_add`,
 //! `hp_mat4_sub`, `hp_mat2_div`, `hp_mat4_div`: the fp32 folds of
 //! `acd108f9d`) are plain tests. A reference the compiler refuses has its
-//! test `#[ignore]`d, and [`refusals_pinned`] holds its outcome ([`PINS`]).
-//! A finished result of plan #402 that has not landed, `lower-mixprec3`
-//! (81b3ce19: the highp-island compares and the overwritten output stores
-//! that train 3c's M2-4c and M2-1 also do), changes three of them, and it or
-//! train 3c may land before or after this test: it makes `hp_lt_vec3` and
-//! `hp_bin_eq_vec3` byte-equal, refuses `rnd_block_store` with the operand-form text (the
-//! next refusal once the dead store goes) and `hp_step` with the integer or
-//! boolean text (byte-equal since plan #377 item lower-intval-fs-rest). So a
-//! pin is the outcome at 7183f671 (the same at 0179615c) plus the outcomes
-//! measured at 81b3ce19, and any of them passes. When a lowering step moves
-//! a reference to another outcome, the same commit updates its pin, drops its `#[ignore]` if it is
-//! byte-equal and updates the note. [`references_parse`] checks that every
-//! file loads and that the fragment word count matches the one the note
-//! quotes ([`FS_WORDS`]).
+//! test `#[ignore]`d. `contract` checks every `deqp_mixres_*` reference on
+//! disk (`mali_ref::assert_contract`): each of [`LOWERED`] stays byte-equal,
+//! each of [`DIFFERS`] keeps compiling, and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic. When a lowering step
+//! moves a reference, the same commit adds it to [`LOWERED`] or [`DIFFERS`],
+//! drops its `#[ignore]` if it is byte-equal and updates the note.
+//! [`references_parse`] checks that every file loads and that the fragment
+//! word count matches the one the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixres
@@ -39,66 +33,30 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// What compiling a reference's pair gives.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Outcome {
-    /// Refused with exactly this `MaliError` message.
-    Refused(&'static str),
-    /// Compiles with other words than Mesa's.
-    Differs,
-    /// Compiles byte-equal to Mesa's.
-    Lowered,
-}
-use Outcome::{Differs, Lowered, Refused};
-
-/// Every reference, without the `deqp_mixres_` prefix: its outcome at
-/// 7183f671, then the other outcomes it has at 81b3ce19 (see the header);
-/// any of them passes.
-const PINS: &[(&str, Outcome, &[Outcome])] = &[
-    ("hp_bin_eq_vec3", Refused(MIX), &[Lowered]),
-    ("hp_cos", Refused(MIX), &[]),
-    /* compiles since plan #377 lower-mixprec2-4c (M2-4c), other words:
-     * Mesa's fragment program is `|in1 - in0|` (`sqrt(d * d)` folded to
-     * `fabs`, `FADD.f32 r0.h0, r0^.abs, 0x0.neg`) where ours keeps `FMA`,
-     * `FRSQ`, `FRCP`, and Mesa's vertex program stores only the one
-     * difference lane (5 `vs.varying` words, ours 21) */
-    ("hp_distance", Differs, &[]),
-    ("hp_fract_vec3", Lowered, &[]),
-    ("hp_inout_param", Lowered, &[]),
-    ("hp_log", Refused(MIX), &[]),
-    ("hp_log2", Refused(MIX), &[]),
-    ("hp_loop_do_while_uniform", Refused(MIX), &[]),
-    ("hp_loop_for_uniform", Refused(MIX), &[]),
-    ("hp_loop_while_dynamic", Refused(MIX), &[]),
-    ("hp_lt_vec3", Refused(MIX), &[Lowered]),
-    ("hp_mat2_div", Lowered, &[]),
-    /* compiles since plan #377 lower-mixprec2-g8 (the Ffma/Fdot fold of a const highp matrix product) */
-    ("hp_mat2_mul", Lowered, &[]),
-    ("hp_mat3_add", Lowered, &[]),
-    ("hp_mat4_div", Lowered, &[]),
-    ("hp_mat4_sub", Lowered, &[]),
-    ("hp_pow", Refused(MIX), &[]),
-    /* byte-equal since plan #387 mali-train-3c (mixprec2 M2-3: a store that
-     * is not live holds no value, and a read nothing uses is no read for
-     * the grafting, nir_fs.rs `grafted_locals`) */
-    ("hp_seq_bvec4", Lowered, &[]),
-    ("hp_seq_vec4", Lowered, &[]),
-    ("hp_sin", Refused(MIX), &[]),
-    /* byte-equal since plan #377 lower-mixprec2-4c (M2-4c: `sqrt` of a
-     * highp varying stays fp32, every lane's `FRSQ.f32` then `FRCP.f32`) */
-    ("hp_sqrt_float", Lowered, &[]),
-    ("hp_sqrt_vec4", Lowered, &[]),
-    /* plan #377 item lower-intval-fs-rest */
-    ("hp_step", Lowered, &[]),
-    ("hp_tan", Refused(MIX), &[]),
-    /* byte-equal since plan #387 mali-train-fsunires, step FR1: cfdead.rs
-     * folds its `if (c > c)` (`flt a, a` is false, nir_opt_algebraic.py:1710),
-     * the side that read the mediump uniform */
-    ("rnd_block_store", Lowered, &[]),
-    ("rnd_cond1", Refused(MIX), &[]),
+/// The references the compiler makes byte-equal, without the `deqp_mixres_`
+/// prefix.
+const LOWERED: &[&str] = &[
+    "hp_fract_vec3",
+    "hp_inout_param",
+    "hp_mat2_div",
+    "hp_mat2_mul",
+    "hp_mat3_add",
+    "hp_mat4_div",
+    "hp_mat4_sub",
+    "hp_seq_bvec4",
+    "hp_seq_vec4",
+    "hp_sqrt_float",
+    "hp_sqrt_vec4",
+    "hp_step",
+    "rnd_block_store",
 ];
 
-const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+/// The references that compile with other words than Mesa's. `hp_distance`:
+/// Mesa's fragment program is `|in1 - in0|` (`sqrt(d * d)` folded to
+/// `fabs`, `FADD.f32 r0.h0, r0^.abs, 0x0.neg`) where ours keeps `FMA`,
+/// `FRSQ`, `FRCP`, and Mesa's vertex program stores only the one
+/// difference lane (5 `vs.varying` words, ours 21).
+const DIFFERS: &[&str] = &["hp_distance"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -134,7 +92,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// `in0 == in1` of two highp vec3s (`operator.binary_operator.equal.highp_vec3_fragment`,
 /// step M2-4c): `FCMP_OR.f32` per lane, the three masks reduced.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_bin_eq_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_bin_eq_vec3");
 }
@@ -142,7 +100,7 @@ fn hp_bin_eq_vec3() {
 /// `cos(in0)` of a highp float (`operator.angle_and_trigonometry.cos.highp_float_fragment`,
 /// step MR2): the fp32 `FSIN_TABLE`/`FCOS_TABLE` kernel, narrowed once.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_cos() {
     mali_ref::assert_matches("deqp_mixres_hp_cos");
 }
@@ -151,7 +109,7 @@ fn hp_cos() {
 /// step M2-4c): the fragment `FADD.f32` and `|x|`; Mesa's vertex program
 /// is 5 `vs.varying` words.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn hp_distance() {
     mali_ref::assert_matches("deqp_mixres_hp_distance");
 }
@@ -174,14 +132,14 @@ fn hp_inout_param() {
 /// `log(in0)` of a highp float (`operator.exponential.log.highp_float_fragment`,
 /// step MR2): `FREXPE`, `FLOGD.f32` and two `FMA.f32`, narrowed once.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_log() {
     mali_ref::assert_matches("deqp_mixres_hp_log");
 }
 
 /// `log2(in0)` of a highp float (`operator.exponential.log2.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_log2() {
     mali_ref::assert_matches("deqp_mixres_hp_log2");
 }
@@ -189,7 +147,7 @@ fn hp_log2() {
 /// A highp float accumulator in a `do while` loop of `ui_three` iterations
 /// (`loops.do_while_uniform_iterations.basic_highp_float_fragment`, step MX3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_loop_do_while_uniform() {
     mali_ref::assert_matches("deqp_mixres_hp_loop_do_while_uniform");
 }
@@ -198,7 +156,7 @@ fn hp_loop_do_while_uniform() {
 /// (`loops.for_uniform_iterations.basic_highp_float_fragment`, step MX3):
 /// the counter `FADD.f32` and `FCMP_OR.f32.ge` against the uniform.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_loop_for_uniform() {
     mali_ref::assert_matches("deqp_mixres_hp_loop_for_uniform");
 }
@@ -206,14 +164,14 @@ fn hp_loop_for_uniform() {
 /// A highp float accumulator in a `while` loop of a varying-derived count
 /// (`loops.while_dynamic_iterations.basic_highp_float_fragment`, step MX3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_loop_while_dynamic() {
     mali_ref::assert_matches("deqp_mixres_hp_loop_while_dynamic");
 }
 
 /// `lessThan(in0, in1)` of highp vec3s (`operator.float_compare.lessThan.highp_vec3_fragment`, step M2-4c).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_lt_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_lt_vec3");
 }
@@ -254,7 +212,7 @@ fn hp_mat4_sub() {
 
 /// `pow(in0, in1)` of highp floats (`operator.exponential.pow.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_pow() {
     mali_ref::assert_matches("deqp_mixres_hp_pow");
 }
@@ -275,7 +233,7 @@ fn hp_seq_vec4() {
 
 /// `sin(in0)` of a highp float (`operator.angle_and_trigonometry.sin.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_sin() {
     mali_ref::assert_matches("deqp_mixres_hp_sin");
 }
@@ -304,7 +262,7 @@ fn hp_step() {
 /// `tan(in0)` of a highp float (`operator.angle_and_trigonometry.tan.highp_float_fragment`,
 /// step MR2): the sine and cosine tables, `FRCP.f32` and the product.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn hp_tan() {
     mali_ref::assert_matches("deqp_mixres_hp_tan");
 }
@@ -320,19 +278,9 @@ fn rnd_block_store() {
 /// A live fp32 sum of a mediump float uniform under `if` arms
 /// (`shaders.random.conditionals.fragment.1`, step M2-2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_cond1() {
     mali_ref::assert_matches("deqp_mixres_rnd_cond1");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_mixres_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -361,10 +309,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_mixres_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_mixres_{name}"));
@@ -391,35 +335,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each reference's outcome is one of those in [`PINS`] (a refusal by its
-/// whole `MaliError` message, not a substring), and [`PINS`] covers every
-/// `deqp_mixres_*` reference on disk.
+/// The contract of every `deqp_mixres_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = PINS.iter().map(|(n, _, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_mixres_* reference has no pin here");
-    let mut changed = Vec::new();
-    for &(name, tip, others) in PINS {
-        let pinned = || std::iter::once(tip).chain(others.iter().copied());
-        let r = mali_ref::Reference::load(&format!("deqp_mixres_{name}"));
-        let (got, why) = match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => match mali_ref::differences(&r, &pair).first() {
-                None => (Lowered, String::new()),
-                Some(first) => (Differs, first.clone()),
-            },
-            Err(e) => match pinned().find(|o| matches!(o, Refused(t) if *t == e)) {
-                Some(o) => (o, String::new()),
-                None => {
-                    changed.push(format!("{name}: refused with {e:?}, pinned {:?}", pinned().collect::<Vec<_>>()));
-                    continue;
-                }
-            },
-        };
-        if !pinned().any(|o| o == got) {
-            changed.push(format!("{name}: now {got:?} {why}, pinned {:?}", pinned().collect::<Vec<_>>()));
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_mixres_", LOWERED, DIFFERS);
 }

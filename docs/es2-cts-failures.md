@@ -510,8 +510,9 @@ Plan #402 (issue #20, ROADMAP stage 5) lowers the block's refusal rows
 shape by shape. Each refusal it takes gets a reference prefix under
 `tools/mali/testdata/`, a test `tests/mali_deqp_<prefix>.rs` that
 byte-compares every reference against Mesa 26.2.1's drm-shim (a refused
-one pinned in `REFUSED`, its byte-compare `#[ignore]`d until a lowering
-takes the shape, which moves it to `MATCHED` in the same commit), and
+one's byte-compare `#[ignore]`d until a lowering takes the shape, which
+moves it to `MATCHED` in the same commit; the test's `contract` checks
+that every reference compiles or is refused as a gap), and
 a study note in `docs/notes/` listing the cases, the shapes, what Mesa
 makes of each value, and what the walk lacks. This subsection names,
 per refusal, where those live on the tip and the shape counts of the

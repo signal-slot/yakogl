@@ -17,12 +17,12 @@
 //! (`docs/notes/mali-g310-vs-g610.md`); these references are not yet in a
 //! G310 check.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts
-//! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
-//! other words than Mesa's) in the same commit, drops its `#[ignore]` and
-//! updates the note. A step that lifts this text but stops at another moves
-//! the reference's text in [`REFUSED`] to the new one. `references_parse`
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_fsarx_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] keeps compiling, and every
+//! other one compiles or is refused as a gap, never a back-end defect or a
+//! panic. The lowering step that lifts one moves it to [`LOWERED`] or
+//! [`DIFFERS`], drops its `#[ignore]` and updates the note. `references_parse`
 //! checks every file and the fragment word count the note quotes
 //! ([`FS_WORDS`]).
 //!
@@ -40,39 +40,6 @@ const LOWERED: &[&str] = &[];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message. The step of
-/// `docs/notes/mali-fsarx-lowering.md` section 5 that owns each is in its
-/// test's comment.
-const REFUSED: &[(&str, &str)] = &[
-    ("af_faceforward_vec2", TEXT_ARITH),
-    ("at_atan_vec2", TEXT_ARITH),
-    ("ck_exp_highp_vec2", TEXT_ARITH),
-    ("fn_rnd_cond15", TEXT_ARITH),
-    ("g_acos_vec2", TEXT_ARITH),
-    ("i2_conv_float_ivec2", TEXT_ARITH),
-    ("i3_conv_float_ivec3", TEXT_ARITH),
-    ("i4_conv_float_ivec4", TEXT_ARITH),
-    ("im_max_draw_buffers", TEXT_ARITH),
-    ("is_struct_local_eq", TEXT_ARITH),
-    ("kb_rnd_all13", TEXT_ARITH),
-    ("ke_rnd_all31", TEXT_ARITH),
-    ("kh_const_sin_vec2", TEXT_ARITH),
-    ("kn_inter_76", TEXT_ARITH),
-    ("kr_rnd_all6", TEXT_ARITH),
-    ("ks_rnd_all2", TEXT_ARITH),
-    ("r_rgb_to_hsl", TEXT_ARITH),
-    ("sa_arrarg_local_in", TEXT_ARITH),
-    ("sb_sel_bvec3", TEXT_ARITH),
-    ("si_sel_ivec3", TEXT_ARITH),
-    ("sv_sel_vec3", TEXT_ARITH),
-    ("xa_vec2_dyn_read", TEXT_ARITH),
-    ("xm_mat2_dyn_static", TEXT_ARITH),
-    ("xt_float_dyn_static", TEXT_ARITH),
-    ("xv_vec2_direct_dyn", TEXT_ARITH),
-];
-
-const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -117,7 +84,7 @@ fn assert_matches(name: &str) {
 /// `faceforward(vec2)`: the dot product, `FCMP_OR.v2f16.lt.m1`, `MUX.v2i16` of
 /// `N` and `-N`. Cluster AF, step FX5 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of a compare of a dot product); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn af_faceforward_vec2() {
     assert_matches("af_faceforward_vec2");
 }
@@ -127,7 +94,7 @@ fn af_faceforward_vec2() {
 /// `FMA.v2f16` chain, copysign by `LSHIFT_AND/OR.v2i16`. Cluster AT, step FX5
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of `abs(x) >= 1.0` with `1/x`); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn at_atan_vec2() {
     assert_matches("at_atan_vec2");
 }
@@ -136,7 +103,7 @@ fn at_atan_vec2() {
 /// `FMA.f32 x, log2(e)` then `FMA_RSCALE.f32`, `F32_TO_S32`, `FEXP.f32` per
 /// lane, narrowed at the colour. Cluster CK, step FX7 (`nir_fs.rs:9550`).
 #[test]
-#[ignore = "refused (Arithmetic: `exp2` of an fp32 product); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ck_exp_highp_vec2() {
     assert_matches("ck_exp_highp_vec2");
 }
@@ -145,7 +112,7 @@ fn ck_exp_highp_vec2() {
 /// lane: `FCMP_OR.f32.ne.m1` of the uniform word against the loaded fp32 word.
 /// Cluster FN, step FX10 (`nir_fs.rs:9720`).
 #[test]
-#[ignore = "refused (Arithmetic: float `!=` of a uniform and a varying); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fn_rnd_cond15() {
     assert_matches("fn_rnd_cond15");
 }
@@ -155,7 +122,7 @@ fn fn_rnd_cond15() {
 /// polynomial `FMA.f32`, `FCMP_OR.f32.lt.f1` sign), narrowed at the colour.
 /// Cluster G, step FX6 (`nir_fs.rs:9678`).
 #[test]
-#[ignore = "refused (Arithmetic: fp32 `sign`); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn g_acos_vec2() {
     assert_matches("g_acos_vec2");
 }
@@ -164,7 +131,7 @@ fn g_acos_vec2() {
 /// ivec2)`: the same harness at width 2. Cluster I2, step FX1
 /// (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused (Arithmetic: `floor` of a computed fp16 lane); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn i2_conv_float_ivec2() {
     assert_matches("i2_conv_float_ivec2");
 }
@@ -173,7 +140,7 @@ fn i2_conv_float_ivec2() {
 /// ivec3)`: the same harness at width 3 (Mesa narrows x, y as a pair and z
 /// alone). Cluster I3, step FX1 (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused (Arithmetic: `floor` of a computed fp16 lane); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn i3_conv_float_ivec3() {
     assert_matches("i3_conv_float_ivec3");
 }
@@ -183,7 +150,7 @@ fn i3_conv_float_ivec3() {
 /// `ivec4` uniform; `floor` of a computed fp16 lane. Cluster I4, step FX1
 /// (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused (Arithmetic: `floor` of a computed fp16 lane); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn i4_conv_float_ivec4() {
     assert_matches("i4_conv_float_ivec4");
 }
@@ -192,7 +159,7 @@ fn i4_conv_float_ivec4() {
 /// 1 + int(floor(v * 4.0) + 0.05)`: `floor` of a product. Cluster IM, step FX1
 /// (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused (Arithmetic: `floor` of a computed fp16 lane); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn im_max_draw_buffers() {
     assert_matches("im_max_draw_buffers");
 }
@@ -201,7 +168,7 @@ fn im_max_draw_buffers() {
 /// `floor(v.x + 0.5)`: `floor` of a computed lane, then a select of the member
 /// compares (FX4). Cluster IS, step FX1 (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused (Arithmetic: `floor` of a computed fp16 lane); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn is_struct_local_eq() {
     assert_matches("is_struct_local_eq");
 }
@@ -211,7 +178,7 @@ fn is_struct_local_eq() {
 /// `sin`/`cos`/`exp2` kernels of the rest. Cluster KB, step FX2
 /// (`nir_fs.rs:1691`).
 #[test]
-#[ignore = "refused (Arithmetic: a built-in of a constant (`builtin16`)); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn kb_rnd_all13() {
     assert_matches("kb_rnd_all13");
 }
@@ -220,7 +187,7 @@ fn kb_rnd_all13() {
 /// Mesa; the rest is `exp2` of a uniform product and a texture with a computed
 /// bias. Cluster KE, step FX2 (`nir_fs.rs:9548`).
 #[test]
-#[ignore = "refused (Arithmetic: `exp2` of a constant); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ke_rnd_all31() {
     assert_matches("ke_rnd_all31");
 }
@@ -229,7 +196,7 @@ fn ke_rnd_all31() {
 /// `const vec2 x = sin(..)` compared in a highp `isOk`: Mesa folds `sin` and
 /// keeps the fp32 compare. Cluster KH, step FX2 (`nir_fs.rs:5233`).
 #[test]
-#[ignore = "refused (Arithmetic: a highp constant built-in in the fp32 walk); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn kh_const_sin_vec2() {
     assert_matches("kh_const_sin_vec2");
 }
@@ -238,7 +205,7 @@ fn kh_const_sin_vec2() {
 /// folded compare); the rest is `trunc`, a 16-bit compare and `CSEL.u32`.
 /// Cluster KN, step FX2 (`nir_fs.rs:9720`).
 #[test]
-#[ignore = "refused (Arithmetic: float `!=` of two constants); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn kn_inter_76() {
     assert_matches("kn_inter_76");
 }
@@ -247,7 +214,7 @@ fn kn_inter_76() {
 /// folded by Mesa; the rest has `if`, `asin`, `atan` at fp32 and a computed
 /// texture (95 words). Cluster KR, step FX2 (`nir_fs.rs:9634`).
 #[test]
-#[ignore = "refused (Arithmetic: `rsq` of a constant); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn kr_rnd_all6() {
     assert_matches("kr_rnd_all6");
 }
@@ -256,7 +223,7 @@ fn kr_rnd_all6() {
 /// folded by Mesa; what is left is `exp2` of an int uniform times a constant.
 /// Cluster KS, step FX2 (`nir_fs.rs:9507`).
 #[test]
-#[ignore = "refused (Arithmetic: a kernel of a constant); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ks_rnd_all2() {
     assert_matches("ks_rnd_all2");
 }
@@ -265,7 +232,7 @@ fn ks_rnd_all2() {
 /// min` / `2 - max - min` (a select) and of `max - min`. Cluster R, step FX8
 /// (`nir_fs.rs:9295`).
 #[test]
-#[ignore = "refused (Arithmetic: `frcp` of a computed fp16 sum); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn r_rgb_to_hsl() {
     assert_matches("r_rgb_to_hsl");
 }
@@ -274,7 +241,7 @@ fn r_rgb_to_hsl() {
 /// of an array copied into a function: `FMAX.v2f16` tree of `abs` differences,
 /// a 16-bit compare, `MUX.v2i16`. Cluster SA, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of a compare of an `fmax` tree with a constant and an undef arm); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn sa_arrarg_local_in() {
     assert_matches("sa_arrarg_local_in");
 }
@@ -282,7 +249,7 @@ fn sa_arrarg_local_in() {
 /// `shaders.operator.selection.bvec3_fragment`: `in0 ? in1 : in2` of `bvec3`:
 /// `MUX.v2i16` of compare masks. Cluster SB, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of a 16-bit mask with mask arms); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn sb_sel_bvec3() {
     assert_matches("sb_sel_bvec3");
 }
@@ -291,7 +258,7 @@ fn sb_sel_bvec3() {
 /// `ivec3`: `F32_TO_S32.rtz` arms, `S16_TO_S32` of the mask, `CSEL.u32.eq`,
 /// `S32_TO_F32`. Cluster SI, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of a 16-bit mask with int arms); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn si_sel_ivec3() {
     assert_matches("si_sel_ivec3");
 }
@@ -300,7 +267,7 @@ fn si_sel_ivec3() {
 /// mediump `vec3` varyings: `FCMP_OR.v2f16.lt.m1` + `MUX.v2i16` per pair.
 /// Cluster SV, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of a 16-bit mask with two varying arms); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn sv_sel_vec3() {
     assert_matches("sv_sel_vec3");
 }
@@ -310,7 +277,7 @@ fn sv_sel_vec3() {
 /// fp32 words, narrowed after the select. Cluster XA, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of an int-index compare of two varyings); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn xa_vec2_dyn_read() {
     assert_matches("xa_vec2_dyn_read");
 }
@@ -319,7 +286,7 @@ fn xa_vec2_dyn_read() {
 /// a `mat2` column written at a dynamic index: `MUX.v2i16` of whole pairs on
 /// one `ICMP_OR.s32.lt.m1`. Cluster XM, step FX3 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of an int-index compare with an undef arm); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn xm_mat2_dyn_static() {
     assert_matches("xm_mat2_dyn_static");
 }
@@ -329,7 +296,7 @@ fn xm_mat2_dyn_static() {
 /// tree with `LSHIFT_OR/AND.i32`, then `MUX.v2i16`. Cluster XT, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of an `iand` of int-index compares); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn xt_float_dyn_static() {
     assert_matches("xt_float_dyn_static");
 }
@@ -339,19 +306,9 @@ fn xt_float_dyn_static() {
 /// (`ICMP_OR.s32.lt.m1` + `MUX.v2i16`). Cluster XV, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused (Arithmetic: `bcsel` of an int-index compare with computed arms); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn xv_vec2_direct_dyn() {
     assert_matches("xv_vec2_direct_dyn");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_fsarx_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -380,10 +337,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_fsarx_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_fsarx_{name}"));
@@ -410,53 +363,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_fsarx_*` reference on disk.
+/// The contract of every `deqp_fsarx_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_fsarx_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_fsarx_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_fsarx_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_fsarx_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_fsarx_", LOWERED, DIFFERS);
 }

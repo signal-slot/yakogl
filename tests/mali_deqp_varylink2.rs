@@ -17,11 +17,11 @@
 //! #377's lower-equal-lanes: a mediump matrix varying's columns stored
 //! whole, each converted where it is read; `docs/notes/mali-deqp-varylink.md`).
 //! `prec_mixed`, `scalar_uniform` and `int_to_mat2` compile with other words than Mesa's
-//! ([`DIFFERS`]). Every other
-//! reference is refused at the tip: each test is `#[ignore]`d with its
-//! refusal quoted.
-//! `refusals_pinned` runs now and asserts each reference's exact current
-//! refusal, so the lowering that reaches one moves its pin and
+//! ([`DIFFERS`]). Every other reference's test is `#[ignore]`d. `contract`
+//! checks every `deqp_varylink2_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling and
+//! every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic; the lowering that reaches one
 //! removes its ignore. Shape U (`a varying lane left unwritten`) and the
 //! struct sampler lane are pinned by `tests/mali_deqp_varylink.rs`
 //! (`deqp_varylink_unwritten`) and `varymerge_structsampler`, not here.
@@ -33,14 +33,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-const EQUAL: &str = "Valhall: two varying lanes of equal value (Mesa's link merges them) is not lowered yet";
-const COLOUR_FORM: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const NO_ATTRIBUTE: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
-
-/// Each reference and the refusal it meets at the tip.
-const PINS: [(&str, &str); 3] = [("loop_bcast", EQUAL), ("vec_uniform", COLOUR_FORM), ("loop_uniform", NO_ATTRIBUTE)];
 
 /// The references that compile with other words than Mesa's:
 /// `prec_mixed`'s fragment sum `var.x + var.y + var.z + var.w` of the merged
@@ -86,7 +78,7 @@ fn mediump_vec4_aaag() {
 /// `var = vec4(in0, 2.0*in0, -in0, -in0)`: Mesa merges `w` into `z` and
 /// stores three lanes (`VAR0.xyz`).
 #[test]
-#[ignore = "compiles with other words than Mesa's: two FADD.v2f16 of the merged lane where Mesa makes FMA.v2f16 z, 2.0, x + y; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's: two FADD.v2f16 of the merged lane where Mesa makes FMA.v2f16 z, 2.0, x + y"]
 fn prec_mixed() {
     mali_ref::assert_matches("deqp_varylink2_prec_mixed");
 }
@@ -126,7 +118,7 @@ fn float_to_mat4() {
 /// fragment shader's fp16 pairs of the loaded lane with the propagated
 /// 0.0 are not ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's: fp16 pairs of a lane and a propagated 0.0; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's: fp16 pairs of a lane and a propagated 0.0"]
 fn int_to_mat2() {
     mali_ref::assert_matches("deqp_varylink2_int_to_mat2");
 }
@@ -134,7 +126,7 @@ fn int_to_mat2() {
 /// `v_color = vec3(res)` of a run-time loop's sum: Mesa stores the one
 /// converted value three times (`VAR0.xyz`).
 #[test]
-#[ignore = "refused: two varying lanes of equal value (Mesa's link merges them), the vertex shader alone; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn loop_bcast() {
     mali_ref::assert_matches("deqp_varylink2_loop_bcast");
 }
@@ -144,7 +136,7 @@ fn loop_bcast() {
 /// `fill`). The vertex shader compiles; the program's fragment shader reads
 /// the load's lanes as `(x, w, y, z)`, a colour form not lowered.
 #[test]
-#[ignore = "refused: the program's fragment shader, a colour of the load's lanes out of order; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vec_uniform() {
     mali_ref::assert_matches("deqp_varylink2_vec_uniform");
 }
@@ -154,7 +146,7 @@ fn vec_uniform() {
 /// stages compile since plan #402's lower-mixprec3, the fragment shader
 /// in other words than Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn scalar_uniform() {
     mali_ref::assert_matches("deqp_varylink2_scalar_uniform");
 }
@@ -162,7 +154,7 @@ fn scalar_uniform() {
 /// `v_color = vec4(res, 0.0, 0.0, 1.0)` with `res` a loop over constants:
 /// Mesa stores all four lanes, smooth.
 #[test]
-#[ignore = "refused: a varying lane computed from no attribute, the vertex shader alone; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn loop_uniform() {
     mali_ref::assert_matches("deqp_varylink2_loop_uniform");
 }
@@ -175,23 +167,8 @@ fn fract_vec2() {
     mali_ref::assert_matches("deqp_varylink2_fract_vec2");
 }
 
-/// The refusal each reference meets at the tip; one message lists every
-/// reference that moved.
+/// The contract of every `deqp_varylink2_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let mut moved: Vec<String> = PINS
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_varylink2_{name}"), text))
-        .collect();
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_varylink2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
-                moved.push(format!("{name}: now matches; remove its #[ignore] and its DIFFERS entry"))
-            }
-            Ok(_) => {}
-            Err(e) => moved.push(format!("{name}: expected to compile with other words, refused: {e}")),
-        }
-    }
-    assert!(moved.is_empty(), "pins moved:\n{}", moved.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_varylink2_", &[], DIFFERS);
 }

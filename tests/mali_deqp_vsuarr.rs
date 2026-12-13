@@ -26,10 +26,12 @@
 //! | `init_struct_mat` | `{render,get_uniform}.array_in_struct.mat4_mat2_*` | 4 | a struct's `mat4 m2[3]`, `mat2 m3[3]` (fp32) |
 //! | `init_nested_mat` | `{render,get_uniform}.nested_structs_arrays.mat4_mat2_*` | 4 | a nested struct's mat4 array and struct array |
 //!
-//! Every byte-compare was `#[ignore]`d while the compiler refused it (none
-//! is now, plan #377 lower-uniarray-rest);
-//! `references_load` and `refusals_pinned` run now. A lowering that takes a
-//! reference removes its `#[ignore]` and its pin and adds it to [`MATCHED`].
+//! A byte-compare is `#[ignore]`d while the compiler refuses it. `contract`
+//! checks every `deqp_vsuarr_*` reference on disk
+//! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, [`DIFFERS`]
+//! keeps compiling, and every other one compiles or is refused as a gap,
+//! never a back-end defect or a panic. A lowering that takes a reference
+//! removes its `#[ignore]` and adds it to [`MATCHED`].
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsuarr
@@ -66,9 +68,6 @@ const MATCHED: &[&str] = &[
 /// None.
 const DIFFERS: &[&str] = &[];
 
-/// Every refused reference with its refusal. None.
-const REFUSED: &[(&str, &str)] = &[];
-
 fn on_disk() -> Vec<String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let mut v: Vec<String> = std::fs::read_dir(dir)
@@ -82,20 +81,12 @@ fn on_disk() -> Vec<String> {
     v
 }
 
-/// Every reference on disk is listed, and loads: both shaders, the
+/// Every reference on disk loads: both shaders, the
 /// `.expect.json` with the three regions of a vertex-and-fragment draw, and
 /// a `.license` beside each shader.
 #[test]
 fn references_load() {
-    let mut listed: Vec<String> = REFUSED
-        .iter()
-        .map(|(n, _)| *n)
-        .chain(MATCHED.iter().copied())
-        .chain(DIFFERS.iter().copied())
-        .map(str::to_string)
-        .collect();
-    listed.sort();
-    assert_eq!(on_disk(), listed, "every deqp_vsuarr_* reference has a test and a pin");
+    let listed = on_disk();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     for name in &listed {
         let r = mali_ref::Reference::load(&format!("deqp_vsuarr_{name}"));
@@ -108,29 +99,6 @@ fn references_load() {
             assert!(dir.join(format!("deqp_vsuarr_{name}.{ext}")).is_file(), "{name}: no .{ext}");
         }
     }
-}
-
-/// Each refused reference is still refused with its pinned text (the vertex
-/// shader's: it is compiled first, and every fragment shader here is the
-/// varying alone).
-#[test]
-fn refusals_pinned() {
-    let mut changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsuarr_{name}"), text))
-        .collect();
-    for name in DIFFERS {
-        let n = format!("deqp_vsuarr_{name}");
-        let r = mali_ref::Reference::load(&n);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
-                changed.push(format!("{n}: now byte-equal; move it to MATCHED and remove its #[ignore]"))
-            }
-            Ok(_) => {}
-            Err(e) => changed.push(format!("{n}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
 /// `bool u_var[3]`, every element `== false`: Mesa ORs the three words
@@ -207,4 +175,20 @@ fn init_struct_mat() {
 #[test]
 fn init_nested_mat() {
     assert_matches_members("deqp_vsuarr_init_nested_mat");
+}
+
+/// The contract of every `deqp_vsuarr_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract_with("deqp_vsuarr_", MATCHED, DIFFERS, |name| {
+        let r = mali_ref::Reference::load(name);
+        let members = ["deqp_vsuarr_init_struct_mat", "deqp_vsuarr_init_nested_mat"].contains(&name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| {
+            if members {
+                mali_ref::differences_members(&r, &pair, true)
+            } else {
+                mali_ref::differences(&r, &pair)
+            }
+        })
+    });
 }

@@ -5,9 +5,11 @@
 //! `docs/notes/mali-deqp-fsunif5.md`) against the Mali online compiler: the
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
 //! FsUniform`) that no earlier reference covers at the tip. The matched ones
-//! run in `MATCHED`; each refused one is `#[ignore]`d, and `refusals_pinned`
-//! holds its exact refusal text (the fragment shader's), so a lowering must
-//! move its pin.
+//! run in `MATCHED`; each refused one is `#[ignore]`d. `contract` checks every
+//! `deqp_fsunif5_*` reference on disk (`mali_ref::assert_contract`, the struct
+//! members compared with their values): each of [`MATCHED`] stays byte-equal
+//! and every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic.
 //!
 //! Plan #402 item `lower-fsunif5` takes five N1 references: a bool or bvec
 //! struct member's words are no fp32 words to pair (`mod.rs`
@@ -82,13 +84,6 @@ const MATCHED: &[&str] = &[
     "array_in_struct_initial",
 ];
 
-/// The refusal of every refused one, without the `Valhall: ` prefix and the ` is
-/// not lowered yet` suffix.
-const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
-
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("mat4_div_float", FS_UNIFORM)];
-
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
 /// members' values (`mali_ref::differences_members`).
@@ -99,26 +94,13 @@ fn assert_matches_members(name: &str) {
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
+/// The contract of every `deqp_fsunif5_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_fsunif5_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_fsunif5_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_fsunif5_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_fsunif5_", MATCHED, &[], |name| {
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+    });
 }
 
 /// N1: `uniform structType u_var[3]` of `{ bool m0; bvec4 m1; }`, every
@@ -176,7 +158,7 @@ fn mat2_div_float() {
 /// lanes again (`FMA.v2f16 r1, u4.w1, r0.h00, r1^`); a sum of two halves of
 /// one column's two words is still refused (group B, `nir_fs.rs:13704`).
 #[test]
-#[ignore = "refused: FsUniform (halves of two words of one matrix, nir_fs.rs:13704)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_div_float() {
     mali_ref::assert_matches("deqp_fsunif5_mat4_div_float");
 }

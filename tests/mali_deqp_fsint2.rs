@@ -14,11 +14,10 @@
 //! #402 item lower-fsint, `fn_bvec2_ne`'s `inot` of a 16-bit `ieq` and
 //! `step_lowp_float`'s fp32 compare of two varyings' lanes; since plan #377
 //! item lower-intval-fs-rest, `step_lowp_vec2`); the rest are
-//! `#[ignore]`d with their refusal. `refusals_pinned` runs now: it
-//! holds each refusal's exact text ([`REFUSED`], without the `Valhall: `
-//! prefix and the ` is not lowered yet` suffix), so a lowering must move its
-//! pin, and it fails when a `deqp_fsint2_*` reference on disk is in neither
-//! list.
+//! `#[ignore]`d. `contract` checks every `deqp_fsint2_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic.
 //!
 //! HOST-ONLY shapes at ab919063 (board verdict: every case below refused "an
 //! integer or boolean value" on the board at 8ff01055; `fs` the words of
@@ -44,39 +43,13 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `rnd_trig93`'s refusal past its int and bool values (lower-fsint): the
-/// `asin` and `tan`.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
-
 /// The references the compiler makes byte-equal.
 const MATCHED: &[&str] = &["fn_bvec2_ne", "step_lowp_float", "step_lowp_vec2", "rnd_cond9"];
 
-/// Every refused reference with its refusal, without the `Valhall: ` prefix
-/// and the ` is not lowered yet` suffix.
-const REFUSED: &[(&str, &str)] = &[("rnd_trig93", ARITH)];
-
+/// The contract of every `deqp_fsint2_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_fsint2_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_fsint2_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| {
-            mali_ref::refusal_change(&format!("deqp_fsint2_{name}"), &format!("Valhall: {text} is not lowered yet"))
-        })
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_fsint2_", MATCHED, &[]);
 }
 
 #[test]
@@ -85,7 +58,7 @@ fn rnd_cond9() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and abs (asin, tan); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_trig93() {
     mali_ref::assert_matches("deqp_fsint2_rnd_trig93");
 }

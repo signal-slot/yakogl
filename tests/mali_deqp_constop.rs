@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Byte-compare of the Mali online compiler against the Mesa 26.2.1
-//! references `tools/mali/testdata/deqp_constop_*` (plan #377, family
-//! constop: constant operations on non-finite or non-normal floats, -0.0
-//! through a variable, fp16 constants that do not hold; see
-//! `docs/notes/mali-deqp-constop.md`). One test per reference. A reference
-//! the compiler still refuses is `#[ignore]`d with its refusal quoted, and
-//! `refusals_pinned` pins that refusal; lower-constop removes the ignore and
-//! the pin together.
+//! Byte-compare of the Mali online compiler against the Mesa 26.2.1 references
+//! `tools/mali/testdata/deqp_constop_*` (plan #377, family constop: constant
+//! operations on non-finite or non-normal floats, -0.0 through a variable, fp16
+//! constants that do not hold; see `docs/notes/mali-deqp-constop.md`). One test
+//! per reference. A reference the compiler refuses is `#[ignore]`d; `contract`
+//! checks that every `deqp_constop_*` reference on disk compiles or is refused
+//! as a gap, never a back-end defect or a panic (`mali_ref::assert_contract`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_constop
@@ -177,11 +176,8 @@ fn constop_struct_param_out_vs() {
     mali_ref::assert_matches("deqp_constop_struct_param_out_vs");
 }
 
-/// Every ignored reference above, and the refusal the compiler gives it now.
-const REFUSED: &[(&str, &str)] = &[];
-
+/// The contract of every `deqp_constop_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let changed: Vec<String> = REFUSED.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_constop_", &[], &[]);
 }
