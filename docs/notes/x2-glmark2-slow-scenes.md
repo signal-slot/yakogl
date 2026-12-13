@@ -218,11 +218,12 @@ in the slice directories):
 
 Measured on the Armadillo-X2. The glmark2 A/B run is the slice
 `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (one boot, `gc_tiled_rt` off then on, both arms
-printed in full). The before commit and the gl_test A/B ended as written stops:
-`tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/` and `tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`. They were not run
-because the one jump of the lease was spent on the glmark2 A/B and the lent
-machine's ssh key does not survive the reset (see "Why runs from a lent machine
-end `not_back`"); the board was not hung and needs no person.
+printed in full). The gl_test A/B ended as a written stop,
+`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`: the one jump of the lease
+was spent on the glmark2 A/B and the lent machine's ssh key did not survive
+the reset (see "Why runs from a lent machine end `not_back`"); the board was
+not hung and needs no person. The before commit was measured later, with
+`X2_KEEP_KEY=1` (see "The before slice").
 
 Per scene, on against off: terrain, shadow and refract were each within noise.
 The cause is the one in "Causes": terrain's frame is the wait for the GPU's
@@ -237,6 +238,44 @@ Console-green by the rule in `gc-tiled-wire.md` ("Console-green (X2, one-boot A/
 images)"): both arms, off and on, are console-green, and neither is `green`
 because the run ended `verdict=not_back`. The slice's README holds the grade
 and the verdict line. This decides nothing for W6 by itself.
+
+## The before slice and the repeat
+
+Measured on the Armadillo-X2, not the Verdin.
+
+- Before, `72972ba4`: `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (one image, one boot, the three
+  scenes, no knob, so a single arm; the console is kept in the slice). board.sh
+  printed, verbatim:
+  `board.sh x2 gm-72972ba4 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=absent record=594b120e,fc3f0001,610c003f back_after=82s unsupported=0 (kexec-dev: a development run, never a row)`
+  Console record words: `yk-record: 594b120e fc3f0001 610c003f`, `3 scenes
+  ran, 0 failed, 0 unsupported`, `GPU resets 0`, `draws refused 0`,
+  `glmark2: PASS`, `gc_wdog_arm: armed` in the image. The run is
+  console-green and `verdict=done`.
+- Repeat of the session A image (`36e658e4`, `gc_tiled_rt` off then on) for
+  run-to-run spread: `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`, also `verdict=done`
+  (`yk-record: 594b120e fc3f0012 610c003f`). It agrees with the session A
+  slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` to well within the knob's effect, so the
+  spread of one arm is small.
+- Session A, `gc_tiled_rt` off against on: `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`; the
+  knob moved none of the three scenes beyond the spread.
+
+Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
+`glmark2-steps` lines (the figures are only in the slices):
+
+- **terrain: faster.** The frame is the `gc frame` step, the wait for the GPU's
+  fragment shading; it is about half as long at the tip. Plan #328's shader
+  and compiler fixes and its kick and copy changes are the cause.
+- **shadow: much faster.** The per-frame `textures` step, which held nearly the
+  whole frame before, is gone at the tip (the depth resolve no longer runs on
+  the CPU per frame); the frame is now the swap's fence wait.
+- **refract: much faster.** Same: the `textures` step is gone, and `gc frame`
+  fell as well.
+- Reading caveat: the two code versions meet the cold display differently
+  (before: the LCDIF not scanning, every swap refused with -19; the A/B
+  slices: a failed cold HDMI bring-up, -116). `swap` is not comparable;
+  `textures` and `gc frame` are.
+- `gc_tiled_rt` itself (session A): no scene moved beyond the spread; see
+  `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`.
 
 ## Results
 
