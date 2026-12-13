@@ -59,11 +59,39 @@ no watchdog, so every path that reached the prompt ends in "go" or "reset".
         Prints nothing. Exit 0 once the cycle is over: Linux started in a
         boot cycle after the go or the typed reset, or in a cycle in which
         U-Boot was not stopped.
+    ok3572_uboot_console.py reads HOST:PORT|DEVICE RAW STAMPED OUTDIR
+        B1's read-only prompt session (docs/notes/ok3572-c-board-reads.md):
+        "capture", the stop of "oneshot"'s step 1, then the fixed read
+        commands READS, one after another, each answer (what U-Boot printed
+        up to its next prompt) saved as OUTDIR/uboot-read-<n>-<command>.txt
+        and every command's outcome in OUTDIR/uboot-reads.txt; then "reset".
+        The caller gives no command: the list is this file's. Every path
+        that reached the prompt ends in "reset" typed, and nothing is typed
+        after it: all answered, an answer whose prompt does not come back
+        (NEXT_BOUND), a wrong echo, a line the allowlist refuses, an error
+        on the console, SIGTERM/SIGINT. A prompt that never comes is the
+        oneshot's: "reset" typed and, when nothing resets, the menu's
+        Reboot key "1" (nothing is stored either way). The capture goes on
+        until killed. 0: every read answered; 2: not (reset typed);
+        3: autoboot not stopped; 4: busy or unreachable; 5: no prompt.
+    ok3572_uboot_console.py reads-lines
+        The lines "reads" types, one per line, "reset" last.
+    ok3572_uboot_console.py reads-check LINE...
+        Exit 0 when every LINE is one of "reads"'s lines, 2 (why on
+        stderr) if not.
+    ok3572_uboot_console.py reads-split LOG OUTDIR
+        The files "reads" writes, from a console log of a session typed by
+        someone else (the file mode: the session agent types reads-lines
+        through the farm's serial server). A line typed at the prompt that
+        is not one of the reads is named in uboot-reads.txt and the verdict
+        is "foreign". Exit 0 only for the verdict "answered".
     ok3572_uboot_console.py --self-test
 
-Only four lines can be typed, each matched as a whole (ALLOWED): the
-ext4load, the md5sum, the go and "reset". Everything else is refused before
-its bytes are sent.
+Only four lines can be typed by "oneshot", each matched as a whole
+(ALLOWED): the ext4load, the md5sum, the go and "reset". "reads" types only
+READS and "reset", each matched as the whole line (check_read: setenv,
+saveenv, env, mw, mmc write, erase, fastboot, ums, rockusb and every other
+line are refused). Everything else is refused before its bytes are sent.
 
 Phases (one cycle is one SPL banner):
 
@@ -89,7 +117,9 @@ board), refused (reset typed), no_prompt (U-Boot ran on to Linux), no_go
 hang (go, then neither an end nor a new cycle; or an end and no Linux: a
 capture cut off).
 """
+import contextlib
 import hashlib
+import io
 import os
 import re
 import select
@@ -132,6 +162,13 @@ ALLOWED = [
     re.compile(r"^reset$"),
 ]
 
+# B1's reads (docs/notes/ok3572-c-board-reads.md, "B1: U-Boot's prompt"):
+# commands that print and change nothing. "mmc part" lists the partitions of
+# the current device (mmc 0, the eMMC, the one U-Boot has selected); "mmc dev"
+# (which selects one) is not here.
+READS = ("version", "coninfo", "help", "bdinfo", "printenv", "mmc list", "mmc part")
+READS_SUMMARY = "uboot-reads.txt"
+
 KERNEL_RX = re.compile(rb"Starting kernel \.\.\.|Linux version \d|Booting Linux on physical CPU")
 SPL_RX = re.compile(rb"U-Boot SPL ")
 READ_RX = re.compile(r"(\d+) bytes read in \d+ ms")
@@ -167,6 +204,13 @@ def check_line(line):
                 return "a '..' in the path"
             return None
     return "refused: not one of the one-shot's four lines (ext4load, md5sum, go, reset)"
+
+
+def check_read(line):
+    """None if the line is one of the reads or "reset", else why not."""
+    if isinstance(line, str) and (line in READS or line == RESET_LINE):
+        return None
+    return "refused: not one of the reads (%s) or reset" % ", ".join(READS)
 
 
 def oneshot_lines(path, size, md5, part=DEF_PART, addr=DEF_ADDR, window=DEF_WINDOW):
@@ -323,6 +367,14 @@ class _Term(Exception):
     pass
 
 
+def _flag_term(d):
+    """SIGTERM and SIGINT stop drive d at its next read (none of its bytes lost)."""
+    def on_term(signum, frame):
+        d.term_pending = True
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGINT, on_term)
+
+
 def _term_exit():
     def on_term(signum, frame):
         raise _Term()
@@ -378,6 +430,14 @@ class _Drive:
         self.lines, self.size, self.md5 = lines, int(size), md5
         self.buf = b""
         self.closed = False
+        self.check = check_line     # the lines this drive may type
+        self.acc = None             # an answer's bytes, uncapped (answer)
+        self.prompt_seen = False
+        self.keys_sent = False      # a stop key went out: U-Boot may be held
+        self.reset_typed = False
+        self.results = []
+        self.term_pending = False   # _flag_term: a SIGTERM/SIGINT that read() raises
+
         b = dict(key_period=KEY_PERIOD, key_bound=KEY_BOUND, wait_start=WAIT_START_BOUND,
                  quiet=QUIET, quiet_bound=QUIET_BOUND, stop_bound=STOP_BOUND,
                  echo_bound=ECHO_BOUND, next_bound=NEXT_BOUND, reset_bound=RESET_BOUND,
@@ -393,6 +453,13 @@ class _Drive:
         if d:
             self.sink.feed(d, time.time())
             self.buf = (self.buf + d)[-65536:]
+            if self.acc is not None:
+                self.acc += d
+        if self.term_pending:
+            # raised here, after the bytes were sunk: a raise from the handler
+            # itself could drop a chunk already received
+            self.term_pending = False
+            raise _Term()
         return d
 
     def until(self, rx, bound, mark=0):
@@ -426,7 +493,7 @@ class _Drive:
 
     def type_line(self, line):
         """True when the line was echoed as typed and its line ending sent."""
-        why = check_line(line)
+        why = self.check(line)
         if why:
             self.ev("not typed (%s): %s" % (why, line))
             return False
@@ -465,11 +532,13 @@ class _Drive:
             return None
         return _clean(self.buf)
 
-    def reset(self, why, prompt=True):
+    def reset(self, why, prompt=True, menu_key=True):
         """The timeout path: "reset" typed; when nothing resets, the menu's Reboot key.
 
         prompt False: no prompt was seen (the menu, or Linux already), so no
-        echo is waited for and nothing is erased: the line once, paced."""
+        echo is waited for and nothing is erased: the line once, paced.
+        menu_key False: nothing is typed after "reset" (the prompt was
+        reached: "1" there is no key of the menu)."""
         self.ev("reset: %s" % why)
         if not (prompt and self.type_line(RESET_LINE)):
             self.buf = b""
@@ -477,9 +546,14 @@ class _Drive:
                 self.send(bytes([c]))
                 time.sleep(self.b["chunk_gap"])
             self.ev("typed without its echo: %s" % RESET_LINE)
+        self.reset_typed = True
         rx = re.compile(SPL_RX.pattern + rb"|resetting|" + KERNEL_RX.pattern)
         if self.until(rx, self.b["reset_bound"]):
             self.ev("the board resets")
+            return
+        if not menu_key:
+            self.ev("NO RESET SEEN after the typed reset; nothing more is typed: the board may be at "
+                    "U-Boot's prompt, which has no watchdog")
             return
         self.buf = b""
         self.send(MENU_REBOOT)
@@ -502,6 +576,7 @@ class _Drive:
         hit = None
         while time.time() - t0 < self.b["key_bound"] and not self.closed:
             self.send(STOP_KEY)
+            self.keys_sent = True
             keys += 1
             self.read(self.b["key_period"])
             hit = re.search(re.escape(HIT_LINE) + rb"|" + re.escape(PROMPT) + rb"$", self.buf[mark:])
@@ -552,6 +627,66 @@ class _Drive:
         self.ev("go")
         return 0
 
+    def answer(self, line):
+        """(the answer's text, None), or (None, why) when it did not end in a prompt."""
+        if not self.type_line(line):
+            return None, "not typed (refused, or its echo differed %d times)" % ECHO_TRIES
+        self.acc = bytearray()
+        bound = self.b["next_bound"]
+        end = time.time() + bound
+        prx = re.compile(re.escape(PROMPT) + rb"$")
+        try:
+            while True:
+                if self.until(prx, max(end - time.time(), 0)) is None:
+                    return None, "no prompt %d s after it" % bound
+                # a "=> " at the end of a chunk inside the answer is no prompt:
+                # the output must also have gone quiet there
+                self.quiet()
+                if self.at_prompt():
+                    break
+                if time.time() >= end or self.closed:
+                    return None, "no prompt %d s after it" % bound
+            text = _clean(bytes(self.acc))
+        finally:
+            self.acc = None
+        text = re.sub(r"(\x1b\[0m)?=> $", "", text)
+        return (text[1:] if text.startswith("\n") else text), None
+
+    def run_reads(self, seq=READS):
+        """[(line, status, text)] and the rc (as "reads"); "reset" ends every path past the prompt."""
+        self.results = results = [(ln, "not_reached", None) for ln in seq]
+        st = self.stop_autoboot()
+        if st == "never":
+            return results, 5
+        if st == "linux":
+            return results, 3
+        if st != "prompt":
+            self.reset("no prompt after the stop key and the menu's exit key", prompt=False)
+            return results, 5
+        self.prompt_seen = True
+        why = None
+        for i, ln in enumerate(seq):
+            refused = self.check(ln)
+            if refused:
+                results[i] = (ln, "refused", None)
+                why = "'%s' %s" % (ln, refused)
+                break
+            text, bad = self.answer(ln)
+            if bad:
+                results[i] = (ln, "no_answer", None)
+                why = "'%s': %s" % (ln, bad)
+                break
+            results[i] = (ln, "answered", text)
+            self.ev("answered: %s (%d bytes)" % (ln, len(text)))
+        self.reset_at_prompt(why or "the reads are over")
+        return results, (2 if why else 0)
+
+    def reset_at_prompt(self, why):
+        """reset, nothing after it: echoed when the prompt is back, else sent once (a command still runs)."""
+        if not self.at_prompt():
+            self.quiet()
+        self.reset(why, prompt=self.at_prompt(), menu_key=False)
+
 
 def oneshot(con, raw_path, st_path, path, size, md5, log=None, bounds=None, **kw):
     say = log or _stderr
@@ -586,6 +721,145 @@ def oneshot(con, raw_path, st_path, path, size, md5, log=None, bounds=None, **kw
     finally:
         sink.close()
         s.close()
+
+
+def _slug(line):
+    return re.sub(r"[^A-Za-z0-9]+", "_", line).strip("_") or "line"
+
+
+def write_reads(outdir, results, reset_typed, foreign=()):
+    """Each answer as uboot-read-<n>-<command>.txt and uboot-reads.txt; the verdict."""
+    out = []
+    want = list(READS)
+    for i, (ln, st, text) in enumerate(results, 1):
+        name = "uboot-read-%d-%s.txt" % (i, _slug(ln))
+        if text is not None:
+            with open(os.path.join(outdir, name), "w", encoding="utf-8") as f:
+                f.write(text)
+            out.append("ok3572-reads: %s: %s, %d bytes, %s" % (ln, st, len(text.encode()), name))
+        else:
+            out.append("ok3572-reads: %s: %s" % (ln, st))
+    for ln in foreign:
+        out.append("ok3572-reads: foreign line typed at the prompt: %s" % ln)
+    if foreign:
+        verdict = "foreign"
+    elif [ln for ln, st, _ in results if st == "answered"] == want and reset_typed:
+        verdict = "answered"
+    else:
+        verdict = "incomplete"
+    out.append("ok3572-reads: verdict=%s reset=%s" % (verdict, "typed" if reset_typed else "absent"))
+    with open(os.path.join(outdir, READS_SUMMARY), "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    return verdict
+
+
+def _typed(text):
+    """A typed line as the console shows it: backspace-erase undone, ends stripped."""
+    out = []
+    for c in text:
+        if c == "\x08":
+            if out:
+                out.pop()
+        else:
+            out.append(c)
+    return "".join(out).strip()
+
+
+PROMPT_LINE_RX = re.compile(r"^(?:\x1b\[0m)?=> ?(.*)$")
+
+
+def reads_split(lines):
+    """(results, reset_typed, foreign) of a console log's prompt session."""
+    got = {}
+    foreign = []
+    reset = False
+    cur, buf = None, []
+    for _, t in lines:
+        m = PROMPT_LINE_RX.match(t)
+        if not m:
+            if cur is not None:
+                buf.append(t)
+            continue
+        if cur is not None:
+            got[cur] = ("answered", "".join(x + "\n" for x in buf))
+            cur = None
+        ln = _typed(m.group(1))
+        if not ln:
+            continue
+        if ln == RESET_LINE:
+            reset = True
+            break
+        if ln in READS and ln not in got:
+            cur, buf = ln, []
+        elif ln not in READS:
+            foreign.append(ln)
+    if cur is not None:
+        got[cur] = ("no_answer", None)
+    results = [(ln,) + got.get(ln, ("not_reached", None)) for ln in READS]
+    return results, reset, foreign
+
+
+def reads(con, raw_path, st_path, outdir, log=None, bounds=None):
+    say = log or _stderr
+
+    def ev(msg):
+        say("ok3572-reads: %.3f %s" % (time.time(), msg))
+    if not os.path.isdir(outdir):
+        say("reads: %s is not a directory" % outdir)
+        return 2
+    s = _open(con, say)
+    if s is None:
+        return 4
+    sink = _Sink(raw_path, st_path)
+    d = _Drive(s, sink, None, 0, None, ev, bounds)
+    d.check = check_read
+    _flag_term(d)
+    try:
+        d.read(1.0)
+        if b"busy" in d.buf and len(d.buf) < 80:
+            ev("busy (another client holds the console)")
+            return 4
+        ev("capturing; waiting for '%s'" % ENV_LINE.decode())
+        try:
+            rc = reads_drive(d, outdir)
+        except _Term:
+            ev("stopped during the session (reset typed: %s)" % ("yes" if d.reset_typed else "no"))
+            return 2
+        ev("typing over (rc %d); capturing until killed" % rc)
+        while not d.closed:
+            d.read(1.0)
+        ev("the console closed")
+        return rc
+    except _Term:
+        return 0
+    finally:
+        sink.close()
+        s.close()
+
+
+def reads_drive(d, outdir, seq=READS):
+    """run_reads and its files; a stop (SIGTERM, an error) past the prompt still types reset."""
+    try:
+        _, rc = d.run_reads(seq)
+    except (_Term, OSError) as e:
+        if (d.prompt_seen or d.keys_sent) and not d.reset_typed:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            try:
+                why = "stopped (%s) %s" % (type(e).__name__, "at the prompt" if d.prompt_seen else "after the stop key")
+                if d.prompt_seen:
+                    d.reset_at_prompt(why)
+                else:
+                    d.reset(why, prompt=False)
+            except OSError:
+                d.ev("the reset could not be sent: the board may be at U-Boot's prompt")
+            _flag_term(d)
+        write_reads(outdir, d.results or [(ln, "not_reached", None) for ln in seq], d.reset_typed)
+        if isinstance(e, _Term):
+            raise
+        return 2
+    write_reads(outdir, d.results, d.reset_typed)
+    return rc
 
 
 # ---------------------------------------------------------------- the scan
@@ -702,7 +976,9 @@ class _FakeBoard:
     mode: ok | md5 (a wrong md5) | missing (no file) | nostop (the keys are
     ignored) | drop (the first typed line loses a byte once) | stuck (the
     menu never gives a prompt and "1" reboots) | wdt (the image never ends:
-    a new cycle without an end line) | nomenu (the prompt without a menu).
+    a new cycle without an end line) | nomenu (the prompt without a menu) |
+    readhang (printenv's answer never ends in a prompt) | term (SIGTERM to
+    this process when printenv is typed). READ_ANSWERS answer the reads.
     """
 
     def __init__(self, mode, size, md5):
@@ -710,6 +986,8 @@ class _FakeBoard:
         self.host, self.board = socket.socketpair()
         self.typed = []
         self.keys = b""
+        self.keys_at_reset = None
+        self.no_prompt = False
         self.dropped = False
         self.stop = threading.Event()
         self.t = threading.Thread(target=self.run, daemon=True)
@@ -785,13 +1063,24 @@ class _FakeBoard:
                 if b"0" in d and self.mode != "stuck":
                     break
         while not self.stop.is_set():
-            self.out("=> ", 0)
+            if not self.no_prompt:
+                self.out("=> ", 0)
+            self.no_prompt = False
             line = self.read_line()
             if line is None:
                 return None
             self.typed.append(line)
             w = line.split()
             if not w:
+                continue
+            if line in READ_ANSWERS:
+                if line == "printenv" and self.mode == "term":
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    continue
+                for part in READ_ANSWERS[line]:
+                    self.out(part, 0.05 if part.endswith("=> ") else 0.002)
+                if line == "printenv" and self.mode == "readhang":
+                    self.no_prompt = True
                 continue
             if w[0] == "ext4load":
                 if self.mode == "missing":
@@ -809,6 +1098,7 @@ class _FakeBoard:
                     self.lines([END_LINE])
                 return self.cycle(False)
             elif w[0] == "reset":
+                self.keys_at_reset = len(self.keys)
                 self.out("resetting ...\r\n")
                 return self.cycle(False)
             else:
@@ -818,6 +1108,26 @@ class _FakeBoard:
     def run(self):
         self.lines(["# reboot", "The system is going down NOW!", "[  99.0] reboot: Restarting system"])
         self.cycle(True)
+
+
+READ_ANSWERS = {
+    "version": ["U-Boot 2017.09-g0000000 (Jun 03 2026 - 17:21:06 +0800)\r\n", "\r\n",
+                "aarch64-linux-gcc (GCC) 10.3.1\r\n"],
+    "coninfo": ["List of available devices:\r\n", "serial@2ad40000 00000007 IO stdin stdout stderr\r\n"],
+    # a "=> " that ends a chunk inside the answer, then more of it: no prompt
+    "help": ["?         - alias for 'help'\r\n", "bdinfo    - print Board Info structure\r\nexample => ",
+             "not a prompt\r\n", "version   - print monitor, compiler and linker version\r\n"],
+    "bdinfo": ["arch_number = 0x00000000\r\n", "DRAM bank   = 0x00000000\r\n", "IP addr     = <NULL>\r\n"],
+    "printenv": ["bootcmd=boot_android ${devtype} ${devnum};run distro_bootcmd;\r\n", "bootdelay=0\r\n", "\r\n",
+                 "Environment size: 1234/32764 bytes\r\n"],
+    "mmc list": ["mmc@2a330000: 0 (eMMC)\r\n"],
+    "mmc part": ["\r\n", "Partition Map for MMC device 0  --   Partition Type: EFI\r\n", "\r\n",
+                 "Part\tStart LBA\tEnd LBA\t\tName\r\n", "  8\t0x00f00000\t0x01ffffff\t\"userdata\"\r\n"],
+}
+
+
+def _answer_text(line):
+    return "".join(READ_ANSWERS[line]).replace("\r", "")
 
 
 FAST = dict(key_period=0.01, key_bound=2.0, wait_start=5.0, quiet=0.15, quiet_bound=1.5, stop_bound=3.0,
@@ -844,6 +1154,147 @@ def _drive_fake(mode, tmp):
     fake.host.close()
     fake.board.close()
     return rc, fake, events, scan(read_lines(st))
+
+
+def _drive_reads(mode, tmp, seq=READS):
+    """A reads session on the fake board: (rc or 'term', fake, events, scan, outdir, console.ts)."""
+    fake = _FakeBoard(mode, 1, "0" * 32)
+    name = "reads-%s-%d" % (mode, len(seq))
+    outdir = os.path.join(tmp, name)
+    os.mkdir(outdir)
+    raw, st = os.path.join(tmp, name + ".raw"), os.path.join(tmp, name + ".ts")
+    events = []
+    sink = _Sink(raw, st)
+    d = _Drive(fake.host, sink, None, 0, None, events.append, FAST)
+    d.check = check_read
+    old = (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT))
+    if mode == "term":
+        _flag_term(d)
+    fake.t.start()
+    try:
+        rc = reads_drive(d, outdir, seq)
+    except _Term:
+        rc = "term"
+    finally:
+        signal.signal(signal.SIGTERM, old[0])
+        signal.signal(signal.SIGINT, old[1])
+    end = time.time() + 3.0
+    while time.time() < end and not KERNEL_RX.search(d.buf):
+        d.read(0.1)
+    d.read(0.2)
+    fake.stop.set()
+    fake.t.join(2.0)
+    sink.close()
+    fake.host.close()
+    fake.board.close()
+    return rc, fake, events, scan(read_lines(st)), outdir, st
+
+
+def _read_file(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _reads_tests(check):
+    for ln in READS + ("reset",):
+        check("reads: allowed: %s" % ln, check_read(ln) is None)
+    for ln in ("setenv bootdelay 3", "saveenv", "env print", "env save", "env default -a", "mw 0x60000000 0",
+               "mmc write 0x60000000 0 1", "mmc erase 0 1", "erase all", "fastboot usb 0", "ums 0 mmc 0",
+               "rockusb 0 mmc 0", "mmc dev 1", "mmc", "printenv; saveenv", "version ", " version", "help env",
+               "boot", "run bootcmd", "go 0x60000000", "ext4load mmc 0:8 0x60000000 /a", "reset -w", "", None):
+        check("reads: refused: %r" % ln, check_read(ln) is not None)
+    check("reads: oneshot's allowlist unchanged: the reads are not oneshot lines",
+          all(check_line(ln) is not None for ln in READS))
+    all_typed = list(READS) + ["reset"]
+    with tempfile.TemporaryDirectory() as tmp:
+        cases = [
+            # (mode, seq, rc, typed lines, verdict, the session ended by reset at the prompt)
+            ("ok", READS, 0, all_typed, "answered"),
+            ("nomenu", READS, 0, all_typed, "answered"),
+            ("drop", READS, 0, all_typed, "answered"),
+            ("readhang", READS, 2, ["version", "coninfo", "help", "bdinfo", "printenv", "reset"], "incomplete"),
+            ("ok", ("version", "saveenv", "printenv"), 2, ["version", "reset"], "incomplete"),
+            ("term", READS, "term", ["version", "coninfo", "help", "bdinfo", "printenv", "reset"], "incomplete"),
+        ]
+        for mode, seq, rc_w, typed_w, v_w in cases:
+            rc, fake, events, res, outdir, st = _drive_reads(mode, tmp, seq)
+            label = "reads %s%s" % (mode, "" if seq == READS else " (%s)" % ", ".join(seq))
+            summary = _read_file(os.path.join(outdir, READS_SUMMARY)) or ""
+            why = "rc %s typed %s events %s summary %r" % (rc, fake.typed, events, summary)
+            check("%s: rc %s, the lines typed %s" % (label, rc_w, typed_w), rc == rc_w and fake.typed == typed_w, why)
+            check("%s: reset is the last thing typed: no line and no key after it" % label,
+                  fake.typed[-1:] == ["reset"] and fake.keys_at_reset is not None and
+                  fake.keys[fake.keys_at_reset:] == b"", repr(fake.keys) + " " + why)
+            check("%s: only the reads and reset reached the prompt; only spaces and '0' before it" % label,
+                  all(check_read(t) is None for t in fake.typed) and re.sub(rb"[ 0]", b"", fake.keys) == b"",
+                  repr(fake.keys) + " " + why)
+            check("%s: uboot-reads.txt says verdict=%s reset=typed" % (label, v_w),
+                  ("ok3572-reads: verdict=%s reset=typed\n" % v_w) in summary, summary)
+            if mode != "readhang":
+                # (a command that never gave its prompt back: reset is not on a "=> " line)
+                check("%s: the scan: refused (reset typed), Linux back from a new cycle" % label,
+                      res["verdict"] == "refused" and res["back"], str(res))
+            if mode in ("readhang", "term"):
+                check("%s: reset sent once, without waiting for an echo (no prompt) or echoed at once" % label,
+                      not any("differs" in e for e in events), str(events))
+            answered = [ln for ln in typed_w if ln != "reset" and not (mode in ("readhang", "term") and ln == "printenv")]
+            check("%s: each answered read's file holds what U-Boot printed up to its prompt" % label,
+                  all(_read_file(os.path.join(outdir, "uboot-read-%d-%s.txt" % (seq.index(ln) + 1, _slug(ln))))
+                      == _answer_text(ln) for ln in answered),
+                  str({ln: _read_file(os.path.join(outdir, "uboot-read-%d-%s.txt" % (seq.index(ln) + 1, _slug(ln))))
+                       for ln in answered}))
+            if mode == "readhang":
+                check("reads readhang: printenv no_answer, mmc list and mmc part not reached",
+                      "ok3572-reads: printenv: no_answer\n" in summary and "ok3572-reads: mmc part: not_reached\n" in summary,
+                      summary)
+            if seq != READS:
+                check("reads (saveenv in the list): refused before a byte of it was sent, printenv not reached",
+                      "ok3572-reads: saveenv: refused\n" in summary and "ok3572-reads: printenv: not_reached\n" in summary
+                      and b"saveenv" not in open(st, "rb").read(), summary)
+            if mode == "ok" and seq == READS:
+                # the file mode: the same files from the console log alone
+                results, reset, foreign = reads_split(read_lines(st))
+                split = os.path.join(tmp, "split")
+                os.mkdir(split)
+                v = write_reads(split, results, reset, foreign)
+                same = sorted(os.listdir(split)) == sorted(os.listdir(outdir)) and all(
+                    _read_file(os.path.join(split, f)) == _read_file(os.path.join(outdir, f)) for f in os.listdir(outdir))
+                check("reads-split of the session's console: verdict answered, the same files", v == "answered" and same,
+                      "%s %s %s" % (v, os.listdir(split), _read_file(os.path.join(split, READS_SUMMARY))))
+        for mode, rc_w in (("nostop", 3), ("stuck", 5)):
+            rc, fake, events, res, outdir, st = _drive_reads(mode, tmp)
+            summary = _read_file(os.path.join(outdir, READS_SUMMARY)) or ""
+            check("reads %s: rc %d, no line typed at a prompt, verdict incomplete" % (mode, rc_w),
+                  rc == rc_w and fake.typed == [] and "verdict=incomplete" in summary, "rc %s typed %s" % (rc, fake.typed))
+            if mode == "stuck":
+                check("reads stuck (no prompt): reset typed, then the menu's Reboot '1', as the oneshot",
+                      b"reset\r" in fake.keys and fake.keys.endswith(b"1"), repr(fake.keys))
+        tx = [(None, t) for t in ["=> version", "U-Boot 2017.09", "=> setenv bootdelay 3", "=> printenv", "a=b",
+                                  "=> reset", "resetting ..."]]
+        results, reset, foreign = reads_split(tx)
+        d = os.path.join(tmp, "foreign")
+        os.mkdir(d)
+        check("reads-split: a line not of the reads typed at the prompt: verdict foreign, named",
+              write_reads(d, results, reset, foreign) == "foreign" and
+              "foreign line typed at the prompt: setenv bootdelay 3" in _read_file(os.path.join(d, READS_SUMMARY)))
+        results, reset, foreign = reads_split([(None, t) for t in ["=> version", "U-Boot 2017.09", "=> reset"]])
+        check("reads-split: one read answered and reset: incomplete, the rest not_reached",
+              reset and results[0] == ("version", "answered", "U-Boot 2017.09\n") and
+              all(r[1] == "not_reached" for r in results[1:]), str(results))
+        results, reset, foreign = reads_split([(None, t) for t in ["=> version", "U-Boot 2017.09", "=> coninfo", "List"]])
+        check("reads-split: no reset typed and an answer without its prompt: reset absent, coninfo no_answer",
+              not reset and results[1] == ("coninfo", "no_answer", None), str(results))
+        check("cli: reads-lines prints the reads, reset last", main(["x", "reads-lines"]) == 0)
+        check("cli: reads-check refuses saveenv, takes printenv",
+              main(["x", "reads-check", "saveenv"]) == 2 and main(["x", "reads-check", "printenv", "mmc part"]) == 0)
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc = main(["x", "reads", "127.0.0.1:1", tmp + "/r", tmp + "/s", tmp, "setenv"])
+        check("cli: reads with free text from the caller: usage, rc 2", rc == 2)
+        check("cli: reads on a console that refuses: rc 4, nothing typed",
+              main(["x", "reads", "127.0.0.1:1", tmp + "/r", tmp + "/s", tmp]) == 4)
 
 
 def self_test():
@@ -877,6 +1328,7 @@ def self_test():
         except ValueError:
             check("lines: refused: %s" % why, True)
     check("echo: backspace-erase is undone", _echo_text(b"go 0x6\x08 \x0860000000") == "go 0x60000000")
+    _reads_tests(check)
 
     with tempfile.TemporaryDirectory() as tmp:
         want = {
@@ -1005,6 +1457,29 @@ def main(argv):
                 _stderr("check: %s: %s" % (why, ln))
                 rc = 2
         return rc if args else 2
+    if cmd == "reads-lines" and not args:
+        for ln in READS + (RESET_LINE,):
+            print(ln)
+        return 0
+    if cmd == "reads-check":
+        rc = 0
+        for ln in args:
+            why = check_read(ln)
+            if why:
+                _stderr("reads-check: %s: %s" % (why, ln))
+                rc = 2
+        return rc if args else 2
+    if cmd == "reads-split" and len(args) == 2:
+        try:
+            results, reset, foreign = reads_split(read_lines(args[0]))
+            v = write_reads(args[1], results, reset, foreign)
+        except OSError as e:
+            _stderr("reads-split: %s" % e)
+            return 2
+        print("ok3572-reads: verdict=%s" % v)
+        return 0 if v == "answered" else 1
+    if cmd == "reads" and len(args) == 4:
+        return reads(*args)
     if cmd == "probe" and len(args) == 1:
         return probe(args[0])
     if cmd == "capture" and len(args) == 3:

@@ -13,6 +13,7 @@
 #   tools/board.sh <board> gm-lines <outdir>
 #   tools/board.sh [--dry-run] <board> default <image> <boots|forever> | nodefault
 #   tools/board.sh <board> tally <rundir> | diff <rundir-a> <rundir-b>
+#   tools/board.sh [--dry-run] ok3572-c reads <logdir>
 #   tools/board.sh [--dry-run] stm32mp257f-dk run [--expect-watchdog] <image> <logdir> [name] | probe <logdir>
 #   tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall | disarm
 #      (the DK's default backend uboot-sd: tools/board-stm32mp2.sh, the board lease held around it)
@@ -94,13 +95,23 @@
 # (the carrier's power switch) and is rc 5. The verdict is the helper's scan
 # of the console; OK3572_EXPECT=watchdog turns it round for an image that
 # must end by WDT0's reset (ok3572_hello's wdt_proof.conf). run, probe (the
-# cycle with no file staged: the load fails, "reset" is typed) and status;
-# every other verb is refused. BOARD_UART=file:<path> when the farm's serial
-# server holds the bridge (a leased console): the helper only follows the
+# cycle with no file staged: the load fails, "reset" is typed), reads and
+# status; every other verb is refused. reads <logdir> is B1 of
+# docs/notes/ok3572-c-board-reads.md, U-Boot's prompt read and nothing
+# else: no file staged and nothing written on the board but the lease (in
+# the tmpfs), the reboot, and the helper's "reads" mode types its fixed
+# read-only commands (version, coninfo, help, bdinfo, printenv, mmc list,
+# mmc part; the caller gives none, every other line is refused) and saves
+# each answer into the run directory (uboot-read-<n>-<command>.txt,
+# uboot-reads.txt), then "reset" on every path; verdict reads_ok when every
+# read was answered, reset typed and Linux back. BOARD_UART=file:<path>
+# when the farm's serial server holds the bridge (a leased console): the
+# helper only follows the
 # file, and the session agent stops the autoboot and types
 # <rundir>/typed-lines.txt through the server, then appends the console to
 # the file (docs/notes/ok3572-c-uboot-route.md, "When the farm's serial
-# server holds the bridge").
+# server holds the bridge"); for reads the answers are then cut from the
+# console by the helper's reads-split.
 # stm32mp257f-dk is the STM32MP257F-DK (ST's U-Boot 2023.10, booted after
 # TF-A v2.10 BL2/BL31 and OP-TEE 4.0). Its runs belong to its own runners;
 # BOARD_BOOT picks one. uboot-sd, the default: tools/board-stm32mp2.sh
@@ -506,7 +517,7 @@ set -- "${args[@]+"${args[@]}"}"
 DRYFLAG=()
 [ "$DRY" = 1 ] && DRYFLAG=(--dry-run)
 usage() {
-    sed -n '7,24p' "$SELF" >&2
+    sed -n '7,25p' "$SELF" >&2
     echo "   pi5 with a leased console (the bridge answers busy): BOARD_UART=file:<path>, fed by" \
         "tools/console_unescape.py from the MCP's serial_read ('The pi5 console file' in this file's header)" >&2
     echo "   pi5 without BOARD_UART: BOARD_CONSOLE_LOG=<path> is the same file mode (no UART opened; the end line" \
@@ -892,9 +903,9 @@ fi
 # ok3572-c: the typed route stores nothing and stages on /userdata only
 if [ "$BOARD" = ok3572-c ]; then
     case "$VERB" in
-    run | probe | status | tally | diff) ;;
+    run | probe | reads | status | tally | diff) ;;
     *)
-        echo "board.sh ok3572-c: '$VERB' is refused: the board's route is the typed one-shot (run, probe, status), which writes no boot command, no default and no U-Boot environment" >&2
+        echo "board.sh ok3572-c: '$VERB' is refused: the board's route is the typed one-shot (run, probe, status) and U-Boot's prompt reads (reads), which write no boot command, no default and no U-Boot environment" >&2
         exit 2
         ;;
     esac
@@ -902,6 +913,11 @@ if [ "$BOARD" = ok3572-c ]; then
     end | watchdog) ;;
     *) echo "board.sh ok3572-c: OK3572_EXPECT='$OK3572_EXPECT': end (the image ends by its own PSCI reset, the default) or watchdog (it must end by WDT0's reset)" >&2; exit 2 ;;
     esac
+fi
+# reads (U-Boot's prompt reads, tools/ok3572_uboot_console.py reads) is the OK3572-C's alone
+if [ "$VERB" = reads ] && [ "$BOARD" != ok3572-c ]; then
+    echo "board.sh $BOARD: 'reads' is the OK3572-C's verb (U-Boot's prompt reads, B1 of docs/notes/ok3572-c-board-reads.md)" >&2
+    exit 2
 fi
 # x2: the permanent boot is U-Boot's, and kexec-dev (x2's default backend)
 # has no boot loader behind it: default and nodefault need BOARD_BOOT=uboot-mmc;
@@ -1681,6 +1697,14 @@ verdict_line() {
             up=$(mget up "$dir")
             if [ "$rcc" = 5 ]; then
                 if [ -n "$up" ]; then bv=no_reboot; else bv=no_answer; fi
+            elif [ "$(mget reads "$dir")" = 1 ]; then
+                # U-Boot's prompt reads: every read answered and reset typed
+                # (the helper's uboot-reads.txt), and Linux from a new cycle
+                if [ -z "$rcc" ] && [ "$OK3572_BACK" = 1 ] &&
+                    grep -qx 'ok3572-reads: verdict=answered reset=typed' "$dir/uboot-reads.txt" 2>/dev/null; then
+                    bv=reads_ok
+                else bv=reads_failed; fi
+                verdict=$bv
             elif [ "$probe" = 1 ]; then
                 if [ -z "$rcc" ] && [ "$bv" = refused ] && [ "$OK3572_BACK" = 1 ]; then bv=probe_ok; else bv=probe_failed; fi
                 verdict=$bv
@@ -1832,7 +1856,7 @@ verdict_line() {
         if [ "${lost:-0}" -gt 0 ] 2>/dev/null && [ "$verdict" = done ]; then verdict=done_lossy; fi
     fi
     if [ -n "$rcc" ]; then V_RC=$rcc
-    elif [ "$verdict" = done ] || [ "$verdict" = probe_ok ]; then V_RC=0
+    elif [ "$verdict" = done ] || [ "$verdict" = probe_ok ] || [ "$verdict" = reads_ok ]; then V_RC=0
     else V_RC=4; fi
     if [ -n "$(mget t_back "$dir")" ] && [ -n "$(mget t_reboot "$dir")" ]; then
         ba=$(($(mget t_back "$dir") - $(mget t_reboot "$dir")))
@@ -3319,6 +3343,11 @@ run_imx95_typed() {
 # reboot, then RETURN_BOUND for ssh. A board that is not back by then needs a
 # person at the carrier's power switch: NEEDS-PERSON, rc 5, and nothing more
 # is sent.
+# reads (OK3572_READS=1) is the same cycle with the helper's "reads" mode
+# instead of the one-shot: nothing staged, /userdata not touched, the reads'
+# answers saved into the run directory (in the file mode cut from the
+# console afterwards by reads-split), and RUN_BOUND 120 s by default (the
+# reads, and one of them that never gives the prompt back: NEXT_BOUND).
 OK3572_CON=$HERE/ok3572_uboot_console.py
 OK3572_BOOT_ALLOW=120
 # added in the file mode (BOARD_UART=file:<path>): the time the session agent
@@ -3389,10 +3418,12 @@ ok3572_lifetime() {
 }
 
 run_ok3572_typed() {
-    local file path md5 size lines st el up="" rcc="" er="" cyc kern0 kern1="" boot1=""
+    local file path md5 size lines st el up="" rcc="" er="" cyc kern0 kern1="" boot1="" reads=0
+    [ "$VERB" != reads ] || reads=1
     if [ "$DRY" = 1 ]; then BOARD_UART=${BOARD_UART:-'<BOARD_UART>'}; fi
     : "${BOARD_UART:?set BOARD_UART=host:port of the serial bridge of the console (raw TCP), or the local serial device: the typed one-shot is the route}"
     UCAP=1
+    if [ "$reads" = 1 ]; then RUN_BOUND=${RUN_BOUND:-120}; fi
     RUN_BOUND=${RUN_BOUND:-$(($(ok3572_lifetime "${IMG:-}") + 90))}; RETURN_BOUND=${RETURN_BOUND:-180}
     # the file mode: the session agent types the lines through the console's
     # serial server, one tool call per chunk, which takes minutes, not seconds
@@ -3412,8 +3443,13 @@ run_ok3572_typed() {
     fi
     meta token "$TOKEN"
     meta route typed
-    meta image_md5 "$md5"
-    note "$NAME: route typed source mmc $NB_MMC token $TOKEN expect ${OK3572_EXPECT:-end}"
+    if [ "$reads" = 1 ]; then
+        meta reads 1
+        note "$NAME: route typed, U-Boot's prompt reads only (tools/ok3572_uboot_console.py reads), reset at the end"
+    else
+        meta image_md5 "$md5"
+        note "$NAME: route typed source mmc $NB_MMC token $TOKEN expect ${OK3572_EXPECT:-end}"
+    fi
 
     # 2. the console, then the board
     if uart_is_file; then console_file_check; else ok3572_uart_free; fi
@@ -3421,17 +3457,22 @@ run_ok3572_typed() {
     bget kern0 'uname -r' DRY-KERNEL || die "the board's Linux does not answer"
     meta kernel_before "$kern0"
     common_prechecks
-    ok3572_where
-    if [ "$DRY" = 1 ]; then
-        b "ls $STAGE_DIR/once-*.bin 2>/dev/null   # must print nothing"
+    if [ "$reads" = 1 ]; then
+        # nothing is staged: /userdata is neither read nor written
+        lines=$(ok3572_con reads-lines 2>&1) || die "tools/ok3572_uboot_console.py gives no reads: $lines" 2
     else
-        st=$(b "ls $STAGE_DIR/once-*.bin 2>/dev/null")
-        [ -z "$st" ] || die "$STAGE_DIR holds a one-shot image of a run that did not clean up ($st): look at it, remove it by hand"
+        ok3572_where
+        if [ "$DRY" = 1 ]; then
+            b "ls $STAGE_DIR/once-*.bin 2>/dev/null   # must print nothing"
+        else
+            st=$(b "ls $STAGE_DIR/once-*.bin 2>/dev/null")
+            [ -z "$st" ] || die "$STAGE_DIR holds a one-shot image of a run that did not clean up ($st): look at it, remove it by hand"
+        fi
+        path=$UB_DIR/$file
+        # the lines the helper will type, checked by it before anything changes
+        lines=$(ok3572_con lines "$path" "$size" "$md5" --part "$NB_MMC" --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" 2>&1) ||
+            die "tools/ok3572_uboot_console.py refuses the one-shot's lines: $lines" 2
     fi
-    path=$UB_DIR/$file
-    # the lines the helper will type, checked by it before anything changes
-    lines=$(ok3572_con lines "$path" "$size" "$md5" --part "$NB_MMC" --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" 2>&1) ||
-        die "tools/ok3572_uboot_console.py refuses the one-shot's lines: $lines" 2
 
     ARMED=0
     REBOOTED=0
@@ -3439,10 +3480,40 @@ run_ok3572_typed() {
     trap uboot_on_exit EXIT
 
     # 3. the stage: written to /userdata, read back from the eMMC
-    if [ "$PROBE" = 1 ]; then note "probe: $file is deliberately not staged"; else mmc_stage "$file"; fi
+    if [ "$reads" = 1 ]; then :   # nothing staged
+    elif [ "$PROBE" = 1 ]; then note "probe: $file is deliberately not staged"; else mmc_stage "$file"; fi
 
     # 4. the helper: the capture, the stop, the typed lines
-    if [ "$DRY" = 1 ]; then
+    if [ "$reads" = 1 ] && [ "$DRY" = 1 ]; then
+        if uart_is_file; then
+            echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py follow <BOARD_UART> <rundir>/console.raw <rundir>/console.ts 2> <rundir>/typed.log &   # the session agent types <rundir>/typed-lines.txt"
+        else
+            echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py reads $(uart_shown) <rundir>/console.raw <rundir>/console.ts <rundir> 2> <rundir>/typed.log &"
+        fi
+        echo "    from 'Loading Environment' the space key until 'Hit key to stop autoboot', then '0' at the menu; at the '=> ' prompt, one line at a time, each answer up to the next prompt saved as <rundir>/uboot-read-<n>-<command>.txt:"
+        while IFS= read -r st; do echo "    typed: $st"; done <<<"$lines"
+        echo "    reset on every path: all answered, an answer without its prompt, a refused line, an error, a stop; nothing is typed after it"
+        echo "    nothing else is typed: U-Boot's stored environment, its boot command and every partition stay as they are"
+    elif [ "$reads" = 1 ] && uart_is_file; then
+        printf '%s\n' "$lines" > "$RD/typed-lines.txt"
+        python3 -I "$OK3572_CON" follow "$(uart_file)" "$RD/console.raw" "$RD/console.ts" 2> "$RD/typed.log" &
+        CAP=$!
+        sleep 1
+        kill -0 "$CAP" 2>/dev/null || { CAP=; die "tools/ok3572_uboot_console.py follow ended at once: $(tail -1 "$RD/typed.log" 2>/dev/null)"; }
+        meta console_capture file
+        meta console "console file (BOARD_UART=file:, appended by the caller through tools/console_unescape.py; the caller typed typed-lines.txt through the console's serial server): console.raw, console.ts; console.txt derived; the answers cut by reads-split"
+        note "file mode: type the lines of $RD/typed-lines.txt at U-Boot's prompt, each after the previous answer's prompt, and reset last on every path (an answer that does not end, a mistyped line): nothing else, nothing after reset"
+    elif [ "$reads" = 1 ]; then
+        python3 -I "$OK3572_CON" reads "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" "$RD" 2> "$RD/typed.log" &
+        CAP=$!
+        sleep 3
+        if ! kill -0 "$CAP" 2>/dev/null; then
+            wait "$CAP"; st=$?
+            CAP=
+            die "tools/ok3572_uboot_console.py ended before the reboot (rc $st): $(tail -1 "$RD/typed.log" 2>/dev/null)"
+        fi
+        meta console "typed: console.raw, console.ts, typed.log (tools/ok3572_uboot_console.py reads); console.txt derived"
+    elif [ "$DRY" = 1 ]; then
         echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py oneshot $(uart_shown) <rundir>/console.raw <rundir>/console.ts $path $size $md5 --part $NB_MMC --addr $YAKO_ADDR --window $(printf '0x%x' $((LOAD_END - YAKO_ADDR))) 2> <rundir>/typed.log &"
         echo "    from 'Loading Environment' the helper sends the space key until 'Hit key to stop autoboot', then '0' at the menu; at the '=> ' prompt it types, one line at a time:"
         while IFS= read -r st; do echo "    typed: $st"; done <<<"$lines"
@@ -3482,6 +3553,10 @@ run_ok3572_typed() {
         echo "DRY host\$ wait until python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts --back (Linux from a new cycle): the image's run <= $RUN_BOUND s (RUN_BOUND) + $OK3572_BOOT_ALLOW s for the reboot, U-Boot and the load, <= $cyc s from the reboot; then ssh from a new boot with kernel DRY-KERNEL, <= $RETURN_BOUND s more"
         echo "DRY host\$ kill -TERM <the helper>   # the capture ends"
         [ "$PROBE" = 1 ] || b "rm -f $STAGE_DIR/$file"
+        if [ "$reads" = 1 ] && uart_is_file; then
+            echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py reads-split <rundir>/console.ts <rundir>   # the answers from the console"
+        fi
+        [ "$reads" = 0 ] || echo "DRY host\$ verdict reads_ok: <rundir>/uboot-reads.txt says every read answered and reset typed, and Linux came back"
         echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts${er:+ --end-re '$er'}   # the boot verdict (OK3572_EXPECT=${OK3572_EXPECT:-end})"
         echo "DRY host\$   # no ssh within the bounds: NEEDS-PERSON (the carrier's power switch; the board has no remote power control), rc 5, nothing more is sent"
         exit 0
@@ -3519,6 +3594,9 @@ run_ok3572_typed() {
 
     # 7. the console derived, the stage removed
     console_from_ts
+    if [ "$reads" = 1 ] && uart_is_file; then
+        ok3572_con reads-split "$RD/console.ts" "$RD" > /dev/null 2>> "$RD/typed.log" || true
+    fi
     if [ -n "${MMC_STAGED:-}" ]; then
         if [ "$rcc" = 5 ]; then
             meta cleanup "not done: Linux not back ($MMC_STAGED left on /userdata)"
@@ -4210,9 +4288,11 @@ cmd_run() {
     local sha8
     PROBE=0
     [ "$VERB" != stage ] || [ "$BOARD" = x2 ] || die "stage is for the Armadillo-X2 (x2) only: $BOARD has no staging without its jump" 2
-    if [ "$VERB" = probe ]; then
+    if [ "$VERB" = probe ] || [ "$VERB" = reads ]; then
         [ $# -ge 1 ] || usage
-        PROBE=1; IMG=; LOGDIR=$1; NAME=probe
+        # reads takes no command from the caller: the log directory alone
+        [ "$VERB" != reads ] || [ $# = 1 ] || usage
+        PROBE=1; IMG=; LOGDIR=$1; NAME=$VERB
     else
         [ $# -ge 2 ] || usage
         IMG=$1; LOGDIR=$2; NAME=${3:-$(basename "$IMG" .bin)}
@@ -5273,7 +5353,7 @@ case "$VERB" in
 status) cmd_status ;;
 uboot-status) mp2_uboot status ;;
 install | uninstall | disarm) cmd_setup ;;
-probe | run | stage) cmd_run "$@" ;;
+probe | run | stage | reads) cmd_run "$@" ;;
 default | nodefault) cmd_default "$@" ;;
 tree) cmd_tree "$@" ;;
 gm) cmd_gm "$@" ;;
