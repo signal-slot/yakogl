@@ -57,5 +57,4 @@ reads: driver/compat/* driver/src/* driver/src/pvr/generated/csbgen/**
 row: run     am62p rti_arm_check (60 s preload per reported RTI clock rate)
 run: tools/host_c_check.sh build/pvr-check/rti_arm_check
   cc -std=c11 -O1 -Wall -Wextra -Werror tools/pvr/rti_arm_check.c
-scope: pvr tools
 reads: driver/zephyr/lib/board/am62p/** tools/host_c_check.sh tools/pvr/*
