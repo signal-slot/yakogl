@@ -646,9 +646,11 @@ fn what_several_targets_do_not_build_is_refused_by_name() {
     let open = begin_frame_targets(&mut desc, &mut cs, &[small]).unwrap();
     let e = end_frame(&open, &mut desc, &mut cs, &ctx, &target(0), [0.0; 4], None);
     assert!(matches!(e, Err(FrameError::Invalid(INVALID_MRT_SIZE))));
-    let mut open = begin_frame_targets(&mut desc, &mut cs, &[target(1)]).unwrap();
+    /* a colour preload of 4x targets: the preload of several targets is
+     * the single-sampled one (frame_mrt_preload_tests.rs) */
+    let mut open = begin_frame_targets(&mut desc, &mut cs, &[Target { samples: 4, ..target(1) }]).unwrap();
     open.colour_preload = Some(FrameShader { binary: 0x7fff_ffff_c000, preload: 0 });
-    let e = end_frame(&open, &mut desc, &mut cs, &ctx, &target(0), [0.0; 4], None);
+    let e = end_frame(&open, &mut desc, &mut cs, &ctx, &Target { samples: 4, ..target(0) }, [0.0; 4], None);
     assert!(matches!(e, Err(FrameError::NotBuilt(NOT_BUILT_MRT))));
     /* targets of different sample counts are refused; two 4x targets are
      * built (each averaged, or written to its own sample store) */

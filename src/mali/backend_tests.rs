@@ -893,6 +893,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         two_4x.samples = 4;
         let mut two_no_clear = two_draw;
         two_no_clear.do_clear = false;
+        let mut two_4x_no_clear = two_no_clear;
+        two_4x_no_clear.samples = 4;
         let mut two_masked = two_clear;
         two_masked.clear_color_mask = 0x7;
         let mut two_scissored = two_clear;
@@ -1038,10 +1040,16 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("an R16F second target", why(&two_r16f), not_built(NOT_BUILT_TARGET_FORMAT)),
             ("two targets, the first at another pitch", why(&two_level), not_built(NOT_BUILT_TARGETS_PITCH)),
             ("two targets at 4x are built", why(&two_4x), built),
-            ("two targets and no clear", why(&two_no_clear), not_built(NOT_BUILT_TARGETS_PRELOAD)),
+            ("two targets and no clear are built", why(&two_no_clear), built),
+            ("two 4x targets and no clear", why(&two_4x_no_clear), not_built(NOT_BUILT_TARGETS_PRELOAD)),
             ("a masked clear of two targets", why(&two_masked), not_built(NOT_BUILT_TARGETS_CLEAR)),
             ("a scissored clear of two targets", why(&two_scissored), not_built(NOT_BUILT_TARGETS_CLEAR)),
-            ("glClearBuffer of draw buffer 1 alone", why(&two_buffer_1), not_built(NOT_BUILT_TARGETS_CLEAR)),
+            ("glClearBuffer of draw buffer 1 alone is built", why(&two_buffer_1), built),
+            (
+                "glClearBuffer of draw buffer 1 after a draw",
+                why_after(&[two_draw], &two_buffer_1),
+                not_built(NOT_BUILT_TARGETS_CLEAR),
+            ),
             (
                 "a clear of two targets after a draw",
                 why_after(&[two_draw], &two_clear),
@@ -5866,4 +5874,76 @@ fn a_volume_s_grid_is_copied_slice_under_slice() {
     }
     let p = tex.plane(0, 0);
     assert_eq!((p.pointer, p.slice_stride, p.size), (lv.gpu, 4 * 64, 5 * 4 * 64));
+}
+
+/// gl_test case 106's three draw buffers across frames (issue #20): a
+/// whole clear and glFinish, then a draw with no clear starts a frame from
+/// the three old images (the colour preload of all three, `start_clear`'s
+/// mask 0b111); a glClearBuffer of draw buffer 1 alone before any draw
+/// starts target 1 from its own colour and leaves 0 and 2 preloaded, one
+/// of draw buffer 0 too leaves 2 alone preloaded; after a draw such a
+/// clear is a quad, still refused by name; and a whole clear before any
+/// draw starts every target cleared again. Every mask's program builds at
+/// init (src/mali/frame_mrt_preload_tests.rs compares two of them with
+/// Mesa's).
+#[test]
+fn a_frame_of_three_targets_starts_each_from_its_clear_or_its_old_image() {
+    let _rig = Rig::new(true);
+    assert_eq!(mali_init(), 0);
+    // SAFETY: as in `fresh`; one short-lived reference at a time.
+    let g = || unsafe { STATE.get() };
+    assert!((1..1 << DRAW_TARGETS).all(|m| g().target_preload[m].n != 0), "every mask's preload program builds");
+    assert_eq!(g().target_preload[1].words, g().preload.words, "target 0 alone is the one-target preload");
+    let t = target();
+    with_programs(TRI_VS, TRI_FS, |vs, fs| {
+        let mut draw = triangle(t, &VERTICES);
+        (draw.vs, draw.fs) = (vs, fs);
+        draw.num_targets = 3;
+        draw.targets[0] = backend::GlesDrawTarget { gpu: t, w: 64, h: 64, format: draw.target_format, out_shift: 0 };
+        draw.targets[1] = backend::GlesDrawTarget { gpu: t + 0x8000, ..draw.targets[0] };
+        draw.targets[2] = backend::GlesDrawTarget { gpu: t + 0x1_0000, ..draw.targets[0] };
+        let mut clear = draw;
+        clear.index_count = 0;
+        let mut kept = draw;
+        kept.do_clear = false;
+        let blue = [0.25, 0.5, 0.75, 1.0];
+        let red = [1.0, 0.0, 0.0, 1.0];
+        let mut buffer_1 = clear;
+        (buffer_1.clear_target_mask, buffer_1.clear_rgba) = (0b010, blue);
+        let mut buffer_0 = clear;
+        (buffer_0.clear_target_mask, buffer_0.clear_rgba) = (0b001, red);
+
+        fresh();
+        assert_eq!(record_in(g(), &clear), Ok(()));
+        assert_eq!(g().open.map(|o| o.frame.preloaded()), Some(0), "a whole clear preloads nothing");
+        assert_eq!(mali_finish(), 0);
+        assert_eq!(record_in(g(), &kept), Ok(()), "a frame of three from their old images");
+        let o = g().open.unwrap();
+        assert_eq!(o.frame.preloaded(), 0b111);
+        assert_eq!(mali_flush(), 0);
+
+        assert_eq!(record_in(g(), &buffer_1), Ok(()), "glClearBuffer of draw buffer 1 opens the frame");
+        let o = g().open.unwrap();
+        assert_eq!(o.frame.preloaded(), 0b101, "targets 0 and 2 drawn back");
+        assert_eq!(o.frame.more_clears[0], Some(blue), "target 1 its own colour");
+        assert_eq!(record_in(g(), &buffer_0), Ok(()));
+        let o = g().open.unwrap();
+        assert_eq!(o.frame.preloaded(), 0b100, "target 2 alone drawn back");
+        assert_eq!((o.clear, o.frame.more_clears[0]), (red, Some(blue)), "each target keeps its colour");
+        assert_eq!(record_in(g(), &kept), Ok(()));
+        assert_eq!(
+            record_in(g(), &buffer_1),
+            Err(Fail::Frame(FrameError::NotBuilt(NOT_BUILT_TARGETS_CLEAR))),
+            "after a draw, a quad"
+        );
+        assert_eq!(mali_flush(), 0);
+
+        assert_eq!(record_in(g(), &buffer_1), Ok(()));
+        assert_eq!(record_in(g(), &clear), Ok(()), "a whole clear of all three before any draw");
+        let o = g().open.unwrap();
+        assert!(o.frame.colour_preload.is_none() && o.frame.more_clears.iter().all(Option::is_none));
+        assert_eq!(o.clear, clear.clear_rgba);
+        assert_eq!(mali_finish(), 0);
+    });
+    fresh();
 }
