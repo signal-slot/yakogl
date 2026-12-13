@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-t6-gles2-S3-e0a6a1c4: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=gles2
+commit=e0a6a1c42c1e824c7b8dcde0ca47167225e22fa8
+date=2026-12-13
+result=cases
+scope=session S3, rows 39-68 of the T6 gles2 tree (tree.txt), 4477 cases; measured on the second NanoPC-T6
