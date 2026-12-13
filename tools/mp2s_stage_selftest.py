@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_stage.py
 """mp2s_stage_selftest.py - tools/mp2s_stage.py on fake roots (plan #362,
 item stage-files). No board; fake roots under a temp directory.
 

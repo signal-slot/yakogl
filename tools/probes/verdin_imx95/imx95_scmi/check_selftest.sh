@@ -1,6 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/verdin_imx95/imx95_scmi/check.sh
+# gate-reads: tools/probes/verdin_imx95/imx95_scmi/expected.txt
+# gate-reads: tools/probes/verdin_imx95/imx95_scmi/testdata/console-pass.txt
 # Host selftest of check.sh on canned consoles (testdata/): the canned pass
 # matches expected.txt; a changed value, a missing key, a FAIL verdict and a
 # bad expectation line each fail with their own line.

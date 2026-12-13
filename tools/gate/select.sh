@@ -8,6 +8,14 @@
 ROW_SCOPES=all
 ROW_TESTS=
 scope() { ROW_SCOPES="$*"; }
+# reads <declaring path> <globs>: the next row declares the tracked files
+# its command reads (`reads:`, tools/check_rows.py); run_row traces it and
+# fails it on a read the globs do not match (tools/check_reads.py check-row).
+ROW_READS=
+ROW_READS_AT=
+RUN_READS=
+RUN_READS_AT=
+reads() { ROW_READS_AT=$1; ROW_READS=$2; }
 # tests_row <target>...: the next row runs those root integration test
 # targets (tests/<target>.rs) from a function, so `step` cannot see a
 # `--test` in its arguments. A step also reads its own `--test <name>`.

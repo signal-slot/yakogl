@@ -1,6 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/check-gles3-tree.py tools/cts/check-redaction.py
+# gate-reads: tools/cts/gles3-issue-drafts.py tools/cts/gles3-triage.py tools/cts/gles3_rows.py
+# gate-reads: tools/redact-diff-scan.py
 # Self-test of tools/cts/gles3-issue-drafts.py on a fixture under $TMPDIR:
 # a 3-row tree, a 10-case mustpass list, a rule file, a doc with the AM62P
 # cause-family table, and a not-pass TSV with two build ranges. It checks

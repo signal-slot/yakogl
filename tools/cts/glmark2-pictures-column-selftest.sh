@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/common-tally.py tools/cts/glmark2-fb.py tools/cts/glmark2-photo-probes.py
+# gate-reads: tools/cts/glmark2-pictures-column.py
+# gate-reads: tools/cts/testdata/glmark2-pictures-column/glmark2-pictures.txt
 # Self-test of glmark2-pictures-column.py on a fixture copy (testdata/glmark2-pictures-column/) of the table under $TMPDIR with a
 # synthetic console (glmark2-picture: lines in the format common-tally.py parses).
 # Host only; no board. Exit 0 when every check passes.

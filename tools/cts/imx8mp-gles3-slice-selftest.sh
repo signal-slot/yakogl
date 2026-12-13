@@ -5,6 +5,9 @@
 # Host only, no board.
 # gate-row: row: tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-slice-selftest.sh
+# gate-row: reads: README.md tools/board.sh tools/cts/*.py tools/cts/gles3-mustpass.txt
+# gate-row:   tools/cts/imx8mp-gles3-tree.txt tools/cts/log/2026-10-31-pi4-gles3-a/cycles.txt
+# gate-row:   tools/cts/pi4-gles3-tree.txt tools/cts/testdata/imx8mp-gles3-slice/**
 #
 # Self-test of imx8mp-gles3-slice.py. The README of the 9bc82915 rows17-34 slice is rebuilt from the fixture's
 # README (tools/cts/testdata/imx8mp-gles3-slice/: a byte-for-byte copy of that slice's README.md, results.tsv

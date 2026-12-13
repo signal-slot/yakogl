@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/gles3-mustpass.txt tools/cts/imx8mp-gles3-merge.py
+# gate-reads: tools/cts/imx8mp-gles3-tree.txt tools/cts/imx8mp-gles3-x2class.py
 # Self-test of imx8mp-gles3-x2class.py on synthetic slice fixtures built here (no board values):
 # every class (clean, watchdog, early-stop, gpu-reset, unproven), the sequence byte, the expected counts.
 set -eu

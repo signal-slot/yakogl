@@ -20,6 +20,17 @@ scope: tools
 # directory's claim (tools).
 row: tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step
 run: driver/tools/uboot-mp2/selftest.sh
+reads: driver/boards/st/stm32mp257f_dk/stm32mp257f_dk_stm32mp257fxx_a35.dts
+  driver/tools/uboot-mp2/README.md driver/tools/uboot-mp2/build.sh
+  driver/tools/uboot-mp2/mp2-mmc.cmd driver/tools/uboot-mp2/mp2-net.cmd
+  driver/tools/uboot-mp2/qemu/drive.py driver/tools/uboot-mp2/selftest.sh tools/board-stm32mp2.sh
+  tools/uboot_script.py
 
 row: tools   uboot-mp2 oneshot.sh dry-run matrix and replays
 run: driver/tools/uboot-mp2/oneshot_selftest.sh
+reads: driver/tools/kexec-zephyr/board_lock.sh driver/tools/uboot-mp2/build.sh
+  driver/tools/uboot-mp2/mp2-mmc.cmd driver/tools/uboot-mp2/mp2-net.cmd
+  driver/tools/uboot-mp2/oneshot.sh driver/tools/uboot-mp2/oneshot_selftest.sh
+  tools/am62p_netboot_uart.py tools/board-session-lib.sh tools/mp2_uboot_console.py
+  tools/mp2s_guard.py tools/selftest_checks.sh tools/uboot-netboot-lib.sh tools/uboot_env.py
+  tools/uboot_script.py

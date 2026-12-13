@@ -13,6 +13,22 @@ row: zephyr  ok3572_c ok3572_gpu image (the GPU's power-on, identity and firmwar
 run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_gpu ok3572_c-ok3572_gpu
 scope: mali drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/include/yakogl_drv/**
+  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/* driver/rust/src/board/*
+  driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/mkmalifw.sh driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/*
+  driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/** driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/ok3572_c/ok3572_gpu/** tools/yakogl-tools/Cargo.toml
+  zephyr/**
 
 # The NanoPC-T6's probes that embed no firmware, built with
 # -DYAKOGL_WERROR=ON: t6_hello (it builds, and its watchdog glue and the
@@ -24,22 +40,102 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 row: zephyr  nanopc_t6 t6_hello image (Z1, the watchdog glue), -Werror on our C files
 run: zephyr_nanopc_t6_image
 scope: drivers samples
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/nanopc_t6/t6_hello/** tools/yakogl-tools/Cargo.toml
+  zephyr/**
 
 row: zephyr  nanopc_t6 t6_gpu image (Z1, GPU power-on), -Werror on our C files
 run: zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_gpu nanopc_t6_gpu
 scope: drivers samples
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/nanopc_t6/common/* tools/probes/nanopc_t6/t6_gpu/**
+  tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  nanopc_t6 t6_mmu image (Z2, AS0 and a cache flush), -Werror on our C files
 run: zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_mmu nanopc_t6_mmu
 scope: drivers samples
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/nanopc_t6/common/* tools/probes/nanopc_t6/t6_mmu/**
+  tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  nanopc_t6 t6_display image (D2, the display adopt), -Werror on our C files
 run: zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_display nanopc_t6_display
 scope: drivers samples
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/nanopc_t6/common/* tools/probes/nanopc_t6/t6_display/**
+  tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  nanopc_t6 t6_cold image (D8, the cold display bring-up), -Werror on our C files
 run: zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_cold nanopc_t6_cold
 scope: drivers samples
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/nanopc_t6/common/* tools/probes/nanopc_t6/t6_cold/**
+  tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The probes that embed the Mali's CSF firmware, which is never committed:
 # the board's mali_csffw.bin (`$MALI_CSFFW`: the variable, or the
@@ -51,6 +147,22 @@ run: zephyr_nanopc_t6_fw_image $MALI_CSFFW t6_fw
 scope: drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/mkmalifw.sh driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/*
+  driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/nanopc_t6/common/* tools/probes/nanopc_t6/t6_fw/**
+  tools/yakogl-tools/Cargo.toml zephyr/**
 
 # Z4's probe (one frame submitted from our kernel side) embeds the same
 # firmware: the same gap without it.
@@ -59,6 +171,22 @@ run: zephyr_nanopc_t6_fw_image $MALI_CSFFW t6_submit
 scope: drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/soc/** driver/tools/mkmalifw.sh driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/*
+  driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/**
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/nanopc_t6/common/* tools/probes/nanopc_t6/t6_submit/**
+  tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The Verdin iMX95's first-session probes (tools/probes/verdin_imx95):
 # imx95_fw embeds the same firmware, the same gap without it.
@@ -67,3 +195,16 @@ run: zephyr_verdin_imx95_probe_images $MALI_CSFFW
 scope: mali drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/soc/** driver/tools/mkmalifw.sh
+  driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/** examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/probes/verdin_imx95/** tools/yakogl-tools/Cargo.toml zephyr/**
