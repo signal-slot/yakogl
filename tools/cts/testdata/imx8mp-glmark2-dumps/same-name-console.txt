@@ -1,0 +1,13 @@
+12:00:00 gc_wdog_arm: armed
+12:00:01 glmark2-fb: [buffer] columns=200:interleave=false:update-method=map 4x2 begin
+12:00:02 glmark2-fb: 0 1aee AAMGBQgLCg0QDxIV
+12:00:02 glmark2-fb: 1 3e99 BwoNDA8SERQXFhkc
+12:00:03 glmark2-fb: end crc32 2aa8e69b
+12:00:01 glmark2-fb: [buffer] columns=200:interleave=true:update-method=map 4x2 begin
+12:00:02 glmark2-fb: 0 47a3 KCsuMTQ3Oj1AQ0ZJ
+12:00:02 glmark2-fb: 1 9c48 LzI1ODs+QURHSk1Q
+12:00:03 glmark2-fb: end crc32 118e38cc
+12:00:01 glmark2-fb: [buffer] columns=200:interleave=true:update-method=map:extra=1 4x2 begin
+12:00:02 glmark2-fb: 0 9005 UFNWXWBjam1wd3p9
+12:00:02 glmark2-fb: 1 c8b6 V1pdZGdqcXR3foGE
+12:00:03 glmark2-fb: end crc32 bc5ef73c

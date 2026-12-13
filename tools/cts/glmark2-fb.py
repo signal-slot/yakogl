@@ -90,7 +90,11 @@ def decode(text, scene=None):
                 cur["lines"][int(m.group(1))] = (int(m.group(2), 16), m.group(3))
             else:
                 cur["bad"].append(line[:60])
-    dumps = [d for d in dumps if scene is None or scene in d["scene"]]
+    if scene is not None:
+        # the full scene string (name and options) picks its own dump; a
+        # shorter text is a substring match, as before
+        exact = [d for d in dumps if d["scene"] == scene]
+        dumps = exact or [d for d in dumps if scene in d["scene"]]
     if not dumps:
         return None
     d = dumps[-1]
