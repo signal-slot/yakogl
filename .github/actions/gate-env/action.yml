@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The gate's environment steps, shared by gate.yml (job `check`) and
+# main-watch.yml so that the list of what a job builds exists in one place.
+# Run it after the checkout and the distro-packages step
+# (tools/setup-gate-host.sh --install-packages), which stay in the workflows.
+#
+#   1. the warm check (tools/env/gate-warm-check.sh): a machine whose image
+#      lacks a dependency the tree does not mark job_built stops here, within
+#      a minute, naming it. A pull request's run hands the base's deps.toml
+#      over, so that an unmarked entry the change adds is refused as the
+#      change's own.
+#   2. the project environment: build the entries tools/cts/deps.toml marks
+#      job_built (`deps-env.sh --build-job`, read from the tree being tested;
+#      no list here), refuse a layout with a missing entry (--check), and
+#      export the layout, TMPDIR, CARGO_TARGET_DIR and the tool directories
+#      to the later steps through GITHUB_ENV and GITHUB_PATH. The LLVM
+#      directories go on PATH first: the builds run clang and llvm-spirv.
+name: the gate's environment
+description: warm check, the job-built dependencies, and the exports to later steps
+
+runs:
+  using: composite
+  steps:
+    - name: the machine is warm (its image prepared the dependency layout)
+      shell: bash
+      run: |
+        if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
+          tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml"
+        else
+          tools/env/gate-warm-check.sh
+        fi
+    - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
+      shell: bash
+      run: |
+        for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
+        tools/cts/deps-env.sh --build-job
+        tools/cts/deps-env.sh --check
+        tools/cts/deps-env.sh >> "$GITHUB_ENV"
+        {
+          echo "TMPDIR=$HOME/.cache/yakogl/tmp"
+          echo "CARGO_TARGET_DIR=$HOME/.cache/yakogl/ci-target"
+        } >> "$GITHUB_ENV"
+        mkdir -p "$HOME/.cache/yakogl/tmp" "$HOME/.cache/yakogl/ci-target"
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        deps=$(tools/cts/deps-env.sh --layout)
+        [ -d "$deps/hosttools/bin" ] && echo "$deps/hosttools/bin" >> "$GITHUB_PATH"
+        for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+        true
