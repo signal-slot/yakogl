@@ -161,7 +161,8 @@ fn smp_type(ret: ir::ScalarType) -> OpType {
 /// Does `op` sample with the implicit level at a smooth varying read as
 /// it is, so that `plane_gradients` can give it exact gradients
 /// (`shaderc::pvr_proj_lod`)? The number of coordinates when it does.
-/// Asked by selection, and by the online back end at link
+/// A projective look-up qualifies only on a native volume, whose gradients
+/// are the quotient's (`Sel::proj_plane_gradients`). Asked by selection, and by the online back end at link
 /// ([`samples_with_plane_gradients`]).
 pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
     /* `shadow` either way: the shadow arm samples the depth as the plain
@@ -170,7 +171,7 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
      * `texture(sampler2DShadow, v_texCoord)` was refused for want of it). */
     let ir::Op::Tex {
         dim,
-        proj: false,
+        proj,
         ret: ir::ScalarType::F32,
         coord,
         lod: ir::TexLod::Implicit,
@@ -182,9 +183,17 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
         return None;
     };
     let mode = crate::shaderc::proj_lod_mode();
+    /* `textureProj` of a native volume (`Sel::proj_plane_gradients`): the
+     * quotient p.xyz / p.w of two varyings is not affine even under a
+     * constant W, so the constant-W rule below does not drop it. The 2D
+     * and cube `textureProj` keep the TPU's level (the hardware or the
+     * shader divides, `shaderc::pvr_proj_divide`). */
+    if proj && !(dim == ir::TexDim::D3 && mode >= 2 && crate::shaderc::native_3d_enabled()) {
+        return None;
+    }
     /* the program's vertex shader writes a constant W: every varying is
      * affine and the TPU's own level is exact (`shaderc::fs_w_constant`) */
-    if crate::shaderc::fs_w_constant() {
+    if !proj && crate::shaderc::fs_w_constant() {
         return None;
     }
     /* a sampler-state variant for a sampler with no mipmap filter: the
@@ -215,7 +224,9 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
 /// program whose vertex shader writes a constant W compiles it again
 /// without them (the online back end's link)?
 pub fn samples_with_plane_gradients(m: &ir::Module<'_>) -> bool {
-    m.instrs.iter().any(|op| gradients_for(m, op).is_some())
+    /* a projective look-up keeps its gradients under a constant W, so it
+     * alone gains nothing from the second compile */
+    m.instrs.iter().any(|op| !matches!(op, ir::Op::Tex { proj: true, .. }) && gradients_for(m, op).is_some())
 }
 
 /// Does this fragment shader read `gl_FragCoord`?
@@ -665,7 +676,7 @@ impl<'a> Sel<'a> {
     /// divide (gl_FragCoord.w's register). This is the derivative dEQP's
     /// reference takes at the pixel; the TPU's own takes one per 2x2 quad.
     fn plane_gradients(&mut self, coord: ir::Src, n: u32) -> Result<(), SelectError> {
-        use ir::AluOp::{Ffma, Fmul, Frcp};
+        use ir::AluOp::{Ffma, Fmul};
         /* Computed at loop depth 0 and outside any arm that runs under the
          * execution mask, a value is computed on every path before all that
          * follows (a flattened or predicated `if` runs both arms), so a
@@ -684,21 +695,7 @@ impl<'a> Sel<'a> {
         let all = match hit {
             Some(d) => d,
             None => {
-                let [rq, wa, wb] = match self.grad_w.filter(|_| top) {
-                    Some(w) => w,
-                    None => {
-                        let q =
-                            self.frag_zw[1].ok_or(SelectError::Unsupported("exact gradients without the W plane"))?;
-                        let q = SelSrc::Virtual { v: q, mods: Mods::default() };
-                        let rq = self.fresh_typed(SelOp::Alu(Frcp), op_type(Frcp), [Some(q), None, None])?;
-                        let wa = self.fresh_typed(SelOp::PlaneCoeff { term: 0 }, OpType::F32, [None; 3])?;
-                        let wb = self.fresh_typed(SelOp::PlaneCoeff { term: 1 }, OpType::F32, [None; 3])?;
-                        if top {
-                            self.grad_w = Some([rq, wa, wb]);
-                        }
-                        [rq, wa, wb]
-                    }
-                };
+                let [rq, wa, wb] = self.w_plane(top)?;
                 /* A - u A_Q as one fmad, -u * A_Q + A; then times 1/Q */
                 let mut all = [[None; 2]; 3];
                 for (k, d) in all.iter_mut().enumerate().take(n as usize) {
@@ -725,6 +722,83 @@ impl<'a> Sel<'a> {
         /* the markers back to back: nothing may come between them and their
          * sample (`eliminate_dead`) */
         for d in &all[..n as usize] {
+            self.emit(SelGroup { op: SelOp::SampleGrad, ty: OpType::F32, dst: None, srcs: [d[0], d[1], None] })?;
+        }
+        Ok(())
+    }
+
+    /// The W plane as exact gradients take it: `[1/Q, A_Q, B_Q]`, Q
+    /// iterated with no divide (gl_FragCoord.w's register), kept for later
+    /// look-ups when computed at the top level (`top`, see
+    /// [`Self::plane_gradients`]).
+    fn w_plane(&mut self, top: bool) -> Result<[SelSrc; 3], SelectError> {
+        use ir::AluOp::Frcp;
+        if let Some(w) = self.grad_w.filter(|_| top) {
+            return Ok(w);
+        }
+        let q = self.frag_zw[1].ok_or(SelectError::Unsupported("exact gradients without the W plane"))?;
+        let q = SelSrc::Virtual { v: q, mods: Mods::default() };
+        let rq = self.fresh_typed(SelOp::Alu(Frcp), op_type(Frcp), [Some(q), None, None])?;
+        let wa = self.fresh_typed(SelOp::PlaneCoeff { term: 0 }, OpType::F32, [None; 3])?;
+        let wb = self.fresh_typed(SelOp::PlaneCoeff { term: 1 }, OpType::F32, [None; 3])?;
+        if top {
+            self.grad_w = Some([rq, wa, wb]);
+        }
+        Ok([rq, wa, wb])
+    }
+
+    /// Exact per-pixel gradients of a projective native 3D look-up
+    /// (`textureProj(sampler3D, p)`, `gradients_for` with `proj`) at the
+    /// quotients `u = [p.x/p.w, p.y/p.w, p.z/p.w]` the sample takes, `r`
+    /// being 1/p.w ([`Self::tex_coords_r`]), as the three
+    /// [`SelOp::SampleGrad`] groups of a [`SmpLod::Gradients`] sample.
+    ///
+    /// Each component c_k = P_k / Q and the divisor p.w = P_w / Q are
+    /// iterated over the same W plane Q, so u_k = P_k / P_w, a ratio of two
+    /// planes linear in x and y: du_k/dx = (A_k - u_k A_w) / P_w and
+    /// du_k/dy = (B_k - u_k B_w) / P_w, with P_w = p.w * Q, so 1/P_w =
+    /// r / Q. The 2D form of [`Self::plane_gradients`] with p.w's plane in
+    /// place of W's. The TPU scales each by the level's width, height and
+    /// depth, as it does a `textureGrad`'s (pco_nir_tex.c:274-283). Not
+    /// cached: the quotients are this look-up's own values.
+    fn proj_plane_gradients(&mut self, coord: ir::Src, u: [SelSrc; 3], r: SelSrc) -> Result<(), SelectError> {
+        use ir::AluOp::{Ffma, Fmul};
+        let top = self.loop_depth == 0 && self.mask_depth == 0;
+        if !matches!(self.m.def(coord.val), Some(ir::Op::LoadInput { slot: ir::IoSlot::Varying(_), .. })) {
+            return Err(SelectError::Unsupported("exact gradients of a value that is not a varying"));
+        }
+        let [rq, _, _] = self.w_plane(top)?;
+        let rpw = self.fresh_typed(SelOp::Alu(Fmul), op_type(Fmul), [Some(r), Some(rq), None])?;
+        let pw = self.src(coord, 3)?;
+        if !matches!(pw, SelSrc::Virtual { .. }) {
+            return Err(SelectError::Unsupported("a varying component that is not a register"));
+        }
+        let wab = [
+            self.fresh_typed(SelOp::PlaneCoeff { term: 0 }, OpType::F32, [Some(pw), None, None])?,
+            self.fresh_typed(SelOp::PlaneCoeff { term: 1 }, OpType::F32, [Some(pw), None, None])?,
+        ];
+        let mut all = [[None; 2]; 3];
+        for (k, d) in all.iter_mut().enumerate() {
+            let c = self.src(coord, k as u32)?;
+            if !matches!(c, SelSrc::Virtual { .. }) {
+                return Err(SelectError::Unsupported("a varying component that is not a register"));
+            }
+            let SelSrc::Virtual { v, mods } = u[k] else {
+                return Err(SelectError::Unsupported("a projected coordinate that is not a register"));
+            };
+            let neg_u = SelSrc::Virtual { v, mods: Mods { neg: !mods.neg, ..mods } };
+            for term in [0u8, 1] {
+                let pa = self.fresh_typed(SelOp::PlaneCoeff { term }, OpType::F32, [Some(c), None, None])?;
+                let e = self.fresh_typed(
+                    SelOp::Alu(Ffma),
+                    op_type(Ffma),
+                    [Some(neg_u), Some(wab[usize::from(term)]), Some(pa)],
+                )?;
+                d[usize::from(term)] =
+                    Some(self.fresh_typed(SelOp::Alu(Fmul), op_type(Fmul), [Some(e), Some(rpw), None])?);
+            }
+        }
+        for d in &all {
             self.emit(SelGroup { op: SelOp::SampleGrad, ty: OpType::F32, dst: None, srcs: [d[0], d[1], None] })?;
         }
         Ok(())
@@ -1540,7 +1614,7 @@ impl<'a> Sel<'a> {
                 lod: lod @ (ir::TexLod::Implicit | ir::TexLod::Lod(_) | ir::TexLod::Bias(_) | ir::TexLod::Grad { .. }),
                 offset,
             } if crate::shaderc::native_3d_enabled() => {
-                let [u, v, w] = self.tex_coords(coord, 3, proj)?;
+                let ([u, v, w], rq) = self.tex_coords_r(coord, 3, proj)?;
                 let (mut mode, level) = match lod {
                     ir::TexLod::Grad { ddx, ddy } => {
                         self.explicit_gradients(ddx, ddy, 3)?;
@@ -1549,7 +1623,11 @@ impl<'a> Sel<'a> {
                     other => self.smp_level(other)?,
                 };
                 if mode != SmpLod::Gradients && self.gradients_for(op).is_some() {
-                    self.plane_gradients(coord, 3)?;
+                    match rq {
+                        /* `textureProj`: the quotient's own gradients */
+                        Some(r) => self.proj_plane_gradients(coord, [u, v, w], r)?,
+                        None => self.plane_gradients(coord, 3)?,
+                    }
                     mode = SmpLod::Gradients;
                 }
                 let offset = offset.map(|[du, dv, dw]| super::sel::lookup_word_3d(du, dv, dw));
@@ -4369,6 +4447,17 @@ impl<'a> Sel<'a> {
     /// TPU's implicit level then comes from the quotient's derivatives,
     /// which is the level ES 3.00 8.8 defines for it.
     fn tex_coords(&mut self, coord: ir::Src, n: u32, proj: bool) -> Result<[SelSrc; 3], SelectError> {
+        Ok(self.tex_coords_r(coord, n, proj)?.0)
+    }
+
+    /// [`Self::tex_coords`], with the divisor's reciprocal 1/q when the
+    /// look-up is projective ([`Self::proj_plane_gradients`] reuses it).
+    fn tex_coords_r(
+        &mut self,
+        coord: ir::Src,
+        n: u32,
+        proj: bool,
+    ) -> Result<([SelSrc; 3], Option<SelSrc>), SelectError> {
         use ir::AluOp::{Fmul, Frcp};
         let mut c = [SelSrc::Imm(0); 3];
         let r = if proj {
@@ -4384,7 +4473,7 @@ impl<'a> Sel<'a> {
                 None => p,
             };
         }
-        Ok(c)
+        Ok((c, r))
     }
 
     /// A move of `x` carrying a source modifier (floor, negate): the value

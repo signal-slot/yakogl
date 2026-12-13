@@ -73,8 +73,8 @@ mipmap group.
 | M5 | `3d.basic.*` POT (12), `3d.affine.*` (12), `3d.bias.*` (4) | 28 | the default arm samples a 3D texture as a level-0 slice grid: no mip levels, REPEAT/MIRROR lost on every axis | fixed on the native-3D arm at `e179ad48`; **default OFF** (`PVR_NATIVE_3D_DEFAULT = 0`). Design: flip the default (section 5) |
 | M6 | `3d.basic.*_npot` | 12 | as M5, plus NPOT level layout | native arm, `e179ad48` (NPOT level twiddle); **default OFF**. Design: section 5 |
 | M7 | `3d.min_lod.*`, `3d.max_lod.*`, `3d.max_level.*` | 12 | as M5. On the native arm the copy also ignored BASE_LEVEL/LOD range, and a copy rewritten for the next cell changed earlier cells | native arm, **fixed at `e90122b8`** (host-pinned); **default OFF**. Design: section 5 |
-| M8 | `3d.projected.*` | 12 | as M5. On the native arm, 5 of 12 still failed: the TPU's per-quad implicit LOD over a perspective varying, because the exact plane gradients (`pvr_proj_lod`) cover 2D and cube but not 3D | **open**: fix design section 6 (src/shaderc/online/powervr), plus the section 5 flip |
-| | | **85** | | 20 fixed at the tip (M1-M3), M4 fixed on the host by `89d608037`, board check pending, 64 wait on the native-3D default (M5-M8), of which M8 also needs the section 6 change |
+| M8 | `3d.projected.*` | 12 | as M5. On the native arm, 5 of 12 still failed: the TPU's per-quad implicit LOD over a perspective varying, because the exact plane gradients (`pvr_proj_lod`) covered 2D and cube but not 3D | **fixed on the host** (section 6): `texture(sampler3D, v)` by `6bca8839b`, `textureProj(sampler3D, p)` by the fix-proj-lod-3d commit; native 3D is the default since the section 5 flip. Board check pending |
+| | | **85** | | 20 fixed at the tip (M1-M3), M4 fixed on the host by `89d608037`, board check pending, 64 wait on the native-3D default (M5-M8), of which M8 also needs the section 6 change (now on the host) |
 
 PVR_NATIVE_3D_DEFAULT at the tip: **0** (`src/shaderc/mod.rs:342`). Native
 cube and native 2D array are on (`PVR_NATIVE_CUBE_DEFAULT = 1` :282,
@@ -277,7 +277,44 @@ commit, as step C did for the cube.
   `native_vol`'s physical-extent offset (pins M6's layout assumption, which
   board-n3d checks).
 
-## 6. M8: `3d.projected.*` (open, src/shaderc/online/powervr)
+## 6. M8: `3d.projected.*` (fixed on the host, board check pending)
+
+**State.** Both 3D forms take the exact projected level on the native-3D
+arm (`PVR_NATIVE_3D_DEFAULT = 1`, `pvr_proj_lod` 2, the default), in
+`src/shaderc/online/powervr/select.rs`:
+
+- `texture(sampler3D, v)` of a smooth varying (dEQP's
+  `texture.mipmap.3d.projected.*`): `gradients_for` takes `D3` under
+  `native_3d_enabled()` (`6bca8839b`), and the native 3D arm calls
+  `plane_gradients(coord, 3)`: du/dx = (A_P - u A_Q) / Q per coordinate.
+  Pinned by `tests/pvr_3d_proj_lod.rs` (the six words in the byte model)
+  and `tests/pvr_proj_lod_3d.rs`.
+- `textureProj(sampler3D, p)` of a smooth `vec4` varying (the fix-proj-lod-3d
+  commit): `gradients_for` also takes the projective look-up for a native
+  volume, and the native 3D arm divides by q first (`tex_coords_r`, which
+  keeps 1/q) and then calls `proj_plane_gradients`. The quotient
+  u_k = p_k / p.w is P_k / P_w, a ratio of two planes, so du_k/dx =
+  (A_k - u_k A_w) / (q Q) and du_k/dy = (B_k - u_k B_w) / (q Q) for s, t
+  and r, the TPU scaling them by the level's width, height and depth as
+  it does a `textureGrad`'s. The quotient is not affine under a constant W
+  either, so the constant-W relink (`fs_w_constant`) keeps these gradients
+  and `samples_with_plane_gradients` does not ask for it on their account.
+  The 2D and cube `textureProj` keep the TPU's level (the hardware or the
+  shader divides, `pvr_proj_divide`). Pinned by `tests/pvr_proj_lod_3d.rs`:
+  the six words in the byte model, the formula against numerical
+  derivatives of p.xyz / p.w within 1/64 of a level, and the cases that keep
+  the TPU's level (mode < 2, the grid, flat, a computed coordinate,
+  `LodKey::mip_free`).
+
+The host draws no picture, so the verdict is the board's, from a
+native-3D build that has both commits: AM62P tree row 39 (img40, the
+`texture.mipmap.3d.projected.*` 12) and tree row 20 (img21, where
+`shaders.texture_functions.textureproj.sampler3d_fixed_fragment` and
+`sampler3d_float_fragment` take the new form; the `_bias_` and `_vertex`
+cases keep the TPU's level and are unchanged), rows from
+`tools/cts/gles3-rerun-rows.py --case`.
+
+The text below is the cause and the design as written before the fix.
 
 **What dEQP draws.** `COORDTYPE_PROJECTED` does not call `textureProj`.
 `TextureRenderer::renderQuad` multiplies the quad's positions by a per-vertex
