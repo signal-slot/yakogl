@@ -9,7 +9,6 @@
 # Host only, offline.
 row: tools   mp2_bootstate verdicts.py on canned consoles (offline)
 run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts_selftest.sh
-scope: samples
 reads: tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts.py
   tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts_selftest.sh
 
@@ -19,7 +18,6 @@ reads: tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts.py
 row: zephyr  stm32mp257f_dk mp2_bootstate image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35
   tools/probes/stm32mp257f_dk/mp2_bootstate stm32mp257f_dk-mp2_bootstate
-scope: vivante drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
   driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**
@@ -44,7 +42,6 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
 # identity and GPU power probes.
 row: zephyr  stm32mp257f_dk mp2_hello image (the return trial, the watchdog marker), -Werror on our C files
 run: zephyr_stm32mp2_hello_image
-scope: vivante gltest drivers samples
 reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
   driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
   driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
@@ -55,7 +52,6 @@ reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/
 row: zephyr  stm32mp257f_dk mp2_identify image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_identify
   stm32mp257f_dk-mp2_identify
-scope: vivante gltest drivers samples
 reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
   driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
   driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
@@ -66,7 +62,6 @@ reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/
 row: zephyr  stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_gpu
   stm32mp257f_dk-mp2_gpu
-scope: vivante gltest drivers samples
 reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
   driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/include/yakogl_drv/**
   driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
@@ -86,10 +81,10 @@ reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** drive
 # sweep, a level in one column parity, a step that disagrees with its
 # counts, counts that do not add up, steps out of order, a failed re-init,
 # cut short, usage. Host only, offline. It sources the check helper
-# tools/selftest_checks.sh (scope tools), so a change of the helper reaches it.
+# tools/selftest_checks.sh, which its reads name, so a change of the helper
+# reaches it.
 row: tools   mp2_bootstate_sweep verdicts.py on canned consoles (offline)
 run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/verdicts_selftest.sh
-scope: samples tools
 reads: tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/verdicts.py
   tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/verdicts_selftest.sh tools/selftest_checks.sh
 
@@ -101,7 +96,6 @@ reads: tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/verdicts.py
 row: zephyr  stm32mp257f_dk mp2_bootstate_sweep image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35
   tools/probes/stm32mp257f_dk/mp2_bootstate_sweep stm32mp257f_dk-mp2_bootstate_sweep
-scope: vivante drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
   driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**

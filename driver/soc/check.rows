@@ -8,7 +8,6 @@
 # (the west workspace) it is a gap.
 row: zephyr  ok3572_c hello_world image (the rk3572 SoC, GICv2), built not run
 run: zephyr_werror_image ok3572_c ws:zephyr/samples/hello_world ok3572_c-hello_world
-scope: drivers
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
   driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig

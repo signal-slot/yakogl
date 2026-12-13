@@ -26,19 +26,13 @@
 # an index.tsv (plan mode opens neither).
 
 # its `want <path> <scopes>` lines are the map's test inputs: it gives each path to --scope-of and opens none
-not-read: tools/check_scope_selftest.sh names *	the scope map's self-test names paths as inputs of the map, it does not read them
 
 # the rustc command lines it gives the class lookup carry source paths as rustc would; the lookup reads the crate name and --test, never the file
-not-read: tools/check_rustc_slot_selftest.sh names *	the class lookup's self-test names sources inside rustc command lines it classifies, it opens none
-not-read: tools/check_pool_selftest.sh names *	the pool's self-test names sources inside rustc command lines it classifies, it opens none
 
 # the probe's gap text tells the reader where the setup is written down
 not-read: tools/gate/rows/v3d-mesa.sh names tools/v3d/README.md	the gap text points a person at the README; no row reads it
 
 # Unreached readers on 9562cb5b1, all for plan #374's item scope-readers-fix.
-gen tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build) reads tools/cts/deps-env.sh	plan #374, item scope-readers-fix
-run pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers) reads tools/pvr/km/README.md	plan #374, item scope-readers-fix
-run pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer) reads tools/pvr/km/README.md	plan #374, item scope-readers-fix
 test host-test,gpu-powervr reads driver/src/v3d/v3d_tex.c	plan #374, item scope-readers-fix
 test host-test,gpu-powervr reads driver/src/v3d/v3d_tiling_mesa.c	plan #374, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads driver/src/v3d/v3d_tex.c	plan #374, item scope-readers-fix
@@ -138,31 +132,3 @@ test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/femtovg/	plan #374, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/gl_test_es100/	plan #374, item scope-readers-fix
-tools board-stm32mp2.sh dry-run matrix, env edits and replays reads tools/probes/stm32mp257f_dk/verdict/testdata/	plan #374, item scope-readers-fix
-tools check.sh order runs: shuffled, on threads, each test alone reads tests/common/gc_scenes.rs	plan #374, item scope-readers-fix
-tools check.sh order runs: shuffled, on threads, each test alone reads tests/gc_layout.rs	plan #374, item scope-readers-fix
-tools check.sh test cache: record, skip, run again on a new key reads tests/reference/blobs.rs	plan #374, item scope-readers-fix
-tools driver/tools/mp2-standalone/selftest.sh reads docs/notes/stm32mp257f-dk-standalone.md	plan #374, item scope-readers-fix
-tools driver/tools/mp2-standalone/selftest.sh reads tools/uboot_script.py	plan #374, item scope-readers-fix
-tools fault-record decoder self-test reads driver/tools/kexec-zephyr/board-sudo-setup.sh	plan #374, item scope-readers-fix
-tools fault-record matches its writer reads driver/tools/kexec-zephyr/board-sudo-setup.sh	plan #374, item scope-readers-fix
-tools glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/mali/panthor-gles/build.sh	plan #374, item scope-readers-fix
-tools glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/mali/panthor-gles/check.sh	plan #374, item scope-readers-fix
-tools imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output) reads src/vivante/texture.rs	plan #374, item scope-readers-fix
-tools mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run) reads tools/mali/panthor-gles/build.sh	plan #374, item scope-readers-fix
-tools mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run) reads tools/mali/panthor-gles/check.sh	plan #374, item scope-readers-fix
-tools mali-glmark2-preflight-selftest.sh (NanoPC-T6 glmark2 preflight, fake ssh) reads tools/mali/panthor/board-profile.sh	plan #374, item scope-readers-fix
-tools tools/check_reads_selftest.sh reads driver/tools/pvrlab/gl_test.c	plan #374, item scope-readers-fix
-tools tools/check_reads_selftest.sh reads tools/mali/check.sh	plan #374, item scope-readers-fix
-tools tools/check_rows_selftest.sh reads tests/common/mod.rs	plan #374, item scope-readers-fix
-tools tools/check_selftests_selftest.sh reads driver/tools/kexec-zephyr/board_lock_selftest.sh	plan #374, item scope-readers-fix
-tools tools/cts/forcedpr-expected-selftest.sh reads driver/tools/pvrlab/gl_test.c	plan #374, item scope-readers-fix
-tools tools/cts/gles3-issue-drafts-selftest.sh reads src/pvr/backend.rs	plan #374, item scope-readers-fix
-tools tools/cts/pr-pin-audit-selftest.sh reads driver/rust/src/gpu/pvr/render.rs	plan #374, item scope-readers-fix
-tools tools/cts/t6-deqp-images-selftest.sh reads driver/tools/uboot-t6/preflight.sh	plan #374, item scope-readers-fix
-tools tools/mp2s_selftest_all_selftest.sh reads driver/tools/mp2-standalone/selftest.sh	plan #374, item scope-readers-fix
-tools tools/mp2s_wdt_facts_check_selftest.sh reads tools/probes/stm32mp257f_dk/mp2_wdt/src/mp2_wdtr.h	plan #374, item scope-readers-fix
-tools tools/probes/stm32mp257f_dk/env_read/selftest.sh reads README.md	plan #374, item scope-readers-fix
-tools tools/probes/stm32mp257f_dk/ramlog/selftest.sh reads tools/board-stm32mp2.sh	plan #374, item scope-readers-fix
-tools tools/source_rules_selftest.py reads tests/common/mod.rs	plan #374, item scope-readers-fix
-tools tools/vivante/gate_st_tree_selftest.sh reads tools/check_selftests.py	plan #374, item scope-readers-fix

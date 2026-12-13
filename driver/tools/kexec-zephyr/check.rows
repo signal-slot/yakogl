@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The board runners' tools of driver/tools/kexec-zephyr (tools/check_rows.py
-# --blocks). Their default scope is driver/check.rows's claim (drivers).
+# --blocks). Each row declares what it reads.
 
 # RUN the board setup script, do not read it.
 #
@@ -19,7 +19,6 @@
 row: tools   board-sudo-setup.sh --dry-run runs from a clean environment
 run: env -u FAULT_RECORD_ADDR -u KO_DIR -u KEXEC_DIR BOARD_HOST=torizon@gate.invalid
   driver/tools/kexec-zephyr/board-sudo-setup.sh --dry-run
-scope: tools drivers
 reads: driver/tools/kexec-zephyr/board-sudo-setup.sh
 
 # The board lock every board runner takes (board_lock.sh), without a board:
@@ -30,7 +29,6 @@ reads: driver/tools/kexec-zephyr/board-sudo-setup.sh
 # check line of the script must run.
 row: tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits
 run: driver/tools/kexec-zephyr/board_lock_selftest.sh
-scope: tools drivers
 reads: driver/boards/friendlyarm/nanopc_t6/nanopc_t6.dts driver/rust/src/board/*
   driver/tools/kexec-zephyr/* driver/tools/kexec-zephyr/testdata/t6-proc-interrupts.txt
   driver/tools/kexec-zephyr/testdata/t6_hello-uboot-pass.uart driver/tools/uboot-t6/prompt-go.py

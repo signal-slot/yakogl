@@ -9,7 +9,6 @@
 # that did not print "run.sh: N ok, 0 failed" fails.
 # gate-row: row: tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a gap)
 # gate-row: run: tools/gate/rows/tools-uboot-mp2-qemu.sh
-# gate-row: scope: tools
 # gate-row: reads: driver/tools/uboot-mp2/build.sh driver/tools/uboot-mp2/mp2-mmc.cmd
 # gate-row:   driver/tools/uboot-mp2/mp2-net.cmd driver/tools/uboot-mp2/qemu/** tools/gate/lib.sh
 # gate-row:   tools/uboot_env.py

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The i.MX8MP board layer's host model (tools/check_rows.py --blocks); its
-# scope is driver/check.rows's claim (drivers).
+# rows declare what they read.
 
 # The host model (docs/notes/imx8mp-frame-floor.md, "Waits per swap"): the
 # latch thread and yakogl_zephyr_wait_vblank on cc and pthreads, about 2 s.

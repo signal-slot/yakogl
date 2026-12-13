@@ -38,7 +38,6 @@
 # gate-row: row: run     v3d tex_check (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh tex_check
 # gate-row: gap-unless: tools/gate/rows/v3d-mesa.sh --probe
-# gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
 # gate-row: reads: driver/src/v3d/** third_party/mesa-26.2.1/include/**
 # gate-row:   third_party/mesa-26.2.1/src/broadcom/** third_party/mesa-26.2.1/src/c11/**
@@ -52,7 +51,6 @@
 # gate-row: row: run     v3d cl_golden (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh cl_golden
 # gate-row: plan-if: tools/gate/rows/v3d-mesa.sh --tree
-# gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
 # gate-row: reads: driver/src/v3d/* driver/src/v3d/generated/* third_party/mesa-26.2.1/include/*
 # gate-row:   third_party/mesa-26.2.1/src/broadcom/cle/** third_party/mesa-26.2.1/src/util/*
@@ -61,7 +59,6 @@
 # gate-row: row: run     v3d job_check (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh job_check
 # gate-row: plan-if: tools/gate/rows/v3d-mesa.sh --tree
-# gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
 # gate-row: reads: driver/src/v3d/** third_party/mesa-26.2.1/include/**
 # gate-row:   third_party/mesa-26.2.1/src/broadcom/cle/**

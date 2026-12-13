@@ -22,8 +22,8 @@
 # a row of one test file 1, a Zephyr image row 2, the scope self-test (a
 # `weight:` line) at most the cores; no row above the cores.
 # gate-row: row: tools   check.sh pool weights: the cores, the order, the rows' weights
+# gate-row: scope: local
 # gate-row: run: tools/check_pool_weight_selftest.sh
-# gate-row: scope: tools local
 # gate-row: reads: tools/check.sh tools/selftest_checks.sh
 set -u
 export LC_ALL=C LANG=C LANGUAGE=C

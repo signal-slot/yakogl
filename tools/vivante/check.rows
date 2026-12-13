@@ -17,7 +17,6 @@ scope: vivante
 # from the emitted shape fails here rather than reporting "nothing changed".
 row: tools   shader-table generator guards
 run: python3 tools/vivante/gen_shader_table.py --self-test
-scope: vivante tools
 reads: tests/reference/** tools/shaders/precompiled.list tools/vivante/README.md
   tools/vivante/es100.py tools/vivante/gen_shader_table.py tools/vivante/glsl2vivante.py
 
@@ -25,11 +24,10 @@ reads: tests/reference/** tools/shaders/precompiled.list tools/vivante/README.md
 # glsl2usc.sh compiles, has a row in its table: a source added without
 # regenerating the table is a miss at draw time on the board (gl_test
 # case 63, matattr), not a build error. The checker reads
-# tests/reference/{vivante_blobs,blobs}.rs, which scope as pvr, so pvr is in
-# the scope: a diff that only edits a table must reach this row.
+# tests/reference/{vivante_blobs,blobs}.rs, which the row reads, so a diff
+# that only edits a table reaches this row.
 row: tools   gl_test shader sources have table rows
 run: python3 -I tools/vivante/check_gl_test_blobs.py
-scope: vivante gltest precompile pvr tools
 reads: driver/tools/pvrlab/* tests/reference/** tools/shaders/* tools/shaders/*/*.frag
   tools/shaders/*/*.vert tools/shaders/*/es/clear.frag tools/shaders/*/es/fbload.frag
   tools/shaders/*/es/fbload_int.frag tools/shaders/*/es/mipgen.frag tools/shaders/*/es/mipgen3.frag
