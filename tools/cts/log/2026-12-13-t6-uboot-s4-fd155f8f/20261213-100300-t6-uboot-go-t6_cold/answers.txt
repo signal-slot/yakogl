@@ -1,0 +1,10 @@
+## ext4size mmc 0:1 /boot/yakogl/t6_cold.bin
+## printenv filesize
+filesize=1f0d0
+## ext4load mmc 0:1 0x10000000 /boot/yakogl/t6_cold.bin
+127184 bytes read in 21 ms (5.8 MiB/s)
+## md.l 0x10000038 1
+10000038: 644d5241                             ARMd
+## crc32 0x10000000 1f0d0
+crc32 for 10000000 ... 1001f0cf ==> c9bbd8a0
+## go 0x10000000

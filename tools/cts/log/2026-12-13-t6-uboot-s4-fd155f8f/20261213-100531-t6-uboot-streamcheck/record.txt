@@ -1,0 +1,6 @@
+uboot-s4 (plan #357), NanoPC-T6, lease console route, step 2.0 stream check before the second run (t6_gpu), images at origin/main fd155f8fb. Measured on the NanoPC-T6 (RK3588).
+After t6_cold, the lease's last byte was at stream offset 20711, reached while Linux's boot output was arriving (the login wait's 25 s expect ended there, inside the kernel's first lines); serial_status 23 s later still showed current_offset 20711 while Armbian had finished booting (new boot_id over ssh at 10:05:07 UTC).
+t6_gpu.bin staged (stage.sh exit 0), dry run exit 0 (ends by 143 s after go). Token line written to the board's console UART over ssh at 10:05:31 UTC: ttyS2 tx 147 -> 186 (the board sent all 39 bytes), rx 0.
+serial_expect for the token since 20711, 10 s: not matched, next_offset 20711, output empty.
+Result: the lease's connection lost its stream inside Linux's boot output after the t6_cold run (issue #11874, lease side), the same loss as s1e, s2e and s3b. The board is in Armbian and needs no person.
+Stop before the reboot (lease-route.md step 2.0, "One run per console connection after a loss"): no reboot, no U-Boot command, no power cycle. stage.sh undo exit 0, /boot stock. t6_gpu, t6_fw, t6_submit, gl_test and triangle not run; they run on a new console connection.
