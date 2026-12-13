@@ -21,6 +21,10 @@ stands in for the Verdin iMX8MP): case 246 arm 0 gives `YES`, so the TS works
 in this back end's GPU address set-up, and W7 and W8 are open. The set-up is
 MMUv2 on with the carve-out identity-mapped, not "the MMU off" as the
 paragraph below says. See "Result (item x2-ts-probe-c)" at the end.
+Item x2-ts-probe-d ran every other selector: arms 1 to 3 give `YES` too, and
+case 247 says the PE writes a SUPER_TILED D24S8 surface in the `Interleaved`
+super-tile order, not `layout::SUPER_ORDER`'s `Drm`. See "Result (item
+x2-ts-probe-d)" at the end.
 
 Why it is needed. W1 to W5 of `gc-tiled-wire.md` program no tile status (TS),
 so session A cannot say whether the TS works on this board. W7 to W9 (TS
@@ -876,3 +880,71 @@ commands. The arms do not depend on each other's boots.
 **This answers neither** the sampler-side TS (W10 and later) nor the TS
 compression: those are separate checks, as "The risk" says.
 
+
+## Result (item x2-ts-probe-d): arms 1 to 3 `YES`; the PE's super-tiled depth is `Interleaved`
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP. One probe image, built from an `origin/main` commit exactly as
+"Session commands" says (`gc_wdog_arm: armed` in `zephyr.elf`, WDOG1
+self-arm on, deadline 60 s), and one `X2_STOP_APPS=1 X2_KEEP_KEY=1 SEL=<sel>
+tools/board.sh x2 run` (kexec-dev) a selector. No container was running.
+`X2_KEEP_KEY=1` persisted the lease's ssh key only across each run's reset
+and put the persisted `authorized_keys` back byte for byte after the return
+(`driver/docs/x2-ssh-key.md`), so every run ended `verdict=done` and the
+session needed no second lease. Nothing else was persisted or installed, no
+character was sent to the console (`target:x2-console` was only read), and
+the board was left as found. The commit, the image hash, every run's verdict
+line and record words, and the console's page lines are in the commit
+message that added this section (owner's rule of 2026-12-06: no run commit
+or figure in a note). Every boot prints all three pages of its arm or mode on
+the console; the page-only boots gave the same words in the record, so the
+pages agree across boots.
+
+Records (gitignored, redacted; `<sel>` is the directory of one run,
+`records/x2/20261213-2057-tsprobe-<sha8>/<sel>/`, with its `<sel>.out`
+beside it and the console's page lines in `<sel>/console-pages.txt` for the
+outcome boots):
+
+| selector | what it asks | answer | record |
+|---|---|---|---|
+| `0x10d1` (pages `0x10d5`, `0x10d9`) | arm 1: TILED, 128B, `TS_MEM_CONFIG` `0x22` with `COLOR_AUTO_DISABLE` and `TS_COLOR_AUTO_DISABLE_COUNT` 256 (W8's exact words) | **`YES`**: the TS fill landed whole, the resolve with the TS bound returned the clear value in every dword, the surface was unchanged, no guard dword changed, no fence timed out; K3's map is the predicted `0x55`, low nibble first; the C twin agreed | `d1/`, `d5/`, `d9/` |
+| `0x10d2` (pages `0x10d6`, `0x10da`) | arm 2: TILED, 256B mode (`RS_SOURCE_STRIDE` bit 29), Mesa's resolve word `0x382` (fast clear, compression bit 7, format 3) | **`YES`**, as arm 1; K3's map is the predicted `0x33`, so one 4-bit entry covers a 256-byte granule in this mode, as `ts.rs` says | `d2/`, `d6/`, `da/` |
+| `0x10d3` (pages `0x10d7`, `0x10db`) | arm 3: SUPER_TILED source, 128B | **`YES`**: the K0 control matched, so the RS reads a super-tiled source here (the #8 read works), and the TS works on it; K3's map is the predicted `0xff`. At 128B granules the map cannot tell `Drm` from `Interleaved` ("What K3 expects"), and the page does not say which order K0 matched | `d3/`, `d7/`, `db/` |
+| `0x10c3` (pages `0x10c7`, `0x10cb`) | case 247 mode 3, the control: SINGLE_BUFFER 1, no SUPER_TILED | **`ROW_LINEAR`**, every id found once: the decode and the hook are right, so the mode 1 answer can be read | `c3/`, `c7/`, `cb/` |
+| `0x10c1` (pages `0x10c5`, `0x10c9`) | case 247 mode 1, Mesa's pair (gc_tiled_rt's depth-only arm): SINGLE_BUFFER(2) and `PE_DEPTH_CONFIG` SUPER_TILED | **`SUPER_INTERLEAVED`**, every id found once, no fence timeout: the PE writes the D24S8 surface super-tiled, 4x4 tiles in the `Interleaved` super-tile order (`layout::offset_in(SuperTiled, Interleaved, ..)`); the 12 reference offsets in pages A to C are that map's | `c1/`, `c5/`, `c9/` |
+
+**Does TS work with the MMU off?** The question is still the set-up every
+image runs (MMUv2 on, carve-out identity-mapped; "Result (item
+x2-ts-probe-c)"). In it, the colour TS works in every form the probe asks:
+128B with and without `AUTO_DISABLE`, 256B with Mesa's resolve word, and a
+super-tiled surface. **Which register reads back:** in each arm the TS
+buffer read back as the RS fill wrote it, and the resolve's destination read
+back as `TS_COLOR_CLEAR_VALUE` wherever the TS marked a tile cleared and as
+the surface elsewhere; `TS_MEM_CONFIG`'s `COLOR_AUTO_DISABLE` (arm 1) and the
+compression bit and format of `0x382` (arm 2) changed nothing in that
+answer.
+
+What it means:
+- **W8** may program `AUTO_DISABLE` as `gc-tiled-wire.md` writes it (row
+  "`YES` and arm 1 `YES`").
+- **Arm 2** settles W8's "Compression, an open point" only as far as the
+  probe goes: a resolve word with the compression bit does not break a
+  fast-cleared tile. It does not show compressed tile data, which the probe
+  never writes; W7 stays on 128B without compression, as written.
+- **`layout::SUPER_ORDER` is wrong for the PE's depth.** Mode 1 reads as
+  `Interleaved`; `layout.rs` has `Drm`. `ds_cache`'s CPU paths
+  (`resolve_depth`, `seed_depth`, `copy_plane`) reach a `SuperTiled` surface
+  through `layout::offset`, which is `SUPER_ORDER`, and that surface is the
+  one gc_tiled_rt's depth-only arm makes (`backend.rs`, the `ds_layout`
+  choice). With the knob on, a CPU read of that depth surface therefore puts
+  texels in the wrong places. The knob is off by default, so no default
+  answer changes; it is a defect for a host item, not a note change (the
+  order is a constant and its host tests, `tests/gc_layout_props.rs` and the
+  `depth_dump` decode, cover both orders).
+- Arm 3 does not contradict this (both orders give its map), and it does not
+  confirm it either.
+
+**Not answered by any selector:** the PE updating the TS on a draw into a
+cleared tile (W8's own board check), the depth TS (W9's), the sampler's TS
+(W10 and later), and modes 0 and 2 of case 247 (not built: the hook refuses
+them).
