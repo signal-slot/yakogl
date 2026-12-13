@@ -108,7 +108,9 @@ in the check.rows file of the directory of what it checks:
 - `scope:` the scopes that reach the row (the words of check.sh's `scope`
   line). Without it, the scopes of the directory's claim: those a change of
   a file in the directory has (--scopes of the check.rows file's own path,
-  or of the declaring script's).
+  or of the declaring script's). A row of the kinds tools, gen, run and
+  zephyr (SCRIPT_KINDS) has none: a change reaches it by its `reads:`;
+  its only scope is `local`, the mark of the set `--local` runs.
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
@@ -736,18 +738,23 @@ def row_blocks(files, claims, bad, expand=False):
                                % (path, ln, lane, made_for[lane]))
                     continue
                 made_for[lane] = where
+            script = bool(m) and m.group(1) in SCRIPT_KINDS
+            if "scope" in b and script and b["scope"][1].split() != ["local"]:
+                bad.append("%s:%d: a row of the %s kind has no scope but local: a change reaches it by its 'reads:'"
+                           % (path, b["scope"][0], m.group(1)))
+                continue
             if "scope" in b:
                 scopes = b["scope"][1].split()
                 if not scopes or not all(SCOPE.fullmatch(w) for w in scopes):
                     bad.append("%s:%d: a scope is one or more lower-case words" % (path, b["scope"][0]))
                     continue
                 own = scopes_of(path, claims)
-                if path in SCRIPTS and "all" not in own and "all" not in scopes and not set(own) & set(scopes):
+                if path in SCRIPTS and not script and "all" not in own and "all" not in scopes and not set(own) & set(scopes):
                     bad.append("%s:%d: a change of %s (scopes: %s) would not reach the row: its scope "
                                "needs one of them" % (path, b["scope"][0], path, " ".join(own)))
                     continue
             else:
-                scopes = scopes_of(path, claims)
+                scopes = [] if script else scopes_of(path, claims)
             uses = b["uses"][1].split() if "uses" in b else []
             if "uses" in b and (not uses or not all(LANE.fullmatch(u) for u in uses)):
                 bad.append("%s:%d: a lane is w:NAME or r:NAME" % (path, b["uses"][0]))

@@ -90,6 +90,27 @@ def main():
         check("doc: names the row and the document, and only that pair", unreached(out) == [DOC_PAIR], out)
         check("doc: says where the path is named", "(named at tools/doc_check_test.sh:12)" in out, out)
 
+        # 2b. the same self-test row declaring its reads (`reads` before its
+        # step): the trace holds it to them, so it is not judged, and an
+        # allow line of it is stale
+        root = tree(work, "docreads", ["doc-unreached"])
+        gate = os.path.join(root, "tools", "check.sh")
+        with open(gate, encoding="utf-8") as f:
+            text = f.read()
+        text = text.replace('scope() { ROW_SCOPES="$*"; }', 'scope() { ROW_SCOPES="$*"; }\nreads() { :; }', 1)
+        text = text.replace('step "tools   doc_check self-test"',
+                            'reads tools/doc_check_test.sh "docs/table.md tools/doc_check_test.sh"\n'
+                            'step "tools   doc_check self-test"', 1)
+        with open(gate, "w", encoding="utf-8") as f:
+            f.write(text)
+        rc, out = run(root)
+        check("reads: a row that declares its reads is not judged", rc == 0 and unreached(out) == [], out)
+        with open(os.path.join(root, ALLOW), "w", encoding="utf-8") as f:
+            f.write(DOC_PAIR + "\tplan item\n")
+        rc, out = run(root)
+        check("reads: an allow line of a row that declares its reads is stale", rc == 1 and
+              "stale: allow line 1: %s (the row declares its reads" % DOC_PAIR in out, out)
+
         # 3. a test target's include_str! file and the file it opens are not reached
         rc, out = run(tree(work, "include", ["include-unreached"]))
         check("include: exit 1", rc == 1, out)

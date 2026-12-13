@@ -19,7 +19,6 @@
 # gate-row: row: tools   cts-selftest.sh check {}
 # gate-row: run: no_board_env bash tools/cts/cts-selftest.sh --check {}
 # gate-row: rows-from: bash tools/cts/cts-selftest.sh --list
-# gate-row: scope: tools
 # gate-row: reads: .gitignore
 # gate-row:   Cargo.lock
 # gate-row:   Cargo.toml

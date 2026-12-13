@@ -203,6 +203,11 @@ lane_writers() {
   for u in $2; do
     case "$u" in r:tree | w:?*) continue ;; esac
     name=${u#r:}
+    # a writer --only left out already: a reader left out too pulls nothing
+    # (the writer is named once); a matching reader still pulls it
+    if [ "$ONLY_PULLER_LEFT" -eq 1 ] && [ -n "${LANE_SKIPPED_ONLY[$name]+x}" ]; then
+      continue
+    fi
     if [ -n "${LANE_SKIPPED[$name]+x}" ]; then
       eval "w=(${LANE_SKIPPED[$name]})"
       unset "LANE_SKIPPED[$name]"
