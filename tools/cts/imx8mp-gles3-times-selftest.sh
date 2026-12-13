@@ -18,7 +18,7 @@ trap 'rm -rf "$w"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 FROZEN=$here/testdata/imx8mp-gles3-e2e/tools/cts
 gzip -dc "$FROZEN/gles3-mustpass.txt.gz" > "$w/gles3-mustpass.txt"
-tt() { tt --table "$FROZEN/imx8mp-gles3-tree.txt" --mustpass "$w/gles3-mustpass.txt" "$@"; }
+tt() { python3 -I "$t" --table "$FROZEN/imx8mp-gles3-tree.txt" --mustpass "$w/gles3-mustpass.txt" "$@"; }
 
 s=$w/2026-11-imx8mp-gles3-test-rows01-03
 mkdir "$s"
