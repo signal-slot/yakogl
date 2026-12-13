@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The library's tests in the Raspberry Pi 4's V3D host configuration
+# The unit tests in the Raspberry Pi 4's V3D host configuration
 # (`gpu-v3d`: the in-process compiler, no offline table), the GL suite
 # (`gl::`, `testutil::`) included: TestGl::shader hands each named shader's
 # GLSL ES 1.00 text (testutil::shader_source) to glShaderSource and
 # glCompileShader, so the online compiler compiles it as it would an
 # application's, and a shader it refuses fails the test with its log.
 #
-# The tests are three binaries, the library's (the back end's), yakogl-gl's
+# The tests are three binaries, yakogl-v3d's (the back end's), yakogl-gl's
 # (the GL suite) and yakogl-shaderc's (the compiler's own tests), and the
 # row's counts are over the three.
 #
@@ -24,7 +24,7 @@
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
 # gate-row: row: test    host-test,gpu-v3d,shaderc-online,no-shader-table (--lib, GL suite on the online compiler)
-# gate-row: run: cargo_test_judged tools/gate/rows/v3d-lib-tests.sh -- --no-fail-fast -p yakogl -p yakogl-gl -p yakogl-shaderc
+# gate-row: run: cargo_test_judged tools/gate/rows/v3d-lib-tests.sh -- --no-fail-fast -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc
 # gate-row:   --no-default-features
 # gate-row:   --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib
 # gate-row: scope: v3d local

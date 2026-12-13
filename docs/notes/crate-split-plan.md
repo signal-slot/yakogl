@@ -751,10 +751,28 @@ The pattern, the same for the four:
   `osal-zephyr`, which the back end's crate does not have) and reads its
   `.s` file: `ds_cache::resolve_row` is compiled there.
 
-7c (V3D) and 7d (Mali) are the same cut of `src/v3d` and `src/mali`. Until
-each is made, that back end is a module of the library and its hooks are
-the library's table (`src/backend.rs`), which a `gpu-powervr` or
-`gpu-vivante` build compiles out.
+7c, the V3D (`yakogl-v3d`):
+
+- No build script: the crate sets no cfg and compiles no C.
+- Features: `gpu-v3d`, `gpu-v3d71` (which implies it), `host-test`,
+  `test-knobs`, `msaa-fbo`, `report-es2` and `shaderc-online` (the last two
+  decide which of its unit tests are compiled), `color-buffer-float`,
+  `no-shader-table`.
+- Tests: `backend::tests::the_window_msaa_answer_is_the_v3d_s_switch` moved from
+  the library's binary to `yakogl-v3d`'s with its name (from
+  `src/backend.rs` to `src/v3d/hooks.rs`); every `v3d::` test keeps its
+  name and is in `yakogl-v3d`'s binary. The library's binary holds no test
+  in a V3D build.
+- Gate: `src/v3d/check.rows` (the three `--lib` test rows run the package,
+  four clippy rows lint it in the V3D's sets, the bare-metal lints name
+  it), `tools/gate/rows/v3d-lib-tests.sh`
+  (`-p yakogl-v3d -p yakogl-gl -p yakogl-shaderc`; its floor and its lists
+  of names are unchanged: the same tests, counted over three binaries).
+  `tools/check.sh` is not changed.
+
+7d (Mali) is the same cut of `src/mali`. Until it is made, the Mali back
+end is a module of the library and its hooks are the library's table
+(`src/backend.rs`), which the other GPUs' builds compile out.
 
 ### Stage 8: the facade, and the booking
 

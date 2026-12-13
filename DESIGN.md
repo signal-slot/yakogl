@@ -208,8 +208,10 @@ yakogl/
                                 answers what the GL core asks outside the table);
                                 src/vivante/VIVANTE_NOTES.md; src/vivante/gc_kick.h is the
                                 OSAL's view of the kick
-  src/v3d/{backend,state,texture,kick,ffi}.rs   the Raspberry Pi 4's V3D 4.2 backend (cargo
-                                feature gpu-v3d); src/v3d/v3d_kick.h is the OSAL's view of the kick
+  src/v3d/{backend,state,texture,kick,ffi}.rs   `yakogl-v3d`, the Raspberry Pi 4's V3D 4.2 backend
+                                (cargo feature gpu-v3d; lib.rs, mod.rs is `yakogl::v3d`, hooks.rs
+                                answers what the GL core asks outside the table);
+                                src/v3d/v3d_kick.h is the OSAL's view of the kick
   src/v3d/*71.rs               the V3D 7.1 (Raspberry Pi 5) backend (cargo feature gpu-v3d71,
                                 which implies gpu-v3d): table71.rs, the table `g_backend` points
                                 at, and the job builder's pure modules (state packets, attributes,
