@@ -356,6 +356,23 @@ check_dtc() {
   line ok dtc "${out%%$'\n'*}"
 }
 
+# mtools and dosfstools: tools/rpi5/boot-partition-selftest.sh (the row "tools
+# rpi5 boot-partition.sh ..." of tools/rpi5/check.rows) builds a FAT32 image
+# with mkfs.vfat (dosfstools) and mcopy and mdir (mtools); without them it
+# exits 77 "GAP: mtools missing". --install installs both packages.
+check_fat_tools() {
+  local c p
+  for c in mkfs.vfat:dosfstools mcopy:mtools mdir:mtools; do
+    p=${c#*:}
+    c=${c%%:*}
+    if command -v "$c" >/dev/null 2>&1; then
+      line ok "$c" "$(command -v "$c")"
+    else
+      line missing "$c" "not on PATH (distro package $p; --install installs it): the rpi5 boot-partition.sh row would gap (exit 77)"
+    fi
+  done
+}
+
 # aarch64 C compiler: tools/v3d/check71.d/xbuild71.sh cross-compiles the v3d71
 # host checks with one (a gap without it). The candidates and their order are
 # those of that script: aarch64-zephyr-elf-gcc under ZEPHYR_SDK_INSTALL_DIR,
@@ -882,6 +899,7 @@ run_checks() {
   check_glslang
   check_lz4
   check_dtc
+  check_fat_tools
   check_xcc
   check_aarch64_gcc
   check_zephyr_sdk

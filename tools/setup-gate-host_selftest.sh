@@ -133,5 +133,32 @@ rn2=$(run "$t/full" HOME="$t/rh" CARGO_TARGET_DIR="$t/rh/tgt" GATE_FULL_RUN=1)
 want "runner on the target filesystem, GATE_FULL_RUN=1 is missing" '^missing +runner-fs ' "$rn2"
 rn3=$(run "$t/full" HOME="$t/nohome" CARGO_TARGET_DIR="$t/rtarget")
 want "no runner is ok" '^ok +runner-fs ' "$rn3"
+# mtools and dosfstools for the rpi5 boot-partition row: a PATH without
+# mcopy, mdir and mkfs.vfat names each missing with its package; stubs of them
+# are ok. The PATH is a farm of symlinks to every other command of the host.
+mkdir -p "$t/nofat" "$t/fat"
+for d in $(tr ':' ' ' <<<"$PATH"); do
+  for f in "$d"/*; do
+    [ -x "$f" ] && [ -f "$f" ] || continue
+    case ${f##*/} in mcopy | mdir | mkfs.vfat) continue ;; esac
+    ln -sf "$f" "$t/nofat/${f##*/}" 2>/dev/null
+  done
+done
+for n in mcopy mdir mkfs.vfat; do
+  printf '#!/bin/sh\nexit 0\n' >"$t/fat/$n"
+  chmod +x "$t/fat/$n"
+done
+fm=$(env -u ZEPHYR_SDK_INSTALL_DIR PATH="$t/nofat" "$real" tools/setup-gate-host.sh --check 2>&1)
+fmrc=$?
+want "mcopy missing names mtools" '^missing +mcopy .*package mtools.*boot-partition' "$fm"
+want "mdir missing names mtools" '^missing +mdir .*package mtools' "$fm"
+want "mkfs.vfat missing names dosfstools" '^missing +mkfs.vfat .*package dosfstools' "$fm"
+checks=$((checks + 1))
+if [ "$fmrc" -eq 0 ]; then echo "FAIL missing mtools: --check exited 0"; fails=$((fails + 1)); fi
+fk=$(env PATH="$t/fat:$t/nofat" "$real" tools/setup-gate-host.sh --check 2>&1)
+want "stub mcopy ok" '^ok +mcopy ' "$fk"
+want "stub mkfs.vfat ok" '^ok +mkfs.vfat ' "$fk"
+checks=$((checks + 1))
+if grep -Eq '^missing +(mcopy|mdir|mkfs.vfat) ' <<<"$fk"; then echo "FAIL stub mtools reported missing"; fails=$((fails + 1)); fi
 echo "setup-gate-host_selftest: $((checks - fails))/$checks ok"
 [ "$fails" -eq 0 ]
