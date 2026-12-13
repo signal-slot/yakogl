@@ -819,6 +819,78 @@ mod gl {
         }
     }
 
+    /// How a 3D texture is made: glTexImage3D or glTexStorage3D, with every
+    /// level filled or never filled (no pixels given, as dEQP's
+    /// TextureSizeCase does with a null pointer for some paths).
+    fn texture_3d(storage: bool, filled: bool, [w, h, d]: [u32; 3], levels: u32) {
+        let mut name = 0;
+        // SAFETY: plain GL calls; each level's pixels are a live Vec.
+        unsafe {
+            glGenTextures(1, &mut name);
+            glBindTexture(GL_TEXTURE_3D, name);
+            if storage {
+                glTexStorage3D(GL_TEXTURE_3D, levels as GLsizei, GL_RGBA8, w as GLsizei, h as GLsizei, d as GLsizei);
+            }
+            for l in 0..levels {
+                let (lw, lh, ld) = ((w >> l).max(1), (h >> l).max(1), (d >> l).max(1));
+                let px = vec![mark(l); (lw * lh * ld * 4) as usize];
+                let ptr = if filled { px.as_ptr() as *const c_void } else { core::ptr::null() };
+                let (li, lw, lh, ld) = (l as GLint, lw as GLsizei, lh as GLsizei, ld as GLsizei);
+                if !storage {
+                    glTexImage3D(GL_TEXTURE_3D, li, GL_RGBA8 as GLint, lw, lh, ld, 0, GL_RGBA, GL_UNSIGNED_BYTE, ptr);
+                } else if filled {
+                    glTexSubImage3D(GL_TEXTURE_3D, li, 0, 0, 0, lw, lh, ld, GL_RGBA, GL_UNSIGNED_BYTE, ptr);
+                }
+            }
+            glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+            glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+        }
+        no_error("the 3D texture");
+    }
+
+    /// dEQP's shaders.texture_functions.texturesize.*3d* "with lod base" rows:
+    /// `textureSize(sampler3D, 0)` at GL_TEXTURE_BASE_LEVEL 1 and 2 is that
+    /// base level's width, height and depth (each halved, at least 1), for
+    /// glTexImage3D and glTexStorage3D textures, filled and never filled,
+    /// in both stages. (Pins what the tip already does: inv-texsize-3d.)
+    #[test]
+    fn a_3d_texture_sizes_its_base_level() {
+        let size = [16u32, 8, 4];
+        let levels = 5;
+        for storage in [false, true] {
+            for filled in [false, true] {
+                let got = with_native(true, true, true, || {
+                    on_powervr(|| {
+                        texture_3d(storage, filled, size, levels);
+                        program("sampler3D", 3);
+                        [1u32, 2]
+                            .iter()
+                            .map(|&b| {
+                                // SAFETY: a plain GL call.
+                                unsafe { glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_BASE_LEVEL, b as GLint) };
+                                let t = draw();
+                                /* the descriptor reads the copy's recorded view: inside the context */
+                                (b, yakogl::pvr::backend::texture_descriptor(&t))
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                });
+                for (base, desc) in got {
+                    let at = |x: u32| (x >> base).max(1);
+                    let want = vec![at(size[0]), at(size[1]), at(size[2])];
+                    for stage in [Stage::Fragment, Stage::Vertex] {
+                        let (sz, _) =
+                            with_native(true, true, true, || size_of(stage, "sampler3D", 3, &desc, 0, 1, false));
+                        assert_eq!(
+                            sz, want,
+                            "{stage:?} textureSize(sampler3D, 0) at base level {base} (storage {storage}, filled {filled})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// The table the other tests size is the one these kinds come from.
     #[test]
     fn the_native_kinds_are_the_tables() {
