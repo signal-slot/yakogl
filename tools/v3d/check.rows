@@ -28,6 +28,7 @@ row: run     v3d tex_filter_ref_check (dEQP's filters, the LINEAR plan)
 run: tools/host_c_check.sh build/v3d-check/tex_filter_ref_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Itools/v3d tools/v3d/tex_filter_ref_check.c
 scope: v3d
+reads: tools/host_c_check.sh tools/v3d/*
 
 # The board harness that times v3d_tex_store_level (tex_tiling_bench.h):
 # every size runs and every tiled texel is checked; its refusals; its check
@@ -38,6 +39,10 @@ run: tools/host_c_check.sh build/v3d-check/tex_tiling_bench_check
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include -Itools/v3d
   tools/v3d/tex_tiling_bench_check.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c -lm
 scope: v3d
+reads: driver/src/v3d/** third_party/mesa-26.2.1/include/*
+  third_party/mesa-26.2.1/src/broadcom/cle/** third_party/mesa-26.2.1/src/broadcom/common/**
+  third_party/mesa-26.2.1/src/util/* third_party/mesa-26.2.1/src/util/format/**
+  tools/host_c_check.sh tools/v3d/*
 
 # The TFU probe of gl_test case 140 (tfu_case.h): its sizes reach every
 # tiling, every packed field against its source, one job as Mesa's
@@ -48,6 +53,10 @@ run: tools/host_c_check.sh build/v3d-check/tfu_case_check
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include -Itools/v3d
   tools/v3d/tfu_case_check.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c -lm
 scope: v3d
+reads: driver/src/v3d/** third_party/mesa-26.2.1/include/*
+  third_party/mesa-26.2.1/src/broadcom/cle/** third_party/mesa-26.2.1/src/broadcom/common/**
+  third_party/mesa-26.2.1/src/util/* third_party/mesa-26.2.1/src/util/format/**
+  tools/host_c_check.sh tools/v3d/*
 
 # driver/src/v3d/v3d_hw.c against the register model (hw_mock_test.c): the
 # power, MMU, job, overflow, reset and TFU sequences in their Linux order.
@@ -56,6 +65,7 @@ run: tools/host_c_check.sh --drop '^  ' build/v3d-check/hw_mock_test
   cc -std=c11 -Wall -Wextra -Werror -Itools/v3d/hostshim -Idriver/src/v3d
   tools/v3d/hw_mock_test.c driver/src/v3d/v3d_hw.c
 scope: v3d
+reads: driver/src/v3d/* tools/host_c_check.sh tools/v3d/* tools/v3d/hostshim/**
 
 # Tile at upload: the copy made from the caller's rows (v3d_tex_store_box at
 # the unpack stride) and the copy made at a draw from the GL core's storage
@@ -67,6 +77,10 @@ run: tools/host_c_check.sh build/v3d-check/tex_upload_check
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
   tools/v3d/tex_upload_check.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c -lm
 scope: v3d
+reads: driver/src/v3d/** third_party/mesa-26.2.1/include/*
+  third_party/mesa-26.2.1/src/broadcom/cle/** third_party/mesa-26.2.1/src/broadcom/common/**
+  third_party/mesa-26.2.1/src/util/* third_party/mesa-26.2.1/src/util/format/**
+  tools/host_c_check.sh tools/v3d/*
 
 # The V3D OSAL's rule for giving freed GPU memory back (src/osal/v3d_frees.h,
 # which zephyr_v3d.c uses and no host build reaches).
@@ -74,6 +88,7 @@ row: run     v3d osal_frees_check (frees back at once with no job open)
 run: tools/host_c_check.sh build/v3d-check/osal_frees_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/v3d/osal_frees_check.c
 scope: v3d
+reads: src/osal/** tools/host_c_check.sh tools/v3d/*
 
 # The V3D OSAL's carve-out allocator (src/osal/v3d_granules.h, which
 # zephyr_v3d.c uses and no host build reaches): first fit and last fit
@@ -83,3 +98,4 @@ row: run     v3d osal_granules_check (the carve-out's first fit, small blocks fr
 run: tools/host_c_check.sh build/v3d-check/osal_granules_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/v3d/osal_granules_check.c
 scope: v3d
+reads: src/osal/** tools/host_c_check.sh tools/v3d/*

@@ -12,6 +12,10 @@
 # gate-row: scope: tools drivers
 # gate-row: rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c
 # gate-row:   :(glob)tools/testdata/am62p-netboot-*
+# gate-row: reads: driver/zephyr/lib/board/am62p/** tools/board.sh
+# gate-row:   tools/testdata/am62p-netboot-probe-20261003.uart.ts
+# gate-row:   tools/testdata/am62p-netboot-rtiproof-20261003.uart.ts
+# gate-row:   tools/testdata/am62p-netboot-selfarm-20261003.uart.ts
 """UART capture and phase scan for the AM62P U-Boot one-shot boot (TFTP or eMMC).
 
     am62p_netboot_uart.py capture HOST:PORT RAW STAMPED

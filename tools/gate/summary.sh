@@ -102,6 +102,8 @@ summary() {
   drain_entries
   stop_watch
   [ -z "$READS_DIR" ] || reads_reduce
+  # a run that is not recording keeps nothing of its trace
+  [ -z "$TRACE_DIR" ] || [ -n "$READS_DIR" ] || env -u LD_PRELOAD rm -rf "$TRACE_DIR"
   lockwait_summary "$ROWS" "$([ "$JS_OWN" -eq 1 ] && echo "$SLOTS" || echo 0)"
   echo
   mode="every row"

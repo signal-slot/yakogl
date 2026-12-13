@@ -1,6 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: README.md driver/samples/zephyr/gl_test/Kconfig driver/samples/zephyr/glmark2/Kconfig
+# gate-reads: driver/zephyr/Kconfig tools/cts/pr-configs/*.conf tools/cts/pr-configs/README.md
+# gate-reads: tools/cts/pr-session.sh
 #
 # selftest.sh -- the partial-render Kconfig fragments (tools/cts/pr-configs/)
 # against the Kconfig files that declare their symbols and against

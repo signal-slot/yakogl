@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/offsets_lint.sh
 #
 # offsets_lint_selftest.sh - self-test of offsets_lint.sh on fixture headers
 # written to a temporary directory under $TMPDIR.

@@ -1,6 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx95-g310-cause.py tools/cts/imx95-t6-diff.py tools/cts/mali-deqp-tally.py
+# gate-reads: tools/cts/testdata/imx95-t6-diff/log/2026-11-24-t6-gles2-S1-8ff01055/chunks.tsv
+# gate-reads: tools/cts/testdata/imx95-t6-diff/log/2026-11-24-t6-gles2-S1-8ff01055/meta.txt
+# gate-reads: tools/cts/testdata/imx95-t6-diff/log/2026-11-24-t6-gles2-S1-8ff01055/refusals.tsv
+# gate-reads: tools/cts/testdata/imx95-t6-diff/log/2026-11-24-t6-gles2-S1-8ff01055/results.tsv
 #
 #   sh tools/cts/imx95-t6-diff-selftest.sh
 #

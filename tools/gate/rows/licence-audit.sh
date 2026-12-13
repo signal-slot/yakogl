@@ -12,5 +12,6 @@
 # gate-row: row: tools   licence audit (SPDX header or allowlist row for every tracked file)
 # gate-row: run: tools/gate/rows/licence-audit.sh
 # gate-row: scope: licence
+# gate-row: reads: **
 set -u
 exec python3 -I tools/license_audit.py

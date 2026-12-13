@@ -12,6 +12,7 @@
 # gate-row: run: tools/gate/rows/vivante-imx8mp-regs.sh
 # gate-row: gap-unless: tools/gate/rows/vivante-imx8mp-regs.sh --probe
 # gate-row: scope: vivante
+# gate-row: reads: driver/rust/src/soc/imx8mp/* tools/hal-nxp/gen_regs.py
 set -u
 hal_nxp_dir=${HAL_NXP_DIR:-$HOME/com/github/zephyrproject-rtos/modules/hal/nxp}
 if [ "${1-}" = --probe ]; then
