@@ -1,4 +1,4 @@
-# tests/mali_glmark2_corpus.rs: the Mali compiler's first refusal per glmark2 scene and shader
+# tests/mali_glmark2_corpus.rs: the glmark2 shaders, per scene, the Mali compiler compiles and links
 # (glmark2 22c527cb). Regenerate with MALI_GLMARK2_WRITE=1 (the test's header).
 0 build:use-vbo=false fs 4748: ok
 0 build:use-vbo=false vs ace2: ok
@@ -16,13 +16,11 @@
 6 shading:shading=blinn-phong-inf vs 78e3: ok
 7 shading:shading=phong fs 8a64: ok
 7 shading:shading=phong vs e5f2: ok
-8 shading:shading=cel fs fea0: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 8 shading:shading=cel vs e5f2: ok
 9 bump:bump-render=high-poly fs d442: ok
 9 bump:bump-render=high-poly vs 78e3: ok
 10 bump:bump-render=normals fs 487d: ok
 10 bump:bump-render=normals vs 51d0: ok
-11 bump:bump-render=height fs 77c5: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 11 bump:bump-render=height vs 270a: ok
 12 effect2d:kernel=0,1,0;1,-4,1;0,1,0; fs 3c3d: ok
 12 effect2d:kernel=0,1,0;1,-4,1;0,1,0; vs 4623: ok
@@ -42,9 +40,7 @@
 18 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false vs 7234: ok
 19 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true fs 9fe6: ok
 19 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true vs 7234: ok
-20 ideas:speed=duration fs 1aca: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet
 20 ideas:speed=duration fs 23c8: ok
-20 ideas:speed=duration fs c565: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 20 ideas:speed=duration fs df64: ok
 20 ideas:speed=duration fs e6a9: ok
 20 ideas:speed=duration vs 038e: ok
@@ -58,13 +54,10 @@
 21 jellyfish fs 8ee5: ok
 21 jellyfish vs 08a2: ok
 21 jellyfish vs 14ac: ok
-22 terrain fs 1637: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
-22 terrain fs 4d26: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 22 terrain fs 895a: ok
 22 terrain fs 8c86: ok
 22 terrain fs bbba: ok
 22 terrain fs bdfd: ok
-22 terrain fs c549: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 22 terrain fs d697: ok
 22 terrain fs e043: ok
 22 terrain vs 18bc: ok
@@ -75,7 +68,6 @@
 23 shadow vs 37f4: ok
 23 shadow vs 6964: ok
 23 shadow vs b9d1: ok
-24 refract fs 3fae: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 24 refract fs 928e: ok
 24 refract vs 37f4: ok
 24 refract vs 7215: ok

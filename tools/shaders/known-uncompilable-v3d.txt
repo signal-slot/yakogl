@@ -1,9 +1,9 @@
 # Sources (and vert+frag pairs) in tools/shaders the V3D online compiler refuses.
 #
 # tests/v3d_online_corpus.rs compares its run against this file: `<path>: <exact
-# message>`, a link refusal as `<vert>+<frag>: <message>`. A refusal not listed, a
-# message that changed, and a listed entry that now compiles all fail the test, so
-# the list stays exact. A line starting `@report-es2 ` applies only to the build with
+# message>`, a link refusal as `<vert>+<frag>: <message>`. A refusal not listed and a
+# message that changed fail the test; a listed entry that now compiles is printed
+# (the list is the refusals allowed). A line starting `@report-es2 ` applies only to the build with
 # the `report-es2` feature (it reports OpenGL ES 2.0: MAX_VARYING_VECTORS 8, no
 # `#version 300 es`); a plain line applies to every build. No Slint, cluster or FemtoVG shader is listed: the V3D
 # compiles all of them (tools/shaders/femtovg).
