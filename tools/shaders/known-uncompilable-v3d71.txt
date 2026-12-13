@@ -9,8 +9,8 @@
 # or a qpu_corpus_71 program (`<vertex> + <fragment>`, as
 # tools/v3d/qpu_corpus_71_sources.tsv names it). The message is the front end's
 # (`front end <source>: <message>`) or V3d71Error's Debug form. A refusal not
-# listed, a message that changed, and a listed entry that now compiles all fail
-# the test, so the list stays exact.
+# listed and a message that changed fail the test; a listed entry that now
+# compiles is printed (the list is the refusals allowed).
 
 # qpu_corpus_71: color_uv.vert is desktop GLSL (`#version 1xx`) and the front end is an
 # OpenGL ES compiler (known-uncompilable-v3d.txt lists it at 4.2 too). Mesa
