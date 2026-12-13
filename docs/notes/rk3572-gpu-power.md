@@ -6,8 +6,8 @@ The Rockchip RK3572's Mali-G310 power path (Forlinx OK3572-C, issue
 #27010) as `soc::rk3572` (`driver/rust/src/soc/rk3572.rs`) drives it: the
 register map of PD_GPU, its QoS block, the GPU's CRU gates and the SCMI
 clock over SMC, the order of the power-on and power-off, how they differ
-from the RK3588's (`soc::rk3588`), and the unknowns the first board run
-reads.
+from the RK3588's (`soc::rk3588`), and what the first board run read (2026-12-12, "What the
+board read").
 
 ## Sources
 
@@ -133,13 +133,15 @@ GPU's registers do not need `pclk_gpu_root`'s gate open: with bit 7 gated,
 (`docs/notes/mali-g310-vs-g610.md`, "The OK3572-C's G310"). `gpu_gates_open`
 opens bit 7 as well, which Linux does not; nothing says that it hurts.
 Linux's 300000000 Hz is its clock framework's value for the SCMI clock, not
-our CLOCK_RATE_GET: `MEASURED_RATE_HZ` stays unset until the probe prints
-it.
+our CLOCK_RATE_GET: `MEASURED_RATE_HZ` was set from the probe's own
+read (below).
 
 ## What the board read
 
 The probe `tools/probes/ok3572_c/ok3572_gpu` ran on the board on 2026-12-12
-(twice: with `MEASURED_RATE_HZ` unset, then set), entered from U-Boot's
+(twice: with `MEASURED_RATE_HZ` unset, then set; result commit `e5f2f045d`,
+raw run record of 2026-12-12 under `records/` on the host, not in the tree),
+entered from U-Boot's
 prompt (`docs/notes/ok3572-c-uboot-route.md`), and `gl_test` after it. Both
 probe runs printed the same words:
 
@@ -157,7 +159,8 @@ probe runs printed the same words:
 | CRU `CLKGATE_CON(84)` | `0x00000000` | `0x00000000` |
 
 - The BL31 answers CLOCK_RATE_SET of 300 MHz with exactly 300000000 Hz:
-  `MEASURED_RATE_HZ = Some(300_000_000)`, and every other answer is refused.
+  `MEASURED_RATE_HZ = Some(300_000_000)`, and every other answer is refused
+  (the SCMI rate, commit `e5f2f045d`, same record).
   At the hand-over it holds 786431952 Hz for the clock (U-Boot prints
   `aupll 786431 KHz`), with the domain off; `gpu_clock_on` sets the rate
   before the enable, so the GPU never runs at that rate.
@@ -179,12 +182,17 @@ probe runs printed the same words:
   0xacb41000`, `CORE_FEATURES 0x1`, `L2_FEATURES 0x07110306`,
   `TILER_FEATURES 0x809`, `MMU_FEATURES 0x2830`, `MEM_FEATURES 0x1`,
   `AS_PRESENT 0xff`, `CSF_ID 0x040a0412`, `COHERENCY_FEATURES 0x1`, the
-  three `*_PRESENT` words 1: the words read under Linux.
+  three `*_PRESENT` words 1: the words read under Linux. `GPU_ID` is
+  `0xacb41000` (commit `e5f2f045d`, same record): a Mali-G310, variant 1
+  (`CORE_FEATURES & 0xff`), as the pre-study predicted.
 - The pinned linux-firmware file boots on it: image version `0x01050000`,
   MCU up in 41 us, GLB 1.5.0, 8 groups of 8 streams, CS features
   `0x0007085f`, instr features `0x71`: the vendor firmware's GLB version.
+  The firmware boot and its PING answered: the probe ended PASS (commit
+  `e5f2f045d`, same record).
 - `gl_test` (the T6's back end on the board's power-on) ended
-  `gl_test: OK (rc=0)` 5.6 s after the go, no restart and no tiler OOM.
+  `gl_test: OK (rc=0)` 5.6 s after the go, no restart and no tiler OOM
+  (record: slice `tools/cts/log/2026-12-12-ok3572-gltest-1d68a006/`).
 
 Not read: the GPU_GRF and `gpu_pvtpll` words, and the GPU at any rate other
 than 300 MHz.
