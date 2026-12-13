@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/efi_varfile.py
 # Host selftest of tools/efi_varfile.py (no board). Synthetic ubootefi.var
 # files are built here in the writer's format: header and entry layout from
 # include/efi_variable.h:114-137, writer lib/efi_loader/efi_var_file.c:56-118

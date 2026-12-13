@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/console-redact.py tools/imx95_uboot_console.py tools/x2_uboot_console.py
 """Host self-test of tools/x2_uboot_console.py: no board, no network but the
 loopback. A fake Armadillo-X2 console (a TCP listener that plays U-Boot's
 autoboot, its prompt and its line editing, and records every byte it gets)

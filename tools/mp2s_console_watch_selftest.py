@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/am62p_netboot_uart.py tools/mp2_uboot_console.py tools/mp2s_console_watch.py
 """mp2s_console_watch_selftest.py - tools/mp2s_console_watch.py over a
 pseudo-terminal (plan #362, item console-watch-selftest). No board.
 

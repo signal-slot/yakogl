@@ -5,6 +5,9 @@
 # Host only, no board.
 # gate-row: row: tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-acceptance-selftest.sh
+# gate-row: reads: tools/cts/gles3-mustpass.txt tools/cts/imx8mp-gles3-acceptance.sh
+# gate-row:   tools/cts/imx8mp-gles3-merge.py tools/cts/imx8mp-gles3-tree.txt
+# gate-row:   tools/cts/testdata/imx8mp-gles3-acceptance/**
 #
 # Self-test of imx8mp-gles3-acceptance.sh: a fake repository under
 # $TMPDIR with stub python tools and a campaign declaration
