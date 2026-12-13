@@ -483,8 +483,8 @@ def synth(root, board, sha8, scenes=33, gl_error=False, name="common", boot=None
     os.makedirs(gt)
     ref = {}
     for line in open(SELFTEST_PICTURES, encoding="utf-8"):
-        p = [x.strip() for x in line.rstrip("\n").split(" | ", 2)]
-        if len(p) == 3 and p[0] == ("imx8mp" if board == "x2" else board):
+        p = [x.strip() for x in line.rstrip("\n").split(" | ")]  # a row may end with " | <commit> | <record>"
+        if len(p) in (3, 5) and p[0] == ("imx8mp" if board == "x2" else board):
             ref[p[1]] = p[2]
     infos = list(ref)[:scenes]
     con = []
