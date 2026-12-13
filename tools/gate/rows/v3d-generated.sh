@@ -9,6 +9,13 @@
 # gate-row: row: gen     driver/src/v3d/generated == Mesa's generators on third_party
 # gate-row: run: tools/gate/rows/v3d-generated.sh
 # gate-row: scope: v3d
+# gate-row: reads: driver/src/v3d/generated/**
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/cle/gen_pack_header.py
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml
+# gate-row:   third_party/mesa-26.2.1/src/util/format/u_format.yaml
+# gate-row:   third_party/mesa-26.2.1/src/util/format/u_format_pack.py
+# gate-row:   third_party/mesa-26.2.1/src/util/format/u_format_parse.py
+# gate-row:   third_party/mesa-26.2.1/src/util/format/u_format_table.py
 set -u
 m=third_party/mesa-26.2.1/src
 g=driver/src/v3d/generated

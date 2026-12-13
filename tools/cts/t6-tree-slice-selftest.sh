@@ -8,6 +8,7 @@
 # Host only; no board, no pinned count.
 # gate-row: row: tools   t6-tree-slice-selftest.sh (t6-tree-slice.py writes a checked t6-gles2 slice from the tree's console records)
 # gate-row: run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
+# gate-row: reads: tools/cts/*.py tools/cts/testdata/t6-tree-slice/**
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/t6-tree-slice.py"

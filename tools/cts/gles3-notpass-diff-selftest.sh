@@ -1,6 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/am62p-gles3-merge.py tools/cts/check-gles3-tree.py
+# gate-reads: tools/cts/gles3-mustpass.txt tools/cts/gles3-notpass-diff.py
+# gate-reads: tools/cts/gles3-notpass.py
+# gate-reads: tools/cts/testdata/am62p-gles3-acceptance/am62p-gles3-notpass-two-builds.tsv
 #
 #   tools/cts/gles3-notpass-diff-selftest.sh
 #
