@@ -463,11 +463,13 @@ for f in "${CONFIGS[@]}"; do
       SAME_RAN=$SAME_CODE
     fi
   fi
-  # yakogl-shaderc's and yakogl-gl's unit tests in the tier sets (the other
-  # sets' rows of the packages are in src/shaderc/check.rows and
-  # src/gl/check.rows; these read the tier tables).
+  # yakogl-shaderc's, yakogl-gl's and the back end's unit tests in the tier
+  # sets (the other sets' rows of the packages are in src/shaderc/check.rows,
+  # src/gl/check.rows and the back end's; these read the tier tables).
   if [ "${#tier[@]}" -gt 0 ]; then
-    for tier_pkg in yakogl-shaderc yakogl-gl; do
+    tier_pkgs="yakogl-shaderc yakogl-gl"
+    case "$f" in *gpu-powervr*) tier_pkgs+=" yakogl-pvr" ;; esac
+    for tier_pkg in $tier_pkgs; do
       scope "$CONFIG_SCOPES"
       uses r:tier-tables
       step "clippy  $tier_pkg $f" "${tier[@]}" cargo clippy -p "$tier_pkg" --no-default-features --features "$f" --all-targets

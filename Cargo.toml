@@ -16,13 +16,15 @@
 # compiler, the offline table, the precompiled table) and the GL front end
 # `yakogl-gl` (src/gl: the entry points, the context and object model, the
 # draw resolver, the host tests' rig), all three taken by every
-# build, and the Mali's code generator `yakogl-shaderc-mali`
+# build, the back end of the build's GPU (`yakogl-pvr`, src/pvr, taken by
+# `gpu-powervr`), and the Mali's code generator `yakogl-shaderc-mali`
 # (src/shaderc/online/mali, a layer above `yakogl-shaderc`, which calls it
 # through a table), its instruction set `yakogl-mali-isa`
 # (src/shaderc/online/mali/isa) and the descriptor packers
 # `yakogl-mali-genxml` (src/mali/genxml), all taken by `gpu-mali`. Their
 # unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
-# src/shaderc/check.rows, src/gl/check.rows, src/shaderc/online/mali/check.rows;
+# src/shaderc/check.rows, src/gl/check.rows, src/pvr/check.rows,
+# src/shaderc/online/mali/check.rows;
 # tools/check.sh, the tier and Mali rows). Host tools
 # join as further members:
 # adding one is one line in `members`. `default-members` is the library only,
@@ -51,6 +53,7 @@ members = [
     "src/shaderc",
     "src/shaderc/online/mali",
     "src/gl",
+    "src/pvr",
 ]
 default-members = ["."]
 resolver = "2"
@@ -89,7 +92,8 @@ default = ["osal-linux"]
 #
 # A feature that `yakogl-core`, `yakogl-shaderc` or `yakogl-gl` reads is
 # forwarded to it under the same name (`x = ["yakogl-core/x"]`), here and
-# below.
+# below; one that a back end's crate reads is forwarded to it where the
+# build takes that crate (`yakogl-pvr?/x`).
 osal-linux = ["yakogl-core/osal-linux", "yakogl-shaderc/osal-linux"]
 osal-zephyr = ["yakogl-core/osal-zephyr"]
 osal-baremetal = ["yakogl-core/osal-baremetal"]
@@ -118,8 +122,15 @@ report-es2 = [
 # be wrong on every board but one and would make `--features gpu-vivante` a
 # two-GPU build.
 #
-# The AM62P's PowerVR BXS-4-64 (`pvr/`).
-gpu-powervr = ["yakogl-core/gpu-powervr", "yakogl-shaderc/gpu-powervr", "yakogl-gl/gpu-powervr"]
+# The AM62P's PowerVR BXS-4-64 (`pvr/`, the crate `yakogl-pvr`, which the
+# feature takes).
+gpu-powervr = [
+    "yakogl-core/gpu-powervr",
+    "yakogl-shaderc/gpu-powervr",
+    "yakogl-gl/gpu-powervr",
+    "dep:yakogl-pvr",
+    "yakogl-pvr?/gpu-powervr",
+]
 # The i.MX8MP's Vivante GC7000 (`vivante/`), which changes the shader ABI
 # (`struct shc_shader` grows its GC7000 half) and the table the shader back
 # end looks shaders up in.
@@ -196,7 +207,7 @@ vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-s
 # the PowerVR's pvr_debug_* (pvr_debug_split_zs, pvr_debug_narrow_la) and
 # its backend options marked TEST KNOB in src/pvr/pvr_backend.h, which
 # pvr_backend_set_option refuses without the feature.
-test-knobs = ["yakogl-core/test-knobs", "yakogl-gl/test-knobs"]
+test-knobs = ["yakogl-core/test-knobs", "yakogl-gl/test-knobs", "yakogl-pvr?/test-knobs"]
 # ES 3.0 multisample renderbuffers (docs/notes/es3-msaa-renderbuffers.md).
 # The capability is the back end table's `max_samples` (src/core/backend.rs),
 # which the GL core reads (src/gl/msaa.rs): with this feature the PowerVR
@@ -208,7 +219,7 @@ test-knobs = ["yakogl-core/test-knobs", "yakogl-gl/test-knobs"]
 # default; CMake's YAKOGL_MSAA_FBO names it (capi/yakogl_capi.cmake) and
 # the Zephyr option CONFIG_YAKOGL_MSAA_FBO (zephyr/Kconfig, the samples'
 # msaa-fbo.conf) turns it on.
-msaa-fbo = []
+msaa-fbo = ["yakogl-pvr?/msaa-fbo"]
 # ES 3.0 float colour targets (plan #360, docs/notes/es3-float-targets.md):
 # a build that claims `GL_EXT_color_buffer_float`, for a GPU whose back end
 # draws and reads back the float formats. Today that is the V3D: with
@@ -231,7 +242,7 @@ color-buffer-float = ["yakogl-core/color-buffer-float"]
 # src/pvr/backend.rs). Off by default; a board image turns it on with
 # Kconfig YAKOGL_PVR_INSTANCE_DIVISOR (default n), a CMake build with
 # YAKOGL_PVR_INSTANCE_DIVISOR.
-pvr-instance-divisor = []
+pvr-instance-divisor = ["yakogl-pvr?/pvr-instance-divisor"]
 # Host tests only: links std so the test harness can unwind, and starts with a
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.
@@ -241,6 +252,7 @@ host-test = [
     "yakogl-shaderc/host-test",
     "yakogl-gl/host-test",
     "yakogl-shaderc-mali?/host-test",
+    "yakogl-pvr?/host-test",
 ]
 # The in-process ("online") shader compiler: src/shaderc/online/, a GLSL ES
 # 1.00 front end (and GLSL ES 3.00 in a build without `report-es2`) and the
@@ -260,7 +272,7 @@ host-test = [
 # installs the compiler over it (`select_once`,
 # src/shaderc/online/backend.rs), except in a `host-test` build, whose tests
 # install their own back ends.
-shaderc-online = ["yakogl-shaderc/shaderc-online", "yakogl-gl/shaderc-online"]
+shaderc-online = ["yakogl-shaderc/shaderc-online", "yakogl-gl/shaderc-online", "yakogl-pvr?/shaderc-online"]
 # The precompiled shaders: a table our own compiler made of
 # tools/shaders/precompiled.list at image-build time (yakogl-precompile,
 # tools/precompile), looked up by the same record key the compiler's cache
@@ -289,7 +301,11 @@ precompiled-shaders = ["yakogl-shaderc/precompiled-shaders", "yakogl-gl/precompi
 # with none of this, `shaderc-online` and `precompiled-shaders` has no shader
 # back end and is refused (src/shaderc/lib.rs). The host tests compile the reference
 # without it (`host-test`), to compare our compiler with it.
-mesa-reference-table = ["yakogl-shaderc/mesa-reference-table", "yakogl-gl/mesa-reference-table"]
+mesa-reference-table = [
+    "yakogl-shaderc/mesa-reference-table",
+    "yakogl-gl/mesa-reference-table",
+    "yakogl-pvr?/mesa-reference-table",
+]
 # Leave the Mesa reference table OUT of a host-test build too.
 #
 # Outside the host tests the table is only ever in a build that asks for it
@@ -301,7 +317,7 @@ mesa-reference-table = ["yakogl-shaderc/mesa-reference-table", "yakogl-gl/mesa-r
 #
 # Requires a back end that needs no table (`shaderc-online`); the build stops
 # otherwise, rather than producing a library that cannot compile anything.
-no-shader-table = ["yakogl-shaderc/no-shader-table", "yakogl-gl/no-shader-table"]
+no-shader-table = ["yakogl-shaderc/no-shader-table", "yakogl-gl/no-shader-table", "yakogl-pvr?/no-shader-table"]
 
 [dependencies]
 # The shared base, in every build (the features it reads are forwarded to it).
@@ -312,6 +328,8 @@ yakogl-shaderc = { path = "src/shaderc" }
 # The GL front end, in every build (the features it reads are forwarded to
 # it): `yakogl::gl`.
 yakogl-gl = { path = "src/gl" }
+# The PowerVR back end (`gpu-powervr`): `yakogl::pvr`.
+yakogl-pvr = { path = "src/pvr", optional = true }
 # The Mali's descriptor packers (`gpu-mali`).
 yakogl-mali-genxml = { path = "src/mali/genxml", optional = true }
 # The Mali's code generator (`gpu-mali`): `yakogl::shaderc::online::mali`.
@@ -321,13 +339,6 @@ yakogl-shaderc-mali = { path = "src/shaderc/online/mali", optional = true }
 # in a test build, src/gl/testutil.rs).
 [dev-dependencies]
 yakogl-gl = { path = "src/gl", features = ["testutil"] }
-
-# build.rs compiles the PowerVR backend's csbgen packer wrappers
-# (driver/src/pvr/generated/csbgen_wrap.c) for a `gpu-powervr` build; the
-# other builds compile no C here (Mesa's QPU packer for `gpu-v3d` is
-# src/shaderc/build.rs's).
-[build-dependencies]
-cc = "1.2"
 
 [profile.dev]
 panic = "abort"

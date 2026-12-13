@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! What the GL core asks the build's back end that is not an entry of its
 //! table ([`crate::backend::YakoglBackend`]): [`BackendHooks`], a table of
-//! functions the GL core declares and reads here and the library defines
-//! where the back ends are visible (src/backend.rs,
-//! `yakogl_gl_backend_hooks`), the pattern of `g_backend`.
+//! functions the GL core declares and reads here and the build's back end
+//! defines (`yakogl_gl_backend_hooks`: hooks.rs of the back end's crate, or
+//! the library's src/backend.rs for a back end that is a module of the
+//! library), the pattern of `g_backend`.
 //!
 //! The difference from the back end's table is who answers. `g_backend` is
 //! whatever table is installed, a mock in the host tests; these are answered
@@ -38,8 +39,9 @@ pub struct BackendHooks {
 
 #[cfg(not(test))]
 extern "Rust" {
-    /// The build's answers. The library defines it (src/backend.rs), the
-    /// crate every build links that sees the back ends; this module reads it.
+    /// The build's answers. The back end's crate defines it (its hooks.rs),
+    /// or the library (src/backend.rs) for a back end that is a module of
+    /// the library: one definition in every link. This module reads it.
     static yakogl_gl_backend_hooks: BackendHooks;
 }
 
@@ -47,7 +49,7 @@ extern "Rust" {
 #[cfg(not(test))]
 fn hooks() -> &'static BackendHooks {
     // SAFETY: an immutable static of this type, defined once in the link
-    // (src/backend.rs).
+    // (the back end's hooks.rs, or src/backend.rs).
     unsafe { &yakogl_gl_backend_hooks }
 }
 
@@ -173,8 +175,9 @@ pub fn rig_reset() {
 /// end: what each GPU's back end answers under a mock table (it is not
 /// initialised there: no rendered depth to sample, no deferred storage,
 /// nothing to write back, no model found), with the two switches a test of
-/// the GL core turns to see both of its arms. The library's tests hold the
-/// real answers to the back ends' switches (src/backend.rs).
+/// the GL core turns to see both of its arms. The tests beside each
+/// definition of the table hold the real answers to the back ends' switches
+/// (`backend::tests`).
 #[cfg(test)]
 pub(crate) mod stand_in {
     use super::BackendHooks;

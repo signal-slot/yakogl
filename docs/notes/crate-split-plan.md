@@ -652,20 +652,77 @@ that only add a manifest and a `lib.rs`.
 
 ### Stage 7: one crate per back end (7a PowerVR, 7b GC7000, 7c V3D, 7d Mali)
 
-- Moves: `src/pvr/`, `src/vivante/`, `src/v3d/`, `src/mali/` in place, each
-  with its `lib.rs` and its part of build.rs (1.5). Four pull requests, in
-  any order, independent of each other.
-- `pub`: what the facade names (the tables `yakogl_backend_*` and the
-  `#[no_mangle]` entry points keep their names; `#[no_mangle]` works the
-  same in any crate of the final link).
-- Features: the back end's GPU feature (forwarded), its own
-  (`vivante-depth-guard`, `vivante-st`, `pvr-instance-divisor`,
-  `mali-shader-nir`), `test-knobs`, `msaa-fbo`, `host-test`.
-- Gate: the back end's unit tests run in its GPU's rows; the C archive
-  rows (`no test knob`, `no Mesa reference`, `no table`) read the
-  archives, which LTO still makes one object, and their dep-info check
-  (`RELEASE_KEY_PATHS` already holds `src` and every `Cargo.toml`).
+The pattern, the same for the four:
+
+- Moves: the directory is a crate in place, with `lib.rs` (1.2: `#[path =
+  "mod.rs"] pub mod pvr;`, so every item and every test keeps its path) and
+  no file renamed. `lib.rs` re-exports what the files read under the
+  library's names: `yakogl-core`'s modules and macros, and `gl`, `shaderc`
+  and, in the crate's own unit tests, `testutil` from `yakogl-gl`. The
+  library names the crate by its old path (`#[cfg(feature = "gpu-powervr")]
+  pub use yakogl_pvr::pvr;`); without its GPU's feature the crate is empty
+  (`#![cfg(feature = ...)]` at its root), and the library takes it as an
+  optional dependency of that feature.
+- The hooks. `gl::hooks::BackendHooks` (stage 6) is defined by the back
+  end's crate, not by the library: `hooks.rs`, which is the crate's
+  `backend` module (`crate::backend` in its files: `yakogl-gl`'s `backend`
+  whole, and the table). A build links one back end's crate, so the symbol
+  `yakogl_gl_backend_hooks` is defined once, and the crate's own unit-test
+  binary, which the library is not part of, has it. The tests of the answers
+  (`backend::tests::`, stage 6) are in that module and keep their names;
+  they are in the back end's binary. This plan had the library define the
+  table; it could not stay there, because a back end's test binary has no
+  library in it, and stage 8 leaves the library with `g_backend` alone.
+- Upward references: none had to be broken. No back end names another
+  (three doc comments did), and what a back end read of the library
+  (`crate::backend::g_backend`, the hook functions, `crate::testutil`) is
+  `yakogl-core`'s and `yakogl-gl`'s since stages 3 and 6.
+- `pub`: nothing. What the library, `tests/` and the tools name of a back
+  end was `pub` already; the `#[no_mangle]` tables and entry points keep
+  their names.
+- Features: the crate has its GPU's feature, the features its files read
+  and, for `cfg(mesa_reference)` in its build script, `host-test`,
+  `mesa-reference-table` and `no-shader-table`; the library forwards each
+  (`yakogl-pvr?/x`). It also has the features of the sets its unit tests run
+  under that it does not read (`report-es2`, `precompiled-shaders` on the
+  PowerVR), forwarded to `yakogl-gl`, so that `-p yakogl-pvr --features <the
+  library's set>` is whole.
+- Gate: the crate's `check.rows` has a test row and a clippy row of the
+  package for each feature set the library's rows run under (CONFIGS and
+  the directory's own rows), as `src/gl/check.rows`. The tier sets' rows are
+  in `tools/check.sh` (the package joins the loop over `yakogl-shaderc` and
+  `yakogl-gl`, and the compiler-less image's lint names it). The rows that
+  named the library for its unit tests name the package: the knob rows, the
+  V3D row, the Mali rows, each directory's `--lib` rows, the bare-metal
+  lints. The C archive rows are unchanged.
 - Effect: each back end's rustc is its own; the facade is small.
+
+7a, the PowerVR (`yakogl-pvr`):
+
+- `src/pvr/build.rs` compiles the csbgen wrappers (the library's script
+  keeps `cfg(mesa_reference)` alone, which `vivante` and `tests/` read) and
+  sets `cfg(mesa_reference)` for `pvr::mesa_internal`.
+- Features: `gpu-powervr`, `host-test`, `shaderc-online`, `test-knobs`,
+  `msaa-fbo`, `pvr-instance-divisor`, `mesa-reference-table`,
+  `no-shader-table`; `report-es2` and `precompiled-shaders` for the sets.
+  `backend.rs` had `not(feature = "gpu-mali")` beside `shaderc-online` in
+  one condition; the crate is the PowerVR's alone and the condition is
+  `shaderc-online`.
+- Tests: `backend::tests::the_narrow_la_answer_is_the_powervr_s_knob_and_a_rig_puts_it_back`
+  moved from the library's binary to `yakogl-pvr`'s with its name (from
+  `src/backend.rs` to `src/pvr/hooks.rs`); every `pvr::` test keeps its name
+  and is in `yakogl-pvr`'s binary. The library's binary holds no test in a
+  PowerVR build.
+- Gate: `src/pvr/check.rows` (four test rows, seven clippy rows, the
+  `pvr-instance-divisor` test row and the bare-metal lint name the
+  package), `tools/gate/rows/pvr-knob-tests.sh` (`-p yakogl-pvr -p
+  yakogl-gl`), `tools/check.sh` (the tier loop, the compiler-less lint),
+  `tools/check_tree_key_scan.py` (the build script is not a test's read).
+
+7b (GC7000), 7c (V3D) and 7d (Mali) are the same cut of `src/vivante`,
+`src/v3d` and `src/mali`. Until each is made, that back end is a module of
+the library and its hooks are the library's table (`src/backend.rs`), which
+a `gpu-powervr` build compiles out.
 
 ### Stage 8: the facade, and the booking
 
