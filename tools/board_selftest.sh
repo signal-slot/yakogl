@@ -490,6 +490,70 @@ out=$("$B" ok3572-c tally "$S/ok3572/stranded" 2>&1)
 rc=$?
 check "ok3572-c replay: no ssh from a new boot reads no_answer, rc 5" \
     eval '[ "$rc" = 5 ] && hs "$out" | grep -q "rc=5 verdict=no_answer "'
+# ok3572-c reads: B1, U-Boot's prompt reads through the helper's reads mode
+# (its fixed read-only commands, reset on every path); nothing staged
+out=$(BOARD_UART=bridge.invalid:1 dry ok3572-c reads "$S/logs" 2>&1)
+rc=$?
+check "ok3572-c reads: rc 0, the bridge probed, the helper's reads mode on it into the run directory, then the reboot" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "ok3572_uboot_console.py probe bridge.invalid:1" &&
+          hs "$out" | grep -q "ok3572_uboot_console.py reads bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts <rundir> " &&
+          [ "$(okl "ok3572_uboot_console.py reads")" -lt "$(okl "sync; reboot")" ] && ! hs "$out" | grep -q "oneshot"'
+check "ok3572-c reads: the typed lines are the seven reads and reset last, and no other" \
+    eval '[ "$(hs "$out" | sed -n "s/^    typed: //p" | tr "\n" "|")" = "version|coninfo|help|bdinfo|printenv|mmc list|mmc part|reset|" ]'
+check "ok3572-c reads: nothing staged or removed, /userdata not read, no U-Boot environment write, no sudo" \
+    eval '! hs "$out" | grep -qE "/userdata|/proc/mounts|ext4load|md5sum|go 0x|saveenv|setenv|env save|fw_setenv|mmc write|rockusb|fastboot|ums |sudo"'
+check "ok3572-c reads: every board command writes nothing but the lease" \
+    eval '! hs "$out" | grep "^DRY board" | grep -E "(>|mkdir|rm -f|mv|tee) " | grep -vE "yakogl-board.lease|drop_caches" | grep -q .'
+check "ok3572-c reads: reset on every path said, the verdict reads_ok named, NEEDS-PERSON kept, nothing written on the host" \
+    eval 'hs "$out" | grep -q "reset on every path" && hs "$out" | grep -q "verdict reads_ok" && hs "$out" | grep -q "NEEDS-PERSON" &&
+          [ ! -e "$S/logs" ] && untouched'
+out=$(BOARD_UART="file:$S/ok3572-console.log" dry ok3572-c reads "$S/logs" 2>&1)
+rc=$?
+check "ok3572-c reads, a console file: rc 0, the helper follows it (no reads mode, no bridge), the answers cut by reads-split" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "ok3572_uboot_console.py follow <BOARD_UART> " &&
+          ! hs "$out" | grep -q "ok3572_uboot_console.py reads \|ok3572_uboot_console.py probe" &&
+          hs "$out" | grep -q "ok3572_uboot_console.py reads-split <rundir>/console.ts <rundir>" && ! hs "$out" | grep -q "$S/ok3572-console.log"'
+out=$(BOARD_UART=bridge.invalid:1 dry ok3572-c reads "$S/logs" setenv 2>&1)
+rc=$?
+check "ok3572-c reads with a word after the log directory: rc 2 (no command from the caller), nothing done" \
+    eval '[ "$rc" = 2 ] && ! hs "$out" | grep -q "^DRY"'
+for board in pi5 x2 imx95 nanopc-t6; do
+    out=$(BOARD_UART=bridge.invalid:1 dry "$board" reads "$S/logs" 2>&1)
+    rc=$?
+    check "$board reads: rc 2, the OK3572-C's verb, nothing done" \
+        eval '[ "$rc" = 2 ] && hs "$out" | grep -q "OK3572-C" && ! hs "$out" | grep -q "^DRY"'
+done
+out=$(BOARD_BOOT=uboot-sd dry stm32mp257f-dk reads "$S/logs" 2>&1)
+rc=$?
+check "stm32mp257f-dk reads: rc 2, nothing done" eval '[ "$rc" = 2 ] && ! hs "$out" | grep -q "^DRY"'
+# the reads' verdict: the helper's uboot-reads.txt, the typed reset and Linux back
+mkreads() { # mkreads DIR VERDICT RC_CYCLE LINE...: a reads run directory
+    d=$1 v=$2
+    shift 2
+    mkok "$d" 1 end "$@"
+    echo "reads=1" >> "$d/meta.txt"
+    printf 'ok3572-reads: version: answered, 15 bytes, uboot-read-1-version.txt\nok3572-reads: verdict=%s reset=typed\n' "$v" > "$d/uboot-reads.txt"
+}
+mkreads "$S/ok3572/reads" answered '' "$OKA" "$OKB" '=> version' 'U-Boot 2017.09' '=> reset' 'resetting ...' "$OKA" "$OKB" "$OKK"
+out=$("$B" ok3572-c tally "$S/ok3572/reads" 2>&1)
+rc=$?
+check "ok3572-c reads replay: every read answered, reset typed, Linux back: reads_ok, rc 0" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "rc=0 verdict=reads_ok "'
+mkreads "$S/ok3572/reads-short" incomplete '' "$OKA" "$OKB" '=> version' 'U-Boot 2017.09' '=> reset' 'resetting ...' "$OKA" "$OKB" "$OKK"
+out=$("$B" ok3572-c tally "$S/ok3572/reads-short" 2>&1)
+rc=$?
+check "ok3572-c reads replay: a read not answered: reads_failed, rc 4" \
+    eval '[ "$rc" = 4 ] && hs "$out" | grep -q "rc=4 verdict=reads_failed "'
+mkreads "$S/ok3572/reads-notback" answered '' "$OKA" "$OKB" '=> version' 'U-Boot 2017.09' '=> reset'
+out=$("$B" ok3572-c tally "$S/ok3572/reads-notback" 2>&1)
+rc=$?
+check "ok3572-c reads replay: no Linux from a new cycle in the console: reads_failed, rc 4" \
+    eval '[ "$rc" = 4 ] && hs "$out" | grep -q "rc=4 verdict=reads_failed "'
+mkreads "$S/ok3572/reads-stranded" answered 5 "$OKA" "$OKB" '=> version'
+out=$("$B" ok3572-c tally "$S/ok3572/reads-stranded" 2>&1)
+rc=$?
+check "ok3572-c reads replay: no ssh from a new boot: no_answer, rc 5" \
+    eval '[ "$rc" = 5 ] && hs "$out" | grep -q "rc=5 verdict=no_answer "'
 # the Verdin iMX95 (uboot-tftp, uboot-mmc): the record is the BBM GPR4..7,
 # cleared before the boot and read after it by tools/imx95_bbm_record.sh piped
 # to the board's sh; with uboot-tftp the console is opt-in (BOARD_UART), as on
