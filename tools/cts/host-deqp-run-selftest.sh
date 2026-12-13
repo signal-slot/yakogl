@@ -7,6 +7,7 @@
 # checkout's android lists instead. Synthetic android lists; no count is pinned.
 # gate-row: row: tools   host-deqp-run-selftest.sh (host-deqp-run.sh takes its gles3 case list from gles3-mustpass.txt)
 # gate-row: run: no_board_env bash tools/cts/host-deqp-run-selftest.sh
+# gate-row: reads: tools/cts/*
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 run=$here/host-deqp-run.sh
