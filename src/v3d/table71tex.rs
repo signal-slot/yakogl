@@ -50,21 +50,32 @@
 //! 3.7.10): the table binds a 1x1 black stand-in of its own (a cube map's
 //! six faces for a cube binding), copied once and kept.
 //!
-//! `host-test` only, as the table's recording path (src/v3d/table71.rs).
+//! # No allocator
+//!
+//! The module uses no `alloc` (the product library is `no_std`, src/lib.rs):
+//! the copies are kept in [`SLOTS`] fixed slots, live and dead together, and
+//! a refusal's reason is `admit71::reason`'s. A new copy when every slot
+//! holds one (dead copies wait for [`Textures::free_dead`]) is refused as
+//! [`REF_MEMORY`], as a failed allocation is.
 
 use core::ffi::{c_int, c_void};
 
 use crate::backend::{gles_texfmt_bytes, GlesTextureBind, GLES_TEXTYPE_CUBE};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
+use crate::v3d::admit71::reason;
 use crate::v3d::ffi71::{self, V3dTfu71Job};
 use crate::v3d::fill71::Refusal;
 use crate::v3d::texture::{gl_level_layered, layers as gl_layers};
 use crate::v3d::texture71::{self, Layout};
-use crate::v3d::{mip71, texfill71, texglue71};
+use crate::v3d::{mip71, table71, texfill71, texglue71};
 
 /// Live copies kept at once (the 4.2 table keeps its tiled copies by a
 /// byte budget; 64 covers glmark2's scenes and gl_test's texture cases).
 pub const MAX_COPIES: usize = 64;
+/// Copies kept at once, live and dead: [`MAX_COPIES`] live ones, and room for
+/// those one queue of [`table71::QUEUE_CAP`] draws leaves dead until
+/// [`Textures::free_dead`] runs at the start of the next queue.
+pub const SLOTS: usize = MAX_COPIES + table71::QUEUE_CAP;
 /// How long one TFU job may take (the OSAL's own bound is 4 s).
 pub const TFU_TIMEOUT_US: u32 = 1_000_000;
 
@@ -79,17 +90,57 @@ pub const REF_CPP: &str = "V3D 7.1: a texture's storage texel size is not the TM
 pub const REF_DEPTH_ID: &str = "V3D 7.1: a depth texture sampled from a rendered depth buffer";
 pub const REF_STORAGE: &str = "V3D 7.1: a texture's storage rows are not at the pitch the copy reads them at";
 
-fn refuse(reason: &str) -> Refusal {
-    Refusal { module: "table71tex", reason: reason.into() }
+fn refuse(why: &str) -> Refusal {
+    Refusal { module: "table71tex", reason: reason(format_args!("{why}")) }
 }
 
 fn glue_refusal(r: texglue71::Refusal) -> Refusal {
-    Refusal { module: "texglue71", reason: r.to_string() }
+    Refusal { module: "texglue71", reason: reason(format_args!("{r}")) }
+}
+
+/// Why `glGenerateMipmap` is left to the CPU (logged by
+/// [`Textures::generate`]).
+#[derive(Debug)]
+enum NoChain {
+    /// a named refusal of this module, or a plain reason
+    Named(&'static str),
+    /// a cube binding that is not six square faces
+    CubeShape {
+        width: u32,
+        height: u32,
+        layers: u16,
+    },
+    Glue(texglue71::Refusal),
+    Mip(mip71::Refusal),
+    Compose(texture71::Refusal),
+    /// the copy of level 0 was refused (its reason)
+    Copy(Refusal),
+    /// the TFU job failed: the OSAL's answer and `TFU_CS` after it
+    Tfu {
+        rc: i32,
+        cs: u32,
+    },
+}
+
+impl core::fmt::Display for NoChain {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            NoChain::Named(why) => f.write_str(why),
+            NoChain::CubeShape { width, height, layers } => {
+                write!(f, "a cube map's bind is {}x{} with {} layers, not six square faces", width, height, layers)
+            }
+            NoChain::Glue(r) => write!(f, "{r}"),
+            NoChain::Mip(r) => write!(f, "{r}"),
+            NoChain::Compose(r) => write!(f, "{r}"),
+            NoChain::Copy(r) => write!(f, "{}", r.reason),
+            NoChain::Tfu { rc, cs } => write!(f, "the TFU job failed ({rc}, TFU_CS {:#x})", cs),
+        }
+    }
 }
 
 /// `struct pipe_box` (Mesa util/box.h).
 #[repr(C)]
-struct PipeBox {
+struct PipeExtent {
     x: i32,
     width: i32,
     y: i32,
@@ -121,7 +172,7 @@ extern "C" {
         tiling: c_int,
         cpp: c_int,
         image_h: u32,
-        b: *const PipeBox,
+        b: *const PipeExtent,
     );
     /// The same box back out into raster rows.
     fn v3d_load_tiled_image(
@@ -132,7 +183,7 @@ extern "C" {
         tiling: c_int,
         cpp: c_int,
         image_h: u32,
-        b: *const PipeBox,
+        b: *const PipeExtent,
     );
     /// src/osal/zephyr_v3d71.h: run one 7.1 TFU job and wait for it.
     fn osal_v3d71_tfu(j: *const V3dTfu71Job, timeout_us: u32, st: *mut OsalV3d71TfuStatus) -> i32;
@@ -223,9 +274,84 @@ pub struct CopyInfo {
     pub dead: bool,
 }
 
+/// The copies in [`SLOTS`] fixed slots, in the order they were made: the
+/// first `len` slots hold one each. An index stays a copy's until
+/// [`Copies::retain_live`] closes the gaps.
+struct Copies {
+    slots: [Option<Copy71>; SLOTS],
+    len: usize,
+}
+
+impl Copies {
+    const NEW: Copies = Copies { slots: [const { None }; SLOTS], len: 0 };
+
+    fn iter(&self) -> core::iter::Flatten<core::slice::Iter<'_, Option<Copy71>>> {
+        self.slots[..self.len].iter().flatten()
+    }
+
+    fn iter_mut(&mut self) -> core::iter::Flatten<core::slice::IterMut<'_, Option<Copy71>>> {
+        self.slots[..self.len].iter_mut().flatten()
+    }
+
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn is_full(&self) -> bool {
+        self.len == SLOTS
+    }
+
+    /// Append `c` (the caller checked [`Copies::is_full`]).
+    fn push(&mut self, c: Copy71) {
+        self.slots[self.len] = Some(c);
+        self.len += 1;
+    }
+
+    /// Drop the dead copies, the live ones keeping their order.
+    fn retain_live(&mut self) {
+        let mut kept = 0;
+        for i in 0..self.len {
+            match self.slots[i].take() {
+                Some(c) if !c.dead => {
+                    self.slots[kept] = Some(c);
+                    kept += 1;
+                }
+                _ => {}
+            }
+        }
+        self.len = kept;
+    }
+
+    fn clear(&mut self) {
+        for s in &mut self.slots[..self.len] {
+            *s = None;
+        }
+        self.len = 0;
+    }
+}
+
+impl core::ops::Index<usize> for Copies {
+    type Output = Copy71;
+    fn index(&self, i: usize) -> &Copy71 {
+        match &self.slots[..self.len][i] {
+            Some(c) => c,
+            None => unreachable!("the first `len` slots hold a copy each"),
+        }
+    }
+}
+
+impl core::ops::IndexMut<usize> for Copies {
+    fn index_mut(&mut self, i: usize) -> &mut Copy71 {
+        match &mut self.slots[..self.len][i] {
+            Some(c) => c,
+            None => unreachable!("the first `len` slots hold a copy each"),
+        }
+    }
+}
+
 /// The table's copies.
 pub struct Textures {
-    copies: Vec<Copy71>,
+    copies: Copies,
     clock: u32,
     /// TFU jobs run and failed since init.
     pub tfu_jobs: u32,
@@ -262,7 +388,7 @@ unsafe fn move_level(key: &Key, layout: &Layout, image: *mut u8, cpu: *mut u8, l
     let s = layout.slices[level as usize];
     let Some(dst_off) = layout.offset(level, layer) else { return };
     let (lw, lh) = ((key.width >> level).max(1), (key.height >> level).max(1));
-    let b = PipeBox { x: 0, width: lw as i32, y: 0, height: lh as i32, z: 0, depth: 1 };
+    let b = PipeExtent { x: 0, width: lw as i32, y: 0, height: lh as i32, z: 0, depth: 1 };
     let raster = off as usize + (layer * rows * pitch * cpp) as usize;
     // SAFETY: the caller's contract: the level's rows and the slice lie in
     // the two buffers; Mesa's tiler reads one side and writes the other.
@@ -295,13 +421,17 @@ unsafe fn move_level(key: &Key, layout: &Layout, image: *mut u8, cpu: *mut u8, l
 }
 
 impl Textures {
-    pub const NEW: Textures = Textures { copies: Vec::new(), clock: 0, tfu_jobs: 0, tfu_failed: 0 };
+    pub const NEW: Textures = Textures { copies: Copies::NEW, clock: 0, tfu_jobs: 0, tfu_failed: 0 };
 
-    pub fn info(&self) -> Vec<CopyInfo> {
-        self.copies
-            .iter()
-            .map(|c| CopyInfo { gpu: c.gpu, bytes: c.mem.size, base_gpu: c.key.base_gpu, chain: c.chain, dead: c.dead })
-            .collect()
+    /// Every copy, live and dead, in the order they were made.
+    pub fn info<C: FromIterator<CopyInfo>>(&self) -> C {
+        C::from_iter(self.copies.iter().map(|c| CopyInfo {
+            gpu: c.gpu,
+            bytes: c.mem.size,
+            base_gpu: c.key.base_gpu,
+            chain: c.chain,
+            dead: c.dead,
+        }))
     }
 
     fn live(&self) -> usize {
@@ -314,12 +444,12 @@ impl Textures {
         for c in self.copies.iter_mut().filter(|c| c.dead) {
             osal::gpu_free(&mut c.mem);
         }
-        self.copies.retain(|c| !c.dead);
+        self.copies.retain_live();
     }
 
     /// Free everything (shutdown: nothing runs any more).
     pub fn free_all(&mut self) {
-        for c in &mut self.copies {
+        for c in self.copies.iter_mut() {
             osal::gpu_free(&mut c.mem);
         }
         self.copies.clear();
@@ -376,6 +506,10 @@ impl Textures {
             }
         }
         self.evict(pinned);
+        if self.copies.is_full() {
+            /* every slot holds a copy a queued draw may still name */
+            return Err(refuse(REF_MEMORY));
+        }
         let mut mem = OsalGpuMem::ZERO;
         if osal::gpu_alloc(0, layout.size as usize, OSAL_MEM_DATA, &mut mem) != 0 || mem.cpu.is_null() {
             if !mem.impl_.is_null() || mem.gpu != 0 {
@@ -537,7 +671,7 @@ impl Textures {
         t.bo_address = gpu;
         let glued = texglue71::glue(&t, &smp, ver, iprev).map_err(glue_refusal)?;
         let filled = texfill71::fill(&glued.tex, &glued.sampler)
-            .map_err(|r| Refusal { module: "texfill71", reason: r.to_string() })?;
+            .map_err(|r| Refusal { module: "texfill71", reason: reason(format_args!("{r}")) })?;
         Ok(Bound71 { copy, gpu, filled })
     }
 
@@ -567,16 +701,13 @@ impl Textures {
         }
     }
 
-    fn try_generate(&mut self, b: &GlesTextureBind, levels: u32, ver: u32, iprev: u32) -> Result<i32, String> {
+    fn try_generate(&mut self, b: &GlesTextureBind, levels: u32, ver: u32, iprev: u32) -> Result<i32, NoChain> {
         if b.cpu.is_null() {
-            return Err(REF_NO_CPU.into());
+            return Err(NoChain::Named(REF_NO_CPU));
         }
         let cube = b.type_ == GLES_TEXTYPE_CUBE;
         if cube && (b.layers != 6 || b.width != b.height) {
-            return Err(format!(
-                "a cube map's bind is {}x{} with {} layers, not six square faces",
-                b.width, b.height, b.layers
-            ));
+            return Err(NoChain::CubeShape { width: b.width, height: b.height, layers: b.layers });
         }
         let mut t = if cube {
             texglue71::GlTexBind71::cube(b.format, b.width, levels, 0)
@@ -586,14 +717,14 @@ impl Textures {
         t.base_level = u32::from(b.base_level);
         t.no_alpha = b.no_alpha != 0;
         t.bgra = b.bgra != 0;
-        let gl = texglue71::gl_tex(&t, ver, iprev).map_err(|r| r.to_string())?;
-        let plan = mip71::plan(&gl).map_err(|r| r.to_string())?;
+        let gl = texglue71::gl_tex(&t, ver, iprev).map_err(NoChain::Glue)?;
+        let plan = mip71::plan(&gl).map_err(NoChain::Mip)?;
         if plan.jobs.is_empty() {
             return Ok(0); /* nothing after the base level */
         }
-        let layout = texture71::compose(&gl).map_err(|r| r.to_string())?.layout;
+        let layout = texture71::compose(&gl).map_err(NoChain::Compose)?.layout;
         if layout.cpp != gles_texfmt_bytes(b.format) {
-            return Err(REF_CPP.into());
+            return Err(NoChain::Named(REF_CPP));
         }
         /* every copy of this storage is older than the chain: dead (the
          * caller waited, nothing runs) */
@@ -617,16 +748,16 @@ impl Textures {
         /* level 0 from the storage, levels 1.. by the TFU: a one-level key
          * tiles level 0 alone into the chain's layout */
         let level0 = Key { levels: 1, ..key };
-        let i = self.copy(level0, &layout, b.cpu as *mut u8, &[]).map_err(|r| r.reason)?;
+        let i = self.copy(level0, &layout, b.cpu as *mut u8, &[]).map_err(NoChain::Copy)?;
         self.copies[i].key = key;
         let gpu = self.copies[i].gpu;
-        let plan = mip71::plan(&texture71::GlTex71 { bo_address: gpu, ..gl }).map_err(|r| r.to_string())?;
+        let plan = mip71::plan(&texture71::GlTex71 { bo_address: gpu, ..gl }).map_err(NoChain::Mip)?;
         for j in &plan.jobs {
             let mut job = V3dTfu71Job::default();
             // SAFETY: plain structs of the sizes the header pins.
             if !unsafe { ffi71::v3d_tfu71_pack(&j.args, &mut job) } {
                 self.copies[i].dead = true;
-                return Err("v3d_tfu71_pack declined the job".into());
+                return Err(NoChain::Named("v3d_tfu71_pack declined the job"));
             }
             let mut st = OsalV3d71TfuStatus::default();
             // SAFETY: a packed job over the copy's memory, flushed by `copy`.
@@ -635,7 +766,7 @@ impl Textures {
             if rc != 0 {
                 self.tfu_failed += 1;
                 self.copies[i].dead = true;
-                return Err(format!("the TFU job failed ({rc}, TFU_CS {:#x})", st.cs_after));
+                return Err(NoChain::Tfu { rc, cs: st.cs_after });
             }
         }
         self.copies[i].chain = true;
