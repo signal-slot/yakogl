@@ -6,6 +6,8 @@
 # whole line. Fixture: tools/cts/testdata/slices-cutoff/. Host only.
 # gate-row: row: tools   slices-cutoff-selftest.sh (slices.py cases ignores result lines cut by a console-loss note)
 # gate-row: run: no_board_env bash tools/cts/slices-cutoff-selftest.sh
+# gate-row: reads: tools/cts/slices-cutoff-selftest.sh tools/cts/slices.py
+# gate-row:   tools/cts/testdata/slices-cutoff/**
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 fix="$here/testdata/slices-cutoff"
