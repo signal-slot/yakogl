@@ -315,6 +315,26 @@
 # BOARD_CONSOLE_LOG / RETERMINAL_CONSOLE_LOG) from the farm's
 # reterminal-console, which takes one client at a time.
 #
+# The am62p console file. The AM62P's console lease (target:am62p-console)
+# holds its bridge the same way, so a capture there gets "busy" too. The am62p
+# takes the same file mode on its U-Boot routes (BOARD_BOOT=uboot-mmc or
+# uboot-tftp; run, probe and tree): BOARD_UART=file:<path>, or
+# BOARD_CONSOLE_LOG=<path>, which wins over BOARD_UART and UART_ADDR. The
+# file is checked as above (made when absent, never truncated); just before
+# the reboot, tools/am62p_netboot_uart.py follow takes the file's new bytes
+# from its size then into console.raw and console.ts in its capture's format
+# (a line stamped when follow read it), so the phase scan, its --back wait,
+# the verdict, the resets count and console.txt read them unchanged.
+# meta.txt: console_capture=file, console_file_start=<time> offset <bytes>,
+# and console_via with BOARD_CONSOLE_LOG; the path is redacted as
+# <BOARD_UART>. The procedure is the pi5's above with
+# BOARD_UART=file:$TMPDIR/am62p.console tools/cts/board-stage.sh am62p ...
+# (or tools/board.sh am62p run|tree ...) in step 2, and step 3's loop runs
+# until that command has exited (each row waits for U-Boot's "Starting kernel
+# ..." line and its line end after the image's reset; tools/cts/README.md
+# section 2e). Nothing can be typed: NETBOOT_ROUTE=typed is refused with "file mode
+# cannot type" (rc 2), and so is kexec-dev (its capture is the bridge's).
+#
 # "tree" runs a table of images one after the other (resumable: a row whose
 # run directory has an INDEX.txt is skipped), then tallies. The table is one
 # dEQP filter per line ('#' lines skipped), the form of the three
@@ -391,7 +411,8 @@
 #                      as pi4 (a device, host:port, rfc2217:// or file:<path>),
 #                      RETERMINAL_UART also read, required by a run; the pi5's is
 #                      its debug connector, read only: the runner never writes to it); am62p: host:port
-#                      of the serial bridge (UART_ADDR also read); imx8mp: optional,
+#                      of the serial bridge (UART_ADDR also read), or file:<path> on
+#                      the U-Boot routes ('The am62p console file' above); imx8mp: optional,
 #                      host:port of a bridge or a local device; when set, a uboot-
 #                      tftp/uboot-mmc run probes it and captures the console into
 #                      the run directory (console.raw/.ts/.txt; read it with
@@ -451,7 +472,9 @@
 #                      the leased console's MCP; the same as BOARD_UART=file:<path>,
 #                      and it wins over BOARD_UART ('The pi5 console file' above);
 #                      reterminal the same (RETERMINAL_CONSOLE_LOG also read);
-#                      imx95 uboot-mmc: the same file, and the eMMC one-shot route
+#                      imx95 uboot-mmc: the same file, and the eMMC one-shot route;
+#                      am62p uboot-mmc and uboot-tftp: the same file mode ('The
+#                      am62p console file' above)
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
 #                      also read; reterminal: RETERMINAL_END_RE); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
@@ -715,6 +738,9 @@ am62p)
     END_RE_DEFAULT='^deqp: summary|ZEPHYR FATAL ERROR|RTI feeder lifetime over|rti_arm: feeding bound of|^gl_test: all: |^gl_test: (OK|FAILED) \(rc='
     LEGACY_RE='^(deqp: summary: |gl_test: all: )'
     BOARD_UART=${BOARD_UART:-${UART_ADDR:-}}
+    # BOARD_CONSOLE_LOG: the console file mode (BOARD_UART=file:<path>), as
+    # the pi5's; it wins over BOARD_UART ("The am62p console file" above)
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
     TREE_RETRIES_DEFAULT=0
     ;;
 imx8mp)
@@ -1119,9 +1145,10 @@ uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
 # agent (or another process) fills from the leased console's MCP
 # (tools/console_unescape.py); it may grow while the run reads it
 # (console_from_file takes the new bytes every 2 s); no bridge or device is
-# opened. imx95 with BOARD_BOOT=uboot-mmc too (IMX95_HOOK). Every other
-# board: never (BOARD_UART as before).
-uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path || [ "$IMX95_HOOK" = 1 ] || [ "$BOARD" = ok3572-c ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
+# opened. imx95 with BOARD_BOOT=uboot-mmc too (IMX95_HOOK), and am62p (its
+# U-Boot routes: am62p_file_capture). Every other board: never (BOARD_UART as
+# before).
+uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path || [ "$IMX95_HOOK" = 1 ] || [ "$BOARD" = ok3572-c ] || [ "$BOARD" = am62p ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
 # uart_file: the path of the console file
 uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
 # the path is redacted and scrubbed as the device path is (<BOARD_UART>)
@@ -1199,6 +1226,39 @@ if end > 0:
             o.write(stamp + b" " + l.replace(b"\r", b"").replace(b"\0", b"") + b"\n")
 print(done + end)
 ' "$RD/console.raw" "$RD/console.txt" "$CF_DONE" "${1:-}") || CF_DONE=$(stat -c %s "$RD/console.raw")
+}
+
+# am62p_file_capture SRC FILE: the am62p's capture in the file mode (run_uboot
+# step 5, in place of the bridge's): tools/am62p_netboot_uart.py follow
+# writes the console file's bytes from its size now on into console.raw and
+# console.ts in capture's format, so the phase scan, its --back wait and the
+# resets count read them unchanged; CAP its PID, stopped by stop_cap (it reads
+# the file once more then). SRC and FILE: the staged TFTP copy to remove when
+# it cannot start (an eMMC copy is uboot_on_exit's).
+am62p_file_capture() {
+    local f
+    f=$(uart_file)
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ python3 tools/am62p_netboot_uart.py follow $(uart_shown) <rundir>/console.raw <rundir>/console.ts --from <the file's size now> &   # no bridge is opened: the caller appends the console MCP's serial_read replies through tools/console_unescape.py"
+        return 0
+    fi
+    CF_OFF=$(stat -c %s "$f" 2>/dev/null) || { [ "$1" = net ] && rm -f "$NETBOOT_TFTP_ROOT/$2"; die "BOARD_UART=file: cannot read the console file <BOARD_UART> (no reboot)"; }
+    : > "$RD/console.raw"
+    : > "$RD/console.ts"
+    meta console_capture file
+    meta console_file_start "$(date '+%F %T') offset $CF_OFF"
+    meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py), read from byte $CF_OFF by tools/am62p_netboot_uart.py follow: console.raw, console.ts stamped when it read them; console.txt derived"
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then
+        meta console_via "the farm's console connection (BOARD_CONSOLE_LOG, filled from the leased console's MCP)"
+    fi
+    python3 -I "$HERE/am62p_netboot_uart.py" follow "$f" "$RD/console.raw" "$RD/console.ts" --from "$CF_OFF" &
+    CAP=$!
+    sleep 1
+    if ! kill -0 "$CAP" 2>/dev/null; then
+        CAP=
+        [ "$1" = net ] && rm -f "$NETBOOT_TFTP_ROOT/$2"
+        die "tools/am62p_netboot_uart.py follow ended at once (the console file <BOARD_UART>)"
+    fi
 }
 # uart_cli_set: UART_CLI and UART_TAIL, the client of BOARD_UART's bridge and
 # what follows its arguments (CLI SUBCOMMAND ADDR ... TAIL)
@@ -1399,6 +1459,10 @@ redact_run() {
     if [ "$BOARD" = pi5 ] || [ "$BOARD" = reterminal ]; then
         redact_words "$1" "<BOARD_UART>" "$BOARD_UART" "${UART_REAL:-}"
         if uart_is_bridge; then redact_words "$1" "<uart-bridge>" "${BOARD_UART%:*}"; fi
+    fi
+    # the am62p's console file: its path, as the pi5's
+    if [ "$BOARD" = am62p ] && uart_is_file; then
+        redact_words "$1" "<BOARD_UART>" "$BOARD_UART" "${UART_REAL:-}"
     fi
     if uart_is_rfc2217; then
         redact_words "$1" "<BOARD_UART>" "$BOARD_UART" "$(uart_rfc2217_hp)"
@@ -2792,7 +2856,7 @@ run_uboot() {
         src=mmc
     fi
     if [ "$BOARD" = am62p ]; then
-        : "${BOARD_UART:?set BOARD_UART (or UART_ADDR)=host:port of the serial bridge}"
+        : "${BOARD_UART:?set BOARD_UART (or UART_ADDR)=host:port of the serial bridge, BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path> (the console file)}"
         # a dEQP image (its summary line is in the image) can run until the RTI's
         # 600 s bound (CONFIG_YAKOGL_AM62P_WDT_SECONDS, docs/notes/pvr-3d-mipmap-hang.md)
         # fires and the board reboots: the bound counts from the reboot, so it
@@ -2804,6 +2868,9 @@ run_uboot() {
         route=${NETBOOT_ROUTE:-env}
         case "$route" in env | typed) ;; *) die "NETBOOT_ROUTE must be env or typed, not '$route'" 2 ;; esac
         [ "$route" = env ] || [ "$src" = net ] || die "NETBOOT_ROUTE=typed is a TFTP route; uboot-mmc arms through the env" 2
+        # the console file mode reads the console and never writes to it
+        [ "$route" = env ] || ! uart_is_file ||
+            die "BOARD_UART=file: file mode cannot type; use NETBOOT_ROUTE=env (the default: the one-shot is armed in U-Boot's env over ssh, nothing is typed), or a bridge BOARD_UART for the typed route" 2
     elif [ "$IMX95_HOOK" = 1 ]; then
         # the typed route's bounds: the image's run, the boot allowance, ssh
         imx95_bounds
@@ -2835,6 +2902,8 @@ run_uboot() {
     [ "$UCAP" = 1 ] && pi4_uart_free
     # the iMX95's console file: a readable regular file (made when absent)
     if [ "$IMX95_HOOK" = 1 ]; then console_file_check; fi
+    # the am62p's console file: the same check (am62p_file_capture follows it)
+    if [ "$BOARD" = am62p ] && uart_is_file; then console_file_check; fi
     take_lock
     bget st 'systemctl is-system-running --wait >/dev/null 2>&1; cat /proc/uptime' || die "the board's Linux does not answer"
     common_prechecks
@@ -2903,7 +2972,10 @@ run_uboot() {
     if [ "$UCAP" = 1 ]; then imx8mp_capture_start "$src" "$file"; fi
     # the iMX95's console file: its bytes from here on are this run's
     if [ "$IMX95_HOOK" = 1 ]; then console_file_start; fi
-    if [ "$BOARD" = am62p ]; then
+    if [ "$BOARD" = am62p ] && uart_is_file; then
+        # the leased console's file: followed, no bridge opened (env route only)
+        am62p_file_capture "$src" "$file"
+    elif [ "$BOARD" = am62p ]; then
         # the typed route's one command line (TFTP only): the installed hook's
         # yako_net with its three variables written out, then "boot" when the
         # fetch fails
@@ -2937,7 +3009,7 @@ run_uboot() {
                 CAP=
                 # (an eMMC copy is removed by uboot_on_exit)
                 [ "$src" = net ] && rm -f "$NETBOOT_TFTP_ROOT/$file"
-                die "the UART capture ended at once (bridge busy or unreachable)"
+                die "the UART capture ended at once (bridge busy or unreachable). A leased console's MCP holds the bridge: run with BOARD_UART=file:<path> (or BOARD_CONSOLE_LOG=<path>) and append the MCP's serial_read replies to that file through tools/console_unescape.py --json ('The am62p console file' in tools/board.sh's header)"
             fi
         fi
     fi
@@ -2984,7 +3056,7 @@ run_uboot() {
     fi
     if [ "$DRY" = 1 ]; then
         if [ "$BOARD" = am62p ]; then
-            echo "DRY host\$ wait until a kernel starts after the cycle in <rundir>/console.ts (<= $RUN_BOUND s from the reboot), then ssh (<= $RETURN_BOUND s more)"
+            echo "DRY host\$ wait until a kernel starts after the cycle in <rundir>/console.ts (<= $RUN_BOUND s from the reboot), then ssh (<= $RETURN_BOUND s more)$(uart_is_file && echo "; then follow stopped, reading $(uart_shown) once more")"
         else
             echo "DRY host\$ wait until ssh answers from a new boot (uptime < time since the reboot), <= $RUN_BOUND s"
         fi
@@ -3539,6 +3611,7 @@ run_kexec() {
         HOLD_MAX=${HOLD_MAX:-$((RUN_BOUND + RETURN_BOUND + 300))}
         if [ "$DRY" = 1 ]; then BOARD_UART=${BOARD_UART:-BRIDGE:PORT}; fi
         : "${BOARD_UART:?set BOARD_UART (or UART_ADDR)=host:port of the serial bridge}"
+        uart_is_file && die "BOARD_UART=file: (the console file mode) is the U-Boot routes' (BOARD_BOOT=uboot-mmc or uboot-tftp); kexec-dev captures through the bridge" 2
         # kexec_run.sh copies this loader to the board; it is built per checkout
         # (driver/tools/kexec-zephyr/README.md) and never committed.
         [ "$DRY" = 1 ] || [ -x "$REPO/driver/tools/kexec-zephyr/kexec_zephyr" ] ||

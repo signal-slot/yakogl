@@ -82,6 +82,12 @@ run: sh -c 'for t in baseline-tree am62p-full-tree am62p-ms4-tree; do tools/cts/
 row: tools   common-images.sh --dry-run reads the live common-tree.txt for pi4, am62p and imx8mp
 run: sh -c 'for b in pi4 am62p imx8mp; do tools/cts/common-images.sh --dry-run $b tools/cts/common-tree.txt "${TMPDIR:-/tmp}/live-common-dry" >/dev/null || exit 1; done'
 
+# board.sh am62p with the console from a file (BOARD_UART=file:<path>, the
+# leased console's MCP holds the bridge): dry runs, the refusals, and the
+# capture's own functions on a fake console file, then the tally. No board.
+row: tools   board.sh am62p console file mode (BOARD_UART=file:, BOARD_CONSOLE_LOG; fake console)
+run: bash tools/board_am62p_console_file_selftest.sh
+
 # Everything else: the tools, their self-tests, fixtures and documents. A
 # new tool or self-test needs no line here. A change of one reaches the
 # tools rows (a self-test's own row is one of them), and, through the reads

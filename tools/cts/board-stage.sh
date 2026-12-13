@@ -183,7 +183,12 @@
 #                stage's lease of target:<b> (B = AM62P, IMX8MP, RPI4, RPI5)
 #   BOARD_UART   host:port of the console's serial bridge (AM62P, Pi 4); else
 #                RESOURCE_<B>_CONSOLE_HOST:RESOURCE_<B>_CONSOLE_PORT, the
-#                lease of target:<b>-console
+#                lease of target:<b>-console. AM62P with a console lease held
+#                by this agent (its MCP holds the bridge, a capture gets
+#                "busy"): BOARD_UART=file:<path>, or BOARD_CONSOLE_LOG=<path>,
+#                the console file the agent fills from serial_read
+#                (tools/board.sh's "The am62p console file", README.md
+#                section 2e); no RESOURCE_AM62P_CONSOLE_HOST/PORT is needed
 #   BOARD_HDMI_TIMINGS  the Pi 4 panel's hdmi_timings (tools/board.sh)
 # The two Verdins boot by U-Boot from the eMMC (BOARD_BOOT=uboot-mmc), the
 # Pi 4 by the firmware's tryboot (board.sh's default). Everything the build
@@ -622,11 +627,13 @@ else
     [ -n "$BOARD_HOST" ] || die "no board: set BOARD_HOST, or lease target:$board ($ssh_var)"
     if [ "$board" != imx8mp ]; then
         chost=RESOURCE_${key}_CONSOLE_HOST cport=RESOURCE_${key}_CONSOLE_PORT
+        # the AM62P's console file mode: BOARD_CONSOLE_LOG wins, as in board.sh
+        if [ "$board" = am62p ] && [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
         if [ -z "${BOARD_UART:-}" ] && [ -n "${!chost:-}" ] && [ -n "${!cport:-}" ]; then
             BOARD_UART=${!chost}:${!cport}
         fi
         export BOARD_UART=${BOARD_UART:-}
-        [ -n "$BOARD_UART" ] || die "no console: set BOARD_UART, or lease target:$board-console ($chost, $cport)"
+        [ -n "$BOARD_UART" ] || die "no console: set BOARD_UART, or lease target:$board-console ($chost, $cport)$([ "$board" = am62p ] && echo "; holding that lease yourself (its MCP holds the bridge), set BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path>, the console file mode (tools/cts/README.md section 2e)")"
     fi
     [ "$board" = pi4 ] || [ "$board" = reterminal ] || [ "$board" = pi5 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
     if [ "$board" = pi4 ] && [ -z "${BOARD_HDMI_TIMINGS:-}" ]; then
