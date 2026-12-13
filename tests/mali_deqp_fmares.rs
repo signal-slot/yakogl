@@ -33,8 +33,16 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fmares_` prefix.
-const LOWERED: &[&str] =
-    &["k6_const_highp_mat4_vec4", "k6_dyn_highp_mat2_mat2", "k6_dyn_highp_mat3_mat3", "k6_mulassign_highp_mat4"];
+const LOWERED: &[&str] = &[
+    "k6_const_highp_mat4_vec4",
+    "k6_dyn_highp_mat2_mat2",
+    "k6_dyn_highp_mat3_mat3",
+    "k6_mulassign_highp_mat4",
+    /* K6b at 16 bits: an attribute matrix times an attribute vector, the
+     * attributes narrowed whole in location order (plan #435
+     * fmavs-lower-arith, nir.rs `is_attr_vec_mat_term`) */
+    "k6_dyn_mediump_mat4_vec4",
+];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
@@ -43,8 +51,9 @@ const DIFFERS: &[&str] = &[];
 const REFUSED: &[(&str, &str)] = &[
     ("k6_const_lowp_mat4_vec4", TEXT_FMA),
     ("k6_const_mediump_mat2_vec2", TEXT_FMA),
-    ("k6_dyn_lowp_mat2_vec2", TEXT_FMA),
-    ("k6_dyn_mediump_mat4_vec4", TEXT_FMA),
+    /* its vertex shader compiles since K6b at 16 bits; the fragment
+     * shader's `gl_FragColor` lanes stop it */
+    ("k6_dyn_lowp_mat2_vec2", TEXT_FCLANE),
     ("k7_inv_highp_lowp", TEXT_FMA),
     ("k7_inv_lowp_lowp", TEXT_FMA),
     ("k7_inv_mediump_mediump", TEXT_FMA),
@@ -55,6 +64,9 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
+
+const TEXT_FCLANE: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `vs.varying` and `fs.fragment` regions
 /// (Mesa's varying program and fragment program, the tail and the blend
@@ -120,7 +132,6 @@ fn k6_dyn_lowp_mat2_vec2() {
 
 /// `attribute mediump mat4 * attribute vec4` (K6b: an attribute matrix column; Mesa: fp16, `FMA.v2f16` x8).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k6_dyn_mediump_mat4_vec4() {
     mali_ref::assert_matches("deqp_fmares_k6_dyn_mediump_mat4_vec4");
 }
