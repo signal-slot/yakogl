@@ -11,14 +11,14 @@
 //! word of its FS, VS and CS decodes with codec71 to its instruction and the
 //! instructions pass verify71 and `registers_fit_threads71`.
 //!
-//! Pinned: the pairs each back end does not compile (by key, so that a pair
-//! added to the tree changes nothing), a floor on the pair count, and the
-//! 7.1-only refusals (pairs 4.2 compiles and 7.1 refuses). Those are listed,
-//! one `<key>: <exact message>` line each, in
-//! `tools/shaders/known-uncompilable-v3d71-mali.txt` (the format of
-//! known-uncompilable-v3d71.txt, the reason in `#` lines). The test fails on an
-//! unlisted 7.1-only refusal, on a changed message, and on a listed entry that
-//! now compiles.
+//! A pair either back end refuses is printed with its message, never
+//! judged by name: the tree is the Mali's and grows with its pull requests,
+//! and the V3D's own refusal lists are over its own corpora
+//! (`tests/v3d_online_corpus.rs`, `tests/v3d71_online_corpus.rs`,
+//! `tests/shaderc71_tree_corpus.rs`). Asserted: every program that compiles
+//! is well formed (above), and floors on the pairs and on the pairs each back
+//! end compiles, so a V3D change that stops compiling many of these shapes
+//! fails here.
 //!
 //! `tools/check.sh` runs it with "every tests/ target".
 //!
@@ -44,53 +44,12 @@ use yakogl::shaderc::online::v3d::verify71::{registers_fit_threads71, verify71};
 use yakogl::shaderc::online::{lower, store};
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
-/// A floor on the pairs of tools/mali/testdata, so that a tree that lost its
-/// pairs fails. It is not their count: the tree grows with every pull request
-/// that adds a dEQP shape, and a pinned count turned each of them into a
-/// red main for every other open pull request (main failed this test from
-/// 7a806750, 1814 pairs against a pin of 1800, until da7b250c re-pinned it,
-/// and 956f22af had to move the pins again, 1815 to 1818). Pin the
-/// exceptions by name, never the count of a tree many pull requests grow.
+/// Floors on the pairs of tools/mali/testdata and on the pairs each V3D back
+/// end compiles (and links, at 4.2) of them: floors, not counts, because the
+/// tree grows with every pull request that adds a dEQP shape.
 const MIN_PAIRS: usize = 1800;
-/// The pairs the 4.2 back end does not compile and link, by key. Pinned by
-/// name: a pair added that compiles changes nothing here.
-/// `pan_tex_ref/vcube_layers` (e5cae672d) is GLSL ES 3.10, Mesa's 2D-array
-/// reference for the Mali; the front end refuses it by name at the version
-/// line ("GLSL ES 3.10 source; this compiler implements GLSL ES 1.00 and
-/// 3.00", src/shaderc/online/pp.rs), on both V3D back ends.
-///
-/// The `deqp_misc3_bind_hp_max_cond_*` pairs (#11388) declare more attribute
-/// columns than there are locations and rely on their `.bind` file putting
-/// two attributes at one location, which this test, compiling the sources
-/// alone, does not apply: "more than 16 vertex attributes" (the mat4 one:
-/// `AttribLocation { location: 16 }`, as `deqp_misc3_bind_max_cond_mat4`).
-const NOT_COMPILED_42: &[&str] = &[
-    "deqp_defects_encode_max_cond_float",
-    "deqp_defects_encode_reduced",
-    "deqp_misc3_bind_hp_max_cond_float",
-    "deqp_misc3_bind_hp_max_cond_mat2",
-    "deqp_misc3_bind_hp_max_cond_mat3",
-    "deqp_misc3_bind_hp_max_cond_mat4",
-    "deqp_misc3_bind_hp_max_cond_vec2",
-    "deqp_misc3_bind_hp_max_cond_vec3",
-    "deqp_misc3_bind_hp_max_cond_vec4",
-    "deqp_misc3_bind_max_cond_mat4",
-    "gm2_locals_vsum",
-    "pan_tex_ref/vcube_layers",
-];
-/// The pairs the 7.1 back end does not compile, by key (the same reason; the
-/// two mat4 pairs compile at 7.1).
-const NOT_COMPILED_71: &[&str] = &[
-    "deqp_defects_encode_max_cond_float",
-    "deqp_defects_encode_reduced",
-    "deqp_misc3_bind_hp_max_cond_float",
-    "deqp_misc3_bind_hp_max_cond_mat2",
-    "deqp_misc3_bind_hp_max_cond_mat3",
-    "deqp_misc3_bind_hp_max_cond_vec2",
-    "deqp_misc3_bind_hp_max_cond_vec3",
-    "deqp_misc3_bind_hp_max_cond_vec4",
-    "pan_tex_ref/vcube_layers",
-];
+const MIN_COMPILED_42: usize = 2974;
+const MIN_COMPILED_71: usize = 2977;
 
 fn pairs(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf, PathBuf)>) {
     for e in std::fs::read_dir(dir).expect("tools/mali/testdata is readable") {
@@ -169,19 +128,8 @@ fn compile71(key: &str, vs: &str, fs: &str) -> Result<(), String> {
     .expect("scratch")
 }
 
-fn listed() -> BTreeMap<String, String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/shaders/known-uncompilable-v3d71-mali.txt");
-    let list = std::fs::read_to_string(&path).expect("the list exists");
-    let mut m = BTreeMap::new();
-    for l in list.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
-        let (k, msg) = l.split_once(": ").expect("`<key>: <message>`");
-        assert!(m.insert(k.to_string(), msg.to_string()).is_none(), "{k} is listed twice");
-    }
-    m
-}
-
 #[test]
-fn every_mali_testdata_pair_compiles_at_7_1_or_is_a_listed_refusal() {
+fn the_mali_testdata_pairs_compile_on_the_v3d_or_are_refused() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let mut all = Vec::new();
     pairs(&root, &root, &mut all);
@@ -218,21 +166,8 @@ fn every_mali_testdata_pair_compiles_at_7_1_or_is_a_listed_refusal() {
         println!("  {k}: {m}");
     }
 
-    let known = listed();
-    let mut bad = Vec::new();
-    for (k, m) in &only71 {
-        match known.get(k) {
-            None => bad.push(format!("unlisted 7.1-only refusal: {k}: {m}")),
-            Some(l) if l != m => bad.push(format!("message changed: {k}: listed `{l}`, now `{m}`")),
-            Some(_) => {}
-        }
-    }
-    for k in known.keys().filter(|k| !only71.contains_key(*k)) {
-        bad.push(format!("listed but now compiles (remove it): {k}"));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
     println!("not compiled at 4.2: {no42:?}\nnot compiled at 7.1: {no71:?}");
     assert!(all.len() >= MIN_PAIRS, "{} pairs, at least {MIN_PAIRS} expected", all.len());
-    assert_eq!(no42, NOT_COMPILED_42, "pairs not compiled at 4.2 (add a new refusal to the list only with its reason)");
-    assert_eq!(no71, NOT_COMPILED_71, "pairs not compiled at 7.1");
+    assert!(c42 >= MIN_COMPILED_42, "{c42} pairs compiled at 4.2, at least {MIN_COMPILED_42} expected");
+    assert!(c71 >= MIN_COMPILED_71, "{c71} pairs compiled at 7.1, at least {MIN_COMPILED_71} expected");
 }

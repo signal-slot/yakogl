@@ -12,9 +12,10 @@ was rendered: a board run confirms or refutes it. The board's record is
 `ee126da72:tools/cts/RESULTS.md` (section "Mali: NanoPC-T6 glmark2-es2"); this
 note holds the design and the causes, not the results of a session.
 
-- **Verdicts**: `tests/fixtures/mali_glmark2_verdicts.txt`, pinned by
-  `tests/mali_glmark2_corpus.rs` (the first refusal of every shader and
-  program; the test fails if one moves back). The fixture last changed in
+- **Verdicts**: `tests/mali_glmark2_corpus.rs` prints the first refusal of
+  every shader and program (`verdict:` lines); its fixture
+  `tests/fixtures/mali_glmark2_verdicts.txt` lists the shaders that compile,
+  and the test fails if one moves back. The fixture last changed in
   lower-train-6's `7a44b21fc` (phong `8a64`, `docs/notes/mali-lower6-*.md`).
 - **glmark2** `22c527cb0556f3a1ac4445aaa52cc532760928d5` (2023.01), the
   commit `tools/hostharness/glmark2/run.sh` pins. Its shader corpus is

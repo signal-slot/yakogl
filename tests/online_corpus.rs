@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Every shader in `tools/shaders/` through the online compiler of this
-//! build's GPU, and the exact message of every refusal.
+//! build's GPU: each compiles, or is refused by design (desktop GLSL in every
+//! build; GLSL ES 3.00 in a build that reports ES 2.0).
 //!
 //! `tools/shaders/` is the corpus the offline tables were built from: gl_test,
 //! the Slint and FemtoVG samples and our own test sources. The online compiler is the
@@ -16,6 +17,7 @@
 #![cfg(all(feature = "shaderc-online", any(feature = "gpu-powervr", feature = "gpu-vivante")))]
 use core::ffi::c_char;
 use std::path::{Path, PathBuf};
+use yakogl::shaderc::online::pp;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -44,22 +46,25 @@ fn compile(stage: u32, src: &str) -> Result<(), String> {
     }
 }
 
-/// The refusals this build's online compiler makes, one `<path>: <message>`
-/// line each in path order: `tests/fixtures/online_refused_<GPU>.txt`. A
-/// change to the set or to a message fails here and re-derives the file
-/// (`ONLINE_CORPUS_WRITE=1` writes what this run saw, to be read and
-/// committed).
-/// The fixture's name: the GPU, and `_es2` where the build reports ES 2.0
-/// and so refuses every `#version 300 es` source.
-const GPU: &str = match (cfg!(feature = "gpu-powervr"), cfg!(feature = "report-es2")) {
-    (true, false) => "powervr",
-    (true, true) => "powervr_es2",
-    (false, false) => "gc7000",
-    (false, true) => "gc7000_es2",
-};
+/// This build's GPU, as the summary line names it.
+const GPU: &str = if cfg!(feature = "gpu-powervr") { "powervr" } else { "gc7000" };
+
+/// The refusal a source gets by design, from its `#version` line: desktop
+/// GLSL (a version without `es` that is not 100) in every build, GLSL ES
+/// 3.00 in a build that reports ES 2.0; `None` for a source that compiles.
+fn refused_by_design(src: &str) -> Option<&'static str> {
+    let v = src.lines().map(str::trim).find(|l| l.starts_with("#version"))?;
+    let words: Vec<&str> = v.split_whitespace().skip(1).collect();
+    match words.as_slice() {
+        ["100"] => None,
+        ["300", "es"] if cfg!(feature = "report-es2") => Some(pp::ES300_IN_ES2),
+        [_, "es"] => None,
+        _ => Some(pp::DESKTOP_GLSL),
+    }
+}
 
 #[test]
-fn every_corpus_source_compiles_online_or_is_a_listed_refusal() {
+fn every_corpus_source_compiles_online_or_is_refused_by_design() {
     /* One source from outside the corpus instead, named by
      * `ONLINE_CORPUS_FILE` (a shader a board refused, say): compiled alone
      * and the result printed. Here rather than a second #[test], because
@@ -78,37 +83,32 @@ fn every_corpus_source_compiles_online_or_is_a_listed_refusal() {
     let mut files = Vec::new();
     sources(&root, &mut files);
     files.sort();
-    let mut refused = String::new();
+    let mut bad = Vec::new();
     let mut n_refused = 0usize;
     for p in &files {
         let rel = p.strip_prefix(&root).expect("under the root").to_string_lossy().into_owned();
         let stage = if rel.ends_with(".vert") { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
         let text = std::fs::read_to_string(p).expect("a UTF-8 source");
-        if let Err(msg) = compile(stage, &text) {
+        let got = compile(stage, &text);
+        if let Err(msg) = &got {
             /* one line per source: the log's lines joined */
-            let msg = msg.trim_end().replace('\n', " / ");
-            refused.push_str(&format!("{rel}: {msg}\n"));
+            println!("{rel}: {}", msg.trim_end().replace('\n', " / "));
             n_refused += 1;
+        }
+        match (refused_by_design(&text), got) {
+            (None, Ok(())) => {}
+            (Some(class), Err(msg)) if msg.contains(class) => {}
+            (None, Err(msg)) => bad.push(format!("{rel}: refused: {}", msg.trim_end())),
+            (Some(class), Ok(())) => bad.push(format!("{rel}: compiled; want the refusal `{class}`")),
+            (Some(class), Err(msg)) => bad.push(format!("{rel}: refused, but not as `{class}`: {}", msg.trim_end())),
         }
     }
     println!("{GPU}: {} sources, {} compiled, {n_refused} refused", files.len(), files.len() - n_refused);
-    print!("{refused}");
     /* The population first: an empty walk would make "nothing refused" true. */
     assert!(
         files.len() >= 325,
         "tools/shaders holds at least 325 .vert/.frag sources (a floor: the tree grows); got {}",
         files.len()
     );
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/online_refused_{GPU}.txt"));
-    if std::env::var_os("ONLINE_CORPUS_WRITE").is_some() {
-        std::fs::write(&fixture, &refused).expect("the fixture is writable");
-    }
-    let want = std::fs::read_to_string(&fixture).expect("the fixture exists");
-    assert!(want.lines().count() > 0, "the fixture lists the refusals; an empty one is not a pin");
-    assert_eq!(
-        refused,
-        want,
-        "the online refusals changed against {}; the run's list is printed above",
-        fixture.display()
-    );
+    assert!(bad.is_empty(), "the online compiler's verdicts against the design:\n{}", bad.join("\n"));
 }
