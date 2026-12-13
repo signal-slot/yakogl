@@ -1,12 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# i.MX8MP dEQP-GLES3 table image es3-05769bf2, rows 67-72 (entries 66-71), Armadillo-X2
+# i.MX8MP dEQP-GLES3 table image es3-05769bf2, rows 68-72 (entries 67-71), Armadillo-X2
 
 commit 05769bf2c24a00a8c69c608c2310c0edab3f807c
 
+Entry 66 ran in the same session (12 begun, 12 pass, 0 fail) but is not part of this slice: the current record of entry 66 is `../2026-11-16-imx8mp-gles3-05769bf2-rows58-67`, so each entry has one record. This slice is current: entries 67-71 have no other record.
+
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP, with `tools/board.sh x2`
 (crash-route kexec; `board.sh` labels it `DEV`, rows here by the owner's decision of 2026-11-27). The slice is
-rows 67-72 of `tools/cts/imx8mp-gles3-tree.txt` (`TREE_ROWS=66-71`, entries counted from 0); row 72 (entry 71)
+rows 68-72 of `tools/cts/imx8mp-gles3-tree.txt` (`TREE_ROWS=67-71`, entries counted from 0); row 72 (entry 71)
 is the last of the range. Run 2026-12-08, 20:43-22:22 UTC (the host's clock), about 99 min of board time
 (cap 150 min). Procedure: `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3 slice on the Armadillo-X2";
 `X2_PING=ssh X2_KEEP_KEY=1`, `BOARD_UART` unset, two passes (rows with `NAMES=0`, then the name pages).
@@ -21,10 +23,9 @@ gles3 stage 1 from VK-GL-CTS `93bca01`, then `IMX8MP_BOARD=x2 imx8mp-deqp-build.
 
 ## Verdict lines
 
-All six entries (`verdicts.txt` has these and every name page's line):
+All five entries (`verdicts.txt` has these and every name page's line):
 
 ```
-board.sh x2 e66 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b090c,00555555,00000000 back_after=34s (kexec-dev: a development run, never a row)
 board.sh x2 e67 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b088c,00ab002f,0000000c back_after=149s (kexec-dev: a development run, never a row)
 board.sh x2 e68 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b0914,55555555,00000055 back_after=34s (kexec-dev: a development run, never a row)
 board.sh x2 e69 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0810,00000028,00000000 back_after=35s (kexec-dev: a development run, never a row)
@@ -51,7 +52,6 @@ Wall time is from the `=== eNN` line to its `rc=` line (staging and the record r
 
 | entry | row | wall | back_after | begun | pass | fail | n.s. | pages |
 |---|---|---|---|---|---|---|---|---|
-| e66 | 67 | 91 s | 34 s | 12 | 12 | 0 | 0 | - |
 | e67 | 68 | 158 s | 149 s | 230 | 47 | 171 | 12 | 33 (p0-p32, 144-150 s each, 20:51-22:17) |
 | e68 | 69 | 44 s | 34 s | 20 | 20 | 0 | 0 | - |
 | e69 | 70 | 45 s | 35 s | 40 | 40 | 0 | - | - |
