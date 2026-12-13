@@ -5,8 +5,8 @@
 #
 #   tools/cts/imx8mp-gles3-finish.sh [--partial] [--commit SHA8] [--date YYYY-MM-DD] OUTDIR
 #
-# Runs over tools/cts/log/*-imx8mp-gles3-<SHA8>-rows* and *-x2-gles3-<SHA8>-rows* (default SHA8 05769bf2, the
-# campaign commit; date 2026-11-14):
+# Runs over tools/cts/log/*-imx8mp-gles3-<SHA8>-rows* and *-x2-gles3-<SHA8>-rows* (default SHA8: the commit declared in
+# tools/cts/imx8mp-gles3-campaign.txt, its first line that is neither blank nor a '#' comment; date 2026-11-14):
 #   1 check     merge.py --check            -> check.txt (stdout), check-warnings.txt (stderr WARNING lines);
 #                                              stops on a non-zero exit unless --partial (entries without a record allowed)
 #   2 notpass   merge.py --notpass          -> notpass.tsv
@@ -21,7 +21,7 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-SHA=05769bf2 DATE=2026-11-14 PARTIAL=
+SHA= DATE=2026-11-14 PARTIAL=
 OUT=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -33,6 +33,14 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if [ -z "$SHA" ]; then  # read as imx8mp-gles3-acceptance.sh reads it
+  DECL=$HERE/imx8mp-gles3-campaign.txt
+  [ -f "$DECL" ] && SHA=$(grep -v '^[[:space:]]*\(#\|$\)' "$DECL" | head -1 | tr -d '[:space:]' | cut -c1-8)
+  case $SHA in
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+    *) echo "no campaign commit: pass --commit or declare it in tools/cts/imx8mp-gles3-campaign.txt" >&2; exit 2 ;;
+  esac
+fi
 [ -n "$OUT" ] || { echo "usage: $0 [--partial] [--commit SHA8] [--date D] OUTDIR" >&2; exit 2; }
 mkdir -p "$OUT" || exit 2
 OUT=$(cd "$OUT" && pwd)
@@ -64,7 +72,7 @@ awk -F'\t' '/^#/ || $1=="gpu" || $1=="vivante"' $HOST >"$OUT/host-vivante.tsv"
 { spdx
   printf '# i.MX8MP (GC7000UL) dEQP-GLES3 board fails at %s against the HOST-ONLY GC7000UL not-pass list %s\n' "$SHA" "$HOST"
   printf '# columns: verdict\tcause\tentry\toutcome\tcase\n'
-  py $C/imx8mp-gles3-compare.py --tsv --causes $C/imx8mp-gles3-causes.tsv --table $C/imx8mp-gles3-tree.txt \
+  py $C/imx8mp-gles3-compare.py --gpu vivante --tsv --causes $C/imx8mp-gles3-causes.tsv --table $C/imx8mp-gles3-tree.txt \
     "$OUT/notpass-run.tsv" "$OUT/host-vivante.tsv"; } >"$OUT/compare.tsv" || { echo "stop: compare.py failed" >&2; exit 1; }
 echo "4 compare: $(grep -vc '^#' "$OUT/compare.tsv") rows (host vivante $(grep -c '^vivante' "$OUT/host-vivante.tsv")) -> compare.tsv"
 

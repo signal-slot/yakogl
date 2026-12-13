@@ -35,7 +35,7 @@ R=$O/root
 H=docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv
 mkdir -p "$R/tools/cts" "$R/${H%/*}" || exit 2
 for f in "$HERE"/imx8mp-*.py "$HERE"/imx8mp-*.sh "$HERE/slices.py" "$HERE/gles3-mustpass.txt" \
-    "$HERE/imx8mp-gles3-tree.txt" "$HERE/imx8mp-gles3-causes.tsv"; do
+    "$HERE/imx8mp-gles3-tree.txt" "$HERE/imx8mp-gles3-causes.tsv" "$HERE/imx8mp-gles3-campaign.txt"; do
   cp "$f" "$R/tools/cts/" || exit 2
 done
 cp -r "$FIX/tools/cts/log" "$R/tools/cts/" || exit 2
@@ -46,6 +46,11 @@ B=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 BR=$(snap | md5sum)
 sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915 "$O/out" >"$O/summary.txt" || { cat "$O/summary.txt"; echo "FAIL finish.sh exit"; exit 1; }
 cat "$O/summary.txt"
+# no --commit: the default is the declared campaign commit, and compare prints no warning
+DECL=$(grep -v '^[[:space:]]*\(#\|$\)' "$HERE/imx8mp-gles3-campaign.txt" | head -1 | tr -d '[:space:]' | cut -c1-8)
+sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial "$O/def" >"$O/def.txt" 2>"$O/def.err" || { echo "FAIL default-commit run"; fail=1; }
+ck "default commit ($DECL) gives the same compare.tsv" "$O/out/compare.tsv" "$O/def/compare.tsv"
+grep -qi 'warn' "$O/def.err" && { echo "FAIL stderr has a warning"; fail=1; } || echo "ok   no warning on stderr"
 [ "$(grep -c '^[1-6] ' "$O/summary.txt")" -eq 6 ] && echo "ok   six summary lines" || { echo "FAIL summary lines"; fail=1; }
 mkdir "$O/log"
 for d in "$R"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows*; do ln -s "$d" "$O/log/"; done
