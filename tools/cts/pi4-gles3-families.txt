@@ -37,6 +37,7 @@ ns-allowed-default-fb-no-multisample	dEQP-GLES3.functional.multisample.default_f
 # ---- RC14 / plan #368: MRT, draw-buffer count ----
 RC14-limit-max-draw-buffers	dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_*,dEQP-GLES3.functional.state_query.integers.max_color_attachments_*
 RC14-constexpr-max-draw-buffers	dEQP-GLES3.functional.shaders.constant_expressions.other.complex_fragment,dEQP-GLES3.functional.shaders.constant_expressions.other.complex_vertex	failed to compile
+RC14-builtin-mat4-output-draw-buffers	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*
 #
 # ---- NotSupported that ES 3.0 allows ----
 ns-allowed-ext-draw-buffers-indexed	dEQP-GLES3.*	GL_EXT_draw_buffers_indexed|GL_KHR_blend_equation_advanced
