@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_reset_reason.py
 #
 # mp2s_reset_reason_selftest.sh - tools/mp2s_reset_reason.py on inline
 # synthetic records, no board, no network (plan #362, item reset-reason).

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: .github/actions/gate-env/action.yml .github/workflows/gate.yml tools/cts/deps.toml
+# gate-reads: tools/cts/deps_env.py tools/env/gate-warm-check.sh tools/testdata/gate_warm_check/**
 #
 # Self-test of tools/env/gate-warm-check.sh on the fixtures of
 # tools/testdata/gate_warm_check/, where deps.toml marks GAMMA job_built (the

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: docs/notes/stm32mp257f-dk-standalone.md driver/tools/mp2-standalone/build.sh
+# gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: driver/tools/mp2-standalone/testdata/console-lines-note.txt
+# gate-reads: driver/tools/uboot-mp2/mp2-mmc.cmd tools/uboot_script.py
 #
 # selftest.sh: host check of the DK standalone script, no board, no network.
 #   - build.sh builds boot.scr.uimg and prints its sha256, which equals the
