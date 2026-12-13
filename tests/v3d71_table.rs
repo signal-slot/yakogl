@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The `gpu-v3d71` build's table (plan items feat71 and table71-draw): the
 //! feature picks the V3D 7.1 table `yakogl_backend_v3d71`
-//! (src/v3d/table71.rs) as the V3D table `g_backend` links (src/backend.rs,
-//! `v3d_table`), not the 4.2 one; its constant answers are the design
+//! (src/v3d/table71.rs) as the V3D table `g_backend` links (`v3d_table`,
+//! src/v3d/mod.rs), not the 4.2 one; its constant answers are the design
 //! note's (docs/notes/v3d71-table71.md section 1); its init checks the VPM
 //! and the hub identity and takes the job arenas from the OSAL; a draw it
 //! cannot record is refused by name; and with nothing recorded the job

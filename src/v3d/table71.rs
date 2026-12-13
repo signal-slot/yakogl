@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The Raspberry Pi 5's V3D 7.1 table, `yakogl_backend_v3d71`: the build's
-//! `g_backend` when `gpu-v3d71` is on (src/backend.rs, `v3d_table`), in
+//! `g_backend` when `gpu-v3d71` is on (`v3d_table`, src/v3d/mod.rs), in
 //! place of the 4.2 table `yakogl_backend_v3d` (roadmap stage 5, P9;
 //! docs/notes/v3d71-table71.md, docs/notes/v3d71-gl-table.md section 4).
 //!

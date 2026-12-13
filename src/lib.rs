@@ -24,7 +24,10 @@
 //! `yakogl-pvr`, re-exported as `pvr`, `vivante/` the crate
 //! `yakogl-vivante`, re-exported as `vivante`, `v3d/` the crate
 //! `yakogl-v3d`, re-exported as `v3d`, and `mali/` the crate `yakogl-mali`,
-//! re-exported as `mali`.
+//! re-exported as `mali`. This crate is the facade over them: what it
+//! defines itself is `g_backend`, the table of the build's GPU
+//! (src/backend.rs, where the back end is known), and the layout assertions
+//! of the C ABI that `yakogl-tools abi-layout` writes (src/abi_layout.rs).
 //!
 //! Threading: like the C library it replaces, YakoGL is single-threaded by
 //! contract (one thread issues GL/EGL calls). Global state lives in
@@ -39,13 +42,8 @@
 // Bare-metal targets stay no_std even with host-test, so that its
 // compile_error below is what the build reports.
 #![cfg_attr(any(not(feature = "host-test"), target_os = "none"), no_std)]
+// `g_backend` is the C symbol's name.
 #![allow(non_upper_case_globals)]
-#![allow(clippy::missing_safety_doc)]
-#![allow(clippy::too_many_arguments)]
-// Clippy from 2026-10 widens needless_range_loop to loops whose index also
-// names the slot (handle allocators, parallel arrays); an iterator there reads
-// worse than the index.
-#![allow(clippy::needless_range_loop)]
 
 // The rules every build is held to before this crate is compiled are
 // yakogl-core's (src/core/lib.rs), the lowest crate that reads the features
