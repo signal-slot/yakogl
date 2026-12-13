@@ -18,6 +18,7 @@ step() {
   LANE_PULL=0
   ROW_READS=
   ROW_READS_AT=
+  ROW_READS_LABEL=
   ROW_USES=
   ROW_KEY=
   ROW_NEEDS=
@@ -62,10 +63,12 @@ step() {
     return 0
   fi
   # YAKOGL_CHECK_PLAN=reach: each plan line also says what reaches the row,
-  # its scopes and its test targets (tools/check_scope_selftest.sh).
+  # its scopes, its test targets, its lanes and its reads globs
+  # (tools/check_scope_selftest.sh).
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
     local text
-    printf -v text 'plan  %s\treach %s; tests%s; uses%s' "$label" "$ROW_SCOPES" "$row_tests" "${row_uses:+ $row_uses}"
+    printf -v text 'plan  %s\treach %s; tests%s; uses%s; globs%s' "$label" "$ROW_SCOPES" "$row_tests" \
+      "${row_uses:+ $row_uses}" "${row_reads:+ $row_reads}"
     queue_line "$text"
     oks=$((oks + 1))
     return 0

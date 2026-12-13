@@ -7,7 +7,6 @@
 # synthetic records. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali sweep_shrink self-test
 # gate-row: run: tools/gate/rows/mali-sweep-shrink.sh
-# gate-row: scope: mali
 # gate-row: reads: tests/* tools/cts/log/* tools/cts/log/*/*.log tools/cts/log/*/*/*.log
 # gate-row:   tools/cts/log/*/20261130-184922-t6-uboot-reads/uart.log
 # gate-row:   tools/cts/log/*/20261201-113400-t6-uboot-reads/uart.log
