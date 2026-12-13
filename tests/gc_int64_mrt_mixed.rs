@@ -340,15 +340,15 @@ fn tiling_round_trips_each_targets_bytes() {
     wt::retire(|_| false);
     assert_eq!(wt::counts(), (tiled0 + pixels, untiled0 + pixels));
     assert!(!wt::narrow_newer(&[]));
-    for k in 0..3 {
-        assert_eq!(f.bufs[k], image(&FORMATS, k, 2), "target {k}: every pixel back, the row padding untouched");
+    for (k, buf) in f.bufs.iter().enumerate().take(3) {
+        assert_eq!(*buf, image(&FORMATS, k, 2), "target {k}: every pixel back, the row padding untouched");
     }
 
     /* in and straight back out, nothing drawn: bit for bit */
     assert_eq!(wt::prepare_targets(&targets, || panic!("no finish")), 0);
     wt::bind_targets(&targets, 4).expect("bound");
     wt::retire(|_| false);
-    for k in 0..3 {
-        assert_eq!(f.bufs[k], image(&FORMATS, k, 2), "target {k}");
+    for (k, buf) in f.bufs.iter().enumerate().take(3) {
+        assert_eq!(*buf, image(&FORMATS, k, 2), "target {k}");
     }
 }
