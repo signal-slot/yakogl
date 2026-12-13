@@ -5,8 +5,8 @@
 # Two runs at once in one checkout: each keeps its own TMPDIR and jobserver
 # FIFO, and the FIFO is never inside the checkout.
 # gate-row: row: tools   check.sh runs: scratch directories and the jobserver FIFO are the run's own
+# gate-row: scope: local
 # gate-row: run: tools/check_run_dirs_selftest.sh
-# gate-row: scope: tools local
 # gate-row: reads: tools/check.sh tools/selftest_checks.sh
 #
 # Two tools/check.sh runs in one checkout at once keep out of each other's

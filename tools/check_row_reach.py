@@ -13,11 +13,14 @@ gap) of the full plan, each with the scopes and test targets that reach it.
 From it this tool gives the answer `tools/check.sh --changed` gives, without
 starting check.sh once per change: the paths' scopes come from one
 `tools/check.sh --scope-of`, and for the `tests` scope the targets from
-tools/check_tests_reach.py, and each row is chosen as wanted() chooses it.
+tools/check_tests_reach.py, and each row is chosen as wanted() chooses it
+(a row that declares its reads, the listing's `globs`, by them:
+tools/check_reads.py).
 tools/check_scope_selftest.sh uses it (issue #25328) and compares it with
 check.sh's own plan for a few paths, so the two cannot drift apart.
 
 --own-files: every row is reached by a change of each tracked file it names
+(a row that declares its reads, by its globs)
 (a test target it runs, a path in its label, and for a row of a check.rows
 file a word of its command -- the script or the tool it runs, the files it
 passes -- and the files its input key names: a file, every file under a
@@ -51,7 +54,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROW = re.compile(r"^(plan|gap) +(.*)\treach (.*); tests([^;]*)(?:; uses(.*))?$")
+sys.path.insert(0, HERE)
+import check_reads  # noqa: E402
+ROW = re.compile(r"^(plan|gap) +(.*)\treach (.*?); tests([^;]*)(?:; uses([^;]*))?(?:; globs(.*))?$")
 BRACE = re.compile(r"tests/([a-z0-9_]*)\{([a-z0-9_,]+)\}([a-z0-9_]*)\.rs")
 PATH = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+)")
 ROOT_TEST = re.compile(r"tests/([a-z0-9_]+)\.rs")
@@ -66,12 +71,13 @@ def load_tests_reach():
 
 
 def read_listing(stream):
-    """(kind, label, scopes, tests, lanes) of each row and gap, in order."""
+    """(kind, label, scopes, tests, lanes, reads) of each row and gap, in order."""
     rows = []
     for line in stream:
         m = ROW.match(re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip("\n")))
         if m:
-            rows.append((m.group(1), m.group(2), m.group(3).split(), m.group(4).split(), (m.group(5) or "").split()))
+            rows.append((m.group(1), m.group(2), m.group(3).split(), m.group(4).split(), (m.group(5) or "").split(),
+                         (m.group(6) or "").split()))
     if not rows:
         sys.exit("check_row_reach.py: no `plan  <row>\\treach ...` line on stdin (YAKOGL_CHECK_PLAN=reach)")
     return rows
@@ -111,7 +117,12 @@ class Change:
         if row_tests and self.targets:
             if self.targets == "ALL" or set(row_tests) & set(self.targets):
                 return True
-        return any(s == "all" or (s == "licence" and self.paths) or s in self.scopes for s in row_scopes)
+        return any(s == "all" or s in self.scopes for s in row_scopes)
+
+    def reached(self, row_reads):
+        """A row that declares its reads: a changed path its globs match
+        (tools/check_reads.py, as check.sh's wanted() asks it)."""
+        return any(check_reads.declared(p, row_reads) for p in self.paths)
 
 
 def commands(tracked):
@@ -158,16 +169,17 @@ def main(argv):
         out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout
         tracked = set(out.splitlines())
         words = commands(tracked)
-        pairs = [(label, s, t, f) for kind, label, s, t, _ in rows if kind == "plan"
+        pairs = [(label, s, t, f, rd) for kind, label, s, t, _, rd in rows if kind == "plan"
                  for f in sorted(named(label, t, tracked, words.get(label, ())))]
-        scopes = scopes_of({f for *_, f in pairs})
+        scopes = scopes_of({p[3] for p in pairs})
         bad = []
-        for label, s, t, f in pairs:
+        for label, s, t, f, rd in pairs:
             root = ROOT_TEST.fullmatch(f)
             # a changed root tests/<t>.rs reaches <t> whenever it has the tests scope
             if root and root.group(1) in t and "tests" in scopes[f]:
                 continue
-            if not Change([f], scopes, tests_reach).wanted(s, t):
+            change = Change([f], scopes, tests_reach)
+            if not (change.reached(rd) if rd else change.wanted(s, t)):
                 bad.append((label, f))
         print("checked %d" % len(pairs))
         for label, f in bad:
@@ -193,7 +205,7 @@ def main(argv):
 def lanes_check(rows, plans):
     """Each plan's every planned row that reads a lane (r:NAME, the listing's
     `uses`) comes after a planned row that writes it (w:NAME)."""
-    lanes = {label: ls for _, label, _, _, ls in rows}
+    lanes = {label: ls for _, label, _, _, ls, _ in rows}
     bad = []
     for path in plans:
         written = set()
@@ -233,10 +245,10 @@ def plan_text(rows, change):
         out.append("plan  %s" % label)
         n_ok += 1
 
-    for kind, label, s, t, lanes in rows:
+    for kind, label, s, t, lanes, reads in rows:
         if RUNNER_ROWS.match(label):
             continue
-        if not change.wanted(s, t):
+        if not (change.reached(reads) if reads else change.wanted(s, t)):
             out.append("skip  %s" % label)
             n_skip += 1
             for u in lanes:
