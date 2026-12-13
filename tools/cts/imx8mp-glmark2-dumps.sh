@@ -59,7 +59,7 @@
 #            serial bridge of target:imx8mp-console) comes from the
 #            environment, never from a file; board.sh then captures
 #            console.raw, console.ts and console.txt ("HH:MM:SS line") into the
-#            record. Then glmark2-fb.py --scene <the glmark2 scene name> on
+#            record. Then glmark2-fb.py --scene "<the full scene string, [type] options>" on
 #            <record>/console-live.txt: console.txt (kept as it is) up to a
 #            "board: record" line if there is one (the Pi 4's replay; this
 #            board's image has none), the whole file otherwise. PNG:
@@ -408,11 +408,15 @@ live_part() {
     awk '/board: record/ { exit } { print }' "$1"
 }
 
-# scene_name ARG: the glmark2 scene of a "-b <scene>[:<options>]" argument, as
-# the dump's "glmark2-fb: <scene> <w>x<h> begin" line names it
+# scene_name ARG: the full scene string of a "-b <type>[:<options>]" argument, as
+# the dump's "glmark2-fb: <scene> <w>x<h> begin" line names it: "[<type>] <options>",
+# "[<type>] <default>" without options. Never the type alone: two scenes of one
+# type (shading, bump, desktop, loop, ...) in one console are told apart by it.
 scene_name() {
-    local s=${1#-b }
-    echo "${s%%:*}"
+    local s=${1#-b } t o
+    t=${s%%:*}
+    if [ "$t" = "$s" ]; then o='<default>'; else o=${s#*:}; fi
+    echo "[$t] $o"
 }
 
 # decode_live RECORD LABEL ARG: RECORD/console-live.txt, then RECORD/LABEL.png
@@ -523,12 +527,12 @@ cmd_run() {
             if [ "$SET" = 1 ]; then
                 while IFS=$'\t' read -r ml marg; do
                     echo "# one record per scene: $rec/<stamp>-$ml-<sha8>/ (meta.txt copied, commit=, set_record=, set_scenes=; the capture linked)"
-                    echo "tools/cts/glmark2-fb.py $rec/<stamp>-$ml-<sha8>/console-live.txt $rec/<stamp>-$ml-<sha8>/$ml.png --scene $(scene_name "$marg")"
+                    echo "tools/cts/glmark2-fb.py $rec/<stamp>-$ml-<sha8>/console-live.txt $rec/<stamp>-$ml-<sha8>/$ml.png --scene \"$(scene_name "$marg")\""
                 done <<< "$MEMBERS"
                 continue
             fi
             echo "awk '/board: record/ { exit } { print }' $rec/<record of $l>/console.txt > $rec/<record of $l>/console-live.txt"
-            echo "tools/cts/glmark2-fb.py $rec/<record of $l>/console-live.txt $rec/<record of $l>/$l.png --scene $(scene_name "$arg")"
+            echo "tools/cts/glmark2-fb.py $rec/<record of $l>/console-live.txt $rec/<record of $l>/$l.png --scene \"$(scene_name "$arg")\""
             continue
         fi
         [ -s "$img/$l/zephyr/zephyr.bin" ] || { echo "$l: no image $img/$l/zephyr/zephyr.bin" >&2; rc=1; continue; }
@@ -802,6 +806,15 @@ probes, c, cq, mean = fb.picture_value(w, h, rows2)
 pic2 = ("%dx%d; probes c %s00, tl %s00, tr %s00, bl %s00, br %s00; crc16 %04x, crc16q %04x; "
         "mean %d %d %d; black no" % ((w, h) + tuple(p.hex() for p in probes) + (c, cq) + tuple(mean)))
 R2 = ["glmark2-fb: %d %04x %s" % (y, fb.crc16(r), base64.b64encode(r).decode()) for y, r in enumerate(rows2)]
+# two scenes of one type in one console (shading phong, then cel)
+rows3 = [bytes((x * 13 + y * 5 + c * 2) & 255 for x in range(w) for c in range(3)) for y in range(h)]
+R3 = ["glmark2-fb: %d %04x %s" % (y, fb.crc16(r), base64.b64encode(r).decode()) for y, r in enumerate(rows3)]
+R2 = ["glmark2-fb: %d %04x %s" % (y, fb.crc16(r), base64.b64encode(r).decode()) for y, r in enumerate(rows2)]
+def dump(scene, rs, rr):
+    return (["glmark2-fb: %s %dx%d begin" % (scene, w, h)] + rr
+            + ["glmark2-fb: end crc32 %08x" % (binascii.crc32(b"".join(rs)) & 0xFFFFFFFF)])
+write("same", ["gc_wdog_arm: armed"] + dump("[shading] shading=phong", rows2, R2)
+      + dump("[shading] shading=cel", rows3, R3) + ["glmark2: done"])
 two = (head + R + tail + ["glmark2-fb: [terrain] <default> %dx%d begin" % (w, h)] + R2
        + ["glmark2-fb: end crc32 %08x" % (binascii.crc32(b"".join(rows2)) & 0xFFFFFFFF),
           "glmark2-picture: [terrain] <default>: " + pic2])
@@ -827,6 +840,30 @@ PY
     cmp -s "$d/ok.orig" "$d/ok/console.txt" || { echo "self-test: console.txt changed" >&2; rc=1; }
     decode_live "$d/ok" gm-s "-b shading" > /dev/null 2>&1 && { echo "self-test: another scene's dump accepted" >&2; rc=1; }
     [ ! -e "$d/ok/gm-s.png" ] || { echo "self-test: a PNG for another scene's dump" >&2; rc=1; }
+    # two scenes of one type in one set: each dump goes to its own scene, by the full scene string
+    decode_live "$d/same" gm-ph "-b shading:shading=phong" > /dev/null 2>&1 || { echo "self-test: same-type scene 1 refused" >&2; rc=1; }
+    decode_live "$d/same" gm-cel "-b shading:shading=cel" > /dev/null 2>&1 || { echo "self-test: same-type scene 2 refused" >&2; rc=1; }
+    if [ -s "$d/same/gm-ph.png" ] && [ -s "$d/same/gm-cel.png" ]; then
+        cmp -s "$d/same/gm-ph.png" "$d/same/gm-cel.png" && { echo "self-test: two same-type scenes decode to one picture" >&2; rc=1; }
+        # the first scene's PNG is the dump of rows2 (the second dump of "two" below), not the last dump in the log
+        python3 - "$d/same/gm-ph.png" "$d/same/gm-cel.png" <<'PY' || { echo "self-test: same-type PNGs are not each their own dump" >&2; rc=1; }
+import sys, zlib
+def raw(p):
+    b = open(p, "rb").read(); i = 8; out = b""
+    while i < len(b):
+        n = int.from_bytes(b[i:i + 4], "big"); t = b[i + 4:i + 8]
+        if t == b"IDAT": out += b[i + 8:i + 8 + n]
+        i += 12 + n
+    return zlib.decompress(out)
+a, c = raw(sys.argv[1]), raw(sys.argv[2])
+w, h = 8, 6
+def exp(f): return b"".join(b"\0" + bytes(f(x, y, k) & 255 for x in range(w) for k in range(3)) for y in range(h))
+sys.exit(0 if a == exp(lambda x, y, k: x * 3 + y * 7 + k * 11) and c == exp(lambda x, y, k: x * 13 + y * 5 + k * 2) else 1)
+PY
+    else
+        echo "self-test: same-type scenes lack PNGs" >&2; rc=1
+    fi
+    decode_live "$d/same" gm-gou "-b shading:shading=gouraud" > /dev/null 2>&1 && { echo "self-test: a same-type scene without a dump accepted" >&2; rc=1; }
     decode_live "$d/bad" gm-t "-b texture:texture-filter=mipmap" > /dev/null 2>&1
     [ $? -eq 1 ] || { echo "self-test: damaged dump not exit 1" >&2; rc=1; }
     [ ! -e "$d/bad/gm-t.png" ] || { echo "self-test: damaged PNG kept under the record's name" >&2; rc=1; }
@@ -1135,7 +1172,7 @@ self_test() {
     out=$(IMX8MP_DUMP_BOARD=x2 IMX8MP_DUMP_SET=1 IMX8MP_DUMP_X2_CONSOLE_RETURN=1 bash "$0" --dry-run run "$ci" /rec 1 23)
     out=${out//"$ci"//img}
     case $out in
-    "timeout -k 10 1820 env LOCK_WAIT=0 HOLD_MAX=1820 X2_WAIT_BACK_MAX=920 BOARD_STEP_LOG=<tmp> X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev RUN_BOUND=920 RETURN_BOUND=$RETURN_BOUND tools/board.sh x2 run /img/gmset-01-23/zephyr/zephyr.bin /rec gmset-01-23"*"IMX8MP_DUMP_X2_CONSOLE_RETURN=1"*"/rec/<stamp>-gm01-build-<sha8>/gm01-build.png --scene build"*"/rec/<stamp>-gm23-terrain-<sha8>/gm23-terrain.png --scene terrain"*) ;;
+    "timeout -k 10 1820 env LOCK_WAIT=0 HOLD_MAX=1820 X2_WAIT_BACK_MAX=920 BOARD_STEP_LOG=<tmp> X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev RUN_BOUND=920 RETURN_BOUND=$RETURN_BOUND tools/board.sh x2 run /img/gmset-01-23/zephyr/zephyr.bin /rec gmset-01-23"*"IMX8MP_DUMP_X2_CONSOLE_RETURN=1"*"/rec/<stamp>-gm01-build-<sha8>/gm01-build.png --scene \"[build] use-vbo=false\""*"/rec/<stamp>-gm23-terrain-<sha8>/gm23-terrain.png --scene \"[terrain] <default>\""*) ;;
     *) rm -rf "$ci"; echo "self-test: set run lines: $out" >&2; return 1 ;;
     esac
     [ "$(grep -c 'board.sh x2 run' <<< "$out")" = 1 ] || { rm -rf "$ci"; echo "self-test: a set jumps more than once" >&2; return 1; }
