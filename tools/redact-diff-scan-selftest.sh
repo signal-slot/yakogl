@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/redact-diff-scan.py
 #
 # redact-diff-scan-selftest.sh - tools/redact-diff-scan.py on a throwaway git
 # repository in $TMPDIR (plan #388, criterion c7).

@@ -1,6 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/pr-c7-check.sh
+# gate-reads: tools/cts/testdata/pr-c7-check/defaulty/docs/notes/pvr-render-pool.md
+# gate-reads: tools/cts/testdata/pr-c7-check/defaulty/driver/zephyr/Kconfig
+# gate-reads: tools/cts/testdata/pr-c7-check/missing/docs/notes/pvr-render-pool.md
+# gate-reads: tools/cts/testdata/pr-c7-check/missing/driver/zephyr/Kconfig
+# gate-reads: tools/cts/testdata/pr-c7-check/nocite/**
+# gate-reads: tools/cts/testdata/pr-c7-check/pass/docs/notes/pvr-render-pool.md
+# gate-reads: tools/cts/testdata/pr-c7-check/pass/driver/zephyr/Kconfig
 #
 #   tools/cts/pr-c7-check-selftest.sh
 #

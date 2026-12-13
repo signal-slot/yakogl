@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/glmark2-pictures.txt tools/cts/imx8mp-glmark2-dumps.sh
+# gate-reads: tools/cts/imx8mp-glmark2-issue-texts.py tools/cts/imx8mp-glmark2-verdicts.py
+# gate-reads: tools/cts/imx8mp-glmark2-wrongscene.py
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-verdicts/skeleton.md
 # Self-test of imx8mp-glmark2-wrongscene.py on synthetic notes in $TMPDIR
 # (made from the by-eye note, which is only read). Exit 2 without TMPDIR.
 set -u

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2_dt_overlap_check.py
 # Host selftest of tools/mp2_dt_overlap_check.py; fixtures are written at run
 # time. No board, python3 standard library only.
 set -u

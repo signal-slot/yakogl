@@ -23,7 +23,8 @@ commit that adds it: --blocks prints those rows as tools/check_rows.py
 --blocks prints a declared row (the same fields), each labelled `tools
 <path>`, run by check.sh's selftest_row (no argument, a TMPDIR of its own)
 and under the scopes of its path (`@path`: check.sh's map of paths; `tools`
-where the path reaches every row). One that needs an argument, a lane or a host input
+where the path reaches every row), reading what the `# gate-reads:` lines of
+its header name and itself (reads_of). One that needs an argument, a lane or a host input
 has a row of its own, which names it. A self-test that runs others and is not in RUNNERS costs
 a second run of those; it never leaves one out.
 """
@@ -50,6 +51,8 @@ SCOPE_MAP = re.compile(r"^path_scopes\(\) \{\n.*?^\}\n", re.M | re.S)
 # that may carry one (tools/check_rows.py)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_rows import HEADER, HEADER_SPECS, US  # noqa: E402
+# a line of a self-test's header that names files its row reads
+READS = "# gate-reads:"
 # what may stand next to a name without being part of a longer one
 WORD = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
 
@@ -156,8 +159,24 @@ def blocks(paths):
     scope is `@path`: check.sh gives the row the scopes of its path, by its
     own map of paths (scopes_of there; `tools` where the path reaches every
     row)."""
-    return [US.join(["row", p, "tools   " + p, "@path", "", "", "", "", "", "", "", "", "", "selftest_row", p])
+    return [US.join(["row", p, "tools   " + p, "@path", "", "", "", "", "", "", "", "", "", " ".join(reads_of(p)),
+                     "selftest_row", p])
             for p in paths]
+
+
+def reads_of(path):
+    """The files a self-test's row reads: the globs of the `# gate-reads:`
+    lines of its header (the lines from the top up to the first that is
+    neither empty nor starts with `#`), and the self-test itself. check.sh
+    traces the row and fails it on a read no glob matches
+    (tools/check_reads.py check-row)."""
+    globs = []
+    for line in Path(path).read_text(errors="replace").splitlines():
+        if line.strip() and not line.startswith("#"):
+            break
+        if line.startswith(READS):
+            globs += line[len(READS):].split()
+    return globs + ([path] if path not in globs else [])
 
 
 if __name__ == "__main__":
