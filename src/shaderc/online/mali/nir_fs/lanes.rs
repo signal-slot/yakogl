@@ -1,0 +1,519 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! Derivative, coordinate and cube lanes, and the late rules over the
+//! pairs.
+
+use super::*;
+
+/// Lane `v`, a product by -2.0, is `reflect`'s `-2.0 * dot(N, I)`: read
+/// only as the first source of an `ffma` (`reflect` is `I - 2.0 * dot(N,
+/// I) * N`, which the front end lowers to `ffma(-2.0 * d, N, I)`). Mesa makes
+/// `2.0 * d` `fadd(d, d)` (nir_opt_algebraic.py:274) and the negation a
+/// modifier of each reader, whatever `d`'s operands are (gm2_l6refl_1,
+/// `I` a negation with a constant under it: `FADD.v2f16 r5, r5^.h00,
+/// r5^.h00`, then `FMA.v2f16 r2, r5.neg.h00, r3.h00, r2^.h00`), as
+/// [`vec_tree`]'s forms have it (fsvec_reflect_mediump).
+pub(super) fn reflect_scale(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    let mut read = false;
+    for (u, _) in f.nir.uses(n) {
+        let nd = f.nir.nodes[u as usize];
+        if nd.kind != Kind::Alu(Alu::Ffma) || nd.src[0] != v {
+            return false;
+        }
+        read = true;
+    }
+    read
+}
+
+/// Lane `v` is the `fneg` that `fmul(fneg(a), b)`'s rule makes of a vector
+/// product (nir_opt_algebraic.py:2387, [`Fs::op`]): an `fneg` of an `fmul`
+/// of the same IR instruction, both lanes of a vector operation. Mesa's
+/// replacement is a vector `fmul`, then a vector `fneg`, each split by
+/// `nir_lower_alu_width` afterwards: every pair's product stands before
+/// every pair's negation (gm2_cprod_1's `normalize(-vp.xyz)`: the xy and z
+/// `FMA.v2f16` by the `FRSQ.f16`, then the two `FADD.v2f16 .neg`), as
+/// `sqrt`'s `frcp` after both pairs' `frsq` ([`lane_tree`]).
+pub(super) fn late_neg(f: &Fs<'_>, v: Val) -> bool {
+    match (v, f.alu_of(v)) {
+        (Val::Lane(n, _), Some((Alu::Fneg, [s @ Val::Lane(m, _), ..]))) => {
+            matches!(f.alu_of(s), Some((Alu::Fmul, _)))
+                && f.key(s) == f.key(v)
+                && f.is_vector_node(n)
+                && f.is_vector_node(m)
+        }
+        _ => false,
+    }
+}
+
+/// Node `p` of one lane ([`lane_tree`]), one node for one value
+/// (`nir_opt_cse`): `normalize`'s `frsq` read by the x,y pair's product and
+/// by z's (fsvec_normalize_mediump: one `FRSQ.f16`), its tree's leaves and
+/// operations made once.
+pub(super) fn lone_node(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
+    if let Some(i) = (0..pr.n).find(|&i| pr.scalar[i] && pr.nodes[i] == p) {
+        return Ok(i as u8);
+    }
+    let x = pr.push(p, place)?;
+    pr.scalar[x as usize] = true;
+    Ok(x)
+}
+
+/// A derivative's operand `v` ([`lane_tree`]'s `Fddx` / `Fddy` arm) as
+/// nodes of one lane, the forms fsarith_138_deriv draws (docs/notes/
+/// mali-derivatives.md 2): a varying's lane, read from its converted pair
+/// (`V2F32_TO_V2F16 r0, r0^, r1^`, both lanes of the aligned pair
+/// converted together: [`Leaf::Half`] through the lane's own half, which
+/// [`op`] widens for the `CLPER` or the product reads as `r0.h11`); a lane
+/// of the narrowed position alone ([`Leaf::FragLane`], `FADD.f32 r3.h0`);
+/// or, with `scaled`, `dFdy`'s product of one of those with the y-flip's
+/// narrowed lane (`FMA.v2f16 r1, r1^.h00, r2.h00, 0x0.neg`), the narrowing
+/// `f2f16(T.x)` one node for the shader (`FADD.f32 r2.h0, u2.w0, 0x0.neg`,
+/// `nir_opt_cse`). A uniform's component, a texel, a constant or any
+/// computed lane has no reference ([`MaliError::FsOperandForm`]).
+pub(super) fn deriv_operand(
+    f: &Fs<'_>,
+    pr: &mut Pairs,
+    v: Val,
+    pair: u8,
+    ubo: &UboLayout,
+    scaled: bool,
+) -> Result<u8, MaliError> {
+    let place = (f.key(v), pair);
+    let wpos16 = |f: &Fs<'_>, t: Val| match t {
+        Val::Lane(n, 0) => matches!(
+            f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src: [Val::Lane(u, 0), ..] }
+                if matches!(f.nir.nodes[u as usize].kind, Kind::Uniform { dword: FB_WPOS_Y_TRANSFORM, .. })
+        ),
+        _ => false,
+    };
+    let p = match (f.alu_of(v), f.input_lane(v), f.frag16_lane(v)) {
+        /* the narrowed position's lane (its `f2f16` node, [`Fs::frag_coord16`]) */
+        (_, _, Some(c)) => P::Leaf(Leaf::FragLane(c)),
+        (Some((Alu::Fmul, [a, t, _])), ..) if scaled && wpos16(f, t) => {
+            let x = deriv_operand(f, pr, a, pair, ubo, false)?;
+            /* the narrowed `T.x`, once: the fp32 state word (its own row of
+             * the block, select.rs `UboLayout::fs16`) through `(F2f16, 16, 1)` */
+            let base = ubo.word(FB_WPOS_Y_TRANSFORM).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let leaf = Leaf::Uniform { base, comp: 0, swz: Swz::H01 };
+            let made = (0..pr.n).find(|&i| match pr.nodes[i] {
+                P::Op(Alu::F2f16, [l, ..]) => pr.nodes[l as usize] == P::Leaf(leaf),
+                _ => false,
+            });
+            let s = match made {
+                Some(i) => i as u8,
+                None => {
+                    let l = pr.push(P::Leaf(leaf), (f.key(t), pair))?;
+                    pr.scalar[l as usize] = true;
+                    let s = pr.push(P::Op(Alu::F2f16, [l, 0, 0]), (f.key(t), pair))?;
+                    pr.scalar[s as usize] = true;
+                    s
+                }
+            };
+            P::Op(Alu::Fmul, [x, s, 0])
+        }
+        (None, Some((loc, c)), _) if (loc as usize) < MAX_VARYINGS => {
+            let (k, c) = index(f, loc, c)?;
+            /* the lane's aligned pair, both lanes of the load and both
+             * read (a lane converted alone, as `dFdy(v.y)` of a varying
+             * whose x the colour does not read, has no reference here:
+             * [`pair_read`]) */
+            if (c | 1) >= f.varyings[k as usize].comps || !pair_read(f, k, c) {
+                return Err(MaliError::FsOperandForm);
+            }
+            P::Leaf(Leaf::Half { k, h: c / 2, swz: if c % 2 == 0 { Swz::H00 } else { Swz::H11 } })
+        }
+        _ => return Err(MaliError::FsOperandForm),
+    };
+    let x = pr.push(p, place)?;
+    pr.scalar[x as usize] = true;
+    Ok(x)
+}
+
+/// Lane `v` of a mediump shader's computed texture coordinate as nodes of
+/// one lane ([`TexCoord::Computed`]): the form case 121 draws, a product of
+/// a component of the run-time indexed element and a constant (`c.w *
+/// 0.5`, case121.expect.json's `FMA.v2f16 r2, r1.h11, 0x38000000.h11,
+/// 0x0.neg`, each source its own half in both lanes). Any other form has no
+/// reference ([`MaliError::TexCoord`]).
+pub(super) fn coord_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val) -> Result<u8, MaliError> {
+    let place = (f.key(v), 0);
+    let p = match (f.alu_of(v), f.ubo_lane(v), v) {
+        (Some((Alu::Fmul, s)), ..) => {
+            let x = coord_lane(f, pr, s[0])?;
+            let y = coord_lane(f, pr, s[1])?;
+            P::Op(Alu::Fmul, [x, y, 0])
+        }
+        (None, Some(c), _) => P::Leaf(Leaf::UboLane(c)),
+        /* a product with 2.0 is the late rules' `fadd(a, a)`: no reference */
+        (None, None, Val::Const(F32_TWO)) => return Err(MaliError::AlgebraicForm),
+        (None, None, Val::Const(c)) => P::Leaf(Leaf::Const(u32::from(f16_rtne(c).ok_or(MaliError::Fp16Inexact)?))),
+        _ => return Err(MaliError::TexCoord),
+    };
+    let x = pr.push(p, place)?;
+    pr.scalar[x as usize] = true;
+    Ok(x)
+}
+
+/// The z lane of a mediump cube direction ([`select`]): an fp32 constant
+/// ([`cube_lane`]), or a node of one lane read through the swizzle of its
+/// half.
+#[derive(Clone, Copy)]
+pub(super) enum CubeLane {
+    F32(u32),
+    Node(u8, Swz),
+}
+
+/// A lane of a mediump cube direction the cube ops read raw ([`select`]):
+/// an fp32 constant (the link's, varyconst_101_cubebias's `0x3F800000`),
+/// or lane `c` of the varying at location `loc`, the load's word.
+#[derive(Clone, Copy)]
+pub(super) enum RawLane {
+    F32(u32),
+    Input(u8, u8),
+}
+
+/// A mediump cube direction ([`select`]): x and y one fp16 pair and z a
+/// lane alone (case41), or three raw lanes (varyconst_101_cubebias).
+#[derive(Clone, Copy)]
+pub(super) enum CubeDir {
+    Pair(u8, CubeLane),
+    Raw([RawLane; 3]),
+    /// A cube face ([`cube_face`]): one constant lane, the two others
+    /// halves of one fp16 pair, or one of them the negation of its half
+    /// alone.
+    Face([CubeLane; 3]),
+}
+
+impl CubeLane {
+    pub(super) fn node(self) -> Option<u8> {
+        match self {
+            CubeLane::Node(x, _) => Some(x),
+            CubeLane::F32(_) => None,
+        }
+    }
+}
+
+/// Lane `v` of a mediump cube direction alone: a component of an fp16
+/// uniform (its half of the word, `u2.w1.h0` in case41.expect.json), a
+/// constant (its fp16 value, which NIR folds `f2f32(f2fmp(c))` to), or a
+/// one-lane tree ([`coord_lane`]).
+pub(super) fn cube_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<CubeLane, MaliError> {
+    if let Val::Const(c) = v {
+        let h = f16_rtne(c).ok_or(MaliError::Fp16Inexact)?;
+        return Ok(CubeLane::F32(super::super::fau::half_to_float(h)));
+    }
+    if let (None, Some(d)) = (f.alu_of(v), f.uniform_dword(v)) {
+        let (w, half, base) = ubo.half(d).ok_or(MaliError::FsUniform)?;
+        let x = pr.push(P::Leaf(Leaf::Uniform { base, comp: (w - base) as u8, swz: Swz::H01 }), (f.key(v), 0))?;
+        pr.scalar[x as usize] = true;
+        return Ok(CubeLane::Node(x, if half == 0 { Swz::H00 } else { Swz::H11 }));
+    }
+    Ok(CubeLane::Node(coord_lane(f, pr, v)?, Swz::H00))
+}
+
+/// `build_cube_desc` ([`nir::Nir::cube_desc`]) of an fp32 direction as
+/// rows, in the builder's order (case41.expect.json: `CUBEFACE1`,
+/// `CUBEFACE2_V9`, `CUBE_SSEL`, `CUBE_TSEL`, `FRCP`, the `FMA`s,
+/// `MUX.i32.bit`): the staging words S and T.
+pub(super) fn cube_rows(p: &mut Prog<'_>, rows: &mut u128, d: [Src; 3]) -> Result<[Src; 2], MaliError> {
+    let mut r = |op: Alu, s: &[Src]| -> Result<Src, MaliError> {
+        Ok(Src::ssa(row(p, rows, Row { op, bits: 32, width: 1 }, s)?))
+    };
+    let half = Src::of(Idx::Const(F32_HALF));
+    let [x, y, z] = d;
+    let max = r(Alu::Cubeface1, &[x, y, z])?;
+    let face = r(Alu::Cubeface2, &[x, y, z])?;
+    let s = r(Alu::CubeSsel, &[z, x, face])?;
+    let t = r(Alu::CubeTsel, &[y, z, face])?;
+    let rcp = r(Alu::Frcp, &[max])?;
+    let k = r(Alu::Fmul, &[half, rcp])?;
+    let s = r(Alu::Ffma, &[s, k, half])?;
+    let s = r(Alu::Fclamp(clamp::ZERO_ONE), &[s])?;
+    let t = r(Alu::Ffma, &[t, k, half])?;
+    let t = r(Alu::Fclamp(clamp::ZERO_ONE), &[t])?;
+    Ok([r(Alu::BitfieldSelect, &[Src::of(Idx::Const(nir::CUBE_S_MASK)), s, face])?, t])
+}
+
+/// Node `x` is the negation of a varying's lanes (an aligned pair, a
+/// `vec2` of two lanes, a lane alone), or a sum of two such nodes: a
+/// column pair of `-matrix`, and the columns' reduction ([`select`]'s
+/// gate). A word of the colour made of such a lane and a constant is its
+/// lane's.
+pub(super) fn negated_lane_sum(pr: &Pairs, x: u8, depth: u8) -> bool {
+    let lanes =
+        |y: u8| matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { .. } | Leaf::Lanes { .. } | Leaf::Splat { .. }));
+    match pr.nodes[x as usize] {
+        P::Op(Alu::Fneg, [y, ..]) => lanes(y),
+        P::Op(Alu::Fadd, [a, b, _]) if depth < 8 => {
+            negated_lane_sum(pr, a, depth + 1) && negated_lane_sum(pr, b, depth + 1)
+        }
+        P::Leaf(Leaf::Part { x, .. } | Leaf::Lane { x, .. } | Leaf::Zext(x)) if depth < 8 => {
+            negated_lane_sum(pr, x, depth + 1)
+        }
+        _ => false,
+    }
+}
+
+/// Node `x` is the sum of a word of the fp16 uniform block and a lane alone
+/// (or that lane negated), or a sum of two such sums: a column of `matrix
+/// uniform + float`, and the columns' reduction ([`select`]'s gate).
+pub(super) fn uniform_lane_sum(pr: &Pairs, x: u8, depth: u8) -> bool {
+    let lane = |y: u8| match pr.nodes[y as usize] {
+        P::Leaf(Leaf::Splat { .. }) => true,
+        P::Op(Alu::Fneg, [z, ..]) => matches!(pr.nodes[z as usize], P::Leaf(Leaf::Splat { .. })),
+        _ => false,
+    };
+    match pr.nodes[x as usize] {
+        P::Op(Alu::Fadd, [a, b, _]) if matches!(pr.nodes[a as usize], P::Leaf(Leaf::Uniform { .. })) => lane(b),
+        P::Op(Alu::Fadd, [a, b, _]) if depth < 8 => {
+            uniform_lane_sum(pr, a, depth + 1) && uniform_lane_sum(pr, b, depth + 1)
+        }
+        P::Leaf(Leaf::Part { x, .. }) if depth < 8 => uniform_lane_sum(pr, x, depth + 1),
+        _ => false,
+    }
+}
+
+/// `bifrost_nir_lower_algebraic_late` (bifrost_nir_algebraic.py:31) after
+/// the fusion: a product with 2.0 in both halves is `fadd(a, a)`.
+pub(super) fn late_rules(pr: &mut Pairs, roots: [u8; 2]) {
+    let mut live = [false; MAX_PAIRS];
+    for r in roots {
+        mark(pr, r, &mut live);
+    }
+    for i in 0..pr.n {
+        if !live[i] {
+            continue;
+        }
+        if let P::Op(Alu::Fmul, [a, b, _]) = pr.nodes[i] {
+            /* a pair's 2.0 in both halves, a lane alone's in its low one
+             * ([`lane_tree`]) */
+            let two = |x: u8| {
+                let k = if pr.scalar[x as usize] { F16X2_TWO & 0xffff } else { F16X2_TWO };
+                pr.nodes[x as usize] == P::Leaf(Leaf::Const(k))
+            };
+            if two(b) {
+                pr.nodes[i] = P::Op(Alu::Fadd, [a, a, 0]);
+            } else if two(a) {
+                pr.nodes[i] = P::Op(Alu::Fadd, [b, b, 0]);
+            }
+        }
+    }
+}
+
+/// The nodes a tree uses; a product the fusion took is not one of them.
+/// Pair `x` is operations on gl_FragCoord's narrowed x and y
+/// ([`Leaf::Frag`]) and constants alone, one of them the position: the
+/// two-lane computed coordinate a reference draws (gm2_ideas_1).
+pub(super) fn frag_coord_tree(pr: &Pairs, x: u8) -> bool {
+    fn walk(pr: &Pairs, x: u8, depth: u8, frag: &mut bool) -> bool {
+        match pr.nodes[x as usize] {
+            P::Leaf(Leaf::Frag) => {
+                *frag = true;
+                true
+            }
+            P::Leaf(Leaf::Const(_)) => true,
+            P::Op(op, s) if depth < 8 => s.iter().take(op.arity()).all(|&y| walk(pr, y, depth + 1, frag)),
+            _ => false,
+        }
+    }
+    let mut frag = false;
+    walk(pr, x, 0, &mut frag) && frag
+}
+
+/// Pair `x` is `FMA.v2f16` of a varying's converted lanes 0 and 1
+/// ([`Leaf::Half`] of the load's first pair) by a splat constant plus a
+/// splat constant: the two-lane computed coordinate of a vec4 varying that
+/// gm2_nbshrf_4 draws (`texture2D(m, sc.st * 0.5 + 0.5)`: `LD_VAR_BUF_IMM
+/// ... .v4`, `V2F32_TO_V2F16 r0, r0^, r1^`, `FMA.v2f16 r0, r0^,
+/// 0x38000000.h11, 0x38000000.h11`, then `F16_TO_F32` of each half and the
+/// two moves to the staging words; docs/notes/mali-tex-coords.md, section
+/// TEX_COORD2). A sum alone, a product alone, a constant pair of two
+/// values, a uniform, a negation or lanes 2 and 3 have no reference, nor
+/// has the colour reading another lane of the same load (`* sc.z`).
+pub(super) fn varying_coord_tree(pr: &Pairs, x: u8) -> bool {
+    let splat = |y: u8| matches!(pr.nodes[y as usize], P::Leaf(Leaf::Const(c)) if c >> 16 == c & 0xffff);
+    let P::Op(Alu::Ffma, [a, b, c]) = pr.nodes[x as usize] else { return false };
+    let P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }) = pr.nodes[a as usize] else { return false };
+    /* the load's one reader is the coordinate's pair */
+    let reads_k = |n: &P| match *n {
+        P::Leaf(
+            Leaf::Half { k: j, .. }
+            | Leaf::Splat { k: j, .. }
+            | Leaf::Mk { k: j, .. }
+            | Leaf::Raw { k: j, .. }
+            | Leaf::RawLane { k: j, .. }
+            | Leaf::RawPair { k: j, .. }
+            | Leaf::MkInt { k: j, .. },
+        ) => j == k,
+        P::Leaf(Leaf::Lanes { k: j, e, .. }) => j == k || e == k,
+        _ => false,
+    };
+    /* the colour reading the same converted pair, and lane 2 as a word
+     * with a constant, are the coordinate's pair kept live past the
+     * look-up and the lane narrowed apart: the link's one varying for
+     * `v_color = vec4(a_coords.xyz, 1.0)` and `v_coords = a_coords`
+     * (deqp_irx_disc_static_loop_texture: `V2F32_TO_V2F16 r0, r0^, r1^`,
+     * `FADD.f32 r1.h0, r2^, 0x0.neg`, `FMA.v2f16 r2, r0, ..`, then
+     * `MKVEC.v2i16 r1, r1^.h0, u3.w0.h0` and `BLEND @r0:r1`) */
+    let shared = |n: &P| {
+        matches!(*n, P::Leaf(Leaf::Half { k: j, h: 0, swz: Swz::H01 }) if j == k)
+            || matches!(*n, P::Leaf(Leaf::Mk { k: j, c: 2, .. }) if j == k)
+    };
+    let others = pr.nodes[..pr.n].iter().enumerate().any(|(i, n)| i != a as usize && reads_k(n) && !shared(n));
+    /* or the narrowed fp32 uniform words of a struct, the factor a `vec2`
+     * of [`wide_lane`]s, the addend a half of their [`Leaf::WidePair`]
+     * (deqp_newtext_texlanes_struct_sampler_nested's `v_coords.xy * s.b.b +
+     * s.a`: `FMA.v2f16 r0, r0^, r2^, r1^.h11`) */
+    let wide_part = |y: u8| {
+        matches!(pr.nodes[y as usize], P::Leaf(Leaf::Part { x, .. })
+            if matches!(pr.nodes[x as usize], P::Leaf(Leaf::WidePair { .. })))
+    };
+    let wide = |y: u8| wide_part(y) || matches!(pr.nodes[y as usize], P::Leaf(Leaf::WideLane { .. }));
+    let factor = |y: u8| splat(y) || matches!(pr.nodes[y as usize], P::Leaf(Leaf::Pack { x, y }) if wide(x) && wide(y));
+    factor(b) && (splat(c) || wide_part(c)) && !others
+}
+
+/// Pair `x` is a sum over one varying's load that nothing else reads, of
+/// the forms `shaders.random.texture.fragment` draws (plan #387
+/// mali-train-5c, step TC-TC3), each byte-equal to Mesa 26.2.1:
+///
+/// - a constant pair minus a `vec2` varying read whole ([`Leaf::Half`] of
+///   its load's one pair): `vec2(false, true) - b`, deqp_texcoord_rnd_2d
+///   _const_sub's `FADD.v2f16 r0, 0x3C000000, r0^.neg`;
+/// - that pair plus itself: `vec2(2, 2) * l` after the late rule,
+///   deqp_texcoord_rnd_2d_splat_mul's `FADD.v2f16 r0, r0^, r0^`;
+/// - a float varying's lane and a constant as a word ([`Leaf::Mk`], the
+///   lane first) plus a constant pair: `vec2(d, c) - vec2(false, b)` of
+///   constants `c` and `b`, deqp_texcoord_rnd_2d_vec_sub's `FADD.f32 r0.h0,
+///   r0^, 0x0.neg`, `MKVEC.v2i16 r0, r0^.h0, u2.w0.h0`, `FADD_IMM.v2f16 r0,
+///   r0^, #0xBC008000`. Some(true): the word first in a sum is a
+///   production outside [`ADMITTED`] ([`select`] admits it here alone).
+///
+/// Then `F16_TO_F32` of each half and the two moves, as
+/// [`varying_coord_tree`]'s. A `vec2` varying plus a constant pair
+/// (gm2_constfold_5's `FADD_IMM.v2f16`), a product by a constant other
+/// than 2.0 and a uniform have no reference here; nor has a load the
+/// colour reads too (deqp_texcoord_disc_texture).
+pub(super) fn varying_coord_sum(pr: &Pairs, x: u8) -> Option<bool> {
+    let P::Op(Alu::Fadd, [a, b, _]) = pr.nodes[x as usize] else { return None };
+    let whole = |y: u8| match pr.nodes[y as usize] {
+        P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }) => Some(k),
+        _ => None,
+    };
+    let (k, mk) = match (pr.nodes[a as usize], pr.nodes[b as usize]) {
+        (P::Leaf(Leaf::Const(_)), P::Op(Alu::Fneg, [y, ..])) => (whole(y)?, false),
+        (P::Leaf(Leaf::Mk { k, first: false, .. }), P::Leaf(Leaf::Const(_))) => (k, true),
+        _ if a == b => (whole(a)?, false),
+        _ => return None,
+    };
+    /* the load's one reader is the coordinate's pair */
+    let reads_k = |n: &P| match *n {
+        P::Leaf(
+            Leaf::Half { k: j, .. }
+            | Leaf::Splat { k: j, .. }
+            | Leaf::Mk { k: j, .. }
+            | Leaf::Raw { k: j, .. }
+            | Leaf::RawLane { k: j, .. }
+            | Leaf::RawPair { k: j, .. }
+            | Leaf::MkInt { k: j, .. },
+        ) => j == k,
+        P::Leaf(Leaf::Lanes { k: j, e, .. }) => j == k || e == k,
+        _ => false,
+    };
+    (pr.nodes[..pr.n].iter().filter(|n| reads_k(n)).count() == 1).then_some(mk)
+}
+
+/// `v` is the reciprocal of a vector divide's divisor lane (`fdiv(v,
+/// s.xxxx)` is `fmul(v, frcp(s))`, the `frcp` made by the wide IR
+/// instruction): one lane, read in both halves by the pair's product
+/// (`.h00`), not an operation of two lanes. A `normalize`'s or a
+/// `reflect`'s form is [`vec_tree`]'s (docs/notes/mali-vec-div.md).
+pub(super) fn splat_rcp(f: &Fs<'_>, v: Val) -> bool {
+    matches!(f.alu_of(v), Some((Alu::Frcp, _))) && f.wide(v) && !vec_tree(f, v)
+}
+
+/// A product of two lanes by a divisor's reciprocal ([`splat_rcp`], in
+/// either source `k` of both lanes' operations): the dividend `x` or `y`
+/// beside it must be an aligned pair of one load's lanes in order (Mesa
+/// vectorises the divide on the dividend's own lanes, gm2_nbshrf_3's
+/// `r0^` of `sc.xy`). A swizzled dividend (deqp_fclres_div_vec3_lp's
+/// `v_in0.zxy / v_in1.x`: Mesa divides the load's pairs in their order,
+/// then swizzles the quotients with `MKVEC.v2i16`) or a computed one has
+/// no lowering here.
+pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x: u8, y: u8) -> Result<(), MaliError> {
+    let in_order = |n: u8| matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
+    /* the reciprocal first and a sum second is the factored sum of a
+     * matrix's columns over a float (`fadd(fmul(a, b), fmul(a, c))` is
+     * `fmul(a, fadd(b, c))`, [`Fs::shared_factor`]): the columns' sums on
+     * their pairs, then one product by the reciprocal's lane
+     * (deqp_fcr4_mat3_float_div_lp: `FRCP.f16 r5, u2.w0.h00`, the sums,
+     * `FMA.v2f16 r0, r5.h00, r0^, 0x0.neg`) */
+    let factored = |n: u8| f.mat_col != 0 && matches!(pr.nodes[n as usize], P::Op(Alu::Fadd, _));
+    for (k, other) in [(1, x), (0, y)] {
+        if sa[k] == sb[k] && splat_rcp(f, sa[k]) && !in_order(other) && !(k == 0 && factored(other)) {
+            return Err(MaliError::ColourForm);
+        }
+    }
+    Ok(())
+}
+
+/// Pair node `x` is a varying's first two lanes times the reciprocal of
+/// one of its lanes (`p = sc / sc.w; texture2D(m, p.st)`, shadow fs cf4b,
+/// gm2_nbshrf_3 and _5): `FRCP.f16` of the lane, then `FMA.v2f16 r0, r0^,
+/// r1^.h00, 0x0.neg` of the pair (docs/notes/mali-vec-div.md).
+pub(super) fn divided_coord_tree(pr: &Pairs, x: u8) -> bool {
+    let P::Op(Alu::Fmul, [a, r, _]) = pr.nodes[x as usize] else { return false };
+    let P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }) = pr.nodes[a as usize] else { return false };
+    let P::Op(Alu::Frcp, [w, ..]) = pr.nodes[r as usize] else { return false };
+    pr.scalar[r as usize]
+        && matches!(pr.nodes[w as usize], P::Leaf(Leaf::Splat { k: j, .. } | Leaf::Half { k: j, .. }) if j == k)
+}
+
+pub(super) fn mark(pr: &Pairs, x: u8, live: &mut [bool; MAX_PAIRS]) {
+    if live[x as usize] {
+        return;
+    }
+    live[x as usize] = true;
+    match pr.nodes[x as usize] {
+        P::Op(op, s) => {
+            for y in s.iter().take(op.arity()) {
+                mark(pr, *y, live);
+            }
+        }
+        P::Leaf(Leaf::Zext(y) | Leaf::Lane { x: y, .. } | Leaf::Part { x: y, .. }) => mark(pr, y, live),
+        P::Leaf(Leaf::Pack { x, y }) => {
+            mark(pr, x, live);
+            mark(pr, y, live);
+        }
+        P::Leaf(_) => {}
+    }
+}
+
+/// Where discard node `id` stands: its IR instruction's key, or, in an
+/// unrolled loop, the loop's last instruction's plus the pass, as the
+/// pass's nodes ([`Fs::key`]).
+pub(super) fn disc_key(f: &Fs<'_>, id: usize) -> u32 {
+    f.key(Val::Lane(id as u16, 0))
+}
+
+/// The dot products with a negated lane over a last lane's product that
+/// is not negated ([`Fs::neg_dots`]) are in the one form drawn: the walk
+/// made lane `i`'s `ffma(fneg(a), b, acc)`, which is Mesa's when the late
+/// fusion (last instruction first) cannot fuse the last lane's product
+/// into the chain's first `fadd`, because a later instruction reads it
+/// and was fused before (`is_only_used_by_fadd`, nir_search_helpers.h:
+/// the diffuse `dot(n, l)` after `dot(n, -l)`, gm2_l6dot_1; phong's after
+/// `reflect(-l, n)`). With
+/// no later reader Mesa fuses that product instead and pairs the negated
+/// ones (gm2_cprod_2's `FMA.v2f16 r6, r4.h10, r0.h10, 0x0.neg`, then `FMA
+/// .v2f16 r6, r5.h00, r1.h00, r6^.neg.h00`): not lowered, refused by name.
+pub(super) fn dot_forms(f: &Fs<'_>) -> Result<(), MaliError> {
+    for &(z, top) in &f.neg_dots[..f.n_neg_dots] {
+        if !f.nir.uses(z).any(|(u, _)| u > top) {
+            return Err(MaliError::FsOperandForm);
+        }
+    }
+    Ok(())
+}
