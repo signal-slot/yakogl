@@ -15,6 +15,12 @@ For each reference: the pair <name>.vert/.frag is drawn on the Mesa shim with
 (with --attributes where the committed file has attributes) equals the
 committed file (the trace name aside); the same set is drawn with --gpu
 g310v2 and the two extracts are compared with `pan_ref_diff.py diff-ref`.
+A reference whose "trace" names a `.pan_shc.json` (a vertex shader past the
+FAU, which the shim cannot draw: deqp_ref.sh --instrument pan_shc) is
+reproduced through pan_shc instead: glsl2pan.py with the G610's id and with
+the G310v2's (0xac740001, variant 1), compared the same way. pan_shc is
+$PAN_SHC, else the tree of build_pan_shc.sh under $CONNECTED_DEPS_DIR/mesa-pan
+(built from the tarball when absent), and needs glslangValidator.
 One line per reference: IDENTICAL, DIFFERS <fields> or NO-OPTION-SET (no
 pair, or no option set reproduces the committed reference: skipped).
 Summary: "N identical, M differ, K skipped"; exit 1 if any differ.
@@ -230,6 +236,69 @@ def extract(trace, attributes):
     return json.loads(r.stdout) if r.returncode == 0 else None
 
 
+PAN_SHC_GPUS = {"g610": [], "g310v2": ["--gpu-id", "ac740001", "--gpu-variant", "1"]}
+PAN_SHC_PRIMS = ("triangles", "points")
+
+
+def pan_shc_binary():
+    """Path of pan_shc: $PAN_SHC, else the build_pan_shc.sh tree in the deps dir."""
+    if os.environ.get("PAN_SHC"):
+        return os.environ["PAN_SHC"]
+    deps = os.environ.get("CONNECTED_DEPS_DIR")
+    if not deps:
+        sys.exit("g310_check: set PAN_SHC or CONNECTED_DEPS_DIR for a pan_shc reference")
+    tree = os.path.join(deps, "mesa-pan", "mesa-26.2.1")
+    binary = os.path.join(tree, "build-pan/src/panfrost/pan_shc/pan_shc")
+    if not os.access(binary, os.X_OK):
+        script = os.path.join(HERE, "build_pan_shc.sh")
+        if os.path.isfile(os.path.join(tree, "build-pan", "build.ninja")):
+            cmd = [script, "--update", tree]
+        else:
+            cmd = [script, tarball(os.path.dirname(tree)), os.path.dirname(tree)]
+        print("g310_check: building pan_shc in %s" % tree, file=sys.stderr)
+        subprocess.run(cmd, check=True, stdout=sys.stderr)
+    return binary
+
+
+def pan_shc_extract(binary, pair, gpu, prim, tmp):
+    """The extract of one pan_shc run (what deqp_ref.sh writes), or None."""
+    sys.path.insert(0, HERE)
+    import pan_ref_diff
+    out = os.path.join(tmp, "%s.%s.json" % (gpu, prim))
+    env = dict(os.environ, PAN_SHC=binary)
+    with open(out, "w") as f:
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "glsl2pan.py"), pair[0], pair[1],
+                            "--prim", prim] + PAN_SHC_GPUS[gpu], stdout=f,
+                           stderr=subprocess.DEVNULL, env=env)
+    if r.returncode != 0:
+        return None
+    _, regions, _, sec = pan_ref_diff.read_pan_shc(out)
+    return {"secondary_offset": sec, "regions": {
+        name: {"va": r["va"], "found": True, "words": ["%016x" % w for w in r["words"]],
+               "text": [], "work_reg_count": r["work_reg_count"],
+               "preload": "0x%016x" % r["preload"],
+               "fau": [None if w is None else "%08x" % w for w in r["fau"]]}
+        for name, r in regions.items()}}
+
+
+def check_pan_shc(pair, committed, tmp):
+    """(status, detail) for a reference that came from pan_shc."""
+    binary = pan_shc_binary()
+    want = strip(committed)
+    for prim in PAN_SHC_PRIMS:
+        a = pan_shc_extract(binary, pair, "g610", prim, tmp)
+        if a is None or strip(a) != want:
+            continue
+        b = pan_shc_extract(binary, pair, "g310v2", prim, tmp)
+        if b is None:
+            return "DIFFERS", "g310v2 pan_shc failed"
+        fields = diff_fields(a, b)
+        if not fields:
+            return "IDENTICAL", "pan_shc --prim " + prim
+        return "DIFFERS", " ".join(fields)
+    return "NO-OPTION-SET", "pan_shc does not reproduce the G610 reference"
+
+
 def check_one(work, ref, tmp):
     """(status, detail) for one reference."""
     pair = pair_of(ref)
@@ -237,6 +306,8 @@ def check_one(work, ref, tmp):
         return "NO-OPTION-SET", "no .vert/.frag pair"
     with open(ref) as f:
         committed = json.load(f)
+    if committed.get("trace", "").endswith(".pan_shc.json"):
+        return check_pan_shc(pair, committed, tmp)
     attrs = "attributes" in committed
     count = [0]
 
