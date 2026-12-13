@@ -18,6 +18,8 @@ scope: vivante
 row: tools   shader-table generator guards
 run: python3 tools/vivante/gen_shader_table.py --self-test
 scope: vivante tools
+reads: tests/reference/** tools/shaders/precompiled.list tools/vivante/README.md
+  tools/vivante/es100.py tools/vivante/gen_shader_table.py tools/vivante/glsl2vivante.py
 
 # Every shader gl_test hands to glShaderSource, and every source
 # glsl2usc.sh compiles, has a row in its table: a source added without
@@ -28,3 +30,7 @@ scope: vivante tools
 row: tools   gl_test shader sources have table rows
 run: python3 -I tools/vivante/check_gl_test_blobs.py
 scope: vivante gltest precompile pvr tools
+reads: driver/tools/pvrlab/* tests/reference/** tools/shaders/* tools/shaders/*/*.frag
+  tools/shaders/*/*.vert tools/shaders/*/es/clear.frag tools/shaders/*/es/fbload.frag
+  tools/shaders/*/es/fbload_int.frag tools/shaders/*/es/mipgen.frag tools/shaders/*/es/mipgen3.frag
+  tools/shaders/*/es/quad.vert tools/vivante/check_gl_test_blobs.py

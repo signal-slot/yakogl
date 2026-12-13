@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/am62p-session-readme.py tools/cts/check-tree-log.py
+# gate-reads: tools/cts/console-redact.py
 #
 #   tools/cts/am62p-session-readme-selftest.sh
 #

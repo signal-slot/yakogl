@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_record_check.py
 #
 # mp2s_record_check_selftest.sh - gate row for tools/mp2s_record_check.py (plan #362).
 #

@@ -8,6 +8,8 @@
 # on tools/cts/testdata/imx8mp-glmark2-verdicts/. Host only.
 # gate-row: row: tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-glmark2-verdicts-selftest.sh
+# gate-row: reads: tools/cts/imx8mp-glmark2-verdicts.py
+# gate-row:   tools/cts/testdata/imx8mp-glmark2-verdicts/**
 #
 #   tools/cts/imx8mp-glmark2-verdicts-selftest.sh
 #

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/imx95-mkboot.py
 """No-board selftest of tools/imx95-mkboot.py.
 
 A synthetic i.MX 95 boot image in the layout of mkimage's flash_a55 for a B0

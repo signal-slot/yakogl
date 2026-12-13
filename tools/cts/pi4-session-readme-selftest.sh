@@ -6,6 +6,8 @@
 #
 # gate-row: row: tools   pi4-session-readme-selftest.sh (a Pi 4 GLES3 session README, and its records as a slice)
 # gate-row: run: no_board_env bash tools/cts/pi4-session-readme-selftest.sh
+# gate-row: reads: tools/cts/*.py tools/cts/gles3-mustpass.txt tools/cts/pi4-gles3-tree.txt
+# gate-row:   tools/cts/testdata/pi4-session-readme/** tools/redact-diff-scan.py
 #
 # Hermetic check of tools/cts/pi4-session-readme.py on the synthetic two-round
 # session of testdata/pi4-session-readme/: S1 (round 1, stopped at a refused
