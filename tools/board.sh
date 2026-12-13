@@ -2545,6 +2545,9 @@ uboot_on_exit() {
         b 'sudo -n fw_setenv yako_once' && note "disarmed after a failure before the reboot" >&2
         [ "$BOOT" = uboot-tftp ] && rm -f "$NETBOOT_TFTP_ROOT/$UB_FILE"
     fi
+    # before the reboot the board is in Linux: its variables go back (after the
+    # reboot the run's step 9 does it once Linux is back)
+    [ "${REBOOTED:-0}" = 0 ] && arm_restore
     # an eMMC copy staged for a boot that never came is removed again
     if [ -n "${MMC_STAGED:-}" ] && [ "${REBOOTED:-0}" = 0 ]; then
         b "${SU}rm -f $MMC_STAGED $MMC_STAGED.part" && note "removed $MMC_STAGED (no reboot)" >&2
@@ -2645,14 +2648,38 @@ stage_dir_rm() {
 }
 
 # arm_undo VAR...: before the runner writes its own variables, the line that
-# puts them back (their value now, or unset when they have none).
+# puts them back (their value now, or unset when they have none). The values
+# are kept in ARM_VARS / ARM_OLD for arm_restore.
+ARM_VARS=()
+ARM_OLD=()
 arm_undo() {
     local v old u=
+    ARM_VARS=() ARM_OLD=()
     for v in "$@"; do
         bget old "sudo -n fw_printenv -n $v 2>/dev/null" ''
+        ARM_VARS+=("$v") ARM_OLD+=("$old")
         if [ -n "$old" ]; then u+="; sudo -n fw_setenv $v $(printf %q "$old")"; else u+="; sudo -n fw_setenv $v"; fi
     done
     echo "UNDO: ${u#; }"
+}
+
+# arm_restore: the am62p's own U-Boot variables (the ones arm_undo printed the
+# undo of) put back to the value they had before the run, or unset when they
+# had none; once (the list is emptied), so the exit trap after the end of the
+# run does nothing more. Needs Linux on the board; a dry run reads and writes
+# nothing.
+arm_restore() {
+    local i v old rc=0
+    [ "$BOARD" = am62p ] && [ "${DRY:-0}" = 0 ] && [ "${#ARM_VARS[@]}" -gt 0 ] || return 0
+    for i in "${!ARM_VARS[@]}"; do
+        v=${ARM_VARS[$i]} old=${ARM_OLD[$i]}
+        if [ -n "$old" ]; then b "sudo -n fw_setenv $v $(printf %q "$old")" || rc=1
+        else b "sudo -n fw_setenv $v" || rc=1; fi
+    done
+    ARM_VARS=() ARM_OLD=()
+    if [ "$rc" = 0 ]; then note "U-Boot variables put back as before the run"
+    else note "warning: the U-Boot variables did not all go back: see the UNDO line above" >&2; fi
+    return "$rc"
 }
 
 # imx8mp with uboot-mmc, install and uninstall: the library's one fw_setenv
@@ -3059,6 +3086,7 @@ run_uboot() {
             b 'sudo -n fw_setenv yako_once'
             rcc=6
         fi
+        arm_restore
     fi
     [ -n "$rcc" ] && meta rc_cycle "$rcc"
     [ "$BOARD" = x2 ] && [ "$rcc" = 5 ] && x2_needs_person

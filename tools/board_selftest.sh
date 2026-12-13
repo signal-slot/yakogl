@@ -3620,4 +3620,49 @@ check "x2 uboot-mmc uninstall, fw_printenv saying 'Environment OK': rc 0, bootcm
     eval '[ "$rc" = 0 ] && grep -qxF '\''bootcmd=mmc dev ${mmcdev}; run rollback;'\'' "$S/x2f/env" && ! grep -q "yako_" "$S/x2f/env" &&
           ! grep -q "Environment OK" "$S/x2f/written" && hs "$out" | grep -q "^UNDO: " && ! hs "$out" | grep "^UNDO: " | grep -q "Environment OK"'
 
+# am62p: the run's own U-Boot variables (arm_undo, arm_restore; read from
+# board.sh's source) against a fake env: a b that runs fw_printenv -n and
+# fw_setenv on a file of "name=value" lines. After a simulated run (the arm
+# write, then U-Boot's own clearing of yako_once) the env equals the one before
+# it: a value that was set is back, a variable that had none is unset again.
+evalb "$(sed -n '/^ARM_VARS=/p;/^ARM_OLD=/p;/^arm_undo() {/,/^}/p;/^arm_restore() {/,/^}/p;/^bget() {/,/^}/p' "$B")"
+AENV="$S/arm-env"
+b() {
+    local c=$* v val
+    c=${c#sudo -n }
+    case $c in
+    "fw_printenv -n "*) v=${c#fw_printenv -n }; v=${v%% *}; grep "^$v=" "$AENV" | head -1 | cut -d= -f2- ;;
+    "fw_setenv "*)
+        eval "set -- ${c#fw_setenv }"
+        v=$1 val=${2:-}
+        { grep -v "^$v=" "$AENV"; [ -n "$val" ] && printf '%s=%s\n' "$v" "$val"; } > "$AENV.new"; mv "$AENV.new" "$AENV" ;;
+    esac
+}
+note() { echo "note: $*"; }
+armcase() { # armcase "env lines" : the arm write, U-Boot's clear, the restore
+    printf '%b' "$1" > "$AENV"
+    sort "$AENV" > "$S/arm-before"
+    (
+        BOARD=am62p DRY=0
+        arm_undo yako_once yako_src yako_file yako_server > "$S/arm-undo" || exit 4
+        b 'sudo -n fw_setenv yako_once tok'; b 'sudo -n fw_setenv yako_src net'
+        b 'sudo -n fw_setenv yako_file /boot/last.bin'; b 'sudo -n fw_setenv yako_server 10.0.0.1'
+        b 'sudo -n fw_setenv yako_once'   # the hook clears the one-shot
+        arm_restore > /dev/null || exit 5
+        arm_restore > /dev/null || exit 6   # twice: the exit trap's call does nothing more
+    ) && sort "$AENV" > "$S/arm-after" && cmp -s "$S/arm-before" "$S/arm-after"
+}
+check "am62p arm_restore: variables that were unset are unset after the run, others untouched" \
+    armcase 'bootcmd=run yako_hook; boot\nyako_hook=h\n'
+check "am62p arm_restore: values that were set before the run (one with spaces) come back, the rest untouched" \
+    armcase 'yako_src=mmc\nyako_file=/boot/old image.bin\nyako_server=192.0.2.9\nbootdelay=1\n'
+check "am62p arm_restore: the UNDO line was printed first, and it names every variable the arm step writes" \
+    eval 'grep -q "^UNDO: .*yako_once.*yako_src.*yako_file.*yako_server" "$S/arm-undo"'
+check "am62p arm_restore: a dry run or another board writes nothing" \
+    eval 'printf "yako_file=x\n" > "$AENV"; ( BOARD=am62p DRY=0; arm_undo yako_file > /dev/null; DRY=1; b "sudo -n fw_setenv yako_file y"; arm_restore ) &&
+          ( BOARD=am62p DRY=0; arm_undo yako_file > /dev/null; b "sudo -n fw_setenv yako_file y"; BOARD=x2; arm_restore ) && [ "$(cat "$AENV")" = "yako_file=y" ]'
+check "am62p arm_restore: board.sh calls it at the end of the cycle and in the exit trap before the reboot" \
+    eval '[ "$(grep -c "^        arm_restore$" "$B")" = 1 ] && grep -q "REBOOTED:-0}\" = 0 \] && arm_restore" "$B"'
+unset -f b note
+
 echo "$n $fails" > "$YK_ST_DIR/result.$MODE"
