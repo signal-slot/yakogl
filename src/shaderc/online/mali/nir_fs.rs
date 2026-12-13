@@ -1618,6 +1618,26 @@ fn fold_rcp16(c: u32) -> Result<u32, MaliError> {
     round16((1.0 / f32::from_bits(super::select::f16_bits(h))).to_bits())
 }
 
+/// `nir_opt_constant_folding` of a 16-bit `frsq` of a constant (fp32 bits),
+/// as [`fold_rcp16`] for `frcp`: lower_precision rounds the constant to
+/// fp16 (`_mesa_float_to_half`), the fold is `1.0f / sqrtf(c)` in `float`
+/// on the half (nir_opcodes.py `frsq`) and the result is rounded to nearest
+/// even. `inversesqrt(vec2(1.2, u_v.w))`'s first lane: 1.2 is 0x3ccd
+/// (1.2001953), its `frsq` 0x3b4d, where the fp32 1.2 would give 0x3b4e
+/// (fold-audit-fs item 4; tools/mali/testdata/foldfs_rsq_const). The `frsq`
+/// of a zero half is the infinity of its sign, kept as the fp32 infinity as
+/// the fp32 fold gave it before; any other operand that is not a normal
+/// half has no reference: refused.
+fn fold_rsq16(c: u32) -> Result<u32, MaliError> {
+    let h = f16_rtne(c).ok_or(MaliError::ConstantFold)?;
+    let r = crate::shaderc::online::fold::fold_float(AluOp::Frsq, super::select::f16_bits(h), 0, 0)
+        .ok_or(MaliError::Arithmetic)?;
+    if h & 0x7fff == 0 {
+        return Ok(r);
+    }
+    round16(r)
+}
+
 /// `nir_opt_constant_folding` of a 16-bit `fdot2/3/4` of constant lanes
 /// (`n` lanes of fp32 bits): each operand rounded to fp16 (lower_precision's constants),
 /// the products and sums in `float` on the halves in `binop_reduce`'s order
@@ -11635,9 +11655,7 @@ fn walk_instr(
                     return Err(MaliError::ColourForm);
                 }
                 if let (AluOp::Frsq, Val::Const(b)) = (a, x) {
-                    *o = Val::Const(
-                        crate::shaderc::online::fold::fold_float(AluOp::Frsq, b, 0, 0).ok_or(MaliError::Arithmetic)?,
-                    );
+                    *o = Val::Const(fold_rsq16(b)?);
                     continue;
                 }
                 if f.alu_of(x).is_none()
@@ -21343,9 +21361,11 @@ fn redirect(f: &mut Fs<'_>, from: u16, to: Val) {
 /// tools/mali/testdata/gm2_texmulti_5, _6; docs/notes/mali-tilt-shift.md):
 /// the step `s = Step * abs(Tilt - v.y) / abs(1.0 - Tilt)` and its
 /// multiples `k * s` the coordinates read, as Mesa has them before the
-/// vectorizer. GLSL IR's `reassociate_constant` (opt_algebraic.cpp) folds
-/// a product of a product with a constant and another constant at fp32,
-/// rounded to fp16 once (`(0.004 * a) * 2.0` is `0.008 * a`), and
+/// vectorizer. NIR's "Reassociate constants" (nir_opt_algebraic.py:2406)
+/// folds a product of a product with a constant and another constant on
+/// the fp16 constants lower_precision made, the halves' product rounded
+/// once (`(0.004 * a) * 2.0` is `0.008 * a`; a product within one
+/// statement the front end already folded, glsl.rs), and
 /// `fmul(a, 1.0)` is `a` (nir_opt_algebraic.py); equal products are one
 /// (`nir_opt_cse`). Only the one-lane fp16 nodes the computed coordinates
 /// read are rewritten: the colour's products keep the walk's form (a
@@ -21415,10 +21435,14 @@ fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
         let Some(b) = inner.src[..2].iter().position(|v| matches!(v, Val::Const(_))) else { continue };
         let Val::Const(kb) = inner.src[b] else { continue };
-        let folded = (f32::from_bits(kb) * f32::from_bits(kc)).to_bits();
-        if f16_rtne(folded).is_none() {
-            continue;
-        }
+        /* the products of two statements meet in NIR, after
+         * lower_precision: `b` and `c` are halves, their product in
+         * `float` rounded once (`nir_opt_constant_folding`; b = 0.1, c =
+         * 3.0 is 0x34cc, the fp32 0.3 rounded once 0x34cd; fold-audit-fs
+         * item 6, tools/mali/testdata/foldfs_rsq_tilt) */
+        let half = |k: u32| f16_rtne(k).map(|h| f32::from_bits(super::select::f16_bits(h)));
+        let (Some(hb), Some(hc)) = (half(kb), half(kc)) else { continue };
+        let Ok(folded) = round16((hb * hc).to_bits()) else { continue };
         let mut src = inner.src;
         src[b] = Val::Const(folded);
         f.nir.nodes[id as usize].src = src;
