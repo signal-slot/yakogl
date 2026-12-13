@@ -187,7 +187,7 @@ grep -q '| verdin |' "$tmp/vv.md" || fail "Verdin board with --verdin: no column
 # real files: the AM62P not-pass list (made from its slices) against itself. The list is the one
 # `slices.py families --board am62p --set gles3 --rules tools/cts/am62p-gles3-families --tsv` printed on
 # 6b82475ed, frozen in tools/cts/testdata/imx8mp-gles3-compare/ (gzipped): the AM62P slices under
-# tools/cts/log grow, and the families run over them is gles3-triage-selftest.sh's and slices-families-selftest.sh's.
+# tools/cts/log grow.
 # The entry map is the frozen i.MX8MP table under tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/, not the live one.
 am="$tmp/am62p-notpass.tsv"
 gzip -dc "$here/testdata/imx8mp-gles3-compare/am62p-notpass.tsv.gz" >"$am" && [ -s "$am" ] ||

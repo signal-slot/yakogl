@@ -78,10 +78,11 @@ outcome, the layer (**PowerVR** = `src/pvr/**`,
 `src/shaderc/online/powervr/**` or the PowerVR arm of a shared constant;
 **shared** = `src/gl/**` and the other shared files), the function that
 decides the outcome, the issue and the fix. Its other lines are the rules,
-one a line: a case glob and a message regex. Every not-pass case is in
-exactly one family, and every rule names a case;
-`tools/cts/slices-families-selftest.sh` checks both in the gate, so a board
-session that adds a slice triages its new cases in the same pull request.
+one a line: a case glob and a message regex. A case two families name is
+refused; a case no family names shows as `unclassified` and a rule that
+names no case is listed, both as triage still to do. A board session's pull
+request adds its slice and nothing else; triaging its new cases is a
+change of the family files of its own.
 
 The families are of four kinds:
 

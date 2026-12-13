@@ -10,8 +10,8 @@
 # Selftest of am62p-gles3-merge.py's NoResult causes, end to end: three synthetic
 # images (clean, watchdog mid-way, GPU reset) -> merge -> gles3-notpass.py.
 # Fixtures are made here; no real board address, host name or UART path is in
-# them. (The cause families of real cases are checked on the slices by
-# slices-families-selftest.sh.)
+# them. (The cause families of real cases are `slices.py families`' view of
+# the slices.)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
