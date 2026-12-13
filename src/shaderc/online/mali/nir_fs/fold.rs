@@ -19,13 +19,18 @@ pub(super) const F16X2_TWO: u32 = 0x4000_4000;
 /// `min`, `max` and `clamp`, `floor` and `ceil` (deqp_arith_op_common_*
 /// _fs_highp), a dot product and `inversesqrt` (deqp_mixprec3_hp_dot,
 /// _hp_vec3_fn). The front end's `ffma` (`mod`, `smoothstep`, `reflect`,
-/// `mix`), `sqrt`, `sign` and the transcendentals are other families':
+/// `mix`), `sqrt`, `sign`, `exp2` alone and the other transcendentals are
+/// other families':
 /// Mesa's words differ from the highp path's there
 /// (deqp_arith_op_common_mod_fs_highp's `FMA.f32 r0, r1^.neg, r2^, r0^`,
 /// deqp_irindex_sqrt_op_value's three `FRSQ.f32` before the three
 /// `FRCP.f32`), so they stay out of the island and are refused; but
 /// `mod`'s `ffma` is taken where the walk meets it, with Mesa's negation
 /// on the first factor (deqp_mixprec5_mod_vec2_float, nir.rs `is_fmod`).
+/// `sin`, `cos`, `log2` and `pow` (`exp2` of `log2(a) * b`, both highp
+/// lanes) are the island's fp32 kernels, narrowed where a mediump variable
+/// takes them (deqp_highpfs_hp_sin_vec3, _hp_tan_vec3, _hp_log_vec3,
+/// _hp_pow_vec3; deqp_arith_op_*_fs_highp and deqp_mixres_hp_* of the same).
 pub(super) const fn hp32_op(a: AluOp) -> bool {
     matches!(
         a,
@@ -44,6 +49,10 @@ pub(super) const fn hp32_op(a: AluOp) -> bool {
             | AluOp::Fdot2
             | AluOp::Fdot3
             | AluOp::Fdot4
+            | AluOp::Fsin
+            | AluOp::Fcos
+            | AluOp::Flog2
+            | AluOp::Fexp2
     )
 }
 
@@ -118,6 +127,10 @@ pub(super) const fn float32_op(op: Alu) -> bool {
             | Alu::Fmin
             | Alu::Fmax
             | Alu::Fclamp(_)
+            | Alu::Fsin
+            | Alu::Fcos
+            | Alu::Flog2
+            | Alu::Fpow
     )
 }
 

@@ -273,6 +273,10 @@ them is a board result.
    Train 3c's M2-3 (plan #387 item mali-train-3c) made `hp_seq_vec4` and
    `hp_seq_bvec4` byte-equal (`mali-mixprec2-lowering.md`, "M2-3 (landed
    for `seq_side`)"): their tests are no longer ignored.
+   Plan #402 `lower-mixprec-old` landed MR2: the six transcendentals
+   (`hp_sin`, `hp_cos`, `hp_tan`, `hp_log`, `hp_log2`, `hp_pow`) are
+   operations of the highp island (nir_fs.rs `hp32_op`,
+   `Fs::hp_pow32_of`) and byte-equal; their tests are no longer ignored.
 3. **M2-4b (1)**: `lower-vsconst` landed (`acd108f9d`): the
    `add`/`sub`/`div` trees fold at fp32, their 9 cases compile at the tip,
    and `hp_mat3_add`, `hp_mat4_sub`, `hp_mat2_div` and `hp_mat4_div` are
