@@ -93,8 +93,14 @@ struct Gather {
 type Program = (Vec<u8>, Vec<Gather>, Vec<(String, u16, u16)>);
 
 fn compile(body: &str) -> Program {
+    compile_for("sampler2DShadow", body)
+}
+
+/// `compile` for the shadow sampler type `sampler` (`s`; `c` is a vec4, `l`
+/// a float).
+fn compile_for(sampler: &str, body: &str) -> Program {
     let src = format!(
-        "#version 300 es\nprecision highp float;\nuniform highp sampler2DShadow s;\nuniform vec4 c;\n\
+        "#version 300 es\nprecision highp float;\nuniform highp {sampler} s;\nuniform vec4 c;\n\
          uniform float l;\nout vec4 o;\nvoid main() {{ {body} }}\n"
     );
     let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
@@ -310,4 +316,82 @@ fn every_descriptor_carries_the_gather_sampler() {
             assert_eq!(w[9] & MIP != 0, mip == 2, "{what}: the sampler's mipfilter");
         }
     }
+}
+
+/// ES 3.0 has no `sampler3DShadow`: a 3D texture has no depth compare, so
+/// there is no 3D shadow gather to draw and 3D is left out of the two tests
+/// below (the 3D descriptor's gather words are checked in
+/// `every_descriptor_carries_the_gather_sampler`).
+///
+/// A native cube or 2D-array (both on by default) shadow look-up under
+/// `bind`'s filters, compiled as `sampler` with `expr` and drawn in the byte
+/// model for one pixel: every gather of the program names the descriptor's
+/// gather sampler (dword 16 after its image, chain.rs GATHER_SAMPLER_DWORD),
+/// the descriptor `texture_descriptor` emits carries Mesa's gather words
+/// there, the TPU accepts each gather through them, and the pixel is the
+/// compare's all-pass (reference far above every texel) or all-fail
+/// (far below) value whatever the footprint.
+fn draw_shadow_type(sampler: &str, expr: &str, type_: u8, mag: u8, min: u8, mip: u8) -> usize {
+    let t = GlesTextureBind { type_, layers: 4, ..bind(mag, min, mip, 4) };
+    let what = format!("{sampler} {expr} type {type_} mag {mag} min {min} mip {mip}");
+    let (image, gathers, uniforms) = compile_for(sampler, &format!("o = vec4({expr});"));
+    assert!(!gathers.is_empty(), "{what}: the program gathers");
+    let desc = texture_descriptor(&t);
+    /* the descriptor's gather words: LINEAR both ways, no mipmap filter */
+    assert_eq!(desc[16], desc[8], "{what}: gather word 0 is the sampler's");
+    assert_eq!(desc[17], (desc[9] & !(MAG | MIN | MIP)) | LINEAR, "{what}: gather word 1 is LINEAR, no mipmap");
+    assert_eq!(desc[18..20], desc[10..12], "{what}: SAMPLER_WORD1 copied");
+    let marker = usc_exec::named(7, "s", 99);
+    for (dref, pass) in [(1.0e6f32, 255u32), (-1.0e6, 0)] {
+        let mut inp = usc_exec::sentinel_inputs(1.0e30);
+        inp.shared[0..4].copy_from_slice(&usc_exec::tex_state(marker));
+        inp.shared[4..7].copy_from_slice(&usc_exec::tex_meta(marker));
+        inp.shared[8..12].copy_from_slice(&desc[8..12]);
+        inp.shared[12..14].copy_from_slice(&desc[12..14]);
+        inp.shared[16..20].copy_from_slice(&desc[16..20]);
+        usc_exec::set_smp_meta([desc[12], desc[13]]);
+        for g in &gathers {
+            assert_eq!(g.image, 0, "{what}: the one descriptor slot");
+            assert_eq!(g.state, g.image + 16, "{what}: a gather reads the descriptor's gather sampler dword");
+            let words = [inp.shared[g.state as usize], inp.shared[g.state as usize + 1]];
+            tpu_gather_sampler(&desc, words).unwrap_or_else(|e| panic!("{what}: shared register {}: {e}", g.state));
+        }
+        /* a texel inside the face / layer, the layer 1 of 4 for an array */
+        let lanes = if type_ == GLES_TEXTYPE_CUBE { [0.3f32, 0.2, 0.9, dref] } else { [0.3137, 0.7712, 1.0, dref] };
+        for (name, off, dwords) in &uniforms {
+            for k in 0..u32::from(*dwords) {
+                inp.shared[20 + usize::from(*off) + k as usize] = match name.as_str() {
+                    "c" => lanes[k as usize].to_bits(),
+                    n if n.starts_with("pvr_layers_") => 4f32.to_bits(),
+                    _ => 0,
+                };
+            }
+        }
+        let px = *usc_exec::run_binary(&image, &inp, true).unwrap_or_else(|e| panic!("{what}: {e}")).get(&0).unwrap();
+        assert_eq!(px & 0xff, pass, "{what}: reference {dref} against every texel");
+    }
+    gathers.len()
+}
+
+/// `samplerCubeShadow` through the gather sampler, NEAREST and the LINEAR
+/// and `*_MIPMAP_LINEAR` filters of the bind.
+#[test]
+fn a_cube_shadow_look_up_gathers_through_the_gather_sampler() {
+    let mut runs = 0;
+    for (mag, min, mip) in [(0u8, 0u8, 0u8), (0, 0, 2), (1, 1, 0), (1, 1, 2)] {
+        draw_shadow_type("samplerCubeShadow", "texture(s, c)", GLES_TEXTYPE_CUBE, mag, min, mip);
+        runs += 1;
+    }
+    assert_eq!(runs, 4);
+}
+
+/// `sampler2DArrayShadow` through the gather sampler, as above.
+#[test]
+fn a_2d_array_shadow_look_up_gathers_through_the_gather_sampler() {
+    let mut runs = 0;
+    for (mag, min, mip) in [(0u8, 0u8, 0u8), (0, 0, 2), (1, 1, 0), (1, 1, 2)] {
+        draw_shadow_type("sampler2DArrayShadow", "texture(s, c)", GLES_TEXTYPE_2D_ARRAY, mag, min, mip);
+        runs += 1;
+    }
+    assert_eq!(runs, 4);
 }
