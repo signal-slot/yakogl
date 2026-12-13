@@ -38,7 +38,7 @@ What takes the place of allocation:
   `Vec` (the 32-byte `pack_draw` of prim71 is the one with a `host-test`
   `Vec` form at src/v3d/prim71.rs:408).
 - **Fixed-buffer refusal text.** A refusal reason is a `Reason71` in a
-  192-byte buffer (`REASON_CAP`, src/v3d/admit71.rs:24), built by
+  192-byte buffer (`REASON_CAP`, src/v3d/admit71.rs:25), built by
   `admit71::reason(format_args!(..))` (admit71.rs:296 in the product build);
   text past the cap is cut and ends in `...`.
 - **Refusal instead of growth.** Anything that does not fit is refused by
