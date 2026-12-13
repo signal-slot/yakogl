@@ -3124,7 +3124,7 @@ fn emit_context_init(c: &mut GcCmd) {
     c.state(GC_NTE_DESCRIPTOR_CONTROL, GC_NTE_DESCRIPTOR_ENABLE);
     c.state(GC_FE_HALTI5_UNK007D8, 0x0000_0002);
     c.state(GC_PS_SAMPLER_BASE, 0);
-    c.state(GC_SH_CONFIG, GC_SH_CONFIG_RTNE_ROUNDING);
+    c.state(GC_SH_CONFIG, super::shader::sh_config());
     /* alpha to coverage off, every sample written */
     /* alpha to coverage off, every sample written. The five masks this used
      * to AND together were a transcription of the blob's word; only two bits

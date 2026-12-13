@@ -392,7 +392,9 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     }
     c.state(
         GC_PS_INPUT_COUNT,
-        ps_input_count_count(varyings as u32 + 1 + ms_extra) | ps_input_count_unk8(fs.input_count_unk8 as u32),
+        ps_input_count_count(varyings as u32 + 1 + ms_extra)
+            | ps_input_count_unk8(fs.input_count_unk8 as u32)
+            | ps_input_count_dual16(),
     );
     c.state(GC_PS_TEMP_REGISTER_CONTROL, temp_register_num(fs_temps));
     c.state(GC_PS_CONTROL, words.control);
@@ -418,6 +420,29 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     true
 }
 
+/// The `SH_CONFIG` word: RTNE rounding, as Mesa writes it, on every part and
+/// under every lane-z knob mode but one; under mode 5 on the ST row
+/// (`knobs_lane_z::LANE_Z_DUAL16_SH_CONFIG`, dual16-study H2) the DUAL16 bit
+/// too. Written at the context init and at both stages' code pointers.
+pub fn sh_config() -> u32 {
+    if super::knobs_lane_z::dual16_sh_config() {
+        GC_SH_CONFIG_RTNE_ROUNDING | GC_SH_CONFIG_DUAL16
+    } else {
+        GC_SH_CONFIG_RTNE_ROUNDING
+    }
+}
+
+/// The DUAL16 bit of the fragment stage's `PS_INPUT_COUNT`: 0 on every part
+/// and under every lane-z knob mode but one, [`GC_PS_INPUT_COUNT_DUAL16`]
+/// under mode 5 on the ST row (with [`sh_config`]'s DUAL16).
+pub fn ps_input_count_dual16() -> u32 {
+    if super::knobs_lane_z::dual16_sh_config() {
+        GC_PS_INPUT_COUNT_DUAL16
+    } else {
+        0
+    }
+}
+
 /// Point the instruction cache at each stage's code. The whole shader is one
 /// range starting at zero; the count register takes the last instruction's
 /// index.
@@ -431,14 +456,14 @@ pub fn emit_shader_code(c: &mut GcCmd, d: &GcDraw) {
     c.state(GC_VS_NEWRANGE_LOW, 0);
     c.state(GC_VS_HALTI5_RANGE_HIGH, vs_instr);
     c.state(GC_VS_INST_ADDR, d.vs_code_gpu as u32);
-    c.state(GC_SH_CONFIG, GC_SH_CONFIG_RTNE_ROUNDING);
+    c.state(GC_SH_CONFIG, sh_config());
     c.state(GC_SH_ICACHE_CONTROL, GC_SH_ICACHE_ENABLE);
     c.state(GC_VS_ICACHE_COUNT, vs_instr.saturating_sub(1));
 
     c.state(GC_PS_NEWRANGE_LOW, 0);
     c.state(GC_PS_HALTI5_RANGE_HIGH, fs_instr);
     c.state(GC_PS_INST_ADDR, d.fs_code_gpu as u32);
-    c.state(GC_SH_CONFIG, GC_SH_CONFIG_RTNE_ROUNDING);
+    c.state(GC_SH_CONFIG, sh_config());
     c.state(GC_SH_ICACHE_CONTROL, GC_SH_ICACHE_ENABLE);
     c.state(GC_PS_ICACHE_COUNT, fs_instr.saturating_sub(1));
 }
