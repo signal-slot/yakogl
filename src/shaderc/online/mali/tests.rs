@@ -3523,36 +3523,130 @@ const ALL_OPS: [bir::Op; 107] = {
     ]
 };
 
-/// The variant names of `pub enum Op` in bir.rs's own text: each line of
-/// the enum's body at its first indentation that starts with a capital
-/// letter (a field, a doc comment or a closing brace does not).
-fn op_variants_in_bir_rs() -> std::collections::BTreeSet<&'static str> {
-    let body = include_str!("bir.rs").split("\npub enum Op {\n").nth(1).expect("bir.rs declares `pub enum Op`");
-    let body = body.split("\n}\n").next().expect("the enum's closing brace");
-    body.lines()
-        .filter_map(|l| l.strip_prefix("    "))
-        .filter(|l| l.starts_with(|c: char| c.is_ascii_uppercase()))
-        .map(|l| l.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or(""))
-        .collect()
+/// Each variant of [`bir::Op`] by number. The match is exhaustive, so a
+/// variant added to bir.rs does not compile here until it is numbered.
+fn op_number(op: &bir::Op) -> usize {
+    use bir::Op as O;
+    match op {
+        O::Nop { .. } => 0,
+        O::MovI32 { .. } => 1,
+        O::IaddImmI32 { .. } => 2,
+        O::FaddImmF32 { .. } => 3,
+        O::FaddImmV2f16 { .. } => 4,
+        O::FmaF32 { .. } => 5,
+        O::FmaV2f16 { .. } => 6,
+        O::FaddV2f16 { .. } => 7,
+        O::FaddF32 { .. } => 8,
+        O::FrcpF32 { .. } => 9,
+        O::FrcpF16 { .. } => 10,
+        O::FmaxF32 { .. } => 11,
+        O::FmaxV2f16 { .. } => 12,
+        O::FminF32 { .. } => 13,
+        O::FminV2f16 { .. } => 14,
+        O::FabsnegF32 { .. } => 15,
+        O::FabsnegV2f16 { .. } => 16,
+        O::FclampF32 { .. } => 17,
+        O::FclampV2f16 { .. } => 18,
+        O::FcmpOrF32 { .. } => 19,
+        O::FcmpAndF32 { .. } => 20,
+        O::FcmpOrV2f16 { .. } => 21,
+        O::IcmpOrS32 { .. } => 22,
+        O::IcmpOrU32 { .. } => 23,
+        O::IcmpAndS32 { .. } => 24,
+        O::IcmpAndU32 { .. } => 25,
+        O::IcmpOrV2u16 { .. } => 26,
+        O::MuxI32 { .. } => 27,
+        O::MuxBitI32 { .. } => 28,
+        O::Cubeface1 { .. } => 29,
+        O::Cubeface2 { .. } => 30,
+        O::CubeSsel { .. } => 31,
+        O::CubeTsel { .. } => 32,
+        O::MuxV2i16 { .. } => 33,
+        O::CselU32 { .. } => 34,
+        O::CselS32 { .. } => 35,
+        O::IabsS32 { .. } => 36,
+        O::ImulI32 { .. } => 37,
+        O::IsubS32 { .. } => 38,
+        O::U32ToF32 { .. } => 39,
+        O::F32ToU32 { .. } => 40,
+        O::LshiftXorI32 { .. } => 41,
+        O::Clper { .. } => 42,
+        O::FroundF32 { .. } => 43,
+        O::FroundV2f16 { .. } => 44,
+        O::FrsqF32 { .. } => 45,
+        O::FrsqF16 { .. } => 46,
+        O::FsinTableU6 { .. } => 47,
+        O::FcosTableU6 { .. } => 48,
+        O::FmaRscaleF32 { .. } => 49,
+        O::LdexpF32 { .. } => 50,
+        O::FrexpeF32 { .. } => 51,
+        O::FaddLscaleF32 { .. } => 52,
+        O::FlogdF32 { .. } => 53,
+        O::FexpF32 { .. } => 54,
+        O::F32ToS32 { .. } => 55,
+        O::F32ToS32Rte { .. } => 56,
+        O::S32ToF32 { .. } => 57,
+        O::IaddS32 { .. } => 58,
+        O::IaddU32Sat { .. } => 59,
+        O::S16ToS32 { .. } => 60,
+        O::U16ToU32 { .. } => 61,
+        O::U16ToF32 { .. } => 62,
+        O::F16ToF32 { .. } => 63,
+        O::F16ToS32 { .. } => 64,
+        O::U8ToF32 { .. } => 65,
+        O::U8ToU32 { .. } => 66,
+        O::V2f32ToV2f16 { .. } => 67,
+        O::MkvecV2i16 { .. } => 68,
+        O::IaddV2u16 { .. } => 69,
+        O::MkvecV2i8 { .. } => 70,
+        O::ShaddxS64 { .. } => 71,
+        O::LdAttrImm { .. } => 72,
+        O::LeaBufImm { .. } => 73,
+        O::StoreI32 { .. } => 74,
+        O::StoreI16 { .. } => 75,
+        O::LdVarBufImmF32 { .. } => 76,
+        O::LdVarSpecialF32 { .. } => 77,
+        O::LdVarImmF32 { .. } => 78,
+        O::Atest { .. } => 79,
+        O::ZsEmit { .. } => 80,
+        O::Blend { .. } => 81,
+        O::BranchzI { .. } => 82,
+        O::LshiftAndI32 { .. } => 83,
+        O::LshiftOrI32 { .. } => 84,
+        O::LshiftAndV2i16 { .. } => 85,
+        O::LshiftOrV2i16 { .. } => 86,
+        O::LshiftXorV2i16 { .. } => 87,
+        O::RshiftAndI32 { .. } => 88,
+        O::RshiftOrI32 { .. } => 89,
+        O::ArshiftOrI32 { .. } => 90,
+        O::LdPka { .. } => 91,
+        O::LdTile { .. } => 92,
+        O::Branchz { .. } => 93,
+        O::Phi { .. } => 94,
+        O::DiscardF32 { .. } => 95,
+        O::DiscardB32 { .. } => 96,
+        O::TexSingle { .. } => 97,
+        O::Collect { .. } => 98,
+        O::Split { .. } => 99,
+        O::SwzV2i16 { .. } => 100,
+        O::SwzV4i8 { .. } => 101,
+        O::MkvecV4i8 { .. } => 102,
+    }
 }
 
-/// [`ALL_OPS`] holds every variant of [`bir::Op`] and nothing else, so
+/// The variants [`op_number`] numbers.
+const OP_VARIANTS: usize = 103;
+
+/// [`ALL_OPS`] holds every variant of [`bir::Op`], so
 /// [`the_source_table_equals_mesa_26_2_1_valhall_c`] compares every op: a
-/// variant added to bir.rs fails here until it is listed (and
-/// [`mesa_opcode`], whose match is exhaustive, does not compile until it
-/// names the variant's entry).
+/// variant added to bir.rs does not compile until [`op_number`] numbers it,
+/// then fails here until it is listed (and [`mesa_opcode`], whose match is
+/// exhaustive, does not compile until it names the variant's entry).
 #[test]
 fn all_ops_holds_every_variant_of_op() {
-    let listed: std::collections::BTreeSet<String> = ALL_OPS
-        .iter()
-        .map(|op| format!("{op:?}").split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("").to_string())
-        .collect();
-    let declared: std::collections::BTreeSet<String> =
-        op_variants_in_bir_rs().into_iter().map(str::to_string).collect();
-    assert!(declared.len() > 80, "the enum's text was not read: {declared:?}");
-    let missing: Vec<_> = declared.difference(&listed).collect();
-    let extra: Vec<_> = listed.difference(&declared).collect();
-    assert!(missing.is_empty() && extra.is_empty(), "not in ALL_OPS: {missing:?}; not an Op variant: {extra:?}");
+    let listed: std::collections::BTreeSet<usize> = ALL_OPS.iter().map(op_number).collect();
+    let missing: Vec<usize> = (0..OP_VARIANTS).filter(|n| !listed.contains(n)).collect();
+    assert!(missing.is_empty(), "op_number's variants {missing:?} are not in ALL_OPS");
 }
 
 /// `va_swap_12` (valhall.h): the ops whose BIR sources 1 and 2 are the

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Zephyr sample files that host tests (tests/pvr_fine_wait_default.rs,
+# Zephyr sample files that host tests (tests/egl_*.rs,
 # tests/v3d71_*.rs, tests/es3_v3d_out_of_scratch.rs, tests/v3d_es2ctx_t5_mem.rs)
 # read through include_str! and check against the Rust side: a change reaches
 # the host-test rows of the GPUs those tests run in. The Kconfig and board

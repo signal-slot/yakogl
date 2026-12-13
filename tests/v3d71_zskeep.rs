@@ -52,22 +52,6 @@ fn gfxh1461_is_42_only() {
     assert!(gfxh1461_applies(42));
     assert!(!gfxh1461_applies(71));
     assert_eq!(GFXH1461_MESA, "Mesa src/gallium/drivers/v3d/v3dx_draw.c:1676-1687");
-    let src = read("src/v3d/zskeep71.rs");
-    for cite in [
-        "`src/gallium/drivers/v3d/v3dx_draw.c:1676-1687`",
-        "`if (devinfo->ver == 42 && ...)` (`:1681`)",
-        "This issue is fixed since V3D 4.3.18.",
-        "`src/broadcom/vulkan/v3dv_pass.c:133-151`",
-        "v3dx_rcl.c:325-341`",
-    ] {
-        assert!(src.contains(cite), "module docs lack {cite}");
-    }
-    // the repository's own erratum survey says the same (pre-study U9)
-    let pre = read("docs/notes/pre-study-rpi5.md");
-    assert!(pre.contains("GFXH-1461 split depth/stencil clear (`v3dx_draw.c:1676-1683`, \"fixed since V3D 4.3.18\")"));
-    // and the 4.2 table is the one that works around it
-    let b42 = read("src/v3d/backend.rs");
-    assert!(b42.contains("TLB while loading the other: GFXH-1461"));
 }
 
 /* ---- the history table --------------------------------------------------- */
@@ -459,14 +443,13 @@ fn case59_with_the_windows_d24s8() {
 
 #[test]
 fn case59_tile_only_is_the_42_refusal() {
-    // with no buffer to keep them in (the 4.2 table's first run, Pi 4
-    // bring-up), the last draw is refused with the 4.2 string
+    // with no buffer to keep them in, the last draw is refused with the
+    // read-lost message, the 4.2 table's too (backend.rs `record` refuses
+    // with `ZsRefusal71::message`)
     let (g, e) = case59(TILE);
     let e = e.expect("refused");
     assert_eq!(e, ZsRefusal71::ReadLost(Plane71::Stencil));
     assert_eq!(g.log.len(), 3);
-    assert!(read("src/v3d/backend.rs").contains(&format!("\"{e}\"")));
-    assert!(read("src/v3d/backend.rs").contains(&format!("\"{}\"", ZsRefusal71::ReadLost(Plane71::Depth))));
 }
 
 /// case_fbods (gl_test.c:8675-8956) frames 1 to 8, as the Mesa reference

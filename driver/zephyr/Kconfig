@@ -216,7 +216,7 @@ config YAKOGL_DRV_GPU_PVR_FINE_WAIT
 	  gl_test and glmark2 ran with it (docs/notes/pvr-fence-wait.md;
 	  terrain 83.08 -> 81.67 ms, docs/notes/am62p-slow-terrain.md). The
 	  wait spins either way (k_busy_wait), so the finer poll costs no
-	  extra CPU time. Pinned by tests/pvr_fine_wait_default.rs.
+	  extra CPU time. The default is tests/pvr_fine_wait_default.rs's contract.
 
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
