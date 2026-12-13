@@ -436,12 +436,6 @@ if [ "$plines" -eq 3 ]; then
 else
     bad "--gm-picture-lines: $plines line(s), want 3"
 fi
-hostn=$(grep -c '^host | ' "$HERE/glmark2-pictures.txt")
-if [ "$hostn" -eq 33 ]; then
-    ok "glmark2-pictures.txt: a host column of 33 scenes (the parse is checked by --self-test)"
-else
-    bad "glmark2-pictures.txt: host column has $hostn line(s), want 33"
-fi
 }
 check_gm_pages() {
 # common-tally.py reads glmark2-pages.txt on the i.MX8MP (testdata/imx8mp-pages)

@@ -1323,13 +1323,14 @@ def self_test():
            glmark2_cell("done", None))
           == ("green", "amber", "failed", "timeout", "green (record only)"))
 
-    # the pictures: the committed table's host column has the 33 default scenes and reads back; its
-    # one value is all black by design (the host draws nothing), so it matches itself and a coloured
+    # the pictures, on a frozen copy of the table (the live one is checked by its own row in
+    # tools/cts/check.rows): the host column has the 33 default scenes and reads back; its one
+    # value is all black by design (the host draws nothing), so it matches itself and a coloured
     # picture is a mismatch against it, never an all-black failure
-    tab = read_picture_table()
+    tab = read_picture_table(os.path.join(HERE, "testdata", "glmark2-pictures-column", "glmark2-pictures.txt"))
     host = tab["columns"].get("host", {})
     hv = host.get("[terrain] <default>")
-    check("glmark2-pictures.txt: tolerance 8 and a host column of 33 scenes, all black",
+    check("frozen glmark2-pictures.txt: tolerance 8 and a host column of 33 scenes, all black",
           tab["tolerance"] == 8 and len(host) == 33 and hv is not None and all(v["black"] for v in host.values()), tab["tolerance"])
     check("glmark2 picture: the host value matches itself, a coloured one is a mismatch, all black on a "
           "coloured reference is black, no reference and no readback are told apart",
