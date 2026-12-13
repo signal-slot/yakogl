@@ -2,6 +2,6 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # legit-notsupported-multiview: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# NotSupported, not ES 3.0. Shared: src/gl/state.rs: GL_OVR_multiview is not
+# NotSupported, not ES 3.0. Shared: src/core/gl_extensions.rs:20 (ALL_EXTENSION_NAMES, re-exported by src/gl/state.rs): GL_OVR_multiview is not
 # claimed. Issue #313; no fix.
 dEQP-GLES3.functional.fbo.multiview.*	^Multiview is not supported

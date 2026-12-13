@@ -2,6 +2,6 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # legit-notsupported-srgb-r8-rg8: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# NotSupported, not ES 3.0. Shared: src/gl/state.rs: GL_EXT_texture_sRGB_R8 and
+# NotSupported, not ES 3.0. Shared: src/core/gl_extensions.rs:20 (ALL_EXTENSION_NAMES, re-exported by src/gl/state.rs): GL_EXT_texture_sRGB_R8 and
 # GL_EXT_texture_sRGB_RG8 are not claimed. Issue #313; no fix.
 dEQP-GLES3.functional.texture.*	^GL_EXT_texture_sRGB_R?G?8 is not supported\.
