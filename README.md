@@ -319,6 +319,7 @@ cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online
 cargo test -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr,shaderc-online   # the compiler's own unit tests (src/shaderc)
 cargo test -p yakogl-gl --no-default-features --features host-test,gpu-powervr,shaderc-online   # the GL core's unit tests (src/gl)
 cargo test -p yakogl-pvr --no-default-features --features host-test,gpu-powervr,shaderc-online   # the PowerVR back end's unit tests (src/pvr)
+cargo test -p yakogl-vivante --no-default-features --features host-test,gpu-vivante,shaderc-online   # the GC7000 back end's unit tests (src/vivante)
 cargo test -p yakogl-tools                              # the host tools
 ```
 

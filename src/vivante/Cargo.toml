@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-vivante: the Vivante GC7000 back end of the library
+# (docs/notes/crate-split-plan.md, stage 7): the back end's table
+# `yakogl_backend_vivante`, its command stream, its own programs and its
+# test knobs. It reads yakogl-core and the GL front end (with the shader
+# back ends the front end names), and defines the answers the GL core asks
+# a back end outside its table (hooks.rs). The library takes it in a
+# `gpu-vivante` build and names it `vivante` (`yakogl::vivante::...`), which
+# is the path its own files use (`crate::vivante::...`, lib.rs). no_std
+# outside a `host-test` build.
+[package]
+name = "yakogl-vivante"
+description = "The Vivante GC7000 back end of YakoGL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is), which turns it on here; this crate has no default feature.
+# One that the GL front end reads as well is forwarded to it (and by it to
+# yakogl-core and the shader back ends), so that a build of this package
+# alone (`cargo test -p yakogl-vivante --features ...`) is whole.
+#
+# The GPU: without it the crate is empty.
+gpu-vivante = ["yakogl-gl/gpu-vivante"]
+# The STM32MP257F's profile: the line width the back end programs.
+vivante-st = ["gpu-vivante", "yakogl-gl/vivante-st"]
+# The depth canary.
+vivante-depth-guard = ["gpu-vivante"]
+# Host tests: std, the tests' hooks, and for build.rs one of the three that
+# decide `cfg(mesa_reference)`.
+host-test = ["yakogl-gl/host-test"]
+# The ES 2.0 report and the in-process compiler: which of the unit tests
+# are compiled (those that have an ES 3.0 shader compiled).
+report-es2 = ["yakogl-gl/report-es2"]
+shaderc-online = ["yakogl-gl/shaderc-online"]
+# The test knobs: `gc_debug_*` and the switches behind them.
+test-knobs = ["yakogl-gl/test-knobs"]
+# 4x multisampled framebuffer objects (`max_samples`).
+msaa-fbo = []
+# For build.rs: `cfg(mesa_reference)`.
+mesa-reference-table = ["yakogl-gl/mesa-reference-table"]
+no-shader-table = ["yakogl-gl/no-shader-table"]
+# Read by nothing here; a set the back end's unit tests run under names it,
+# and so does this package's row.
+precompiled-shaders = ["yakogl-gl/precompiled-shaders"]
+
+[dependencies]
+yakogl-core = { path = "../core" }
+yakogl-gl = { path = "../gl" }
+
+# The unit tests run on the GL front end's rig (`crate::testutil`,
+# src/gl/testutil.rs).
+[dev-dependencies]
+yakogl-gl = { path = "../gl", features = ["testutil"] }

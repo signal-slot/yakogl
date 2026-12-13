@@ -468,7 +468,7 @@ for f in "${CONFIGS[@]}"; do
   # src/gl/check.rows and the back end's; these read the tier tables).
   if [ "${#tier[@]}" -gt 0 ]; then
     tier_pkgs="yakogl-shaderc yakogl-gl"
-    case "$f" in *gpu-powervr*) tier_pkgs+=" yakogl-pvr" ;; esac
+    case "$f" in *gpu-powervr*) tier_pkgs+=" yakogl-pvr" ;; *gpu-vivante*) tier_pkgs+=" yakogl-vivante" ;; esac
     for tier_pkg in $tier_pkgs; do
       scope "$CONFIG_SCOPES"
       uses r:tier-tables

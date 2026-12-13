@@ -719,10 +719,42 @@ The pattern, the same for the four:
   yakogl-gl`), `tools/check.sh` (the tier loop, the compiler-less lint),
   `tools/check_tree_key_scan.py` (the build script is not a test's read).
 
-7b (GC7000), 7c (V3D) and 7d (Mali) are the same cut of `src/vivante`,
-`src/v3d` and `src/mali`. Until each is made, that back end is a module of
-the library and its hooks are the library's table (`src/backend.rs`), which
-a `gpu-powervr` build compiles out.
+7b, the GC7000 (`yakogl-vivante`):
+
+- `src/vivante/build.rs` sets `cfg(mesa_reference)` for
+  `vivante::mesa_clear_shader`; the crate compiles no C. The library's
+  script keeps the cfg for `tests/` alone.
+- Features: `gpu-vivante`, `vivante-st`, `vivante-depth-guard`, `host-test`,
+  `test-knobs`, `msaa-fbo`, `report-es2` and `shaderc-online` (the last two
+  decide which of its unit tests are compiled), `mesa-reference-table`,
+  `no-shader-table`; `precompiled-shaders` for the tier set.
+- One change to a test's code: the two tests of `regs.rs` that hold the
+  constants to the driver's headers
+  (`vivante::regs::mesa_header::tex_format_consts_match_mesa` and
+  `ts_rs_consts_match_state_3d`) read the headers by a path from
+  `CARGO_MANIFEST_DIR`, which is the crate's directory now and still the
+  root's where `tests/gc_*.rs` compile the same file through `#[path]`.
+  They take the headers with `include_str!` from the file's own place,
+  which is the same in both.
+- Tests: `backend::tests::the_narrow_la_answer_is_the_gc7000_s_knob_and_a_rig_puts_it_back`
+  and `backend::tests::the_window_msaa_answer_is_the_gc7000_s_switch` moved
+  from the library's binary to `yakogl-vivante`'s with their names (from
+  `src/backend.rs` to `src/vivante/hooks.rs`); every `vivante::` test keeps
+  its name and is in `yakogl-vivante`'s binary. The library's binary holds
+  no test in a GC7000 build.
+- Gate: `src/vivante/check.rows` (three test rows, six clippy rows, the
+  `vivante-st` test row and the bare-metal lint name the package),
+  `tools/gate/rows/vivante-knob-tests.sh` (`-p yakogl-vivante -p
+  yakogl-gl`), `tools/check.sh` (the tier loop, the compiler-less lint),
+  `tools/check_tree_key_scan.py`. `tools/vivante/resolve-asm-check.sh`
+  builds the package (`cargo rustc -p yakogl-vivante`, without
+  `osal-zephyr`, which the back end's crate does not have) and reads its
+  `.s` file: `ds_cache::resolve_row` is compiled there.
+
+7c (V3D) and 7d (Mali) are the same cut of `src/v3d` and `src/mali`. Until
+each is made, that back end is a module of the library and its hooks are
+the library's table (`src/backend.rs`), which a `gpu-powervr` or
+`gpu-vivante` build compiles out.
 
 ### Stage 8: the facade, and the booking
 

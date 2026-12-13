@@ -203,7 +203,9 @@ yakogl/
                                 generators; ffi_layout_check.c pins it; hooks.rs answers what the GL
                                 core asks outside the table; build.rs compiles the csbgen packers
   src/vivante/{backend,shader,texture,cmd,regs,state,kick,internal,ds_cache,tiled_copy,tiled_rt,early_z}.rs
-                                the i.MX8MP's GC7000 backend (cargo feature gpu-vivante);
+                                `yakogl-vivante`, the i.MX8MP's GC7000 backend (cargo feature
+                                gpu-vivante; lib.rs, mod.rs is `yakogl::vivante`, hooks.rs
+                                answers what the GL core asks outside the table);
                                 src/vivante/VIVANTE_NOTES.md; src/vivante/gc_kick.h is the
                                 OSAL's view of the kick
   src/v3d/{backend,state,texture,kick,ffi}.rs   the Raspberry Pi 4's V3D 4.2 backend (cargo

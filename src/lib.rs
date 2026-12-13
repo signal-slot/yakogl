@@ -20,8 +20,9 @@
 //! `yakogl-core` (src/core/: `util`, `osal`, the backend contract, the shader
 //! ABI, the GL tokens and limits), re-exported here under these paths;
 //! `shaderc/` is the crate `yakogl-shaderc`, re-exported as `shaderc`,
-//! `gl/` the crate `yakogl-gl`, re-exported as `gl`, and `pvr/` the crate
-//! `yakogl-pvr`, re-exported as `pvr`.
+//! `gl/` the crate `yakogl-gl`, re-exported as `gl`, `pvr/` the crate
+//! `yakogl-pvr`, re-exported as `pvr`, and `vivante/` the crate
+//! `yakogl-vivante`, re-exported as `vivante`.
 //!
 //! Threading: like the C library it replaces, YakoGL is single-threaded by
 //! contract (one thread issues GL/EGL calls). Global state lives in
@@ -65,9 +66,9 @@ pub use yakogl_core::{HOST_TEST, REPORT_ES2};
 // expansions name `$crate::util` and `$crate::osal`, which are that crate's.
 // `macro_use` is for the calls that name the macro alone (`glog!(...)`), the
 // re-export for those that name it by path (`crate::glog!(...)`). The back
-// ends are the callers here; one that is a crate of its own (the PowerVR)
-// leaves none in its build.
-#[cfg_attr(not(feature = "gpu-powervr"), macro_use)]
+// ends are the callers here; one that is a crate of its own (the PowerVR,
+// the GC7000) leaves none in its build.
+#[cfg_attr(not(any(feature = "gpu-powervr", feature = "gpu-vivante")), macro_use)]
 extern crate yakogl_core;
 pub use yakogl_core::osal;
 pub use yakogl_core::util;
@@ -97,8 +98,10 @@ pub use yakogl_shaderc::shaderc;
 pub use yakogl_shaderc_mali::shaderc;
 /// The Raspberry Pi 4's V3D 4.2 backend (only in a `gpu-v3d` build).
 pub mod v3d;
-/// The i.MX8MP's Vivante GC7000 backend (only in a `gpu-vivante` build).
-pub mod vivante;
+/// The i.MX8MP's Vivante GC7000 backend (the crate `yakogl-vivante`,
+/// src/vivante/; only in a `gpu-vivante` build).
+#[cfg(feature = "gpu-vivante")]
+pub use yakogl_vivante::vivante;
 
 /// The host tests' rig (`yakogl-gl`'s, src/gl/testutil.rs), for the back
 /// ends' unit tests: the dev-dependency on that crate turns it on.

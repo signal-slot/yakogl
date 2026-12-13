@@ -23,8 +23,9 @@ scope: vivante
 # The test knobs (`test-knobs`, Cargo.toml): the C entry points and backend
 # options the gl_test and deqp images set, and the switches behind them. The
 # other rows test each knob's default, which is what a product runs; this
-# lints the GC7000 build with the knobs in. The library's tests of that
-# build, the knob-driven ones by name, are a row of tools/check.sh.
+# lints the GC7000 build with the knobs in: the library and tests/. The
+# back end's and the GL core's tests of that build, the knob-driven ones by
+# name, are the row of tools/gate/rows/vivante-knob-tests.sh.
 row: clippy  host-test,gpu-vivante,shaderc-online,test-knobs
 run: cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --all-targets
 scope: vivante
@@ -39,15 +40,17 @@ scope: vivante
 
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. The other
-# rows test the i.MX8MP's build; these lint this one and run the library's
-# tests with it (the GL core's line-width range and the back end's clamped
-# wide-line width among them). The two profile files declare their rows.
+# rows test the i.MX8MP's build; these lint this one (the library and
+# tests/ here, the back end's crate below) and run the back end's tests with
+# it (its clamped wide-line width among them; the GL core's line-width
+# range is yakogl-gl's row of the set). The two profile files declare their
+# rows.
 row: clippy  host-test,vivante-st,shaderc-online
 run: cargo clippy --no-default-features --features host-test,vivante-st,shaderc-online --all-targets
 scope: vivante
 
 row: test    host-test,vivante-st,shaderc-online (--lib)
-run: cargo_test --no-fail-fast --no-default-features --features host-test,vivante-st,shaderc-online --lib
+run: cargo_test --no-fail-fast -p yakogl-vivante --no-default-features --features host-test,vivante-st,shaderc-online --lib
 scope: vivante
 
 # The library as an image takes it: no `host-test`, for the bare-metal
@@ -59,6 +62,61 @@ scope: vivante
 # cast the host needs is "unnecessary" on the product target. One row per
 # GPU (the back ends have their own cfg arms), each in its GPU's check.rows.
 row: clippy  osal-zephyr,gpu-vivante,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-vivante,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl -p yakogl-vivante -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-vivante,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
+scope: vivante
+
+# yakogl-vivante is a package of its own, so its unit tests (the back end's:
+# `vivante::` and the hooks' `backend::tests`) are in no row of the
+# library's feature sets (`cargo test --features ...` at the root builds and
+# lints the library and tests/ only): these rows run and lint them, one for
+# each GC7000 feature set the library's rows run under (CONFIGS in
+# tools/check.sh). Three sets have their test rows elsewhere: the one with
+# the precompiled tier in tools/check.sh, which makes the tier tables; the
+# `test-knobs` one in tools/gate/rows/vivante-knob-tests.sh, which names its
+# knob-driven tests; the `vivante-st` one above.
+row: test    yakogl-vivante host-test,gpu-vivante
+run: cargo_test --no-fail-fast -p yakogl-vivante --no-default-features --features host-test,gpu-vivante
+scope: vivante
+
+row: test    yakogl-vivante host-test,gpu-vivante,shaderc-online
+run: cargo_test --no-fail-fast -p yakogl-vivante --no-default-features
+  --features host-test,gpu-vivante,shaderc-online
+scope: vivante local
+
+row: test    yakogl-vivante host-test,gpu-vivante,shaderc-online,report-es2
+run: cargo_test --no-fail-fast -p yakogl-vivante --no-default-features
+  --features host-test,gpu-vivante,shaderc-online,report-es2
+scope: vivante
+
+row: clippy  yakogl-vivante host-test,gpu-vivante
+run: cargo clippy -p yakogl-vivante --no-default-features --features host-test,gpu-vivante --all-targets
+scope: vivante
+
+row: clippy  yakogl-vivante host-test,gpu-vivante,shaderc-online
+run: cargo clippy -p yakogl-vivante --no-default-features
+  --features host-test,gpu-vivante,shaderc-online --all-targets
+scope: vivante local
+
+row: clippy  yakogl-vivante host-test,gpu-vivante,shaderc-online,report-es2
+run: cargo clippy -p yakogl-vivante --no-default-features
+  --features host-test,gpu-vivante,shaderc-online,report-es2 --all-targets
+scope: vivante
+
+# The image configuration, the compiler and no table at all.
+row: clippy  yakogl-vivante host-test,gpu-vivante,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-vivante --no-default-features
+  --features host-test,gpu-vivante,shaderc-online,no-shader-table --lib
+scope: vivante
+
+# The sets of the rows above that the library's CONFIGS do not have: the
+# test knobs and the STM32MP257F's profile.
+row: clippy  yakogl-vivante host-test,gpu-vivante,shaderc-online,test-knobs
+run: cargo clippy -p yakogl-vivante --no-default-features
+  --features host-test,gpu-vivante,shaderc-online,test-knobs --all-targets
+scope: vivante
+
+row: clippy  yakogl-vivante host-test,vivante-st,shaderc-online
+run: cargo clippy -p yakogl-vivante --no-default-features
+  --features host-test,vivante-st,shaderc-online --all-targets
 scope: vivante

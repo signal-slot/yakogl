@@ -1011,10 +1011,11 @@ Resolving them once fixes it.
 depth resolve behind shadow's and refract's cost
 (`docs/notes/gc-slow-shadow-refract.md`, cause 1): the surface is in the
 uncached carve-out, so a per-byte `ldrb` loop is one bus read a byte. It
-builds the image's aarch64 code (`cargo rustc -p yakogl --release --lib
---no-default-features --features
-osal-zephyr,gpu-vivante,shaderc-online,no-shader-table --target
-aarch64-unknown-none -- --emit=asm`, into `TARGET_DIR` or a directory under
+builds the back end's aarch64 code as an image takes it (`cargo rustc -p
+yakogl-vivante --release --lib --no-default-features --features
+gpu-vivante,shaderc-online,no-shader-table --target aarch64-unknown-none
+-- --emit=asm`; the OSAL feature is `yakogl-core`'s and the back end's
+crate does not have it; into `TARGET_DIR` or a directory under
 `$TMPDIR`, never `/tmp`; the target needs `rustup target add
 aarch64-unknown-none`), cuts `resolve_row`'s body out of the `.s` file and
 fails if its aligned path has an `ldrb` or the function has no `ldp`/`ldr`

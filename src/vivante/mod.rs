@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The Vivante GC7000 backend of the i.MX8MP, the sibling of [`crate::pvr`].
+//! The Vivante GC7000 backend of the i.MX8MP, the sibling of the PowerVR's
+//! (`yakogl::pvr`).
 //!
 //! `gl/draw.rs` resolves the current GL context into one
 //! [`crate::backend::GlesDraw`] and calls the backend; this one translates it

@@ -76,7 +76,7 @@ quick: no
 
 row: clippy  host-test,gpu-vivante,precompiled-shaders,no-shader-table (no compiler; lib and its tests)
 run: env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-gc7000.rs
-  cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features
+  cargo clippy -p yakogl -p yakogl-vivante -p yakogl-gl -p yakogl-shaderc --no-default-features
   --features host-test,gpu-vivante,precompiled-shaders,no-shader-table --lib --profile test
 scope: vivante precompile
 uses: r:tier-tables
