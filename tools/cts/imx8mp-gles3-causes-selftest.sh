@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx8mp-gles3-causes.py tools/cts/imx8mp-gles3-causes.tsv
+# gate-reads: tools/cts/imx8mp-gles3-tree.txt
 # Selftest of imx8mp-gles3-causes.py: the WDOG1 and Hang marker lines of a made-up slice README (the line format
 # of imx8mp-gles3-slice.py, tools/cts/testdata/imx8mp-gles3-slice/) go to the cause ids of a made-up map by table
 # entry or by last case, then to the committed map and table. Host only; writes under $TMPDIR.

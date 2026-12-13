@@ -7,6 +7,8 @@
 # the refusal texts of src/v3d/*.rs. Host only.
 # gate-row: row: tools   pi5-refusals-selftest.sh (the Pi 5 dEQP expected refusals: records named, the families file checked)
 # gate-row: run: no_board_env bash tools/cts/pi5-refusals-selftest.sh
+# gate-row: reads: src/v3d/** tools/cts/gles2-mustpass.txt tools/cts/pi5-family-refusals.txt
+# gate-row:   tools/cts/pi5-full-tree.txt tools/cts/pi5-refusals.py
 #
 # The self-test of tools/cts/pi5-refusals.py, without a board: synthetic
 # consoles and a refusals file are read against a synthetic families file

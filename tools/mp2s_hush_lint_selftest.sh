@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: driver/tools/mp2-standalone/qemu/mp2-standalone.config tools/mp2s_hush_lint.py
 #
 # Selftest of tools/mp2s_hush_lint.py: bad fixtures, each of which must fail
 # with its own message, and the real driver/tools/mp2-standalone/mp2-standalone.cmd,

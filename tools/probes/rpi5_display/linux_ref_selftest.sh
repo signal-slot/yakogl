@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/linux_ref.sh
 # Host self-test of linux_ref.sh against a fake root (no board needed).
 # Usage: bash tools/probes/rpi5_display/linux_ref_selftest.sh
 set -u

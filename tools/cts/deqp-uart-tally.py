@@ -7,6 +7,8 @@
 # serial capture lost lines, which an exit status of 0 does not show).
 # gate-row: row: tools   deqp-uart-tally log verdicts
 # gate-row: run: python3 tools/cts/deqp-uart-tally.py --self-test
+# gate-row: reads: tools/cts/gles2-mustpass.txt
+# gate-row:   tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt
 """Tally dEQP results from Zephyr console logs.
 
 The deqp sample (driver/samples/zephyr/deqp) prints one line per case,

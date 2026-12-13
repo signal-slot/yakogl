@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx8mp-gles3-board.sh
 # Selftest of imx8mp-gles3-board.sh's chain stop: the wrapper runs a table entry by entry through a stub
 # board.sh (IMX8MP_GLES3_BOARD_SH). Cases: all ok runs every entry; rc=5 not_back at entry 2 stops there
 # with non-zero; a refused jump (rc=3 or a verdict=refused line) stops; a SIGTERM stops the running child.

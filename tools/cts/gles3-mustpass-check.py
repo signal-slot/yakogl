@@ -8,6 +8,7 @@
 # read a shorter file would never learn of the missing cases.
 # gate-row: row: tools   gles3-mustpass: 42,810 cases, sorted, unique, all GLES3
 # gate-row: run: python3 tools/cts/gles3-mustpass-check.py
+# gate-row: reads: tools/cts/gles3-mustpass.txt
 """The GLES3 mustpass list holds 42,810 cases, sorted, unique, all GLES3.
 
 usage: tools/cts/gles3-mustpass-check.py
