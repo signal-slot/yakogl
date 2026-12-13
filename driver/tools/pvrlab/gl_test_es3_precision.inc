@@ -30,13 +30,16 @@
  *          lowp    11       -7     4           18          -77
  *   uint   prec    a        b      add         sub         mul
  *          highp   4000000000 9    4000000009  3999999991  1640261632
- *          mediump 30000    7      30007       29993       210000
- *          lowp    200      5      205         195         1000
+ *          mediump 3000     7      3007        2993        21000
+ *          lowp    90       5      95          85          450
  *
- * (highp uint mul is 36e9 mod 2^32. Mediump and lowp operands and results sit past the precision's guaranteed
- * 16 and 9 bit ranges for some rows; hardware computing at 32 bits gives the
- * values above, hardware that really narrows may differ: compare the log, not
- * only the verdict.) Each program also needs its GL error to be clear. */
+ * (highp uint mul is 36e9 mod 2^32. GLSL ES 3.00 guarantees only 16 bits
+ * for mediump (int -2^15..2^15-1, uint 0..2^16-1) and 9 bits for lowp (int
+ * -2^8..2^8-1, uint 0..2^9-1), and Mesa's panfrost lowers mediump to 16-bit
+ * ALU, so every mediump and lowp operand and exact result above sits inside
+ * that range and is the same at any width the hardware uses. The earlier
+ * mediump uint mul 30000*7 = 210000 does not fit: a correct 16-bit build
+ * gives 13392, as measured on the T6-2.) Each program also needs its GL error to be clear. */
 struct es3prec_row {
 	const char *prec, *op;
 	int64_t a, b;
@@ -50,8 +53,8 @@ static const struct es3prec_row es3prec_int_rows[] = {
 
 static const struct es3prec_row es3prec_uint_rows[] = {
 	{ "highp", "+", 4000000000LL, 9 }, { "highp", "-", 4000000000LL, 9 }, { "highp", "*", 4000000000LL, 9 },
-	{ "mediump", "+", 30000, 7 }, { "mediump", "-", 30000, 7 }, { "mediump", "*", 30000, 7 },
-	{ "lowp", "+", 200, 5 }, { "lowp", "-", 200, 5 }, { "lowp", "*", 200, 5 },
+	{ "mediump", "+", 3000, 7 }, { "mediump", "-", 3000, 7 }, { "mediump", "*", 3000, 7 },
+	{ "lowp", "+", 90, 5 }, { "lowp", "-", 90, 5 }, { "lowp", "*", 90, 5 },
 };
 
 /* Rows are 9 each; `is_uint` picks the type, the target format and the table. */
