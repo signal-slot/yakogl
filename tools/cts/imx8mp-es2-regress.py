@@ -24,7 +24,7 @@ before it is read; a record that does not fit stops the tool (exit 2, the
 entry and the reason on stderr) instead of turning a regression into an
 improvement or the reverse:
     - record= is absent, or three or four hex words; anything else is refused
-    - w0 must be a record (magic 0x594b) of kind DEQP (8), and agree with the
+    - w0 must be a record (magic 0x594b) of kind DEQP (8) or DEQP_CASES (9: two bits per case), and agree with the
       line's result=record:<KIND>; on a row that is not clean (the record may
       be a stale or breadcrumb one) a non-DEQP record is read as no result
     - passed+failed+notsup+other <= cases begun (w3) <= the entry's case
@@ -60,7 +60,7 @@ LINE = re.compile(r"board\.sh (imx8mp|x2) e(\d+)(-p\d+)? rc=(-?\d+)(.*)")
 REC = re.compile(r"\brecord=(\S*)")
 WORDS = re.compile(r"[0-9a-fA-F]{1,8}(?:,[0-9a-fA-F]{1,8}){2,3}$")
 KIND = re.compile(r"\bresult=record:(\S+)")
-MAGIC, DEQP = 0x594B, 8
+MAGIC, DEQP, DEQP_CASES = 0x594B, 8, 9
 # the board a verdict line came from: board.sh's first argument (imx8mp is the
 # Verdin; x2 is the Armadillo-X2, same i.MX 8M Plus and GC7000UL). The judging
 # does not look at it; only the header line names it.
@@ -86,11 +86,39 @@ def read_tsv(path):
     return out
 
 
+def check_cases(where, w, kname, b):
+    """Kind 9, DEQP_CASES (driver/zephyr/lib/board/imx8mp/gc_result.h): w0's
+    low byte = cases begun; w1..w2 = two bits per case, case i at bits
+    2*(i % 16) of word 1 + i / 16: 0 no result, 1 Pass, 2 Fail, 3 NotSupported
+    or any other status (counted as other). w3, if present, holds the first
+    failure's index and the GPU counters; it is not read."""
+    if kname is not None and kname != "DEQP_CASES":
+        raise ValueError(where + "w0 says kind DEQP_CASES, the line says "
+                         "result=record:%s: unknown record encoding" % kname)
+    begun = w[0] & 0xFF
+    if begun > 32:
+        raise ValueError(where + "cases begun %d exceeds 32 (the kind's "
+                         "maximum): unknown record encoding" % begun)
+    if b is not None and begun > b["begun"]:
+        raise ValueError(where + "cases begun %d exceeds the entry's %d cases: "
+                         "unknown record encoding" % (begun, b["begun"]))
+    tally = [0, 0, 0, 0]
+    for i in range(32):
+        v = ((w[1 + i // 16] >> (2 * (i % 16))) & 3) if 1 + i // 16 < 3 else 0
+        if i >= begun and v:
+            raise ValueError(where + "case %d has a result but only %d cases "
+                             "begun: unknown record encoding" % (i, begun))
+        tally[v] += 1
+    return counts(begun, tally[1], tally[2], 0, tally[3])
+
+
 def check_words(where, w, clean, kname, b):
     """The record's counts, or None for a not-clean row's non-DEQP record.
     ValueError for words the DEQP layout cannot explain."""
     where += ": record=%s: " % ",".join("%08x" % x for x in w)
     kind = (w[0] >> 8) & 0xFF if w[0] >> 16 == MAGIC else None
+    if kind == DEQP_CASES:
+        return check_cases(where, w, kname, b)
     if kind != DEQP:
         if not clean:
             return None
