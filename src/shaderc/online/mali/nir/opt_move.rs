@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014-2025 Intel Corporation, Valve Corporation, Collabora Ltd.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_move.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_viewport_transform.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_algebraic.py (the fusion rules)
+// Upstream-Copyright: Copyright (C) 2014-2025 Intel Corporation, Valve Corporation, Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2019 Valve Corporation (nir_opt_move.c)
+// Upstream-Copyright: Copyright (C) 2019 Alyssa Rosenzweig (nir_lower_viewport_transform.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
+//! `nir_opt_move` and the moves of compares and fp16 members.
+
+use super::*;
+
+/// The 16-bit `vec2`s that rebuild one mediump matrix member's column
+/// from its one-word narrowings (`group` names the column's load,
+/// [`vs_member_lane16`]) stand together, in their order, right before the
+/// first reader of any of them in their block: lower_precision's `f2fmp`
+/// of the whole column is one 16-bit vector whose pairs the back end
+/// cuts into `MKVEC.v2i16`s where the vector stood
+/// (deqp_vsuniarr2_struct_mat4_arr: a column's two `MKVEC.v2i16` before
+/// its two `FMAX.v2f16`).
+pub(super) fn rebuild_together(vs: &mut Nir<'_>, group: &dyn Fn(&Nir<'_>, u16) -> Option<u16>) {
+    let reads = |vs: &Nir<'_>, u: u16, id: u16| {
+        let nd = vs.nodes[u as usize];
+        nd.src[..nd.arity()].iter().any(|v| matches!(*v, Val::Lane(n, _) | Val::Pair(n, _) if n == id))
+    };
+    let pos = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&o| o == id);
+    let mut done = [u16::MAX; 64];
+    let mut nd = 0;
+    let mut k = 0;
+    while k < vs.len {
+        let Some(col) = group(vs, vs.order[k]) else {
+            k += 1;
+            continue;
+        };
+        if done[..nd].contains(&col) || nd == done.len() {
+            k += 1;
+            continue;
+        }
+        done[nd] = col;
+        nd += 1;
+        let block = vs.block[vs.order[k] as usize];
+        /* a column's pairs: two for a mat4's, one for a mat2's */
+        let mut members = [0u16; 4];
+        let mut nm = 0;
+        for j in k..vs.len {
+            let id = vs.order[j];
+            if group(vs, id) == Some(col) && vs.block[id as usize] == block && nm < members.len() {
+                members[nm] = id;
+                nm += 1;
+            }
+        }
+        let members = &members[..nm];
+        let first = (k + 1..vs.len)
+            .find(|&j| group(vs, vs.order[j]) != Some(col) && members.iter().any(|&g| reads(vs, vs.order[j], g)));
+        let Some(f) = first.filter(|&f| vs.block[vs.order[f] as usize] == block) else {
+            k += 1;
+            continue;
+        };
+        /* every member's sources stand before the reader */
+        let ready = members.iter().all(|&g| {
+            let nd = vs.nodes[g as usize];
+            nd.src[..nd.arity()].iter().all(|v| match *v {
+                Val::Lane(n, _) | Val::Pair(n, _) => pos(vs, n).is_none_or(|p| p < f),
+                _ => true,
+            })
+        });
+        if !ready {
+            k += 1;
+            continue;
+        }
+        /* each member, in order, taken out and put right before the reader */
+        let reader = vs.order[f];
+        for &g in members {
+            let (Some(p), Some(_)) = (pos(vs, g), pos(vs, reader)) else { continue };
+            vs.order.copy_within(p + 1..vs.len, p);
+            let r = pos(vs, reader).unwrap_or(vs.len - 1);
+            vs.order.copy_within(r..vs.len - 1, r + 1);
+            vs.order[r] = g;
+        }
+        k += 1;
+    }
+}
+
+/// `nir_opt_move_block` (nir_opt_move.c:46-118) over the one block: walked
+/// backwards, each movable instruction is inserted before its first user;
+/// an instruction already just before that user stays and keeps its own
+/// index, so a later one that shares the user goes after it.
+/// The narrowings of a mediump matrix member's column ([`vs_is_member16`])
+/// stand together right before the first reader of any of them in their
+/// block: lower_precision puts one `f2fmp` of the column where the mediump
+/// operation reads the member, not where the walk loads it, and
+/// `nir_lower_alu_width` cuts it into its pairs in place
+/// (deqp_vsuniarr_unused_mat2: a column's two `V2F32_TO_V2F16` before its
+/// two `FADD_IMM.v2f16`, column 0 first).
+pub(super) fn move_members16(vs: &mut Nir<'_>) {
+    let column = |vs: &Nir<'_>, id: u16| match vs.nodes[id as usize].src[0] {
+        Val::Lane(n, _) if vs_is_member16(vs, id) => Some(n),
+        _ => None,
+    };
+    let reads = |vs: &Nir<'_>, u: u16, id: u16| {
+        let nd = vs.nodes[u as usize];
+        nd.src[..nd.arity()].iter().any(|v| matches!(*v, Val::Lane(n, _) | Val::Pair(n, _) if n == id))
+    };
+    /* each column once, in the order its first narrowing stands */
+    let mut done = [u16::MAX; 64];
+    let mut nd = 0;
+    let mut k = 0;
+    while k < vs.len {
+        let Some(col) = column(vs, vs.order[k]) else {
+            k += 1;
+            continue;
+        };
+        if done[..nd].contains(&col) || nd == done.len() {
+            k += 1;
+            continue;
+        }
+        done[nd] = col;
+        nd += 1;
+        let group = |vs: &Nir<'_>, j: usize| column(vs, vs.order[j]) == Some(col);
+        let block = vs.block[vs.order[k] as usize];
+        /* the first reader of any narrowing of this column */
+        let first = (k + 1..vs.len)
+            .find(|&j| !group(vs, j) && (k..j).any(|g| group(vs, g) && reads(vs, vs.order[j], vs.order[g])));
+        let Some(f) = first.filter(|&f| vs.block[vs.order[f] as usize] == block) else {
+            k += 1;
+            continue;
+        };
+        /* the group's members before `f`, kept in their order, then the
+         * rest of the nodes before `f` */
+        let mut moved = [0u16; 8];
+        let mut nm = 0;
+        let mut w = k;
+        for j in k..f {
+            let id = vs.order[j];
+            if group(vs, j) && nm < moved.len() {
+                moved[nm] = id;
+                nm += 1;
+            } else {
+                vs.order[w] = id;
+                w += 1;
+            }
+        }
+        vs.order[w..f].copy_from_slice(&moved[..nm]);
+        /* `k` holds the next node now (or this group, when nothing stood
+         * between it and its reader) */
+    }
+}
+
+pub(super) fn opt_move(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
+    move_before_users(vs, scratch, Kind::movable)
+}
+
+/// [`opt_move`] of the comparisons (`nir_move_comparisons`,
+/// bifrost_nir.c:375-381; nir_opt_sink.c:94-95) over a mediump shader's
+/// flattened ladder, one block (nir_fs.rs `guarded16`): each compare stands
+/// right before the first select that reads it, so the passes' compares
+/// come innermost first (cflow_71_deadloop.expect.json: `FCMP_OR.v2f16.ge`
+/// of pass 7 before its `MUX.v2i16`, the constants pushed in that order,
+/// `u3.w0` = (7.0, 7.0), `u3.w1` = (6.0, 6.0), `u4.w0` = (4.0, 5.0)).
+/// An integer compare moves the same way (`nir_alu_instr_is_comparison`,
+/// nir.c:3292-3314: `ilt`, `ult`, `ige`, `uge`, `ieq`, `ine` beside the
+/// float ones): deqp_intval_reslib_bvec_fs's `bvec3 == bvec3`, each
+/// `ICMP_OR.v2u16` right before the `LSHIFT_AND.v2i16` that reads it, and
+/// the `FCMP_OR.v2f16` of the pair before the first of those.
+/// A `b2i32` is a copy to the pass (nir_opt_sink.c:72, `nir_move_copies`)
+/// and moves the same way (deqp_intval_reslib_mixed_fs's `CSEL.u32.eq` right
+/// before the compare that reads it); so is a `vec2` of fp16 halves, moved
+/// with `copies` (deqp_intval_opfs_sub_assign_ivec2_lowp's `MKVEC.v2i16`
+/// right before the `FMA.v2f16` that reads it).
+///
+/// Mesa runs the pass twice on a fragment shader: at the link
+/// (bifrost_nir.c:889-890, on the linker's NIR) and at the compile (:380-381,
+/// after the bool lowering). Two compares that share a first user swap at
+/// each run (the later one is already in place and keeps its index, the
+/// earlier lands between), so the final order is the original one
+/// (deqp_intval_opfs_logical_xor's two `FCMP_OR.v2f16` before the
+/// `LSHIFT_XOR`, measured on Mesa 26.2.1's per-pass NIR with
+/// `NIR_DEBUG=print_fs`); a caller that models both runs calls this twice.
+pub(in super::super) fn move_compares(vs: &mut Nir<'_>, scratch: &Arena<'_>, copies: bool) -> Result<(), MaliError> {
+    /* `uge_pan` / `ult_pan` are comparisons too (nir.c:3292-3314):
+     * `nir_lower_idiv`'s two `ICMP_OR.u32.ge` each right before the `CSEL`
+     * that reads it (deqp_intval_opvs_div_ivec2_highp) */
+    if copies {
+        move_before_users(vs, scratch, |k| {
+            matches!(k, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_) | Alu::B2i | Alu::Vec2))
+        })
+    } else {
+        move_before_users(vs, scratch, |k| {
+            matches!(k, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_) | Alu::B2i))
+        })
+    }
+}
+
+/// [`move_compares`]'s second run, the compile's (bifrost_nir.c:380-381),
+/// after `pan_nir_lower_bool_to_bitsize`: a 32-bit compare that a 16-bit
+/// mask operation reads second is read through the `i2i16` that pass puts
+/// right before the operation (`make_sources_canonical`, the first
+/// source's width), not a comparison, so the compare's first user is no
+/// comparison's and it keeps its place, while the 16-bit compares sink to
+/// the operation (deqp_fsintres_vcomb_int_bool_bvec2: `ICMP_OR.u32.eq.m1`
+/// of `bvec2(int, ..).x`, then `FCMP_OR.v2f16.ne.m1` and `ICMP_OR.v2u16.eq
+/// .m1` of `.y`, then `LSHIFT_AND.v2i16`).
+pub(in super::super) fn move_compares_late(
+    vs: &mut Nir<'_>,
+    scratch: &Arena<'_>,
+    copies: bool,
+) -> Result<(), MaliError> {
+    move_before_users_by(vs, scratch, &|vs, id| {
+        let nd = vs.nodes[id as usize];
+        let kind = match nd.kind {
+            Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_) | Alu::B2i) => true,
+            Kind::Alu(Alu::Vec2) => copies,
+            _ => false,
+        };
+        let narrowed = nd.bits == 32
+            && matches!(nd.kind, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_)))
+            && vs.uses(id).next().is_some()
+            && vs.uses(id).all(|(u, _)| {
+                let r = vs.nodes[u as usize];
+                matches!(r.kind, Kind::Alu(Alu::Iand | Alu::Ior | Alu::Ixor))
+                    && r.bits == 16
+                    && r.src[1] == Val::Lane(id, 0)
+                    && r.src[0] != Val::Lane(id, 0)
+            });
+        kind && !narrowed
+    })
+}
+
+/// `nir_opt_move_block` of the instructions `movable` takes ([`opt_move`]).
+pub(super) fn move_before_users(
+    vs: &mut Nir<'_>,
+    scratch: &Arena<'_>,
+    movable: fn(Kind) -> bool,
+) -> Result<(), MaliError> {
+    move_before_users_by(vs, scratch, &|vs, id| movable(vs.nodes[id as usize].kind))
+}
+
+/// [`move_before_users`] of the nodes `movable` takes by more than their
+/// kind.
+pub(super) fn move_before_users_by(
+    vs: &mut Nir<'_>,
+    scratch: &Arena<'_>,
+    movable: &dyn Fn(&Nir<'_>, u16) -> bool,
+) -> Result<(), MaliError> {
+    let index = scratch.alloc_filled(MAX_NODES, 0u32).map_err(|_| MaliError::OutOfScratch)?;
+    let mut next = 1u32;
+    let mut pos = vs.len;
+    while pos > 0 {
+        pos -= 1;
+        let id = vs.order[pos];
+        index[id as usize] = next;
+        next += 1;
+        if !movable(vs, id) {
+            continue;
+        }
+        /* the first user: the user with the largest index. A loop
+         * header's phi is no user here: it stands before the latch value
+         * it reads (`nir_opt_move` moves within a block, and skips a phi;
+         * deqp_loops_vs_for_uni's `MKVEC.v2i16` of the latch) */
+        let mut first: Option<usize> = None;
+        for (u, _) in vs.uses(id) {
+            if vs.nodes[u as usize].kind == Kind::Phi {
+                continue;
+            }
+            let at = vs.order[..vs.len].iter().position(|&x| x == u).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            if first.is_none_or(|f| index[u as usize] > index[vs.order[f] as usize]) {
+                first = Some(at);
+            }
+        }
+        let Some(mut f) = first else { continue };
+        let fi = index[vs.order[f] as usize];
+        while f > 0 && index[vs.order[f - 1] as usize] == fi && vs.order[f - 1] != id {
+            f -= 1;
+        }
+        if f > 0 && vs.order[f - 1] == id {
+            /* already before its user: it keeps its own index
+             * (nir_opt_move.c:91-92, `continue` before the index is taken),
+             * so an earlier instruction with the same user lands between it
+             * and the user */
+            continue;
+        }
+        /* remove from `pos`, insert before `f` (f > pos) */
+        vs.order.copy_within(pos + 1..f, pos);
+        vs.order[f - 1] = id;
+        index[id as usize] = fi;
+        if matches!(vs.nodes[id as usize].kind, Kind::Input { .. }) {
+            let k = f - 1;
+            if k > 0 && matches!(vs.nodes[vs.order[k - 1] as usize].kind, Kind::Input { .. }) {
+                vs.note(Prod::SharedFirstUse);
+            }
+        }
+    }
+    Ok(())
+}
