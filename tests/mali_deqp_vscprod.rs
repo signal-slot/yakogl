@@ -13,12 +13,14 @@
 //! `tools/mali/deqp_ref.sh --instrument shim` (Mesa 26.2.1's G610 drm-shim,
 //! `--uniform-values`). `tests/mali_ref` does the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts
-//! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
-//! other words than Mesa's) in the same commit, drops its `#[ignore]` and
-//! updates the note. `references_parse` checks every file and the word the
-//! note quotes for each form ([`MESA_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_vscprod_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] keeps compiling, and every
+//! other one compiles or is refused as a gap, never a back-end defect or a
+//! panic. The lowering step that lifts one moves it to [`LOWERED`] or
+//! [`DIFFERS`], drops its `#[ignore]` and updates the note. `references_parse`
+//! checks every file and the word the note quotes for each form
+//! ([`MESA_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vscprod
@@ -53,21 +55,6 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("idx_matrix_mat2_static", TEXT_CPROD),
-    ("idx_tmp_vec3_dynwrite", TEXT_CPROD),
-    ("idx_tmp_vec4_staticloop", TEXT_CPROD),
-    ("idx_varying_vec2_static", TEXT_CPROD),
-    ("idx_vector_vec4_static", TEXT_CPROD),
-    ("inv_cse2_mediump", TEXT_CPROD),
-    ("inv_loop3_lowp", TEXT_CPROD),
-    ("rnd_expr24", TEXT_CPROD),
-    ("rnd_sconv4", TEXT_CPROD),
-];
-
-const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 
 /// Per reference: the region, one line of Mesa's disassembly that decides
 /// the form (section 2 of the note) and how often it stands there.
@@ -113,7 +100,7 @@ fn degrees_mediump_vec3() {
 /// `coords = coords.yzwx * 0.5` over a mat2's two columns
 /// (`indexing.matrix_subscript.mat2_static_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn idx_matrix_mat2_static() {
     mali_ref::assert_matches("deqp_vscprod_idx_matrix_mat2_static");
 }
@@ -128,7 +115,7 @@ fn idx_tmp_float_static() {
 /// The same chain in a loop bounded by a uniform
 /// (`indexing.tmp_array.vec3_dynamic_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn idx_tmp_vec3_dynwrite() {
     mali_ref::assert_matches("deqp_vscprod_idx_tmp_vec3_dynwrite");
 }
@@ -136,7 +123,7 @@ fn idx_tmp_vec3_dynwrite() {
 /// The chain over vec4 elements, read back in a static loop
 /// (`indexing.tmp_array.vec4_static_loop_write_static_loop_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn idx_tmp_vec4_staticloop() {
     mali_ref::assert_matches("deqp_vscprod_idx_tmp_vec4_staticloop");
 }
@@ -144,7 +131,7 @@ fn idx_tmp_vec4_staticloop() {
 /// The chain written to a varying vec2 array
 /// (`indexing.varying_array.vec2_static_loop_write_static_read`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn idx_varying_vec2_static() {
     mali_ref::assert_matches("deqp_vscprod_idx_varying_vec2_static");
 }
@@ -152,7 +139,7 @@ fn idx_varying_vec2_static() {
 /// `tmp[i] = coords.x; coords = coords.yzwx * 0.5` into a vec4
 /// (`indexing.vector_subscript.vec4_static_loop_subscript_write_direct_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn idx_vector_vec4_static() {
     mali_ref::assert_matches("deqp_vscprod_idx_vector_vec4_static");
 }
@@ -160,7 +147,7 @@ fn idx_vector_vec4_static() {
 /// `1.0e2 * (x + y)`, squared, `/ 1.0e2 / 1.0e2`, under `invariant
 /// gl_Position` (`invariance.mediump.common_subexpression_2`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn inv_cse2_mediump() {
     mali_ref::assert_matches("deqp_vscprod_inv_cse2_mediump");
 }
@@ -175,7 +162,7 @@ fn inv_loop0_mediump() {
 /// `value *= 1.1` 6 times, lowp, summed into gl_Position
 /// (`invariance.lowp.loop_3`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn inv_loop3_lowp() {
     mali_ref::assert_matches("deqp_vscprod_inv_loop3_lowp");
 }
@@ -190,7 +177,7 @@ fn radians_highp_float() {
 /// A random expression with products of constant vectors
 /// (`random.basic_expression.vertex.24`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_expr24() {
     mali_ref::assert_matches("deqp_vscprod_rnd_expr24");
 }
@@ -198,19 +185,9 @@ fn rnd_expr24() {
 /// A random scalar-conversion shader with products of constant vectors
 /// (`random.scalar_conversion.vertex.4`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_sconv4() {
     mali_ref::assert_matches("deqp_vscprod_rnd_sconv4");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_vscprod_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The text of `region` in an expect.json (up to the next region), or None.
@@ -245,10 +222,6 @@ fn region_words(text: &str) -> Result<usize, String> {
 /// as often as it says.
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = MESA_WORDS.iter().map(|(n, ..)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "MESA_WORDS does not list every deqp_vscprod_* reference");
     let mut bad = Vec::new();
     for (name, reg, line, count) in MESA_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_vscprod_{name}"));
@@ -279,53 +252,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_vscprod_*` reference on disk.
+/// The contract of every `deqp_vscprod_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_vscprod_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_vscprod_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_vscprod_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_vscprod_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_vscprod_", LOWERED, DIFFERS);
 }

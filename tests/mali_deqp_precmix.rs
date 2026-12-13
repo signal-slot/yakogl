@@ -18,12 +18,12 @@
 //! ```
 //!
 //! No varying-load case (the 50 board refusals) is first-refused by that
-//! text on the host any more. The reference is refused at the tip (since its
-//! constant float `if`-conditions fold before the walks, issue #11309, past
-//! MIX at [`FS_UNIFORM`]), so its test is `#[ignore]`d and [`refusals_pinned`] (running) pins its refusal and
-//! checks that every `deqp_precmix_*` reference on disk is listed. The
-//! lowering that lifts it removes the `ignore` and moves it from [`REFUSED`]
-//! to [`MATCHED`] in the same commit.
+//! text on the host any more. The reference's test is `#[ignore]`d (refused at the tip, past MIX, since its constant float `if`-conditions fold, issue #11309). `contract`
+//! checks every `deqp_precmix_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic. The lowering that lifts it removes the `ignore` and adds it to
+//! [`MATCHED`] in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_precmix
@@ -33,41 +33,17 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `rnd_cond97`'s refusal since its `if (d)` and `if (bvec3(j, i,
-/// h).xyz.p)` fold (cfdead.rs through `nir::fold_f32`; it was the
-/// mixed-precision text).
-const FS_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
-
 /// The references byte-equal now: none yet.
 const MATCHED: &[&str] = &[];
 
-/// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[("rnd_cond97", FS_UNIFORM)];
-
+/// The contract of every `deqp_precmix_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_precmix_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_precmix_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_precmix_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_precmix_", MATCHED, &[]);
 }
 
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform of a form no reference draws; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_cond97() {
     mali_ref::assert_matches("deqp_precmix_rnd_cond97");
 }

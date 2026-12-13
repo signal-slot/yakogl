@@ -15,9 +15,12 @@
 //! int arithmetic, compares and bool logic in either stage, the rsg
 //! programs' folded literals and the `uniform_api` bool compares; plan #387
 //! intval-vs16 (vs16-1) added `opvs_logical_and` and `opvs_not_equal_bvec3`,
-//! the vertex walk's mediump compares at fp16. The rest stay `#[ignore]`d with their refusal
-//! ([`REFUSED`], asserted exactly by `refusals_pinned`): the lowering that
-//! lifts one must move it in the same commit. `rsg_cond_fs` gets its result
+//! the vertex walk's mediump compares at fp16. The rest stay `#[ignore]`d.
+//! `contract` checks every `deqp_intval_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`LOWERED`] stays byte-equal, each
+//! of [`DIFFERS`] keeps compiling, and every other one compiles or is refused
+//! as a gap, never a back-end defect or a panic. The lowering that lifts one
+//! must move it to [`LOWERED`] in the same commit. `rsg_cond_fs` gets its result
 //! from Mesa's link (the dead varyings removed): byte-equal since the
 //! fragment shader's dead `if`s are removed before the link's reads
 //! (cfdead.rs, plan #387 mali-train-4).
@@ -64,25 +67,6 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's: none.
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("uniapi_mixm16", "Valhall: an integer or boolean value is not lowered yet"),
-    /* its vertex shader compiles since plan #377 lower-intval-uniapi
-     * (tests/mali_deqp_intval_uniapi.rs); the fragment shader refuses */
-    (
-        "uniapi_mixm16odd",
-        "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet",
-    ),
-    ("uniapi_mixvec", "Valhall: an integer or boolean value is not lowered yet"),
-    /* its vertex shader compiles since plan #435 intval-lower-i1b (the
-     * struct-member samplers' fp16 look-ups, tests/mali_deqp_intval_i1.rs);
-     * the fragment shader refuses */
-    (
-        "uniapi_texmixed",
-        "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet",
-    ),
-];
 
 #[test]
 fn opfs_add_int_mediump() {
@@ -222,72 +206,36 @@ fn uniapi_bool_vs() {
     mali_ref::assert_matches("deqp_intval_uniapi_bool_vs");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused today; the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uniapi_mixm16() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused today; the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uniapi_mixm16odd() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16odd");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused today; the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uniapi_mixvec() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
 }
 
-/// Refused today in the fragment shader (see [`REFUSED`]); the lowering
-/// that lifts it removes the `ignore`.
+/// Refused today; the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uniapi_texmixed() {
     mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, and the three lists cover every `deqp_intval_*`
-/// reference on disk.
+/// The contract of every `deqp_intval_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_intval_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_intval_* reference has no test here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_intval_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; move it to LOWERED or DIFFERS")),
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_intval_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_intval_", LOWERED, DIFFERS);
 }

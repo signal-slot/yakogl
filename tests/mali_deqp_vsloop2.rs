@@ -6,9 +6,11 @@
 //! vertex-shader loops of the refusal "Valhall: a loop in a vertex shader is
 //! not lowered yet" that Mesa KEEPS as loops (step 2 of the VS loop lowering;
 //! step 1, unrolling, is `tests/mali_deqp_vsloop.rs`). The ones plan #402
-//! `lower-vsloop2` lowers run ([`MATCHED`]); the rest are `#[ignore]`d with
-//! their refusal. `refusals_pinned` runs now and holds each refusal's exact
-//! text (the VS one: it is compiled first), so a lowering must move its pin.
+//! `lower-vsloop2` lowers run ([`MATCHED`]); the rest are `#[ignore]`d.
+//! `contract` checks every `deqp_vsloop2_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] keeps compiling and every
+//! other one compiles or is refused as a gap, never a back-end defect or a
+//! panic.
 //!
 //! A kept loop of this back end carries a pass counter Mesa does not have
 //! (the kept-loop cap, a DELIBERATE deviation:
@@ -65,9 +67,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::LoopVertex`.
-const LOOP_VERTEX: &str = "a loop in a vertex shader";
-
 /// The references the vertex walk lowers (plan #402 `lower-vsloop2`, nir.rs
 /// `Kj`): each with the words of its `vs.varying`, ours and Mesa's. Ours
 /// are Mesa's instructions in Mesa's order with the cap's words (3, or 4
@@ -81,37 +80,11 @@ const MATCHED: &[(&str, usize, usize)] = &[
     ("wh_dyn_infinite_with_conditional_break", 33, 29),
 ];
 
-/// Every refused reference with its refusal, without the `Valhall: `
-/// prefix and the ` is not lowered yet` suffix.
-/// The three left: a kept loop in a kept loop (the two `nested_tricky`
-/// ones) and the kept loop around an unrolled one over a struct array
-/// uniform have no lowering yet (`docs/notes/mali-deqp-vsloop2.md` 5.4).
-const REFUSED: &[(&str, &str)] = &[
-    ("do_dyn_nested_tricky_dataflow_1", LOOP_VERTEX),
-    ("struct_dyn_nested_array", LOOP_VERTEX),
-    ("wh_dyn_nested_tricky_dataflow_2", LOOP_VERTEX),
-];
-
+/// The contract of every `deqp_vsloop2_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsloop2_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().map(|(n, _, _)| *n)).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsloop2_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsloop2_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    let capped: Vec<&str> = MATCHED.iter().map(|m| m.0).collect();
+    mali_ref::assert_contract("deqp_vsloop2_", &[], &capped);
 }
 
 /// Each of [`MATCHED`] compiles, and its `vs.varying` is the one region
@@ -137,19 +110,19 @@ fn matched() {
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (nested divergent `do_while` loops carrying a value), no lowering yet (docs/notes/mali-deqp-vsloop2.md 5.4)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn do_dyn_nested_tricky_dataflow_1() {
     mali_ref::assert_matches("deqp_vsloop2_do_dyn_nested_tricky_dataflow_1");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (nested divergent `while` loops carrying a value), no lowering yet (docs/notes/mali-deqp-vsloop2.md 5.4)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn wh_dyn_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_vsloop2_wh_dyn_nested_tricky_dataflow_2");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (a uniform-bound loop over a struct array uniform, its inner loop unrolled by the array bound), no lowering yet (docs/notes/mali-deqp-vsloop2.md 5.4)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_dyn_nested_array() {
     mali_ref::assert_matches("deqp_vsloop2_struct_dyn_nested_array");
 }

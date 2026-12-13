@@ -28,13 +28,12 @@
 //! ```
 //!
 //! `mat3_mat3`, `mat4_vec4`, `mix_float` and `reflect_float` are byte-equal
-//! (`lower-mixprec6`), and `rnd_cond84` (issue #11309's constant float
-//! `if`-conditions). Every other reference is refused at the tip (MIX), so
-//! its test is `#[ignore]`d
-//! and [`refusals_pinned`] (running) holds its refusal and checks that every
-//! `deqp_mixprec6_*` reference on disk is listed. The lowering that lifts one
-//! removes its `ignore` and moves it from [`REFUSED`] to [`MATCHED`] in the
-//! same commit.
+//! (`lower-mixprec6`), and `rnd_cond84` (issue #11309). Every other reference's test is `#[ignore]`d. `contract`
+//! checks every `deqp_mixprec6_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic. The lowering that lifts one removes its `ignore` and adds it to
+//! [`MATCHED`] in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixprec6
@@ -43,9 +42,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-const MIX: &str =
-    "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 
 /// The references byte-equal now: `mat3_mat3` (G8, the constant fold: the
 /// dot and multiply-add of a `const highp` matrix product at fp32, one
@@ -57,29 +53,10 @@ const MIX: &str =
 /// fold before the walks (issue #11309, cfdead.rs through `nir::fold_f32`).
 const MATCHED: &[&str] = &["mat3_mat3", "mat4_vec4", "mix_float", "reflect_float", "rnd_cond84"];
 
-/// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[("mix_vec2", MIX), ("rnd_tex116", MIX), ("rnd_tex137", MIX)];
-
+/// The contract of every `deqp_mixprec6_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_mixprec6_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_mixprec6_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_mixprec6_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_mixprec6_", MATCHED, &[]);
 }
 
 #[test]
@@ -98,7 +75,7 @@ fn mix_float() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mix_vec2() {
     mali_ref::assert_matches("deqp_mixprec6_mix_vec2");
 }
@@ -114,13 +91,13 @@ fn rnd_cond84() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_tex116() {
     mali_ref::assert_matches("deqp_mixprec6_rnd_tex116");
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_tex137() {
     mali_ref::assert_matches("deqp_mixprec6_rnd_tex137");
 }

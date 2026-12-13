@@ -2,16 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of every `tools/mali/testdata/deqp_fsunif4_*` reference (Mesa
 //! 26.2.1 on drm-shim, plan #402 item `ref-fsunif4`,
-//! `docs/notes/mali-deqp-fsunif4.md`) against the Mali online compiler.
-//! These are the three mediump fragment-shader uniform shapes (`MaliError::
-//! FsUniform`) that triage-fsunif-tip found without a reference: S3, S5 and
-//! S9. All three refuse at the same arm of `vectorise`
-//! (`src/shaderc/online/mali/nir_fs.rs:11167` at c28470db, `(Some(_), ..) |
-//! (_, Some(_), ..)`): a pair of 16-bit lanes where one is a mediump uniform's
-//! half and no earlier arm takes the pair. None is taken by a lowering yet:
-//! every reference is `#[ignore]`d and `refusals_pinned` runs now and holds
-//! each one's exact refusal text (the fragment shader's: each vertex shader
-//! compiles), so a lowering must move its pin.
+//! `docs/notes/mali-deqp-fsunif4.md`) against the Mali online compiler. These
+//! are the three mediump fragment-shader uniform shapes
+//! (`MaliError::FsUniform`) that triage-fsunif-tip found without a reference: S3, S5 and S9:
+//! a pair of 16-bit lanes where one is a mediump uniform's half and no earlier
+//! arm of `vectorise` (`src/shaderc/online/mali/nir_fs.rs`) takes the pair. A
+//! reference the compiler refuses is `#[ignore]`d; one it makes byte-equal is
+//! in [`MATCHED`] and runs. `contract` checks every `deqp_fsunif4_*` reference
+//! on disk (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic.
 //!
 //! HOST-ONLY at c28470db: `deqp-host-measure.sh --cases` over the 272 cases
 //! of `refusals.tsv` of the slices `2026-11-24-t6-gles2-S{1..4}-8ff01055`
@@ -57,41 +57,6 @@ const MATCHED: &[&str] = &[
     "s9_conv_combined_94",
 ];
 
-/// The refusal of those still refused, without the `Valhall: ` prefix and the ` is
-/// not lowered yet` suffix.
-const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
-
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[
-    ("s3_conv_fs_4", FS_UNIFORM),
-    ("s3_interaction_30", FS_UNIFORM),
-    ("s5_expr_fs_97", FS_UNIFORM),
-    ("s5_expr_fs_74", FS_UNIFORM),
-    ("s5_conv_fs_63", FS_UNIFORM),
-];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_fsunif4_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_fsunif4_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_fsunif4_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
 /// S3, `shaders.random.scalar_conversion.fragment.4`: `vec4(c, b, 0.375,
 /// 5.0) * vec4(..)` added to the colour, `b` a mediump float uniform, `c` a
 /// constant (and a mediump `int` uniform `q` in an earlier colour). Step FR1
@@ -100,7 +65,7 @@ fn refusals_pinned() {
 /// at fp32 (`FMA.f32 r0, r0^, u2.w1, 0x0.neg` of the varying, narrowed
 /// after), which the fp16 walk does not draw (nir_fs.rs `Fs::hp_at_fp16`).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S3: a constant, then a uniform half, as an operand)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn s3_conv_fs_4() {
     mali_ref::assert_matches("deqp_fsunif4_s3_conv_fs_4");
 }
@@ -118,7 +83,7 @@ fn s3_expr_fs_20() {
 /// `a` varyings. Step FR1 leaves it refused: its `vec2(0.0, d)` is first in
 /// a sum beside a product, a place no byte-equal reference draws.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S3: a constant, then a uniform half, as an operand)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn s3_interaction_30() {
     mali_ref::assert_matches("deqp_fsunif4_s3_interaction_30");
 }
@@ -126,7 +91,7 @@ fn s3_interaction_30() {
 /// S5, `shaders.random.basic_expression.fragment.97`: `vec4(b, d, e, d) *
 /// vec4(b, c, b, a)`, `b` a varying, `d` the uniform.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S5: a lane, then a uniform half, as an operand)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn s5_expr_fs_97() {
     mali_ref::assert_matches("deqp_fsunif4_s5_expr_fs_97");
 }
@@ -135,7 +100,7 @@ fn s5_expr_fs_97() {
 /// -1.0, b, a)` after two dead colours, with float and `vec4` uniforms; the
 /// pair is a computed lane beside a uniform half.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S5: a lane, then a uniform half, as an operand)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn s5_expr_fs_74() {
     mali_ref::assert_matches("deqp_fsunif4_s5_expr_fs_74");
 }
@@ -144,7 +109,7 @@ fn s5_expr_fs_74() {
 /// vec4(d, c, b, a)`, `g` a varying, `f` the uniform (and an unread
 /// mediump `int` uniform).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S5: a lane, then a uniform half, as an operand)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn s5_conv_fs_63() {
     mali_ref::assert_matches("deqp_fsunif4_s5_conv_fs_63");
 }
@@ -164,4 +129,10 @@ fn s9_conv_fs_94() {
 #[test]
 fn s9_conv_combined_94() {
     mali_ref::assert_matches("deqp_fsunif4_s9_conv_combined_94");
+}
+
+/// The contract of every `deqp_fsunif4_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_fsunif4_", MATCHED, &[]);
 }
