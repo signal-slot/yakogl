@@ -8,6 +8,7 @@
 # gate-row: row: tools   imx8mp-gles3-tree.txt selects every gles3-mustpass.txt case once (check-imx8mp-gles3-tree.py)
 # gate-row: run: python3 -I tools/cts/check-imx8mp-gles3-tree.py -q
 # gate-row: rowkey: key_python_row tools/cts/check-imx8mp-gles3-tree.py tools/cts/imx8mp-gles3-tree.txt tools/cts/gles3-mustpass.txt
+# gate-row: reads: tools/cts/check-imx8mp-gles3-tree.py tools/cts/imx8mp-gles3-tree.txt tools/cts/gles3-mustpass.txt
 """Check a dEQP table file (one CONFIG_DEQP_CASE_TABLE entry per line) against a mustpass list.
 
   check-imx8mp-gles3-tree.py [--table tools/cts/imx8mp-gles3-tree.txt] [--mustpass tools/cts/gles3-mustpass.txt]
