@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-mp2-glmark2-ebdd2464-dump-b: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=ebdd2464c1c97e3319e5a8eaf9cd9b9e673c2ff7
+date=2026-12-13
+result=cases
+value=ms
+variant=framedump
+scope=glmark2-es2 default-list rows 0,1,5,6,9,11,21,25,27,28,30 (counted from 0), one scene a boot at 800x600 with CONFIG_GLMARK2_FRAME_DUMP=y; by-eye verdicts from the decoded console frame dumps
