@@ -66,6 +66,12 @@ run: selftest_row tools/cts/selftest-pi4-ring-session.sh
 row: tools   slices-unnamed-selftest.sh (slices.py state names the mustpass cases that no slice names)
 run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
 
+# tools/cts/host-deqp-run-selftest.sh: host-deqp-run.sh's case list (LIST_ONLY=1)
+# comes from gles3-mustpass.txt, the AM62P tree's list, not only the checkout's
+# android lists. Host only; no CTS, no build.
+row: tools   host-deqp-run-selftest.sh (host-deqp-run.sh takes its gles3 case list from gles3-mustpass.txt)
+run: no_board_env bash tools/cts/host-deqp-run-selftest.sh
+
 # tools/cts/t6-tree-slice-selftest.sh: t6-tree-slice.py turns T6 Zephyr tree
 # console records (and reruns) into a t6-gles2 slice, on synthetic run
 # directories. Host only.
