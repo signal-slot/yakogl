@@ -176,11 +176,13 @@ arranges.
   usable difference (stage 4's commit message has the numbers), so the
   choice rests on the machinery it leaves alone and is open to the gate's
   own timings.
-- Compiler slots: `tools/check_rustc_slot.py` books a whole slot (3 GiB) for
-  every crate and unit-test rustc. The booking stays until a stage has made
-  every library rustc of a feature set smaller; the last stage measures the
-  peaks per crate and sets the booking from them (the wrapper knows the
-  crate name), as a design change of its own.
+- Compiler slots: `tools/check_rustc_slot.py` books each rustc by its
+  class, the measured peak of a kind of compile with a quarter on top. Until
+  the split the library's classes were the crate `yakogl` (its unit-test
+  binary 3.0 GiB, the Mali's 4.4 GiB). Stage 8 measured the peaks per crate
+  and kind and set the classes per crate of the library (the wrapper knows
+  the crate name): the crates whose compiles are larger than the catch-all
+  class have a class each, the rest book the catch-all's 640 MB.
 
 ### 1.7 The expected effect, read against the gate's directories
 
@@ -371,9 +373,11 @@ that only add a manifest and a `lib.rs`.
   their GPU's scope, the rest of `src/core/` every row's. The Mali row's
   list (`tools/mali/gate.env`) loses `osal/mali.rs` and `msaa_hw/mali.rs`,
   whose tests `core`'s Mali row runs.
-- Effect: to be measured on the gate; the plan's estimate was 20,000 to
-  30,000 lines out of every library rustc, about 0.15 to 0.2 GiB off each
-  peak.
+- Effect: `core` is small in every set: its library peaks at 0.2 GiB and
+  its unit-test binary at 0.3 GiB (stage 8's measurement). What this stage
+  alone took off the other crates' peaks was not measured apart; the plan's
+  estimate was 20,000 to 30,000 lines out of every library rustc, about
+  0.15 to 0.2 GiB off each peak.
 
 ### Stage 4: `yakogl-shaderc`
 
@@ -451,11 +455,13 @@ that only add a manifest and a `lib.rs`.
   `tools/mali/known-failures.txt`'s lines name the new binary
   (`yakogl_shaderc`), and `tools/mali/known-failures.sh` reads cargo's
   lines for several packages.
-- Effect: to be measured on the gate; the study's estimate (candidate A)
-  was that the largest rustc of the PowerVR, GC7000 and V3D sets becomes
-  `shaderc`'s unit test at about 1.6 GiB (V3D 1.9) and the library's at
-  about 1.7 GiB, from 2.6 to 3.0; the Mali's is `shaderc` at about 3.3 GiB.
-  `gl` and the back end compile in parallel with `shaderc`'s unit test.
+- Effect (stage 8's measurement, with every later stage in): `shaderc`'s
+  unit test is the largest rustc of the PowerVR and V3D sets at 1.5 GiB,
+  of the GC7000's at 1.2 GiB (`gl`'s unit test, 1.3 GiB, is larger there),
+  and 0.9 GiB in the Mali set, where the code generator is a crate of its
+  own (stage 5); its library at 0.5 to 1.0 GiB. The study's estimate
+  (candidate A) was 1.6 GiB (V3D 1.9). `gl` and the back end compile in
+  parallel with `shaderc`'s unit test.
 
 ### Stage 5: `yakogl-shaderc-mali` (candidate C)
 
@@ -544,9 +550,12 @@ that only add a manifest and a `lib.rs`.
   `<package directory>:<source>` (`tools/mali/gate.env`), which
   `mali_lib_tests` reads. The known-failures list names the binary
   (`yakogl_shaderc_mali`).
-- Effect: to be measured on the gate; the study's estimate (candidate C)
-  was the Mali's largest rustc at about 2.4 GiB, under the 3 GiB slot for
-  the first time, with the code generator's tests in a binary of their own.
+- Effect (stage 8's measurement): the Mali's largest rustc is the code
+  generator's unit test at 2.1 GiB (with `mali-shader-nir` too), under the
+  3 GiB slot, where the Mali library's unit test was 4.4 GiB before the
+  split; the code generator's library is 1.5 GiB in the test profile and
+  1.9 GiB in the host's release build with `mali-shader-nir`. The study's
+  estimate (candidate C) was about 2.4 GiB.
 
 ### Stage 6: `yakogl-gl`
 
@@ -646,9 +655,10 @@ that only add a manifest and a `lib.rs`.
   bare-metal lints (`src/*/check.rows`) name the package beside the
   library. `tools/mali/known-failures.txt`'s GL test names the binary
   (`yakogl_gl`).
-- Effect: to be measured on the gate; the study's estimate (candidate B)
-  was `gl`'s unit test at about 1.5 GiB, with `gl` and each back end
-  compiling in parallel.
+- Effect (stage 8's measurement): `gl`'s unit test peaks at 1.2 to
+  1.3 GiB in every set, its library at 0.5 GiB; the study's estimate
+  (candidate B) was about 1.5 GiB. `gl` and each back end compile in
+  parallel.
 
 ### Stage 7: one crate per back end (7a PowerVR, 7b GC7000, 7c V3D, 7d Mali)
 
@@ -695,7 +705,9 @@ The pattern, the same for the four:
   named the library for its unit tests name the package: the knob rows, the
   V3D row, the Mali rows, each directory's `--lib` rows, the bare-metal
   lints. The C archive rows are unchanged.
-- Effect: each back end's rustc is its own; the facade is small.
+- Effect: each back end's rustc is its own: its unit-test binary peaks at
+  0.5 GiB (the Mali's 0.7 GiB) and its library under 0.3 GiB (stage 8's
+  measurement); the facade's compiles are under 0.2 GiB.
 
 7a, the PowerVR (`yakogl-pvr`):
 
@@ -803,12 +815,37 @@ alone; and the features, each forwarded to the crate that reads it. It has
 no unit test of its own, no `macro_use` of `yakogl-core` and no
 dev-dependency.
 
-### Stage 8: the facade, and the booking
+### Stage 8: the facade, and the booking (done)
 
-- `src/lib.rs` holds the re-exports, the definitions of `g_backend` (and
-  `g_shaderc` if the owner puts it here) and nothing else. The compiler
-  slots are re-measured per crate class and the booking set from the
-  measurement (1.6).
+- The facade (`src/lib.rs`, `src/backend.rs`) holds the re-exports, the
+  definitions of `g_backend` and nothing else of a crate below it:
+  `v3d_table`, the pick between the V3D's two tables, is the V3D crate's
+  (`yakogl::v3d::v3d_table`, src/v3d/mod.rs; `yakogl::backend::v3d_table`
+  names it too), and the lint allowances for code the facade no longer has
+  are gone. Beside them stay what is the package's own: the generated
+  layout assertions of the C ABI (`src/abi_layout.rs`, where
+  `yakogl-tools abi-layout` writes them), the refusal of its unit tests
+  without `host-test`, and `cfg(mesa_reference)` for `tests/` (build.rs).
+  `g_shaderc` stays in `shaderc` (question 1 of section 4).
+- The booking (1.6): the peaks were measured per crate and kind, from cold
+  builds through the wrapper itself, for every library package's unit-test
+  build in the four GPU sets, the `tests/` binaries of one set, clippy of
+  each set's largest package and the release archives
+  (`tools/check_rustc_slot.py` names the builds). The classes are per
+  crate of the library and kind, with the file's headroom rule (a quarter on
+  top, whole units): the Mali code generator's unit test and library, the
+  shader back ends' unit test and library, `gl`'s unit test and library,
+  each back end's unit test, the archive. The facade, `core`, the Mali's
+  instruction set and descriptor packers and a back end's library are under
+  the catch-all class. No class has a GPU feature: a class books its
+  crate's largest compile over the sets, and one per GPU would save a few
+  units for a longer table. A clippy compile is about two thirds of its
+  crate's test build and has no class of its own. The largest booking of a
+  test row falls from 3.75 GiB (5.5 GiB on the Mali) to 2 GiB (2.75 GiB on
+  the Mali), so more compilers fit the budget at once. The measurement was
+  on a development machine with 6 jobs, the gate's runners give 8 tokens: a
+  compile above its class fails its row there (`over_class`), and the class
+  is measured again from that run's compilers table.
 
 ## 3. Risks
 

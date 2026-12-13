@@ -98,9 +98,10 @@ declare -A POOL_W=()
 # (2048) for everything that is not a compiler: the test binaries, cargo,
 # nextest, the shells (YAKOGL_CHECK_MEM_BUDGET_MB sets it instead; the
 # self-tests do). A compiler books what its class needs: the classes are a
-# table of measured peaks in the wrapper (the library's unit-test binary
-# about 3.3 GB, a test crate under 0.4 GB), and a compile above its class
-# fails its row (over_class), so the table is measured again when it grows.
+# table of measured peaks per crate of the library and kind of compile in
+# the wrapper (the Mali code generator's unit-test binary about 2.2 GB, a
+# test crate about 0.5 GB), and a compile above its class fails its row
+# (over_class), so the table is measured again when it grows.
 # Until issue #25313's measurement every compiler but a test crate or a build
 # script booked a whole 3072 MB slot: the library's unit-test binary less than
 # it uses (3,329 MB in run 47677217403), the library and the small crates far
@@ -240,8 +241,9 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
     YAKOGL_CHECK_SLOTS_DIR=$JS_DIR/slots YAKOGL_CHECK_MEM_BUDGET_MB=$budget RUSTC_WRAPPER=$PWD/tools/check_rustc_slot.py
   JS_OWN=1
   # The compilers a row can have at once, for lockwait_summary: as many of the
-  # library's class as the budget holds, at most one per core.
-  SLOTS=$(YAKOGL_CHECK_MEM_BUDGET_MB=$budget tools/check_rustc_slot.py --fit lib) || exit 2
+  # largest class of a whole-suite row's but the Mali's (the shader back
+  # ends' unit-test binary) as the budget holds, at most one per core.
+  SLOTS=$(YAKOGL_CHECK_MEM_BUDGET_MB=$budget tools/check_rustc_slot.py --fit shaderc-unit-test) || exit 2
   [ "$SLOTS" -le "$CORES" ] || SLOTS=$CORES
   echo "check.sh: compilers book at most $budget MB ($avail MB available, $MEM_KEEP_MB MB kept back; classes in tools/check_rustc_slot.py), $CORES cores; $CORES jobserver tokens for the compilers' threads"
   [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] || purge_cached_jobserver_warnings

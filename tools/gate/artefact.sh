@@ -270,10 +270,11 @@ check_no_mesa_reference() {
   row_private "$dir"
   out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
   # No more workers than the compilers' memory holds of their largest
-  # compiler, the library's release build (tools/check_rustc_slot.py, class
-  # `lib`), so more would wait.
+  # compiler, the archive's own (tools/check_rustc_slot.py, class
+  # `archive`: the whole library's code generation under `lto = true`), so
+  # more would wait.
   local fit
-  [ "$JS_OWN" -eq 0 ] || fit=$(tools/check_rustc_slot.py --fit lib) || return 1
+  [ "$JS_OWN" -eq 0 ] || fit=$(tools/check_rustc_slot.py --fit archive) || return 1
   [ "$JS_OWN" -eq 0 ] || [ "$jobs" -le "$fit" ] || jobs=$fit
   for ((k = 0; k < jobs; k++)); do
     artefact_worker "$k" "$jobs" "$dir" "$out" "${entries[@]}" &

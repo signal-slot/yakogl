@@ -144,16 +144,17 @@ if grep -q 'no progress' <<<"$(printf '%s\n' "$one" "$four")"; then
   echo "FAIL control: a row was named with the default limit"
   fails=$((fails + 1))
 fi
-# The class a compiler books (tools/check_rustc_slot.py): the library, its
-# unit-test binary, both again with gpu-mali (measured larger), a test
-# crate, a build script, a registry dependency (cargo caps its lints),
-# another crate; none for a probe.
+# The class a compiler books (tools/check_rustc_slot.py): the Mali code
+# generator's library and unit-test binary, the shader back ends' unit-test
+# binary, the facade (`other`, it is small), a test crate, a build script,
+# a registry dependency (cargo caps its lints), another crate; none for a
+# probe.
 units=$(cd tools && python3 -c '
 import check_rustc_slot as m
-for a in (["--crate-name", "yakogl", "--edition=2021", "src/lib.rs"],
+for a in (["--crate-name", "yakogl_shaderc_mali", "--edition=2021", "src/shaderc/online/mali/lib.rs"],
+          ["--crate-name", "yakogl_shaderc_mali", "--test", "src/shaderc/online/mali/lib.rs"],
+          ["--crate-name", "yakogl_shaderc", "--test", "src/shaderc/lib.rs"],
           ["--crate-name", "yakogl", "--test", "src/lib.rs"],
-          ["--crate-name", "yakogl", "--cfg", "feature=\"gpu-mali\"", "src/lib.rs"],
-          ["--crate-name", "yakogl", "--test", "--cfg", "feature=\"gpu-mali\"", "src/lib.rs"],
           ["--crate-name", "gc_scene", "--test", "tests/gc_scene.rs"],
           ["--crate-name", "build_script_build", "build.rs"],
           ["--crate-name", "libc", "--cap-lints", "allow", "src/lib.rs"],
@@ -164,14 +165,14 @@ for a in (["--crate-name", "yakogl", "--edition=2021", "src/lib.rs"],
     print(c[0] if c else "none", end=" ")
 ')
 checks=$((checks + 1))
-want="lib lib-unit-test lib-mali lib-unit-test-mali test-crate build-script dependency other none none "
-[ "$units" = "$want" ] || { echo "FAIL classes: lib, lib test, Mali lib, Mali lib test, test crate, build script, dependency, other, cargo's probe, -vV took '$units', not '$want'"; fails=$((fails + 1)); }
+want="shaderc-mali shaderc-mali-unit-test shaderc-unit-test other test-crate build-script dependency other none none "
+[ "$units" = "$want" ] || { echo "FAIL classes: Mali code generator, its test, shader back ends' test, facade test, test crate, build script, dependency, other, cargo's probe, -vV took '$units', not '$want'"; fails=$((fails + 1)); }
 # The units of the classes the cargo demo below meets: its library (named
-# yakogl, so it takes the library's class, which holds two test crates),
-# its test crates, its build script.
+# yakogl_shaderc_mali, so it takes the code generator's class, which holds
+# two test crates), its test crates, its build script.
 read -r U_MB U_LIB U_TEST U_BUILD < <(cd tools && python3 -c '
 import check_rustc_slot as m
-print(m.UNIT_MB, *(-(-m.class_named(c)[5] // m.UNIT_MB) for c in ("lib", "test-crate", "build-script")))
+print(m.UNIT_MB, *(-(-m.class_named(c)[5] // m.UNIT_MB) for c in ("shaderc-mali", "test-crate", "build-script")))
 ')
 # A real cargo through the pool (--cargo-demo): a crate with features a, b
 # and c whose build script sleeps 8 s under `a`, so a row of `a` holds
@@ -182,7 +183,7 @@ print(m.UNIT_MB, *(-(-m.class_named(c)[5] // m.UNIT_MB) for c in ("lib", "test-c
 abs=$PWD/$dir
 crate=$dir/slotcrate
 mkdir -p "$crate/src" "$crate/tests"
-printf '[package]\nname = "yakogl"\nversion = "0.0.0"\nedition = "2021"\n\n[features]\na = []\nb = []\nc = []\n\n[workspace]\n' > "$crate/Cargo.toml"
+printf '[package]\nname = "yakogl-shaderc-mali"\nversion = "0.0.0"\nedition = "2021"\n\n[features]\na = []\nb = []\nc = []\n\n[workspace]\n' > "$crate/Cargo.toml"
 printf 'fn main() { if std::env::var_os("CARGO_FEATURE_A").is_some() { std::thread::sleep(std::time::Duration::from_secs(8)); } }\n' > "$crate/build.rs"
 : > "$crate/src/lib.rs"
 for t in t1 t2 t3; do printf '#[test]\nfn %s() {}\n' "$t" > "$crate/tests/$t.rs"; done
@@ -252,7 +253,7 @@ checks=$((checks + 1))
 # held it while its build script slept, so c compiled after a.
 checks=$((checks + 1))
 c_end=$(awk '$3 == 3 && $2 > m { m = $2 } END { printf "%.3f", m }' "$dir/compiles.one")
-a_lib=$(awk '($3 == 1 || $3 == 2) && $4 == "yakogl" { print $1 }' "$dir/compiles.one" | sort -n | head -1)
+a_lib=$(awk '($3 == 1 || $3 == 2) && $4 == "yakogl_shaderc_mali" { print $1 }' "$dir/compiles.one" | sort -n | head -1)
 awk -v c="$c_end" -v a="${a_lib:-0}" 'BEGIN { exit !(c > 0 && a > 0 && c < a) }' ||
   { echo "FAIL cargo: with one slot, c did not compile while a's row held the lock and no compiler (c ended $c_end, a's library started ${a_lib:-never})"
     sed 's/^/    /' "$dir/compiles.one"; fails=$((fails + 1)); }

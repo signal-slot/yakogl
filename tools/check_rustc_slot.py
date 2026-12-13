@@ -102,39 +102,53 @@ UNIT_MB = 128
 # unit. A compile above `books` fails its row (see the docstring), so a
 # class that grows by more than a quarter is measured again.
 #
-# Measured 2026-12-07 on origin/main 6c9cd743c4, rustc 1.99.1, `-j8` (the CI
-# runner's 8 tokens), CARGO_INCREMENTAL=0, cold target directories, every
-# compile's process tree sampled every 0.1 s: `cargo test --no-run` of
-# host-test with shaderc-online and gpu-vivante, gpu-powervr, gpu-v3d
-# (no-shader-table) and gpu-mali (no-shader-table, with and without
-# report-es2), and of host-test,gpu-powervr; `cargo clippy --all-targets` of
-# the powervr and the Mali set; the release archives for aarch64-unknown-none
-# (gpu-powervr, gpu-vivante, gpu-mali) and for the host (gpu-mali with
-# mali-shader-nir), the debug archive; yakogl-drivers (default, and mali
-# --lib), yakogl-tools, yakogl-precompile, yakogl-mali-panthor,
-# yakogl-femtovg-check. And the largest compiler of each row in the CI gate
-# runs 47677217403 (nightly, 2026-12-06), 47785156758, 47798208534,
-# 47800847922, 47804393504, 47804438550 and 47806067916 (2026-12-07): the
-# Mali library's unit-test binary peaked at 4,491 MB (47804438550), any
-# other library's unit-test binary at 3,067 MB, an archive row's library at
-# 1,729 MB. The largest of each class: the Mali library's release build for
-# the host (3,349 MB), the Mali archive (1,876 MB), yakogl-drivers' unit-test
-# binary (1,817 MB), a test crate usc_limits (460 MB), a dependency bindgen
-# (496 MB), any other crate yakogl-tools' unit-test binary (491 MB).
-# yakogl-tools' own crate build peaked at 690 and 745 MB in the gate run
-# 48242479755 (the glmark2 PERF row and cts-selftest check 76), above
-# `other`, so it has a class of its own.
+# The library is a workspace of crates (docs/notes/crate-split-plan.md), so
+# a class is a crate of it and a kind: the crate name is what the compile's
+# size follows, and the one the wrapper sees (`--crate-name`). A crate of
+# the library has a class of its own where its compile is larger than
+# `other` books: the shader back ends (`yakogl_shaderc`) and the Mali's
+# code generator (`yakogl_shaderc_mali`), the GL front end, each back end's
+# unit-test binary, the C archive. The rest (the facade `yakogl`,
+# `yakogl_core`, the Mali's instruction set and descriptor packers, a back
+# end's library) stays under `other`. A class has no GPU feature: it books
+# the crate's largest compile over the sets (for `yakogl_shaderc` the
+# PowerVR set's; the Mali set's is about half of it), and a class per GPU
+# would save a few units on the other sets' compiles for a longer table.
+#
+# How the figures were measured: cold builds through this wrapper
+# (YAKOGL_CHECK_RUSTC_LOG, the peak of each compiler's process tree),
+# CARGO_INCREMENTAL=0, one cargo at a time with 6 jobs: `cargo test
+# --no-run --lib` of every library package in the four GPU sets
+# (host-test,shaderc-online with gpu-powervr, gpu-vivante, gpu-v3d with
+# no-shader-table, gpu-mali with no-shader-table, and the Mali's again with
+# mali-shader-nir), the `tests/` binaries of the PowerVR's, `cargo clippy
+# --all-targets` of each set's largest package, and the release archive
+# (yakogl-capi) of the PowerVR and the Mali for aarch64-unknown-none and of
+# the Mali with mali-shader-nir for the host. `drivers`, `tools`,
+# `dependency` and `other` were not measured again: their figures are those
+# of the gate runs and cold builds before the split (yakogl-drivers' unit
+# test, yakogl-tools in the gate's PERF and CTS self-test rows, bindgen, and
+# yakogl-tools' unit test; every library crate that falls to `other` peaked
+# lower, at most 389 MB, yakogl-mali-genxml's unit test). A clippy compile
+# is the same crate's at about two thirds of its test build's peak, so it
+# has no class of its own.
 CLASSES = (
-    # name                 kind            crate             feature     measured  books
-    ("lib-unit-test-mali", "unit-test", "yakogl", "gpu-mali", 4491, 5632),
-    ("lib-unit-test", "unit-test", "yakogl", "*", 3067, 3840),
-    ("lib-mali", "crate", "yakogl", "gpu-mali", 3349, 4224),
-    ("lib", "crate", "yakogl", "*", 1729, 2176),
-    ("archive", "crate", "yakogl_capi", "*", 1876, 2432),
+    # name                    kind            crate                  feature measured  books
+    ("shaderc-mali-unit-test", "unit-test", "yakogl_shaderc_mali", "*", 2159, 2816),
+    ("shaderc-mali", "crate", "yakogl_shaderc_mali", "*", 1973, 2560),
+    ("shaderc-unit-test", "unit-test", "yakogl_shaderc", "*", 1551, 2048),
+    ("shaderc", "crate", "yakogl_shaderc", "*", 989, 1280),
+    ("gl-unit-test", "unit-test", "yakogl_gl", "*", 1311, 1664),
+    ("gl", "crate", "yakogl_gl", "*", 565, 768),
+    ("mali-unit-test", "unit-test", "yakogl_mali", "*", 712, 896),
+    ("vivante-unit-test", "unit-test", "yakogl_vivante", "*", 539, 768),
+    ("pvr-unit-test", "unit-test", "yakogl_pvr", "*", 513, 768),
+    ("v3d-unit-test", "unit-test", "yakogl_v3d", "*", 512, 640),
+    ("archive", "crate", "yakogl_capi", "*", 1971, 2560),
     ("drivers", "*", "yakogl_drivers", "*", 1817, 2304),
     ("tools", "crate", "yakogl_tools", "*", 745, 1024),
-    ("test-crate", "test-crate", "*", "*", 460, 640),
-    ("build-script", "build-script", "*", "*", 167, 256),
+    ("test-crate", "test-crate", "*", "*", 547, 768),
+    ("build-script", "build-script", "*", "*", 169, 256),
     ("dependency", "dependency", "*", "*", 496, 640),
     ("other", "*", "*", "*", 491, 640),
 )
