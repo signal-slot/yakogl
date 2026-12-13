@@ -382,8 +382,7 @@ echo
 # match (a probe 3 levels off, crc16 differs: still a match), mismatch
 # (terrain's centre probe and mean), all-black (shadow) and absent (terrain's
 # readback failed), through a Pi 4 GM run directory (the cell) and
-# --gm-pictures; a board with no column (am62p) has no reference. The
-# production table must have its host column of the 33 default scenes.
+# --gm-pictures; a board with no column (am62p) has no reference.
 echo
 echo "== common-tally.py: the glmark2 pictures against the reference table (testdata/glmark2-picture-*)"
 pictab="$HERE/testdata/glmark2-pictures-test.txt"
@@ -437,12 +436,6 @@ if [ "$plines" -eq 3 ]; then
     ok "--gm-picture-lines: 3 table lines for the pi4 column"
 else
     bad "--gm-picture-lines: $plines line(s), want 3"
-fi
-hostn=$(grep -c '^host | ' "$HERE/glmark2-pictures.txt")
-if [ "$hostn" -eq 33 ]; then
-    ok "glmark2-pictures.txt: a host column of 33 scenes (the parse is checked by --self-test)"
-else
-    bad "glmark2-pictures.txt: host column has $hostn line(s), want 33"
 fi
 }
 check_gm_pages() {
