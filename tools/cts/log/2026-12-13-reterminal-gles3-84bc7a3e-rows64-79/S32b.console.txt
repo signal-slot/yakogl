@@ -1,0 +1,1483 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image S32b at 84bc7a3e: the console of the run (README.md)
+ 27.93 [sdcard] pieeprom.upd not found
+ 27.94 [sdcard] recover4.elf not found
+ 27.98 [sdcard] recovery.elf not found
+ 27.42 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.46 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.48 0x00c03140 0x00000000 0x00001fff
+ 27.52 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.07 Starting start4.elf @ 0xfec00200 partition 0
+ 27.31 PCI0 reset
+ 27.81 +
+
+MESS:00:00:28.081243:0: arasan: arasan_emmc_open
+MESS:00:00:28.082905:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.203153:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.216024:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.266848:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.268260:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.272638:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.439146:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.441975:0: brfs: File read: 166 bytes
+MESS:00:00:28.526853:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.531361:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.537312:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.542067:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.549029:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.051611:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.057251:0: *** Restart logging
+MESS:00:00:29.059895:0: brfs: File read: 166 bytes
+MESS:00:00:29.130232:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.135256:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.146860:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.156841:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.161495:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.169417:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.174887:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.191940:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.207220:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.210516:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.251752:0: brfs: File read: 56810 bytes
+MESS:00:00:29.269651:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.335098:0: brfs: File read: 5887 bytes
+MESS:00:00:29.337678:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.387344:0: brfs: File read: 166 bytes
+MESS:00:00:29.391079:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.394519:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.400356:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.550151:0: brfs: File read: 195 bytes
+MESS:00:00:32.361776:0: brfs: File read: /mfs/sd/yakogl-S32b.bin
+MESS:00:00:32.364676:0: Loaded 'yakogl-S32b.bin' to 0x200000 size 0x101d290
+MESS:00:00:32.371375:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:32.380149:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:32.386678:0: uart: Baud rate change done...
+MESS:00:00:32.388700:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 84bc7a3e3
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x33ad000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment
+v3d_deqp: case #0 P 426ms k2/9 c20140/20288 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex
+v3d_deqp: case #1 P 50ms k2/9 c20140/20288 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 80 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 81 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 82 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+yakogl/v3d: tiled copies high-water 299008 of 16777216 bytes
+  cube-bind: 0x1531000 unit 0 kick 83 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 84 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 85 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 86 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 87 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 88 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 89 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+yakogl/v3d: tiled copies high-water 2101248 of 16777216 bytes
+  cube-bind: 0x1531000 unit 0 kick 90 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 91 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 92 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 93 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 94 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 95 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 96 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 97 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 98 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 99 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 100 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 101 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 102 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 103 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 104 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 106 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 107 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 108 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 109 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 110 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 111 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 112 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 113 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment
+v3d_deqp: case #2 P 541ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 118 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 119 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 120 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 121 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 122 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 123 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 124 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 125 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 126 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 127 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 128 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 129 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 130 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 131 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 132 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 133 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 134 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 135 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 136 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 137 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 138 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 139 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 140 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 141 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 142 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 144 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 145 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 146 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 147 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 148 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 149 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 150 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 151 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex
+v3d_deqp: case #3 P 538ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 156 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 157 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 158 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 159 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 160 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 161 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 162 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 163 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 164 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 165 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 166 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 167 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 168 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 169 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 170 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 171 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 172 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 173 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 174 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 175 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 176 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 177 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 178 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 179 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 180 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 182 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 183 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 184 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 185 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 186 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 187 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 188 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 189 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment
+v3d_deqp: case #4 P 533ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 194 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 195 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 196 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 197 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 198 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 199 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 200 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 201 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 202 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 203 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 204 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 205 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 206 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 207 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 208 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 209 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 210 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 211 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 212 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 213 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 214 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 215 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 216 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 217 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 218 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 220 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 221 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 222 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 223 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 224 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 225 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 226 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 227 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 17, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex
+v3d_deqp: case #5 P 536ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 257 (draw)
+  cube(draw) @0x14ab200 1x1 x6: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 258 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 259 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 260 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 261 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 262 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 265 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment
+v3d_deqp: case #6 P 111ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 295 (draw)
+  cube(draw) @0x14ab200 1x1 x6: fmt 17, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 296 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 297 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 298 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 299 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 300 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 303 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 17, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex
+v3d_deqp: case #7 P 115ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment
+v3d_deqp: case #8 P 48ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex
+v3d_deqp: case #9 P 52ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment
+v3d_deqp: case #10 P 51ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex
+v3d_deqp: case #11 P 55ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 460 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 461 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 462 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 463 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 464 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 465 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 466 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 467 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 468 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 469 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 470 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 471 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 472 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 473 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 474 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 475 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 476 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 477 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 478 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 479 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 480 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 481 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 482 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 483 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 484 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 486 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 487 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 488 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 489 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 490 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 491 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 492 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 493 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment
+v3d_deqp: case #12 P 531ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 498 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 499 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 500 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 501 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 502 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 503 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 504 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 505 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 506 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 507 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 508 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 509 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 510 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 511 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 512 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 513 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 514 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 515 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 516 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 517 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 518 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 519 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 520 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 521 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 522 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 524 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 525 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 526 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 527 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 528 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 529 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 530 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 531 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex
+v3d_deqp: case #13 P 536ms k2/9 c20140/24342 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 536 (draw)
+  cube(draw) @0x14ab200 1x3 x2, chain 1, written 1, max_level 12
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+  cube-bind: 0x14ab200 unit 0 kick 537 (draw)
+  cube-bind: 0x1531000 unit 0 kick 538 (draw)
+  cube(draw) @0x1531000 100x31 x18, chain 1, written 1, max_level 12
+  cube(draw) level 0 (100x31 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube-bind: 0x1531000 unit 0 kick 539 (draw)
+  cube-bind: 0x1531000 unit 0 kick 540 (draw)
+  cube-bind: 0x1531000 unit 0 kick 541 (draw)
+  cube-bind: 0x1531000 unit 0 kick 542 (draw)
+  cube(draw) @0x1531000 100x31 x18, chain 7, written 1, max_level 12
+  cube(draw) level 0 (100x31 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (50x15 @0x6cfc0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (25x7 @0x875a0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (12x3 @0x8dc00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (6x1 @0x8f040): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube-bind: 0x1531000 unit 0 kick 543 (draw)
+  cube-bind: 0x1531000 unit 0 kick 544 (draw)
+  cube-bind: 0x1531000 unit 0 kick 545 (draw)
+  cube-bind: 0x1531000 unit 0 kick 546 (draw)
+  cube(draw) @0x1531000 100x128 x32, chain 8, written 1, max_level 12
+  cube(draw) level 0 (100x128 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (50x64 @0x320000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (25x32 @0x3e8000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (12x16 @0x41c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (6x8 @0x428000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (3x4 @0x42b000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (1x2 @0x42c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube-bind: 0x1531000 unit 0 kick 547 (draw)
+  cube-bind: 0x1531000 unit 0 kick 548 (draw)
+  cube-bind: 0x1531000 unit 0 kick 549 (draw)
+  cube-bind: 0x1531000 unit 0 kick 550 (draw)
+  cube(draw) @0x1531000 100x128 x32, chain 8, written 1, max_level 12
+  cube(draw) level 0 (100x128 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (50x64 @0x320000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (25x32 @0x3e8000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (12x16 @0x41c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (6x8 @0x428000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (3x4 @0x42b000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (1x2 @0x42c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube-bind: 0x1531000 unit 0 kick 551 (draw)
+  cube-bind: 0x1531000 unit 0 kick 552 (draw)
+  cube-bind: 0x1531000 unit 0 kick 553 (draw)
+  cube-bind: 0x1531000 unit 0 kick 554 (draw)
+  cube(draw) @0x1531000 128x64 x32, chain 8, written 1, max_level 12
+  cube(draw) level 0 (128x64 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (64x32 @0x200000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (32x16 @0x280000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (16x8 @0x2a0000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (8x4 @0x2a8000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (4x2 @0x2aa000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (2x1 @0x2aa800): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube-bind: 0x1531000 unit 0 kick 555 (draw)
+  cube-bind: 0x1531000 unit 0 kick 556 (draw)
+  cube-bind: 0x1531000 unit 0 kick 557 (draw)
+  cube-bind: 0x1531000 unit 0 kick 558 (draw)
+  cube-bind: 0x1531000 unit 0 kick 559 (draw)
+  cube-bind: 0x1531000 unit 0 kick 560 (draw)
+  cube-bind: 0x1531000 unit 0 kick 562 (draw)
+  cube-bind: 0x1531000 unit 0 kick 563 (draw)
+  cube-bind: 0x1531000 unit 0 kick 564 (draw)
+  cube-bind: 0x1531000 unit 0 kick 565 (draw)
+  cube-bind: 0x1531000 unit 0 kick 566 (draw)
+  cube-bind: 0x1531000 unit 0 kick 567 (draw)
+  cube-bind: 0x1531000 unit 0 kick 568 (draw)
+  cube-bind: 0x1531000 unit 0 kick 569 (draw)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment
+v3d_deqp: case #14 P 922ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 574 (draw)
+  cube(draw) @0x14ab200 1x3 x2, chain 1, written 1, max_level 12
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+  cube-bind: 0x14ab200 unit 0 kick 575 (draw)
+  cube-bind: 0x1531000 unit 0 kick 576 (draw)
+  cube-bind: 0x1531000 unit 0 kick 577 (draw)
+  cube-bind: 0x1531000 unit 0 kick 578 (draw)
+  cube-bind: 0x1531000 unit 0 kick 579 (draw)
+  cube-bind: 0x1531000 unit 0 kick 580 (draw)
+  cube-bind: 0x1531000 unit 0 kick 581 (draw)
+  cube-bind: 0x1531000 unit 0 kick 582 (draw)
+  cube-bind: 0x1531000 unit 0 kick 583 (draw)
+  cube-bind: 0x1531000 unit 0 kick 584 (draw)
+  cube-bind: 0x1531000 unit 0 kick 585 (draw)
+  cube-bind: 0x1531000 unit 0 kick 586 (draw)
+  cube-bind: 0x1531000 unit 0 kick 587 (draw)
+  cube-bind: 0x1531000 unit 0 kick 588 (draw)
+  cube-bind: 0x1531000 unit 0 kick 589 (draw)
+  cube-bind: 0x1531000 unit 0 kick 590 (draw)
+  cube-bind: 0x1531000 unit 0 kick 591 (draw)
+  cube-bind: 0x1531000 unit 0 kick 592 (draw)
+  cube-bind: 0x1531000 unit 0 kick 593 (draw)
+  cube-bind: 0x1531000 unit 0 kick 594 (draw)
+  cube-bind: 0x1531000 unit 0 kick 595 (draw)
+  cube-bind: 0x1531000 unit 0 kick 596 (draw)
+  cube-bind: 0x1531000 unit 0 kick 597 (draw)
+  cube-bind: 0x1531000 unit 0 kick 598 (draw)
+  cube-bind: 0x1531000 unit 0 kick 600 (draw)
+  cube-bind: 0x1531000 unit 0 kick 601 (draw)
+  cube-bind: 0x1531000 unit 0 kick 602 (draw)
+  cube-bind: 0x1531000 unit 0 kick 603 (draw)
+  cube-bind: 0x1531000 unit 0 kick 604 (draw)
+  cube-bind: 0x1531000 unit 0 kick 605 (draw)
+  cube-bind: 0x1531000 unit 0 kick 606 (draw)
+  cube-bind: 0x1531000 unit 0 kick 607 (draw)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex
+v3d_deqp: case #15 P 451ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 612 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 7, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 613 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 7, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 614 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 615 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 616 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 617 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 618 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 619 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 620 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 621 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 622 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 623 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 624 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 625 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 626 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 627 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 628 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 629 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 630 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 631 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 632 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 633 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 634 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 635 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 636 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 638 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 639 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 640 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 641 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 642 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 643 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 644 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 645 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment
+v3d_deqp: case #16 P 532ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 650 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 7, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 651 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 7, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 652 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 653 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 654 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 655 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 656 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 657 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 658 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 659 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 660 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 661 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 662 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 663 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 664 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 665 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 666 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 667 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 668 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 669 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 670 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 671 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 672 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 673 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 674 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 676 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 677 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 678 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 679 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 680 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 681 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 682 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 7, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 683 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 7, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex
+v3d_deqp: case #17 P 535ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 688 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 689 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 690 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 691 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 692 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 693 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 694 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 695 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 696 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 697 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 698 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 699 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 700 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 701 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 702 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 703 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 704 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 705 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 706 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 707 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 708 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 709 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 710 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 711 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 712 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 714 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 715 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 716 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 717 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 718 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 719 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 720 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 721 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment
+v3d_deqp: case #18 P 532ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 726 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 727 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 728 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 729 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 730 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 731 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 732 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 733 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 734 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 735 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 736 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 737 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 738 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 739 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 740 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 741 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 742 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 743 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 744 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 745 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 746 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 747 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 748 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 749 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 750 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 752 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 753 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 754 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 755 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 756 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 757 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 758 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 759 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 0, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex
+v3d_deqp: case #19 P 535ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 764 (draw)
+  cube(draw) @0x14ab200 1x3 x2, chain 2, written 1, max_level 12
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+  cube-bind: 0x14ab200 unit 0 kick 765 (draw)
+  cube-bind: 0x1531000 unit 0 kick 766 (draw)
+  cube-bind: 0x1531000 unit 0 kick 767 (draw)
+  cube-bind: 0x1531000 unit 0 kick 768 (draw)
+  cube-bind: 0x1531000 unit 0 kick 769 (draw)
+  cube-bind: 0x1531000 unit 0 kick 770 (draw)
+  cube-bind: 0x1531000 unit 0 kick 771 (draw)
+  cube-bind: 0x1531000 unit 0 kick 772 (draw)
+  cube-bind: 0x1531000 unit 0 kick 773 (draw)
+  cube-bind: 0x1531000 unit 0 kick 774 (draw)
+  cube-bind: 0x1531000 unit 0 kick 775 (draw)
+  cube-bind: 0x1531000 unit 0 kick 776 (draw)
+  cube-bind: 0x1531000 unit 0 kick 777 (draw)
+  cube-bind: 0x1531000 unit 0 kick 778 (draw)
+  cube-bind: 0x1531000 unit 0 kick 779 (draw)
+  cube-bind: 0x1531000 unit 0 kick 780 (draw)
+  cube-bind: 0x1531000 unit 0 kick 781 (draw)
+  cube-bind: 0x1531000 unit 0 kick 782 (draw)
+  cube-bind: 0x1531000 unit 0 kick 783 (draw)
+  cube-bind: 0x1531000 unit 0 kick 784 (draw)
+  cube-bind: 0x1531000 unit 0 kick 785 (draw)
+  cube-bind: 0x1531000 unit 0 kick 786 (draw)
+  cube-bind: 0x1531000 unit 0 kick 787 (draw)
+  cube-bind: 0x1531000 unit 0 kick 788 (draw)
+  cube-bind: 0x1531000 unit 0 kick 790 (draw)
+  cube-bind: 0x1531000 unit 0 kick 791 (draw)
+  cube-bind: 0x1531000 unit 0 kick 792 (draw)
+  cube-bind: 0x1531000 unit 0 kick 793 (draw)
+  cube-bind: 0x1531000 unit 0 kick 794 (draw)
+  cube-bind: 0x1531000 unit 0 kick 795 (draw)
+  cube-bind: 0x1531000 unit 0 kick 796 (draw)
+  cube-bind: 0x1531000 unit 0 kick 797 (draw)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment
+v3d_deqp: case #20 P 447ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 802 (draw)
+  cube(draw) @0x14ab200 1x3 x2, chain 2, written 1, max_level 12
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+  cube-bind: 0x14ab200 unit 0 kick 803 (draw)
+  cube-bind: 0x1531000 unit 0 kick 804 (draw)
+  cube-bind: 0x1531000 unit 0 kick 805 (draw)
+  cube-bind: 0x1531000 unit 0 kick 806 (draw)
+  cube-bind: 0x1531000 unit 0 kick 807 (draw)
+  cube-bind: 0x1531000 unit 0 kick 808 (draw)
+  cube-bind: 0x1531000 unit 0 kick 809 (draw)
+  cube-bind: 0x1531000 unit 0 kick 810 (draw)
+  cube-bind: 0x1531000 unit 0 kick 811 (draw)
+  cube-bind: 0x1531000 unit 0 kick 812 (draw)
+  cube-bind: 0x1531000 unit 0 kick 813 (draw)
+  cube-bind: 0x1531000 unit 0 kick 814 (draw)
+  cube-bind: 0x1531000 unit 0 kick 815 (draw)
+  cube-bind: 0x1531000 unit 0 kick 816 (draw)
+  cube-bind: 0x1531000 unit 0 kick 817 (draw)
+  cube-bind: 0x1531000 unit 0 kick 818 (draw)
+  cube-bind: 0x1531000 unit 0 kick 819 (draw)
+  cube-bind: 0x1531000 unit 0 kick 820 (draw)
+  cube-bind: 0x1531000 unit 0 kick 821 (draw)
+  cube-bind: 0x1531000 unit 0 kick 822 (draw)
+  cube-bind: 0x1531000 unit 0 kick 823 (draw)
+  cube-bind: 0x1531000 unit 0 kick 824 (draw)
+  cube-bind: 0x1531000 unit 0 kick 825 (draw)
+  cube-bind: 0x1531000 unit 0 kick 826 (draw)
+  cube-bind: 0x1531000 unit 0 kick 828 (draw)
+  cube-bind: 0x1531000 unit 0 kick 829 (draw)
+  cube-bind: 0x1531000 unit 0 kick 830 (draw)
+  cube-bind: 0x1531000 unit 0 kick 831 (draw)
+  cube-bind: 0x1531000 unit 0 kick 832 (draw)
+  cube-bind: 0x1531000 unit 0 kick 833 (draw)
+  cube-bind: 0x1531000 unit 0 kick 834 (draw)
+  cube-bind: 0x1531000 unit 0 kick 835 (draw)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex
+v3d_deqp: case #21 P 451ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 865 (draw)
+  cube(draw) @0x14ab200 1x1 x6: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 866 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 867 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 868 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 869 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 870 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 873 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment
+v3d_deqp: case #22 P 111ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 903 (draw)
+  cube(draw) @0x14ab200 1x1 x6: fmt 0, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 904 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 905 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 906 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 907 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 908 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 911 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 0, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex
+v3d_deqp: case #23 P 116ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 941 (draw)
+  cube(draw) @0x14ab200 1x1 x6, chain 1, written 1, max_level 12
+  cube(draw) level 0 (1x1 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube-bind: 0x1531000 unit 0 kick 942 (draw)
+  cube-bind: 0x1531000 unit 0 kick 943 (draw)
+  cube-bind: 0x1531000 unit 0 kick 944 (draw)
+  cube-bind: 0x1531000 unit 0 kick 945 (draw)
+  cube-bind: 0x1531000 unit 0 kick 946 (draw)
+  cube-bind: 0x1531000 unit 0 kick 949 (draw)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment
+v3d_deqp: case #24 P 83ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 979 (draw)
+  cube-bind: 0x1531000 unit 0 kick 980 (draw)
+  cube-bind: 0x1531000 unit 0 kick 981 (draw)
+  cube-bind: 0x1531000 unit 0 kick 982 (draw)
+  cube-bind: 0x1531000 unit 0 kick 983 (draw)
+  cube-bind: 0x1531000 unit 0 kick 984 (draw)
+  cube-bind: 0x1531000 unit 0 kick 987 (draw)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex
+v3d_deqp: case #25 P 74ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment
+v3d_deqp: case #26 P 48ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex
+v3d_deqp: case #27 P 50ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 1068 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 1069 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1070 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1071 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1072 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1073 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1074 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1075 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1076 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1077 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1078 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1079 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1080 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1081 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1082 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1083 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1084 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1085 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1086 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1087 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1088 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1089 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1090 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1091 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1092 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1094 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1095 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1096 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1097 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1098 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1099 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1100 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1101 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment
+v3d_deqp: case #28 P 536ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 1106 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 1107 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1108 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1109 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1110 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1111 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1112 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1113 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1114 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1115 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1116 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1117 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1118 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1119 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1120 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1121 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1122 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1123 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1124 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1125 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1126 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1127 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1128 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1129 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1130 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1132 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1133 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1134 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1135 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1136 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1137 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1138 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1139 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex
+v3d_deqp: case #29 P 540ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 1144 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 1145 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1146 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1147 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1148 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1149 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1150 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1151 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1152 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1153 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1154 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1155 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1156 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1157 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1158 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1159 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1160 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1161 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1162 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1163 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1164 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1165 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1166 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1167 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1168 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1170 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1171 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1172 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1173 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1174 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1175 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1176 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1177 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment
+v3d_deqp: case #30 P 536ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 1182 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x14ab200 unit 0 kick 1183 (draw)
+  cube(draw) @0x14ab200 1x3 x2: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1184 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1185 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1186 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1187 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1188 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1189 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1190 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1191 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1192 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1193 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1194 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1195 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1196 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1197 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1198 (draw)
+  cube(draw) @0x1531000 100x128 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1199 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1200 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1201 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1202 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1203 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1204 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1205 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1206 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1208 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1209 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1210 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1211 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1212 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1213 (draw)
+  cube(draw) @0x1531000 100x31 x18: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1214 (draw)
+  cube(draw) @0x1531000 128x64 x32: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1215 (draw)
+  cube(draw) @0x1531000 64x64 x64: fmt 16, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex
+v3d_deqp: case #31 P 540ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment'..
+  cube-bind: 0x14ab200 unit 0 kick 1245 (draw)
+  cube(draw) @0x14ab200 1x1 x6: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1246 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1247 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1248 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1249 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1250 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1253 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment
+v3d_deqp: case #32 P 112ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex'..
+  cube-bind: 0x14ab200 unit 0 kick 1283 (draw)
+  cube(draw) @0x14ab200 1x1 x6: fmt 16, cpu 0x1e5aa200 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1284 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1285 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1286 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1287 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1288 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+  cube-bind: 0x1531000 unit 0 kick 1291 (draw)
+  cube(draw) @0x1531000 64x64 x6: fmt 16, cpu 0x1e630000 - not dumped
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex
+v3d_deqp: case #33 P 115ms k2/9 c20140/28526 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        34/34 (100.0%)
+  Failed:        0/34 (0.0%)
+  Not supported: 0/34 (0.0%)
+  Warnings:      0/34 (0.0%)
+  Waived:        0/34 (0.0%)
+deqp: done: 34 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 34 cases begun, 34 with a result, 0 without
+v3d_deqp DONE, all passed: build 84bc7a3e3, filter 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment,dEQP-GLES3.functional.sh...
+  34 cases in 11389 ms, record at 11 s after boot, reset at ~250 s
+  totals: P 34  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 34 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 34 cases begun, 34 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 9; slowest #14 922 ms
+  carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 28526
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 1292 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20095744 bytes used now, 29211136 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 2071 calls, 456859 map reads (220 a call, at most 1153 in one); free runs 2, longest 29706752 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 1292 jobs ended; emitted 19840, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33ad000, GPU VA 0x181000..0x3100000
+driver: ... 8 more lines (UART)
+v3d_deqp: build 84bc7a3e3 DONE, all passed: 34 cases, P 34 F 0 R 0 N 0 other 0
