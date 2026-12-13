@@ -22,6 +22,8 @@
 # Then: the runner's END_RE is board.sh's pi4 END_RE_DEFAULT, refusals
 # (a label not in the tree, an existing record, no ring address), and no
 # file names the host. All names are placeholders.
+# gate-row: row: tools   selftest-pi4-ring-session.sh (pi4-ring-session.sh judges each image's RAM-ring console; rc 5 stops the chain)
+# gate-row: run: selftest_row tools/cts/selftest-pi4-ring-session.sh
 set -u
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
