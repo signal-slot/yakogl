@@ -3,8 +3,7 @@
 #
 # The gate rows of the CTS tools (tools/check_rows.py --blocks). This file
 # claims the paths below that other rows and tests read; every other path
-# falls to tools/check.rows, which gives tools/cts/* the tools scope, which
-# is each row's scope here.
+# falls to tools/check.rows. A row here declares what it reads.
 
 # deps-env.sh is sourced by tools/mali/panthor/run-on-board-cc-selftest.sh
 # (mali) and tools/vivante/mesa-etna-build_selftest.sh (vivante) as well as
@@ -12,8 +11,8 @@
 paths: deps-env.sh
 scope: tools mali vivante
 
-# zephyr-modules.sh is read by every Zephyr image row (the drivers scope's
-# `zephyr` rows) when it builds, besides the tools rows.
+# zephyr-modules.sh is read by every Zephyr image row when it builds,
+# besides the tools rows.
 paths: zephyr-modules.sh
 scope: tools drivers
 
@@ -30,8 +29,7 @@ scope: tools tests
 
 # wedge_probe/ and testdata/wedge-shaders/ are read at run time by
 # tests/temps_survey.rs (and usc_survey.rs); see TEST_TREE_PATHS in check.sh.
-# (The two README.md in them are documents: path_scopes in check.sh gives
-# every .md `docs tools` and no claim changes that; no test reads them.)
+# (The two README.md in them are documents; no test reads them.)
 paths: wedge_probe wedge_probe/* testdata/wedge-shaders testdata/wedge-shaders/*
 scope: tools tests
 

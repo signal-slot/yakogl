@@ -11,7 +11,6 @@
 # without the board variables (no_board_env).
 # gate-row: row: tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)
 # gate-row: run: no_board_env tools/gate/rows/host-replay.sh
-# gate-row: scope: samples pvr vivante v3d
 # gate-row: reads: tools/host-replay/selftest/selftest.sh
 set -u
 out=$(mktemp -d build/host-replay-selftest.XXXXXX) || exit 1

@@ -215,17 +215,20 @@ skips nothing a change can reach.
 
 ### 3.1 Run only what the change reaches (exists)
 
-`tools/check.sh --changed <base>` selects rows by the scopes of the changed
-paths. A directory claims the paths under it with a `check.rows` file
+`tools/check.sh --changed <base>` selects a script row (kinds `tools`,
+`gen`, `run`, `zephyr`, and the self-tests' rows) by its declared reads,
+below: a changed path its `reads:` globs match reaches it, and so does a
+change of its definition; a change of the gate's machinery reaches every
+one. It selects every other row by the scopes of the changed paths. A directory claims the paths under it with a `check.rows` file
 (`scope: <words>`, and `paths: <globs>` for files in a directory others
 share, such as `tests/v3d_*`); a path takes the scopes of the nearest claim
 above it (`tools/check_rows.py --scopes`), and a path nobody claims reaches
 every row. Under `tools/`, the last claim of `tools/check.rows` takes every
-path the claims before it leave (scope `tools`), so a new tool reaches the
-tools rows, and a recorded row of another scope that reads it through the
-reads record below. Documents keep one rule in `path_scopes` of
-`tools/gate/scope.sh`: they reach every `tools` row (issue #25243), for the rows the reads record
-below does not answer for. On a pull
+path the claims before it leave (scope `tools`), and a recorded row of
+another scope that reads a tool through the reads record below. Documents
+keep one rule in `path_scopes` of `tools/gate/scope.sh`: the scope `docs`,
+which no scoped row carries; the rows that read a document are script rows
+and name it in their reads. On a pull
 request the gate runs `--changed <merge-base with main>`; nightly on main's
 tip it runs every row (not after each merge, and not again on a commit
 that already passed one: the owner, 2026-10-25). A document or a one-GPU
@@ -289,22 +292,27 @@ script row with the same library, and `tools/check_reads.py check-row`
 fails a row that passed and read a tracked file its globs do not match,
 naming the file: the row's declaration is wrong, and the fix is in its
 `reads:` lines. A row the trace did not see run (its own program is not
-among its reads) is not judged, and its log says why.
+among its reads) is not judged, and its log says why. A pull request's
+`--changed` run selects these rows by the same globs
+(`tools/check_reads.py reached`), so a change reaches the script rows that
+read it and no other; `tools/check_scope_readers.py` judges only the rows
+that have no `reads:`.
 
 **A change confined to `tests/`** (the scope `tests`; any `tests/` path the
-GPU-named scopes above do not claim, and `tools/release/redaction-scan.allow`)
-runs the cargo test rows, the rows every change reaches (fmt, the licence
-audit) and the tree key row below, and no image, driver, sample, aarch64,
-table or other tool row. In those
+GPU-named scopes above do not claim) runs the cargo test rows, the rows
+every change reaches (fmt, and the script rows that read the whole tree:
+the licence audit, the redaction scan, the tree key row below) and the
+script rows that read the changed files, and no image, driver, sample,
+aarch64, table or other tool row. In those
 rows it builds, lints and runs only the integration test targets it reaches
 (`tools/check_tests_reach.py`): a changed `tests/<name>.rs` is the target
 `<name>`; a changed module or file under a `tests/` subdirectory reaches
 every target that pulls it in (`mod`, `#[path]`, `include!`) or names it,
 a fixture the targets that name it. The scan of the whole tree for private
-values is the row `tools   redaction scan` (scope `licence`, every change
-reaches it), not a test target. The rules about the text of `tests/` are not a test
+values is the row `tools   redaction scan` (it reads every tracked file, so
+every change reaches it), not a test target. The rules about the text of `tests/` are not a test
 target: they are the row `tools   source rules` (`tools/source_rules.py`),
-which every `.rs` file of `tests/` reaches (scope `treekey`). The explicit per-target rows (V3D, fragdepth, knobs, the
+which reads every `.rs` file of `tests/`. The explicit per-target rows (V3D, fragdepth, knobs, the
 glmark2 corpus) are selected by their target, whatever their GPU scope; the
 whole-directory V3D row (`--tests` with the `gpu-v3d` feature set, about
 4,990 tests, 445 s on 2026-11-17) is reached by every `tests/` change and
@@ -323,8 +331,8 @@ cache would not see a change of that file (section 3.2). It is a file scan
 of a few seconds, with no build (`tools/check_tree_key_scan.py`). It reads
 the `.rs` files under `TREE_KEY_SCAN_DIRS` in `tools/gate/scope.sh` (`src`,
 `tests`, `tools/yakogl-tools/src`, `tools/precompile/src`, `driver/rust/src`
-and the samples' `check/src`). A change of one of them, or of the scan,
-reaches the row (scope `treekey`); the map and the scan read the same list.
+and the samples' `check/src`). It declares `reads: **`, so a change of
+any file reaches it.
 So a pull request that only adds a test runs it, and a docs change does
 not. Before #7819 the scan was a part of the test cache self-test (scope
 `tools`), and new tests turned main red six times.
@@ -355,7 +363,8 @@ backstop for a program that reads `check.sh` through another one.
 `tools/check.sh`, and nothing of the engine) runs exactly the rows it added
 or changed, the rows whose program reads `tools/check.sh` (the scope
 self-test `check.sh --changed: ...` among them, which checks this rule
-itself) and the rows every change reaches (scope `all`, the licence audit);
+itself) and the rows every change reaches (scope `all`, and the script rows
+that read every file, the licence audit among them);
 no row by a scope. It is the same comparison as above: the merge base's
 script lists its rows with the merge base's `check.rows` files and script
 headers (`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its own, and a
@@ -418,8 +427,8 @@ The rows the test files declare (`//! gate: test ...`) and the rows of the
 self-tests no row names are planned by the same loop of `tools/check.sh` as
 the rows of the `check.rows` files: `tools/check_rows.py --test-blocks` and
 `tools/check_selftests.py --blocks` print them in the form of `--blocks`
-(a self-test's scope is `@path`: the scopes of its path, `tools` where the
-path reaches every row).
+(a self-test's row has no scope: it reads itself and what its header's
+`# gate-reads:` lines name).
 
 A row that makes what other rows read, and has no reason to run without
 them, says `for-readers: <lane>` (a lane it writes): it is planned just
@@ -1232,8 +1241,8 @@ one `want` line per row of the table.
 | path | old scope | new scope | the rows it now skips on a pull request run in |
 |---|---|---|---|
 | `tools/mp2s_*.sh`, `tools/mp2_*.sh` (the DK standalone session scripts, named one by one), `tools/board-session-lib.sh`, `tools/imx95_bbm_record.sh` | all | tools | the nightly full run of `gate.yml` (cron 17:00 UTC; every row). `main-watch.yml` runs the tools and docs rows only, so it repeats what the pull request ran and does not cover the skipped rows. |
-| `tools/license_audit.allow` | all | tools licence | the nightly full run (the licence row is also reached by every pull request). |
-| `tools/release/snapshot-exclude`, `tools/release/testdata/*` | all | tools licence | the nightly full run. |
+| `tools/license_audit.allow` | all | tools | the nightly full run (the licence row reads every file, so every pull request reaches it). |
+| `tools/release/snapshot-exclude`, `tools/release/testdata/*` | all | tools | the nightly full run. |
 
 Kept at `all` on purpose, after looking at their readers: `src/gl`,
 `src/osal`, `src/shaderc`, `src/msaa_hw` (an unconditional module of the

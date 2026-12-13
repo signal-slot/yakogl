@@ -9,8 +9,8 @@
 # on them). Our side, tests/mali_corpus_diff.rs, has its row in its own
 # header. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali corpus_diff self-test (four committed programs, no Mesa)
+# gate-row: scope: local
 # gate-row: run: tools/gate/rows/mali-corpus-diff.sh
-# gate-row: scope: mali local
 # gate-row: reads: .gitignore Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/.gitignore
 # gate-row:   driver/rust/Cargo.toml driver/rust/src/*
 # gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml
