@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/common-tally.py tools/cts/pr-regress-compare.py
 # Self-test of pr-regress-compare.py on small synthetic logs.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/uboot-mp2/qemu/run.sh tools/mp2_qemu_check.sh
 #
 # mp2_qemu_check_selftest.sh -- self-test of tools/mp2_qemu_check.sh.
 #

@@ -7,6 +7,7 @@ scope: pvr
 # the vendored DDK's rgx_bvnc_defs_km.h for the rgxlayer pins; generated.
 row: gen     driver/compat/pvr_rgx_core.h == gen_rgx_core.py
 run: python3 tools/pvr/gen_rgx_core.py --check
+reads: driver/compat/* third_party/ti-img-rogue-ddk-25.2/hwdefs/rogue/km/* tools/pvr/gen_rgx_core.py
 
 # The PowerVR host C checks (tools/host_c_check.sh). The PowerVR VDM state
 # emitters and the PPP state block (driver/src/pvr_vdm_ppp_gen.c): every
@@ -25,6 +26,12 @@ run: tools/host_c_check.sh build/pvr-check/vdm_field_check
   -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds/pvr_pds_programs
   tools/pvr/vdm_field_check.c driver/src/pvr_vdm_ppp_gen.c
   driver/src/pvr_pds_render_gen.c driver/compat/pvr_mesa_pds.c
+reads: driver/compat/* driver/src/* driver/src/pvr/generated/csbgen/**
+  third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/common/**
+  third_party/mesa-26.2.1/src/imagination/csbgen/*
+  third_party/mesa-26.2.1/src/imagination/include/**
+  third_party/mesa-26.2.1/src/imagination/vulkan/** third_party/mesa-26.2.1/src/util/*
+  tools/host_c_check.sh tools/pvr/*
 
 # The render register words the C side packs with Mesa's csbgen
 # (driver/src/pvr_render_regs.c) against the literals the driver carried
@@ -37,6 +44,12 @@ run: tools/host_c_check.sh build/pvr-check/render_regs_check
   -Ithird_party/mesa-26.2.1/src/imagination/vulkan -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds
   -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds/pvr_pds_programs
   tools/pvr/render_regs_check.c driver/src/pvr_render_regs.c driver/compat/pvr_mesa_pds.c
+reads: driver/compat/* driver/src/* driver/src/pvr/generated/csbgen/**
+  third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/common/**
+  third_party/mesa-26.2.1/src/imagination/csbgen/*
+  third_party/mesa-26.2.1/src/imagination/include/**
+  third_party/mesa-26.2.1/src/imagination/vulkan/** third_party/mesa-26.2.1/src/util/*
+  tools/host_c_check.sh tools/pvr/*
 
 # The AM62P RTI arming arithmetic (driver/zephyr/lib/board/am62p/rti_arm.h):
 # the preload for 60 s at each clock rate the board reported, and the
@@ -45,3 +58,4 @@ row: run     am62p rti_arm_check (60 s preload per reported RTI clock rate)
 run: tools/host_c_check.sh build/pvr-check/rti_arm_check
   cc -std=c11 -O1 -Wall -Wextra -Werror tools/pvr/rti_arm_check.c
 scope: pvr tools
+reads: driver/zephyr/lib/board/am62p/** tools/host_c_check.sh tools/pvr/*

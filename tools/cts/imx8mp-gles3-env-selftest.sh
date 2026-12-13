@@ -5,6 +5,8 @@
 # Host only, no board.
 # gate-row: row: tools   imx8mp-gles3-env-selftest.sh (the i.MX8MP env, stage-1 and artefact scripts refusing by variable name)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-env-selftest.sh
+# gate-row: reads: tools/cts/imx8mp-deqp-stage1.sh tools/cts/imx8mp-env.sh
+# gate-row:   tools/cts/imx8mp-gles3-artefacts.sh
 #
 # Selftest of imx8mp-env.sh (refuses with the variable's name, succeeds on stub directories), of
 # imx8mp-deqp-stage1.sh (DEQP_MODULE/gles3 hand-off to cts-build-zephyr.sh; gles2 stays the default) and of

@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deqp-tree-images.sh tools/cts/t6-deqp-images.sh
+# gate-reads: tools/cts/testdata/t6-deqp-images/tree.txt
 #
 # Self-test of tools/cts/t6-deqp-images.sh --plan: every row of the
 # fixture table (testdata/t6-deqp-images/tree.txt, rows of mali-gles2-tree.txt) resolves, the environment is checked
