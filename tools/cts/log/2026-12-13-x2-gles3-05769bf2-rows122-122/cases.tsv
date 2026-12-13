@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-x2-gles3-05769bf2-rows122-122: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.1	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.1	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.5	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.7	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.8	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.9	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.7	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.9	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.5	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.7	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8	Fail	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.9	Fail	-	
