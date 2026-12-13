@@ -261,12 +261,19 @@ Over ssh:
   at `/usr/bin/busybox` (applets `getty`, `login`, `sulogin`), `getty` at
   `/usr/sbin/getty` and `login` at `/usr/bin/login`. So a login prompt
   can be shown on the console by starting `getty -L 1500000 ttyFIQ0 vt100`
-  once by hand (no unit, no file edited). **That was not done and no
-  `login:` was seen:** in the session that tried it the console adapter did
-  not accept a connection (the lease's TCP connect to the adapter timed
-  out on every try over several minutes, the board itself answered over
-  ssh, up 2 h 21 min, no reboot). The prompt at 1500000 baud is still
-  open and needs a session in which the adapter answers.
+  once by hand (no unit, no file edited).
+- **A login prompt was seen at 1500000 baud, from a temporary getty.** With
+  the root shell on the console (one carriage return answered by
+  the root shell prompt `# `), over ssh `setsid /usr/sbin/getty -L 1500000
+  ttyFIQ0 vt100 &` was run (`B: /usr/sbin/getty`). Within two seconds the
+  console showed, clean at 1500000 8N1 (`C:`), `Welcome to Forlinx OK3572
+  Board` and then `ok3572-buildroot login: `. Nothing was typed at the
+  prompt. The getty (one process, parent init, tty ttyFIQ0) was temporary:
+  it was killed over ssh by `pkill -f`, which also ended that ssh session
+  (exit 255, harmless); `ps -ef` then showed no getty, and one carriage
+  return on the console was answered by the root shell prompt `# `, the
+  original `-/bin/sh` back. No reboot, no file written on the board, no
+  unit enabled, no module loaded.
 
 ## B1: U-Boot's prompt
 
