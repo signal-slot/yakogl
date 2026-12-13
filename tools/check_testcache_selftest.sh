@@ -6,8 +6,8 @@
 # a failing binary is named and never recorded. It writes probe files into
 # the checkout, so it runs alone (w:tree).
 # gate-row: row: tools   check.sh test cache: record, skip, run again on a new key
+# gate-row: scope: local
 # gate-row: run: tools/check_testcache_selftest.sh
-# gate-row: scope: tools local
 # gate-row: uses: w:tree
 # gate-row: reads: **
 #
@@ -377,9 +377,10 @@ checks=$((checks + 1))
 rm -f tools/cts/.testcache-selftest-probe
 
 # Every row key of the gate, over its declared inputs (YAKOGL_CHECK_INPUT_KEYS:
-# the keys printed, nothing run, the artefacts a key also holds not built).
+# the keys printed, nothing run, the artefacts a key also holds not built),
+# of every row of the plan: no change selects them.
 row_keys() {
-  env "$@" YAKOGL_CHECK_INPUT_KEYS=1 YAKOGL_CHECK_PATHS=src/gl/draw.rs tools/check.sh --changed HEAD 2>&1 |
+  env "$@" YAKOGL_CHECK_INPUT_KEYS=1 tools/check.sh 2>&1 |
     sed 's/\x1b\[[0-9;]*m//g' | sed -n 's/^key   //p' | sort
 }
 k0=$(row_keys)

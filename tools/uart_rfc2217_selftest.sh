@@ -4,7 +4,6 @@
 #
 # gate-row: row: tools   uart_rfc2217.py client (fake RFC 2217 server)
 # gate-row: run: tools/uart_rfc2217_selftest.sh
-# gate-row: scope: tools
 # gate-row: reads: tools/uart_rfc2217.py
 #
 # Selftest of tools/uart_rfc2217.py against a fake RFC 2217 server on

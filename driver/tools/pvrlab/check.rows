@@ -21,7 +21,6 @@ scope: gltest
 # that text is a suite drawing one program while everything else checks another.
 row: gen     gl_test_shaders{,_es100}.h == gen_gl_test_shaders.py on tools/shaders
 run: python3 driver/tools/pvrlab/gen_gl_test_shaders.py --check
-scope: gltest precompile
 reads: driver/tools/pvrlab/* src/shaderc/* tools/shaders/*.frag tools/shaders/*.vert
   tools/shaders/es100/** tools/shaders/es300/** tools/shaders/femtovg/fill_color.frag
   tools/shaders/femtovg/fill_color.nodiscard.frag tools/shaders/femtovg/fill_gradient.frag
@@ -62,11 +61,11 @@ scope: gltest local
 # gl_test.c as the GC7000 arm): the slot codes the i.MX8MP's CASE record
 # carries, worked on the layouts the board's one datum allows.
 row: run     gl_test case 44 probe decode
+scope: local
 run: tools/host_c_check.sh --drop ' ok$' build/gltest_hdr_probe
   cc -std=gnu11 -Wall -Wextra -Werror -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal
   -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante tests/gltest_hdr_probe.c
   -no-pie -Wl,--unresolved-symbols=ignore-all
-scope: gltest local
 reads: driver/tools/pvrlab/* include/** src/* src/osal/** tests/* tools/host_c_check.sh
 
 # backend.h's yakogl_heap_base() on a table without heap_base, RUN
@@ -74,9 +73,9 @@ reads: driver/tools/pvrlab/* include/** src/* src/osal/** tests/* tools/host_c_c
 # inline called the pointer unchecked and gl_test jumped to address 0 on
 # the Mali (five cases on the NanoPC-T6); only C reaches the inline.
 row: run     backend.h yakogl_heap_base without a heap_base (0, as the Rust side)
+scope: local
 run: tools/host_c_check.sh --drop ' ok$' build/backend_h_heap_base
   cc -std=gnu11 -Wall -Wextra -Werror -Iinclude -Isrc -Isrc/osal tests/backend_h_heap_base.c
-scope: gltest local
 reads: include/* src/* tests/* tools/host_c_check.sh
 
 # The gl_test runner (driver/tools/pvrlab/runner): gl_test.c's walk in Rust,
