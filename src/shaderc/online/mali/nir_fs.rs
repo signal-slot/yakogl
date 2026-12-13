@@ -205,6 +205,12 @@ pub struct TexLookup {
     /// `TEX_SINGLE ... .shadow` (`compare_enable`) writing `.r` alone, the
     /// one lane the node has.
     pub shadow: bool,
+    /// `texture2DProj(s, v)` of a mediump shader at a varying's raw lanes
+    /// (deqp_texlook_tf_proj_vec3, _vec4_bias): its coordinate is
+    /// [`TexCoord::Computed`], the node's sources s, t and the divisor,
+    /// fp32 words of the load divided at the look-up (`FRCP.f32`, then
+    /// `FMA.f32` of s and t by it, [`select`]).
+    pub proj: bool,
     /// The IR instruction of the look-up.
     pub at: u16,
     /// The look-up's node (the texels' lanes).
@@ -239,6 +245,7 @@ impl TexLookup {
         zero: false,
         bias: Val::Undef,
         shadow: false,
+        proj: false,
         at: 0,
         node: 0,
         index: 0,
@@ -11931,7 +11938,11 @@ fn walk_instr(
             if sampler_array_element(m, sampler) {
                 return Err(MaliError::TexArrayElement);
             }
-            if f.uniform_dword(bias).is_none() {
+            /* a uniform's lane, or a varying's lane read raw at fp32 as
+             * the direction's (deqp_texlook_tf_cube_bias: `v_lodBias`
+             * packed after `v_texCoord` in one `.v4` load, `FMA.f32
+             * .clamp_m1_1 r0, r0^, ..` of its word, [`bias_lane`]) */
+            if f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
                 return Err(MaliError::TexKind);
             }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
@@ -12139,6 +12150,103 @@ fn walk_instr(
             f.push_look_up(l)?;
             out[0] = Val::Lane(n, 0);
         }
+        /* `texture2DProj(s, v)` and `texture2DProj(s, v, bias)` of a
+         * mediump shader, s, t and the divisor a varying's lanes nothing
+         * else reads (deqp_texlook_tf_proj_vec3, _vec4_bias). A texture
+         * argument stays as it is (`visit_enter(ir_texture *)`,
+         * lower_precision.cpp:785-790), so the divide is fp32 on the
+         * load's words: `FRCP.f32` of the divisor, `FMA.f32` of s and t by
+         * it, the look-up at `COMPUTED` or `COMPUTED_BIAS` ([`select`]).
+         * Another coordinate: no reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::D2,
+            shadow: false,
+            proj: true,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod: lod @ (ir::TexLod::Implicit | ir::TexLod::Bias(_)),
+            offset: None,
+        } if !prec.highp => {
+            let src = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 3)];
+            if !src.iter().all(|&v| bias_lane(f, v).is_some()) {
+                return Err(MaliError::TexCoord);
+            }
+            let bias = match lod {
+                ir::TexLod::Bias(b) => lane(vals, b, 0),
+                _ => Val::Undef,
+            };
+            if bias != Val::Undef && f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
+                return Err(MaliError::TexKind);
+            }
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            let mut t = TexLookup::new(sampler, TexCoord::Computed, None, false, at, n);
+            t.proj = true;
+            t.bias = bias;
+            f.push_look_up(t)?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        /* `texture2D(s, uv, bias)` of a mediump shader at a whole vec2
+         * varying (deqp_texlook_tf_2d_bias, _mip_bias_ll): the look-up at
+         * `COMPUTED_BIAS`, the coordinate's two fp32 words and the bias's
+         * 8.8 word as a cube's bias is built (pan_nir_lower_tex.c:938-940,
+         * [`select`]); the bias a uniform's lane, widened, or a varying's
+         * lane read raw ([`bias_lane`]). Another coordinate or bias, a
+         * highp shader's: no reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::D2,
+            shadow: false,
+            proj: false,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod: ir::TexLod::Bias(bias),
+            offset: None,
+        } if !prec.highp => {
+            let (s, t) = (lane(vals, coord, 0), lane(vals, coord, 1));
+            let bias = lane(vals, bias, 0);
+            /* `texture2DProj(s, v, bias)`, which the front end writes as
+             * the divide and this look-up (builtin_call.rs): the
+             * projection's look-up ([`TexLookup::proj`]) of the divide's
+             * raw lanes, whose nodes no one else reads */
+            if let Some(src) = proj_divide(f, s, t) {
+                if f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
+                    return Err(MaliError::TexKind);
+                }
+                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
+                f.origin[n as usize] = at as u16;
+                let mut t = TexLookup::new(sampler, TexCoord::Computed, None, false, at, n);
+                t.proj = true;
+                t.bias = bias;
+                f.push_look_up(t)?;
+                for (c, o) in out.iter_mut().enumerate() {
+                    *o = Val::Lane(n, c as u8);
+                }
+            } else {
+                let v = match (f.input_lane(s), f.input_lane(t)) {
+                    (Some((v, 0)), Some((w, 1))) if v == w && (v as usize) < MAX_VARYINGS => v,
+                    _ => return Err(MaliError::TexCoord),
+                };
+                let comps = m.inputs.iter().find(|d| d.slot() == IoSlot::Varying(v)).map(|d| d.components);
+                if comps != Some(2) {
+                    return Err(MaliError::TexCoord);
+                }
+                if f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
+                    return Err(MaliError::TexKind);
+                }
+                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [Val::Undef; 3], bits: 16, width: 1 })?;
+                f.origin[n as usize] = at as u16;
+                let mut t = TexLookup::new(sampler, TexCoord::Varying(v), None, false, at, n);
+                t.bias = bias;
+                f.push_look_up(t)?;
+                for (c, o) in out.iter_mut().enumerate() {
+                    *o = Val::Lane(n, c as u8);
+                }
+            }
+        }
         ir::Op::Tex { sampler, coord, .. } => {
             if !matches!(op.es100_tex(), Some((Es100Tex::Tex2D, None))) {
                 return Err(MaliError::TexKind);
@@ -12325,6 +12433,30 @@ fn cube_difference_lanes(f: &Fs<'_>, dir: [Val; 3]) -> bool {
         (Some(x), Some(y), Some(z)) => x == y && y == z,
         _ => false,
     }
+}
+
+/// `(s, t)` of a projection the front end divided before a biased 2D
+/// look-up: `s * rcp(q)` and `t * rcp(q)` of one reciprocal, s, t and q
+/// raw varying lanes ([`bias_lane`]). Some([s, t, q]), the projection
+/// look-up's sources ([`TexLookup::proj`]).
+fn proj_divide(f: &Fs<'_>, s: Val, t: Val) -> Option<[Val; 3]> {
+    let (Alu::Fmul, a) = f.alu_of(s)? else { return None };
+    let (Alu::Fmul, b) = f.alu_of(t)? else { return None };
+    if a[1] != b[1] {
+        return None;
+    }
+    let (Alu::Frcp, q) = f.alu_of(a[1])? else { return None };
+    let src = [a[0], b[0], q[0]];
+    src.iter().all(|&v| bias_lane(f, v).is_some()).then_some(src)
+}
+
+/// A look-up's bias that is a float varying's lane, the varying read by
+/// nothing else: Mesa keeps a texture argument as it is
+/// (`visit_enter(ir_texture *)`, lower_precision.cpp:785-790), so the lane
+/// is the load's fp32 word, the 8.8 chain's first source
+/// (deqp_texlook_tf_cube_bias). Some((location, lane)).
+fn bias_lane(f: &Fs<'_>, v: Val) -> Option<(u8, u8)> {
+    f.input_lane(v).filter(|&(loc, _)| (loc as usize) < MAX_VARYINGS)
 }
 
 /// The two computed lanes of a cube face ([`cube_face`]) in the direction's
@@ -14091,6 +14223,11 @@ pub fn layout(f: &mut Fs<'_>, m: &Module<'_>, order: Option<super::link::Varying
         f.look_ups[j].lanes = lanes.fold(0, |m, k| m | 1 << k);
         if let (true, TexCoord::Varying(loc)) = (f.look_ups[j].live(), f.look_ups[j].coord) {
             *read.get_mut(loc as usize).ok_or(MaliError::VaryingLocation)? |= 0b11;
+        }
+        /* and a varying bias's lane, no source of the look-up's node
+         * ([`bias_lane`]) */
+        if let (true, Some((loc, k))) = (f.look_ups[j].live(), bias_lane(f, f.look_ups[j].bias)) {
+            *read.get_mut(loc as usize).ok_or(MaliError::VaryingLocation)? |= 1 << k;
         }
     }
     /* a size query the colour reads a lane of ([`SizeQuery::live`]) */
@@ -19075,7 +19212,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * r0^, u3.w0, 0x0.neg`, then `F16_TO_F32 r1, r0.h0`, `F16_TO_F32 r0,
      * r0^.h1` and the two moves to the staging words) */
     let coord = match lone {
-        Some(TexLookup { coord: TexCoord::Computed, cube: None, node, .. }) => {
+        Some(TexLookup { coord: TexCoord::Computed, cube: None, proj: false, node, .. }) => {
             let nd = f.nir.nodes[node as usize];
             if nd.src[0] != nd.src[1] {
                 let xy = vectorise(f, &mut pr, nd.src[0], nd.src[1], 0, ubo)?;
@@ -19386,6 +19523,37 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             used[k as usize] |= 1 << lane;
         }
     }
+    /* and a cube's bias read from a varying ([`bias_lane`]) */
+    let raw_bias = lone.and_then(|t| bias_lane(f, t.bias));
+    /* a projection's raw lanes (s, t, the divisor; [`TexLookup::proj`]) */
+    let proj = match lone {
+        Some(t) if t.proj => {
+            let nd = f.nir.nodes[t.node as usize];
+            let l = |v: Val| bias_lane(f, v).ok_or(MaliError::Defect(Defect::IrIndex));
+            Some([l(nd.src[0])?, l(nd.src[1])?, l(nd.src[2])?])
+        }
+        _ => None,
+    };
+    if lone.is_none() && f.live_look_ups().any(|(_, t)| t.proj) {
+        return Err(MaliError::TexCount);
+    }
+    for (loc, c) in proj.into_iter().flatten() {
+        let (k, lane) = index(f, loc, c)?;
+        if used[k as usize] & (1 << lane) != 0 {
+            return Err(MaliError::TexCoordShared);
+        }
+        used[k as usize] |= 1 << lane;
+    }
+    if lone.is_none() && f.live_look_ups().any(|(_, t)| t.bias != Val::Undef) {
+        return Err(MaliError::TexCount);
+    }
+    if let Some((loc, c)) = raw_bias {
+        let (k, lane) = index(f, loc, c)?;
+        if used[k as usize] & (1 << lane) != 0 {
+            return Err(MaliError::TexCoordShared);
+        }
+        used[k as usize] |= 1 << lane;
+    }
     /* a load holds the lanes read, and beside them only lanes the link
      * keeps ([`FsVarying::whole`]: 78's v4 load, of which lanes 0 and 3
      * are read). A lane past the load is this back end's defect; a lane
@@ -19443,16 +19611,39 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * first of them, at the store ([`conversion_order`]; `nir_opt_move`
      * sinks it there, fsconv_slot: d.y's slot 1 first); any other where
      * its first read stands */
+    /* a coordinate's load that a 2D look-up with a uniform's bias reads
+     * alone: `nir_opt_move` sinks it to the look-up, after the bias's
+     * widening, which `va_lower_tex`'s 8.8 chain follows (deqp_texlook
+     * _mip_bias_ll: `F16_TO_F32 r0, u4.w0.h0`, the chain, then
+     * `LD_VAR_BUF_IMM ... .v2`); it is made in the look-up's event */
+    let late_load = match lone {
+        Some(TexLookup { coord: TexCoord::Varying(_), load: Some(k), bias, .. })
+            if bias != Val::Undef
+                && raw_bias.is_none()
+                && conv_order.at_load[k as usize][0] == NO_LANE
+                && !conv_order.at_store[..conv_order.n].iter().any(|s| s.0 == k) =>
+        {
+            Some(k)
+        }
+        _ => None,
+    };
     let raw_read = |k: usize| {
         f.live_look_ups().any(|(_, t)| t.load == Some(k as u8))
             || matches!(cube, Some(CubeDir::Raw(lanes)) if lanes.iter().any(|l| match *l {
                 RawLane::Input(loc, c) => index(f, loc, c).is_ok_and(|(j, _)| j as usize == k),
                 RawLane::F32(_) => false,
             }))
+            || raw_bias
+                .into_iter()
+                .chain(proj.into_iter().flatten())
+                .any(|(loc, c)| index(f, loc, c).is_ok_and(|(j, _)| j as usize == k))
     };
     for (k, v) in f.varyings[..f.nvar].iter().enumerate() {
         let at_store = conv_order.at_store[..conv_order.n].iter().any(|s| s.0 as usize == k);
         if conv_order.at_load[k][0] == NO_LANE && at_store && !raw_read(k) {
+            continue;
+        }
+        if late_load == Some(k as u8) {
             continue;
         }
         /* a slot that holds a matrix varying's lanes stands before every
@@ -19768,37 +19959,51 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                          * .json; the place is read from these bytes, not
                          * from a Mesa IR dump). varyconst_101_cubebias's
                          * order is the scheduler's either way */
-                        let t = f.look_ups().get(x as usize).copied().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                        let bias = if t.bias != Val::Undef {
-                            let d = f.uniform_dword(t.bias).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                            let (w, half, base) = ubo.half(d).ok_or(MaliError::FsUniform)?;
-                            let swz = if half == 0 { Swz::H00 } else { Swz::H11 };
-                            Some(f2f32(p, &mut rows, Src::of(Idx::Ubo { base, comp: (w - base) as u8 }).swz(swz))?)
-                        } else {
-                            None
-                        };
+                        let bias = bias_src(p, f, x, &lv, &mut rows, ubo)?;
                         let st = cube_rows(p, &mut rows, d)?;
                         staging[..2].copy_from_slice(&st);
                         /* the bias word after the descriptor
-                         * ([`TexLookup::bias`]): the uniform's half widened
-                         * (above), then `build_sfixed_8_8` as rows (`FMA.f32
-                         * .clamp_m1_1` by 1/16, `FMA.f32` by 4096,
-                         * `F32_TO_S32.rtz`, `U16_TO_U32 .h0`) */
+                         * ([`TexLookup::bias`], [`bias_word`]) */
                         if let Some(b) = bias {
-                            let mut r = |op: Alu, bits: u8, s: &[Src]| -> Result<Src, MaliError> {
-                                Ok(Src::ssa(row(p, &mut rows, Row { op, bits, width: 1 }, s)?))
-                            };
-                            let l = r(Alu::Fmul, 32, &[b, Src::of(Idx::Const(nir::LOD_DIV16))])?;
-                            let l = r(Alu::Fclamp(clamp::M1_1), 32, &[l])?;
-                            let l = r(Alu::Fmul, 32, &[l, Src::of(Idx::Const(nir::LOD_8_8))])?;
-                            let l = r(Alu::F2i, 16, &[l])?;
-                            staging[2] = r(Alu::U2u32, 32, &[l])?;
+                            staging[2] = bias_word(p, &mut rows, b)?;
                             3
                         } else {
                             2
                         }
                     }
-                    (None, None) => 0,
+                    /* a 2D look-up's bias word, the coordinate's words
+                     * the look-up's own ([`tex`]) */
+                    /* a projection: the divisor's reciprocal, s and t
+                     * by it, then a bias's word ([`TexLookup::proj`]) */
+                    (None, None) if proj.is_some() => {
+                        let defect = MaliError::Defect(Defect::IrIndex);
+                        let mut w = [Src::NULL; 3];
+                        for (s, &(loc, c)) in w.iter_mut().zip(proj.iter().flatten()) {
+                            let (k, l) = index(f, loc, c)?;
+                            *s = Src::ssa(lv.raw[k as usize][l as usize & 3].ok_or(defect)?);
+                        }
+                        let r32 = |op: Alu| Row { op, bits: 32, width: 1 };
+                        let rcp = Src::ssa(row(p, &mut rows, r32(Alu::Frcp), &[w[2]])?);
+                        staging[0] = Src::ssa(row(p, &mut rows, r32(Alu::Fmul), &[w[0], rcp])?);
+                        staging[1] = Src::ssa(row(p, &mut rows, r32(Alu::Fmul), &[w[1], rcp])?);
+                        match bias_src(p, f, x, &lv, &mut rows, ubo)? {
+                            Some(b) => {
+                                staging[2] = bias_word(p, &mut rows, b)?;
+                                3
+                            }
+                            None => 2,
+                        }
+                    }
+                    (None, None) => match bias_src(p, f, x, &lv, &mut rows, ubo)? {
+                        Some(b) => {
+                            staging[0] = bias_word(p, &mut rows, b)?;
+                            if let Some(k) = late_load {
+                                load(p, f, k as usize, &mut lv)?;
+                            }
+                            1
+                        }
+                        None => 0,
+                    },
                 };
                 tex(p, f, x as usize, &mut lv, (n > 0).then_some(&staging[..n]))?;
                 let t = f.look_ups().get(x as usize).copied().ok_or(MaliError::Defect(Defect::IrIndex))?;
@@ -25037,6 +25242,56 @@ fn conversion(
 /// No lane: the end of a load's conversion order ([`convert`]).
 const NO_LANE: u8 = u8::MAX;
 
+/// The fp32 bias of look-up `x` ([`TexLookup::bias`]), or None: a
+/// varying's lane, the load's raw word ([`bias_lane`]); or a mediump
+/// uniform's half widened (`F16_TO_F32 r0, u4.w0.h0`), a row before the
+/// look-up's descriptor, as the bias argument's `f2f32` is an instruction
+/// before the look-up while `va_lower_tex` builds the descriptor and the
+/// 8.8 chain at the look-up (pan_nir_lower_tex.c:805, :827, :936-937).
+/// The uniform's fp32 word, live across the cube ops, makes the order's
+/// peak pressure 7 against the scheduler's 6, so `bi_pressure_schedule`
+/// keeps its own order, `CUBEFACE2_V9` first (fstex_cubebias_uni.expect
+/// .json; the place is read from these bytes, not from a Mesa IR dump).
+/// varyconst_101_cubebias's order is the scheduler's either way.
+fn bias_src(
+    p: &mut Prog<'_>,
+    f: &Fs<'_>,
+    x: u8,
+    lv: &Leaves,
+    rows: &mut u128,
+    ubo: &UboLayout,
+) -> Result<Option<Src>, MaliError> {
+    let defect = MaliError::Defect(Defect::IrIndex);
+    let t = f.look_ups().get(x as usize).copied().ok_or(defect)?;
+    if t.bias == Val::Undef {
+        return Ok(None);
+    }
+    if let Some((loc, c)) = bias_lane(f, t.bias) {
+        let (k, l) = index(f, loc, c)?;
+        return lv.raw[k as usize][l as usize & 3].map(|w| Some(Src::ssa(w))).ok_or(defect);
+    }
+    let d = f.uniform_dword(t.bias).ok_or(defect)?;
+    let (w, half, base) = ubo.half(d).ok_or(MaliError::FsUniform)?;
+    let swz = if half == 0 { Swz::H00 } else { Swz::H11 };
+    let u = Src::of(Idx::Ubo { base, comp: (w - base) as u8 }).swz(swz);
+    Ok(Some(Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &[u])?)))
+}
+
+/// The bias word of a `COMPUTED_BIAS` look-up: `build_lod_bias_clamp`'s
+/// `build_sfixed_8_8` of the fp32 bias `b` as rows (`FMA.f32 .clamp_m1_1`
+/// by 1/16, `FMA.f32` by 4096, `F32_TO_S32.rtz`, `U16_TO_U32 .h0`;
+/// pan_nir_lower_tex.c:144-149), the last staging word.
+fn bias_word(p: &mut Prog<'_>, rows: &mut u128, b: Src) -> Result<Src, MaliError> {
+    let mut r = |op: Alu, bits: u8, s: &[Src]| -> Result<Src, MaliError> {
+        Ok(Src::ssa(row(p, rows, Row { op, bits, width: 1 }, s)?))
+    };
+    let l = r(Alu::Fmul, 32, &[b, Src::of(Idx::Const(nir::LOD_DIV16))])?;
+    let l = r(Alu::Fclamp(clamp::M1_1), 32, &[l])?;
+    let l = r(Alu::Fmul, 32, &[l, Src::of(Idx::Const(nir::LOD_8_8))])?;
+    let l = r(Alu::F2i, 16, &[l])?;
+    r(Alu::U2u32, 32, &[l])
+}
+
 /// Look-up `j` (`bi_emit_tex_valhall`): the coordinate's two fp32 lanes
 /// collected as the staging words, the handle's two words (its descriptor
 /// index's, [`tex_handle`]), the result split into its words: two fp16
@@ -25058,7 +25313,14 @@ fn tex(p: &mut Prog<'_>, f: &Fs<'_>, j: usize, lv: &mut Leaves, computed: Option
             let lane = |c: usize| lv.raw[k as usize][c & 3].ok_or(MaliError::Defect(Defect::IrIndex));
             let x = usize::from(t.load_lane);
             staging[..2].copy_from_slice(&[Src::ssa(lane(x)?), Src::ssa(lane(x + 1)?)]);
-            2
+            /* a bias's word third (`@r0:r1:r2`, deqp_texlook_tf_2d_bias) */
+            match computed {
+                Some(&[b]) if t.bias != Val::Undef => {
+                    staging[2] = b;
+                    3
+                }
+                _ => 2,
+            }
         }
         (TexCoord::Const(x, y), None) => {
             staging[..2].copy_from_slice(&[Src::of(Idx::Const(x)), Src::of(Idx::Const(y))]);
@@ -25086,6 +25348,7 @@ fn tex(p: &mut Prog<'_>, f: &Fs<'_>, j: usize, lv: &mut Leaves, computed: Option
     let (lod, dim) = match t.cube {
         None if t.fetch => (super::bir::LodMode::Fetch, plain),
         None if t.zero => (super::bir::LodMode::Zero, plain),
+        None if t.bias != Val::Undef => (super::bir::LodMode::ComputedBias, plain),
         Some(_) if t.bias != Val::Undef => (super::bir::LodMode::ComputedBias, super::bir::TexDim::Cube),
         Some(Cube { lod: CubeLod::Explicit }) => (super::bir::LodMode::Explicit, super::bir::TexDim::Cube),
         Some(Cube { lod: CubeLod::Zero }) => (super::bir::LodMode::Zero, super::bir::TexDim::Cube),

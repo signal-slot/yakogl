@@ -148,7 +148,6 @@ fn fmaloc_tc_2d_scalar() {
 
 /// `texture2D(s, v, u_bias)`, a uniform bias (`texture.mipmap.2d.bias.*`).
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
 fn fmaloc_tk_bias_uniform() {
     mali_ref::assert_matches("deqp_fmaloc_tk_bias_uniform");
 }
@@ -157,35 +156,30 @@ fn fmaloc_tk_bias_uniform() {
 /// bias clamped, scaled to 8.8 fixed point and packed (`F32_TO_S32.rtz`,
 /// `U16_TO_U32`).
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
 fn fmaloc_tk_bias_varying() {
     mali_ref::assert_matches("deqp_fmaloc_tk_bias_varying");
 }
 
 /// `texture2DProj(s, vec3 varying)`: `FRCP.f32` of `.z` and two products.
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
 fn fmaloc_tk_proj_vec3() {
     mali_ref::assert_matches("deqp_fmaloc_tk_proj_vec3");
 }
 
 /// `texture2DProj(s, vec4 varying)`: the same divide by `.w`.
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
 fn fmaloc_tk_proj_vec4() {
     mali_ref::assert_matches("deqp_fmaloc_tk_proj_vec4");
 }
 
 /// `textureCube(s, v, v_lodBias)`.
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
 fn fmaloc_tk_cube_bias() {
     mali_ref::assert_matches("deqp_fmaloc_tk_cube_bias");
 }
 
 /// `texture2DProj(a, b)` in a `shaders.random.texture` shader.
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
 fn fmaloc_tk_rnd_proj() {
     mali_ref::assert_matches("deqp_fmaloc_tk_rnd_proj");
 }
@@ -206,12 +200,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fmaloc_fma_atan2", FMA),
     ("deqp_fmaloc_fma_reflect_float", FMA),
     ("deqp_fmaloc_tc_2d_scalar", TEX_COORD),
-    ("deqp_fmaloc_tk_bias_uniform", TEX_KIND),
-    ("deqp_fmaloc_tk_bias_varying", TEX_KIND),
-    ("deqp_fmaloc_tk_proj_vec3", TEX_KIND),
-    ("deqp_fmaloc_tk_proj_vec4", TEX_KIND),
-    ("deqp_fmaloc_tk_cube_bias", TEX_KIND),
-    ("deqp_fmaloc_tk_rnd_proj", TEX_KIND),
     ("deqp_fmaloc_tk_rnd_bias", TEX_KIND),
 ];
 

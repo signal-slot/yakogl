@@ -94,19 +94,19 @@ fn texmisc_tv_rnd_cube_array() {
 }
 
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused: a texture result's lanes other than its own pairs in order (a swizzle, a lane alone)"]
 fn texmisc_tk_rnd_proj_swizzle() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_swizzle");
 }
 
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused: a texture coordinate other than a vec2 varying read whole or two constants"]
 fn texmisc_tk_rnd_proj_sum() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_sum");
 }
 
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused: a texture coordinate other than a vec2 varying read whole or two constants"]
 fn texmisc_tk_rnd_bias_fragcolor() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_fragcolor");
 }
@@ -172,15 +172,20 @@ fn texmisc_fcm_eval_order() {
 
 const CUBE_ARRAY: &str = "a cube map look-up through a sampler array element other than the first";
 const TEX_KIND: &str = "a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)";
+/* the projection and bias look-ups are lowered (plan #435 texlook-lower,
+ * tests/mali_deqp_texlook.rs); these three now stop at their coordinate or
+ * their texel lanes */
+const TEX_COORD: &str = "a texture coordinate other than a vec2 varying read whole or two constants";
+const TEX_LANES: &str = "a texture result's lanes other than its own pairs in order (a swizzle, a lane alone)";
 const FRAG_COLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 const FRAG_COORD: &str = "fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y";
 
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_texmisc_tv_rnd_cube_array", CUBE_ARRAY),
-    ("deqp_texmisc_tk_rnd_proj_swizzle", TEX_KIND),
-    ("deqp_texmisc_tk_rnd_proj_sum", TEX_KIND),
-    ("deqp_texmisc_tk_rnd_bias_fragcolor", TEX_KIND),
+    ("deqp_texmisc_tk_rnd_proj_swizzle", TEX_LANES),
+    ("deqp_texmisc_tk_rnd_proj_sum", TEX_COORD),
+    ("deqp_texmisc_tk_rnd_bias_fragcolor", TEX_COORD),
     ("deqp_texmisc_tk_rnd_bias_two", FRAG_COLOR),
     ("deqp_texmisc_tk_rnd_cube_bias", TEX_KIND),
     ("deqp_texmisc_fcm_int_to_float", FRAG_COORD),
