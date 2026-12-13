@@ -25,10 +25,10 @@
 //!   two-slice mix;
 //! - a flat varying, a coordinate computed from the varying, and a sampler
 //!   variant with no mipmap filter (`LodKey::mip_free`) keep it too;
-//! - `textureProj(sampler3D, vec4)` compiles to one native 3D `smp` and keeps
-//!   the TPU's level, as the 2D `textureProj` does (`gradients_for` takes a
-//!   look-up with no projective divide only; dEQP's projected mipmap cases
-//!   do not call `textureProj`).
+//! - `textureProj(sampler3D, vec4)` compiles to one native 3D `smp` with
+//!   `lodm` gradients too, from the quotient's own planes: that form is
+//!   pinned in `tests/pvr_proj_lod_3d.rs` (dEQP's projected mipmap cases do
+//!   not call `textureProj`).
 //!
 //! The host model draws no picture (a texture is a marker, the host OSAL
 //! renders black), so the result is the gradient words, not pixels; the
@@ -240,11 +240,11 @@ fn the_tpu_level_is_kept_where_the_gradients_do_not_apply() {
 }
 
 /// `textureProj(sampler3D, vec4)` of a perspective varying: one native 3D
-/// `smp`, the TPU's level, as for a 2D `textureProj`.
+/// `smp` with gradients (their words: `tests/pvr_proj_lod_3d.rs`).
 #[test]
-fn texture_proj_on_a_volume_keeps_the_tpu_level() {
+fn texture_proj_on_a_volume_takes_gradients() {
     let src = deqp_fragment("", "vec4", "textureProj(s, v_texCoord)");
     let r = compile_and_run(&src, DEFAULTS);
-    assert!(r.grads.is_empty(), "textureProj: no plane gradients");
-    assert_eq!(r.smps, vec![(enum_value("dmn", "3d"), enum_value("lodm", "normal"))], "one 3D smp, TPU level");
+    assert_eq!(r.grads.len(), 1, "textureProj: one gradient sample");
+    assert_eq!(r.smps, vec![(enum_value("dmn", "3d"), enum_value("lodm", "gradients"))], "one 3D gradient smp");
 }
