@@ -5130,6 +5130,11 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     let t0 = osal::clock_ns();
     let mut read_bytes = 0u64;
     let wide_u8 = csize == 1 && !srgb && !rgb10a2 && bpp <= 4;
+    /* A NPOT chain's odd step (75 -> 37, 3 -> 1) is the GPU's bilinear sample
+     * of the level above, not a 2x2 box that drops the last texel (gl_test
+     * 250 miplevels, 800x600 levels 4..7 and 9): single-layer plain RGBA8
+     * only; sRGB, float, narrow and layered chains keep the box. */
+    let odd_step_gpu = t.texfmt == GLES_TEXFMT_RGBA8 && t.es3_fmt == 0 && layers == 1;
     for l in first..(t.chain_levels as usize).min(CAP_MIP_LEVELS) {
         let src = t.level_off[l - 1] as usize;
         let dst = t.level_off[l] as usize;
@@ -5138,7 +5143,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         let (sp, dp) = (t.level_pitch_at(l as u32 - 1) as usize, t.level_pitch_at(l as u32) as usize);
 
         read_bytes += (sx * sy * dw * dfh * layers * bpp) as u64;
-        if gpu_sample {
+        if gpu_sample || (odd_step_gpu && ((w > 1 && w % 2 == 1) || (fh > 1 && fh % 2 == 1))) {
             mip_step_gpu_sample(texels, (src, sp, w, fh), (dst, dp, dw, dfh));
             w = dw;
             fh = dfh;
@@ -10768,6 +10773,82 @@ mod tests {
         assert_eq!(gl.ctx().objs().textures[name as usize].levels, 3);
     }
 
+    /// gl_test's integer bilinear reference for one channel of destination
+    /// texel (x, y) of a `dw x dh` level made from the `w x h` one above
+    /// (`at(x, y)` reads it): source u = ((2i+1) n0 - n1) / (2 n1) per axis,
+    /// weights over 2 n1, rounded half up. The sample's f32 weights may sit
+    /// one LSB away (gl_test 250 tolerates one).
+    fn bilinear_ref(
+        at: &dyn Fn(usize, usize) -> u64,
+        (w, h): (usize, usize),
+        (dw, dh): (usize, usize),
+        x: usize,
+        y: usize,
+    ) -> i32 {
+        let axis = |n0: usize, n1: usize, i: usize| {
+            let (num, den) = ((2 * i + 1) * n0 - n1, 2 * n1);
+            let lo = num / den;
+            (lo, (lo + 1).min(n0 - 1), (num % den) as u64)
+        };
+        let (y0, y1, fy) = axis(h, dh, y);
+        let (x0, x1, fx) = axis(w, dw, x);
+        let (dx, dy) = (2 * dw as u64, 2 * dh as u64);
+        let d = dx * dy;
+        let sum = (dx - fx) * (dy - fy) * at(x0, y0)
+            + fx * (dy - fy) * at(x1, y0)
+            + (dx - fx) * fy * at(x0, y1)
+            + fx * fy * at(x1, y1);
+        ((2 * sum + d) / (2 * d)) as i32
+    }
+
+    /// gl_test 250 miplevels (record 2026-12-11-t6-sweep-750dec0b): the
+    /// generated 800x600 chain, levels 1..9, against the case's integer
+    /// bilinear reference (driver/tools/pvrlab/gl_test.c `miplevels_axis` /
+    /// `miplevels_compare`: texel i of n1 reads source u = ((2i+1) n0 - n1) /
+    /// (2 n1), weights over 2 n1 per axis, rounded half up). The odd steps
+    /// (75 -> 37 at levels 4..7, and 3 -> 1 at level 9) were a 2x2 box that
+    /// dropped the last texel.
+    #[test]
+    fn generate_mipmap_of_an_800x600_chain_is_the_bilinear_sample_on_odd_steps() {
+        let gl = TestGl::new(4, 4);
+        gl.backend_like_gc7000();
+        let name = new_tex();
+        let mut seed = 0x2545_f491u32;
+        let base: Vec<u8> = (0..800 * 600 * 4)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                (seed >> 8) as u8
+            })
+            .collect();
+        tex_image(0, 800, 600, GL_RGBA, GL_UNSIGNED_BYTE, &base);
+        // SAFETY: plain GL call.
+        unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let t = &gl.ctx().objs().textures[name as usize];
+        assert_eq!(t.chain_levels, 10);
+        let (offs, pitches): (Vec<usize>, Vec<usize>) =
+            (0..10u32).map(|l| (t.level_off[l as usize] as usize, t.level_pitch_at(l) as usize * 4)).unzip();
+        let s = storage(&gl, name);
+        let (mut w, mut h) = (800usize, 600usize);
+        for l in 1..10 {
+            let (dw, dh) = ((w / 2).max(1), (h / 2).max(1));
+            let (src, sp) = (offs[l - 1], pitches[l - 1]);
+            for y in 0..dh {
+                for x in 0..dw {
+                    for c in 0..4 {
+                        let at = |xx: usize, yy: usize| s[src + yy * sp + xx * 4 + c] as u64;
+                        let want = bilinear_ref(&at, (w, h), (dw, dh), x, y);
+                        let got = s[offs[l] + y * pitches[l] + x * 4 + c] as i32;
+                        assert!((got - want).abs() <= 1, "level {l} ({x}, {y}) channel {c}: {got} vs {want}");
+                    }
+                }
+            }
+            (w, h) = (dw, dh);
+        }
+    }
+
     #[test]
     fn generate_mipmap_fills_every_level_of_a_32x64_chain_one_wide_tail_included() {
         /* dEQP's texture.mipmap.2d.generate.*_non_square: a 32x64 chain ends
@@ -10907,26 +10988,24 @@ mod tests {
         for y in 0..5 {
             assert_eq!(s[y * 32..y * 32 + 24], base[y * 24..y * 24 + 24], "level 0 row {y} kept");
         }
-        /* level 1 texel (x, y): the 2x2 box at (2x, 2y) of level 0, rounded
-         * half up (generate_mipmap_box_filters_with_round_half_up) */
-        let px = |x: usize, y: usize| &base[(y * 6 + x) * 4..(y * 6 + x) * 4 + 4];
+        /* level 1 (6x5 -> 3x2, the height step odd) is the bilinear sample of
+         * level 0, level 2 (3x2 -> 1x1) reads column 1 alone */
         let l1 = t.level_off[1] as usize;
-        let mut lv1 = [[0u8; 4]; 6];
         for y in 0..2 {
             for x in 0..3 {
                 for c in 0..4 {
-                    let quad = [px(2 * x, 2 * y), px(2 * x + 1, 2 * y), px(2 * x, 2 * y + 1), px(2 * x + 1, 2 * y + 1)];
-                    let sum: u32 = quad.iter().map(|p| p[c] as u32).sum();
-                    lv1[y * 3 + x][c] = ((sum + 2) / 4) as u8;
-                    assert_eq!(s[l1 + y * 16 + x * 4 + c], lv1[y * 3 + x][c], "level 1 ({x}, {y}) channel {c}");
+                    let at = |xx: usize, yy: usize| base[(yy * 6 + xx) * 4 + c] as u64;
+                    let want = bilinear_ref(&at, (6, 5), (3, 2), x, y);
+                    let got = s[l1 + y * 16 + x * 4 + c] as i32;
+                    assert!((got - want).abs() <= 1, "level 1 ({x}, {y}) channel {c}: {got} vs {want}");
                 }
             }
         }
-        /* level 2 (1x1): the 2x2 box at (0, 0) of level 1 */
         let l2 = t.level_off[2] as usize;
         for c in 0..4 {
-            let sum: u32 = [lv1[0], lv1[1], lv1[3], lv1[4]].iter().map(|p| p[c] as u32).sum();
-            assert_eq!(s[l2 + c] as u32, (sum + 2) / 4, "level 2 channel {c}");
+            let at = |xx: usize, yy: usize| s[l1 + yy * 16 + xx * 4 + c] as u64;
+            let want = bilinear_ref(&at, (3, 2), (1, 1), 0, 0);
+            assert!((s[l2 + c] as i32 - want).abs() <= 1, "level 2 channel {c}");
         }
     }
 
@@ -11208,13 +11287,12 @@ mod tests {
         for y in 0..3 {
             assert_eq!(s[y * pitch..y * pitch + 20], base[y * 20..y * 20 + 20], "level 0 row {y} kept");
         }
-        /* level 1 texel (x, 0): the 2x2 box at (2x, 0) of level 0 */
-        let px = |x: usize, y: usize| &base[(y * 5 + x) * 4..(y * 5 + x) * 4 + 4];
+        /* level 1 (5x3 -> 2x1, both steps odd): the bilinear sample of level 0 */
         for x in 0..2 {
             for c in 0..4 {
-                let sum: u32 =
-                    [px(2 * x, 0), px(2 * x + 1, 0), px(2 * x, 1), px(2 * x + 1, 1)].iter().map(|p| p[c] as u32).sum();
-                assert_eq!(s[l1 + x * 4 + c] as u32, (sum + 2) / 4, "level 1 ({x}, 0) channel {c}");
+                let at = |xx: usize, yy: usize| base[(yy * 5 + xx) * 4 + c] as u64;
+                let want = bilinear_ref(&at, (5, 3), (2, 1), x, 0);
+                assert!((s[l1 + x * 4 + c] as i32 - want).abs() <= 1, "level 1 ({x}, 0) channel {c}");
             }
         }
         assert_eq!(s[l2 + 3], 255, "level 2's alpha");
