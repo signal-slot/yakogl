@@ -1,0 +1,14 @@
+uboot-s4 (plan #357), NanoPC-T6, lease console route (driver/tools/uboot-t6/lease-route.md), checkout at main 837305c42bae127c97cb7b1022990b3bc00a96d4, gate first (no image built).
+T6_CONSOLE=lease, T6_HAND=none (the farm's power-cycle resource leased, not used), new console lease granted 2026-12-13.
+Before the check: Armbian answered over ssh (up since 2026-12-12 15:43 UTC); /boot/yakogl absent.
+Lease console before the check: serial_status connected, rfc2217 (line set by the adapter), current_offset 0, bytes_buffered 0: no byte had arrived on this connection since the lease started.
+Step 2.0 stream check (reads of /proc/tty/driver/serial over ssh, read-only):
+  before the token:  ttyS2 (16550A) tx:202310 rx:15 brk:15
+  token line written to <uart> over ssh (#### lease-check <16 hex>, 39 bytes), 06:00:24 UTC
+  after the token:   ttyS2 tx:202349 rx:15 brk:15   (the board's UART sent all 39 bytes)
+  serial_expect for the token, since 0, 10 s: not matched, next_offset 0, output empty.
+  serial_status after: connected, current_offset 0.
+  20 s later:        ttyS2 tx:202349 rx:15 brk:15   (nothing received by the board during the lease)
+Note: rx 15 and brk 15 are equal: the 15 received characters since the boot are the NULs the 16550 driver counts for 15 break conditions, all before this lease (the counters did not move during it).
+Result: the lease's console connection carried no byte from the board (tx +39, offset 0) while the lease reported the adapter connected. Cause: lease side (the serial-over-tailnet adapter or the lease's connection to it), issue #11874; not the board, which stayed in Armbian and needs no person.
+Stop at the gate (lease-route.md step 2.0, item uboot-s4 step 0). No staging, no reboot, no U-Boot command, no diagnostic write, no power cycle. Nothing to undo.
