@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/selftest_checks.py tools/selftest_checks.sh
 #
 #   tools/selftest_checks_selftest.sh
 #

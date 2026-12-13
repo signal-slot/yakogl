@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mali/c4-check.sh tools/mali/refusal-compare.sh tools/selftest_checks.sh
 #
 # Host only, no cargo, no dEQP: tools/mali/c4-check.sh over synthetic
 # fixtures written under $TMPDIR. One board-form baseline slice (results.tsv

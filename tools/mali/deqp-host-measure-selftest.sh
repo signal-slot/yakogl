@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py
+# gate-reads: tools/mali/deqp-host-measure.sh tools/selftest_checks.sh
 #
 # Host only, no CTS, no library: the refusal extract of
 # tools/mali/deqp-host-measure.sh over fixture logs written here (heredocs

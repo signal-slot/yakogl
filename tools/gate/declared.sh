@@ -58,6 +58,7 @@ declared_rows() {
         continue
       fi
     fi
+    [ -z "${block[13]}" ] || reads "${block[1]}" "${block[13]}"
     [ -z "${block[4]}" ] || uses "${block[4]}"
     [ -z "${block[5]}" ] || rowkey "${block[5]}"
     [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
@@ -70,11 +71,11 @@ declared_rows() {
     # hold it. Empty in the prove mode (the run on main): nothing is left out.
     # `$NAME` in a word is the gate's path of that name (ROW_PATHS).
     for block_w in "${!block[@]}"; do
-      [ "$block_w" -ge 13 ] || continue
+      [ "$block_w" -ge 14 ] || continue
       [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
       row_paths "${block[$block_w]}"
       block[block_w]=$ROW_PATHS_OUT
     done
-    step "${block[2]}" "${block[@]:13}"
+    step "${block[2]}" "${block[@]:14}"
   done <<< "$1"
 }

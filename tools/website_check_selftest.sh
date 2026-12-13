@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: **
 #
 # Self-test of tools/website-check.sh: it passes on the unmodified tree and
 # fails, naming the problem, for each check that remains: a local link to a

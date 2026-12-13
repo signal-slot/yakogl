@@ -10,3 +10,4 @@ scope: vivante drivers
 row: tools   hal-nxp gen_regs self-test
 run: python3 tools/hal-nxp/gen_regs.py --self-test
 scope: vivante tools
+reads: tools/hal-nxp/gen_regs.py
