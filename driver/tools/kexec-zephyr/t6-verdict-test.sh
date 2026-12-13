@@ -541,6 +541,9 @@ COLD=$(bash "$V" t6_cold "$D/t6_cold-pass.uart" | grep -c '^ok ' || true)
 COLD4=$(bash "$V" t6_cold "$D/t6_cold-stop4.uart" | grep -c '^ok ' || true)
 check t6_cold-pass 0 'VERDICT t6_cold PASS' "$COLD 0 0" t6_cold "$D/t6_cold-pass.uart"
 check t6_cold-stop4 0 'VERDICT t6_cold PASS' "$COLD4 0 0" t6_cold "$D/t6_cold-stop4.uart"
+# the real U-Boot-route image console of session uboot-s4 (2026-12-13, tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/,
+# image.log from the T6:A line): 54 ok lines, the verdict of that slice's verdict.txt
+check t6_cold-uboot-real 0 'VERDICT t6_cold PASS' "54 0 0" t6_cold "$D/t6_cold-uboot-real.uart" T6_ROUTE=uboot
 # a stop after VOP: the picture is up, so the hold and the read-backs
 # follow (their overlay selects checked for form: no report line names
 # them), and STOPPED in place of PASS
