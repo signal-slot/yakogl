@@ -215,6 +215,16 @@ printf 'dEQP-GLES3.c\n' > "$t/mustpass-c.txt"
 out=$(python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --rules "$t/rules.txt" --mustpass "$t/mustpass-c.txt" --cases)
 case "$out" in *"1 not-pass cases in 1 families"*"unclassified"*"dEQP-GLES3.c"*) ok "families --mustpass leaves out the cases outside the list";;
   *) bad "families --mustpass: $out";; esac
+# a rule file may name the variant it applies to (@variant): only that variant's view uses it
+mkdir -p "$t/fdir"
+printf '@variant knob\ndEQP-GLES3.a\n' > "$t/fdir/knobonly.txt"
+out=$(python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --variant knob --rules "$t/fdir")
+case "$out" in *"variant=knob"*"knobonly"*) ok "families: a @variant rule applies to its variant";; *) bad "@variant knob: $out";; esac
+out=$(python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --variant "" --rules "$t/fdir")
+case "$out" in *knobonly*"rule matches no"*|*"unclassified"*) case "$out" in *"  knobonly"*) bad "@variant leaked: $out";; *) ok "families: a @variant rule leaves other variants alone";; esac;; *) bad "@variant other: $out";; esac
+printf '@variant\ndEQP-GLES3.a\n' > "$t/fdir/knobonly.txt"
+if python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --rules "$t/fdir" >/dev/null 2>&1; then
+  bad "families: a bare @variant is refused"; else ok "families: a bare @variant is refused"; fi
 
 # --- the Armadillo-X2's records (BOARD_BOOT=uboot-mmc, tools/board.sh x2) ------
 # The slices a sign-off session builds: board=x2 and the verdict lines say
