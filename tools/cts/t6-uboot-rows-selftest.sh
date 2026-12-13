@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/t6-uboot-rows.sh
 # t6-uboot-rows-selftest.sh - t6-uboot-rows.sh with a fake prompt-go.
 #
 #   bash tools/cts/t6-uboot-rows-selftest.sh

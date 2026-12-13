@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/build.sh driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: tools/*.py tools/*.sh
 #
 # mp2s_protect_scan_selftest.sh - gate-visible selftest of mp2s_protect_scan.py.
 #

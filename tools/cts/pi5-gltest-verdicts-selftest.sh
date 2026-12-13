@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/pi5-gltest-verdicts.sh tools/testdata/pi5-gltest-synthetic.console.txt
 # Selftest of pi5-gltest-verdicts.sh (row N8 of docs/notes/rpi5-gate-rows.md):
 # its own --selftest (the synthetic console
 # tools/testdata/pi5-gltest-synthetic.console.txt gives six verdicts, 59 and 67

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: docs/* docs/**.md docs/*/*.md docs/*/host-gc-gles3-05769bf2/README.md
+# gate-reads: docs/*/host-gc-gles3-5454be1b/README.md docs/*/host-gc-gles3-c29a5ffe/README.md
+# gate-reads: tools/selftest_checks.py
 """docs/index.py on a stand-in tree, then --check on this tree.
 
     python3 -I docs/index_selftest.py

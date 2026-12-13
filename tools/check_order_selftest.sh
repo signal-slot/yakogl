@@ -30,6 +30,7 @@
 # gate-row: row: tools   check.sh order runs: shuffled, on threads, each test alone
 # gate-row: run: tools/check_order_selftest.sh
 # gate-row: scope: tools local
+# gate-row: reads: docs/README.md tests/* tests/common/** tools/check.sh tools/selftest_checks.sh
 set -u
 cd "$(dirname "$0")/.." || exit 2
 top=$PWD

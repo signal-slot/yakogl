@@ -10,6 +10,9 @@
 # PNG under the record's name). Host only.
 # gate-row: row: tools   imx8mp-glmark2-dumps.sh --self-test (i.MX8MP glmark2 frame-dump image builder, dry run)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-glmark2-dumps.sh --self-test
+# gate-row: reads: tools/board.sh tools/cts/glmark2-fb.py tools/cts/glmark2-pictures.txt
+# gate-row:   tools/cts/imx8mp-console.conf tools/cts/testdata/imx8mp-glmark2-dumps/**
+# gate-row:   tools/cts/x2-common.sh tools/cts/zephyr-modules.sh
 #
 # The i.MX8MP's (Verdin iMX8M Plus, Vivante GC7000UL) glmark2 scene pictures by
 # eye: one frame-dump image per scene (CONFIG_GLMARK2_FRAME_DUMP=y, the scene

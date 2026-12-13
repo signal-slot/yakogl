@@ -5,6 +5,8 @@
 # Against fake ssh/scp and stubs. Host only.
 # gate-row: row: tools   mali-glmark2-preflight-selftest.sh (NanoPC-T6 glmark2 preflight, fake ssh)
 # gate-row: run: no_board_env bash tools/cts/mali-glmark2-preflight-selftest.sh
+# gate-row: reads: tools/cts/mali-glmark2-preflight.sh tools/cts/mali-kmsg.py
+# gate-row:   tools/cts/testdata/mali-glmark2-preflight/** tools/mali/panthor/board-profile.sh
 #
 # The self-test of tools/cts/mali-glmark2-preflight.sh without a board: a fake
 # ssh on PATH (testdata/mali-glmark2-preflight/bin/ssh) serves canned outputs
