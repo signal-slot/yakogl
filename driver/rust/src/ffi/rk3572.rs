@@ -4,7 +4,7 @@
 //! (driver/zephyr/lib/board/ok3572_c/ok3572_c_mali.c) and for the board's
 //! GPU probe (tools/probes/ok3572_c/ok3572_gpu):
 //!
-//! - [`yd_rk3572_osal_up`]: the RK3572's [`Rk3572Power`] (PD_GPU, the CRU
+//! - [`yd_rk3572_osal_up`]: the RK3572's [`ok3572_c_gpu::Rk3572Power`] (PD_GPU, the CRU
 //!   gates, the SCMI clock over SMC), then the same OSAL bring-up as the
 //!   NanoPC-T6's [`super::rk3588::yd_t6_osal_up`]
 //!   ([`super::rk3588::osal_up_on`]). After it the OSAL ops are the
@@ -17,7 +17,7 @@
 //! ([`YdRk3572Bases`]), its SMC conduit and a progress hook.
 
 use super::rk3588::{ident_words, lo_hi, YdT6GpuUp};
-use crate::board::ok3572_c_gpu::{self, clock_message, GpuUp, PowerError, PowerUp, Rk3572Power, Step};
+use crate::board::ok3572_c_gpu::{self, clock_message, GpuUp, PowerError, PowerUp, Step};
 use crate::soc::rk3572::{self, ClockError};
 use core::mem::{offset_of, size_of};
 
@@ -418,6 +418,7 @@ pub unsafe extern "C" fn yd_rk3572_osal_up(
     out: *mut super::rk3588::YdT6SubmitUp,
 ) -> i32 {
     use crate::board::nanopc_t6_submit::SubmitUp;
+    use crate::board::ok3572_c_gpu::Rk3572Power;
     use crate::errno::{EINVAL, EIO};
     let (Some(smc), Some(on_step), Some(clean), Some(delay), Some(on_handover)) =
         (smc, on_step, clean, delay_us, on_handover)
@@ -461,7 +462,7 @@ pub unsafe extern "C" fn yd_rk3572_osal_up(
 }
 
 /// The pre-study's B3 and B4 in one call
-/// ([`crate::board::nanopc_t6_fw::fw_up_on`] over [`Rk3572Power`]): the GPU
+/// ([`crate::board::nanopc_t6_fw::fw_up_on`] over [`ok3572_c_gpu::Rk3572Power`]): the GPU
 /// powered and clocked, its identity, soft reset and L2, AS0 over the
 /// firmware's sections, the load, the MCU's boot, the global configuration
 /// and one `PING`, as `yd_t6_fw_up` runs them after its own power-on.
@@ -501,6 +502,7 @@ pub unsafe extern "C" fn yd_rk3572_fw_up(
 ) -> i32 {
     use crate::board::nanopc_t6_fw::{fw_up_on, STEP_NONE};
     use crate::board::nanopc_t6_sections::Backing;
+    use crate::board::ok3572_c_gpu::Rk3572Power;
     use crate::errno::{EINVAL, EIO};
     use crate::gpu::mali::pgtable::{Table, PAGE};
     let (Some(smc), Some(on_step), Some(clean), Some(delay_us), Some(on_handover)) =
