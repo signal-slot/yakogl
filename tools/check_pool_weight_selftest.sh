@@ -24,6 +24,7 @@
 # gate-row: row: tools   check.sh pool weights: the cores, the order, the rows' weights
 # gate-row: run: tools/check_pool_weight_selftest.sh
 # gate-row: scope: tools local
+# gate-row: reads: tools/check.sh tools/selftest_checks.sh
 set -u
 export LC_ALL=C LANG=C LANGUAGE=C
 cd "$(dirname "$0")/.." || exit 2

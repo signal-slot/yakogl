@@ -12,6 +12,7 @@ scope: osal
 row: run     osal pending_frees_check (a full queue waits, never leaks silently)
 run: tools/host_c_check.sh build/osal-check/pending_frees_check
   cc -std=gnu11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/osal/pending_frees_check.c
+reads: src/osal/** tools/host_c_check.sh tools/osal/**
 
 # The one gpu_write / gpu_read argument check all seven OSALs make
 # (src/osal/osal_bounds.h): off + n wrapping, the edges, NULL buffers. And
@@ -22,12 +23,14 @@ run: sh -c 'tools/host_c_check.sh build/osal-check/osal_bounds_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/osal_bounds_check.c &&
   tools/host_c_check.sh build/osal-check/gc_cache_range_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/gc_cache_range_check.c'
+reads: include/* src/osal/** tools/host_c_check.sh tools/osal/**
 
 # The line buffer of the Zephyr OSALs' log() (src/osal/osal_log.h): a line
 # of OSAL_LOG_LINE_MAX - 1 bytes, glog!'s longest, comes out whole.
 row: run     osal_log_check (a 255-byte log line survives the Zephyr OSAL buffer)
 run: tools/host_c_check.sh build/osal-check/osal_log_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/osal_log_check.c
+reads: include/* src/osal/** tools/host_c_check.sh tools/osal/**
 
 # The bare-metal OSAL fails closed (src/osal/baremetal.c, linked unchanged;
 # no board build compiles it on this host): init refuses a missing or
@@ -36,6 +39,7 @@ row: run     baremetal_config_check (init refuses without a complete board)
 run: tools/host_c_check.sh build/osal-check/baremetal_config_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal -DYAKOGL_OSAL_BAREMETAL src/osal/baremetal.c
   tools/osal/baremetal_config_check.c
+reads: include/* src/osal/** tools/host_c_check.sh tools/osal/**
 
 # The Linux host OSAL's fake device-VA allocator (src/osal/linux_heap.h,
 # which src/osal/linux.c uses and no cargo test reaches -- the Rust host
@@ -47,3 +51,4 @@ run: tools/host_c_check.sh build/osal-check/baremetal_config_check
 row: run     linux osal linux_heap_check (finite range, reuse, no overlap)
 run: tools/host_c_check.sh build/osal-check/linux_heap_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/linux_heap_check.c
+reads: src/osal/** tools/host_c_check.sh tools/osal/**

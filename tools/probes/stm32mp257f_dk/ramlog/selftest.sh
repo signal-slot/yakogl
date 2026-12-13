@@ -1,6 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/board-session-lib.sh tools/board-stm32mp2.sh
+# gate-reads: tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py
+# gate-reads: tools/probes/stm32mp257f_dk/ramlog/testdata/**
+# gate-reads: tools/probes/stm32mp257f_dk/ramlog/uboot_snippet.txt
+# gate-reads: tools/probes/stm32mp257f_dk/verdict/dk_verdict.py
+# gate-reads: tools/probes/stm32mp257f_dk/verdict/testdata/return-trial.pass.log
 #
 # selftest.sh - ramlog_decode.py against synthetic ring dumps.
 #

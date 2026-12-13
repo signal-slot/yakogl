@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/board-session-lib.sh
 #
 # board_session_selftest.sh - tools/board-session-lib.sh without a board.
 #

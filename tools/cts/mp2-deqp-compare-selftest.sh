@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv
+# gate-reads: tools/cts/mp2-deqp-compare.py
 #
 #   sh tools/cts/mp2-deqp-compare-selftest.sh
 #

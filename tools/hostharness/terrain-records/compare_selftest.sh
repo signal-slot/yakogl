@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/hostharness/terrain-records/compare.py
+# gate-reads: tools/hostharness/terrain-records/parse.py
 #
 #   bash tools/hostharness/terrain-records/compare_selftest.sh
 #
