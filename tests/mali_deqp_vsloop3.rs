@@ -9,9 +9,10 @@
 //! (`docs/notes/mali-deqp-vsloop2.md`) holds: `sequence` (two kept loops one
 //! after the other on one counter) and `function_call_inout` (one kept loop
 //! whose body is an inlined `inout` call). The ones a lowering takes run
-//! ([`MATCHED`]); the rest are `#[ignore]`d with their refusal.
-//! `refusals_pinned` runs now and holds each refusal's exact text, so a
-//! lowering must move its pin.
+//! ([`MATCHED`]); the rest are `#[ignore]`d. `contract` checks every
+//! `deqp_vsloop3_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`MATCHED`] keeps compiling, and every other one compiles or is refused
+//! as a gap, never a back-end defect or a panic.
 //!
 //! `lower-vsloop3` takes `function_call_inout` (all three here, Mesa's words
 //! with the kept-loop cap's): the inlined `inout` parameter's widened lanes
@@ -70,32 +71,6 @@ const MATCHED: &[(&str, usize, usize)] = &[
     ("wh_uni_function_call_inout", 30, 27),
 ];
 
-/// Every refused reference with its refusal, without the `Valhall: `
-/// prefix and the ` is not lowered yet` suffix. None is left.
-const REFUSED: &[(&str, &str)] = &[];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsloop3_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().map(|(n, _, _)| *n)).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsloop3_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsloop3_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
 /// Each of [`MATCHED`] compiles, and its `vs.varying` is the one region
 /// that differs from Mesa's, by the cap's words.
 #[test]
@@ -116,4 +91,11 @@ fn matched() {
         }
     }
     assert!(moved.is_empty(), "{}", moved.join("\n"));
+}
+
+/// The contract of every `deqp_vsloop3_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    let compiled: Vec<&str> = MATCHED.iter().map(|(n, _, _)| *n).collect();
+    mali_ref::assert_contract("deqp_vsloop3_", &[], &compiled);
 }

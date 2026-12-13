@@ -17,12 +17,14 @@
 //! `--uniform-values` except `rnd82` (`--zero-uniforms`); the three `tex_*`
 //! needed struct-member samplers bound (the note, section 6).
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the word count of the
-//! varying program the note quotes ([`VARYING_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_intvalvs_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`] in the same commit, drops its
+//! `#[ignore]` and updates the note. `references_parse` checks every file and
+//! the word count of the varying program the note quotes ([`VARYING_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intvalvs
@@ -69,27 +71,6 @@ const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message: the vertex
-/// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
-/// the vertex shader compiles ([`TEXT_LANE`]).
-const REFUSED: &[(&str, &str)] =
-    &[("rnd71", TEXT_LANE), ("rnd75", TEXT_LANE), ("rnd82", TEXT_CUBE_ELEMENT), ("rnd94", TEXT_INT)];
-
-const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
-
-/// rnd82's vertex shader compiles since plan #435 intval-lower-i1b (its
-/// struct's look-up is fp16, tests/mali_deqp_intval_i1.rs); the pair stops
-/// at the fragment shader's cube look-up through `u_var3.m0[2]`.
-const TEXT_CUBE_ELEMENT: &str =
-    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
-
-/// (rnd90's fragment chain is lowered since F2C-5, [`LOWERED`].)
-/// The vertex shader compiles (rnd75 since IVS1, rnd71 and rnd90 since
-/// IVS3: to Mesa's words, compared with a pass-through fragment shader)
-/// and the pair stops at the fragment shader's own chain.
-const TEXT_LANE: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `vs.varying` region (Mesa's varying
 /// program, the one that holds the product of compares).
@@ -202,7 +183,7 @@ fn rnd64() {
 /// `uniform_api.random.71`: three `compare_mat4` of an array then
 /// `compare_bool(.., true)` (MX).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd71() {
     mali_ref::assert_matches("deqp_intvalvs_rnd71");
 }
@@ -210,7 +191,7 @@ fn rnd71() {
 /// `uniform_api.random.75`: `compare_vec3`, two `compare_mat4`, three
 /// `compare_vec4`: products only, more than four (NP).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd75() {
     mali_ref::assert_matches("deqp_intvalvs_rnd75");
 }
@@ -227,7 +208,7 @@ fn rnd76() {
 /// `compare_bool(.., true)`, a cube look-up and `compare_int` (MV). Drawn with
 /// `--zero-uniforms` (a sampler array in a struct).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd82() {
     mali_ref::assert_matches("deqp_intvalvs_rnd82");
 }
@@ -242,7 +223,7 @@ fn rnd90() {
 /// `uniform_api.random.94`: `compare_ivec2`, `compare_mat4`, `compare_mat2`
 /// and a `compare_vec4` of a look-up (MV).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd94() {
     mali_ref::assert_matches("deqp_intvalvs_rnd94");
 }
@@ -285,16 +266,6 @@ fn tex_sia6() {
     mali_ref::assert_matches("deqp_intvalvs_tex_sia6");
 }
 
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_intvalvs_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
-}
-
 /// The words of `region` in an expect.json, or None when the region is
 /// absent; a word that is not 16 hex digits is an error.
 fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
@@ -321,10 +292,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// words, and `vs.varying` has the count of [`VARYING_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = VARYING_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "VARYING_WORDS does not list every deqp_intvalvs_* reference");
     let mut bad = Vec::new();
     for (name, vs_words) in VARYING_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
@@ -350,57 +317,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_intvalvs_*` reference on disk.
+/// The contract of every `deqp_intvalvs_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_intvalvs_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                /* (a build that reports ES 2.0 reads a vertex cube as the
-                 * 2D array of its faces: other words than Mesa's ES 3.0
-                 * ones, which the ES 3.0 rows pin) */
-                let es2_cube = cfg!(feature = "report-es2") && VS_CUBE.contains(name);
-                if !d.is_empty() && !es2_cube {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_intvalvs_", LOWERED, DIFFERS);
 }

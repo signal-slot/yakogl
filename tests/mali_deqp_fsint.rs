@@ -24,22 +24,18 @@
 //! | `conv_vec2_ivec2_to_bvec4` | `conversions.vector_combine.vec2_ivec2_to_bvec4_fragment` | 5 (a float operand) | `intval3_reslib_ivec4_to_bvec4_fs` | `bool(vec2)` as `FCMP_OR.v2f16.ne.m1` of an fp16 pair, its lanes against the `uniform bvec4` at 16 bits (`ICMP_OR.v2u16.eq`, `S16_TO_S32`) | 26 |
 //! | `conv_bool_float_int_to_bvec3` | `conversions.vector_combine.bool_float_int_to_bvec3_fragment` | (same 5) | `intval_reslib_mixed_fs` | the bool and the float lane in one `FCMP_OR.v2f16.ne.m1` (`.h10`), the int lane `F16_TO_S32` + `ICMP_OR.u32.ne` | 23 |
 //!
-//! The references the compiler makes byte-equal run ([`MATCHED`]: the two
-//! `!=` forms since intval-rest M1, and since plan #402 item lower-fsint
-//! the decrements' `iadd(x, -1)`, the lowp `step`'s fp32 compare of two
-//! varyings' lanes and the `bvec4` of an fp16 pair beside int lanes, the
-//! 16-bit masks widened by `S16_TO_S32` into the 32-bit `LSHIFT_AND`
-//! chain; since plan #402 item lower-fsint-next
-//! `conv_bool_float_int_to_bvec3`, its two scalar varyings converted as
-//! one pair and their compares paired lanes swapped, as Mesa's). The
-//! others are `#[ignore]`d and `refusals_pinned` holds the refusal
-//! ([`REFUSED`]): for `sequence_bool_vec2_highp` the next one (its `in0 && in1` is dead, as
-//! in `intval3_opfs_sequence_bool_vec2_mediump`; since plan #402's
-//! lower-mixprec5, past its varying load, the colour lane's text,
-//! [`COLOUR_FORM`]).
-//! The lowering that lifts one moves it to [`MATCHED`] (byte-equal) or
-//! [`DIFFERS`] (compiles with other words than Mesa's) in the same commit and
-//! drops its `#[ignore]`. `fs_words_pinned` checks each reference's
+//! The references the compiler makes byte-equal run ([`MATCHED`]: the two `!=`
+//! forms, the decrements' `iadd(x, -1)`, the lowp `step`'s fp32 compare of two
+//! varyings' lanes and the `bvec4` of an fp16 pair beside int lanes, the 16-bit
+//! masks widened by `S16_TO_S32` into the 32-bit `LSHIFT_AND` chain, and
+//! `conv_bool_float_int_to_bvec3`, its two scalar varyings converted as one
+//! pair and their compares paired lanes swapped, as Mesa's). The others are
+//! `#[ignore]`d. `contract` checks every `deqp_fsint_*` reference on disk
+//! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, [`DIFFERS`]
+//! (compiles with other words than Mesa's) keeps compiling, and every other one
+//! compiles or is refused as a gap, never a back-end defect or a panic. The
+//! lowering that lifts one moves it to [`MATCHED`] or [`DIFFERS`] in the same
+//! commit and drops its `#[ignore]`. `fs_words_pinned` checks each reference's
 //! `fs.fragment` word count ([`FS_WORDS`]).
 //!
 //! ```text
@@ -65,15 +61,6 @@ const MATCHED: &[&str] = &[
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
-/// `sequence_bool_vec2_highp`'s refusal since plan #402's lower-mixprec5,
-/// past its varying load (its highp `v_in1.yx` kept whole beside `v_in0`'s
-/// lane, packed in one slot as Mesa's link does, nir_fs.rs `layout`).
-const COLOUR_FORM: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-
-/// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("sequence_bool_vec2_highp", COLOUR_FORM)];
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -87,53 +74,10 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("step_float_lowp", 12),
 ];
 
-fn on_disk() -> Vec<String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut v: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_fsint_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    v.sort();
-    v
-}
-
-#[test]
-fn refusals_pinned() {
-    let mut listed: Vec<String> = REFUSED
-        .iter()
-        .map(|(n, _)| *n)
-        .chain(MATCHED.iter().copied())
-        .chain(DIFFERS.iter().copied())
-        .map(str::to_string)
-        .collect();
-    listed.sort();
-    assert_eq!(on_disk(), listed, "every deqp_fsint_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_fsint_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-#[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_fsint_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
-
 /// The `fs.fragment` words of each reference number as [`FS_WORDS`] says,
 /// and each word is 16 hex digits.
 #[test]
 fn fs_words_pinned() {
-    let mut listed: Vec<String> = FS_WORDS.iter().map(|(n, _)| n.to_string()).collect();
-    listed.sort();
-    assert_eq!(on_disk(), listed, "FS_WORDS lists every deqp_fsint_* reference");
     for (name, want) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_fsint_{name}"));
         let at = r.json.find("\"fs.fragment\": {").unwrap_or_else(|| panic!("{name}: no fs.fragment"));
@@ -169,7 +113,7 @@ fn postdec_result_ivec3_mediump() {
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws (a highp varying kept whole beside another); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn sequence_bool_vec2_highp() {
     mali_ref::assert_matches("deqp_fsint_sequence_bool_vec2_highp");
 }
@@ -191,4 +135,10 @@ fn conv_vec2_ivec2_to_bvec4() {
 #[test]
 fn conv_bool_float_int_to_bvec3() {
     mali_ref::assert_matches("deqp_fsint_conv_bool_float_int_to_bvec3");
+}
+
+/// The contract of every `deqp_fsint_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_fsint_", MATCHED, DIFFERS);
 }

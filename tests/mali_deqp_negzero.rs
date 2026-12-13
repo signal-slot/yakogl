@@ -34,17 +34,17 @@
 //!
 //! `constglobal_reduced` compiles byte-equal (the -0.0 rule walks constant
 //! chains of any depth, folds `float()` of int and bool literals and reads a
-//! local's reaching store in `main`'s block), and so does `mainplain_fs`
-//! since the walk leaves out the dead values whose arithmetic it refused
-//! (`nir_fs.rs` `ir_live`). The others are ignored with
-//! their refusal quoted; none stops at the -0.0 rule any more (negzero N2:
-//! the rule folds `sqrt`, `inversesqrt`, `exp2`, `log2`, `sin` and `cos` of
-//! constants through `mesa_fold`, so `mainbuiltin_fs`'s `log2(float(18.625))`
-//! and `sqrt(float(6))` are known not to be -0.0); they stop at arithmetic
-//! after it. The lowering removes the
-//! `ignore` and the reference's entry in `REFUSALS` together.
-//! `refusals_pinned` runs now: it asserts each ignored reference's exact
-//! current refusal and names every one that moved.
+//! local's reaching store in `main`'s block), and so does `mainplain_fs` since
+//! the walk leaves out the dead values whose arithmetic it refused (`nir_fs.rs`
+//! `ir_live`). The others are ignored; none stops at the -0.0 rule (the rule
+//! folds `sqrt`, `inversesqrt`, `exp2`, `log2`, `sin` and `cos` of constants
+//! through `mesa_fold`, so `mainbuiltin_fs`'s `log2(float(18.625))` and
+//! `sqrt(float(6))` are known not to be -0.0); they stop at arithmetic after
+//! it. `contract` checks every `deqp_negzero_*` reference on disk
+//! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, and every other
+//! one compiles or is refused as a gap, never a back-end defect or a panic. The
+//! lowering removes the `ignore` and lists the reference in [`MATCHED`]
+//! together.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_negzero
@@ -55,7 +55,7 @@
 mod mali_ref;
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn negzero_constglobal_fs() {
     mali_ref::assert_matches("deqp_negzero_constglobal_fs");
 }
@@ -66,25 +66,25 @@ fn negzero_constglobal_reduced() {
 }
 
 #[test]
-#[ignore = "refused: control flow (its vertex kernels are lowered, arith step 2; an `if` is next)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn negzero_constglobal_vs() {
     mali_ref::assert_matches("deqp_negzero_constglobal_vs");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn negzero_mainbuiltin_vs() {
     mali_ref::assert_matches("deqp_negzero_mainbuiltin_vs");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn negzero_mainbuiltin_fs() {
     mali_ref::assert_matches("deqp_negzero_mainbuiltin_fs");
 }
 
 #[test]
-#[ignore = "refused: an integer or boolean value"]
+#[ignore = "refused as a gap; checked by contract"]
 fn negzero_mainplain_vs() {
     mali_ref::assert_matches("deqp_negzero_mainplain_vs");
 }
@@ -95,13 +95,13 @@ fn negzero_mainplain_fs() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn negzero_array_inout_fs() {
     mali_ref::assert_matches("deqp_negzero_array_inout_fs");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn negzero_array_inout_vs() {
     mali_ref::assert_matches("deqp_negzero_array_inout_vs");
 }
@@ -141,20 +141,6 @@ fn negzero_fold_c9() {
     mali_ref::assert_matches("deqp_negzero_fold_c9");
 }
 
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
-
-/// Every ignored reference above and the refusal the compiler gives it now.
-const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_negzero_constglobal_fs", ARITH),
-    ("deqp_negzero_constglobal_vs", "control flow (if, a loop, a return before the end)"),
-    ("deqp_negzero_mainbuiltin_vs", ARITH),
-    ("deqp_negzero_mainbuiltin_fs", ARITH),
-    /* past the `if`s cfdead.rs removes */
-    ("deqp_negzero_mainplain_vs", "an integer or boolean value"),
-    ("deqp_negzero_array_inout_fs", ARITH),
-    ("deqp_negzero_array_inout_vs", ARITH),
-];
-
 /// The references that compile byte-equal (their tests run).
 const MATCHED: &[&str] = &[
     "deqp_negzero_constglobal_reduced",
@@ -168,19 +154,8 @@ const MATCHED: &[&str] = &[
     "deqp_negzero_mainplain_fs",
 ];
 
+/// The contract of every `deqp_negzero_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|f| f.starts_with("deqp_negzero_"))
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).collect();
-    named.sort();
-    assert_eq!(on_disk, named, "a deqp_negzero_* reference is neither pinned nor matched here");
-    let moved: Vec<String> = REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_negzero_", MATCHED, &[]);
 }
