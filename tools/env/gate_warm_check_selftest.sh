@@ -145,7 +145,10 @@ run "$tmp/warm" "$fix/deps.toml" --base-toml "$tmp/no-such-base.toml"
 # 10. gate.yml keeps no list of its own: its warm checks and builds read the
 # marks of the tree being tested (a workflow file older than the tree then
 # cannot disagree with it, Land #26259), and the real deps.toml's marks load
-gy=$here/../../.github/workflows/gate.yml
+# The environment steps live in one composite action (gate-env), shared by
+# gate.yml and main-watch.yml; the checks read the workflow and the action.
+gy=$tmp/gate-yml
+cat "$here/../../.github/workflows/gate.yml" "$here/../../.github/actions/gate-env/action.yml" > "$gy"
 gate=$(cat "$gy")
 hasnt "gate.yml: no GATE_STEP_BUILDS list" "GATE_STEP_BUILDS" "$gate"
 grep -q 'deps-env\.sh --build ' "$gy" && bad "gate.yml: a --build with its own names" "$(grep -n 'deps-env\.sh --build ' "$gy")" ||
