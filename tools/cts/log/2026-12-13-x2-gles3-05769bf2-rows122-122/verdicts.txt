@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# the verdict lines tools/board.sh x2 printed for entry 121 on the Armadillo-X2 (one run, NAMES=0; the fails are named by the console, e121.console.txt). First the run's own line (resets=unread: no console bytes had reached X2_CONSOLE_LOG when board.sh read it), then the line board.sh x2 tally recomputed after x2-console-split.py put the run's console into the record (README.md)
+board.sh x2 e121 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=unread record=594b0838,000e002e,00000000 back_after=85s (kexec-dev: a development run, never a row)
+board.sh x2 e121 rc=4 verdict=done_with_resets boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=23 record=594b0838,000e002e,00000000 back_after=85s (kexec-dev: a development run, never a row)

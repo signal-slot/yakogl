@@ -1,0 +1,1156 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# i.MX8MP dEQP-GLES3 at 05769bf2, 2026-12-13, entry e121 (row 122), measured on the Armadillo-X2: UART2 console of the run from the kernel's jump line to the image's own reset line (README.md); the HH:MM:SS stamps are when tools/cts/x2-console-split.py ran, not the board's times
+21:29:19 [ 1184.005978] sysrq: Trigger a crash
+21:29:19 [ 1184.009427] Kernel panic - not syncing: sysrq triggered crash
+21:29:19 [ 1184.015189] CPU: 0 UID: 0 PID: 2001 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+21:29:19 [ 1184.024687] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+21:29:19 [ 1184.030705] Call trace:
+21:29:19 [ 1184.033159]  dump_backtrace.part.0+0xcc/0xe0
+21:29:19 [ 1184.037446]  show_stack+0x18/0x30
+21:29:19 [ 1184.040773]  dump_stack_lvl+0x60/0x80
+21:29:19 [ 1184.044449]  dump_stack+0x18/0x24
+21:29:19 [ 1184.047778]  panic+0x154/0x34c
+21:29:19 [ 1184.050845]  sysrq_reset_seq_param_set+0x0/0x9c
+21:29:19 [ 1184.055392]  __handle_sysrq+0xac/0x1dc
+21:29:19 [ 1184.059156]  write_sysrq_trigger+0xb0/0xe0
+21:29:19 [ 1184.063264]  proc_reg_write+0x88/0xe4
+21:29:19 [ 1184.066937]  vfs_write+0xd0/0x414
+21:29:19 [ 1184.070264]  ksys_write+0x68/0x104
+21:29:19 [ 1184.073676]  __arm64_sys_write+0x18/0x24
+21:29:19 [ 1184.077608]  invoke_syscall.constprop.0+0x40/0xe0
+21:29:19 [ 1184.082327]  el0_svc_common.constprop.0+0x38/0xe0
+21:29:19 [ 1184.087044]  do_el0_svc+0x1c/0x28
+21:29:19 [ 1184.090368]  el0_svc+0x24/0x68
+21:29:19 [ 1184.093435]  el0t_64_sync_handler+0xc8/0xdc
+21:29:19 [ 1184.097632]  el0t_64_sync+0x174/0x178
+21:29:19 [ 1184.101580] Starting crashdump kernel...
+21:29:19 [ 1184.105513] Bye!
+21:29:19 sample: build tree=05769bf2c table=6c5b8a70
+21:29:19 I: GPC: gpu-share-logic on
+21:29:19 I: GPC: gpu-3d on
+21:29:19 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+21:29:19 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+21:29:19 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+21:29:19 *** Booting Zephyr OS build af17c0c8aa2a ***
+21:29:19 yk-record: 594b0502 000000a1 00000037 00000002
+21:29:19 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+21:29:19 Secondary CPU core 1 (MPID:0x1) is up
+21:29:19 Secondary CPU core 2 (MPID:0x2) is up
+21:29:19 Secondary CPU core 3 (MPID:0x3) is up
+21:29:19 deqp: selector 121
+21:29:19 deqp: case filter 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.*'
+21:29:19 Writing test log into deqp.qpa
+21:29:19 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+21:29:19   target implementation = 'YakoGL-Zephyr'
+21:29:19 yk-record: 594b0503 00000101 00000073 00000003
+21:29:19 yk-record: 594b0504 00000101 00000077 00000004
+21:29:19 yk-record: 594b0505 00000102 0000007b 00000005
+21:29:19 I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+21:29:19 yk-record: 594b0506 00000103 00000083 00000006
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 yk-record: 594b0507 00000104 000000a4 00000007
+21:29:19 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+21:29:19 yk-record: 594b0508 00000105 000000b4 00000008
+21:29:19 I: irq 35 connected
+21:29:19 yk-record: 594b0509 00000106 000000ba 00000009
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 yk-record: 594b050a 00000107 000000c5 0000000a
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 yk-record: 594b050b 00000108 000000cf 0000000b
+21:29:19 I: render service up: 30 events, pool 130688 KiB free
+21:29:19 I: osal(gc): ready
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.1'..
+21:29:19 yk-record: 594b0901 00000000 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.1
+21:29:19 yk-record: 594b0901 00000001 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10'..
+21:29:19 yk-record: 594b0902 00000001 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10
+21:29:19 yk-record: 594b0902 00000005 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.2'..
+21:29:19 yk-record: 594b0903 00000005 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.2
+21:29:19 yk-record: 594b0903 00000015 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.3'..
+21:29:19 yk-record: 594b0904 00000015 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.3
+21:29:19 yk-record: 594b0904 00000055 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.4'..
+21:29:19 yk-record: 594b0905 00000055 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.4
+21:29:19 yk-record: 594b0905 00000155 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.5'..
+21:29:19 yk-record: 594b0906 00000155 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.5
+21:29:19 yk-record: 594b0906 00000555 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.6'..
+21:29:19 yk-record: 594b0907 00000555 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.6
+21:29:19 yk-record: 594b0907 00001555 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7'..
+21:29:19 yk-record: 594b0908 00001555 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7
+21:29:19 yk-record: 594b0908 00005555 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.8'..
+21:29:19 yk-record: 594b0909 00005555 00000000 ffff00ff
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.8
+21:29:19 yk-record: 594b0909 00015555 00000000 ffff00ff
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9'..
+21:29:19 yk-record: 594b090a 00015555 00000000 ffff00ff
+21:29:19 E: fence 189 did not complete in 2000 ms (completed 188)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 190, completed 188; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x800486e0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 4540 dwords, idle-loop WAIT at 4536
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[4532] 0x48000000
+21:29:19 E:   ring[4533] 0x00000701
+21:29:19 E:   ring[4534] 0x08010e01
+21:29:19 E:   ring[4535] 0x00000040
+21:29:19 E:   ring[4536] 0x38005f5e  <- FE
+21:29:19 E:   ring[4537] 0x00000000
+21:29:19 E:   ring[4538] 0x40000002
+21:29:19 E:   ring[4539] 0x800486e0
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 189
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 189..189 abandoned, 188 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 1); fences through 189 report a lost context
+21:29:19 I: yakogl: GPU work lost: backend finish returned -140; results that depended on it are withheld (yakogl_gpu_work_lost counts every loss)
+21:29:19 E: fence 190 did not complete in 2000 ms (completed 189)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 191, completed 189; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 190
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 190..190 abandoned, 189 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 2); fences through 190 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9
+21:29:19 yk-record: 594b090a 00095555 00000000 a0222209
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.1'..
+21:29:19 yk-record: 594b090b 00095555 00000000 a0222209
+21:29:19 E: fence 199 did not complete in 2000 ms (completed 198)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 200, completed 198; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[212] 0x48000000
+21:29:19 E:   ring[213] 0x00000701
+21:29:19 E:   ring[214] 0x08010e01
+21:29:19 E:   ring[215] 0x00000040
+21:29:19 E:   ring[216] 0x38005f5e  <- FE
+21:29:19 E:   ring[217] 0x00000000
+21:29:19 E:   ring[218] 0x40000002
+21:29:19 E:   ring[219] 0x80044360
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 199
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 199..199 abandoned, 198 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 3); fences through 199 report a lost context
+21:29:19 E: fence 200 did not complete in 2000 ms (completed 199)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 201, completed 199; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 200
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 200..200 abandoned, 199 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 4); fences through 200 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.1
+21:29:19 yk-record: 594b090b 00295555 00000000 a0224409
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.10'..
+21:29:19 yk-record: 594b090c 00295555 00000000 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.10
+21:29:19 yk-record: 594b090c 00695555 00000000 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.2'..
+21:29:19 yk-record: 594b090d 00695555 00000000 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.2
+21:29:19 yk-record: 594b090d 01695555 00000000 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3'..
+21:29:19 yk-record: 594b090e 01695555 00000000 a0224409
+21:29:19 I: glCompileShader(3): online shaderc: the code generator refused this vertex shader: Abi(LoadBalancingTempsUnmeasured { num_out: 14, temps: 17, temps_max: 16 }) [vertex stage, 942 bytes]
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3
+21:29:19 yk-record: 594b090e 09695555 00000000 a0224409
+21:29:19   Fail (Compile failed: '' at es3fTransformFeedbackTests.cpp:1043)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.4'..
+21:29:19 yk-record: 594b090f 09695555 00000000 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.4
+21:29:19 yk-record: 594b090f 19695555 00000000 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.5'..
+21:29:19 yk-record: 594b0910 19695555 00000000 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.5
+21:29:19 yk-record: 594b0910 59695555 00000000 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.6'..
+21:29:19 yk-record: 594b0911 59695555 00000000 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.6
+21:29:19 yk-record: 594b0911 59695555 00000001 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.7'..
+21:29:19 yk-record: 594b0912 59695555 00000001 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.7
+21:29:19 yk-record: 594b0912 59695555 00000005 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.8'..
+21:29:19 yk-record: 594b0913 59695555 00000005 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.8
+21:29:19 yk-record: 594b0913 59695555 00000015 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.9'..
+21:29:19 yk-record: 594b0914 59695555 00000015 a0224409
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.9
+21:29:19 yk-record: 594b0914 59695555 00000055 a0224409
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.1'..
+21:29:19 yk-record: 594b0915 59695555 00000055 a0224409
+21:29:19 E: fence 369 did not complete in 2000 ms (completed 368)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 370, completed 368; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80047f60 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 4060 dwords, idle-loop WAIT at 4056
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[4052] 0x48000000
+21:29:19 E:   ring[4053] 0x00000701
+21:29:19 E:   ring[4054] 0x08010e01
+21:29:19 E:   ring[4055] 0x00000040
+21:29:19 E:   ring[4056] 0x38005f5e  <- FE
+21:29:19 E:   ring[4057] 0x00000000
+21:29:19 E:   ring[4058] 0x40000002
+21:29:19 E:   ring[4059] 0x80047f60
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 369
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 369..369 abandoned, 368 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 5); fences through 369 report a lost context
+21:29:19 E: fence 370 did not complete in 2000 ms (completed 369)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 371, completed 369; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 370
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 370..370 abandoned, 369 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 6); fences through 370 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.1
+21:29:19 yk-record: 594b0915 59695555 00000255 a0226609
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.10'..
+21:29:19 yk-record: 594b0916 59695555 00000255 a0226609
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.10
+21:29:19 yk-record: 594b0916 59695555 00000655 a0226609
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.2'..
+21:29:19 yk-record: 594b0917 59695555 00000655 a0226609
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.2
+21:29:19 yk-record: 594b0917 59695555 00001655 a0226609
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.3'..
+21:29:19 yk-record: 594b0918 59695555 00001655 a0226609
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.3
+21:29:19 yk-record: 594b0918 59695555 00005655 a0226609
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.4'..
+21:29:19 yk-record: 594b0919 59695555 00005655 a0226609
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.4
+21:29:19 yk-record: 594b0919 59695555 00015655 a0226609
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.5'..
+21:29:19 yk-record: 594b091a 59695555 00015655 a0226609
+21:29:19 E: fence 459 did not complete in 2001 ms (completed 458)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 460, completed 458; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80046160 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 2140 dwords, idle-loop WAIT at 2136
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[2132] 0x48000000
+21:29:19 E:   ring[2133] 0x00000701
+21:29:19 E:   ring[2134] 0x08010e01
+21:29:19 E:   ring[2135] 0x00000040
+21:29:19 E:   ring[2136] 0x38005f5e  <- FE
+21:29:19 E:   ring[2137] 0x00000000
+21:29:19 E:   ring[2138] 0x40000002
+21:29:19 E:   ring[2139] 0x80046160
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 459
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 459..459 abandoned, 458 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 7); fences through 459 report a lost context
+21:29:19 E: fence 460 did not complete in 2001 ms (completed 459)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 461, completed 459; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 460
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 460..460 abandoned, 459 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 8); fences through 460 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.5
+21:29:19 yk-record: 594b091a 59695555 00095655 a0228809
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.6'..
+21:29:19 yk-record: 594b091b 59695555 00095655 a0228809
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.6
+21:29:19 yk-record: 594b091b 59695555 00195655 a0228809
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.7'..
+21:29:19 yk-record: 594b091c 59695555 00195655 a0228809
+21:29:19 E: fence 489 did not complete in 2000 ms (completed 488)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 490, completed 488; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044ae0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 700 dwords, idle-loop WAIT at 696
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[692] 0x48000000
+21:29:19 E:   ring[693] 0x00000701
+21:29:19 E:   ring[694] 0x08010e01
+21:29:19 E:   ring[695] 0x00000040
+21:29:19 E:   ring[696] 0x38005f5e  <- FE
+21:29:19 E:   ring[697] 0x00000000
+21:29:19 E:   ring[698] 0x40000002
+21:29:19 E:   ring[699] 0x80044ae0
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 489
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 489..489 abandoned, 488 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 9); fences through 489 report a lost context
+21:29:19 E: fence 490 did not complete in 2000 ms (completed 489)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 491, completed 489; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 490
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 490..490 abandoned, 489 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 10); fences through 490 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.7
+21:29:19 yk-record: 594b091c 59695555 00995655 a022aa09
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.8'..
+21:29:19 yk-record: 594b091d 59695555 00995655 a022aa09
+21:29:19 E: fence 499 did not complete in 2000 ms (completed 498)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 500, completed 498; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[212] 0x48000000
+21:29:19 E:   ring[213] 0x00000701
+21:29:19 E:   ring[214] 0x08010e01
+21:29:19 E:   ring[215] 0x00000040
+21:29:19 E:   ring[216] 0x38005f5e  <- FE
+21:29:19 E:   ring[217] 0x00000000
+21:29:19 E:   ring[218] 0x40000002
+21:29:19 E:   ring[219] 0x80044360
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 499
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 499..499 abandoned, 498 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 11); fences through 499 report a lost context
+21:29:19 E: fence 500 did not complete in 2000 ms (completed 499)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 501, completed 499; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 500
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 500..500 abandoned, 499 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 12); fences through 500 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.8
+21:29:19 yk-record: 594b091d 59695555 02995655 a022cc09
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.9'..
+21:29:19 yk-record: 594b091e 59695555 02995655 a022cc09
+21:29:19 E: fence 509 did not complete in 2000 ms (completed 508)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 510, completed 508; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[212] 0x48000000
+21:29:19 E:   ring[213] 0x00000701
+21:29:19 E:   ring[214] 0x08010e01
+21:29:19 E:   ring[215] 0x00000040
+21:29:19 E:   ring[216] 0x38005f5e  <- FE
+21:29:19 E:   ring[217] 0x00000000
+21:29:19 E:   ring[218] 0x40000002
+21:29:19 E:   ring[219] 0x80044360
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 509
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 509..509 abandoned, 508 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 13); fences through 509 report a lost context
+21:29:19 E: fence 510 did not complete in 2000 ms (completed 509)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 511, completed 509; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 510
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 510..510 abandoned, 509 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 14); fences through 510 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.9
+21:29:19 yk-record: 594b091e 59695555 0a995655 a022ee09
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.1'..
+21:29:19 yk-record: 594b091f 59695555 0a995655 a022ee09
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.1
+21:29:19 yk-record: 594b091f 59695555 1a995655 a022ee09
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.10'..
+21:29:19 yk-record: 594b0920 59695555 1a995655 a022ee09
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.10
+21:29:19 yk-record: 594b0920 59695555 5a995655 a022ee09
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.2'..
+21:29:19 yk-record: 594b0801 00080018 00000000 a0220021
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.2
+21:29:19 yk-record: 594b0802 00080019 00000000 a0220021
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.3'..
+21:29:19 yk-record: 594b0803 00080019 00000000 a0220022
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.3
+21:29:19 yk-record: 594b0804 0008001a 00000000 a0220022
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.4'..
+21:29:19 yk-record: 594b0805 0008001a 00000000 a0220023
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.4
+21:29:19 yk-record: 594b0806 0008001b 00000000 a0220023
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.5'..
+21:29:19 yk-record: 594b0807 0008001b 00000000 a0220024
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.5
+21:29:19 yk-record: 594b0808 0008001c 00000000 a0220024
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.6'..
+21:29:19 yk-record: 594b0809 0008001c 00000000 a0220025
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.6
+21:29:19 yk-record: 594b080a 0008001d 00000000 a0220025
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.7'..
+21:29:19 yk-record: 594b080b 0008001d 00000000 a0220026
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.7
+21:29:19 yk-record: 594b080c 0008001e 00000000 a0220026
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.8'..
+21:29:19 yk-record: 594b080d 0008001e 00000000 a0220027
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.8
+21:29:19 yk-record: 594b080e 0008001f 00000000 a0220027
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.9'..
+21:29:19 yk-record: 594b080f 0008001f 00000000 a0220028
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.9
+21:29:19 yk-record: 594b0810 00080020 00000000 a0220028
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.1'..
+21:29:19 yk-record: 594b0811 00080020 00000000 a0220029
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.1
+21:29:19 yk-record: 594b0812 00080021 00000000 a0220029
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.10'..
+21:29:19 yk-record: 594b0813 00080021 00000000 a022002a
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.10
+21:29:19 yk-record: 594b0814 00080022 00000000 a022002a
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.2'..
+21:29:19 yk-record: 594b0815 00080022 00000000 a022002b
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.2
+21:29:19 yk-record: 594b0816 00080023 00000000 a022002b
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.3'..
+21:29:19 yk-record: 594b0817 00080023 00000000 a022002c
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.3
+21:29:19 yk-record: 594b0818 00080024 00000000 a022002c
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.4'..
+21:29:19 yk-record: 594b0819 00080024 00000000 a022002d
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.4
+21:29:19 yk-record: 594b081a 00080025 00000000 a022002d
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.5'..
+21:29:19 yk-record: 594b081b 00080025 00000000 a022002e
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.5
+21:29:19 yk-record: 594b081c 00080026 00000000 a022002e
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.6'..
+21:29:19 yk-record: 594b081d 00080026 00000000 a022002f
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.6
+21:29:19 yk-record: 594b081e 00080027 00000000 a022002f
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.7'..
+21:29:19 yk-record: 594b081f 00080027 00000000 a0220030
+21:29:19 E: fence 859 did not complete in 2000 ms (completed 858)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 860, completed 858; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x8004c2e0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 8380 dwords, idle-loop WAIT at 8376
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[8372] 0x48000000
+21:29:19 E:   ring[8373] 0x00000701
+21:29:19 E:   ring[8374] 0x08010e01
+21:29:19 E:   ring[8375] 0x00000040
+21:29:19 E:   ring[8376] 0x38005f5e  <- FE
+21:29:19 E:   ring[8377] 0x00000000
+21:29:19 E:   ring[8378] 0x40000002
+21:29:19 E:   ring[8379] 0x8004c2e0
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 859
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 859..859 abandoned, 858 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 15); fences through 859 report a lost context
+21:29:19 E: fence 860 did not complete in 2000 ms (completed 859)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 861, completed 859; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 860
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 860..860 abandoned, 859 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 16); fences through 860 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.7
+21:29:19 yk-record: 594b0820 00090027 00000000 a0220030
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.8'..
+21:29:19 yk-record: 594b0821 00090027 00000000 a0220031
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.8
+21:29:19 yk-record: 594b0822 00090028 00000000 a0220031
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.9'..
+21:29:19 yk-record: 594b0823 00090028 00000000 a0220032
+21:29:19 E: fence 889 did not complete in 2000 ms (completed 888)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 890, completed 888; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044ae0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 700 dwords, idle-loop WAIT at 696
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[692] 0x48000000
+21:29:19 E:   ring[693] 0x00000701
+21:29:19 E:   ring[694] 0x08010e01
+21:29:19 E:   ring[695] 0x00000040
+21:29:19 E:   ring[696] 0x38005f5e  <- FE
+21:29:19 E:   ring[697] 0x00000000
+21:29:19 E:   ring[698] 0x40000002
+21:29:19 E:   ring[699] 0x80044ae0
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 889
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 889..889 abandoned, 888 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 17); fences through 889 report a lost context
+21:29:19 E: fence 890 did not complete in 2000 ms (completed 889)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 891, completed 889; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 890
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 890..890 abandoned, 889 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 18); fences through 890 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.9
+21:29:19 yk-record: 594b0824 000a0028 00000000 a0220032
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.1'..
+21:29:19 yk-record: 594b0825 000a0028 00000000 a0220033
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.1
+21:29:19 yk-record: 594b0826 000a0029 00000000 a0220033
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.10'..
+21:29:19 yk-record: 594b0827 000a0029 00000000 a0220034
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.10
+21:29:19 yk-record: 594b0828 000a002a 00000000 a0220034
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.2'..
+21:29:19 yk-record: 594b0829 000a002a 00000000 a0220035
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.2
+21:29:19 yk-record: 594b082a 000a002b 00000000 a0220035
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.3'..
+21:29:19 yk-record: 594b082b 000a002b 00000000 a0220036
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.3
+21:29:19 yk-record: 594b082c 000a002c 00000000 a0220036
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.4'..
+21:29:19 yk-record: 594b082d 000a002c 00000000 a0220037
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.4
+21:29:19 yk-record: 594b082e 000a002d 00000000 a0220037
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.5'..
+21:29:19 yk-record: 594b082f 000a002d 00000000 a0220038
+21:29:19 E: fence 1000 did not complete in 2000 ms (completed 999)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 1001, completed 999; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80046940 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 2644 dwords, idle-loop WAIT at 2640
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[2636] 0x48000000
+21:29:19 E:   ring[2637] 0x00000701
+21:29:19 E:   ring[2638] 0x08010e01
+21:29:19 E:   ring[2639] 0x00000040
+21:29:19 E:   ring[2640] 0x38005f5e  <- FE
+21:29:19 E:   ring[2641] 0x00000000
+21:29:19 E:   ring[2642] 0x40000002
+21:29:19 E:   ring[2643] 0x80046940
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 1000
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 1000..1000 abandoned, 999 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 19); fences through 1000 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.5
+21:29:19 yk-record: 594b0830 000b002d 00000000 a0220038
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.6'..
+21:29:19 yk-record: 594b0831 000b002d 00000000 a0220039
+21:29:19 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.6
+21:29:19 yk-record: 594b0832 000b002e 00000000 a0220039
+21:29:19   Pass (Pass)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.7'..
+21:29:19 yk-record: 594b0833 000b002e 00000000 a022003a
+21:29:19 E: fence 1029 did not complete in 2000 ms (completed 1028)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 1030, completed 1028; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044ae0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 700 dwords, idle-loop WAIT at 696
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[692] 0x48000000
+21:29:19 E:   ring[693] 0x00000701
+21:29:19 E:   ring[694] 0x08010e01
+21:29:19 E:   ring[695] 0x00000040
+21:29:19 E:   ring[696] 0x38005f5e  <- FE
+21:29:19 E:   ring[697] 0x00000000
+21:29:19 E:   ring[698] 0x40000002
+21:29:19 E:   ring[699] 0x80044ae0
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 1029
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 1029..1029 abandoned, 1028 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 20); fences through 1029 report a lost context
+21:29:19 E: fence 1030 did not complete in 2000 ms (completed 1029)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 1031, completed 1029; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 1030
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 1030..1030 abandoned, 1029 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 21); fences through 1030 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.7
+21:29:19 yk-record: 594b0834 000c002e 00000000 a022003a
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8'..
+21:29:19 yk-record: 594b0835 000c002e 00000000 a022003b
+21:29:19 I: glCompileShader(3): online shaderc: the code generator refused this vertex shader: Abi(LoadBalancingTempsUnmeasured { num_out: 15, temps: 17, temps_max: 16 }) [vertex stage, 1218 bytes]
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8
+21:29:19 yk-record: 594b0836 000d002e 00000000 a022003b
+21:29:19   Fail (Compile failed: '' at es3fTransformFeedbackTests.cpp:1043)
+21:29:19
+21:29:19 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.9'..
+21:29:19 yk-record: 594b0837 000d002e 00000000 a022003c
+21:29:19 E: fence 1039 did not complete in 2001 ms (completed 1038)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 1040, completed 1038; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[212] 0x48000000
+21:29:19 E:   ring[213] 0x00000701
+21:29:19 E:   ring[214] 0x08010e01
+21:29:19 E:   ring[215] 0x00000040
+21:29:19 E:   ring[216] 0x38005f5e  <- FE
+21:29:19 E:   ring[217] 0x00000000
+21:29:19 E:   ring[218] 0x40000002
+21:29:19 E:   ring[219] 0x80044360
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 1039
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 1039..1039 abandoned, 1038 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 22); fences through 1039 report a lost context
+21:29:19 E: fence 1040 did not complete in 2000 ms (completed 1039)
+21:29:19 E: === GC7000 stall dump: fence timeout ===
+21:29:19 E: fences: next 1041, completed 1039; irq errors 0
+21:29:19 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+21:29:19 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+21:29:19 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+21:29:19 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+21:29:19 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+21:29:19 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+21:29:19 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+21:29:19 E:   ring[20] 0x48000000
+21:29:19 E:   ring[21] 0x00000701
+21:29:19 E:   ring[22] 0x08010e01
+21:29:19 E:   ring[23] 0x00000040
+21:29:19 E:   ring[24] 0x38005f5e  <- FE
+21:29:19 E:   ring[25] 0x00000000
+21:29:19 E:   ring[26] 0x40000002
+21:29:19 E:   ring[27] 0x80044060
+21:29:19 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+21:29:19 E:   event 0 in flight for fence 1040
+21:29:19 E: === 1 events in flight ===
+21:29:19 E: recovering the GPU (fence timeout): fences 1040..1040 abandoned, 1039 already done
+21:29:19 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+21:29:19 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+21:29:19 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+21:29:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:29:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:29:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:29:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:29:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:29:19 E: recover: GPU reset and re-initialised (reset 23); fences through 1040 report a lost context
+21:29:19 deqp: Fail dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.9
+21:29:19 yk-record: 594b0838 000e002e 00000000 a022003c
+21:29:19   Fail (Result comparison failed)
+21:29:19
+21:29:19 DONE!
+21:29:19
+21:29:19 Test run totals:
+21:29:19   Passed:        46/60 (76.7%)
+21:29:19   Failed:        14/60 (23.3%)
+21:29:19   Not supported: 0/60 (0.0%)
+21:29:19   Warnings:      0/60 (0.0%)
+21:29:19   Waived:        0/60 (0.0%)
+21:29:19 deqp: done: 46 passed, 14 failed, 0 not supported, 0 warnings, complete=1
+21:29:19 deqp: summary: 60 cases begun, 60 with a result, 0 without
+21:29:19 I: sample done (-1): resetting the SoC
