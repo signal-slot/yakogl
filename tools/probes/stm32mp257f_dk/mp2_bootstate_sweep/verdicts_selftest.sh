@@ -49,7 +49,7 @@ head_lines() {
   echo "mp2_bootstate_sweep: build 0123abcd, 1000 WAITs, 10 repeats, lifetime 300000 ms"
   echo "bootstate: rcc gpucfgr 0x00000006 (reset released, gate on, sleep gate on)"
   echo "bootstate: id model 0x8000 rev 0x6205 customer 0x15 product 0x0 eco 0x0 identity 0x80006205 date 0x0 time 0x0"
-  echo "bootstate: regs hw-init hash 0x22222222 shown 92 changing 3"
+  echo "bootstate: regs hw-init hash 0x22222222 shown 30 changing 3"
   echo "bootstate: step plan 2 levels, the boot's last"
 }
 
