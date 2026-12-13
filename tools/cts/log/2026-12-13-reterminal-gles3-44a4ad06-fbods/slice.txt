@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-reterminal-gles3-44a4ad06-fbods: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=44a4ad06140f490bc6ef2da4e4ee4479d396df9c
+date=2026-12-13
+result=cases
+listed=all
+scope=fbods: the 24 cases of family v3d-fbo-render-depth-stencil (tools/cts/pi4-gles3-families.txt) as filtered image RFBDS, and the colour-only control fbo.render.shared_colorbuffer_clear.rbo_rgba8 as image RFBC (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4
