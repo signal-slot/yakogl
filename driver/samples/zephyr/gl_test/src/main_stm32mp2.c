@@ -292,7 +292,8 @@ static int run(void)
 	one = gl_case != 7;
 	gl_test_skip = CONFIG_GL_TEST_MP2_SKIP;
 #ifdef CONFIG_GL_TEST_MP2_LANE_Z_AB
-	/* the lane-z A/B: every case under each literal placement (gl_test.c) */
+	/* the lane-z A/B: every case under each literal placement, arms 1, 2, 3,
+	 * 4 (fs-zw-split) and 0 (the table is in gl_test.c) */
 	gl_test_lane_z_ab = 1;
 #endif
 
