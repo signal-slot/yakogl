@@ -21,7 +21,7 @@
 use super::{attr71, format71, ident71, limits71, record71, rt71};
 
 /// The capacity of a refusal text, in bytes (the longest reason of the
-/// tables is 121; docs/notes/v3d71-nostd.md section 3, option (a)).
+/// tables is 121; the 7.1 no_std note's "fixed-buffer refusal text" rule).
 pub const REASON_CAP: usize = 192;
 
 /// The mark a cut-short reason ends in.
