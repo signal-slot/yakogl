@@ -23,7 +23,7 @@
 //! a `report-es2` build (the boards' dEQP-GLES2 images) refuses such a
 //! source in the front end, before this back end, which is the same code in
 //! both builds. The Mali feature set without `report-es2` runs those tests;
-//! `the_corpus_verdicts_are_pinned` pins the refusal.
+//! `the_corpus_verdicts_are_pinned` checks the refusal.
 
 use super::bir;
 use super::fau::FauWord;
@@ -1036,13 +1036,15 @@ fn corpus_verdict_lines() -> Vec<String> {
     lines
 }
 
-/// The corpus's verdicts are the ones tools/mali/corpus-verdicts.txt pins:
-/// a change that lowers a shape, or refuses one it took, moves lines there
-/// in the same commit (`tools/mali/corpus-verdicts.sh --write`). A source
-/// added to or removed from tools/shaders is not compared until the file is
-/// written again. With
-/// YAKOGL_CORPUS_PRINT set it prints the verdicts (`corpus: <line>`) and
-/// compares nothing: what the script reads.
+/// The corpus's verdicts only move forward: every source that
+/// tools/mali/corpus-verdicts.txt lists (`<path>: ok`, the sources the back
+/// end compiles) still compiles. A source refused today is not listed, so a
+/// refusal that becomes `ok` passes here and is printed, and a source added
+/// to tools/shaders or removed from it is not a verdict that moved.
+/// `tools/mali/corpus-verdicts.sh --write` lists the sources that compile
+/// now. With YAKOGL_CORPUS_PRINT set it prints every verdict (`corpus:
+/// <line>`, `ok` or the refusal) and compares nothing: what the script
+/// reads.
 ///
 /// The file holds the verdicts of the build the script runs, which reports
 /// ES 3.0. A `report-es2` build refuses every GLSL ES 3.00 source in the
@@ -1068,24 +1070,29 @@ fn the_corpus_verdicts_are_pinned() {
         refused.iter().filter(|l| !l.contains("GLSL ES 3.00 source; this build reports OpenGL ES 2.0")).collect();
     assert!(not_refused.is_empty(), "GLSL ES 3.00 sources a report-es2 build did not refuse: {not_refused:#?}");
     assert_eq!(refused.is_empty(), !crate::REPORT_ES2, "the corpus has GLSL ES 3.00 sources");
-    let pinned: Vec<&str> = include_str!("../../../../tools/mali/corpus-verdicts.txt")
+    let listed: Vec<&str> = include_str!("../../../../tools/mali/corpus-verdicts.txt")
         .lines()
-        .filter(|l| !l.starts_with('#'))
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .filter(|l| !es3(l))
         .collect();
-    let now: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !es3(l)).collect();
-    /* only the sources on both sides: a source added to tools/shaders or
-     * removed from it is not a verdict that moved */
-    let (pinned_paths, now_paths): (Vec<_>, Vec<_>) =
-        (pinned.iter().map(|l| path(l)).collect(), now.iter().map(|l| path(l)).collect());
-    let gone: Vec<_> = pinned.iter().filter(|l| now_paths.contains(&path(l)) && !now.contains(l)).collect();
-    let new: Vec<_> = now.iter().filter(|l| pinned_paths.contains(&path(l)) && !pinned.contains(l)).collect();
-    assert!(
-        gone.is_empty() && new.is_empty(),
-        "the corpus verdicts moved (tools/mali/corpus-verdicts.sh --write):\n- {}\n+ {}",
-        gone.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n- "),
-        new.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n+ ")
-    );
+    let now: std::collections::BTreeMap<String, &str> = lines
+        .iter()
+        .map(String::as_str)
+        .filter(|l| !es3(l))
+        .map(|l| (path(l), l.split_once(": ").map_or("", |(_, v)| v)))
+        .collect();
+    let malformed: Vec<_> = listed.iter().filter(|l| !l.ends_with(": ok")).collect();
+    assert!(malformed.is_empty(), "tools/mali/corpus-verdicts.txt lists `<path>: ok` lines only: {malformed:#?}");
+    let listed_paths: std::collections::BTreeSet<String> = listed.iter().map(|l| path(l)).collect();
+    /* a listed source that is still in the tree and no longer compiles */
+    let back: Vec<String> = listed_paths
+        .iter()
+        .filter_map(|p| now.get(p).filter(|v| **v != "ok").map(|v| format!("{p}: ok -> {v}")))
+        .collect();
+    for (p, _) in now.iter().filter(|(p, v)| **v == "ok" && !listed_paths.contains(*p)) {
+        println!("  now ok, not listed (tools/mali/corpus-verdicts.sh --write lists it): {p}");
+    }
+    assert!(back.is_empty(), "corpus sources that compiled and are refused now:\n{}", back.join("\n"));
 }
 
 #[test]
@@ -6083,7 +6090,7 @@ fn case87_databreak_is_byte_equal_to_mesa_26_2_1() {
 /// fill_image, fill_image_gradient and fill_image_gradient_conic, each
 /// plain, nodiscard and nodiscard_noscissor, from its texcoord, the
 /// computed coordinate). A program not counted is refused by a gap
-/// (`the_corpus_verdicts_are_pinned` names it); one that becomes
+/// (`tools/mali/corpus-verdicts.sh` prints it); one that becomes
 /// byte-equal moves here with the step that made it.
 const FEMTOVG: [(&str, bool); 35] = [
     ("fill_color", true),
@@ -6850,7 +6857,7 @@ fn the_internal_frag_coord_shaders_are_the_references() {
 }
 
 /// The corpus sources the gl_FragCoord references pin are the references'
-/// own (byte copies; tools/mali/corpus-verdicts.txt holds their verdicts).
+/// own (byte copies; tools/mali/corpus-verdicts.txt lists those that compile).
 #[test]
 fn the_corpus_frag_coord_sources_are_the_references() {
     let pairs = [

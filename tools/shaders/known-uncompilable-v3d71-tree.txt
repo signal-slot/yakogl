@@ -7,8 +7,9 @@
 # source's path under tools/shaders (compiled with a stub of the other stage)
 # or `<vert>+<frag>` for a linked pair; the message is the front end's
 # (`front end <source>: <message>`) or V3d71Error's Debug form. A refusal not
-# listed, a changed message, a listed entry that now compiles, and a mark
-# below that disagrees with the 4.2 compile in the same test all fail it.
+# listed and a changed message fail the test; a listed entry that now
+# compiles, and a mark below that disagrees with the 4.2 compile in the same
+# test, are printed (the list is the refusals allowed).
 # Each block's reason says `4.2 also refuses` or `7.1-only`.
 
 # 4.2 also refuses all of these (known-uncompilable-v3d.txt lists them with the

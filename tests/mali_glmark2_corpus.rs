@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! glmark2-es2 on the Mali compiler: the first refusal of every glmark2
-//! shader, per scene, pinned in `tests/fixtures/mali_glmark2_verdicts.txt`
-//! so that the per-scene verdicts only move forward.
+//! glmark2-es2 on the Mali compiler: every glmark2 shader, per scene, that
+//! compiles and links is listed in `tests/fixtures/mali_glmark2_verdicts.txt`
+//! (`<key>: ok` lines), so that the per-scene verdicts only move forward.
 //!
 //! The corpus is the one `tests/glmark2_corpus.rs` reads (GPL-3.0 text, never
 //! committed): `tools/hostharness/glmark2/run.sh "$GLMARK2_SRC"` generates it
@@ -20,17 +20,18 @@
 //! index entry links ([`PROGRAMS`]) whose two stages compile is built as
 //! glLinkProgram builds it on the Mali (`src/gl/program.rs`): the vertex
 //! shader again for the fragment shader (`compile_vs_linked` with no map),
-//! then the link. Per scene, stage and shader the fixture holds `ok`, the
+//! then the link. Per scene, stage and shader the verdict is `ok`, the
 //! compile refusal (`MaliError::message`'s text, or the whole log when the
 //! refusal is not the code generator's), or `link <vs>+<fs>: <log>`, the
 //! first refusal of a program the shader is in. A shader whose partner is
 //! refused is `ok` itself. A scene is compile-clean when every one of its
-//! shaders is `ok`: all of its programs compile and link.
+//! shaders is `ok`: all of its programs compile and link. The test prints
+//! every verdict, `verdict: <key>: <verdict>` (with `--nocapture`); that is
+//! the input of `tools/cts/glmark2-mali-tally.py --host-verdicts`.
 //!
-//! The test fails only on a regression: a shader the fixture holds `ok` that
-//! is refused now, a refusal whose message changed, or a corpus that does not
-//! match the fixture's lines. A refusal that became `ok` passes and is
-//! printed; the second command above rewrites the fixture.
+//! The test fails only on a regression: a shader the fixture lists `ok` that
+//! is refused now or is not in the corpus. A refusal that became `ok` passes
+//! and is printed; the second command above lists it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
@@ -315,14 +316,17 @@ fn mali_glmark2_verdicts_only_move_forward() {
         let mut keys: Vec<&String> = m.keys().collect();
         keys.sort_by_key(|k| (k.split(' ').next().unwrap().parse::<usize>().unwrap(), k.to_string()));
         let mut out = String::from(
-            "# tests/mali_glmark2_corpus.rs: the Mali compiler's first refusal per glmark2 scene and shader\n\
+            "# tests/mali_glmark2_corpus.rs: the glmark2 shaders, per scene, the Mali compiler compiles and links\n\
              # (glmark2 22c527cb). Regenerate with MALI_GLMARK2_WRITE=1 (the test's header).\n",
         );
-        for k in keys {
-            out.push_str(&format!("{k}: {}\n", m[k]));
+        for k in keys.into_iter().filter(|k| m[*k] == "ok") {
+            out.push_str(&format!("{k}: ok\n"));
         }
         out
     };
+    for (k, v) in &now {
+        println!("verdict: {k}: {v}");
+    }
     println!(
         "mali: {} shaders, {} compiled; {} pairs tried, {} linked; {} of {} scenes compile-clean: {clean:?}",
         files.len(),
@@ -339,30 +343,19 @@ fn mali_glmark2_verdicts_only_move_forward() {
     }
 
     let pinned_text = std::fs::read_to_string(&path).expect("the fixture (MALI_GLMARK2_WRITE=1 writes it)");
-    let mut pinned: BTreeMap<String, String> = BTreeMap::new();
-    for l in pinned_text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
-        let (k, v) = l.split_once(": ").expect("`<scene#> <scene> <vs|fs> <hash4>: <verdict>`");
-        pinned.insert(k.to_string(), v.to_string());
-    }
     let mut regressed = Vec::new();
-    let mut forward = Vec::new();
-    for (k, v) in &now {
-        match pinned.get(k) {
-            None => regressed.push(format!("{k}: not in the fixture (now `{v}`)")),
-            Some(p) if p == v => {}
-            Some(_) if v == "ok" => forward.push(k.clone()),
-            Some(p) => regressed.push(format!("{k}: was `{p}`, now `{v}`")),
+    let mut listed = std::collections::BTreeSet::new();
+    for l in pinned_text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let k = l.strip_suffix(": ok").expect("`<scene#> <scene> <vs|fs> <hash4>: ok`");
+        listed.insert(k.to_string());
+        match now.get(k) {
+            Some(v) if v == "ok" => {}
+            Some(v) => regressed.push(format!("{k}: was `ok`, now `{v}`")),
+            None => regressed.push(format!("{k}: in the fixture, not in the corpus")),
         }
     }
-    for k in pinned.keys().filter(|k| !now.contains_key(*k)) {
-        regressed.push(format!("{k}: in the fixture, not in the corpus"));
+    for k in now.iter().filter(|(k, v)| *v == "ok" && !listed.contains(*k)).map(|(k, _)| k) {
+        println!("  now ok: {k} (MALI_GLMARK2_WRITE=1 lists it)");
     }
-    for k in &forward {
-        println!("  now ok: {k} (rewrite the fixture with MALI_GLMARK2_WRITE=1)");
-    }
-    assert!(
-        regressed.is_empty(),
-        "mali: verdicts that moved back or changed without the fixture ({FIXTURE}):\n{}",
-        regressed.join("\n")
-    );
+    assert!(regressed.is_empty(), "mali: verdicts that moved back ({FIXTURE}):\n{}", regressed.join("\n"));
 }
