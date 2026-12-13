@@ -19,7 +19,6 @@
 # gate-row: row: tools   cts-selftest.sh check {}
 # gate-row: run: no_board_env bash tools/cts/cts-selftest.sh --check {}
 # gate-row: rows-from: bash tools/cts/cts-selftest.sh --list
-# gate-row: scope: tools
 # gate-row: reads: 16=tools/cts/cts-refusals.py
 # gate-row:   16,20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/refusals/**
 # gate-row:   17=tools/cts/check-deqp-images.py

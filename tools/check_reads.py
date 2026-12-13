@@ -8,6 +8,7 @@ usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
        tools/check_reads.py merge <rows dir> <commit> <out.json>
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
        tools/check_reads.py check-row <row trace dir> <row file> <globs file>
+       tools/check_reads.py reached <path>... < <label US globs lines>
 
 A recording run of tools/check.sh (YAKOGL_CHECK_READS_RECORD=<dir>, the
 nightly on main) runs every process under tools/reads/rowtrace.so, which
@@ -96,6 +97,12 @@ them. Prints one line per
 read that is not declared and exits 1; exits 0 when all are; exits 3 and
 says why when the row has no record to judge by (it did not pass, or the
 trace did not see it).
+
+reached: the rows a change reaches by their `reads:`. Each line of the
+standard input is a row's label, US (0x1f) and its globs; prints the label
+of each row one of whose globs matches a changed <path> (tools/check.sh
+--changed selects a row that declares its reads by this, its definition
+and the gate's machinery; tools/gate/select.sh).
 
 merge: the record of <commit> from the rows' records in <rows dir>
 (*.json, reduce-row's): at the end of the run, and in the workflow when
@@ -808,6 +815,14 @@ def plan(record_file, stale_file, base, paths):
     return 0
 
 
+def reached(paths):
+    for line in sys.stdin:
+        label, _, globs = line.rstrip("\n").partition("\x1f")
+        if label and any(declared(p, globs.split()) for p in paths):
+            print(label)
+    return 0
+
+
 def main(argv):
     if len(argv) == 5 and argv[0] == "reduce":
         return reduce(*argv[1:])
@@ -817,6 +832,8 @@ def main(argv):
         return merge(*argv[1:])
     if len(argv) == 4 and argv[0] == "check-row":
         return check_row(*argv[1:])
+    if argv[:1] == ["reached"]:
+        return reached(argv[1:])
     if len(argv) >= 4 and argv[0] == "plan":
         return plan(argv[1], argv[2], argv[3], argv[4:])
     sys.exit(__doc__)

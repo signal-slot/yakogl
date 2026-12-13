@@ -10,7 +10,6 @@
 # gap.
 row: zephyr  ok3572_c ok3572_hello image (WDT0 armed at boot, the marker)
 run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello
-scope: drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
   driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
@@ -23,7 +22,6 @@ reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/
 # the image never ends; WDT0's reset is its end).
 row: zephyr  ok3572_c ok3572_hello image, the watchdog proof (wdt_proof.conf)
 run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello-wdt -DEXTRA_CONF_FILE=wdt_proof.conf
-scope: drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
   driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
@@ -38,7 +36,6 @@ reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/
 # says the carried files build against the pin's arch code and drivers.
 row: zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run
 run: zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
-scope: drivers samples
 reads: driver/boards/** driver/drivers/interrupt_controller/**
   driver/dts/arm64/broadcom/bcm2710.dtsi driver/dts/bindings/** driver/include/zephyr/**
   driver/soc/** driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig

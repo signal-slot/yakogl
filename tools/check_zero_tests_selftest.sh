@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # gate-row: row: tools   check.sh: a named test target with 0 tests is a red row
+# gate-row: scope: local
 # gate-row: run: tools/check_zero_tests_selftest.sh
-# gate-row: scope: tools local
 # gate-row: reads: Cargo.toml tools/check.sh tools/testdata/zero_tests/**
 #
 # Pins that a test row naming a test target (`--test X`) that holds no test is

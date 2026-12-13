@@ -18,7 +18,6 @@
 # gate-row: row: tools   am62p second stage: mkboot images (stored, deflate, LZ4) decoded by the loader's Rust
 # gate-row: run: tools/gate/rows/tools-am62p-stage2.sh
 # gate-row: gap-unless: tools/gate/rows/tools-am62p-stage2.sh --probe
-# gate-row: scope: tools
 # gate-row: reads: Cargo.lock Cargo.toml capi/Cargo.toml driver/rust/Cargo.toml
 # gate-row:   driver/samples/zephyr/boot_stage2/loader/** driver/tools/pvrlab/runner/Cargo.toml
 # gate-row:   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml

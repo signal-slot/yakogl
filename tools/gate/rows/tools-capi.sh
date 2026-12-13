@@ -34,14 +34,12 @@
 #
 # gate-row: row: tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress
 # gate-row: run: tools/gate/rows/tools-capi.sh coverage
-# gate-row: scope: tools pvr
 # gate-row: uses: r:capi-debug
 # gate-row: reads: **/*.rs include/EGL/** include/GLES2/** include/GLES3/** src/gl/**
 # gate-row:   tools/api_coverage.py tools/gate/cargo.sh
 #
 # gate-row: row: tools   api coverage: 0 ES 2.0 core + 0 EGL 1.x core entry points missing from the exports
 # gate-row: run: tools/gate/rows/tools-capi.sh pinned
-# gate-row: scope: tools pvr
 # gate-row: uses: r:capi-debug
 # gate-row: reads: **/*.rs include/EGL/** include/GLES2/** include/GLES3/** src/gl/**
 # gate-row:   tools/api_coverage.py tools/gate/cargo.sh

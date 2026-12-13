@@ -4,8 +4,8 @@
 # The DK's U-Boot one-shot (scripts, mkimage step, runner, QEMU test): the
 # tools rows that run its self-tests.
 
-# mp2-mmc.cmd: driver/tools/mp2-standalone/selftest.sh (scope drivers)
-# compares its constants with this file's, so the file also reaches that row.
+# mp2-mmc.cmd: driver/tools/mp2-standalone/selftest.sh compares its
+# constants with this file's, so that row reads the file.
 paths: mp2-mmc.cmd
 scope: tools drivers
 
@@ -16,8 +16,8 @@ scope: tools
 # mkimage step (selftest.sh; without U-Boot's mkimage on PATH it counts the
 # comparison as skipped, MP2_REQUIRE_MKIMAGE=1 fails it), and the runner
 # (oneshot.sh) through oneshot_selftest.sh with its tools stubbed. No input
-# key: each runs on synthetic input every time. Their scope is this
-# directory's claim (tools).
+# key: each runs on synthetic input every time. Each row declares what it
+# reads.
 row: tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step
 run: driver/tools/uboot-mp2/selftest.sh
 reads: driver/boards/st/stm32mp257f_dk/stm32mp257f_dk_stm32mp257fxx_a35.dts

@@ -2,14 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The path-to-scope map check.sh --changed selects rows by, and the plans of
-# a docs, a V3D, a gl_test and a shared-layer change. It starts about 16
+# The path-to-scope map check.sh --changed selects rows by, the selection of
+# the rows that declare their reads, and the plans of a docs, a V3D, a
+# gl_test and a shared-layer change. It starts about 16
 # check.sh plans at once (its first `wait`), so it weighs 16 cores in the
 # pool (as many as the pool has, if fewer).
 # gate-row: row: tools   check.sh --changed: the path-to-scope map and four plans
+# gate-row: scope: local
 # gate-row: run: tools/check_scope_selftest.sh
-# gate-row: scope: tools local
 # gate-row: weight: 16
+# gate-row: reads: **/*.rs **/*.sh **/*.py **/check.rows **/Cargo.toml Cargo.lock tools/**
 #
 # Checks how tools/check.sh --changed selects rows. A path that lands in the
 # wrong scope skips the rows that would have caught its break.
@@ -18,8 +20,9 @@
 # row, test file or path edits nothing here (issue #25328). What it checks:
 # - the rules of the map that do not depend on the tree's rows: a shared
 #   layer and an unknown path reach every row, a new tool and its self-test
-#   the tools rows, a document the docs and tools rows (issue #25243), a test
-#   file the tests scope, and the tree key's reach;
+#   the tools scope, a document no scoped row, a test file the tests scope;
+# - that a row that declares its reads (a script row) is planned exactly
+#   when its globs match a changed path (tools/check_reads.py reached);
 # - for every row of the full plan, that a change of each file it names (a
 #   test target it runs, a path in its label) plans it
 #   (tools/check_row_reach.py, from YAKOGL_CHECK_PLAN=reach), and that each
@@ -121,20 +124,21 @@ want tools/check_reads.py all
 want tools/reads/rowtrace.c all
 # paths narrowed from `all` to the rows that read them (docs/ci.md, "Narrowed
 # scopes"): scripts only the tools self-tests read, the licence allowlist, and
-# the release tools' list and fixtures
+# the release tools' list and fixtures (the licence audit and the redaction
+# scan read them: their reads reach them)
 want tools/mp2s_session.sh tools
 want tools/mp2_qemu_check.sh tools
 want tools/board-session-lib.sh all
 want tools/imx95_bbm_record.sh tools
-want tools/license_audit.allow "tools licence"
-want tools/release/snapshot-exclude "tools licence"
-want tools/release/testdata/redaction-scan/deqp-version.txt "tools licence"
+want tools/license_audit.allow tools
+want tools/release/snapshot-exclude tools
+want tools/release/testdata/redaction-scan/deqp-version.txt tools
 want check.rows all
-# a document reaches the tools rows, which read the documents (issue #25243):
-# no list says which row reads which, so none is left out
-want docs/standalone-boot.md "docs tools"
-want website/index.html "docs tools"
-want tools/mali/README.md "docs tools"
+# a document reaches no scoped row: the rows that read documents are script
+# rows, and their reads name the documents (issue #25243)
+want docs/standalone-boot.md docs
+want website/index.html docs
+want tools/mali/README.md docs
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
 # A stand-in west workspace, so the image rows are planned rather than gaps
 # (plan mode runs nothing, so the directory only has to exist).
@@ -168,16 +172,19 @@ ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3
   YAKOGL_CHECK_PLAN=reach tools/check.sh > "$pl/listing" 2>&1 &
 real_plan docs/standalone-boot.md > "$pl/docs" &
 real_plan src/gl/draw.rs > "$pl/full" &
+# every row: a run without --changed
+ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
+  YAKOGL_CHECK_PLAN=1 tools/check.sh 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$pl/every" &
 real_plan tests/es3_tf_api.rs > "$pl/tests" &
 real_plan src/v3d/job.rs > "$pl/v3d" &
 real_plan tools/mali/pan_shc.c > "$pl/pan_shc" &
 real_plan driver/boards/st/stm32mp257f_dk/board.yml > "$pl/board" &
-PLAN_V3D_TREE=$PWD/build/check/plan-notmesa real_plan src/v3d/job.rs > "$pl/notmesa" &
+PLAN_V3D_TREE=$PWD/build/check/plan-notmesa real_plan driver/src/v3d/v3d_cl.h > "$pl/notmesa" &
 YAKOGL_CHECK_CONFIGS="host-test,gpu-powervr" real_plan src/pvr/draw.rs > "$pl/narrowed" &
 ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
-  YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=src/v3d/job.rs tools/check.sh --no-clippy --changed HEAD > "$pl/noclippy" 2>&1 &
+  YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="src/v3d/job.rs driver/src/v3d/v3d_cl.h" tools/check.sh --no-clippy --changed HEAD > "$pl/noclippy" 2>&1 &
 env -u ZEPHYR_WS GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
-  YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=src/v3d/job.rs tools/check.sh --no-clippy --only "$only_re" --changed HEAD > "$pl/only" 2>&1 &
+  YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="src/v3d/job.rs driver/src/v3d/v3d_cl.h" tools/check.sh --no-clippy --only "$only_re" --changed HEAD > "$pl/only" 2>&1 &
 env -u ZEPHYR_WS YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=tools/probes/stm32mp257f_dk/mp2_hello/src/main.c \
   tools/check.sh --changed HEAD > "$pl/nozephyr" 2>&1 &
 local_plan src/gl/draw.rs > "$pl/local" &
@@ -305,8 +312,7 @@ stm32_paths=(driver/boards/st/stm32mp257f_dk/board.yml driver/soc/st/stm32mp2x_a
   driver/zephyr/lib/board/stm32mp2/stm32mp2_wdog.c tools/probes/stm32mp257f_dk/mp2_gpu/src/main.c)
 rpi_zero_paths=(driver/boards/raspberrypi/rpi_zero_2w/rpi_zero_2w.dts driver/UPSTREAM.zephyr-rpi_zero_2w)
 treekey_paths=(tests/treekey_probe.rs tests/mali_treekey_probe.rs src/pvr/draw.rs driver/rust/src/treekey_probe.rs
-  tools/check_tree_key_scan.py)
-not_treekey_paths=(docs/notes/x.md tools/cts/fault-record.py)
+  tools/check_tree_key_scan.py docs/notes/x.md tools/cts/fault-record.py)
 plan_sets=(docs/standalone-boot.md tools/cts/fault-record.py docs/es3-cts-failures.md
   tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv src/v3d/job.rs src/mali/genxml/pack.rs
   tools/hostharness/glmark2/run.sh tools/mali/pan_shc.c driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c
@@ -316,8 +322,8 @@ plan_sets=(docs/standalone-boot.md tools/cts/fault-record.py docs/es3-cts-failur
   driver/samples/zephyr/glmark2/src/gm_perf_page.h
   tools/yakogl-tools/src/recordcmd.rs driver/tools/pvrlab/gl_test.c "src/gl/draw.rs docs/x.md"
   tools/mali/panthor/src/dev.rs tests/es3_srgb.rs tests/common/mod.rs "tests/es3_tf_api.rs src/gl/draw.rs"
-  tests/fixtures/v3d_texref.txt "${treekey_paths[@]}" "${not_treekey_paths[@]}" src/gl/draw.rs
-  tests/es3_tf_api.rs tests/es3_pvr_modf.rs driver/boards/st/stm32mp257f_dk/board.yml)
+  tests/fixtures/v3d_texref.txt "${treekey_paths[@]}" src/gl/draw.rs
+  tests/es3_tf_api.rs tests/es3_pvr_modf.rs driver/boards/st/stm32mp257f_dk/board.yml driver/src/v3d/v3d_cl.h)
 mkdir "$pl/reach" || exit 2
 python3 -I tools/check_row_reach.py --plans "$pl/reach" "${plan_sets[@]}" < "$pl/listing"
 # plan <paths>: the plan of a change of <paths>, from the listing
@@ -349,14 +355,37 @@ same() {
 }
 # rows <kinds> <plan output>: the names of the rows printed as one of <kinds>
 rows() { printf '%s\n' "$2" | grep -E "^($1) " | cut -c7-; }
+# readers [<paths>]: the rows of the listing that declare their reads (their
+# label, or a gap's text, then the unit separator and the globs); with
+# <paths>, the names of those whose globs match one of the paths, as
+# check.sh asks tools/check_reads.py
+readers() {
+  grep -E $'^(plan|gap) .*\t.*; globs .' "$pl/listing" | cut -c7- | sed $'s/\treach .*; globs /\x1f/' |
+    if [ $# -eq 0 ]; then cut -d$'\x1f' -f1; else
+      # shellcheck disable=SC2086  # the paths are words
+      python3 -I tools/check_reads.py reached $1
+    fi
+}
+# by_reads <label> <paths> <plan output>: the rows that declare their reads
+# are planned (or gaps) exactly when their globs match one of the paths: no
+# reader of a path is left out, and no other is planned (but a lane's
+# writer, which a planned reader of the lane brings along)
+by_reads() {
+  local want got extra lane_w tables='^gen     precompiled tables for the tier configurations$'
+  # (the tier tables are the runner's: planned before their first reader)
+  want=$(readers "$2" | grep -vE "$tables" | sort -u)
+  got=$(comm -12 <(rows 'plan|gap' "$3" | sed -E 's/ +\[[0-9?]+s\]$//' | grep -vE "$tables" | sort -u) <(readers | sort -u))
+  same "$1: the rows that read it" "$want" "$(comm -12 <(printf '%s\n' "$want") <(printf '%s\n' "$got"))"
+  lane_w=$(grep -E $'^(plan|gap) .*\t.*; uses[^;]* w:' "$pl/listing" | cut -c7- | cut -f1 | sort -u)
+  extra=$(comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$got") | comm -23 - <(printf '%s\n' "$lane_w"))
+  same "$1: no row that does not read it" "" "$extra"
+}
 out=$(plan docs/standalone-boot.md)
 docs_plan=$out
-expect "docs: the summary" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*skipped \(--changed HEAD, scopes: docs tools ' "$out"
-# A docs change reaches the rows every change reaches (scope all, the licence
-# audit and the redaction scan) and every tools row: its plan is the plan of
-# a tools file, and it holds the rows that read documents.
-tools_plan=$(plan tools/cts/fault-record.py)
-same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(rows 'plan|gap' "$out")"
+expect "docs: the summary" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*skipped \(--changed HEAD, scopes: docs \)' "$out"
+# A docs change reaches the rows every change reaches (scope all) and the
+# rows that read the document (their reads), and no other.
+by_reads "docs" docs/standalone-boot.md "$out"
 # scoped_rows <scope>...: the rows of the full listing (plan or gap) that one
 # of the scopes reaches
 scoped_rows() {
@@ -371,21 +400,17 @@ planned() {
   miss=$(comm -23 <(printf '%s\n' "$2" | grep . | sort -u) <(rows 'plan|gap' "$3" | sort -u))
   [ -z "$miss" ] || { echo "FAIL $1:"; printf '%s\n' "$miss" | sed 's/^/  not planned: /'; fails=$((fails + 1)); }
 }
-# every row the tools, licence and all scopes reach: the documents' readers
-planned "docs: every row of the tools, licence and all scopes" "$(scoped_rows tools licence all)" "$out"
+# every row the all scope reaches
+planned "docs: every row of the all scope" "$(scoped_rows all)" "$out"
 expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
-want docs/es3-cts-failures.md "docs tools"
-want docs/es3/host-gles3-tip.tsv "docs tools"
-# the document a tools row reads, changed alone, plans what any document plans
-out=$(plan docs/es3-cts-failures.md)
-same "es3-cts-failures.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+want docs/es3-cts-failures.md docs
+want docs/es3/host-gles3-tip.tsv docs
 # c35b3702 changed docs/es3-cts-failures.md alone; the self-test that read
 # the document was not in its plan, passed nowhere, and main was red after the
-# merge. A change of the document plans the scope readers row (every change
-# does: it fails when a row reads a path its scope does not name) and every
-# row the checker finds reading the document today, whichever they are.
-expect "c35b3702: the scope readers row" \
-  '^plan  tools   scope readers: every tracked file a row reads reaches it \(check_scope_readers\.py\)$' "$out"
+# merge. A change of the document plans every row that reads it: the rows
+# whose reads name it, and every row the scope checker finds reading it today.
+out=$(plan docs/es3-cts-failures.md)
+by_reads "c35b3702" docs/es3-cts-failures.md "$out"
 expect "c35b3702: the checker listed the readers" '^check_scope_readers: [0-9]+ row\(s\), ' "$(cat "$pl/readers")"
 # (the checker prints a label with its runs of blanks made one)
 checks=$((checks + 1))
@@ -401,9 +426,10 @@ expect "a slice file: the slice format check" "^plan  tools   tools/cts/slices-s
 out=$(plan src/v3d/job.rs)
 expect "v3d: its clippy row" '^plan  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
 expect "v3d: its image" '^plan  zephyr  rpi4 ' "$out"
-expect "v3d: the Mesa reference" '^plan  run     v3d job_check' "$out"
 expect "v3d: no PowerVR row" '^skip  clippy  host-test,gpu-powervr$' "$out"
-expect "v3d: no AM62P image" '^skip  zephyr  am62p gl_test image, -Werror' "$out"
+by_reads "v3d" src/v3d/job.rs "$out"
+# the C packer the Mesa reference rows compare
+expect "v3d: the Mesa reference" '^plan  run     v3d job_check' "$(plan driver/src/v3d/v3d_cl.h)"
 # the gl_test images with the multisample overlay (rows of tools/check.rows):
 # a change of gl_test.c, of the overlay or of src/gl reaches the three; a V3D
 # change only the Pi 4's
@@ -414,8 +440,6 @@ for msaa_path in driver/tools/pvrlab/gl_test.c driver/samples/zephyr/gl_test/msa
   done
 done
 expect "v3d: the Pi 4's gl_test image with msaa-fbo.conf" '^(plan|gap)  zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror' "$out"
-expect "v3d: no AM62P gl_test image with msaa-fbo.conf" '^skip  zephyr  am62p gl_test image with msaa-fbo.conf, -Werror' "$out"
-expect "v3d: no precompiled tables" '^skip  gen     precompiled table gpu-powervr:' "$out"
 expect "v3d: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 # --no-clippy (a pull request's run): the same change plans no clippy row; each
 # is counted as left to the nightly, never as a gap or a skip. Without the
@@ -460,7 +484,7 @@ mali_all_es2='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,r
 expect "mali: every tests/ target" "$mali_all" "$out"
 expect "mali: every tests/ target, report-es2" "$mali_all_es2" "$out"
 expect "mali: the generated packers" '^plan  gen     src/mali/genxml == tools/mali/gen_pack_rs.py' "$out"
-expect "mali: the generated ISA table" '^plan  gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py' "$out"
+by_reads "mali genxml" src/mali/genxml/pack.rs "$out"
 expect "mali: no V3D row" '^skip  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
 # the shader NIR path's product test: its feature's rows (the test rows are
 # declared in tests/mali_shader_nir.rs and tests/mali_locals.rs)
@@ -473,13 +497,11 @@ expect "mali: the shader NIR path's clippy row" '^plan  clippy  host-test,gpu-ma
 out=$(plan tools/hostharness/glmark2/run.sh)
 expect "hostharness: the glmark2 corpus row" '^plan  test    glmark2 corpus generated from GLMARK2_SRC' "$out"
 expect "hostharness: not every row" '^check.sh: .*\(--changed HEAD, scopes: tools \)' "$out"
+# a row that is a gap (its gap-unless fails) is reached by its reads too
 out=$(plan tools/mali/pan_shc.c)
 expect "mali: the pan_shc row, a gap without MESA_PAN_TREE" '^gap   mali pan_shc on the tri pair, the blend references and blend_nir_rules.rs: no MESA_PAN_TREE' "$out"
-expect "mali: the snir tables row, a gap without MESA_PAN_TREE" '^gap   mali snir tables == gen_nir_tables.py: no MESA_PAN_TREE' "$out"
-expect "mali: the pan_ref_diff self-test needs no Mesa tree" '^plan  run     mali pan_ref_diff and ref_cases self-test' "$out"
-expect "mali: the route_cells self-test" '^plan  run     mali route_cells self-test$' "$out"
-expect "mali: route.sh measure runs" '^plan  run     mali route.sh measure on tools/mali/testdata' "$out"
 expect "mali: the snir fold vectors row, a gap without MESA_PAN_TREE" '^gap   mali snir fold vectors == nir_fold_vectors.sh: no MESA_PAN_TREE' "$out"
+by_reads "mali pan_shc.c" tools/mali/pan_shc.c "$out"
 expect "mali: not every row" '^check.sh: .*\(--changed HEAD, scopes: mali \)' "$out"
 out=$(plan driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c)
 expect "nanopc_t6 glue: its image" '^plan  zephyr  nanopc_t6 t6_hello image' "$out"
@@ -494,13 +516,19 @@ expect "nanopc_t6 glue: the drivers crate tests" '^plan  test    yakogl-drivers'
 # the Mali firmware row (a plan row here; on a run, `needs` makes it a gap
 # naming the file where MALI_CSFFW or deps-env.sh's place has none)
 expect "nanopc_t6 glue: the firmware row" '^plan  test    yakogl-drivers gpu::mali on the board.s mali_csffw.bin' "$out"
-# the STM32MP257F-DK: each of its paths plans the board's five image rows
+# the STM32MP257F-DK: each of its board files plans the board's five image
+# rows; a probe's source, its own image
 for p in "${stm32_paths[@]}"; do
   out=$(plan "$p")
-  for img in "mp2_hello image \(the return trial, the watchdog marker\)" "mp2_identify image" "mp2_gpu image" \
-    "gc_fence image" "gc_clear image"; do
+  case "$p" in
+  tools/probes/*) imgs=("mp2_gpu image") ;;
+  *) imgs=("mp2_hello image \(the return trial, the watchdog marker\)" "mp2_identify image" "mp2_gpu image"
+    "gc_fence image" "gc_clear image") ;;
+  esac
+  for img in "${imgs[@]}"; do
     expect "stm32mp257f_dk $p: the $img row" "^plan  zephyr  stm32mp257f_dk $img" "$out"
   done
+  by_reads "stm32mp257f_dk $p" "$p" "$out"
 done
 # without a west workspace its image rows are the zephyr rows' one gap, never a pass
 out=$(cat "$pl/nozephyr")
@@ -527,24 +555,25 @@ expect "verdin_imx95 probe: the probe images row" '^plan  zephyr  verdin_imx95 p
 out=$(plan driver/samples/zephyr/glmark2/CMakeLists.txt)
 expect "verdin_imx95 glmark2 sample: the glmark2 iMX95 image row" '^plan  zephyr  verdin_imx95 glmark2 image' "$out"
 out=$(plan driver/zephyr/lib/board/rpi5/rpi_wdog.c)
-expect "board layer: the rpi_5 probe images row" '^plan  zephyr  rpi_5 probe images' "$out"
-# the Raspberry Pi Zero 2 W's carried files: its image row and the row that
-# compares them with upstream's hashes
+expect "board layer: the rpi_5 gl_test image row" '^plan  zephyr  rpi_5 gl_test image' "$out"
+by_reads "board layer" driver/zephyr/lib/board/rpi5/rpi_wdog.c "$out"
+# the Raspberry Pi Zero 2 W's carried files: the row that compares them with
+# upstream's hashes, and the image row of the files its build reads
 for p in "${rpi_zero_paths[@]}"; do
   out=$(plan "$p")
-  expect "rpi_zero_2w $p: the image row" '^plan  zephyr  rpi_zero_2w hello_world image' "$out"
   expect "rpi_zero_2w $p: the upstream hash row" \
     '^plan  sha256  driver/ Zephyr files for rpi_zero_2w' "$out"
+  by_reads "rpi_zero_2w $p" "$p" "$out"
 done
-# The rows of the licence scope (the licence audit, the redaction scan) read
-# every tracked file: any added or changed path reaches them, whatever scope
+expect "rpi_zero_2w: the image row" '^plan  zephyr  rpi_zero_2w hello_world image' "$(plan "${rpi_zero_paths[0]}")"
+# The rows that read every tracked file (`reads: **`: the licence audit, the
+# redaction scan) are reached by any added or changed path, whatever scope
 # the path has (7bd8a8e94 added data under tools/v3d and no row that audits
 # licences ran).
-licence_rows=$(scoped_rows licence)
-checks=$((checks + 1))
-[ -n "$licence_rows" ] || { echo "FAIL the licence scope reaches no row"; fails=$((fails + 1)); }
+licence_rows=$(grep -E $'^(plan|gap) .*\t.*; globs (.* )?\*\*( |$)' "$pl/listing" | cut -c7- | cut -f1)
+expect "the licence audit reads every file" '^tools   licence audit ' "$licence_rows"
 for p in tools/v3d/shim71/clear.clif docs/standalone-boot.md src/pvr/draw.rs; do
-  planned "licence rows: a change of $p reaches them" "$licence_rows" "$(plan "$p")"
+  planned "whole-tree readers: a change of $p reaches them" "$licence_rows" "$(plan "$p")"
 done
 out=$(plan src/pvr/draw.rs)
 expect "pvr: no firmware row" '^skip  test    yakogl-drivers gpu::mali on the board.s mali_csffw.bin' "$out"
@@ -560,9 +589,12 @@ expect "gl_test: the three images" '^plan  zephyr  imx8mp ' "$out"
 expect "gl_test: its cc arms" '^plan  cc      gl_test.c ' "$out"
 expect "gl_test: the shader header" '^plan  gen     gl_test_shaders' "$out"
 expect "gl_test: no host suite" '^skip  test    host-test,gpu-powervr$' "$out"
+# a shared layer: every row that has a scope, and the rows that read it
 out=$(plan "src/gl/draw.rs docs/x.md")
-expect "a shared layer: every row" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*, 0 skipped \(--changed HEAD, scopes: all\)' "$out"
+expect "a shared layer: every scope" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*skipped \(--changed HEAD, scopes: all\)' "$out"
 expect "a shared layer: the path is named" '^      every row: src/gl/draw.rs$' "$out"
+same "a shared layer: no row with a scope skipped" "" "$(comm -23 <(rows skip "$out" | sort -u) <(readers | sort -u))"
+by_reads "a shared layer" "src/gl/draw.rs docs/x.md" "$out"
 # The tier tables are made exactly when a selected row reads them (#127):
 # with CONFIGS narrowed to a set without `precompiled-shaders`, the
 # no-compiler rows (not CONFIGS rows) still run, so the table row is planned,
@@ -598,9 +630,9 @@ out=$(cat "$pl/narrowed")
 expect "narrowed CONFIGS: the no-compiler rows" "^${nocomp//[()]/.}\$" "$out"
 order "narrowed CONFIGS: the tables before their first reader" "$gen" "$nocomp" "$out"
 count "narrowed CONFIGS: the table row once" "^plan  gen     precompiled tables for the tier" 1 "$out"
-# the control: the full plan keeps its rows, the table row once, before the
-# first CONFIGS row that reads the tables
-out=$(cat "$pl/full")
+# the control: the full plan (a run without --changed) keeps its rows, the
+# table row once, before the first CONFIGS row that reads the tables
+out=$(cat "$pl/every")
 # Every row is in it, as a plan row or a gap (a row whose tool this host
 # lacks is a gap here and a plan row on the gate host): none is skipped, and
 # its rows are the rows the docs plan above prints, planned or skipped. So a
@@ -618,11 +650,11 @@ count "docs: no table row" "^plan  gen     precompiled tables for the tier" 0 "$
 # A change confined to tests/ (scope tests): the test rows of the targets it
 # reaches, and what every change reaches; no image, driver, sample, aarch64,
 # table or tool row (tools/check_tests_reach.py names the targets).
-want tests/es3_tf_api.rs "tests treekey"
-want tests/common/mod.rs "tests treekey"
-want tests/usc_exec/mod.rs "tests treekey"
+want tests/es3_tf_api.rs tests
+want tests/common/mod.rs tests
+want tests/usc_exec/mod.rs tests
 want tests/fixtures/v3d_texref.txt tests
-want tools/release/redaction-scan.allow licence
+want tools/release/redaction-scan.allow tools
 tests_plan=$(cat "$pl/tests")
 expect "tests: the summary" 'scopes: tests' "$tests_plan"
 expect "tests: the targets" '^check.sh: tests scope: targets .*es3_tf_api' "$tests_plan"
@@ -640,19 +672,21 @@ expect "tests: the whole-directory Mali row, report-es2" "$mali_all_es2" "$tests
 v3d_plan=$(plan src/v3d/job.rs)
 expect "v3d: the whole-directory tests row" "$v3d_all" "$v3d_plan"
 count "v3d: the whole-directory tests row, once" "$v3d_all" 1 "$v3d_plan"
-expect "tests: no image" '^skip  zephyr  am62p gl_test image, -Werror' "$tests_plan"
-expect "tests: no table proof" '^skip  gen     precompiled table gpu-powervr:' "$tests_plan"
 expect "tests: fmt runs" '^plan  cargo fmt --check$' "$tests_plan"
-planned "tests: the licence rows" "$licence_rows" "$tests_plan"
-# The rows a change confined to tests/ never plans: an image, a driver, cc, run
-# or check row, a check.sh or board tool. `+` after a kind, not a count of
-# spaces: a label pads its kind to eight columns (`tools   check.sh ...`), and
-# a pattern with one space too few matches no row at all.
+planned "tests: the whole-tree readers" "$licence_rows" "$tests_plan"
+by_reads "tests" tests/es3_tf_api.rs "$tests_plan"
+# The rows with a scope a change confined to tests/ never plans: an image, a
+# driver, cc, run or check row, a check.sh or board tool (a row that
+# declares its reads runs when it reads the change, above). `+` after a
+# kind, not a count of spaces: a label pads its kind to eight columns
+# (`tools   check.sh ...`), and a pattern with one space too few matches no
+# row at all.
 not_for_tests='^plan +((zephyr|cc|run|check) |tools +(tools/)?(check|board)|clippy +yakogl-)'
-if grep -qE "$not_for_tests" <<<"$tests_plan"; then
+checks=$((checks + 1))
+if comm -23 <(rows plan "$tests_plan" | sed -E 's/ +\[[0-9?]+s\]$//' | sort -u) <(readers | sort -u) | sed 's/^/plan  /' |
+  grep -qE "$not_for_tests"; then
   echo "FAIL tests: an image, driver, cc, run, check or tool row is planned"; fails=$((fails + 1))
 fi
-checks=$((checks + 1))
 # a narrowed run builds the targets the change reaches and no other
 expect "tests: one file, one target" '^check.sh: tests scope: targets es3_srgb$' "$(plan tests/es3_srgb.rs)"
 # a shared module reaches the targets that use it, and a mix with src/ is every row
@@ -661,46 +695,43 @@ mix_plan=$(plan "tests/es3_tf_api.rs src/gl/draw.rs")
 expect "tests: a tests/ and src/ mix is every row" 'scopes: all' "$mix_plan"
 # The control of the check above: in a plan of every row the pattern names a
 # row of each kind, so a tests-only plan that held one would be refused.
-refused=$(printf '%s\n' "$mix_plan" | grep -E "$not_for_tests")
+refused=$(grep -E "$not_for_tests" "$pl/every")
 for kind in 'zephyr  ' 'cc      ' 'run     ' 'check   ' 'tools   check\.sh ' 'tools   board\.sh ' \
   'tools   tools/check_' 'tools   tools/board_' 'clippy  yakogl-'; do
   expect "tests: the pattern refuses a '$kind' row" "^plan  $kind" "$refused"
 done
 # a fixture a tool outside tests/ reads is every row
 expect "tests: a fixture a tool reads is every row" 'scopes: all' "$(plan tests/fixtures/v3d_texref.txt)"
-# The tree key row (scope treekey): every .rs file the scan reads reaches it,
-# a test file with a GPU's scope too, and so does the scan itself; a document
-# and a tools/cts script do not (TREE_KEY_SCAN_DIRS in tools/check.sh).
-want tools/check_tree_key_scan.py "tools treekey"
-want driver/samples/zephyr/gl_test/check/src/main.rs "samples treekey"
-want tools/precompile/src/main.rs "precompile treekey"
+# The claims of the back ends' crates and of the scan's directories.
+want tools/check_tree_key_scan.py tools
+want driver/samples/zephyr/gl_test/check/src/main.rs samples
+want tools/precompile/src/main.rs precompile
 want driver/samples/zephyr/gl_test/src/main_am62p.c samples
 want src/pvr/ffi_layout_check.c pvr
 # a back end's crate is its GPU's: its manifest, its root, its build script
 want src/pvr/Cargo.toml pvr
-want src/pvr/lib.rs "pvr treekey"
-want src/pvr/hooks.rs "pvr treekey"
-want src/pvr/build.rs "pvr treekey"
+want src/pvr/lib.rs pvr
+want src/pvr/hooks.rs pvr
+want src/pvr/build.rs pvr
 want src/vivante/Cargo.toml vivante
-want src/vivante/lib.rs "vivante treekey"
-want src/vivante/hooks.rs "vivante treekey"
-want src/vivante/build.rs "vivante treekey"
+want src/vivante/lib.rs vivante
+want src/vivante/hooks.rs vivante
+want src/vivante/build.rs vivante
 want src/v3d/Cargo.toml v3d
-want src/v3d/lib.rs "v3d treekey"
-want src/v3d/hooks.rs "v3d treekey"
+want src/v3d/lib.rs v3d
+want src/v3d/hooks.rs v3d
 want src/mali/Cargo.toml mali
-want src/mali/lib.rs "mali treekey"
-want src/mali/hooks.rs "mali treekey"
-want src/core/gpu/pvr.rs "pvr treekey"
-want src/core/gpu/pvr/target_keys.rs "pvr treekey"
-want src/core/gpu/vivante.rs "vivante treekey"
-want src/core/gpu/vivante/profile.rs "vivante treekey"
+want src/mali/lib.rs mali
+want src/mali/hooks.rs mali
+want src/core/gpu/pvr.rs pvr
+want src/core/gpu/pvr/target_keys.rs pvr
+want src/core/gpu/vivante.rs vivante
+want src/core/gpu/vivante/profile.rs vivante
+# The tree key row lists the tree (its reads are every file): every .rs
+# file the scan reads reaches it, and so does any other path.
 treekey='^plan  tools   tree key: every path a test names is under TEST_TREE_PATHS$'
 for p in "${treekey_paths[@]}"; do
   expect "tree key: $p reaches its row" "$treekey" "$(plan "$p")"
-done
-for p in "${not_treekey_paths[@]}"; do
-  expect "tree key: $p does not reach its row" '^skip  tools   tree key: ' "$(plan "$p")"
 done
 # --local: a shared-layer change runs the local set only
 out=$(cat "$pl/local")
@@ -713,6 +744,7 @@ expect "local: the tree key row" "$treekey" "$out"
 expect "local: no report-es2 pair" '^skip  test    host-test,gpu-powervr,shaderc-online,report-es2$' "$out"
 expect "local: no image" '^skip  zephyr  am62p gl_test image, -Werror' "$out"
 expect "local: no table proof" '^skip  gen     precompiled table gpu-powervr:' "$out"
+expect "local: a script row of the local set" '^plan  tools   check.sh --jobs: ' "$out"
 # One gap: its shaderc-online rows compile tests/es3_shaderc_corpus.rs, and the
 # plans here run without the dEQP corpus (DEQP_GLES3_TEST_DIR unset above).
 expect "local: the summary says so" '^check.sh: [0-9]+ ok, 0 failed, 1 gap\(s\).*skipped \(--local HEAD, scopes: all\)' "$out"
@@ -760,14 +792,15 @@ esac
 # maps to runs in the full plan only, never for a change of its files. The
 # scopes a path can have are the words the arms of path_scopes() set, the
 # scopes of the claims of the check.rows files (tools/check_rows.py
-# --claims; a row block's `scope:` claims no path), and treekey
-# (scope_of_path()).
+# --claims; a row block's `scope:` claims no path), and `local`, the mark
+# of the --local set.
 checks=$((checks + 1))
-selectable=" all local licence treekey $( { sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh tools/gate/*.sh |
+selectable=" all local $( { sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh tools/gate/*.sh |
   sed -nE 's/.*\) PATH_SCOPES="?([a-z0-9 ]+)"? ;;$/\1/p'
   python3 -I tools/check_rows.py --claims | cut -f3; } |
   tr ' ' '\n' | grep . | sort -u | tr '\n' ' ')"
-bad=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach \\(.*\\); tests.*$/\\2\t\\1/p' |
+# (a row with no scope, which declares its reads, names none)
+bad=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach \\([^;]\\{1,\\}\\); tests.*$/\\2\t\\1/p' |
   while IFS=$'\t' read -r row_scopes label; do
     for w in $row_scopes; do
       case "$selectable" in *" $w "*) ;; *) echo "  '$label': scope '$w'" ;; esac
@@ -829,6 +862,8 @@ for why in fn:run_row setup shell; do
   expect "script, machinery $why: every row" "^      every row: tools/check.sh \(outside the row definitions: ([^ ]+ )*$why( [^ ]+)*\)$" "$out"
 done
 expect "script, machinery: the test row runs" "$heavy" "$out"
+same "script, machinery: every row that declares its reads runs" "" \
+  "$(comm -12 <(rows skip "$out" | sort -u) <(readers | sort -u))"
 # a part of the script is the script: its definitions say what a change of
 # it reaches, not its claim (every row)
 out=$(cat "$pl/script.part_comment")
@@ -851,7 +886,7 @@ expect "script, old base: every row" "^      every row: tools/check.sh \(the mer
 expect "script, old base: the test row runs" "$heavy" "$out"
 # a row's command, with another path: the changed row, its scope's rows
 out=$(cat "$pl/rows.command")
-expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
+expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali $' "$out"
 expect "script, command: the row runs" '^plan  no table in the artefact$' "$out"
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
@@ -891,12 +926,11 @@ grep -qxF "plan  ${first_block[2]}" <<<"$out" ||
 expect "rows, a row block changed: no scope is reached" "^check.sh: --changed HEAD: 1 path\(s\), scopes: none\$" "$out"
 expect "rows, a row block changed: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
 expect "rows, a row block changed: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
-# exactly that row on top of what a change of no row runs (the comment case
-# above: the rows whose program reads tools/check.sh, the rows every change
-# reaches); no other row of its directory's claim, no row by a scope
-same "rows, a row block changed: that row and what a change of no row runs" \
-  "$( { rows 'plan|gap' "$(cat "$pl/script.comment")"; echo "${first_block[2]}"; } | sort -u)" \
-  "$(rows 'plan|gap' "$out")"
+# of the rows that declare their reads, exactly the rows that read the file
+# (and that row, if it is one); no other row of its directory's claim
+same "rows, a row block changed: that row and the rows that read the file" \
+  "$( { readers "${first_block[1]}"; readers | grep -xF -- "${first_block[2]}"; } | sort -u)" \
+  "$(comm -12 <(rows 'plan|gap' "$out" | sort -u) <(readers | sort -u))"
 out=$(cat "$pl/rows.refused")
 # (the reason may be the refusal or what it leaves out of the base's rows:
 # a key function no row of the refused base uses is machinery there)

@@ -7,8 +7,8 @@
 # is measured with its linker, one above its class fails its row, and the
 # compilers that wait for memory wait in flock(1).
 # gate-row: row: tools   check_rustc_slot.py: the memory classes hold their compilers
+# gate-row: scope: local
 # gate-row: run: tools/check_rustc_slot_selftest.sh
-# gate-row: scope: tools local
 # gate-row: reads: **/Cargo.toml tools/check.sh tools/gate/*.sh tools/check_rustc_slot.py
 # gate-row:   tools/reads/rowtrace.c tools/selftest_checks.sh
 #

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The glmark2 host harness's rows (tools/check_rows.py --blocks); their
-# scope is the claim of tools/hostharness (tools).
+# The glmark2 host harness's rows (tools/check_rows.py --blocks); each
+# row declares what it reads.
 
 # tools/hostharness/glmark2/compare.py on its fixture run directories: the
 # before/after ms-per-frame table of two GM2_PROFILE runs. Host only.

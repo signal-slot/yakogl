@@ -10,7 +10,6 @@
 # the usual places); a gate host without it is a red row.
 # gate-row: row: gen     src/pvr/csbgen.rs + csbgen_wrap.c == bindgen
 # gate-row: run: tools/gate/rows/pvr-csbgen-bindings.sh
-# gate-row: scope: pvr toolscrate
 # gate-row: reads: **/*.rs Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/**
 # gate-row:   driver/rust/Cargo.toml driver/rust/src/* driver/rust/src/board/*
 # gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**

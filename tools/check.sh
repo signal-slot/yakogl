@@ -573,17 +573,15 @@ else
   step "tools   tools/check_rows.py --blocks: the rows the check.rows files declare" python3 -I tools/check_rows.py --blocks
 fi
 # Every self-test no row names: tools/check_selftests.py --blocks prints a
-# row for each, labelled with its path and under the scope of its path (the
-# tools scope where the path reaches every row), with no argument and a
-# TMPDIR of its own (selftest_row). So a self-test is in the gate from the
+# row for each, labelled with its path and reading itself and what its
+# header's `# gate-reads:` lines name, with no argument and a TMPDIR of its
+# own (selftest_row). So a self-test is in the gate from the
 # commit that adds it, and adding, moving or removing one edits nothing
 # here. One that needs an argument, a lane or a host input has a row of its
 # own, which names it.
 if command -v python3 >/dev/null 2>&1; then
   scope tools
   if selftest_rows=$(python3 -I tools/check_selftests.py --blocks); then
-    # shellcheck disable=SC2046  # the paths are words
-    owned_scopes_load $(cut -d$'\x1f' -f2 <<< "$selftest_rows")
     declared_rows "$selftest_rows"
   else
     gap "tools/check_selftests.py did not list the self-tests no row names: none of them run"
@@ -618,6 +616,7 @@ if [ "$QUICK" -eq 0 ]; then
     # zephyr_werror_image and the others, and without a west workspace they
     # are in the gap below. When the collector refuses the tree there are
     # none (its own row fails above).
+    reads_reached_add "${block_rows-}"
     while IFS=$'\x1f' read -r -a block; do
       [ "${block[0]-}" = zephyr ] || continue
       scope "${block[3]}"

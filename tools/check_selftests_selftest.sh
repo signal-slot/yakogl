@@ -78,13 +78,13 @@ else
 fi
 
 # --blocks: a row for each, as tools/check_rows.py --blocks prints one: the
-# label is the path, the scope is the path's (@path), the reads are the
+# label is the path, no scope, the reads are the
 # self-test and its header's `# gate-reads:` globs, check.sh's selftest_row
 # runs it
 us=$'\x1f'
 got=$(cd "$tree" && python3 -I "$tool" --blocks 2> "$tmp/err" | sed -n '1p;7p')
-if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}b/data/** b/*.txt b/x.py b/selftest.sh${us}selftest_row${us}b/selftest.sh
-row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}tools/py_selftest.py${us}selftest_row${us}tools/py_selftest.py" ] &&
+if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}b/data/** b/*.txt b/x.py b/selftest.sh${us}selftest_row${us}b/selftest.sh
+row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}tools/py_selftest.py${us}selftest_row${us}tools/py_selftest.py" ] &&
   [ "$(cd "$tree" && python3 -I "$tool" --blocks | wc -l)" = 9 ]; then
   ok "--blocks: the list as rows, with their reads"
 else

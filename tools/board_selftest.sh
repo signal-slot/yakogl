@@ -12,7 +12,6 @@
 # runs every time.
 # gate-row: row: tools   board.sh dry-run matrix and replays
 # gate-row: run: no_board_env tools/board_selftest.sh
-# gate-row: scope: tools
 # gate-row: reads: .gitignore Cargo.lock Cargo.toml build.rs capi/Cargo.toml
 # gate-row:   docs/es3/board-recipe-imx8mp.md driver/*/* driver/*/*/*/Kconfig.defconfig
 # gate-row:   driver/*/*/*/Kconfig.verdin_am62p driver/*/*/*/Kconfig.verdin_imx8mp
