@@ -4833,6 +4833,43 @@ fn mip_step_gpu_sample(
     }
 }
 
+/// One level step of an 8-bit chain as the GPU's bilinear sample at the centre
+/// of each destination texel makes it, exactly: the sample position of
+/// destination texel i of `dn` along an axis of `n` texels is
+/// ((2i + 1) n - dn) / 2dn (integer numerators), the far neighbour clamped to
+/// the edge, the weights integers over 4 dw dh, the sum rounded half up
+/// (floor(v + 0.5)). Where the level is half the one above it is the 2x2 box
+/// [`mip_box_row_u8`] makes, byte for byte; on an odd step (75 -> 37) it is
+/// the sample, not a box over the floor-size's 2 x 37 rows that leaves the
+/// last row out. `ch` bytes a texel; `src`/`dst` as [`mip_step_gpu_sample`].
+fn mip_step_exact_u8(
+    texels: &mut [u8],
+    (src, sp, w, h): (usize, usize, usize, usize),
+    (dst, dp, dw, dh): (usize, usize, usize, usize),
+    ch: usize,
+) {
+    /* the two source texels and the second one's weight (of 2dn) */
+    let tap = |i: usize, n: usize, dn: usize| -> (usize, usize, u64) {
+        let num = (2 * i + 1) * n - dn;
+        let i0 = (num / (2 * dn)).min(n - 1);
+        (i0, (i0 + 1).min(n - 1), (num % (2 * dn)) as u64)
+    };
+    let (dx, dy) = (2 * dw as u64, 2 * dh as u64);
+    let d = dx * dy;
+    for y in 0..dh {
+        let (y0, y1, fy) = tap(y, h, dh);
+        for x in 0..dw {
+            let (x0, x1, fx) = tap(x, w, dw);
+            let wts = [(dx - fx) * (dy - fy), fx * (dy - fy), (dx - fx) * fy, fx * fy];
+            for c in 0..ch {
+                let at = |yy: usize, xx: usize| u64::from(texels[src + (yy * sp + xx) * ch + c]);
+                let s = wts[0] * at(y0, x0) + wts[1] * at(y0, x1) + wts[2] * at(y1, x0) + wts[3] * at(y1, x1);
+                texels[dst + (y * dp + x) * ch + c] = ((2 * s + d) / (2 * d)) as u8;
+            }
+        }
+    }
+}
+
 /// The CPU mipmap filter's totals since init: (ns of the OSAL's clock spent
 /// in the level loop of glGenerateMipmap, source bytes the filter read,
 /// calls that ran the loop). The time is short by the calls the clock could
@@ -5130,6 +5167,12 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     let t0 = osal::clock_ns();
     let mut read_bytes = 0u64;
     let wide_u8 = csize == 1 && !srgb && !rgb10a2 && bpp <= 4;
+    /* A back end that keeps one chain pitch and walks no layers (the Mali)
+     * makes no chain of its own: its odd NPOT steps are the GPU's bilinear
+     * sample of the level above, the one a GL client reads back (gl_test
+     * case 250 miplevels, levels 4..7 of 800x600), not a box that drops the
+     * odd last row or column. */
+    let odd_step_sampled = backend::mip_level_align() != 0 && !backend::native_layered_textures();
     for l in first..(t.chain_levels as usize).min(CAP_MIP_LEVELS) {
         let src = t.level_off[l - 1] as usize;
         let dst = t.level_off[l] as usize;
@@ -5140,6 +5183,12 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         read_bytes += (sx * sy * dw * dfh * layers * bpp) as u64;
         if gpu_sample {
             mip_step_gpu_sample(texels, (src, sp, w, fh), (dst, dp, dw, dfh));
+            w = dw;
+            fh = dfh;
+            continue;
+        }
+        if odd_step_sampled && wide_u8 && layers == 1 && (w % 2 == 1 && w > 1 || fh % 2 == 1 && fh > 1) {
+            mip_step_exact_u8(texels, (src, sp, w, fh), (dst, dp, dw, dfh), bpp);
             w = dw;
             fh = dfh;
             continue;
@@ -10827,6 +10876,77 @@ mod tests {
                 })
                 .collect();
             (w, h) = (nw, nh);
+        }
+    }
+
+    /// gl_test case 250 miplevels, 800x600 (tools/cts/log/2026-12-11-t6-sweep-750dec0b,
+    /// the NanoPC-T6): the Mali has no chain of its own, so the GL core filters
+    /// it, and every odd step of the NPOT chain (600 -> 300 -> 150 -> 75 -> 37
+    /// -> 18 -> 9 -> 4, 25 -> 12) must be the bilinear sample of the level above
+    /// at the new texel's centre, the case's reference, not a 2x2 box. Levels
+    /// 1..=3 are even steps (the box and the sample agree); levels 4..=7 are
+    /// the ones the box got wrong. The reference is spelled out here in
+    /// exact rationals: v * 255 = S / D, D = 4 W_n H_n, rounded half up.
+    #[test]
+    fn generate_mipmap_of_a_mali_npot_chain_samples_the_odd_steps_bilinearly() {
+        let gl = TestGl::new(4, 4);
+        gl.backend_like_mali_rows();
+        let name = new_tex();
+        let (w0, h0) = (800usize, 600usize);
+        let mut seed = 0x9e37_79b9u32;
+        let img: Vec<u8> = (0..w0 * h0 * 4)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                (seed >> 11) as u8
+            })
+            .collect();
+        tex_image(0, w0 as i32, h0 as i32, GL_RGBA, GL_UNSIGNED_BYTE, &img);
+        // SAFETY: plain GL call.
+        unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let t = &gl.ctx().objs_ref().textures[name as usize];
+        assert_eq!(t.chain_levels, 10);
+        let s = storage(&gl, name);
+        let (offs, pitches): (Vec<usize>, Vec<usize>) =
+            (0..10).map(|l| (t.level_off[l] as usize, t.level_pitch_at(l as u32) as usize)).unzip();
+        let mut prev: Vec<[u8; 4]> = img.chunks(4).map(|p| [p[0], p[1], p[2], p[3]]).collect();
+        let (mut w, mut h) = (w0, h0);
+        for l in 1..10 {
+            let (dw, dh) = ((w / 2).max(1), (h / 2).max(1));
+            /* the sample's position along an axis, in units of 1 / 2dn */
+            let tap = |i: usize, n: usize, dn: usize| {
+                let num = (2 * i + 1) * n - dn;
+                let lo = num / (2 * dn);
+                (lo, (lo + 1).min(n - 1), (num % (2 * dn)) as u64)
+            };
+            let mut cur = Vec::with_capacity(dw * dh);
+            for y in 0..dh {
+                let (y0, y1, fy) = tap(y, h, dh);
+                for x in 0..dw {
+                    let (x0, x1, fx) = tap(x, w, dw);
+                    let (ax, ay) = (2 * dw as u64, 2 * dh as u64);
+                    let mut px = [0u8; 4];
+                    for (c, out) in px.iter_mut().enumerate() {
+                        let sum = (ax - fx) * (ay - fy) * prev[y0 * w + x0][c] as u64
+                            + fx * (ay - fy) * prev[y0 * w + x1][c] as u64
+                            + (ax - fx) * fy * prev[y1 * w + x0][c] as u64
+                            + fx * fy * prev[y1 * w + x1][c] as u64;
+                        let d = ax * ay;
+                        *out = ((2 * sum + d) / (2 * d)) as u8;
+                    }
+                    cur.push(px);
+                }
+            }
+            for y in 0..dh {
+                for x in 0..dw {
+                    let o = offs[l] + (y * pitches[l] + x) * 4;
+                    assert_eq!(s[o..o + 4], cur[y * dw + x], "level {l} ({dw}x{dh}) texel ({x},{y})");
+                }
+            }
+            prev = cur;
+            (w, h) = (dw, dh);
         }
     }
 
