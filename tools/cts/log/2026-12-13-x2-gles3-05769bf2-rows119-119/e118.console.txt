@@ -1,0 +1,2052 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# i.MX8MP dEQP-GLES3 at 05769bf2, 2026-12-13, entry e118 (row 119), measured on the Armadillo-X2: UART2 console of the run from the kernel's jump line to the image's own reset line (README.md); the HH:MM:SS stamps are when tools/cts/x2-console-split.py ran, not the board's times
+17:15:24 [ 2386.527298] sysrq: Trigger a crash
+17:15:24 [ 2386.530750] Kernel panic - not syncing: sysrq triggered crash
+17:15:24 [ 2386.536510] CPU: 0 UID: 0 PID: 2160 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+17:15:24 [ 2386.546007] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+17:15:24 [ 2386.552023] Call trace:
+17:15:24 [ 2386.554477]  dump_backtrace.part.0+0xcc/0xe0
+17:15:24 [ 2386.558767]  show_stack+0x18/0x30
+17:15:24 [ 2386.562093]  dump_stack_lvl+0x60/0x80
+17:15:24 [ 2386.565770]  dump_stack+0x18/0x24
+17:15:24 [ 2386.569096]  panic+0x154/0x34c
+17:15:24 [ 2386.572164]  sysrq_reset_seq_param_set+0x0/0x9c
+17:15:24 [ 2386.576711]  __handle_sysrq+0xac/0x1dc
+17:15:24 [ 2386.580472]  write_sysrq_trigger+0xb0/0xe0
+17:15:24 [ 2386.584585]  proc_reg_write+0x88/0xe4
+17:15:24 [ 2386.588259]  vfs_write+0xd0/0x414
+17:15:24 [ 2386.591586]  ksys_write+0x68/0x104
+17:15:24 [ 2386.594997]  __arm64_sys_write+0x18/0x24
+17:15:24 [ 2386.598931]  invoke_syscall.constprop.0+0x40/0xe0
+17:15:24 [ 2386.603649]  el0_svc_common.constprop.0+0x38/0xe0
+17:15:24 [ 2386.608367]  do_el0_svc+0x1c/0x28
+17:15:24 [ 2386.611693]  el0_svc+0x24/0x68
+17:15:24 [ 2386.614760]  el0t_64_sync_handler+0xc8/0xdc
+17:15:24 [ 2386.618959]  el0t_64_sync+0x174/0x178
+17:15:24 [ 2386.622906] Starting crashdump kernel...
+17:15:24 [ 2386.626841] Bye!
+17:15:24 sample: build tree=05769bf2c table=6c5b8a70
+17:15:24 I: GPC: gpu-share-logic on
+17:15:24 I: GPC: gpu-3d on
+17:15:24 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+17:15:24 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+17:15:24 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+17:15:24 *** Booting Zephyr OS build af17c0c8aa2a ***
+17:15:24 yk-record: 594b0502 000000a1 00000037 00000002
+17:15:24 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+17:15:24 Secondary CPU core 1 (MPID:0x1) is up
+17:15:24 Secondary CPU core 2 (MPID:0x2) is up
+17:15:24 Secondary CPU core 3 (MPID:0x3) is up
+17:15:24 deqp: selector 118
+17:15:24 deqp: case filter 'dEQP-GLES3.functional.transform_feedback.array.separate.*'
+17:15:24 Writing test log into deqp.qpa
+17:15:24 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+17:15:24   target implementation = 'YakoGL-Zephyr'
+17:15:24 yk-record: 594b0503 00000101 00000072 00000003
+17:15:24 yk-record: 594b0504 00000101 00000076 00000004
+17:15:24 yk-record: 594b0505 00000102 0000007a 00000005
+17:15:24 I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+17:15:24 yk-record: 594b0506 00000103 00000082 00000006
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 yk-record: 594b0507 00000104 000000a3 00000007
+17:15:24 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+17:15:24 yk-record: 594b0508 00000105 000000b3 00000008
+17:15:24 I: irq 35 connected
+17:15:24 yk-record: 594b0509 00000106 000000b9 00000009
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 yk-record: 594b050a 00000107 000000c4 0000000a
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 yk-record: 594b050b 00000108 000000ce 0000000b
+17:15:24 I: render service up: 30 events, pool 130688 KiB free
+17:15:24 I: osal(gc): ready
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_float'..
+17:15:24 yk-record: 594b0901 00000000 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_float
+17:15:24 yk-record: 594b0901 00000001 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_int'..
+17:15:24 yk-record: 594b0902 00000001 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_int
+17:15:24 yk-record: 594b0902 00000005 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec2'..
+17:15:24 yk-record: 594b0903 00000005 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec2
+17:15:24 yk-record: 594b0903 00000015 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec3'..
+17:15:24 yk-record: 594b0904 00000015 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec3
+17:15:24 yk-record: 594b0904 00000055 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec4'..
+17:15:24 yk-record: 594b0905 00000055 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec4
+17:15:24 yk-record: 594b0905 00000155 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2'..
+17:15:24 yk-record: 594b0906 00000155 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2
+17:15:24 yk-record: 594b0906 00000555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2x3'..
+17:15:24 yk-record: 594b0907 00000555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2x3
+17:15:24 yk-record: 594b0907 00001555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2x4'..
+17:15:24 yk-record: 594b0908 00001555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2x4
+17:15:24 yk-record: 594b0908 00005555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3'..
+17:15:24 yk-record: 594b0909 00005555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3
+17:15:24 yk-record: 594b0909 00015555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x2'..
+17:15:24 yk-record: 594b090a 00015555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x2
+17:15:24 yk-record: 594b090a 00055555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x4'..
+17:15:24 yk-record: 594b090b 00055555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x4
+17:15:24 yk-record: 594b090b 00155555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4'..
+17:15:24 yk-record: 594b090c 00155555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4
+17:15:24 yk-record: 594b090c 00555555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2'..
+17:15:24 yk-record: 594b090d 00555555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2
+17:15:24 yk-record: 594b090d 01555555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x3'..
+17:15:24 yk-record: 594b090e 01555555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x3
+17:15:24 yk-record: 594b090e 05555555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uint'..
+17:15:24 yk-record: 594b090f 05555555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uint
+17:15:24 yk-record: 594b090f 15555555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec2'..
+17:15:24 yk-record: 594b0910 15555555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec2
+17:15:24 yk-record: 594b0910 55555555 00000000 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec3'..
+17:15:24 yk-record: 594b0911 55555555 00000000 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec3
+17:15:24 yk-record: 594b0911 55555555 00000001 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec4'..
+17:15:24 yk-record: 594b0912 55555555 00000001 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec4
+17:15:24 yk-record: 594b0912 55555555 00000005 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec2'..
+17:15:24 yk-record: 594b0913 55555555 00000005 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec2
+17:15:24 yk-record: 594b0913 55555555 00000015 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec3'..
+17:15:24 yk-record: 594b0914 55555555 00000015 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec3
+17:15:24 yk-record: 594b0914 55555555 00000055 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec4'..
+17:15:24 yk-record: 594b0915 55555555 00000055 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec4
+17:15:24 yk-record: 594b0915 55555555 00000155 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_float'..
+17:15:24 yk-record: 594b0916 55555555 00000155 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_float
+17:15:24 yk-record: 594b0916 55555555 00000555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_int'..
+17:15:24 yk-record: 594b0917 55555555 00000555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_int
+17:15:24 yk-record: 594b0917 55555555 00001555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec2'..
+17:15:24 yk-record: 594b0918 55555555 00001555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec2
+17:15:24 yk-record: 594b0918 55555555 00005555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec3'..
+17:15:24 yk-record: 594b0919 55555555 00005555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec3
+17:15:24 yk-record: 594b0919 55555555 00015555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec4'..
+17:15:24 yk-record: 594b091a 55555555 00015555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec4
+17:15:24 yk-record: 594b091a 55555555 00055555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2'..
+17:15:24 yk-record: 594b091b 55555555 00055555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2
+17:15:24 yk-record: 594b091b 55555555 00155555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x3'..
+17:15:24 yk-record: 594b091c 55555555 00155555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x3
+17:15:24 yk-record: 594b091c 55555555 00555555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x4'..
+17:15:24 yk-record: 594b091d 55555555 00555555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x4
+17:15:24 yk-record: 594b091d 55555555 01555555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3'..
+17:15:24 yk-record: 594b091e 55555555 01555555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3
+17:15:24 yk-record: 594b091e 55555555 05555555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x2'..
+17:15:24 yk-record: 594b091f 55555555 05555555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x2
+17:15:24 yk-record: 594b091f 55555555 15555555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x4'..
+17:15:24 yk-record: 594b0920 55555555 15555555 ffff00ff
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x4
+17:15:24 yk-record: 594b0920 55555555 55555555 ffff00ff
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4'..
+17:15:24 yk-record: 594b0801 00000020 00000000 ffff0021
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4
+17:15:24 yk-record: 594b0802 00000021 00000000 ffff0021
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x2'..
+17:15:24 yk-record: 594b0803 00000021 00000000 ffff0022
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x2
+17:15:24 yk-record: 594b0804 00000022 00000000 ffff0022
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x3'..
+17:15:24 yk-record: 594b0805 00000022 00000000 ffff0023
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x3
+17:15:24 yk-record: 594b0806 00000023 00000000 ffff0023
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uint'..
+17:15:24 yk-record: 594b0807 00000023 00000000 ffff0024
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uint
+17:15:24 yk-record: 594b0808 00000024 00000000 ffff0024
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec2'..
+17:15:24 yk-record: 594b0809 00000024 00000000 ffff0025
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec2
+17:15:24 yk-record: 594b080a 00000025 00000000 ffff0025
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec3'..
+17:15:24 yk-record: 594b080b 00000025 00000000 ffff0026
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec3
+17:15:24 yk-record: 594b080c 00000026 00000000 ffff0026
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec4'..
+17:15:24 yk-record: 594b080d 00000026 00000000 ffff0027
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec4
+17:15:24 yk-record: 594b080e 00000027 00000000 ffff0027
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec2'..
+17:15:24 yk-record: 594b080f 00000027 00000000 ffff0028
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec2
+17:15:24 yk-record: 594b0810 00000028 00000000 ffff0028
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec3'..
+17:15:24 yk-record: 594b0811 00000028 00000000 ffff0029
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec3
+17:15:24 yk-record: 594b0812 00000029 00000000 ffff0029
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec4'..
+17:15:24 yk-record: 594b0813 00000029 00000000 ffff002a
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec4
+17:15:24 yk-record: 594b0814 0000002a 00000000 ffff002a
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_float'..
+17:15:24 yk-record: 594b0815 0000002a 00000000 ffff002b
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_float
+17:15:24 yk-record: 594b0816 0000002b 00000000 ffff002b
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_int'..
+17:15:24 yk-record: 594b0817 0000002b 00000000 ffff002c
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_int
+17:15:24 yk-record: 594b0818 0000002c 00000000 ffff002c
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec2'..
+17:15:24 yk-record: 594b0819 0000002c 00000000 ffff002d
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec2
+17:15:24 yk-record: 594b081a 0000002d 00000000 ffff002d
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec3'..
+17:15:24 yk-record: 594b081b 0000002d 00000000 ffff002e
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec3
+17:15:24 yk-record: 594b081c 0000002e 00000000 ffff002e
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec4'..
+17:15:24 yk-record: 594b081d 0000002e 00000000 ffff002f
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec4
+17:15:24 yk-record: 594b081e 0000002f 00000000 ffff002f
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2'..
+17:15:24 yk-record: 594b081f 0000002f 00000000 ffff0030
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2
+17:15:24 yk-record: 594b0820 00000030 00000000 ffff0030
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x3'..
+17:15:24 yk-record: 594b0821 00000030 00000000 ffff0031
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x3
+17:15:24 yk-record: 594b0822 00000031 00000000 ffff0031
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x4'..
+17:15:24 yk-record: 594b0823 00000031 00000000 ffff0032
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x4
+17:15:24 yk-record: 594b0824 00000032 00000000 ffff0032
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3'..
+17:15:24 yk-record: 594b0825 00000032 00000000 ffff0033
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3
+17:15:24 yk-record: 594b0826 00000033 00000000 ffff0033
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x2'..
+17:15:24 yk-record: 594b0827 00000033 00000000 ffff0034
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x2
+17:15:24 yk-record: 594b0828 00000034 00000000 ffff0034
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x4'..
+17:15:24 yk-record: 594b0829 00000034 00000000 ffff0035
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x4
+17:15:24 yk-record: 594b082a 00000035 00000000 ffff0035
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4'..
+17:15:24 yk-record: 594b082b 00000035 00000000 ffff0036
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4
+17:15:24 yk-record: 594b082c 00000036 00000000 ffff0036
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x2'..
+17:15:24 yk-record: 594b082d 00000036 00000000 ffff0037
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x2
+17:15:24 yk-record: 594b082e 00000037 00000000 ffff0037
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x3'..
+17:15:24 yk-record: 594b082f 00000037 00000000 ffff0038
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x3
+17:15:24 yk-record: 594b0830 00000038 00000000 ffff0038
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uint'..
+17:15:24 yk-record: 594b0831 00000038 00000000 ffff0039
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uint
+17:15:24 yk-record: 594b0832 00000039 00000000 ffff0039
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec2'..
+17:15:24 yk-record: 594b0833 00000039 00000000 ffff003a
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec2
+17:15:24 yk-record: 594b0834 0000003a 00000000 ffff003a
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec3'..
+17:15:24 yk-record: 594b0835 0000003a 00000000 ffff003b
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec3
+17:15:24 yk-record: 594b0836 0000003b 00000000 ffff003b
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec4'..
+17:15:24 yk-record: 594b0837 0000003b 00000000 ffff003c
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec4
+17:15:24 yk-record: 594b0838 0000003c 00000000 ffff003c
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec2'..
+17:15:24 yk-record: 594b0839 0000003c 00000000 ffff003d
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec2
+17:15:24 yk-record: 594b083a 0000003d 00000000 ffff003d
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec3'..
+17:15:24 yk-record: 594b083b 0000003d 00000000 ffff003e
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec3
+17:15:24 yk-record: 594b083c 0000003e 00000000 ffff003e
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec4'..
+17:15:24 yk-record: 594b083d 0000003e 00000000 ffff003f
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec4
+17:15:24 yk-record: 594b083e 0000003f 00000000 ffff003f
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_float'..
+17:15:24 yk-record: 594b083f 0000003f 00000000 ffff0040
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_float
+17:15:24 yk-record: 594b0840 00000040 00000000 ffff0040
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_int'..
+17:15:24 yk-record: 594b0841 00000040 00000000 ffff0041
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_int
+17:15:24 yk-record: 594b0842 00000041 00000000 ffff0041
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec2'..
+17:15:24 yk-record: 594b0843 00000041 00000000 ffff0042
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec2
+17:15:24 yk-record: 594b0844 00000042 00000000 ffff0042
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec3'..
+17:15:24 yk-record: 594b0845 00000042 00000000 ffff0043
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec3
+17:15:24 yk-record: 594b0846 00000043 00000000 ffff0043
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec4'..
+17:15:24 yk-record: 594b0847 00000043 00000000 ffff0044
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec4
+17:15:24 yk-record: 594b0848 00000044 00000000 ffff0044
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2'..
+17:15:24 yk-record: 594b0849 00000044 00000000 ffff0045
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2
+17:15:24 yk-record: 594b084a 00000045 00000000 ffff0045
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x3'..
+17:15:24 yk-record: 594b084b 00000045 00000000 ffff0046
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x3
+17:15:24 yk-record: 594b084c 00000046 00000000 ffff0046
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x4'..
+17:15:24 yk-record: 594b084d 00000046 00000000 ffff0047
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x4
+17:15:24 yk-record: 594b084e 00000047 00000000 ffff0047
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3'..
+17:15:24 yk-record: 594b084f 00000047 00000000 ffff0048
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3
+17:15:24 yk-record: 594b0850 00000048 00000000 ffff0048
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x2'..
+17:15:24 yk-record: 594b0851 00000048 00000000 ffff0049
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x2
+17:15:24 yk-record: 594b0852 00000049 00000000 ffff0049
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x4'..
+17:15:24 yk-record: 594b0853 00000049 00000000 ffff004a
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x4
+17:15:24 yk-record: 594b0854 0000004a 00000000 ffff004a
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4'..
+17:15:24 yk-record: 594b0855 0000004a 00000000 ffff004b
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4
+17:15:24 yk-record: 594b0856 0000004b 00000000 ffff004b
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x2'..
+17:15:24 yk-record: 594b0857 0000004b 00000000 ffff004c
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x2
+17:15:24 yk-record: 594b0858 0000004c 00000000 ffff004c
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x3'..
+17:15:24 yk-record: 594b0859 0000004c 00000000 ffff004d
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x3
+17:15:24 yk-record: 594b085a 0000004d 00000000 ffff004d
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uint'..
+17:15:24 yk-record: 594b085b 0000004d 00000000 ffff004e
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uint
+17:15:24 yk-record: 594b085c 0000004e 00000000 ffff004e
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec2'..
+17:15:24 yk-record: 594b085d 0000004e 00000000 ffff004f
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec2
+17:15:24 yk-record: 594b085e 0000004f 00000000 ffff004f
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec3'..
+17:15:24 yk-record: 594b085f 0000004f 00000000 ffff0050
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec3
+17:15:24 yk-record: 594b0860 00000050 00000000 ffff0050
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec4'..
+17:15:24 yk-record: 594b0861 00000050 00000000 ffff0051
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec4
+17:15:24 yk-record: 594b0862 00000051 00000000 ffff0051
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec2'..
+17:15:24 yk-record: 594b0863 00000051 00000000 ffff0052
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec2
+17:15:24 yk-record: 594b0864 00000052 00000000 ffff0052
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec3'..
+17:15:24 yk-record: 594b0865 00000052 00000000 ffff0053
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec3
+17:15:24 yk-record: 594b0866 00000053 00000000 ffff0053
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec4'..
+17:15:24 yk-record: 594b0867 00000053 00000000 ffff0054
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec4
+17:15:24 yk-record: 594b0868 00000054 00000000 ffff0054
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_float'..
+17:15:24 yk-record: 594b0869 00000054 00000000 ffff0055
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_float
+17:15:24 yk-record: 594b086a 00000055 00000000 ffff0055
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_int'..
+17:15:24 yk-record: 594b086b 00000055 00000000 ffff0056
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_int
+17:15:24 yk-record: 594b086c 00000056 00000000 ffff0056
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec2'..
+17:15:24 yk-record: 594b086d 00000056 00000000 ffff0057
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec2
+17:15:24 yk-record: 594b086e 00000057 00000000 ffff0057
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec3'..
+17:15:24 yk-record: 594b086f 00000057 00000000 ffff0058
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec3
+17:15:24 yk-record: 594b0870 00000058 00000000 ffff0058
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec4'..
+17:15:24 yk-record: 594b0871 00000058 00000000 ffff0059
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec4
+17:15:24 yk-record: 594b0872 00000059 00000000 ffff0059
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2'..
+17:15:24 yk-record: 594b0873 00000059 00000000 ffff005a
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2
+17:15:24 yk-record: 594b0874 0000005a 00000000 ffff005a
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x3'..
+17:15:24 yk-record: 594b0875 0000005a 00000000 ffff005b
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x3
+17:15:24 yk-record: 594b0876 0000005b 00000000 ffff005b
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x4'..
+17:15:24 yk-record: 594b0877 0000005b 00000000 ffff005c
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x4
+17:15:24 yk-record: 594b0878 0000005c 00000000 ffff005c
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3'..
+17:15:24 yk-record: 594b0879 0000005c 00000000 ffff005d
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3
+17:15:24 yk-record: 594b087a 0000005d 00000000 ffff005d
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x2'..
+17:15:24 yk-record: 594b087b 0000005d 00000000 ffff005e
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x2
+17:15:24 yk-record: 594b087c 0000005e 00000000 ffff005e
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x4'..
+17:15:24 yk-record: 594b087d 0000005e 00000000 ffff005f
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x4
+17:15:24 yk-record: 594b087e 0000005f 00000000 ffff005f
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4'..
+17:15:24 yk-record: 594b087f 0000005f 00000000 ffff0060
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4
+17:15:24 yk-record: 594b0880 00000060 00000000 ffff0060
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x2'..
+17:15:24 yk-record: 594b0881 00000060 00000000 ffff0061
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x2
+17:15:24 yk-record: 594b0882 00000061 00000000 ffff0061
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x3'..
+17:15:24 yk-record: 594b0883 00000061 00000000 ffff0062
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x3
+17:15:24 yk-record: 594b0884 00000062 00000000 ffff0062
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uint'..
+17:15:24 yk-record: 594b0885 00000062 00000000 ffff0063
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uint
+17:15:24 yk-record: 594b0886 00000063 00000000 ffff0063
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec2'..
+17:15:24 yk-record: 594b0887 00000063 00000000 ffff0064
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec2
+17:15:24 yk-record: 594b0888 00000064 00000000 ffff0064
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec3'..
+17:15:24 yk-record: 594b0889 00000064 00000000 ffff0065
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec3
+17:15:24 yk-record: 594b088a 00000065 00000000 ffff0065
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec4'..
+17:15:24 yk-record: 594b088b 00000065 00000000 ffff0066
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec4
+17:15:24 yk-record: 594b088c 00000066 00000000 ffff0066
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec2'..
+17:15:24 yk-record: 594b088d 00000066 00000000 ffff0067
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec2
+17:15:24 yk-record: 594b088e 00000067 00000000 ffff0067
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec3'..
+17:15:24 yk-record: 594b088f 00000067 00000000 ffff0068
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec3
+17:15:24 yk-record: 594b0890 00000068 00000000 ffff0068
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec4'..
+17:15:24 yk-record: 594b0891 00000068 00000000 ffff0069
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec4
+17:15:24 yk-record: 594b0892 00000069 00000000 ffff0069
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_float'..
+17:15:24 yk-record: 594b0893 00000069 00000000 ffff006a
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_float
+17:15:24 yk-record: 594b0894 0000006a 00000000 ffff006a
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_int'..
+17:15:24 yk-record: 594b0895 0000006a 00000000 ffff006b
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_int
+17:15:24 yk-record: 594b0896 0000006b 00000000 ffff006b
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec2'..
+17:15:24 yk-record: 594b0897 0000006b 00000000 ffff006c
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec2
+17:15:24 yk-record: 594b0898 0000006c 00000000 ffff006c
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec3'..
+17:15:24 yk-record: 594b0899 0000006c 00000000 ffff006d
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec3
+17:15:24 yk-record: 594b089a 0000006d 00000000 ffff006d
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec4'..
+17:15:24 yk-record: 594b089b 0000006d 00000000 ffff006e
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec4
+17:15:24 yk-record: 594b089c 0000006e 00000000 ffff006e
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2'..
+17:15:24 yk-record: 594b089d 0000006e 00000000 ffff006f
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2
+17:15:24 yk-record: 594b089e 0000006f 00000000 ffff006f
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x3'..
+17:15:24 yk-record: 594b089f 0000006f 00000000 ffff0070
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x3
+17:15:24 yk-record: 594b08a0 00000070 00000000 ffff0070
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x4'..
+17:15:24 yk-record: 594b08a1 00000070 00000000 ffff0071
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x4
+17:15:24 yk-record: 594b08a2 00000071 00000000 ffff0071
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3'..
+17:15:24 yk-record: 594b08a3 00000071 00000000 ffff0072
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3
+17:15:24 yk-record: 594b08a4 00000072 00000000 ffff0072
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x2'..
+17:15:24 yk-record: 594b08a5 00000072 00000000 ffff0073
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x2
+17:15:24 yk-record: 594b08a6 00000073 00000000 ffff0073
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x4'..
+17:15:24 yk-record: 594b08a7 00000073 00000000 ffff0074
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x4
+17:15:24 yk-record: 594b08a8 00000074 00000000 ffff0074
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4'..
+17:15:24 yk-record: 594b08a9 00000074 00000000 ffff0075
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4
+17:15:24 yk-record: 594b08aa 00000075 00000000 ffff0075
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x2'..
+17:15:24 yk-record: 594b08ab 00000075 00000000 ffff0076
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x2
+17:15:24 yk-record: 594b08ac 00000076 00000000 ffff0076
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x3'..
+17:15:24 yk-record: 594b08ad 00000076 00000000 ffff0077
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x3
+17:15:24 yk-record: 594b08ae 00000077 00000000 ffff0077
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uint'..
+17:15:24 yk-record: 594b08af 00000077 00000000 ffff0078
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uint
+17:15:24 yk-record: 594b08b0 00000078 00000000 ffff0078
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec2'..
+17:15:24 yk-record: 594b08b1 00000078 00000000 ffff0079
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec2
+17:15:24 yk-record: 594b08b2 00000079 00000000 ffff0079
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec3'..
+17:15:24 yk-record: 594b08b3 00000079 00000000 ffff007a
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec3
+17:15:24 yk-record: 594b08b4 0000007a 00000000 ffff007a
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec4'..
+17:15:24 yk-record: 594b08b5 0000007a 00000000 ffff007b
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec4
+17:15:24 yk-record: 594b08b6 0000007b 00000000 ffff007b
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec2'..
+17:15:24 yk-record: 594b08b7 0000007b 00000000 ffff007c
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec2
+17:15:24 yk-record: 594b08b8 0000007c 00000000 ffff007c
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec3'..
+17:15:24 yk-record: 594b08b9 0000007c 00000000 ffff007d
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec3
+17:15:24 yk-record: 594b08ba 0000007d 00000000 ffff007d
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec4'..
+17:15:24 yk-record: 594b08bb 0000007d 00000000 ffff007e
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec4
+17:15:24 yk-record: 594b08bc 0000007e 00000000 ffff007e
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_float'..
+17:15:24 yk-record: 594b08bd 0000007e 00000000 ffff007f
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_float
+17:15:24 yk-record: 594b08be 0000007f 00000000 ffff007f
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_int'..
+17:15:24 yk-record: 594b08bf 0000007f 00000000 ffff0080
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_int
+17:15:24 yk-record: 594b08c0 00000080 00000000 ffff0080
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec2'..
+17:15:24 yk-record: 594b08c1 00000080 00000000 ffff0081
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec2
+17:15:24 yk-record: 594b08c2 00000081 00000000 ffff0081
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec3'..
+17:15:24 yk-record: 594b08c3 00000081 00000000 ffff0082
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec3
+17:15:24 yk-record: 594b08c4 00000082 00000000 ffff0082
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec4'..
+17:15:24 yk-record: 594b08c5 00000082 00000000 ffff0083
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec4
+17:15:24 yk-record: 594b08c6 00000083 00000000 ffff0083
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2'..
+17:15:24 yk-record: 594b08c7 00000083 00000000 ffff0084
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2
+17:15:24 yk-record: 594b08c8 00000084 00000000 ffff0084
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x3'..
+17:15:24 yk-record: 594b08c9 00000084 00000000 ffff0085
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x3
+17:15:24 yk-record: 594b08ca 00000085 00000000 ffff0085
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x4'..
+17:15:24 yk-record: 594b08cb 00000085 00000000 ffff0086
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x4
+17:15:24 yk-record: 594b08cc 00000086 00000000 ffff0086
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3'..
+17:15:24 yk-record: 594b08cd 00000086 00000000 ffff0087
+17:15:24 E: fence 2690 did not complete in 2000 ms (completed 2689)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2691, completed 2689; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80053170 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80053170 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 15456 dwords, idle-loop WAIT at 15452
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[15448] 0x48000000
+17:15:24 E:   ring[15449] 0x00000701
+17:15:24 E:   ring[15450] 0x08010e01
+17:15:24 E:   ring[15451] 0x00000040
+17:15:24 E:   ring[15452] 0x38005f5e  <- FE
+17:15:24 E:   ring[15453] 0x00000000
+17:15:24 E:   ring[15454] 0x40000002
+17:15:24 E:   ring[15455] 0x80053170
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2690
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2690..2690 abandoned, 2689 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 1); fences through 2690 report a lost context
+17:15:24 I: yakogl: GPU work lost: backend finish returned -140; results that depended on it are withheld (yakogl_gpu_work_lost counts every loss)
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3
+17:15:24 yk-record: 594b08ce 00010086 00000000 fea70087
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x2'..
+17:15:24 yk-record: 594b08cf 00010086 00000000 fea70088
+17:15:24 E: fence 2700 did not complete in 2000 ms (completed 2699)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2701, completed 2699; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x800443c0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 244 dwords, idle-loop WAIT at 240
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[236] 0x48000000
+17:15:24 E:   ring[237] 0x00000701
+17:15:24 E:   ring[238] 0x08010e01
+17:15:24 E:   ring[239] 0x00000040
+17:15:24 E:   ring[240] 0x38005f5e  <- FE
+17:15:24 E:   ring[241] 0x00000000
+17:15:24 E:   ring[242] 0x40000002
+17:15:24 E:   ring[243] 0x800443c0
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2700
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2700..2700 abandoned, 2699 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 2); fences through 2700 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x2
+17:15:24 yk-record: 594b08d0 00020086 00000000 fea70088
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x4'..
+17:15:24 yk-record: 594b08d1 00020086 00000000 fea70089
+17:15:24 E: fence 2710 did not complete in 2001 ms (completed 2709)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2711, completed 2709; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x800443c0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 244 dwords, idle-loop WAIT at 240
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[236] 0x48000000
+17:15:24 E:   ring[237] 0x00000701
+17:15:24 E:   ring[238] 0x08010e01
+17:15:24 E:   ring[239] 0x00000040
+17:15:24 E:   ring[240] 0x38005f5e  <- FE
+17:15:24 E:   ring[241] 0x00000000
+17:15:24 E:   ring[242] 0x40000002
+17:15:24 E:   ring[243] 0x800443c0
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2710
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2710..2710 abandoned, 2709 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 3); fences through 2710 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x4
+17:15:24 yk-record: 594b08d2 00030086 00000000 fea70089
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4'..
+17:15:24 yk-record: 594b08d3 00030086 00000000 fea7008a
+17:15:24 E: fence 2719 did not complete in 2000 ms (completed 2718)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2720, completed 2718; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2719
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2719..2719 abandoned, 2718 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 4); fences through 2719 report a lost context
+17:15:24 E: fence 2720 did not complete in 2000 ms (completed 2719)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2721, completed 2719; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2720
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2720..2720 abandoned, 2719 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 5); fences through 2720 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4
+17:15:24 yk-record: 594b08d4 00040086 00000000 fea7008a
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x2'..
+17:15:24 yk-record: 594b08d5 00040086 00000000 fea7008b
+17:15:24 E: fence 2729 did not complete in 2000 ms (completed 2728)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2730, completed 2728; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2729
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2729..2729 abandoned, 2728 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 6); fences through 2729 report a lost context
+17:15:24 E: fence 2730 did not complete in 2000 ms (completed 2729)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2731, completed 2729; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2730
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2730..2730 abandoned, 2729 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 7); fences through 2730 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x2
+17:15:24 yk-record: 594b08d6 00050086 00000000 fea7008b
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x3'..
+17:15:24 yk-record: 594b08d7 00050086 00000000 fea7008c
+17:15:24 E: fence 2739 did not complete in 2000 ms (completed 2738)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2740, completed 2738; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2739
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2739..2739 abandoned, 2738 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 8); fences through 2739 report a lost context
+17:15:24 E: fence 2740 did not complete in 2000 ms (completed 2739)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 2741, completed 2739; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 2740
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 2740..2740 abandoned, 2739 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 9); fences through 2740 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x3
+17:15:24 yk-record: 594b08d8 00060086 00000000 fea7008c
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uint'..
+17:15:24 yk-record: 594b08d9 00060086 00000000 fea7008d
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uint
+17:15:24 yk-record: 594b08da 00060087 00000000 fea7008d
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec2'..
+17:15:24 yk-record: 594b08db 00060087 00000000 fea7008e
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec2
+17:15:24 yk-record: 594b08dc 00060088 00000000 fea7008e
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec3'..
+17:15:24 yk-record: 594b08dd 00060088 00000000 fea7008f
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec3
+17:15:24 yk-record: 594b08de 00060089 00000000 fea7008f
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec4'..
+17:15:24 yk-record: 594b08df 00060089 00000000 fea70090
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec4
+17:15:24 yk-record: 594b08e0 0006008a 00000000 fea70090
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec2'..
+17:15:24 yk-record: 594b08e1 0006008a 00000000 fea70091
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec2
+17:15:24 yk-record: 594b08e2 0006008b 00000000 fea70091
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec3'..
+17:15:24 yk-record: 594b08e3 0006008b 00000000 fea70092
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec3
+17:15:24 yk-record: 594b08e4 0006008c 00000000 fea70092
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec4'..
+17:15:24 yk-record: 594b08e5 0006008c 00000000 fea70093
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec4
+17:15:24 yk-record: 594b08e6 0006008d 00000000 fea70093
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_float'..
+17:15:24 yk-record: 594b08e7 0006008d 00000000 fea70094
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_float
+17:15:24 yk-record: 594b08e8 0006008e 00000000 fea70094
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_int'..
+17:15:24 yk-record: 594b08e9 0006008e 00000000 fea70095
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_int
+17:15:24 yk-record: 594b08ea 0006008f 00000000 fea70095
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec2'..
+17:15:24 yk-record: 594b08eb 0006008f 00000000 fea70096
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec2
+17:15:24 yk-record: 594b08ec 00060090 00000000 fea70096
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec3'..
+17:15:24 yk-record: 594b08ed 00060090 00000000 fea70097
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec3
+17:15:24 yk-record: 594b08ee 00060091 00000000 fea70097
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec4'..
+17:15:24 yk-record: 594b08ef 00060091 00000000 fea70098
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec4
+17:15:24 yk-record: 594b08f0 00060092 00000000 fea70098
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2'..
+17:15:24 yk-record: 594b08f1 00060092 00000000 fea70099
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2
+17:15:24 yk-record: 594b08f2 00060093 00000000 fea70099
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x3'..
+17:15:24 yk-record: 594b08f3 00060093 00000000 fea7009a
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x3
+17:15:24 yk-record: 594b08f4 00060094 00000000 fea7009a
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x4'..
+17:15:24 yk-record: 594b08f5 00060094 00000000 fea7009b
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x4
+17:15:24 yk-record: 594b08f6 00060095 00000000 fea7009b
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3'..
+17:15:24 yk-record: 594b08f7 00060095 00000000 fea7009c
+17:15:24 E: fence 3050 did not complete in 2001 ms (completed 3049)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3051, completed 3049; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x8004b440 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 7444 dwords, idle-loop WAIT at 7440
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[7436] 0x48000000
+17:15:24 E:   ring[7437] 0x00000701
+17:15:24 E:   ring[7438] 0x08010e01
+17:15:24 E:   ring[7439] 0x00000040
+17:15:24 E:   ring[7440] 0x38005f5e  <- FE
+17:15:24 E:   ring[7441] 0x00000000
+17:15:24 E:   ring[7442] 0x40000002
+17:15:24 E:   ring[7443] 0x8004b440
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3050
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3050..3050 abandoned, 3049 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 10); fences through 3050 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3
+17:15:24 yk-record: 594b08f8 00070095 00000000 fea7009c
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x2'..
+17:15:24 yk-record: 594b08f9 00070095 00000000 fea7009d
+17:15:24 E: fence 3060 did not complete in 2000 ms (completed 3059)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3061, completed 3059; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x800443c0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 244 dwords, idle-loop WAIT at 240
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[236] 0x48000000
+17:15:24 E:   ring[237] 0x00000701
+17:15:24 E:   ring[238] 0x08010e01
+17:15:24 E:   ring[239] 0x00000040
+17:15:24 E:   ring[240] 0x38005f5e  <- FE
+17:15:24 E:   ring[241] 0x00000000
+17:15:24 E:   ring[242] 0x40000002
+17:15:24 E:   ring[243] 0x800443c0
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3060
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3060..3060 abandoned, 3059 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 11); fences through 3060 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x2
+17:15:24 yk-record: 594b08fa 00080095 00000000 fea7009d
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x4'..
+17:15:24 yk-record: 594b08fb 00080095 00000000 fea7009e
+17:15:24 E: fence 3070 did not complete in 2001 ms (completed 3069)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3071, completed 3069; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x800443c0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 244 dwords, idle-loop WAIT at 240
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[236] 0x48000000
+17:15:24 E:   ring[237] 0x00000701
+17:15:24 E:   ring[238] 0x08010e01
+17:15:24 E:   ring[239] 0x00000040
+17:15:24 E:   ring[240] 0x38005f5e  <- FE
+17:15:24 E:   ring[241] 0x00000000
+17:15:24 E:   ring[242] 0x40000002
+17:15:24 E:   ring[243] 0x800443c0
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3070
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3070..3070 abandoned, 3069 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 12); fences through 3070 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x4
+17:15:24 yk-record: 594b08fc 00090095 00000000 fea7009e
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4'..
+17:15:24 yk-record: 594b08fd 00090095 00000000 fea7009f
+17:15:24 E: fence 3079 did not complete in 2001 ms (completed 3078)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3080, completed 3078; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3079
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3079..3079 abandoned, 3078 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 13); fences through 3079 report a lost context
+17:15:24 E: fence 3080 did not complete in 2001 ms (completed 3079)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3081, completed 3079; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3080
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3080..3080 abandoned, 3079 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 14); fences through 3080 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4
+17:15:24 yk-record: 594b08fe 000a0095 00000000 fea7009f
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x2'..
+17:15:24 yk-record: 594b08ff 000a0095 00000000 fea700a0
+17:15:24 E: fence 3089 did not complete in 2000 ms (completed 3088)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3090, completed 3088; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3089
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3089..3089 abandoned, 3088 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 15); fences through 3089 report a lost context
+17:15:24 E: fence 3090 did not complete in 2000 ms (completed 3089)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3091, completed 3089; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3090
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3090..3090 abandoned, 3089 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 16); fences through 3090 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x2
+17:15:24 yk-record: 594b0800 000b0095 00000000 fea700a0
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x3'..
+17:15:24 yk-record: 594b0801 000b0095 00000000 fea700a1
+17:15:24 E: fence 3099 did not complete in 2000 ms (completed 3098)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3100, completed 3098; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3099
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3099..3099 abandoned, 3098 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 17); fences through 3099 report a lost context
+17:15:24 E: fence 3100 did not complete in 2000 ms (completed 3099)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3101, completed 3099; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3100
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3100..3100 abandoned, 3099 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 18); fences through 3100 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x3
+17:15:24 yk-record: 594b0802 000c0095 00000000 fea700a1
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uint'..
+17:15:24 yk-record: 594b0803 000c0095 00000000 fea700a2
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uint
+17:15:24 yk-record: 594b0804 000c0096 00000000 fea700a2
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec2'..
+17:15:24 yk-record: 594b0805 000c0096 00000000 fea700a3
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec2
+17:15:24 yk-record: 594b0806 000c0097 00000000 fea700a3
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec3'..
+17:15:24 yk-record: 594b0807 000c0097 00000000 fea700a4
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec3
+17:15:24 yk-record: 594b0808 000c0098 00000000 fea700a4
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec4'..
+17:15:24 yk-record: 594b0809 000c0098 00000000 fea700a5
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec4
+17:15:24 yk-record: 594b080a 000c0099 00000000 fea700a5
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec2'..
+17:15:24 yk-record: 594b080b 000c0099 00000000 fea700a6
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec2
+17:15:24 yk-record: 594b080c 000c009a 00000000 fea700a6
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec3'..
+17:15:24 yk-record: 594b080d 000c009a 00000000 fea700a7
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec3
+17:15:24 yk-record: 594b080e 000c009b 00000000 fea700a7
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec4'..
+17:15:24 yk-record: 594b080f 000c009b 00000000 fea700a8
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec4
+17:15:24 yk-record: 594b0810 000c009c 00000000 fea700a8
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_float'..
+17:15:24 yk-record: 594b0811 000c009c 00000000 fea700a9
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_float
+17:15:24 yk-record: 594b0812 000c009d 00000000 fea700a9
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_int'..
+17:15:24 yk-record: 594b0813 000c009d 00000000 fea700aa
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_int
+17:15:24 yk-record: 594b0814 000c009e 00000000 fea700aa
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec2'..
+17:15:24 yk-record: 594b0815 000c009e 00000000 fea700ab
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec2
+17:15:24 yk-record: 594b0816 000c009f 00000000 fea700ab
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec3'..
+17:15:24 yk-record: 594b0817 000c009f 00000000 fea700ac
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec3
+17:15:24 yk-record: 594b0818 000c00a0 00000000 fea700ac
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec4'..
+17:15:24 yk-record: 594b0819 000c00a0 00000000 fea700ad
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec4
+17:15:24 yk-record: 594b081a 000c00a1 00000000 fea700ad
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2'..
+17:15:24 yk-record: 594b081b 000c00a1 00000000 fea700ae
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2
+17:15:24 yk-record: 594b081c 000c00a2 00000000 fea700ae
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x3'..
+17:15:24 yk-record: 594b081d 000c00a2 00000000 fea700af
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x3
+17:15:24 yk-record: 594b081e 000c00a3 00000000 fea700af
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x4'..
+17:15:24 yk-record: 594b081f 000c00a3 00000000 fea700b0
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x4
+17:15:24 yk-record: 594b0820 000c00a4 00000000 fea700b0
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3'..
+17:15:24 yk-record: 594b0821 000c00a4 00000000 fea700b1
+17:15:24 E: fence 3410 did not complete in 2000 ms (completed 3409)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3411, completed 3409; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x8004b440 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 7444 dwords, idle-loop WAIT at 7440
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[7436] 0x48000000
+17:15:24 E:   ring[7437] 0x00000701
+17:15:24 E:   ring[7438] 0x08010e01
+17:15:24 E:   ring[7439] 0x00000040
+17:15:24 E:   ring[7440] 0x38005f5e  <- FE
+17:15:24 E:   ring[7441] 0x00000000
+17:15:24 E:   ring[7442] 0x40000002
+17:15:24 E:   ring[7443] 0x8004b440
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3410
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3410..3410 abandoned, 3409 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 19); fences through 3410 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3
+17:15:24 yk-record: 594b0822 000d00a4 00000000 fea700b1
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x2'..
+17:15:24 yk-record: 594b0823 000d00a4 00000000 fea700b2
+17:15:24 E: fence 3420 did not complete in 2000 ms (completed 3419)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3421, completed 3419; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x800443c0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 244 dwords, idle-loop WAIT at 240
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[236] 0x48000000
+17:15:24 E:   ring[237] 0x00000701
+17:15:24 E:   ring[238] 0x08010e01
+17:15:24 E:   ring[239] 0x00000040
+17:15:24 E:   ring[240] 0x38005f5e  <- FE
+17:15:24 E:   ring[241] 0x00000000
+17:15:24 E:   ring[242] 0x40000002
+17:15:24 E:   ring[243] 0x800443c0
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3420
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3420..3420 abandoned, 3419 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 20); fences through 3420 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x2
+17:15:24 yk-record: 594b0824 000e00a4 00000000 fea700b2
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x4'..
+17:15:24 yk-record: 594b0825 000e00a4 00000000 fea700b3
+17:15:24 E: fence 3430 did not complete in 2000 ms (completed 3429)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3431, completed 3429; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x800443c0 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 244 dwords, idle-loop WAIT at 240
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[236] 0x48000000
+17:15:24 E:   ring[237] 0x00000701
+17:15:24 E:   ring[238] 0x08010e01
+17:15:24 E:   ring[239] 0x00000040
+17:15:24 E:   ring[240] 0x38005f5e  <- FE
+17:15:24 E:   ring[241] 0x00000000
+17:15:24 E:   ring[242] 0x40000002
+17:15:24 E:   ring[243] 0x800443c0
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3430
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3430..3430 abandoned, 3429 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 21); fences through 3430 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x4
+17:15:24 yk-record: 594b0826 000f00a4 00000000 fea700b3
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4'..
+17:15:24 yk-record: 594b0827 000f00a4 00000000 fea700b4
+17:15:24 E: fence 3439 did not complete in 2000 ms (completed 3438)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3440, completed 3438; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3439
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3439..3439 abandoned, 3438 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 22); fences through 3439 report a lost context
+17:15:24 E: fence 3440 did not complete in 2000 ms (completed 3439)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3441, completed 3439; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3440
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3440..3440 abandoned, 3439 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 23); fences through 3440 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4
+17:15:24 yk-record: 594b0828 001000a4 00000000 fea700b4
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x2'..
+17:15:24 yk-record: 594b0829 001000a4 00000000 fea700b5
+17:15:24 E: fence 3449 did not complete in 2000 ms (completed 3448)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3450, completed 3448; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3449
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3449..3449 abandoned, 3448 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 24); fences through 3449 report a lost context
+17:15:24 E: fence 3450 did not complete in 2000 ms (completed 3449)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3451, completed 3449; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3450
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3450..3450 abandoned, 3449 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 25); fences through 3450 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x2
+17:15:24 yk-record: 594b082a 001100a4 00000000 fea700b5
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x3'..
+17:15:24 yk-record: 594b082b 001100a4 00000000 fea700b6
+17:15:24 E: fence 3459 did not complete in 2000 ms (completed 3458)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3460, completed 3458; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044360 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 220 dwords, idle-loop WAIT at 216
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[212] 0x48000000
+17:15:24 E:   ring[213] 0x00000701
+17:15:24 E:   ring[214] 0x08010e01
+17:15:24 E:   ring[215] 0x00000040
+17:15:24 E:   ring[216] 0x38005f5e  <- FE
+17:15:24 E:   ring[217] 0x00000000
+17:15:24 E:   ring[218] 0x40000002
+17:15:24 E:   ring[219] 0x80044360
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3459
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3459..3459 abandoned, 3458 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 26); fences through 3459 report a lost context
+17:15:24 E: fence 3460 did not complete in 2001 ms (completed 3459)
+17:15:24 E: === GC7000 stall dump: fence timeout ===
+17:15:24 E: fences: next 3461, completed 3459; irq errors 0
+17:15:24 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff2 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+17:15:24 E: idle: BUSY -> FE PE SH (0x7ffffff2; a set bit means idle)
+17:15:24 E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000f0 PULSE_EATER 0x015d0880
+17:15:24 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000005 (cmd state 5, dma state 0)
+17:15:24 E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff2
+17:15:24 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+17:15:24 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+17:15:24 E:   ring[20] 0x48000000
+17:15:24 E:   ring[21] 0x00000701
+17:15:24 E:   ring[22] 0x08010e01
+17:15:24 E:   ring[23] 0x00000040
+17:15:24 E:   ring[24] 0x38005f5e  <- FE
+17:15:24 E:   ring[25] 0x00000000
+17:15:24 E:   ring[26] 0x40000002
+17:15:24 E:   ring[27] 0x80044060
+17:15:24 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+17:15:24 E:   event 0 in flight for fence 3460
+17:15:24 E: === 1 events in flight ===
+17:15:24 E: recovering the GPU (fence timeout): fences 3460..3460 abandoned, 3459 already done
+17:15:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+17:15:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+17:15:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+17:15:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+17:15:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+17:15:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+17:15:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+17:15:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+17:15:24 E: recover: GPU reset and re-initialised (reset 27); fences through 3460 report a lost context
+17:15:24 deqp: Fail dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x3
+17:15:24 yk-record: 594b082c 001200a4 00000000 fea700b6
+17:15:24   Fail (Result comparison failed)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uint'..
+17:15:24 yk-record: 594b082d 001200a4 00000000 fea700b7
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uint
+17:15:24 yk-record: 594b082e 001200a5 00000000 fea700b7
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec2'..
+17:15:24 yk-record: 594b082f 001200a5 00000000 fea700b8
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec2
+17:15:24 yk-record: 594b0830 001200a6 00000000 fea700b8
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec3'..
+17:15:24 yk-record: 594b0831 001200a6 00000000 fea700b9
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec3
+17:15:24 yk-record: 594b0832 001200a7 00000000 fea700b9
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec4'..
+17:15:24 yk-record: 594b0833 001200a7 00000000 fea700ba
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec4
+17:15:24 yk-record: 594b0834 001200a8 00000000 fea700ba
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec2'..
+17:15:24 yk-record: 594b0835 001200a8 00000000 fea700bb
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec2
+17:15:24 yk-record: 594b0836 001200a9 00000000 fea700bb
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec3'..
+17:15:24 yk-record: 594b0837 001200a9 00000000 fea700bc
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec3
+17:15:24 yk-record: 594b0838 001200aa 00000000 fea700bc
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec4'..
+17:15:24 yk-record: 594b0839 001200aa 00000000 fea700bd
+17:15:24 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec4
+17:15:24 yk-record: 594b083a 001200ab 00000000 fea700bd
+17:15:24   Pass (Pass)
+17:15:24
+17:15:24 DONE!
+17:15:24
+17:15:24 Test run totals:
+17:15:24   Passed:        171/189 (90.5%)
+17:15:24   Failed:        18/189 (9.5%)
+17:15:24   Not supported: 0/189 (0.0%)
+17:15:24   Warnings:      0/189 (0.0%)
+17:15:24   Waived:        0/189 (0.0%)
+17:15:24 deqp: done: 171 passed, 18 failed, 0 not supported, 0 warnings, complete=1
+17:15:24 deqp: summary: 189 cases begun, 189 with a result, 0 without
+17:15:24 I: sample done (-1): resetting the SoC
