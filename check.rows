@@ -43,7 +43,7 @@ suite: host-test,gpu-vivante,shaderc-online,report-es2
 # with the tier on (every look-up of a source the table holds a hit), and
 # its own tests: a hit runs no compile and is what the compiler makes, the
 # table's programs replayed run no compiler at all. In these sets
-# yakogl-shaderc's unit tests have rows of their own.
+# yakogl-shaderc's and yakogl-gl's unit tests have rows of their own.
 suite: host-test,gpu-powervr,shaderc-online,precompiled-shaders
 
 suite: host-test,gpu-vivante,shaderc-online,precompiled-shaders
@@ -55,11 +55,11 @@ suite: host-test,gpu-vivante,shaderc-online,precompiled-shaders
 # likes, is not its test: it is linted with its unit tests, and run on the
 # back end's own (shaderc::precompiled in yakogl-shaderc: a source is its
 # row or a refusal by name, a variant or a program the table lacks is
-# refused by name; and gl::precompiled_tests in the library: what a GL
+# refused by name; and gl::precompiled_tests in yakogl-gl: what a GL
 # client sees). One pair of rows for each GPU that has a table.
 row: clippy  host-test,gpu-powervr,precompiled-shaders,no-shader-table (no compiler; lib and its tests)
 run: env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-powervr.rs
-  cargo clippy -p yakogl -p yakogl-shaderc --no-default-features
+  cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features
   --features host-test,gpu-powervr,precompiled-shaders,no-shader-table --lib --profile test
 scope: pvr precompile
 uses: r:tier-tables
@@ -67,7 +67,7 @@ quick: no
 
 row: test    host-test,gpu-powervr,precompiled-shaders,no-shader-table (no compiler: shaderc::precompiled)
 run: cargo_test env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-powervr.rs
-  -p yakogl -p yakogl-shaderc --no-default-features
+  -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features
   --features host-test,gpu-powervr,precompiled-shaders,no-shader-table --lib
   shaderc::precompiled gl::precompiled_tests
 scope: pvr precompile
@@ -76,7 +76,7 @@ quick: no
 
 row: clippy  host-test,gpu-vivante,precompiled-shaders,no-shader-table (no compiler; lib and its tests)
 run: env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-gc7000.rs
-  cargo clippy -p yakogl -p yakogl-shaderc --no-default-features
+  cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features
   --features host-test,gpu-vivante,precompiled-shaders,no-shader-table --lib --profile test
 scope: vivante precompile
 uses: r:tier-tables
@@ -84,7 +84,7 @@ quick: no
 
 row: test    host-test,gpu-vivante,precompiled-shaders,no-shader-table (no compiler: shaderc::precompiled)
 run: cargo_test env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-gc7000.rs
-  -p yakogl -p yakogl-shaderc --no-default-features
+  -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features
   --features host-test,gpu-vivante,precompiled-shaders,no-shader-table --lib
   shaderc::precompiled gl::precompiled_tests
 scope: vivante precompile

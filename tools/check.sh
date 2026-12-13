@@ -467,11 +467,13 @@ for f in "${CONFIGS[@]}"; do
   # sets' rows of the packages are in src/shaderc/check.rows and
   # src/gl/check.rows; these read the tier tables).
   if [ "${#tier[@]}" -gt 0 ]; then
-    scope "$CONFIG_SCOPES"
-    uses r:tier-tables
-    step "clippy  yakogl-shaderc $f" "${tier[@]}" cargo clippy -p yakogl-shaderc --no-default-features --features "$f" --all-targets
-    uses r:tier-tables
-    step "test    yakogl-shaderc $f" cargo_test "${tier[@]}" --no-fail-fast -p yakogl-shaderc --no-default-features --features "$f"
+    for tier_pkg in yakogl-shaderc yakogl-gl; do
+      scope "$CONFIG_SCOPES"
+      uses r:tier-tables
+      step "clippy  $tier_pkg $f" "${tier[@]}" cargo clippy -p "$tier_pkg" --no-default-features --features "$f" --all-targets
+      uses r:tier-tables
+      step "test    $tier_pkg $f" cargo_test "${tier[@]}" --no-fail-fast -p "$tier_pkg" --no-default-features --features "$f"
+    done
   fi
 done
 
