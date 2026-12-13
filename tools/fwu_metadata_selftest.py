@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/fwu_metadata.py
 """No-board selftest of tools/fwu_metadata.py: synthetic v1 and v2 images
 (accepted, trial, bad CRC, copies disagree, truncated), every exit code and
 message.  Writes only to its own temporary directory."""

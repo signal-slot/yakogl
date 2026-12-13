@@ -187,36 +187,54 @@ else
   . "$gate_file" || exit 2
 fi'
 
+# The trace of the rows that declare what they read (`reads:`, the rows of
+# the kinds tools, gen, run and zephyr; tools/check_rows.py). Every run that
+# runs rows (not a plan, a listing of row definitions or of input keys)
+# starts itself again once under tools/reads/rowtrace.c's shim, so that the reads
+# of bash builtins in the rows' own shells are seen as well. The shim writes
+# nothing outside a row: run_row gives a traced row a directory of its own
+# (ROWTRACE_DIR) under TRACE_DIR, and as the row ends tools/check_reads.py
+# check-row fails it when it read a tracked file its `reads:` globs do not
+# match, naming the file. A check.sh a row starts (a self-test), or one
+# started inside another trace (ROWTRACE_DIR), runs inside that trace and
+# traces nothing of its own.
+#
 # YAKOGL_CHECK_READS_RECORD=<dir>: a recording run (the nightly on main,
-# issue #25328). Every process of the run, this script's own shells
-# included, runs under tools/reads/rowtrace.so, which writes the paths of
-# this tree (and of the cargo target directory, where cargo's fingerprints
-# name the units it built or found fresh) each process opens, looks at,
-# lists and runs into <dir>/trace/<row>, a directory per row (run_row sets
-# ROWTRACE_DIR; outside the rows it is empty, and nothing is written). As a
-# row ends, tools/check_reads.py reduce-row makes its record, the files it
-# read if it passed, and its trace is removed; at the end the rows' records
-# make <dir>/record.json. A pull request's --changed run reads such a record
-# (YAKOGL_CHECK_READS) to reach the rows that read what it changed. The
-# script starts itself again once, with the preload in its environment, so
-# that the reads of bash builtins in the rows' own shells are seen as well.
-if [ -n "${YAKOGL_CHECK_READS_RECORD-}" ] && [ -z "${YAKOGL_CHECK_READS_PRELOADED-}" ]; then
-  READS_DIR=$(realpath -m "$YAKOGL_CHECK_READS_RECORD")
-  rm -rf "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" "$READS_DIR/record.json" "$READS_DIR/reduce.log" &&
-    mkdir -p "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" ||
-    { echo "check.sh: cannot make the reads record's directory $READS_DIR"; exit 2; }
-  cc -O2 -shared -fPIC -o "$READS_DIR/rowtrace.so" tools/reads/rowtrace.c -ldl ||
-    { echo "check.sh: cannot build tools/reads/rowtrace.c for the reads record"; exit 2; }
-  # ASan refuses a library loaded before its own unless told not to check.
-  exec env LD_PRELOAD="$READS_DIR/rowtrace.so${LD_PRELOAD:+ $LD_PRELOAD}" ROWTRACE_DIR= \
-    ROWTRACE_ROOT="$(pwd -P):$(realpath -m "${CARGO_TARGET_DIR:-$PWD/target}")" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
-    YAKOGL_CHECK_READS_PRELOADED="$READS_DIR" YAKOGL_CHECK_READS_OWNER=$$ bash "$SELF" "$@"
+# issue #25328). Every row is traced, into <dir>/trace/<row>, with the
+# paths of this tree and of the cargo target directory (where cargo's
+# fingerprints name the units it built or found fresh); as a row ends,
+# tools/check_reads.py reduce-row makes its record, the files it read if
+# it passed, and at the end the rows' records make <dir>/record.json. A pull
+# request's --changed run reads such a record (YAKOGL_CHECK_READS) to reach
+# the cargo rows that read what it changed.
+if [ -z "${YAKOGL_CHECK_TRACE_PRELOADED-}" ] && [ -z "${ROWTRACE_DIR-}" ] &&
+  [ -z "${YAKOGL_CHECK_PLAN-}${YAKOGL_CHECK_ROW_DEFS-}${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
+  if [ -n "${YAKOGL_CHECK_READS_RECORD-}" ]; then
+    TRACE_DIR=$(realpath -m "$YAKOGL_CHECK_READS_RECORD")
+    rm -rf "$TRACE_DIR/trace" "$TRACE_DIR/rows" "$TRACE_DIR/deps" "$TRACE_DIR/record.json" "$TRACE_DIR/reduce.log"
+    mkdir -p "$TRACE_DIR/trace" "$TRACE_DIR/rows" "$TRACE_DIR/deps" ||
+      { echo "check.sh: cannot make the reads record's directory $TRACE_DIR"; exit 2; }
+  else
+    # made by the first traced row (run_row), removed by the summary
+    TRACE_DIR=$PWD/build/check/trace.$$
+  fi
+  # the shim, built once per text of its source
+  trace_so=$PWD/build/check/rowtrace.$(sha256sum tools/reads/rowtrace.c | cut -c1-16).so
+  if [ ! -f "$trace_so" ]; then
+    mkdir -p build/check && cc -O2 -shared -fPIC -o "$trace_so.$$" tools/reads/rowtrace.c -ldl && mv -f "$trace_so.$$" "$trace_so" ||
+      { rm -f "$trace_so.$$"; echo "check.sh: cannot build tools/reads/rowtrace.c (cc), which traces the rows' reads"; exit 2; }
+  fi
+  exec env LD_PRELOAD="$trace_so${LD_PRELOAD:+ $LD_PRELOAD}" ROWTRACE_DIR= \
+    ROWTRACE_ROOT="$(pwd -P):$(realpath -m "${CARGO_TARGET_DIR:-$PWD/target}")" \
+    ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
+    YAKOGL_CHECK_TRACE_PRELOADED="$TRACE_DIR" YAKOGL_CHECK_TRACE_OWNER=$$ YAKOGL_CHECK_TRACE_SO="$trace_so" bash "$SELF" "$@"
 fi
-# The run that records is the one exec'ed above (the same pid). A check.sh
-# that one of its rows starts (a self-test's plans) inherits the preload, so
-# its reads count for that row, but it records nothing itself.
+TRACE_DIR=
 READS_DIR=
-[ -n "${YAKOGL_CHECK_READS_PRELOADED-}" ] && [ "${YAKOGL_CHECK_READS_OWNER-}" = "$$" ] && READS_DIR=$YAKOGL_CHECK_READS_PRELOADED
+if [ -n "${YAKOGL_CHECK_TRACE_PRELOADED-}" ] && [ "${YAKOGL_CHECK_TRACE_OWNER-}" = "$$" ]; then
+  TRACE_DIR=$YAKOGL_CHECK_TRACE_PRELOADED
+  [ -z "${YAKOGL_CHECK_READS_RECORD-}" ] || READS_DIR=$TRACE_DIR
+fi
 
 # The external inputs (ZEPHYR_WS, HAL_NXP_DIR, PCO_SHC, GLMARK2_SRC,
 # DEQP_GLES3_TEST_DIR, DEQP_GLES2_TEST_DIR, DEQP_ES2_PROGRAMS, ...) are the
@@ -609,12 +627,13 @@ if [ "$QUICK" -eq 0 ]; then
       [ -z "${block[10]}" ] || weight "${block[10]}"
       # shellcheck disable=SC2086  # the targets are words
       [ -z "${block[11]}" ] || tests_row ${block[11]}
+      [ -z "${block[13]}" ] || reads "${block[1]}" "${block[13]}"
       for block_w in "${!block[@]}"; do
-        [ "$block_w" -ge 13 ] || continue
+        [ "$block_w" -ge 14 ] || continue
         row_paths "${block[$block_w]}"
         block[block_w]=$ROW_PATHS_OUT
       done
-      step "${block[2]}" "${block[@]:13}"
+      step "${block[2]}" "${block[@]:14}"
     done <<< "${block_rows-}"
   else
     gap "zephyr images: no west workspace at ZEPHYR_WS='${ZEPHYR_WS-}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror"

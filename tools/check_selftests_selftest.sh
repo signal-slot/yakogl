@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/kexec-zephyr/board_lock_selftest.sh tools/check_rows.py
+# gate-reads: tools/check_selftests.py tools/cts/cts-selftest.sh
 # Host selftest of tools/check_selftests.py: a stand-in tree with a gate, the
 # two self-tests that run others and one self-test per way of being named or
 # not, and the list the tool prints for it. No row names this file: the gate
@@ -48,6 +50,8 @@ for f in tools/map_selftest.sh tools/comment_selftest.sh tools/row_selftest.sh t
   third_party/x/vendor_selftest.sh tools/selftest_notes.md; do
   : > "$tree/$f"
 done
+# a self-test's `# gate-reads:` lines, in its header, are its row's reads
+printf '#!/bin/sh\n# gate-reads: b/data/** b/*.txt\n# gate-reads: b/x.py\ntrue\n# gate-reads: b/not-in-the-header\n' > "$tree/b/selftest.sh"
 git -C "$tree" init -q && git -C "$tree" add -A || exit 1
 : > "$tree/tools/untracked_selftest.sh"
 
@@ -74,14 +78,15 @@ else
 fi
 
 # --blocks: a row for each, as tools/check_rows.py --blocks prints one: the
-# label is the path, the scope is the path's (@path), check.sh's
-# selftest_row runs it
+# label is the path, the scope is the path's (@path), the reads are the
+# self-test and its header's `# gate-reads:` globs, check.sh's selftest_row
+# runs it
 us=$'\x1f'
 got=$(cd "$tree" && python3 -I "$tool" --blocks 2> "$tmp/err" | sed -n '1p;7p')
-if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}b/selftest.sh
-row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}tools/py_selftest.py" ] &&
+if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}b/data/** b/*.txt b/x.py b/selftest.sh${us}selftest_row${us}b/selftest.sh
+row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}tools/py_selftest.py${us}selftest_row${us}tools/py_selftest.py" ] &&
   [ "$(cd "$tree" && python3 -I "$tool" --blocks | wc -l)" = 9 ]; then
-  ok "--blocks: the list as rows"
+  ok "--blocks: the list as rows, with their reads"
 else
   bad "--blocks: the list as rows"
   tr "$us" '|' <<<"$got"

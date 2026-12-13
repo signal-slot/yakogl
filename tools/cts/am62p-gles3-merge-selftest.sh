@@ -6,6 +6,7 @@
 # throwaway tree. Host only, no board.
 # gate-row: row: tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)
 # gate-row: run: no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+# gate-row: reads: tools/cts/am62p-gles3-merge.py tools/cts/gles3-notpass.py
 #
 # Selftest of am62p-gles3-merge.py's NoResult causes, end to end: three synthetic
 # images (clean, watchdog mid-way, GPU reset) -> merge -> gles3-notpass.py.

@@ -1,6 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/check-gles3-tree.py tools/cts/check-pi4-gles3-log.py
+# gate-reads: tools/cts/pi4-gles3-resplit.py tools/cts/testdata/pi4-gles3-resplit/*.txt
+# gate-reads: tools/cts/testdata/pi4-gles3-resplit/reterminal/A.tally.txt
 #
 #   tools/cts/pi4-gles3-resplit-selftest.sh
 #

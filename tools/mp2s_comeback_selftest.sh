@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_comeback.sh tools/testdata/mp2s-env/pristine.bin tools/uboot_env.py
 #
 # Selftest of tools/mp2s_comeback.sh. No board, no network: a fake ssh on
 # PATH answers the check's one remote command with canned key=value readings

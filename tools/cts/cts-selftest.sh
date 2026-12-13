@@ -20,6 +20,166 @@
 # gate-row: run: no_board_env bash tools/cts/cts-selftest.sh --check {}
 # gate-row: rows-from: bash tools/cts/cts-selftest.sh --list
 # gate-row: scope: tools
+# gate-row: reads: 16=tools/cts/cts-refusals.py
+# gate-row:   16,20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/refusals/**
+# gate-row:   17=tools/cts/check-deqp-images.py
+# gate-row:   17,20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/deqp-config/**
+# gate-row:   19=tools/cts/am62p-gles3-tree.txt 19,31,43,44,48,49,59.2=tools/cts/check-gles3-tree.py
+# gate-row:   19,33,34,35,38=tools/cts/imx8mp-gles3-tree.txt
+# gate-row:   19,33,34,35,38,41,54,59=tools/cts/gles3-mustpass.txt
+# gate-row:   19,55,56=tools/cts/pi4-gles3-tree.txt 20,20b=tools/cts/deps.toml
+# gate-row:   20,20b,22,22a,22b,22c,22d,40,50,52,68,69,76=tools/cts/testdata/README.md
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,57,68,69,76=tools/gate/rows/licence-audit.sh
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,59,68,69,76=tools/cts/*.py
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/*.sh
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/*.txt
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/by-message.qpa
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/glmark2-ms/**
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/imx8mp-pages/**
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/cts/testdata/tree-diff/**
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/license_audit.py
+# gate-row:   20,20b,22,22a,22c,22d,40,50,52,68,69,76=tools/testdata/license_audit/**
+# gate-row:   20,22,22a,22c,22d,52,76=tools/cts/*.txt
+# gate-row:   20,22,22a,22c,22d,76=tools/board-session-lib.sh 20,22,22a,22c,22d,76=tools/board.sh
+# gate-row:   20,22,22a,22c,22d,76=tools/rpi5/boot-config.sh
+# gate-row:   20,22,22a,22c,22d,76=tools/uboot-netboot-lib.sh
+# gate-row:   20b=driver/tools/mp2-standalone/qemu/build-uboot.sh
+# gate-row:   20b=driver/tools/uboot-mp2/qemu/build-uboot.sh 20b=tools/vivante/mesa-etna-build.sh
+# gate-row:   20b,23,40,44,50,68,69=tools/cts/gles2-mustpass.txt
+# gate-row:   20b,40,44,50,68,69=tools/cts/mali-gles2-tree.txt
+# gate-row:   20b,40,50,68,69=tools/cts/glmark2-pictures.txt
+# gate-row:   20b,51=tools/cts/cts-yakogl-target.patch 20c=.gitignore
+# gate-row:   20c=driver/tools/kexec-zephyr/t6-uart-rfc2217.py 20c=tools/cts/t6-console-pty.py
+# gate-row:   20c=tools/cts/t6-deqp-run-selftest.sh 20c,20d=tools/cts/t6-console-row.py
+# gate-row:   20c,20d=tools/cts/t6-deqp-images.sh 20d=tools/cts/t6-console-row-selftest.sh
+# gate-row:   22,22a,22c,22d,76=Cargo.lock 22,22a,22c,22d,76=Cargo.toml 22,22a,22c,22d,76=build.rs
+# gate-row:   22,22a,22c,22d,76=capi/Cargo.toml 22,22a,22c,22d,76=driver/compat/**
+# gate-row:   22,22a,22c,22d,76=driver/rust/Cargo.toml 22,22a,22c,22d,76=driver/rust/src/*
+# gate-row:   22,22a,22c,22d,76=driver/rust/src/board/*
+# gate-row:   22,22a,22c,22d,76=driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+# gate-row:   22,22a,22c,22d,76=driver/src/pvr/generated/**
+# gate-row:   22,22a,22c,22d,76=driver/tools/pvrlab/runner/Cargo.toml
+# gate-row:   22,22a,22c,22d,76=examples/femtovg/check/Cargo.toml
+# gate-row:   22,22a,22c,22d,76=examples/slint/check/Cargo.toml
+# gate-row:   22,22a,22c,22d,76=examples/triangle-rust/Cargo.toml
+# gate-row:   22,22a,22c,22d,76=examples/triangle/** 22,22a,22c,22d,76=include/EGL/**
+# gate-row:   22,22a,22c,22d,76=include/GLES2/** 22,22a,22c,22d,76=include/GLES3/**
+# gate-row:   22,22a,22c,22d,76=src/* 22,22a,22c,22d,76=src/core/* 22,22a,22c,22d,76=src/gl/**
+# gate-row:   22,22a,22c,22d,76=src/mali/** 22,22a,22c,22d,76=src/msaa_hw/*
+# gate-row:   22,22a,22c,22d,76=src/osal/** 22,22a,22c,22d,76=src/pvr/**
+# gate-row:   22,22a,22c,22d,76=src/shaderc/* 22,22a,22c,22d,76=src/shaderc/online/*
+# gate-row:   22,22a,22c,22d,76=src/shaderc/online/mali/isa/Cargo.toml
+# gate-row:   22,22a,22c,22d,76=src/shaderc/online/powervr/**
+# gate-row:   22,22a,22c,22d,76=src/shaderc/online/vivante/** 22,22a,22c,22d,76=src/v3d/**
+# gate-row:   22,22a,22c,22d,76=src/vivante/** 22,22a,22c,22d,76=tests/reference/**
+# gate-row:   22,22a,22c,22d,76=third_party/mesa-26.2.1/src/imagination/csbgen/*
+# gate-row:   22,22a,22c,22d,76=third_party/mesa-26.2.1/src/imagination/include/*
+# gate-row:   22,22a,22c,22d,76=tools/mali/panthor/Cargo.toml 22,22a,22c,22d,76=tools/precompile/**
+# gate-row:   22,22a,22c,22d,76=tools/shaders/internal/es/fbload.frag
+# gate-row:   22,22a,22c,22d,76=tools/yakogl-tools/** 22b=tools/cts/testdata/glmark2-clean.txt
+# gate-row:   22b=tools/cts/testdata/glmark2-speed-a.txt 22b=tools/cts/testdata/glmark2-speed-b.txt
+# gate-row:   22b=tools/cts/testdata/glmark2-speed-late-a.txt
+# gate-row:   22b=tools/cts/testdata/glmark2-speed-late-b.txt 22b,22b2=tools/cts/common-tally.py
+# gate-row:   22b2=tools/cts/testdata/glmark2-failed-then-fps.txt
+# gate-row:   22b2=tools/cts/testdata/glmark2-glued-header.txt
+# gate-row:   22b2=tools/cts/testdata/glmark2-twice-before-frame.txt 23=tools/cts/es2-accepted.txt
+# gate-row:   23=tools/cts/testdata/tree-diff/*.txt 23=tools/cts/tree-diff-selftest.sh
+# gate-row:   23,71=tools/cts/tree-diff.py 24=tools/* 24=tools/*/cts-selftest.sh
+# gate-row:   24=tools/*/license_audit/*/allow.txt 24=tools/*/license_audit/*/expected.json
+# gate-row:   24=tools/*/license_audit/*/tree/* 24=tools/*/license_audit/*/tree/*/Apache-2.0.txt
+# gate-row:   24=tools/*/license_audit/*/tree/*/BSD-3-Clause.txt
+# gate-row:   24=tools/*/license_audit/*/tree/*/GPL-2.0-only.txt
+# gate-row:   24=tools/*/license_audit/*/tree/*/MIT.txt 24=tools/*/license_audit/*/tree/*/gen.py
+# gate-row:   24=tools/*/license_audit/*/tree/*/gen_mit.py
+# gate-row:   24=tools/*/license_audit/*/tree/*/gen_up.h
+# gate-row:   24=tools/*/license_audit/*/tree/*/up/UPSTREAM
+# gate-row:   24=tools/*/license_audit/*/tree/*/up/bare.h 24=tools/*/license_audit/*/tree/*/up/bsd.h
+# gate-row:   24=tools/*/license_audit/*/tree/*/up/ok.h
+# gate-row:   24=tools/*/license_audit/*/tree/*/up/spdx_bad.h
+# gate-row:   24=tools/*/license_audit/*/tree/*/up/spdx_ok.h
+# gate-row:   24=tools/*/license_audit/*/tree/LICENSES/Apache-2.0.txt
+# gate-row:   24=tools/*/license_audit/*/tree/ok.rs 24=tools/*/license_audit/*/tree/up.patch
+# gate-row:   26,60=tools/cts/glmark2-fb.py 28=tools/cts/testdata/glmark2-ms/pass-am62p.cells
+# gate-row:   28=tools/cts/testdata/glmark2-ms/pass-am62p.expected
+# gate-row:   28=tools/cts/testdata/glmark2-ms/pass-imx8mp.cells
+# gate-row:   28=tools/cts/testdata/glmark2-ms/pass-imx8mp.expected
+# gate-row:   28=tools/cts/testdata/glmark2-ms/pass-pi4.cells
+# gate-row:   28=tools/cts/testdata/glmark2-ms/pass-pi4.expected
+# gate-row:   28=tools/cts/testdata/glmark2-ms/pass-split.cells
+# gate-row:   28=tools/cts/testdata/glmark2-ms/pass-split.expected 28,70,75=tools/cts/glmark2-ms.py
+# gate-row:   28,75=tools/cts/testdata/glmark2-ms/*.txt 29=tools/cts/pr-verdict.py
+# gate-row:   30=tools/cts/imx8mp-console-scan-selftest.sh 30=tools/cts/imx8mp-console-scan.py
+# gate-row:   31=tools/cts/am62p-gles3-merge.py 31=tools/cts/gles3-notpass.py
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/*
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/bad/commit/README.md
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/bad/dup/README.md
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/bad/empty/README.md
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/bad/resplit-twice/**
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/bad/unknown/README.md
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/cut/**
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/s1-lo/**
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/s2-hi/**
+# gate-row:   31=tools/cts/testdata/gles3-notpass-pi4/superseded/**
+# gate-row:   31=tools/cts/testdata/gles3-notpass/** 31,58,56=tools/cts/deqp-uart-tally.py
+# gate-row:   32=tools/cts/imx8mp-gles3-merge-selftest.sh 32,33,38=tools/cts/imx8mp-gles3-merge.py
+# gate-row:   33=tools/cts/imx8mp-gles3-pipeline-selftest.sh
+# gate-row:   34=tools/cts/imx8mp-gles3-gen-selftest.sh 34=tools/cts/imx8mp-gles3-gen.py
+# gate-row:   34,35=tools/cts/check-imx8mp-gles3-tree.py 35=tools/cts/imx8mp-gles3-board.sh
+# gate-row:   35=tools/cts/imx8mp-gles3-wrap-selftest.sh 35=tools/cts/x2-ping/ping
+# gate-row:   36=tools/cts/gles3-triage-selftest.sh 36=tools/cts/testdata/gles3-triage/**
+# gate-row:   36,59.2=tools/cts/gles3-triage.py 37=tools/cts/imx8mp-gles3-preflight-selftest.sh
+# gate-row:   38=tools/cts/imx8mp-gles3-campaign.txt 38=tools/cts/imx8mp-gles3-report-selftest.sh
+# gate-row:   38=tools/cts/imx8mp-gles3-report.py 38=tools/cts/testdata/imx8mp-gles3-report/**
+# gate-row:   39=tools/cts/* 39=tools/cts/*/2026-10-03-imx8mp-gles2-29460f96/results.tsv
+# gate-row:   39=tools/cts/*/imx8mp-gles3-sessions/*/cycles.txt
+# gate-row:   39=tools/cts/*/imx8mp-gles3-sessions/*/results.tsv
+# gate-row:   39=tools/cts/*/imx8mp-gles3-sessions/*/verdicts.txt 40=tools/cts/testdata/mali-deqp/**
+# gate-row:   40=tools/selftest_checks.py 41,54=tools/cts/check-pi4-gles3-log.py
+# gate-row:   42=tools/cts/pi4-gles3-acceptance-selftest.sh 43=tools/cts/mali-deqp-e2e-selftest.sh
+# gate-row:   43=tools/cts/mali-deqp-tally.py 43=tools/cts/testdata/mali-deqp-e2e/doc.md.in
+# gate-row:   43=tools/cts/testdata/mali-deqp-e2e/mustpass.txt
+# gate-row:   43=tools/cts/testdata/mali-deqp-e2e/tree.txt 43,48,49=tools/cts/mali-deqp-run.sh
+# gate-row:   43,48,49=tools/mali/panthor/board-profile.sh
+# gate-row:   43,49=driver/tools/kexec-zephyr/board_lock.sh
+# gate-row:   43,49=tools/cts/testdata/mali-deqp-run/bin/**
+# gate-row:   43,49=tools/cts/testdata/mali-deqp-run/board-bin/**
+# gate-row:   43,49=tools/cts/testdata/mali-deqp-run/fixture-build/** 43,51=tools/selftest_checks.sh
+# gate-row:   45=tools/cts/glmark2-picdiff.py 46=tools/cts/mali-slice-redact-selftest.sh
+# gate-row:   46=tools/cts/mali-slice-redact.py 46=tools/cts/testdata/mali-slice-redact/**
+# gate-row:   46,50=tools/cts/testdata/mali-deqp/good/** 47=tools/cts/mali-slice-readme-selftest.sh
+# gate-row:   47=tools/cts/mali-slice-readme.py 47=tools/cts/testdata/mali-slice-readme/**
+# gate-row:   48=tools/cts/deqp-tree-images.sh 48=tools/cts/imx95-deqp-images.sh
+# gate-row:   48=tools/cts/mali-rerun-tree-selftest.sh 48=tools/cts/testdata/mali-rerun-tree/**
+# gate-row:   48,49=tools/cts/mali-rerun-tree.py 49=tools/cts/mali-rerun-e2e-selftest.sh
+# gate-row:   49=tools/cts/testdata/mali-rerun-e2e/*
+# gate-row:   49=tools/cts/testdata/mali-rerun-e2e/*/results.tsv
+# gate-row:   50=docs/notes/mali-gles2-forecast.md 50=src/mali/*
+# gate-row:   50=tools/cts/testdata/mali-fail-triage/** 50,52=src/shaderc/online/mali/*
+# gate-row:   51=tools/cts/mali-deqp-build-selftest.sh 51=tools/cts/mali-deqp-build.sh
+# gate-row:   51=tools/cts/testdata/mali-deqp-build/deps-env.sh
+# gate-row:   51=tools/cts/testdata/mali-deqp-build/mustpass.txt 53=tools/cts/pi4-console-scan.py
+# gate-row:   53=tools/cts/testdata/pi4-console-scan/** 54=tools/cts/pi4-session-readme.py
+# gate-row:   54=tools/cts/testdata/pi4-session-readme/cut/**
+# gate-row:   55=tools/cts/pi4-gles3-preflight-selftest.sh
+# gate-row:   56=tools/cts/pi4-session-tally-selftest.sh 56=tools/cts/pi4-session-tally.sh
+# gate-row:   56=tools/cts/testdata/gles3-notpass-pi4/s1-lo/A1.console.txt
+# gate-row:   56=tools/cts/testdata/gles3-notpass-pi4/s1-lo/README.md
+# gate-row:   56=tools/cts/testdata/pi4-session-tally-rounds/**
+# gate-row:   58=tools/cts/es2-tree-gate-selftest.sh 58=tools/cts/es2-tree-gate.py
+# gate-row:   58=tools/cts/imx8mp-full-tree.txt 59=tools/cts/testdata/pi4-gles3-report/**
+# gate-row:   59.2=tools/cts/gles3-rerun-rows-selftest.sh 59.2=tools/cts/gles3-rerun-rows.py
+# gate-row:   60=tools/cts/glmark2-mipmap-edge-selftest.sh 60=tools/cts/glmark2-mipmap-edge.py
+# gate-row:   62=tools/cts/glmark2-results-row-selftest.sh 62=tools/cts/glmark2-results-row.py
+# gate-row:   62=tools/cts/testdata/glmark2-results-row/**
+# gate-row:   63=tools/cts/glmark2-log-check-selftest.sh 63=tools/cts/glmark2-log-check.sh
+# gate-row:   69=driver/samples/zephyr/gl_test/Kconfig 69=driver/zephyr/Kconfig
+# gate-row:   69=tools/cts/pr-configs/*.conf 70=tools/cts/mip3-ab-verdict-selftest.sh
+# gate-row:   70=tools/cts/mip3-ab-verdict.py 70=tools/cts/testdata/mip3-ab/**
+# gate-row:   71=tools/cts/mip3-deqp-diff-selftest.sh 71=tools/cts/mip3-deqp-diff.py
+# gate-row:   71=tools/cts/testdata/mip3-deqp-diff/** 72=tools/cts/common-images-fw-blob-selftest.sh
+# gate-row:   72=tools/cts/common-images.sh 75=tools/cts/glmark2-ms-selftest.sh
+# gate-row:   75=tools/cts/testdata/glmark2-ms/*.expected 76=tools/cts/testdata/common-tally/**
+# gate-row:   77=tools/cts/board-stage-dated-selftest.sh 77=tools/cts/board-stage.sh
 set -u
 
 HERE=$(dirname "$0")

@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/samples/zephyr/gl_test/Kconfig driver/tools/pvrlab/*
+# gate-reads: tools/cts/forcedpr-expected.py
 #
 # Self-test of forcedpr-expected.py: a 4-layer variant checked by hand, case
 # 217 at its default layer count (CONFIG_GL_TEST_FORCEDPR_LAYERS, the tool's

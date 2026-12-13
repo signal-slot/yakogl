@@ -9,3 +9,5 @@ scope: tools
 # the same function (boot-config.sh): its tryboot lines are compared too.
 row: tools   rpi5 boot-partition.sh (config.txt, file list, pin, refusals; offline)
 run: selftest_row tools/rpi5/boot-partition-selftest.sh
+reads: tools/board.sh tools/rpi5/boot-config.sh tools/rpi5/boot-partition-selftest.sh
+  tools/rpi5/boot-partition.sh tools/rpi5/firmware.pin tools/selftest_checks.sh

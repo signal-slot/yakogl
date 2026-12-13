@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/source_rules.py
 """Self-test of tools/source_rules.py: the blanking and the #[test] finder
 on samples, then the tool on a small stand-in tree under TMPDIR: green as
 made, red with the rule and the file named for each planted violation, and

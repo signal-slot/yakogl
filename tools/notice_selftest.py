@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: **
 """Self-test of tools/notice.py, then the check of this tree's NOTICE.
 
 Stand-in trees under TMPDIR show what the tool lists and writes into a
