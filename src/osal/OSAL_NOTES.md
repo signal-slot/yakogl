@@ -240,7 +240,7 @@ Real (works against the headers; compiles clean under `-Wall -Wextra`):
   links the same crate.
 
 On the host the port is checked two ways: unit tests on the strict mocks of
-`src/gl/testutil.rs` (`cargo test -p yakogl -p yakogl-gl --no-default-features --features host-test,gpu-powervr`), which model
+`src/gl/testutil.rs` (`cargo test -p yakogl-pvr -p yakogl-gl --no-default-features --features host-test,gpu-powervr`), which model
 this contract — a CPU view and device memory kept apart, synchronised only by
 `cache_flush` / `cache_invd` (both recorded, ranges checked against the live
 allocation), fresh memory filled with 0xA5, allocations that can come without a CPU

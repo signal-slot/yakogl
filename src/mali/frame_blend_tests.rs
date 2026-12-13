@@ -1094,7 +1094,7 @@ struct RefState {
 }
 
 fn pan_blend_ref(sub: &str) -> Vec<RefState> {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata/pan_blend_ref");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata/pan_blend_ref");
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
     let hex = |s: &str| u32::from_str_radix(s.trim_start_matches("0x"), 16).expect("a hex number");
     let factor = |gl: u32| {
@@ -1168,7 +1168,7 @@ fn every_reference_state_into_rgb565_and_xrgb8888_is_mesa_s() {
     use crate::shaderc::online::{mali::blend::shader, store};
     const PC: u64 = 0x7fff_fffc_7000;
     const COLOUR: [f32; 4] = [0.2, 0.4, 0.6, 0.8];
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata/pan_blend_ref");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata/pan_blend_ref");
     for (sub, format) in [("rgb565/", TargetFormat::Rgb565), ("xrgb8888/", TargetFormat::Xrgb8888)] {
         let (mut shaders, mut fixed, mut opaque) = (0, 0, 0);
         for RefState { name, gl, mask, choice, word0, eq, file } in pan_blend_ref(sub) {
