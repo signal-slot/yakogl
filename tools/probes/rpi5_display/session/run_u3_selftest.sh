@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/session/README.md
+# gate-reads: tools/probes/rpi5_display/session/run_u3.sh
 #
 # Host self-test of run_u3.sh: the whole flow with --dry-run against a fake
 # /boot directory and fake ssh, board.sh, record.sh, verdicts.sh and

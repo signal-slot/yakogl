@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/glmark2-fb.py tools/cts/glmark2-picdiff.py tools/cts/glmark2-sidebyside.py
 #
 #   tools/cts/imx8mp-glmark2-pipeline-selftest.sh
 #

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_image_check.py tools/selftest_checks.sh
 #
 # mp2s_image_check_selftest.sh - tools/mp2s_image_check.py without a board
 # (plan #362, item image-check).

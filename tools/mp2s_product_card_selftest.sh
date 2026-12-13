@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_product_card.py tools/uboot_env.py
 # Host selftest of tools/mp2s_product_card.py: no board, no device.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

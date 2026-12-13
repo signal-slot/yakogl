@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/samples/zephyr/gl_test/Kconfig driver/samples/zephyr/gl_test/src/**
+# gate-reads: driver/tools/pvrlab/runner/src/* tools/cts/mp2-gltest-shards.py
 #
 #   tools/cts/mp2_gltest_shards_selftest.sh
 #

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: README.md tools/cts/deqp-uart-tally.py tools/cts/gles2-mustpass.txt
+# gate-reads: tools/cts/glmark2-ms.py tools/cts/imx8mp-full-tree.txt tools/cts/imx8mp-gles3-merge.py
+# gate-reads: tools/cts/log/* tools/cts/log/*/cases.tsv tools/cts/log/*/results.tsv
+# gate-reads: tools/cts/log/*/slice.txt tools/cts/slices.py
 # tools/cts/slices.py on slices made here: check (a good slice and the
 # malformed ones), cases (a dEQP console, a garbled T6 dEQP console and
 # --mustpass, a gl_test console, the Mali

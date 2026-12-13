@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx8mp-es2-regress.py
+# gate-reads: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv
 # imx8mp-es2-regress-selftest.sh - selftest of imx8mp-es2-regress.py: the real baseline against itself (exit 0),
 # synthetic READMEs built from the baseline's counts (same, split over two files, better, WORSE by a failure,
 # by a missing pass, by a reset, missing entry, page lines ignored, the board named from an x2 line with no

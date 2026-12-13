@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/console-redact.py tools/cts/imx8mp-dtpu-page.py
 # Selftest of imx8mp-dtpu-page.py, the decoder of gl_test case 222 dtpu's page (SEL 0x10b0):
 # synthetic w1..w3 for each outcome of gc-depth-sample-wire.md ((a), (a)+flush, (b), (c)), a
 # check-3 failure (not a verdict, exit 1), the X2 11-11 case (check 4 failed at index 1, check 5

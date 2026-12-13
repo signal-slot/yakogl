@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/mp2-c6-fixtures.txt tools/cts/mp2-c6-hits.sh
 # Selftest of mp2-c6-hits.sh: a small git repository under $TMPDIR with a fixture
 # class (RFC 5737 address in a plan log) that must pass, an unclassified fake
 # address in a plan path that must fail, and a hit outside the plan paths that is

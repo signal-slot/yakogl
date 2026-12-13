@@ -5,6 +5,7 @@
 # deqp-precision-values.py: out-of-bound got/expected values of precision cases.
 # gate-row: row: tools   deqp-precision-values on synthetic logs
 # gate-row: run: bash tools/cts/deqp-precision-values-selftest.sh
+# gate-row: reads: tools/cts/deqp-precision-values.py tools/cts/testdata/deqp-precision-values/**
 #
 # Selftest of deqp-precision-values.py on hand-made fixtures in dEQP's real
 # message format (tools/cts/testdata/deqp-precision-values/): a Pass, a
