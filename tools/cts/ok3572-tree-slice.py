@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+"""Turn the run directories of an OK3572-C dEQP tree into an ok3572 gles2 slice.
+
+  python3 -I tools/cts/ok3572-tree-slice.py --part NAME --commit SHA40 --date YYYY-MM-DD \\
+      --out SLICEDIR [--rows L1,L2,...] RECORDS_DIR [RERUN_RECORDS_DIR...]
+
+RECORDS_DIR is what `tools/cts/ok3572-deqp-images.sh --run` wrote
+(records/ok3572-c/<tree>): one run directory of `tools/board.sh ok3572-c run`
+per row, <YYYYMMDD-HHMM>-<label>-<sha8>[.x], with console.txt (else
+console.raw), meta.txt and console-row.txt. The reruns follow, earlier first.
+
+The NanoPC-T6's writer (tools/cts/t6-tree-slice.py) does the work: its
+best_captures() ranks the captures of each row by the merge rule of
+t6-console-row.py (done, reset, hang, console-lost, noboot; then more result
+lines, then the later directory, then the later name), read here through the
+OK3572-C's reader (tools/cts/ok3572_tree_row.py: this board's lines, the
+"HH:MM:SS " stamp of board.sh's console.txt taken off, the image's part of
+the whole cycle kept); its redact() and redact_rest() redact the console
+(console-redact.py, then mali-slice-redact.py's patterns for node@addr,
+SerialNumber values and UUIDs). Each row's best capture is written as
+SLICEDIR/<label>.console.txt with three '#' lines in front.
+
+SLICEDIR must be tools/cts/log/<date>-ok3572-gles2-<part>-<sha8> (slices.py's
+board name for the OK3572-C is `ok3572`; <sha8> is --commit's first eight). It
+gets slice.txt (board=ok3572, set=gles2, commit, date, result=cases,
+scope=rows ...) and cases.tsv (`slices.py cases`), then `slices.py check` and
+`mali-slice-redact.py` run on it.
+
+--rows names the rows the part must cover (default: the rows found in the
+records). A row with no usable capture (none, noboot, or a best capture with
+no result line) is named on stderr and the exit code is 1; its file is not
+written, so its cases are not in cases.tsv and `slices.py state --mustpass`
+shows them as Unnamed. No Lost status is invented.
+
+Exit 0: slice written and checked. 1: a row unusable, or the checks failed.
+2: usage error or an unreadable directory.
+Self-test: tools/cts/ok3572-tree-selftest.sh.
+"""
+import argparse
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, file))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+T6 = load("t6_tree_slice", "t6-tree-slice.py")
+ROW = load("ok3572_tree_row", "ok3572_tree_row.py").row
+
+
+def die(msg, rc=2):
+    print("ok3572-tree-slice: " + msg, file=sys.stderr)
+    sys.exit(rc)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--part", required=True)
+    ap.add_argument("--commit", required=True)
+    ap.add_argument("--date", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--rows", help="comma-separated labels the part must cover")
+    ap.add_argument("records", nargs="+")
+    a = ap.parse_args(argv)
+    if not re.fullmatch(r"[0-9a-f]{40}", a.commit):
+        die("--commit needs the full 40-hex sha")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.date):
+        die("--date needs YYYY-MM-DD")
+    if not re.fullmatch(r"[A-Za-z0-9]+", a.part):
+        die("--part is one word")
+    name = os.path.basename(os.path.normpath(a.out))
+    want = "%s-ok3572-gles2-%s-%s" % (a.date, a.part, a.commit[:8])
+    if name != want:
+        die("--out must be a directory named %s (tools/cts/log/README.md), not %s" % (want, name))
+    for d in a.records:
+        if not os.path.isdir(d) or not os.access(d, os.R_OK | os.X_OK):
+            die("%s: not a readable directory" % d)
+
+    caps = T6.best_captures(ROW, a.records)
+    labels = [l for l in a.rows.split(",") if l] if a.rows else sorted(caps)
+    if not labels:
+        die("no run directory found under " + " ".join(a.records))
+
+    os.makedirs(a.out, exist_ok=True)
+    taken, unusable = [], []
+    for label in labels:
+        cl = caps.get(label)
+        if not cl:
+            unusable.append((label, "no capture"))
+            continue
+        _, _, _, _, verdict, rd, text, n = cl[0]
+        if n == 0:
+            unusable.append((label, "best capture is %s with no result line (%s)" % (verdict, os.path.basename(rd))))
+            continue
+        body = text.replace("\x00", "").replace("\r", "")
+        title = "# %s: console of the OK3572-C dEQP image, capture %s (%s), redacted" % (label, os.path.basename(rd), verdict)
+        with open(os.path.join(a.out, label + ".console.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(T6.LICENCE + [title]) + "\n" + T6.redact_rest(T6.redact(body)))
+        taken.append(label)
+        print("ok3572-tree-slice: %s <- %s (%s, %d results)" % (label, os.path.basename(rd), verdict, n))
+    for label, why in unusable:
+        print("ok3572-tree-slice: %s: no usable capture: %s" % (label, why), file=sys.stderr)
+    if not taken:
+        print("ok3572-tree-slice: no row has a usable capture: no slice written", file=sys.stderr)
+        return 1
+
+    with open(os.path.join(a.out, "slice.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(T6.LICENCE + [
+            "# %s: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" % name,
+            "board=ok3572", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases",
+            "scope=rows %s of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)"
+            % " ".join(taken)]) + "\n")
+
+    slices = os.path.join(HERE, "slices.py")
+    rc = subprocess.run([sys.executable, "-I", slices, "cases", a.out]).returncode
+    if rc == 0:
+        rc = subprocess.run([sys.executable, "-I", slices, "check", a.out]).returncode
+    if rc == 0:
+        rc = subprocess.run([sys.executable, "-I", os.path.join(HERE, "mali-slice-redact.py"), a.out]).returncode
+    if rc != 0:
+        print("ok3572-tree-slice: the slice failed its checks", file=sys.stderr)
+        return 1
+    return 1 if unusable else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
