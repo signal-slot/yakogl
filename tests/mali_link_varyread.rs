@@ -23,11 +23,16 @@
 //!   replacement in one list only), so the vertex shader stored `p` and `j`
 //!   too. Fixed (mod.rs `replaced_across_ifs`): the program links, its
 //!   vertex shader is Mesa's to the byte and its fragment shader loads its
-//!   varyings at Mesa's offsets. The fragment words still differ in the
-//!   arithmetic, not the layout: Mesa computes the colour's z and w lanes as
-//!   `FMA.v2f16` by `(-2.0, 9.0)` then `FADD_IMM.v2f16 #0xC6003C00`, ours
-//!   fuses them into one `FMA.v2f16` with the constant addend
-//!   ([`COND2_FS_DIFFERS`]; the fragment walk's, not the link's).
+//!   varyings at Mesa's offsets. Its fragment words are Mesa's too (plan
+//!   #336, item cond2-fma-fix): Mesa computes the colour's z and w lanes as
+//!   `FMA.v2f16` by `(-2.0, 9.0)` then `FADD_IMM.v2f16 #0xC6003C00`, not one
+//!   `FMA.v2f16` with the constant addend. GLSL packs the constructor's
+//!   constants `f`, `d`, `c` into one `(-1.0, -2.0, 9.0)`, so the z,w
+//!   product reads `.yz`, across two 16-bit pairs: `nir_lower_alu_width`
+//!   splits it into two lanes, the late fusion meets `fadd(vec2(fmul,
+//!   fmul), c)` and does not fuse, and `nir_opt_vectorize` pairs the two
+//!   products again only after it (traced pass by pass on the shim; the
+//!   fragment walk's `Fs::unfused`, nir_fs.rs).
 //! * `random.basic_expression.fragment.49` (`link_varyread_bx49`): no link
 //!   fix exists. Mesa's vertex shader stores `g`, `d`, `e` and `f` (`f` at
 //!   12), and its fragment shader loads all four and computes the colour's
@@ -54,12 +59,6 @@ use yakogl::shaderc::online::mali::isa;
 /// The link refusal `link_varyread_bx49` keeps until the fragment walk
 /// keeps the x lane's product (see the module text).
 const BX49_REFUSAL: &str = "a Mali link whose stages place a varying at different offsets is not lowered yet ('f')";
-
-/// The regions of `link_varyread_cond2` that differ from Mesa's: the
-/// fragment shader's arithmetic alone (one word fewer, its FAU words in
-/// another order). An empty list once the fragment walk leaves the z and w
-/// lanes' constant addend unfused.
-const COND2_FS_DIFFERS: &[&str] = &["fs.fragment: 12 words ours, 13 reference", "fs.fragment: FAU words ours"];
 
 /// The words of `region` in an expect.json.
 fn region_words(json: &str, region: &str) -> Vec<u64> {
@@ -89,8 +88,7 @@ fn varying_loads(words: &[u64]) -> Vec<String> {
 
 /// conditionals.fragment.2 links; its vertex shader is Mesa's (`b` and
 /// `k` stored, no `p` or `j`), its fragment shader loads `k` at 16 and `b`
-/// at 0 with Mesa's words, and the only differences left are the fragment
-/// arithmetic's of [`COND2_FS_DIFFERS`].
+/// at 0 with Mesa's words, and no region differs from Mesa's.
 #[test]
 fn cond2_links_at_mesa_s_layout() {
     let r = mali_ref::Reference::load("link_varyread_cond2");
@@ -102,16 +100,12 @@ fn cond2_links_at_mesa_s_layout() {
     let theirs = varying_loads(&region_words(&r.json, "fs.fragment"));
     assert_eq!(ours, theirs, "link_varyread_cond2: the fragment shader's varying loads");
     assert_eq!(ours.len(), 2, "link_varyread_cond2: `k` and `b`: {ours:#?}");
-    for want in COND2_FS_DIFFERS {
-        assert!(d.iter().any(|l| l.starts_with(want)), "link_varyread_cond2: {want:?} no longer differs:\n{d:#?}");
-    }
-    assert_eq!(d.len(), COND2_FS_DIFFERS.len(), "link_varyread_cond2: other differences:\n{d:#?}");
+    assert!(d.is_empty(), "link_varyread_cond2: differs from Mesa's:\n{d:#?}");
 }
 
-/// conditionals.fragment.2 byte-equal to Mesa: waits for the fragment
-/// walk's z and w lanes ([`COND2_FS_DIFFERS`]).
+/// conditionals.fragment.2 byte-equal to Mesa, the fragment shader's z
+/// and w lanes a product and an `FADD_IMM.v2f16` (see the module text).
 #[test]
-#[ignore = "the fragment walk fuses the z and w lanes' constant addend (COND2_FS_DIFFERS)"]
 fn cond2_matches_mesa() {
     mali_ref::assert_matches("link_varyread_cond2");
 }

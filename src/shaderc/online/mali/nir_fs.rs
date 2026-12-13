@@ -1938,6 +1938,20 @@ pub struct Fs<'s> {
     /// _ck_madd).
     split: [Val; 8],
     nsplit: usize,
+    /// The lanes of a product the walk made of a pair of 16-bit lanes
+    /// that `nir_lower_alu_width` splits ([`Fs::split`]'s mechanism: a
+    /// mixed constructor's constants across two pairs of its one
+    /// `ir_constant`) while no rule folds either lane: the late fusion
+    /// (`fadd(fmul(a, b), c)`, nir_opt_algebraic.py:3816-3820) meets
+    /// `fadd(vec2(fmul, fmul), c)` and does not fuse, and
+    /// `nir_opt_vectorize` makes the two products one again after it
+    /// (bifrost_nir.c:340-352). [`vectorise`] keeps the product a pair
+    /// and the sum reading it an `fadd` (link_varyread_cond2's
+    /// `vec4(f, e, d, c) * b + a`, `c`, `d` and `f` `const`: `FMA.v2f16
+    /// r2, u2.w0, r2^, 0x0.neg` of `(-2.0, 9.0)`, then `FADD_IMM.v2f16 r1,
+    /// r2^, #0xC6003C00`, traced pass by pass on the shim).
+    unfused: [Val; 8],
+    nunfused: usize,
     /// The walk took at fp16 a product or sum that lower_precision leaves
     /// at fp32 (the front end's class) and that reads a varying's lane:
     /// Mesa computes that lane at fp32 and narrows the result
@@ -2317,6 +2331,11 @@ impl<'s> Fs<'s> {
     /// Lane `v` is one the walk made alone from a split pair ([`Fs::split`]).
     fn is_split(&self, v: Val) -> bool {
         v != Val::Undef && self.split[..self.nsplit].contains(&v)
+    }
+
+    /// Lane `v` is a product the late fusion sees split ([`Fs::unfused`]).
+    fn is_unfused(&self, v: Val) -> bool {
+        v != Val::Undef && self.unfused[..self.nunfused].contains(&v)
     }
 
     /// Lane `v` is a lane of a local vector's select ([`Fs::vsel`]).
@@ -7436,6 +7455,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         folded: [0; MAX_VARYINGS],
         split: [Val::Undef; 8],
         nsplit: 0,
+        unfused: [Val::Undef; 8],
+        nunfused: 0,
         hp_at_fp16: false,
         vsel: [Val::Undef; 8],
         nvsel: 0,
@@ -10305,7 +10326,7 @@ fn walk_instr(
                      * for lane: a swizzle of it reads the packed
                      * constant otherwise */
                     let whole = (0..w).all(|i| src.swizzle[i] as usize == i);
-                    let origin = |i: usize| glsl_constant(m, src.val, i, id.0 as usize, 0).filter(|_| whole);
+                    let origin = |i: usize| glsl_constant(m, src.val, i, id.0 as usize, 0, false).filter(|_| whole);
                     let mut packed = Some(0usize);
                     for i in 0..pair + 2 {
                         packed = match (packed, c(i).then(|| origin(i))) {
@@ -10324,6 +10345,49 @@ fn walk_instr(
             }
             if uncertain.iter().zip(&cut).any(|(&u, &c)| u && !c) {
                 return Err(MaliError::FsUniform);
+            }
+            /* The same split of a product where no rule folds either
+             * lane of the pair: `nir_opt_vectorize` makes the two lanes
+             * one product again, but after the late fusion, which meets
+             * `fadd(vec2(fmul, fmul), c)` and leaves the sum an `fadd`
+             * ([`Fs::unfused`]). Traced pass by pass on the shim:
+             * link_varyread_cond2's `vec4(f, e, d, c) * b + a` of a
+             * `const float f`, `const int d` and `const float c` is `fmul
+             * %4 (-1.0, -2.0, 9.0).yz, %12.zw` after `nir_opt_copy_prop`,
+             * two lanes after `nir_lower_alu_width`, then `FMA.v2f16 r2,
+             * u2.w0, r2^, 0x0.neg` and `FADD_IMM.v2f16 r1, r2^,
+             * #0xC6003C00` */
+            let mut unfused = [false; 2];
+            if a == AluOp::Fmul {
+                for (pair, u) in (0..w).step_by(2).zip(unfused.iter_mut()) {
+                    if pair + 1 >= w
+                        || straddles(pair)
+                        || cut[pair / 2]
+                        || folded(pair)
+                        || folded(pair + 1)
+                        || folds(pair)
+                        || folds(pair + 1)
+                    {
+                        continue;
+                    }
+                    for src in &s[..2] {
+                        let c = |i: usize| matches!(lane(vals, *src, i), Val::Const(_));
+                        let whole = (0..w).all(|i| src.swizzle[i] as usize == i);
+                        if !(whole && c(pair) && c(pair + 1) && (0..w).any(|i| !c(i))) {
+                            continue;
+                        }
+                        let origin = |i: usize| glsl_constant(m, src.val, i, id.0 as usize, 0, true);
+                        /* the lane's place in the constructor's constant:
+                         * the constant expressions before it */
+                        let mut packed = Some(0usize);
+                        for i in (0..pair).filter(|&i| c(i)) {
+                            packed = packed.zip(origin(i)).map(|(n, k)| n + usize::from(k));
+                        }
+                        if let (Some(n), Some(true), Some(true)) = (packed, origin(pair), origin(pair + 1)) {
+                            *u |= n % 2 == 1;
+                        }
+                    }
+                }
             }
             let straddles = |pair: usize| straddles(pair) || cut[pair / 2];
             let mut groups = [(0usize, 0usize, false); 4];
@@ -10521,6 +10585,10 @@ fn walk_instr(
                     if split && f.nsplit < f.split.len() {
                         f.split[f.nsplit] = out[i];
                         f.nsplit += 1;
+                    }
+                    if !split && unfused[g0 / 2] && f.nunfused < f.unfused.len() {
+                        f.unfused[f.nunfused] = out[i];
+                        f.nunfused += 1;
                     }
                     /* an identity on some lanes of the operation only:
                      * at the link the operation is still an fp16 one
@@ -15400,7 +15468,10 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                     _ => Ok(m),
                 }
             };
-            let once = |k: usize| f.used_once(sa[k]) && f.used_once(sb[k]);
+            /* a product the late fusion sees split stays one
+             * ([`Fs::unfused`]) */
+            let once =
+                |k: usize| f.used_once(sa[k]) && f.used_once(sb[k]) && !(f.is_unfused(sa[k]) && f.is_unfused(sb[k]));
             match (pr.nodes[x as usize], pr.nodes[y as usize]) {
                 (P::Op(Alu::Fmul, [m0, m1, _]), _) if once(0) => {
                     P::Op(Alu::Ffma, [wide(pr, m0, x)?, wide(pr, m1, x)?, y])
@@ -15880,8 +15951,9 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
 /// a float variable says it (precision.rs: a `const` that folds has no
 /// precision of its own and is stored at full width, [`Prec::High`]; a
 /// variable of a mediump shader is [`Prec::Medium`]), an int variable has
-/// no class.
-fn glsl_constant(m: &Module<'_>, v: ir::ValueId, lane: usize, at: usize, depth: u8) -> Option<bool> {
+/// no class. With `int_globals`, an int or bool global is told by its
+/// stores ([`int_global_constant`]).
+fn glsl_constant(m: &Module<'_>, v: ir::ValueId, lane: usize, at: usize, depth: u8, int_globals: bool) -> Option<bool> {
     if depth > 8 {
         return None;
     }
@@ -15890,7 +15962,7 @@ fn glsl_constant(m: &Module<'_>, v: ir::ValueId, lane: usize, at: usize, depth: 
         ir::Op::Alu(op, s) => {
             let mut all = Some(true);
             for x in &s[..ir_arity(op)] {
-                match glsl_constant(m, x.val, x.swizzle[lane] as usize & 3, at, depth + 1) {
+                match glsl_constant(m, x.val, x.swizzle[lane] as usize & 3, at, depth + 1, int_globals) {
                     Some(true) => {}
                     Some(false) => return Some(false),
                     None => all = None,
@@ -15906,7 +15978,14 @@ fn glsl_constant(m: &Module<'_>, v: ir::ValueId, lane: usize, at: usize, depth: 
                 for o in stores {
                     if let ir::Op::StoreLocal { local: l, index: None, src, write_mask } = *o {
                         if l == local && write_mask >> lane & 1 != 0 {
-                            return glsl_constant(m, src.val, src.swizzle[lane] as usize & 3, at, depth + 1);
+                            return glsl_constant(
+                                m,
+                                src.val,
+                                src.swizzle[lane] as usize & 3,
+                                at,
+                                depth + 1,
+                                int_globals,
+                            );
                         }
                     }
                 }
@@ -15915,12 +15994,37 @@ fn glsl_constant(m: &Module<'_>, v: ir::ValueId, lane: usize, at: usize, depth: 
             match (decl.ty.scalar, m.local_prec_of(local)) {
                 (ir::ScalarType::F32, ir::Prec::Medium) => Some(false),
                 (ir::ScalarType::F32, ir::Prec::High) => Some(true),
+                (ir::ScalarType::I32 | ir::ScalarType::Bool, _) if int_globals => {
+                    int_global_constant(m, local, at, depth)
+                }
                 _ => None,
             }
         }
         ir::Op::LoadLocal { .. } => None,
         _ => Some(false),
     }
+}
+
+/// Int or bool local `local` read as a GLSL constant expression
+/// ([`glsl_constant`]): a global (declared outside `main`) that the module
+/// stores once, its initializer, with a constant expression, is
+/// `Some(true)`, as a `const` global is (GLSL assigns it nowhere else); a
+/// global stored again is `Some(false)`; `None` for a local of `main`. A
+/// global that is no `const` but is stored once reads the same (the IR
+/// keeps no qualifier) and is taken for a constant.
+fn int_global_constant(m: &Module<'_>, local: ir::LocalId, at: usize, depth: u8) -> Option<bool> {
+    if local.0 >= u32::from(m.global_locals) {
+        return None;
+    }
+    let mut stores =
+        m.instrs.iter().enumerate().filter(|(_, o)| matches!(**o, ir::Op::StoreLocal { local: l, .. } if l == local));
+    let (k, &ir::Op::StoreLocal { index: None, src, write_mask: 1, .. }) = stores.next()? else {
+        return Some(false);
+    };
+    if stores.next().is_some() {
+        return Some(false);
+    }
+    glsl_constant(m, src.val, src.swizzle[0] as usize & 3, at.min(k), depth + 1, true)
 }
 
 /// Lanes `a` and `b` are a word of the colour (x,y or z,w), not an
