@@ -28,7 +28,6 @@
 //! | `backend71::REF_STREAM_POOL`, `REF_LENT_DRAWS` | `LENT_REFUSALS`: the table measures the queue against the pools and the draw budget it lends and flushes first, so the refusal is the caller's own, never a draw's (the over-size draw is `REF_POOLS`, tested here) |
 //! | `backend71::REF_TARGET` | a defect of the caller: fill71's descriptor is built from the framebuffer |
 //! | `table71::REF_CLEAR_PROGRAM` | the clear program builds (tests/v3d71_gltest_shaders.rs) |
-//! | `table71::REF_NO_TEXTURES` | only in a build without the texture path; this build has it |
 //! | `table71` "the draw does not fit an empty job's control lists" | one draw never fills the 256-byte-per-draw bound the lists are sized by |
 //! | `table71` "out of GPU memory for the binner's buffers" | needs an OSAL allocation failure |
 //! | `texglue71::Refusal::TwiddledProbe`, `UnknownType`, `Layers2d`, `CubeLayers` | binding shapes the GL core never makes |
@@ -267,7 +266,6 @@ fn the_unreachable_table_is_complete() {
         (&b71, "backend71::REF_STREAM_POOL", "pub const REF_STREAM_POOL"),
         (&b71, "backend71::REF_LENT_DRAWS", "pub const REF_LENT_DRAWS"),
         (&t71, "table71::REF_CLEAR_PROGRAM", "pub const REF_CLEAR_PROGRAM"),
-        (&t71, "table71::REF_NO_TEXTURES", "pub const REF_NO_TEXTURES"),
         (&t71, "control lists", "the draw does not fit an empty job's control lists"),
         (&t71, "binner", "out of GPU memory for the binner's buffers"),
         (&tg, "TwiddledProbe", "TwiddledProbe {"),
