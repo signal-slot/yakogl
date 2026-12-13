@@ -260,6 +260,10 @@ pub const GC_VS_HALTI5_OUTPUT_LEN: usize = 8;
 pub const GC_VS_ICACHE_COUNT: u32 = 0x00015604;
 pub const GC_SH_CONFIG: u32 = 0x00015600;
 pub const GC_SH_CONFIG_RTNE_ROUNDING: u32 = 0x00000002;
+/// `VIVS_SH_CONFIG_DUAL16` (state_3d.xml.h); Mesa never sets it. Written
+/// only under the lane-z knob's mode 5 on the ST row
+/// (`knobs_lane_z::LANE_Z_DUAL16_SH_CONFIG`).
+pub const GC_SH_CONFIG_DUAL16: u32 = 0x00000004;
 
 // ---- primitive assembly -------------------------------------------------
 
@@ -366,6 +370,10 @@ pub const fn ps_input_count_count(x: u32) -> u32 {
 pub const fn ps_input_count_unk8(x: u32) -> u32 {
     (x & 0x1f) << 8
 }
+/// `VIVS_PS_INPUT_COUNT_DUAL16` (state_3d.xml.h); Mesa never sets it.
+/// Written only under the lane-z knob's mode 5 on the ST row
+/// (`knobs_lane_z::LANE_Z_DUAL16_SH_CONFIG`).
+pub const GC_PS_INPUT_COUNT_DUAL16: u32 = 0x00010000;
 pub const GC_PS_TEMP_REGISTER_CONTROL: u32 = 0x0000100c;
 pub const GC_PS_CONTROL: u32 = 0x00001010;
 pub const GC_PS_CONTROL_SATURATE_RT0: u32 = 0x00000002;

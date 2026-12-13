@@ -43,10 +43,26 @@
 //!   internal shaders and the precompiled table are not compiled online,
 //!   so the mode does not reach them. Pinned in
 //!   tests/vivante_lane_z_zw_split.rs.
+//! - [`LANE_Z_DUAL16_SH_CONFIG`] (5): the shaders compile as under mode 0,
+//!   and on the ST row (`profile::GCNANOULTRA31_VIP2_ST`, GC8000 customer
+//!   0x15) the draw state sets the dual16 bits: `SH_CONFIG` = RTNE_ROUNDING
+//!   | DUAL16 (0x6, where every profile writes 0x2) at the context init and
+//!   at both stages' code pointers, and `PS_INPUT_COUNT` bit 16 (plan #443's
+//!   dual16-study, hypothesis H2: the row lists
+//!   `gcFEATURE_BIT_SH_DUAL16_SAMPLEMASK_ZW`, and a fragment program run in
+//!   dual16 might take lanes z/w differently). The bit names are Mesa
+//!   etnaviv's (`VIVS_SH_CONFIG_DUAL16`, `VIVS_PS_INPUT_COUNT_DUAL16`,
+//!   state_3d.xml.h); Mesa never sets either, so nothing documents what the
+//!   core does with them: a diagnostic A/B mode, no board run has checked it.
+//!   The mode is read when the state is written (the draw and the frame's
+//!   context init), not when a shader compiles. Every other row, the
+//!   i.MX8MP's GC7000UL included, writes the words of mode 0. Pinned in
+//!   tests/vivante_dual16_knob.rs.
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
 //! integer immediates are left as they are. Modes 0-3 leave every `mul` and
-//! `mad` where it was.
+//! `mad` where it was. Modes 0-4 write the draw state as it was before the
+//! knob.
 //!
 //! The knob's name and how a board session selects it: the C setter
 //! `gc_debug_set_lane_z_literals(mode)` (returns the previous mode) exists
@@ -81,6 +97,10 @@ pub const LANE_Z_LITERALS_CONSTANT_FILE_INT: i32 = 3;
 /// [`LANE_Z_LITERALS_CONSTANT_FILE_INT`], and no fragment-shader `mul` or
 /// `mad` writes lane z or w. Never a profile's compile: a test mode only.
 pub const LANE_Z_FS_ZW_SPLIT: i32 = 4;
+/// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row the dual16
+/// bits of `SH_CONFIG` and `PS_INPUT_COUNT` (dual16-study H2). Never a
+/// profile's state: a test mode only.
+pub const LANE_Z_DUAL16_SH_CONFIG: i32 = 5;
 
 /// Whether a float literal may be an f20 immediate under `mode`: the
 /// profile's answer for [`LANE_Z_LITERALS_PROFILE`] and any unknown value.
@@ -104,6 +124,27 @@ pub const fn s20_literals_for(mode: i32) -> bool {
 /// and w under `mode`: true only for [`LANE_Z_FS_ZW_SPLIT`].
 pub const fn fs_zw_split_for(mode: i32) -> bool {
     mode == LANE_Z_FS_ZW_SPLIT
+}
+
+/// Whether the draw state of `part` sets the dual16 bits under `mode`: true
+/// only for [`LANE_Z_DUAL16_SH_CONFIG`] on the ST row (its model, revision,
+/// product and customer); every other mode and every other row writes the
+/// words it wrote before the mode existed.
+pub const fn dual16_sh_config_for(part: &super::profile::ChipProfile, mode: i32) -> bool {
+    let st = &super::profile::GCNANOULTRA31_VIP2_ST;
+    mode == LANE_Z_DUAL16_SH_CONFIG
+        && part.model == st.model
+        && part.revision == st.revision
+        && part.product == st.product
+        && part.customer == st.customer
+}
+
+/// Whether the state written now sets the dual16 bits: the built part
+/// ([`super::profile::ACTIVE`]) under the knob as it stands. What
+/// `vivante::shader::sh_config` and the fragment stage's `PS_INPUT_COUNT`
+/// ask.
+pub fn dual16_sh_config() -> bool {
+    dual16_sh_config_for(super::profile::ACTIVE, mode())
 }
 
 /// Whether a float literal compiled now may be an f20 immediate: what
@@ -160,8 +201,8 @@ pub fn set_mode(mode: i32) -> i32 {
 /// The C knob: set the lane-z literal placement for the shaders compiled
 /// from now on (0 the profile's, 1 f20 immediates, 2 the constant file, 3
 /// the constant file for the wide-mask integer literals too, 4 mode 3 with
-/// every fragment-shader `mul` and `mad` kept out of lanes z and w);
-/// returns the previous mode, so a caller can put it back. A test knob: it
+/// every fragment-shader `mul` and `mad` kept out of lanes z and w, 5 the
+/// dual16 `SH_CONFIG` and `PS_INPUT_COUNT` bits on the ST row); returns the previous mode, so a caller can put it back. A test knob: it
 /// exists only with the `test-knobs` feature. In the host-test build it sets
 /// the calling thread's mode, as [`set_mode`].
 #[cfg(feature = "test-knobs")]
