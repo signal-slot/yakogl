@@ -47,7 +47,7 @@
 //! vectors, deqp_unitype_fsmat2_mediump; `flat`). Another program is not
 //! this route's ([`program`] answers None) and goes through the lane walk.
 
-use super::bir::{clamp, Cmpf, Idx, Op, Prog, Special, Src, Swz};
+use super::bir::{clamp, Cmpf, Idx, Op, Prog, RegFmt, Special, Src, Swz};
 use super::emit::Row;
 use super::nir::{self, Alu, Kind, NirNode, Val};
 use super::nir_fs::{blend, row};
@@ -1185,6 +1185,6 @@ pub fn select(p: &mut Prog<'_>, g: &Prog16<'_>, rows: &mut u128) -> Result<(), M
         };
     }
     let col = alu(p, Op::Collect, &words)?;
-    blend(p, 0, col, t, 2, false, false)?;
+    blend(p, 0, col, t, 2, RegFmt::F16)?;
     preloads(p)
 }

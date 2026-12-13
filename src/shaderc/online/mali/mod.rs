@@ -79,7 +79,7 @@ pub mod vec16;
 use super::arena::Arena;
 use super::codegen::{Blocks, CompileError, Token, Which};
 use crate::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
-use bir::{Ins, Prog};
+use bir::{Ins, Prog, RegFmt};
 pub use select::UboRow;
 
 pub use super::mali_codegen::{Defect, MaliError};
@@ -638,11 +638,17 @@ pub struct FsPrecision {
     /// gl_FragColor (mediump in ES 1.00) and a mediump output are fp16
     /// (case114_f.expect.json, alu_divloop.expect.json).
     pub colour_f32: bool,
-    /// The colour is an ES 3.00 output declared `highp uvec4`: Mesa stores
-    /// its four words as they are (`nir_type_uint32`, `BLEND.v4.u32`) and
-    /// tests the constant alpha 1.0 (fbload_fbload_int.expect.json's
-    /// `ATEST ... 0x3F800000`).
-    pub colour_u32: bool,
+    /// The colour is an ES 3.00 integer output, of this register format
+    /// (`bi_reg_fmt_for_nir` of its type): `S32` or `U32` when it is highp,
+    /// whose words Mesa stores as they are (`BLEND.v4.s32`/`.u32` of four
+    /// registers), `S16` or `U16` when it is mediump or lowp, whose store
+    /// `nir_lower_mediump_io` narrows (`i2imp`, `BLEND.v4.s16`/`.u16` of two
+    /// registers). Arithmetic stays 32-bit (panfrost has no int16 cap,
+    /// pan_screen.c:591). Mesa tests the constant alpha 1.0
+    /// (pan_nir_lower_fs_outputs.c:138-150; fbload_fbload_int.expect.json's
+    /// `ATEST ... 0x3F800000`) and makes the lanes the type has not 0
+    /// (es3prec_*.expect.json).
+    pub colour_int: Option<RegFmt>,
     /// gl_FragCoord is highp: the shader is ES 3.00 or later, where Mesa
     /// declares the built-in highp, and mediump in ES 1.00
     /// (builtin_variables.cpp:1333-1335, `frag_coord_precision`;
@@ -684,7 +690,7 @@ impl FsPrecision {
     /// integer output. The one rule the record, and through it the blend
     /// shader's key (src/mali/blend.rs `shader_key`), takes the type from.
     pub fn colour_f16(&self) -> bool {
-        !self.colour_f32 && !self.colour_u32
+        !self.colour_f32 && self.colour_int.is_none()
     }
 
     /// The precision of fragment shader `src`, whose IR is `m`.
@@ -752,7 +758,16 @@ impl FsPrecision {
                 Decl::Function { ret, .. } if float(&ret.base) => ret.precision == Precision::High,
                 _ => true,
             });
-            all && named > 0 && ast.params.iter().all(|p| !float(&p.ty.base) || p.ty.precision == Precision::High)
+            /* a shader of integer outputs may declare no float at all
+             * (gl_test 241/242's `o_out = v_in0 * v_in1`): no operation is
+             * lowered to fp16, so it is the highp path's, whose integer
+             * arithmetic is 32-bit as Mesa's is */
+            let int_out = ast
+                .decls
+                .iter()
+                .any(|d| matches!(*d, Decl::Var { storage: StorageQualifier::FragOut, ty, .. } if integer(&ty.base)));
+            all && (named > 0 || int_out)
+                && ast.params.iter().all(|p| !float(&p.ty.base) || p.ty.precision == Precision::High)
         };
         let highp = at_main.unwrap_or(dflt) == Precision::High || all_highp;
         let other = |p: Precision| p != Precision::Default && (p == Precision::High) != highp;
@@ -767,28 +782,44 @@ impl FsPrecision {
             ..FsPrecision::default()
         };
         let mut dflt = Precision::Default;
+        /* the fragment language's default int precision is mediump (GLSL ES
+         * 3.00 4.5.4) */
+        let mut dflt_int = Precision::Medium;
+        let mut nfloat_out = 0;
         for d in ast.top_level() {
             match *d {
                 Decl::Precision { precision, base: BaseType::Float, .. } => dflt = precision,
+                Decl::Precision { precision, base: BaseType::Int, .. } => dflt_int = precision,
                 Decl::Var { storage: StorageQualifier::FragOut, ty, .. } if float(&ty.base) => {
                     let p = if ty.precision == Precision::Default { dflt } else { ty.precision };
                     f.colour_f32 |= p == Precision::High;
+                    nfloat_out += 1;
                 }
-                /* an integer output. The one a Mesa reference draws is a
-                 * `uvec4` declared `highp` (fbload_int.frag's `o_color`,
-                 * intuni_intrt.frag's `o_v`): Mesa stores its words as
-                 * computed, `BLEND.v4.u32` (fbload_fbload_int.expect.json).
-                 * Any other has no reference and is refused by name, never
-                 * taken for a float colour: an `ivec4` (`BLEND.v4.i32`), an
-                 * `int`, `uint` or narrower vector, a `mediump` or `lowp`
-                 * one, and a `uvec4` that is highp only through `precision
-                 * highp int` (the same type, but no reference shows Mesa's
-                 * words for it) */
+                /* an integer output, stored in its type's register format
+                 * ([`FsPrecision::colour_int`]): a highp one's words as
+                 * computed, `BLEND.v4.s32`/`.u32` (intuni_intrt.frag's
+                 * `highp uvec4 o_v`, es3prec_int_highp_mul's `highp int
+                 * o_out`), a mediump or lowp one's low halves,
+                 * `BLEND.v4.s16`/`.u16` (es3prec_uint_mediump_mul). A 16-bit
+                 * output of more than one lane (its second lane a value
+                 * beside the first in one register: Mesa's `MKVEC.v2i16`,
+                 * not drawn) and integer outputs of more than one type or
+                 * beside a float one (each target's own register format)
+                 * have no reference and are refused by name */
                 Decl::Var { storage: StorageQualifier::FragOut, ty, .. } if integer(&ty.base) => {
-                    if ty.base != BaseType::UVec(4) || ty.precision != Precision::High {
+                    let p = if ty.precision == Precision::Default { dflt_int } else { ty.precision };
+                    let signed = matches!(ty.base, BaseType::Int | BaseType::IVec(_));
+                    let fmt = match (signed, p == Precision::High) {
+                        (true, true) => RegFmt::S32,
+                        (true, false) => RegFmt::S16,
+                        (false, true) => RegFmt::U32,
+                        (false, false) => RegFmt::U16,
+                    };
+                    let scalar = matches!(ty.base, BaseType::Int | BaseType::Uint);
+                    if (fmt.is_16() && !scalar) || f.colour_int.is_some_and(|g| g != fmt) {
                         return Err(MaliError::IntColour);
                     }
-                    f.colour_u32 = true;
+                    f.colour_int = Some(fmt);
                 }
                 Decl::Var { storage: StorageQualifier::Varying, ty, name, .. } if float(&ty.base) => {
                     let p = if ty.precision == Precision::Default { dflt } else { ty.precision };
@@ -799,6 +830,9 @@ impl FsPrecision {
                 }
                 _ => {}
             }
+        }
+        if f.colour_int.is_some() && nfloat_out > 0 {
+            return Err(MaliError::IntColour);
         }
         /* every other declaration, at any scope: the varyings are above, a
          * uniform is FsUniform's, an ES 3.00 output the colour's */
@@ -1324,7 +1358,7 @@ fn compile_stage<'s>(
         }
         /* a highp output of a mediump shader: an fp32 store of fp16 values
          * (no reference) */
-        if (fs.colour_f32 || fs.colour_u32) && !fs.highp {
+        if (fs.colour_f32 || fs.colour_int.is_some()) && !fs.highp {
             return Err(MaliError::MixedPrecision);
         }
         /* the float uniforms a mediump shader keeps fp32: declared highp, a

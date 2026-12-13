@@ -29,7 +29,8 @@ fn node_bytes(bytes: &[u8], k: usize) -> &[u8] {
 /// The numbers [`encode`] gives every operation of [`OPS`]: the five of
 /// before case 199 keep theirs (fadd 0, fmul 1, fneg 2, ffma 3, u2f32 4,
 /// the bytes of every record key so far), the integer ones case 199 moves
-/// (fsarith_199_es3trunc) are appended as 5-11; each decodes back.
+/// (fsarith_199_es3trunc) are appended as 5-11, gl_test 241/242's `iadd`
+/// and `imul` (es3prec_*) as 12 and 13; each decodes back.
 #[test]
 fn the_appended_operations_keep_the_old_numbers_and_round_trip() {
     let numbered = [
@@ -45,6 +46,8 @@ fn the_appended_operations_keep_the_old_numbers_and_round_trip() {
         (Alu::Ishr, 9),
         (Alu::Ushr, 10),
         (Alu::Isub, 11),
+        (Alu::Iadd, 12),
+        (Alu::Imul, 13),
     ];
     assert_eq!(OPS.len(), numbered.len());
     for (a, number) in numbered {

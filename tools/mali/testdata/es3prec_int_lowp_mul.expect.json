@@ -1,0 +1,140 @@
+{
+ "trace": "es3prec_int_lowp_mul.trace",
+ "secondary_offset": 256,
+ "regions": {
+  "vs.position": {
+   "va": "7fffffffc000",
+   "found": true,
+   "words": [
+    "00b4c0011dc0c43c",
+    "00b4c0011085c040",
+    "0090c00000090040",
+    "00b4c1011085c07c",
+    "0090c10000090041",
+    "00b2c00400d0dc40",
+    "00b2c10400d0dc41",
+    "00b2c00000818040",
+    "00b2c10000838241",
+    "085e820400000d7b",
+    "0061400259000002",
+    "0091c40000000086",
+    "0091c500000000c0",
+    "11abc40000070244",
+    "0061410299000044",
+    "0091c00000000087",
+    "0091c100000000c0",
+    "01abc00000070240",
+    "2091c40000000084",
+    "0061440219000040",
+    "0091c00000000088",
+    "0091c100000000c0",
+    "01abc00000074240",
+    "0910c23f800000c0",
+    "7861420259000040"
+   ],
+   "text": [
+    "LSHIFT_OR.i32 r0, r60, 0x1000000.b33, 0x0",
+    "LSHIFT_AND.i32 r0, r0^, 0x0.b00, u2.w1",
+    "S32_TO_F32 r0, r0^",
+    "LSHIFT_AND.i32 r1, r60^, 0x0.b00, u2.w1",
+    "S32_TO_F32 r1, r1^",
+    "FMA.f32 r0, r0^, 0x40000000, 0x3F800000.neg",
+    "FMA.f32 r1, r1^, 0x40000000, 0x3F800000.neg",
+    "FMA.f32 r0, r0^, u0.w0, u0.w1",
+    "FMA.f32 r1, r1^, u1.w0, u1.w1",
+    "LEA_BUF_IMM.slot0.wait0 @r2:r3, r59^, table:0xD, index:0x0",
+    "STORE.i32.istream.slot1 @r0, [r2:r3], offset:0",
+    "MOV.i32 r4, u3.w0",
+    "MOV.i32 r5, 0x0",
+    "SHADDX.s64.wait1 [r4:r5], [r4^:r5^], [r2:r3], shift:0x0",
+    "STORE.i32.istream.slot2 @r1, [r4^:r5^], offset:0",
+    "MOV.i32 r0, u3.w1",
+    "MOV.i32 r1, 0x0",
+    "SHADDX.s64 [r0:r1], [r0^:r1^], [r2:r3], shift:0x0",
+    "MOV.i32.wait2 r4, u2.w0",
+    "STORE.i32.istream.slot0 @r4, [r0^:r1^], offset:0",
+    "MOV.i32 r0, u4.w0",
+    "MOV.i32 r1, 0x0",
+    "SHADDX.s64 [r0:r1], [r0^:r1^], [r2^:r3^], shift:0x0",
+    "IADD_IMM.i32.wait0 r2, 0x0, #0x3F800000",
+    "STORE.i32.istream.slot1.end @r2, [r0^:r1^], offset:0"
+   ],
+   "work_reg_count": 32,
+   "preload": "0x1800000000000000",
+   "fau": [
+    "42000000",
+    "42000000",
+    "42000000",
+    "42000000",
+    "3f000000",
+    "00000002",
+    "00000004",
+    "00000008",
+    "0000000c",
+    "00000000"
+   ]
+  },
+  "vs.varying": {
+   "va": "7fffffffc100",
+   "found": true,
+   "words": [
+    "0066800200013d3c",
+    "1866810240117d7c",
+    "00a0c000000a4140",
+    "205e820480000d7b",
+    "786140021a000042"
+   ],
+   "text": [
+    "LD_ATTR_IMM.auto.slot0 @r0, r60, r61, index:0x0, table:0x1",
+    "LD_ATTR_IMM.auto.slot1.wait01 @r1, r60^, r61^, index:0x1, table:0x1",
+    "IMUL.i32 r0, r0^, r1^",
+    "LEA_BUF_IMM.slot2.wait2 @r2:r3, r59^, table:0xD, index:0x0",
+    "STORE.i32.estream.slot0.end @r0, [r2^:r3^], offset:0"
+   ],
+   "work_reg_count": 32,
+   "preload": "0x3800000000000000",
+   "fau": [
+    "42000000",
+    "42000000",
+    "42000000",
+    "42000000",
+    "3f000000",
+    "00000002",
+    "00000004",
+    "00000008",
+    "0000000c",
+    "00000000"
+   ]
+  },
+  "fs.fragment": {
+   "va": "7fffffffc180",
+   "found": true,
+   "words": [
+    "405c8002000000c0",
+    "087dbc0200ead07c",
+    "6890c00000140040",
+    "4891c100000000c0",
+    "787f4004753c00f0",
+    "0110f000000000c0",
+    "002fc1100000f1c0"
+   ],
+   "text": [
+    "LD_VAR_BUF_IMM.f32.slot0.src_flat32.center.store.wait0126 @r0, 0x0, index:0x0",
+    "ATEST.wait0 @r60, r60^, 0x3F800000, atest_datum.w0",
+    "U16_TO_U32.discard r0, r0^.h0",
+    "MOV.i32.wait r1, 0x0",
+    "BLEND.slot1.v4.s16.end @r0:r1, blend_descriptor_0.w0, r60, target:0x0",
+    "IADD_IMM.i32 r48, 0x0, #0x0",
+    "BRANCHZI.eq.absolute 0x0, blend_descriptor_0.w1"
+   ],
+   "work_reg_count": 32,
+   "preload": "0x3000000000000000",
+   "fau": [
+    "00000000",
+    "00000000",
+    "00000000",
+    "00000000"
+   ]
+  }
+ }
+}
