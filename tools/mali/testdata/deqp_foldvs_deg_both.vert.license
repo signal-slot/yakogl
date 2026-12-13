@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vert shader of a plan #336 item fold-vs-degrees pair: written after the dEQP-GLES2 ShaderOperatorCase template (VK-GL-CTS 93bca01, modules/gles2/functional/es2fShaderOperatorTests.cpp), the shader of dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.degrees.highp_vec2_vertex (deqp_constprod_constchain_degrees_vs) with lane x a call of degrees and lane y the source's own product by 180.0 / 3.14159265 (fold-audit-vs V8), tests/mali_deqp_foldvs_deg.rs.

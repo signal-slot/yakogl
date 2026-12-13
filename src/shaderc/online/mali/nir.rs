@@ -11058,9 +11058,13 @@ fn walk<'s>(
                  * (builtin_functions.cpp `_degrees`, 0x42652EE1), the front
                  * end's `180.0 / PI` in fp32 one ulp below it; this fp32
                  * product takes Mesa's word, as the fragment walk's
-                 * (deqp_constprod_constchain_degrees_vs's FAU word). At 16
-                 * bits both round to the same half */
-                if a == AluOp::Fmul {
+                 * (deqp_constprod_constchain_degrees_vs's FAU word). Only
+                 * a call's product, as the front end marks it (ir.rs
+                 * `Module::degrees`): a source's own `x * (180.0 /
+                 * 3.14159265)` is 0x42652EE0 in Mesa too, as written
+                 * (fold-audit-vs V8, deqp_foldvs_deg_*). At 16 bits both
+                 * round to the same half */
+                if a == AluOp::Fmul && m.is_degrees(ValueId(id.0)) {
                     const DEGREES: u32 = (180.0 / core::f32::consts::PI).to_bits();
                     for (k, xk) in xs.iter_mut().enumerate().take(2) {
                         if matches!(m.def(s[k].val), Some(IrOp::ConstF32(c)) if c.iter().all(|&b| b == DEGREES)) {

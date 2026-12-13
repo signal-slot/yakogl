@@ -1424,6 +1424,20 @@ pub struct Module<'a> {
     /// declared with its first store. Read it through
     /// [`Module::local_init_of`].
     pub local_init: &'a [bool],
+    /// The `Fmul` of each call of the built-in `degrees` (builtin_call.rs
+    /// expands it to `x * (180 / PI)`), ascending by `ValueId`. Mesa's
+    /// `_degrees` multiplies by the literal `57.29578` (Mesa 26.2.1
+    /// builtin_functions.cpp, `0x42652EE1`), one ulp above the IR's
+    /// constant `0x42652EE0`, and keeps that literal as written; a
+    /// source's own `x * (180.0 / 3.14159265)` folds to `0x42652EE0` in
+    /// both. The IR cannot tell the two apart (the constant is shared,
+    /// lower.rs `const_value`), so the front end names the call's product
+    /// here. Recorded always (a shader without `degrees` has none); only
+    /// the Mali vertex walk reads it (mali/nir.rs), through
+    /// [`Module::is_degrees`]. The ids are the front end's: a pass that
+    /// renumbers the instructions leaves a list no reader may trust, and
+    /// none of the passes ahead of the Mali walks renumbers.
+    pub degrees: &'a [ValueId],
 }
 
 impl<'a> Module<'a> {
@@ -1460,6 +1474,7 @@ impl<'a> Module<'a> {
             mesa_prec: &[],
             aggregates: &[],
             local_init: &[],
+            degrees: &[],
         }
     }
 
@@ -1564,6 +1579,13 @@ impl<'a> Module<'a> {
             return Prec::Unknown;
         }
         self.local_prec.get(l.0 as usize).copied().unwrap_or(Prec::Unknown)
+    }
+
+    /// `id` is the product of a call of `degrees` ([`Module::degrees`])
+    /// and still an `Fmul`.
+    pub fn is_degrees(&self, id: ValueId) -> bool {
+        self.degrees.binary_search_by_key(&id.0, |v| v.0).is_ok()
+            && matches!(self.def(id), Some(Op::Alu(AluOp::Fmul, _)))
     }
 
     /// Whether local `l` was declared with an initialiser

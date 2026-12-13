@@ -729,6 +729,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         blk!(c.early);
     }
     blk!(m.local_init);
+    blk!(m.degrees);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -890,6 +891,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         mesa_prec: moved_slice(m.mesa_prec, &map),
         aggregates,
         local_init: moved_slice(m.local_init, &map),
+        degrees: moved_slice(m.degrees, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -1034,6 +1036,7 @@ fn lower_ordered<'a>(
         origin_args: AVec::new(),
         splat: AVec::new(),
         local_init: AVec::new(),
+        degrees: AVec::new(),
         cur: Prec::High,
         cur_class: Prec::None,
         slot_prec: None,
@@ -1128,6 +1131,7 @@ fn lower_ordered<'a>(
         mesa_prec: l.mesa_prec.into_slice(),
         aggregates: l.aggregates.into_slice(),
         local_init: a.alloc_copy(l.local_init.as_slice())?,
+        degrees: l.degrees.into_slice(),
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1232,6 +1236,8 @@ struct Lower<'x, 'a> {
     /// Whether each local was declared with an initialiser, in step with
     /// [`Lower::locals`]. See [`ir::Module::local_init`].
     local_init: AVec<'a, bool>,
+    /// See [`ir::Module::degrees`]: the product of each `degrees` call.
+    degrees: AVec<'a, ValueId>,
     /// The [`Prec`] the instructions of the expression being lowered
     /// record ([`Precs::instr`]); High outside any expression (a copy the
     /// lowering makes is read at full width).
@@ -4727,6 +4733,7 @@ impl<'a> Lower<'_, 'a> {
                 }
             }
             self.builtin_origin(name, r, &vals[..k], start)?;
+            self.degrees_product(name, r, start)?;
         }
         match lowered {
             Some(r) => r,
@@ -10121,6 +10128,20 @@ impl<'a> Lower<'_, 'a> {
             }
         }
         self.set_origin(r.val, ir::Origin::Builtin { id, args });
+        Ok(())
+    }
+
+    /// The product a call of `degrees` made ([`ir::Module::degrees`]),
+    /// recorded whatever the caller asked for: the Mali vertex walk takes
+    /// Mesa's literal for it and for no other product by the same
+    /// constant. A product made before `start` (none today) is no call's.
+    fn degrees_product(&mut self, name: &str, r: Src, start: u32) -> R<'a, ()> {
+        if name == "degrees"
+            && r.val.0 >= start
+            && matches!(self.instrs.as_slice().get(r.val.0 as usize), Some(Op::Alu(ir::AluOp::Fmul, _)))
+        {
+            self.degrees.push(self.a, r.val)?;
+        }
         Ok(())
     }
 
