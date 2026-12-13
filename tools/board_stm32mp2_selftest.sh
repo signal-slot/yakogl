@@ -13,7 +13,6 @@
 # images every time.
 # gate-row: row: tools   board-stm32mp2.sh dry-run matrix, env edits and replays
 # gate-row: run: tools/board_stm32mp2_selftest.sh
-# gate-row: scope: tools
 # gate-row: reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/**
 # gate-row:   driver/rust/Cargo.toml driver/rust/src/* driver/rust/src/board/*
 # gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**

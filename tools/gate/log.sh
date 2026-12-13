@@ -36,8 +36,13 @@ gap() {
   if ! wanted; then skip "$*"; return; fi
   only_left "$*" && return
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
-    # what reaches the row, as a plan row says it (step below)
-    printf -v text '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}"
+    # what reaches the row, as a plan row says it (step below), the globs
+    # step's own in step; the words of the text name no function, so the
+    # row definitions that reach this function reach no more
+    local g=$ROW_READS
+    [ -z "${row_reads+x}" ] || g=$row_reads
+    printf -v text '\033[33mgap   %s\033[0m\treach %s; tests%s; globs%s' "$*" "$ROW_SCOPES" \
+      "${ROW_TESTS:+ $ROW_TESTS}" "${g:+ $g}"
   else
     printf -v text '\033[33mgap   %s\033[0m' "$*"
   fi
