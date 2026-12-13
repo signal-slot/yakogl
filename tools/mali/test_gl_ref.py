@@ -175,8 +175,24 @@ class StructUniforms(unittest.TestCase):
     def test_a_sampler_member_is_refused(self):
         text = "struct S { mediump float a; sampler2D t; };\nuniform S s;\n"
         with self.assertRaises(SystemExit) as e:
-            gl_ref.uniform_settings(text, "")
+            gl_ref.uniform_settings(text, "", struct_samplers=False)
         self.assertIn("sampler2D uniform (s.t)", str(e.exception))
+
+    def test_struct_sampler_members_take_texture_units(self):
+        text = ("struct In { mediump sampler2D t; mediump float f; };\n"
+                "struct S { In a[2]; samplerCube c; mediump float g; };\n"
+                "uniform sampler2D p;\nuniform S s[2];\nuniform mediump float after;\n")
+        got = gl_ref.sampler_leaves("void main(){}", text)
+        self.assertEqual(got[0], ("p", "sampler2D"))
+        self.assertEqual([n for n, _ in got[1:]], [
+            "s[0].a[0].t", "s[0].a[1].t", "s[0].c", "s[1].a[0].t", "s[1].a[1].t", "s[1].c"])
+        self.assertEqual(got[3], ("s[0].c", "samplerCube"))
+        # the sampler leaves keep their uniform index, the floats are set
+        names = [g[0] for g in gl_ref.uniform_settings("void main(){}", text)]
+        self.assertEqual(names, ["s[0].a[0].f", "s[0].a[1].f", "s[0].g", "s[1].a[0].f",
+                                 "s[1].a[1].f", "s[1].g", "after"])
+        # --struct-samplers off: only the plain sampler
+        self.assertEqual(gl_ref.sampler_leaves("void main(){}", text, False), [("p", "sampler2D")])
 
     def test_the_fclane2_references_set_members(self):
         # deqp_fclane2_struct_nested_float.frag, as drawn for its reference
