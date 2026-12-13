@@ -998,7 +998,7 @@ fn per_rt(
     let mut write_masks = 0u32;
     for i in 0..ffi71::V3D_JOB71_MAX_RTS {
         let m = match fr.rows().get(i) {
-            Some((_, row)) if fb.colors[i].address != 0 => {
+            Some((_, row)) if fb.colors.get(i).is_some_and(|c| c.address != 0) => {
                 u32::from(eff(i).color_mask) & if row.has_alpha { 0xf } else { 0x7 }
             }
             _ => colormask & 0xf,
