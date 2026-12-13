@@ -9,6 +9,21 @@
 # whole checkout.
 # gate-row: row: tools   common-tally row verdicts
 # gate-row: run: python3 tools/cts/common-tally.py --self-test
+# gate-row: reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/**
+# gate-row:   driver/rust/Cargo.toml driver/rust/src/* driver/rust/src/board/*
+# gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
+# gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
+# gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
+# gate-row:   include/EGL/** include/GLES2/** include/GLES3/** src/* src/core/* src/gl/**
+# gate-row:   src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+# gate-row:   src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+# gate-row:   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
+# gate-row:   third_party/mesa-26.2.1/src/imagination/csbgen/*
+# gate-row:   third_party/mesa-26.2.1/src/imagination/include/* tools/board-session-lib.sh
+# gate-row:   tools/board.sh tools/check_rustc_slot.py tools/cts/gles2-mustpass.txt
+# gate-row:   tools/cts/gles3-mustpass.txt tools/cts/glmark2-pictures.txt tools/cts/testdata/*.txt
+# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/** tools/rpi5/boot-config.sh
+# gate-row:   tools/shaders/internal/es/fbload.frag tools/uboot-netboot-lib.sh tools/yakogl-tools/**
 """The common set's tally: one block per row of a common run.
 
     tools/cts/common-tally.py <board> <outdir> [--prev <earlier outdir>]

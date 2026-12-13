@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/console-redact.py tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts/*.txt
 # Selftest of console-redact.py: the version rule brackets the dEQP version token, the addr/uart/home
 # rules replace what they match, the rewrites are idempotent, clean and binary files are left untouched,
 # the tool's verdicts agree with the acceptance grep on every sample, the expectations for the real

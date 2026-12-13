@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/glmark2-pictures.txt tools/cts/imx8mp-glmark2-dumps.sh
+# gate-reads: tools/cts/imx8mp-glmark2-note-fill.py tools/cts/imx8mp-glmark2-verdicts.py
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-verdicts/skeleton.md
 # Self-test of imx8mp-glmark2-note-fill.py on a copy of the by-eye note.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

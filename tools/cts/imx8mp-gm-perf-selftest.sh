@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx8mp-gm-perf.py
 # imx8mp-gm-perf-selftest.sh - feeds fixed PERF pages to imx8mp-gm-perf.py and compares the output.
 #   bash tools/cts/imx8mp-gm-perf-selftest.sh
 set -u

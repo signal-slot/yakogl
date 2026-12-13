@@ -7,6 +7,7 @@
 # fixtures (tools/cts/testdata/slices-common).
 # gate-row: row: tools   slices-common-selftest.sh (slices.py reads the common set's GM and GT records)
 # gate-row: run: no_board_env bash tools/cts/slices-common-selftest.sh
+# gate-row: reads: tools/cts/glmark2-ms.py tools/cts/slices.py tools/cts/testdata/slices-common/**
 #
 # tools/cts/slices.py cases/check on the common set's records: the GM row
 # (glmark2-es2 800x600, every scene and the score) and the GT row (gl_test),
