@@ -1,0 +1,1415 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image T2 at fd155f8f: the console of the run (README.md)
+[!p]104[?7h[6n[32766;32766H[6n[  110.507888] ------------[ cut here ]------------
+[  110.513569] WARNING: CPU: 2 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[  110.526005] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep brcmfmac_wcc binfmt_misc brcmfmac bcm2835_codec(C) rpi_hevc_dec brcmutil v3d hci_uart btbcm cfg80211 gpu_sched bluetooth bcm2835_isp(C) bcm2835_v4l2(C) v4l2_mem2mem drm_shmem_helper bcm2835_mmal_vchiq(C) vc_sm_cma(C) videobuf2_vmalloc raspberrypi_hwmon videobuf2_dma_contig als_ltr30x(O) videobuf2_memops ecdh_generic industrialio_triggered_buffer kfifo_buf ecc videobuf2_v4l2 rfkill industrialio libaes i2c_brcmstb snd_bcm2835(C) lis331dlh_i2c(O) videodev raspberrypi_gpiomem videobuf2_common mc joydev gpio_keys nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core snd_compress snd_pcm_dmaengine rtc_pcf8563 snd_pcm snd_timer gpio_pca953x snd
+[  110.526201]  pinctrl_mcp23s08_i2c pinctrl_mcp23s08 regmap_i2c mipi_dsi(O) drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+[  110.649689] CPU: 2 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+[  110.663747] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+[  110.670109] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+[  110.677706] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  110.685836] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[  110.692405] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+[  110.698879] sp : ffffffc08002b8b0
+[  110.703281] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8044adc400
+[  110.711576] x26: ffffffdd0e0eabb8 x25: 00000019b931f4a0 x24: ffffff8041f6c000
+[  110.719857] x23: ffffff8041359200 x22: 0000000000000001 x21: ffffff8041c5a508
+[  110.728129] x20: ffffff8042768080 x19: 0000000000000001 x18: ffffffffffffffff
+[  110.736390] x17: ffffff80403a2440 x16: ffffffdd2953fff0 x15: 0000000000000000
+[  110.744647] x14: 0000000000000000 x13: 0000000000000000 x12: 000000000000009f
+[  110.752896] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffdd0de6b124
+[  110.761146] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 00000019ba8d3a00
+[  110.769381] x5 : 000000000000001f x4 : 0000000000000000 x3 : 0000000040000000
+[  110.777615] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+[  110.785836] Call trace:
+[  110.789281]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[  110.795404]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+[  110.801175]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+[  110.806763]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+[  110.812779]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+[  110.819269]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+[  110.827850]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+[  110.833868]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+[  110.839879]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+[  110.847114]  drm_atomic_commit+0xc0/0x110 [drm]
+[  110.852776]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+[  110.860455]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+[  110.867768]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+[  110.873936]  platform_shutdown+0x2c/0x48
+[  110.878834]  device_shutdown+0x150/0x278
+[  110.883720]  kernel_restart+0x48/0xc0
+[  110.888335]  __do_sys_reboot+0x1a8/0x240
+[  110.893210]  __arm64_sys_reboot+0x2c/0x40
+[  110.898165]  invoke_syscall+0x50/0x120
+[  110.902845]  el0_svc_common.constprop.0+0x48/0xf0
+[  110.908475]  do_el0_svc+0x24/0x38
+[  110.912680]  el0_svc+0x30/0xf8
+[  110.916610]  el0t_64_sync_handler+0x120/0x130
+[  110.921859]  el0t_64_sync+0x190/0x198
+[  110.926391] ---[ end trace 0000000000000000 ]---
+[  110.957245] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+[  110.965677] gpio-keys gpio_keys: failed to shutdown
+[  110.971521] reboot: Restarting system with command '0 tryboot'
+ 27.94 [sdcard] pieeprom.upd not found
+ 27.95 [sdcard] recover4.elf not found
+ 27.99 [sdcard] recovery.elf not found
+ 27.43 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.46 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.49 0x00c03140 0x00000000 0x00001fff
+ 27.53 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.08 Starting start4.elf @ 0xfec00200 partition 0
+ 27.31 PCI0 reset
+ 27.81 +
+
+MESS:00:00:28.082003:0: arasan: arasan_emmc_open
+MESS:00:00:28.083664:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.203902:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.216772:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.267601:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.269013:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.273391:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.440330:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.443168:0: brfs: File read: 162 bytes
+MESS:00:00:28.528036:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.532543:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.538871:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.543248:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.550211:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.052809:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.058448:0: *** Restart logging
+MESS:00:00:29.061093:0: brfs: File read: 162 bytes
+MESS:00:00:29.131430:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.136454:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.147624:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.157605:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.162293:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.170175:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.175646:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.191998:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.206351:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.209646:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.250468:0: brfs: File read: 56810 bytes
+MESS:00:00:29.268300:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.333883:0: brfs: File read: 5887 bytes
+MESS:00:00:29.338973:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.386681:0: brfs: File read: 162 bytes
+MESS:00:00:29.389344:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.393857:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.399691:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.548836:0: brfs: File read: 195 bytes
+MESS:00:00:31.376525:0: brfs: File read: /mfs/sd/yakogl-T2.bin
+MESS:00:00:31.379252:0: Loaded 'yakogl-T2.bin' to 0x200000 size 0xa78a58
+MESS:00:00:31.385691:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:31.394471:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:31.400998:0: uart: Baud rate change done...
+MESS:00:00:31.403018:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build fd155f8fb
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES2.functional.texture.filtering.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1
+v3d_deqp: case #0 P 172ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot
+v3d_deqp: case #1 P 43ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot
+v3d_deqp: case #2 P 44ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot
+v3d_deqp: case #3 P 44ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot
+v3d_deqp: case #4 P 44ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot
+v3d_deqp: case #5 P 47ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot
+v3d_deqp: case #6 P 47ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot
+v3d_deqp: case #7 P 45ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot'..
+yakogl/v3d: a stale tiled copy of 12288 bytes given back before the job opened (the first; later ones are counted)
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot
+v3d_deqp: case #8 P 54ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1
+v3d_deqp: case #9 P 45ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot
+v3d_deqp: case #10 P 44ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot
+v3d_deqp: case #11 P 45ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot
+v3d_deqp: case #12 P 47ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot
+v3d_deqp: case #13 P 45ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1
+v3d_deqp: case #14 P 45ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot
+v3d_deqp: case #15 P 44ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot
+v3d_deqp: case #16 P 45ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot
+v3d_deqp: case #17 P 47ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot
+v3d_deqp: case #18 P 45ms k2/9 c20141/20307 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #19 P 52ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #20 P 53ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1
+v3d_deqp: case #21 P 53ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #22 P 53ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1
+v3d_deqp: case #23 P 53ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #24 P 53ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #25 P 50ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #26 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1
+v3d_deqp: case #27 P 50ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #28 P 51ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1
+v3d_deqp: case #29 P 50ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #30 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #31 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #32 P 52ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #33 P 50ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #34 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #35 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1
+v3d_deqp: case #36 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #37 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1
+v3d_deqp: case #38 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #39 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #40 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #41 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1
+v3d_deqp: case #42 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #43 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1
+v3d_deqp: case #44 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #45 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #46 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #47 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #48 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1
+v3d_deqp: case #49 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot
+v3d_deqp: case #50 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot
+v3d_deqp: case #51 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot
+v3d_deqp: case #52 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot
+v3d_deqp: case #53 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot
+v3d_deqp: case #54 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot
+v3d_deqp: case #55 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot
+v3d_deqp: case #56 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot
+v3d_deqp: case #57 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1
+v3d_deqp: case #58 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot
+v3d_deqp: case #59 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot
+v3d_deqp: case #60 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot
+v3d_deqp: case #61 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot
+v3d_deqp: case #62 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1
+v3d_deqp: case #63 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot
+v3d_deqp: case #64 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot
+v3d_deqp: case #65 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot
+v3d_deqp: case #66 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot
+v3d_deqp: case #67 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1
+v3d_deqp: case #68 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot
+v3d_deqp: case #69 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot
+v3d_deqp: case #70 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_npot
+v3d_deqp: case #71 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_pot
+v3d_deqp: case #72 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_npot
+v3d_deqp: case #73 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_pot
+v3d_deqp: case #74 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_npot
+v3d_deqp: case #75 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_pot
+v3d_deqp: case #76 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_etc1
+v3d_deqp: case #77 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_l8_pot
+v3d_deqp: case #78 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgb888_pot
+v3d_deqp: case #79 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba4444_pot
+v3d_deqp: case #80 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba8888_pot
+v3d_deqp: case #81 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_etc1
+v3d_deqp: case #82 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_l8_pot
+v3d_deqp: case #83 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgb888_pot
+v3d_deqp: case #84 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba4444_pot
+v3d_deqp: case #85 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba8888_pot
+v3d_deqp: case #86 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #87 P 50ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #88 P 56ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_etc1
+v3d_deqp: case #89 P 54ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #90 P 57ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_etc1
+v3d_deqp: case #91 P 53ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #92 P 57ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #93 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #94 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_etc1
+v3d_deqp: case #95 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #96 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_etc1
+v3d_deqp: case #97 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #98 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #99 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #100 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #101 P 47ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #102 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #103 P 48ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_etc1
+v3d_deqp: case #104 P 50ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #105 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_etc1
+v3d_deqp: case #106 P 49ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #107 P 50ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #108 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #109 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_etc1
+v3d_deqp: case #110 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #111 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_etc1
+v3d_deqp: case #112 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #113 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #114 P 45ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #115 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #116 P 46ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_etc1
+v3d_deqp: case #117 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_npot
+v3d_deqp: case #118 P 41ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_pot
+v3d_deqp: case #119 P 41ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_npot
+v3d_deqp: case #120 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_pot
+v3d_deqp: case #121 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_npot
+v3d_deqp: case #122 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_pot
+v3d_deqp: case #123 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_npot
+v3d_deqp: case #124 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_pot
+v3d_deqp: case #125 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_etc1
+v3d_deqp: case #126 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_l8_pot
+v3d_deqp: case #127 P 41ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgb888_pot
+v3d_deqp: case #128 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba4444_pot
+v3d_deqp: case #129 P 44ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba8888_pot
+v3d_deqp: case #130 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_etc1
+v3d_deqp: case #131 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_l8_pot
+v3d_deqp: case #132 P 41ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgb888_pot
+v3d_deqp: case #133 P 42ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba4444_pot
+v3d_deqp: case #134 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba8888_pot
+v3d_deqp: case #135 P 43ms k2/9 c20141/20331 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_etc1
+v3d_deqp: case #136 P 109ms k2/16 c20141/20384 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_npot
+v3d_deqp: case #137 P 112ms k2/16 c20141/20384 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_pot
+v3d_deqp: case #138 P 110ms k2/16 c20141/20384 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_npot'..
+yakogl/v3d: tiled copies high-water 204800 of 16777216 bytes
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_npot
+v3d_deqp: case #139 P 116ms k2/16 c20141/20545 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_pot
+v3d_deqp: case #140 P 112ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_npot
+v3d_deqp: case #141 P 116ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_pot
+v3d_deqp: case #142 P 117ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_npot
+v3d_deqp: case #143 P 112ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_pot
+v3d_deqp: case #144 P 113ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_l8_pot
+v3d_deqp: case #145 P 111ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgb888_pot
+v3d_deqp: case #146 P 111ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba4444_pot
+v3d_deqp: case #147 P 117ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba8888_pot
+v3d_deqp: case #148 P 112ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_l8_pot
+v3d_deqp: case #149 P 112ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgb888_pot
+v3d_deqp: case #150 P 111ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba4444_pot
+v3d_deqp: case #151 P 117ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba8888_pot
+v3d_deqp: case #152 P 112ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #153 P 115ms k2/16 c20141/20612 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #154 P 119ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #155 P 119ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #156 P 119ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #157 P 114ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #158 P 117ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #159 P 117ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #160 P 117ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #161 P 116ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #162 P 122ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #163 P 118ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #164 P 112ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #165 P 116ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #166 P 115ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #167 P 116ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #168 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #169 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #170 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #171 P 112ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #172 P 112ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #173 P 116ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #174 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_etc1
+v3d_deqp: case #175 P 108ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_npot
+v3d_deqp: case #176 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_pot
+v3d_deqp: case #177 P 107ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_npot
+v3d_deqp: case #178 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_pot
+v3d_deqp: case #179 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_npot
+v3d_deqp: case #180 P 112ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_pot
+v3d_deqp: case #181 P 114ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_npot
+v3d_deqp: case #182 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_pot
+v3d_deqp: case #183 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_l8_pot
+v3d_deqp: case #184 P 108ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgb888_pot
+v3d_deqp: case #185 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba4444_pot
+v3d_deqp: case #186 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba8888_pot
+v3d_deqp: case #187 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_l8_pot
+v3d_deqp: case #188 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgb888_pot
+v3d_deqp: case #189 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba4444_pot
+v3d_deqp: case #190 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba8888_pot
+v3d_deqp: case #191 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_etc1
+v3d_deqp: case #192 P 106ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_npot
+v3d_deqp: case #193 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_pot
+v3d_deqp: case #194 P 108ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_npot
+v3d_deqp: case #195 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_pot
+v3d_deqp: case #196 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_npot
+v3d_deqp: case #197 P 115ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_pot
+v3d_deqp: case #198 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_npot
+v3d_deqp: case #199 P 111ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_pot
+v3d_deqp: case #200 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_l8_pot
+v3d_deqp: case #201 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgb888_pot
+v3d_deqp: case #202 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba4444_pot
+v3d_deqp: case #203 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba8888_pot
+v3d_deqp: case #204 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_l8_pot
+v3d_deqp: case #205 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgb888_pot
+v3d_deqp: case #206 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba4444_pot
+v3d_deqp: case #207 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba8888_pot
+v3d_deqp: case #208 P 110ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #209 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #210 P 114ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #211 P 114ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #212 P 114ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #213 P 57ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #214 P 59ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #215 P 60ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #216 P 59ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #217 P 59ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #218 P 63ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #219 P 60ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #220 P 109ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #221 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #222 P 113ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #223 P 114ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #224 P 55ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #225 P 57ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_mirror_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #226 P 59ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_mirror_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #227 P 56ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #228 P 57ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #229 P 61ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #230 P 58ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_etc1'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_etc1
+v3d_deqp: case #231 P 53ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_etc1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_npot
+v3d_deqp: case #232 P 56ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_pot
+v3d_deqp: case #233 P 53ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_npot
+v3d_deqp: case #234 P 58ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_pot
+v3d_deqp: case #235 P 54ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_npot
+v3d_deqp: case #236 P 59ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_pot
+v3d_deqp: case #237 P 58ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_npot
+v3d_deqp: case #238 P 59ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_npot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_pot
+v3d_deqp: case #239 P 55ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_l8_pot
+v3d_deqp: case #240 P 54ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgb888_pot
+v3d_deqp: case #241 P 54ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba4444_pot
+v3d_deqp: case #242 P 57ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba8888_pot
+v3d_deqp: case #243 P 56ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba8888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_l8_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_l8_pot
+v3d_deqp: case #244 P 53ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_l8_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgb888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgb888_pot
+v3d_deqp: case #245 P 54ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgb888_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba4444_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba4444_pot
+v3d_deqp: case #246 P 58ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba4444_pot
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba8888_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba8888_pot
+v3d_deqp: case #247 P 55ms k2/16 c20141/20708 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba8888_pot
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        248/248 (100.0%)
+  Failed:        0/248 (0.0%)
+  Not supported: 0/248 (0.0%)
+  Warnings:      0/248 (0.0%)
+  Waived:        0/248 (0.0%)
+deqp: done: 248 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 248 cases begun, 248 with a result, 0 without
+v3d_deqp DONE, all passed: build fd155f8fb, filter 'dEQP-GLES2.functional.texture.filtering.*'
+  248 cases in 17258 ms, record at 17 s after boot, reset at ~250 s
+  totals: P 248  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 248 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 248 cases begun, 248 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 16; slowest #0 172 ms
+  carve-out (KiB, of 48636): after #0 20141, last 20141, high-water 20708
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 3232 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20096256 bytes used now, 21204992 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 1567 calls, 86684 map reads (55 a call, at most 1153 in one); free runs 2, longest 29706752 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 3232 jobs ended; emitted 67872, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+driver: ... 8 more lines (UART)
+v3d_deqp: build fd155f8fb DONE, all passed: 248 cases, P 248 F 0 R 0 N 0 other 0
+[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+
+Debian GNU/Linux 13 reterminal ttyS0
+
+My IP address is <addr> <addr6>
+
+reterminal login: 
