@@ -387,10 +387,10 @@ def row_features(tree, argv):
     if default:
         feats.append("default")
     try:
-        table = mod.features_table(tree.root)
+        table, always, deps = mod.manifest_tables(tree.root)
         if table is None:
             return None
-        got = mod.closure(feats, table if "default" in table else dict(table, default=[]))
+        got = mod.closure(feats, table if "default" in table else dict(table, default=[]), always, deps)
     except Exception:
         return None
     return None if got is None else frozenset(got)

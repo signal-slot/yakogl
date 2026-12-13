@@ -71,3 +71,5 @@ not-read: * names driver/src/vivante/hw/README.md	tests/gc_tiled_regs_mesa.rs op
 not-read: * names tests/fixtures/deqp_random_dead_cube/README.md	backend_differential and usc_limits open the *_vertex/*_fragment sources
 not-read: * names tools/cts/wedge_probe/README.md	tests/temps_survey.rs opens the .vert/.frag files it lists
 not-read: * names tools/cts/testdata/wedge-shaders/README.md	tests/temps_survey.rs opens the .vert/.frag files it lists
+not-read: * names tools/mali/testdata/host_rank/merge/summary.md	the Mali tests open <name>.vert/.frag/.expect.json; shaderc71_mali_testdata the .vert/.frag pairs
+not-read: tools/check_pool_selftest.sh names src/shaderc/online/mali/lib.rs	a rustc command line given to check_rustc_slot.units_of as a string; nothing is built or read
