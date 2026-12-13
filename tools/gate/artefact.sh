@@ -143,9 +143,12 @@ artifact_dep_info() {
   fi
 }
 
+# table_symbols <features>: how many of the precompiled table's symbols the
+# release build of those features links, counted in yakogl-shaderc's rlib,
+# the crate the table is compiled into.
 table_symbols() {
   local rlib n
-  rlib=$(release_artifact yakogl .rlib --release --no-default-features --features "$1") || return 1
+  rlib=$(release_artifact yakogl_shaderc .rlib --release --no-default-features --features "$1") || return 1
   dep_info_within "$(artifact_dep_info "$rlib")" || return 1
   n=$(nm --defined-only "$rlib" 2>/dev/null | grep -cE '14mesa_reference|SHC_BLOB_TABLE' || true)
   # The release profile is `lto = true`, and cargo may then build the rlib's

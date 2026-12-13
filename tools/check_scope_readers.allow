@@ -28,6 +28,13 @@
 # its `want <path> <scopes>` lines are the map's test inputs: it gives each path to --scope-of and opens none
 not-read: tools/check_scope_selftest.sh names *	the scope map's self-test names paths as inputs of the map, it does not read them
 
+# the rustc command lines it gives the class lookup carry source paths as rustc would; the lookup reads the crate name and --test, never the file
+not-read: tools/check_rustc_slot_selftest.sh names *	the class lookup's self-test names sources inside rustc command lines it classifies, it opens none
+not-read: tools/check_pool_selftest.sh names *	the pool's self-test names sources inside rustc command lines it classifies, it opens none
+
+# the probe's gap text tells the reader where the setup is written down
+not-read: tools/gate/rows/v3d-mesa.sh names tools/v3d/README.md	the gap text points a person at the README; no row reads it
+
 # Unreached readers on 9562cb5b1, all for plan #374's item scope-readers-fix.
 gen tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build) reads tools/cts/deps-env.sh	plan #374, item scope-readers-fix
 run mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE) reads tools/mali/testdata/	plan #374, item scope-readers-fix
