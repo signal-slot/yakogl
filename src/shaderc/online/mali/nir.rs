@@ -546,6 +546,11 @@ pub struct Nir<'s> {
     /// ([`invariant_values`]): the inexact rules of [`Nir::alu`] are not
     /// applied to it.
     exact_build: bool,
+    /// The IR value being built is exact ([`Nir::exact_build`]) and of
+    /// `Prec::Medium`: Mesa narrows its products to 16 bits, which the fp32
+    /// walk does not, so its constant products stay refused
+    /// (deqp_vscprod_inv_cse2_mediump).
+    exact_medium: bool,
     /// The vertex shader has a tree Mesa computes at 16 bits (a value of
     /// `Prec::Medium`): lower_precision narrows it before NIR's folds, so
     /// the fp32 fold of a constant times a product with a constant
@@ -1284,6 +1289,7 @@ impl<'s> Nir<'s> {
             late_fold: false,
             exact: scratch.alloc_filled(MAX_NODES, false).map_err(oom)?,
             exact_build: false,
+            exact_medium: false,
             medium_build: false,
             chain16: false,
             ir_dead: scratch.alloc_filled(MAX_VALUES, false).map_err(oom)?,
@@ -2151,6 +2157,11 @@ impl<'s> Nir<'s> {
         }
         let id = self.n as u16;
         self.nodes[self.n] = nd;
+        /* a node of an invariant output's exact arithmetic is exact, every
+         * lane of it: `propagate_invariance` makes the variable precise,
+         * not only the lanes the output reads (deqp_cfold3_inv_highp_loop2's
+         * lane w, [`fuse`]) */
+        self.exact[self.n] = self.exact_build;
         self.block[self.n] = self.cur;
         self.order[self.len] = id;
         self.n += 1;
@@ -2589,6 +2600,9 @@ impl<'s> Nir<'s> {
                     },
                     _ => None,
                 };
+                /* an exact product is not matched through (nir_search: an
+                 * inexact rule matches no exact instruction of its tree) */
+                let product = |v: Val| product(v).filter(|&(n, _)| !self.exact[n as usize]);
                 if let (Some((na, pa)), Some((nb, pb))) = (product(a), product(b)) {
                     /* the matcher binds `a` to the first product's first
                      * source, then the swapped order: a value before a
@@ -2678,9 +2692,17 @@ impl<'s> Nir<'s> {
              * not a plain normal float stays refused, and so does the fold
              * in an invariant output's exact arithmetic (the rule is
              * inexact) and in a shader with a tree Mesa computes at 16
-             * bits ([`Nir::medium_build`]) */
+             * bits ([`Nir::medium_build`]). An exact product that is not
+             * mediump is built as written: `propagate_invariance` makes an
+             * invariant output's variable precise, every store of it, so no
+             * inexact rule matches (deqp_cfold3_inv_highp_loop2,
+             * invariance.highp.loop_0: each `value *= 1.9` its own `FMA.f32
+             * r, r, u3.w0, 0x0.neg`, `/ 1e2` a product by 0.01). An exact
+             * mediump one stays refused: Mesa narrows it, the fp32 walk does
+             * not ([`Nir::exact_medium`], deqp_vscprod_inv_cse2_mediump) */
             Alu::Fmul
                 if self.user
+                    && !(self.exact_build && !self.exact_medium)
                     && consts[..2].iter().any(|c| c.is_some())
                     && (self.is_const_product(a) || self.is_const_product(b)) =>
             {
@@ -4421,9 +4443,10 @@ fn vs_fabs16(
 /// constant in every lane (`degrees(in0)` of `mediump vec3 in0 =
 /// a_in0.zxy`; `value *= 1.9` of `mediump vec4 value = a_input`): the side
 /// of the constant. Mesa computes it at 16 bits ([`vs_fmul16_input`]). The
-/// three- and four-lane forms have a reference
-/// (deqp_vscprod_degrees_mediump_vec3, deqp_vscprod_inv_loop0_mediump);
-/// None for any other, which keeps its walk.
+/// two-, three- and four-lane forms have a reference
+/// (deqp_cfold3_op_degrees_vec2, deqp_vscprod_degrees_mediump_vec3,
+/// deqp_vscprod_inv_loop0_mediump); None for any other, which keeps its
+/// walk.
 fn vs_fmul16_input_ok(
     vs: &Nir<'_>,
     m: &Module<'_>,
@@ -4434,7 +4457,7 @@ fn vs_fmul16_input_ok(
     for k in 0..2 {
         let wd = vs_width16(w, s, 2, width);
         let Val::Const(c) = lane(w, s[k], 0) else { continue };
-        if !(3..=4).contains(&wd) || !(0..wd).all(|i| lane(w, s[k], i) == Val::Const(c)) || half(c).is_err() {
+        if !(2..=4).contains(&wd) || !(0..wd).all(|i| lane(w, s[k], i) == Val::Const(c)) || half(c).is_err() {
             continue;
         }
         let load = |i: usize| match lane(w, s[1 - k], i) {
@@ -10139,6 +10162,7 @@ fn walk<'s>(
         let id = match step {
             Step::Instr(id) => {
                 vs.exact_build = exact_values.get(id.0 as usize).copied().unwrap_or(false);
+                vs.exact_medium = vs.exact_build && m.prec_of(ValueId(id.0)) == Prec::Medium;
                 /* a store after an exit test of a kept loop with jumps:
                  * the test is built first ([`vs_kj_flush`]) */
                 if let (Some(j), Some(s), Some(IrOp::StoreLocal { .. })) =
@@ -13272,8 +13296,15 @@ pub(super) fn fuse(vs: &mut Nir<'_>) {
             }
             _ => None,
         };
+        /* an exact product is not fused into an inexact fadd either
+         * (nir_search: no exact instruction in the matched tree;
+         * deqp_cfold3_inv_highp_loop2's `v_unrelated` sums) */
         let product = |vs: &Nir<'_>, v: Val| match whole(vs, v) {
-            Some(f) if vs.nodes[f as usize].kind == Kind::Alu(Alu::Fmul) && vs.live_in_order(f) => {
+            Some(f)
+                if vs.nodes[f as usize].kind == Kind::Alu(Alu::Fmul)
+                    && vs.live_in_order(f)
+                    && !(vs.exact[f as usize] && (f as usize) < vs.user_end) =>
+            {
                 vs.only_used_by_fadd(f).then_some(f)
             }
             _ => None,

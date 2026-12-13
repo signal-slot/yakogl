@@ -39,6 +39,10 @@ const LOWERED: &[&str] = &[
      * shader with no 16-bit tree and no invariant output (plan #367
      * lower-train-3 step 2; mali-vscprod-lowering.md form F3) */
     "constchain_attrib_vs",
+    /* an invariant output's exact highp products are built as written,
+     * none folded or fused (plan #435 cfold3-lower, CONST_FOLD G2; nir.rs
+     * `Nir::alu`'s `fmul(#a, fmul(b, #c))` arm, `push_node`, `fuse`) */
+    "constchain_loop_vs",
     /* vscprod VC1 (mali-train-5b): a highp attribute's lane times a
      * constant is narrowed where a mediump local takes it, so the mediump
      * `* 0.04` reads a half and no constant meets another; `degrees`'
@@ -78,10 +82,6 @@ const DIFFERS: &[&str] = &[
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    (
-        "constchain_loop_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
     (
         "fma_geom_reflect_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
@@ -155,8 +155,8 @@ fn constchain_fs() {
     mali_ref::assert_matches("deqp_constprod_constchain_fs");
 }
 
+/// invariance.highp.loop_0
 #[test]
-#[ignore = "refused: invariance.highp.loop_0 (pinned by refusals_pinned)"]
 fn constchain_loop_vs() {
     mali_ref::assert_matches("deqp_constprod_constchain_loop_vs");
 }

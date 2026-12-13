@@ -93,8 +93,11 @@ const TEXT_LANE: &str =
 /// other reference is byte-equal in both regions (the packing is Mesa's).
 const VS_VARYING_DIFFERS: &[(&str, usize, usize)] = &[
     ("q_attr_const_mp", 12, 16),
-    ("q_comp_const_mp", 14, 20),
-    ("q_comp_noconst_mp", 9, 19),
+    /* `a_coords * 2.0` of two lanes is fp16 since CONST_FOLD G3 (plan #435
+     * cfold3-lower, nir.rs `vs_fmul16_input_ok`): Mesa's `V2F32_TO_V2F16`,
+     * `FADD.v2f16`, `F16_TO_F32` per lane; the merged equal lanes remain */
+    ("q_comp_const_mp", 16, 20),
+    ("q_comp_noconst_mp", 11, 19),
     ("vdup_vec2_mat2_const_lp", 16, 21),
     ("vdup_vec2_mat2_dyn_mp", 18, 27),
 ];
