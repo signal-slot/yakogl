@@ -119,13 +119,13 @@ fn tmu(unit: u32, tex_state: u32, sampler: u32) -> ffi71::V3dJob71Tmu {
     ffi71::V3dJob71Tmu { unit, tex_state, sampler, width: SIZE, height: SIZE, depth: 1, array_size: 1 }
 }
 
+/// What `glue` returns: the fragment units, the vertex units and the vertex
+/// entries' `tex_state` words, one `Vec<u32>` each.
+type GlueWords = (Vec<u32>, Vec<u32>, Vec<u32>);
+
 /// `glue71::ops_textured` of `d` with the tables `fs` and `vs`: the draw's
 /// one `DrawTmu` as (fragment units, vertex units).
-fn glue(
-    d: &GlesDraw,
-    fs: &[ffi71::V3dJob71Tmu],
-    vs: &[ffi71::V3dJob71Tmu],
-) -> Result<(Vec<u32>, Vec<u32>, Vec<u32>), fill71::Refusal> {
+fn glue(d: &GlesDraw, fs: &[ffi71::V3dJob71Tmu], vs: &[ffi71::V3dJob71Tmu]) -> Result<GlueWords, fill71::Refusal> {
     let f = glue71::frame(d, glue71::DsPlace { gl_format: None, address: G_ZS, memory_format: 4, height_in_ub: 8 })
         .unwrap();
     let attrs = glue71::attrs(d, &[]).unwrap();
@@ -307,7 +307,7 @@ unsafe fn quad_and_texture() {
 fn tmu_words(recs: u32) -> (usize, usize) {
     let ks = kicks();
     assert_eq!(ks.len(), 1, "one job: {:?}", log_lines());
-    let words = ks[0].mem().chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap()));
+    let words = ks[0].mem().as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c));
     let (mut p0, mut p1) = (0, 0);
     for w in words {
         /* P0: the 32-aligned texture record and its 4 field bits; P1: the
