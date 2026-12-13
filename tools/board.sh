@@ -4190,8 +4190,9 @@ cmd_run() {
         # against the DK window above and takes the board lease; it makes no
         # run directory of its own, prints no verdict line of its own, and
         # exits with the runner's code. --expect-watchdog (a watchdog-hang
-        # run) is the runner's own verb until board.sh carries the flag:
-        # call the runner directly for it.
+        # run) is the default backend's (uboot-sd, mp2_oneshot forwards it to
+        # tools/board-stm32mp2.sh, whose verdict line says verdict=watchdog_reset);
+        # this typed route does not carry it.
         if [ "$PROBE" = 1 ]; then
             note "probe: the DK's status read (tools/board-stm32mp2-uboot.sh status): no image ran, the board was not rebooted"
             mp2_uboot status

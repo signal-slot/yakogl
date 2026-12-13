@@ -952,6 +952,9 @@ check "uboot-sd (the DK's default): --dry-run run forwards the image, the log di
     eval 'mp2o_case " [--dry-run] [run] [$dkimg] [$S/logs] [nm]" --dry-run stm32mp257f-dk run "$dkimg" "$S/logs" nm && [ "$MP2O_RC" = 0 ] && mp2o_lease_first'
 check "uboot-sd: --dry-run run forwards --expect-watchdog; the lease line first" \
     eval 'mp2o_case " [--dry-run] [run] [--expect-watchdog] [$dkimg] [$S/logs]" --dry-run stm32mp257f-dk run --expect-watchdog "$dkimg" "$S/logs" && mp2o_lease_first'
+check "uboot-sd: run --expect-watchdog forwards the flag and the runner's rc (0 for watchdog_reset, 4 otherwise), the lease line first" \
+    eval 'mp2o_case " [--dry-run] [run] [--expect-watchdog] [$dkimg] [$S/logs] [wd]" --dry-run stm32mp257f-dk run --expect-watchdog "$dkimg" "$S/logs" wd && [ "$MP2O_RC" = 0 ] && mp2o_lease_first &&
+          MP2O_STUB_RC=4 mp2o_case " [--dry-run] [run] [--expect-watchdog] [$dkimg] [$S/logs]" --dry-run stm32mp257f-dk run --expect-watchdog "$dkimg" "$S/logs" && [ "$MP2O_RC" = 4 ]'
 check "uboot-sd: --dry-run probe, status, install, uninstall, disarm reach the one-shot runner; the lease line first" \
     eval 'mp2o_case " [--dry-run] [probe] [$S/logs]" --dry-run stm32mp257f-dk probe "$S/logs" && mp2o_lease_first &&
           mp2o_case " [--dry-run] [status]" --dry-run stm32mp257f-dk status && mp2o_lease_first &&
