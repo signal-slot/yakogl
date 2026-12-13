@@ -35,7 +35,10 @@ judged: it stays REFUSED. The cases whose GLSL gl_test.c builds with snprintf
 this file ports the generators, `--write-generated` writes the text under
 tools/mali/testdata/sweepgen_*, and tools/mali/testdata/sweepgen-verdicts.txt
 holds the compiler's verdict on each (measured, see its header). The corpus file is read, not regenerated: run
-tools/mali/corpus-verdicts.sh --write first when the compiler moved.
+tools/mali/corpus-verdicts.sh --write first when the compiler moved. That file
+lists the sources that compile only, so a refused source is "not in the
+corpus"; `--corpus` with what tools/mali/corpus-verdicts.sh prints names each
+gap's text instead.
 Standard library only.
 """
 import argparse

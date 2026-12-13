@@ -9,8 +9,7 @@ scope: mali
 # holds the code generator's tests and the front end's that compile shaders
 # (../backend_tests.rs, ../triangle_sample_tests.rs); the rows that run it
 # judge it with the library's and yakogl-shaderc's binaries (the declared
-# sources of tools/mali/gate.env, the failures of
-# tools/mali/known-failures.txt): tools/check.sh and src/mali/check.rows,
+# sources of tools/mali/gate.env): tools/check.sh and src/mali/check.rows,
 # where the bare-metal lint names it too.
 row: clippy  yakogl-shaderc-mali host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-shaderc-mali --no-default-features
