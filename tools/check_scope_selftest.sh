@@ -676,6 +676,11 @@ want driver/samples/zephyr/gl_test/check/src/main.rs "samples treekey"
 want tools/precompile/src/main.rs "precompile treekey"
 want driver/samples/zephyr/gl_test/src/main_am62p.c samples
 want src/pvr/ffi_layout_check.c pvr
+# a back end's crate is its GPU's: its manifest, its root, its build script
+want src/pvr/Cargo.toml pvr
+want src/pvr/lib.rs "pvr treekey"
+want src/pvr/hooks.rs "pvr treekey"
+want src/pvr/build.rs "pvr treekey"
 want src/core/gpu/pvr.rs "pvr treekey"
 want src/core/gpu/pvr/target_keys.rs "pvr treekey"
 want src/core/gpu/vivante.rs "vivante treekey"

@@ -39,8 +39,9 @@ KEYED_OUTSIDE_GIT = ["build/glmark2-host/shaders"]
 # coverage documents the round trips write under YAKOGL_WRITE_ISA_COVERAGE.
 # And a build script under a scanned directory: cargo runs it before the
 # test binary exists, and what it compiles is in the binary's bytes (its
-# literals are paths inside the vendored Mesa tree).
+# literals are paths inside the vendored Mesa tree and the driver's C).
 NOT_READ = {
+    "src/pvr/build.rs",
     "src/shaderc/build.rs",
     "tools/yakogl-tools/src/abilayout.rs",
     "tools/yakogl-tools/src/glconsts.rs",

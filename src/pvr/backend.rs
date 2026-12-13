@@ -3064,11 +3064,11 @@ fn dma_push(kicks: &mut [PvrPdsDmaKick], n: &mut usize, k: PvrPdsDmaKick) -> boo
 /// 0 when the stage reads no uniform-block member with `ld` (every table
 /// shader, and every build without the online compiler).
 fn ubo_addr_off1(sh: &ShcShader) -> u16 {
-    #[cfg(all(feature = "shaderc-online", not(feature = "gpu-mali")))]
+    #[cfg(feature = "shaderc-online")]
     {
         crate::shaderc::online::backend::pvr_ubo_addr_off1(sh)
     }
-    #[cfg(not(all(feature = "shaderc-online", not(feature = "gpu-mali"))))]
+    #[cfg(not(feature = "shaderc-online"))]
     {
         let _ = sh;
         0

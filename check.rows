@@ -59,7 +59,7 @@ suite: host-test,gpu-vivante,shaderc-online,precompiled-shaders
 # client sees). One pair of rows for each GPU that has a table.
 row: clippy  host-test,gpu-powervr,precompiled-shaders,no-shader-table (no compiler; lib and its tests)
 run: env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-powervr.rs
-  cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features
+  cargo clippy -p yakogl -p yakogl-pvr -p yakogl-gl -p yakogl-shaderc --no-default-features
   --features host-test,gpu-powervr,precompiled-shaders,no-shader-table --lib --profile test
 scope: pvr precompile
 uses: r:tier-tables

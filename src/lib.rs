@@ -19,8 +19,9 @@
 //! What every layer reads and that reads none of them is the crate
 //! `yakogl-core` (src/core/: `util`, `osal`, the backend contract, the shader
 //! ABI, the GL tokens and limits), re-exported here under these paths;
-//! `shaderc/` is the crate `yakogl-shaderc`, re-exported as `shaderc`, and
-//! `gl/` the crate `yakogl-gl`, re-exported as `gl`.
+//! `shaderc/` is the crate `yakogl-shaderc`, re-exported as `shaderc`,
+//! `gl/` the crate `yakogl-gl`, re-exported as `gl`, and `pvr/` the crate
+//! `yakogl-pvr`, re-exported as `pvr`.
 //!
 //! Threading: like the C library it replaces, YakoGL is single-threaded by
 //! contract (one thread issues GL/EGL calls). Global state lives in
@@ -63,8 +64,10 @@ pub use yakogl_core::{HOST_TEST, REPORT_ES2};
 // `glog!` and `glog_once!` are yakogl-core's (src/core/osal/mod.rs); their
 // expansions name `$crate::util` and `$crate::osal`, which are that crate's.
 // `macro_use` is for the calls that name the macro alone (`glog!(...)`), the
-// re-export for those that name it by path (`crate::glog!(...)`).
-#[macro_use]
+// re-export for those that name it by path (`crate::glog!(...)`). The back
+// ends are the callers here; one that is a crate of its own (the PowerVR)
+// leaves none in its build.
+#[cfg_attr(not(feature = "gpu-powervr"), macro_use)]
 extern crate yakogl_core;
 pub use yakogl_core::osal;
 pub use yakogl_core::util;
@@ -79,9 +82,11 @@ pub use yakogl_gl::gl;
 pub mod mali;
 pub use yakogl_core::msaa_hw;
 pub use yakogl_core::msaa_store;
-/// The PowerVR BXS-4-64 backend (only in a `gpu-powervr` build).
-pub mod pvr;
 pub use yakogl_core::target_key;
+/// The PowerVR BXS-4-64 backend (the crate `yakogl-pvr`, src/pvr/; only in
+/// a `gpu-powervr` build).
+#[cfg(feature = "gpu-powervr")]
+pub use yakogl_pvr::pvr;
 /// The shader back ends (the crate `yakogl-shaderc`, src/shaderc/).
 #[cfg(not(feature = "gpu-mali"))]
 pub use yakogl_shaderc::shaderc;

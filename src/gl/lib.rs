@@ -9,9 +9,9 @@
 //! This crate reads `yakogl-core` and the shader back ends (`yakogl-shaderc`,
 //! with the Mali's code generator in a `gpu-mali` build) and nothing above
 //! them: it names no GPU back end. What it asks the build's back end outside
-//! the back end's table goes through [`gl::hooks`], which the library
-//! defines. Its files name themselves and what they read by the paths they
-//! have in the library (`crate::gl::...`, `crate::backend::...`,
+//! the back end's table goes through [`gl::hooks`], which the build's back
+//! end defines. Its files name themselves and what they read by the paths
+//! they have in the library (`crate::gl::...`, `crate::backend::...`,
 //! `crate::shaderc::...`, `crate::vivante::profile::ACTIVE`): the modules
 //! below give the other crates' items those names here.
 // Bare-metal targets stay no_std even with host-test, so that yakogl-core's

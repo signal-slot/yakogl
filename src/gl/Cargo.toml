@@ -7,9 +7,10 @@
 # tests' rig (testutil.rs: the mock OSAL and back ends, `TestGl`). It reads
 # yakogl-core and the shader back ends and names no GPU back end: what it
 # asks one outside the back end's table goes through the table of
-# hooks.rs, which the library defines. The library takes it in every build
-# and names it `gl` (`yakogl::gl::...`), which is the path its own files use
-# (`crate::gl::...`, lib.rs). no_std outside a `host-test` build.
+# hooks.rs, which the build's back end defines. The library takes it in
+# every build and names it `gl` (`yakogl::gl::...`), which is the path its
+# own files use (`crate::gl::...`, lib.rs). no_std outside a `host-test`
+# build.
 [package]
 name = "yakogl-gl"
 description = "The OpenGL ES and EGL front end of YakoGL: the entry points, the context and object model, the draw resolver"
