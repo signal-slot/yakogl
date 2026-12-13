@@ -20,6 +20,18 @@
 # (docs/ci.md). A nightly run whose commit already passed a full run (main
 # did not move that day) runs nothing: step `seen`.
 #
+# The merge queue (event merge_group) lands each pull request. A pull
+# request's own run checked it against main as it was then; two pull
+# requests each green that way, with no textual conflict, can still break
+# main together (one renames what the other starts to use). The queue
+# builds each entry on main plus the entries ahead of it, and its run checks
+# that tree for the rows reached both by the pull request's change and by
+# what its own run did not see (main's moves since its fork, the entries
+# ahead): tools/gate/queue_rows.sh, docs/ci.md section 3.10. Every row the
+# change reaches again would double the runners' load and outlast the
+# queue's check timeout; a row reached by one side only is the pull
+# request's run's or the nightly's. No row in both: the run passes at once.
+#
 # It needs what GitHub's hosted runners do not have: the PowerVR firmware
 # blob, Mesa's pco_shc, a west workspace with the Zephyr SDK, hal_nxp, a
 # glmark2 tree. So it runs on a self-hosted runner, and the runner is a
@@ -62,6 +74,8 @@ name: gate
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "0 17 * * *" # 02:00 JST
   workflow_dispatch:
@@ -72,9 +86,10 @@ permissions:
   pull-requests: read # and whether a pull request is still open
 
 # A pull request's run is replaced by the next push to it. The nightly and a
-# dispatched run are one per commit and never cancelled.
+# dispatched run are one per commit and never cancelled; a merge group's run
+# is one per group (its head ref), never cancelled by another group's.
 concurrency:
-  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -103,8 +118,11 @@ jobs:
           echo "This check stays red on purpose: nothing checked this pull request."
           exit 1
   check:
-    # Only the schedule, a dispatch and a pull request from a branch of this
-    # repository (header, "Pull requests from a fork"). A fork's pull request
+    # Only the schedule, a dispatch, a merge group and a pull request from a
+    # branch of this repository (header, "Pull requests from a fork"). A
+    # merge group's entries are pull requests a maintainer queued, of this
+    # repository (a fork's never gets a green `check` to be queued with). A
+    # fork's pull request
     # gets `outside` above; its head.repo is null when the fork is gone, and
     # null is not this repository either.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -120,7 +138,9 @@ jobs:
     # (run 42653322316, cancelled at 180 min with the test rows still going).
     # A cancelled run tells nothing about the code, so the limit leaves room.
     # It is still the only guard against a hung row, so it stays bounded.
-    timeout-minutes: 300
+    # A merge group's run ends where the queue stops waiting for it (its
+    # check timeout, 60 min): a run past that holds a runner for nobody.
+    timeout-minutes: ${{ github.event_name == 'merge_group' && 60 || 300 }}
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       # One locale for every row, whatever the runner's service sets. A runner
@@ -161,8 +181,8 @@ jobs:
       # run again (it may have been the runner's fault). A pull request's run
       # waits in the queue for hours, and GitHub does not drop it when the pull
       # request is closed (on 2026-10-25 34 of the 106 queued runs were of
-      # closed pull requests): such a run checks nothing anyone will read. A pull request still open and a run by hand
-      # always run.
+      # closed pull requests): such a run checks nothing anyone will read. A pull request still open, a merge
+      # group and a run by hand always run.
       - id: seen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -201,7 +221,8 @@ jobs:
           : > "$RUNNER_TEMP/gitconfig"
           echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
       # The whole history, so that the base branch and the merge base are
-      # here for `--changed`.
+      # here for `--changed` (a merge group: the group's head is checked
+      # out, and the commits it stands on are here).
       - uses: actions/checkout@v4
         if: steps.seen.outputs.run == 'true'
         with:
@@ -346,8 +367,29 @@ jobs:
       # ~/.cache/yakogl/test-ok beside the target directory; a later run
       # skips a binary whose key is recorded. A pull request's run only
       # reads the record, so it reuses only passes of what is on main.
+      # A merge group: the rows reached both by the pull request queued last
+      # in the group and by what its own run did not see (header, "The merge
+      # queue"; tools/gate/queue_rows.sh). The group's head ref is
+      # gh-readonly-queue/<base>/pr-<N>-<sha>; the pull request's head comes
+      # from refs/pull/<N>/head, which the queue keeps fixed while it is
+      # queued (a push removes it from the queue).
+      - name: tools/gate/queue_rows.sh (a merge group, the rows its pull request and what its run did not see both reach)
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          pr=$(sed -nE 's,^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]+$,\2,p' <<<"$QUEUE_REF")
+          [ -n "$pr" ] || { echo "::error::no pull request number in the merge group ref $QUEUE_REF"; exit 1; }
+          git fetch --no-tags origin "+refs/pull/$pr/head:refs/remotes/origin/queued-pr"
+          mkdir -p build/reads-main
+          if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
+            export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
+          fi
+          "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/gate/queue_rows.sh origin/queued-pr HEAD 2>&1 | tee build/gate-ci.log
+          test "${PIPESTATUS[0]}" -eq 0
       - name: tools/check.sh (every row, main, nightly or by hand)
-        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request'
+        if: steps.seen.outputs.run == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         # A pull request's whole-suite test rows build only the test targets
         # that hold code in the row's feature set (tools/check.sh,
         # live_test_targets). This run builds and runs every target and

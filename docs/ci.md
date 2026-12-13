@@ -1094,6 +1094,47 @@ a step of gate.yml that watches `build/check/tests-*/rows/*.verdict` for
 the rest continues; check.sh needs no change for that. Not done: it is a
 policy choice (cancelling would lose the other rows' results).
 
+### 3.10 The merge queue: the rows two changes reach together
+
+A pull request lands through GitHub's merge queue on main; the queue waits
+for the check `check` of `gate.yml` on each merge group (event
+`merge_group`). What the queue's run is for: a pull request's own run
+checks its change against main as it was when that run started. Two pull
+requests that are each green that way and do not conflict as text can
+still break main together, for example when one renames the fields of a
+type and the other adds a use with the old names. The queue builds each
+entry on main plus the entries ahead of it, and only on that tree is the
+pair compiled together.
+
+What it runs (`tools/gate/queue_rows.sh`, its self-test
+`tools/gate/queue_rows_selftest.sh`):
+
+- X, the paths the pull request changes (its merge base with the commit the
+  entry stands on, to its head);
+- Z, the paths changed from that merge base to the commit the entry stands
+  on: main's moves since the pull request forked and the entries ahead of
+  it in the group. Z can include what the pull request's run already saw;
+  that only adds rows;
+- the rows `tools/check.sh --no-clippy --changed <merge base>` plans for X
+  and for Z (`YAKOGL_CHECK_PATHS`, `YAKOGL_CHECK_PLAN=1`, the reads record
+  of main as a pull request's run uses it), and runs only the rows in both,
+  with `--only` and an ERE that matches exactly their labels. No row in
+  both: the run passes at once and says so.
+
+A row that only X reaches ran in the pull request's own run; one that only
+Z reaches is not touched by this change and is the nightly's. Running every
+row X reaches again would double the runners' load, the bottleneck (the
+header of `gate.yml`), and outlast the queue's check timeout (60 minutes,
+which is also the job's limit for a merge group).
+
+The commit an entry stands on is the group's head with the pull request's
+commits taken off along the first parents. Their number depends on the
+queue's merge method (one for squash, one merge commit for merge, each
+commit for rebase); the script does not read the setting, it counts the
+commits from the group's head down whose patch-ids are the pull request's
+own, at most as many as it has, and at least one. A count too small moves
+some of the pull request's own commits into Z, which only adds rows.
+
 ## 5. Steps, in order
 
 1. `gate.yml`: a pull request runs `tools/check.sh --no-clippy --changed <merge-base>`;
