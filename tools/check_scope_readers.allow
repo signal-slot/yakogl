@@ -54,9 +54,6 @@ not-read: tools/cts/imx8mp-gles3-issues-selftest.sh names src/vivante/texture.rs
 # documents among the data of directories that tests walk; each walker opens
 # the files it selects by name or extension (.vert/.frag pairs, *_counts_71.tsv,
 # shaders.random sources, the C headers it lists), never these
-not-read: * names tools/mali/testdata/g310v2-frames/README.md	the Mali tests open <name>.vert/.frag/.expect.json; shaderc71_mali_testdata the .vert/.frag pairs
-not-read: * names tools/mali/testdata/host_rank/out/summary.md	the Mali tests open <name>.vert/.frag/.expect.json; shaderc71_mali_testdata the .vert/.frag pairs
-not-read: * names tools/mali/testdata/tile-budget/README.md	the Mali tests open <name>.vert/.frag/.expect.json; shaderc71_mali_testdata the .vert/.frag pairs
 not-read: * names tools/shaders/femtovg/PROVENANCE.md	the corpus walkers open .vert/.frag (and shaderc71_lists the .txt lists)
 not-read: * names tools/shaders/gl_test_es100/README.md	the corpus walkers open .vert/.frag (and shaderc71_lists the .txt lists)
 not-read: * names tools/shaders/glmark2/README.md	the corpus walkers open .vert/.frag (and shaderc71_lists the .txt lists)
@@ -68,8 +65,5 @@ not-read: * names tools/v3d/gltest-shaders71-tex/README.md	shaderc71_ref_tables 
 not-read: * names tools/v3d/pi5/README.md	tests/shaderc71_ref_tables.rs opens the top-level *_counts_71.tsv only
 not-read: * names tools/v3d/pin-shaders/README.md	tests/shaderc71_ref_tables.rs opens the top-level *_counts_71.tsv only
 not-read: * names driver/src/vivante/hw/README.md	tests/gc_tiled_regs_mesa.rs opens the four *.xml.h headers it lists
-not-read: * names tests/fixtures/deqp_random_dead_cube/README.md	backend_differential and usc_limits open the *_vertex/*_fragment sources
 not-read: * names tools/cts/wedge_probe/README.md	tests/temps_survey.rs opens the .vert/.frag files it lists
-not-read: * names tools/cts/testdata/wedge-shaders/README.md	tests/temps_survey.rs opens the .vert/.frag files it lists
-not-read: * names tools/mali/testdata/host_rank/merge/summary.md	the Mali tests open <name>.vert/.frag/.expect.json; shaderc71_mali_testdata the .vert/.frag pairs
 not-read: tools/check_pool_selftest.sh names src/shaderc/online/mali/lib.rs	a rustc command line given to check_rustc_slot.units_of as a string; nothing is built or read
