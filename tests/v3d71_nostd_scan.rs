@@ -35,6 +35,8 @@ const FILES: &[&str] = &[
     "glue71.rs",
     "fill71.rs",
     "backend71.rs",
+    "backend71tex.rs",
+    "table71tex.rs",
     "table71.rs",
 ];
 
