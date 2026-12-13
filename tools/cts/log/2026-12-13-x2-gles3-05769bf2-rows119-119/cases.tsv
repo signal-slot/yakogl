@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-x2-gles3-05769bf2-rows119-119: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x2	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x4	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x2	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x3	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x2	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x4	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x2	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x3	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x2	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x4	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x2	Fail	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x3	Fail	-	
