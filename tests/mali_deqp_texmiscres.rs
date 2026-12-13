@@ -30,7 +30,12 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_texmiscres_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* the projection's divide of raw lanes and a varying bias's 8.8 word
+     * (plan #435 texlook-lower, nir_fs.rs `TexLookup::proj`, `bias_word`) */
+    "tk_proj_vec3_bias",
+    "tk_proj_vec4_bias",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -48,18 +53,16 @@ const REFUSED: &[(&str, &str)] = &[
     ("fcm_rnd_conv_const", TEXT_FCM),
     /* past its replaced stores: the last store's cube look-up with a bias */
     ("fcm_rnd_cube_bias_neg", TEXT_TK),
-    ("tk_allf_proj_fma", TEXT_TK),
-    ("tk_proj_vec3_bias", TEXT_TK),
-    ("tk_proj_vec4_bias", TEXT_TK),
-    ("tk_rnd_bias_dead_proj", TEXT_TK),
-    ("tk_rnd_bias_zero", TEXT_TK),
-    ("tk_rnd_bias_zero_dead_cube", TEXT_TK),
+    ("tk_allf_proj_fma", TEXT_TC),
+    ("tk_rnd_bias_dead_proj", TEXT_TC),
+    ("tk_rnd_bias_zero", TEXT_TC),
+    ("tk_rnd_bias_zero_dead_cube", TEXT_TC),
     ("tk_rnd_cube_bias_const", TEXT_TK),
     ("tk_rnd_cube_bias_dead2d", TEXT_TK),
-    ("tk_rnd_proj_bias_comp", TEXT_TK),
+    ("tk_rnd_proj_bias_comp", TEXT_TC),
     ("tk_rnd_proj_bias_whole", TEXT_TK),
-    ("tk_rnd_proj_const_lane", TEXT_TK),
-    ("tk_rnd_proj_mul", TEXT_TK),
+    ("tk_rnd_proj_const_lane", TEXT_TC),
+    ("tk_rnd_proj_mul", TEXT_TC),
     /* past its vertex shader since mali-train-5h-v TV1 ([`VS_LOWERED`]) */
     ("tv_rnd_2d_ivec", TEXT_FCL),
     /* past its vertex shader since mali-train-5h-v TV1c ([`VS_LOWERED`]) */
@@ -68,15 +71,18 @@ const REFUSED: &[(&str, &str)] = &[
      * shader without the look-up is refused with this text) */
     ("tv_rnd_cube_mixed", TEXT_INT),
     /* drawn at f7b9a2229 (the note's section 2.2: the inflow after train 3c) */
-    ("tk_rnd_proj_sub_int", TEXT_TK),
-    ("tk_allf_proj_atan", TEXT_TK),
-    ("tk_rnd_bias_sum_dead_cubes", TEXT_TK),
+    ("tk_rnd_proj_sub_int", TEXT_TC),
+    ("tk_allf_proj_atan", TEXT_ARITH),
+    ("tk_rnd_bias_sum_dead_cubes", TEXT_TC),
     ("fcm_rnd_exp_int_lanes", TEXT_FCM),
 ];
 
 const TEXT_TK: &str = "Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet";
 const TEXT_FCL: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
+const TEXT_TC: &str =
+    "Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet";
+const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 const TEXT_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 const TEXT_FCM: &str = "Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet";
@@ -196,14 +202,12 @@ fn tk_allf_proj_fma() {
 
 /// `shaders.texture_functions.fragment.texture2dproj_vec3_bias`: projection and a varying bias, `2d.computed_bias` (step 4, projection with bias).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn tk_proj_vec3_bias() {
     mali_ref::assert_matches("deqp_texmiscres_tk_proj_vec3_bias");
 }
 
 /// `shaders.texture_functions.fragment.texture2dproj_vec4_bias`: the same with a `vec4` coordinate (step 4).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn tk_proj_vec4_bias() {
     mali_ref::assert_matches("deqp_texmiscres_tk_proj_vec4_bias");
 }
