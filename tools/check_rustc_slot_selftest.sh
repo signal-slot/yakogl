@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The compilers' memory classes: the table is whole, a compiler is measured
-# with its linker, one above its class fails its row, and the compilers that
-# wait for memory wait in flock(1).
+# The compilers' memory classes: the table is whole and names the
+# workspace's crates, each crate of the library takes its class, a compiler
+# is measured with its linker, one above its class fails its row, and the
+# compilers that wait for memory wait in flock(1).
 # gate-row: row: tools   check_rustc_slot.py: the memory classes hold their compilers
 # gate-row: run: tools/check_rustc_slot_selftest.sh
 # gate-row: scope: tools local
@@ -56,6 +57,47 @@ print("last", *m.CLASSES[-1][1:4])
 check "table: a class without a measure, or booking less than it, or not whole units: $(printf '%s' "$table" | grep '^bad' | tr '\n' ';')" \
   test -z "$(printf '%s\n' "$table" | grep '^bad')"
 expect "table: the last class takes any compiler" '^last \* \* \*$' "$table"
+# The classes name crates by the name the wrapper sees (--crate-name): each
+# crate a class names is a package of the workspace, so a renamed crate
+# cannot leave its class behind and fall to `other` unseen.
+names=$(python3 -I -c '
+import os, sys, tomllib
+sys.path.insert(0, "tools")
+import check_rustc_slot as m
+root = tomllib.load(open("Cargo.toml", "rb"))
+have = {root["package"]["name"].replace("-", "_")}
+for d in root["workspace"]["members"]:
+    have.add(tomllib.load(open(os.path.join(d, "Cargo.toml"), "rb"))["package"]["name"].replace("-", "_"))
+for c in m.CLASSES:
+    if c[2] != "*" and c[2] not in have:
+        print("missing", c[0], c[2])
+')
+check "table: a class names a crate no package of the workspace has: $(printf '%s' "$names" | tr '\n' ';')" \
+  test -z "$names"
+# Each crate of the library takes its own class, the facade and the small
+# crates `other`; a crate's unit-test binary and its library are told apart.
+classes=$(cd tools && python3 -c '
+import check_rustc_slot as m
+for a in (["--crate-name", "yakogl_shaderc_mali", "--test", "src/shaderc/online/mali/lib.rs"],
+          ["--crate-name", "yakogl_shaderc_mali", "src/shaderc/online/mali/lib.rs"],
+          ["--crate-name", "yakogl_shaderc", "--test", "src/shaderc/lib.rs"],
+          ["--crate-name", "yakogl_shaderc", "src/shaderc/lib.rs"],
+          ["--crate-name", "yakogl_gl", "--test", "src/gl/lib.rs"],
+          ["--crate-name", "yakogl_gl", "src/gl/lib.rs"],
+          ["--crate-name", "yakogl_mali", "--test", "src/mali/lib.rs"],
+          ["--crate-name", "yakogl_vivante", "--test", "src/vivante/lib.rs"],
+          ["--crate-name", "yakogl_pvr", "--test", "src/pvr/lib.rs"],
+          ["--crate-name", "yakogl_v3d", "--test", "src/v3d/lib.rs"],
+          ["--crate-name", "yakogl_pvr", "src/pvr/lib.rs"],
+          ["--crate-name", "yakogl", "--test", "src/lib.rs"],
+          ["--crate-name", "yakogl_core", "--test", "src/core/lib.rs"],
+          ["--crate-name", "yakogl_capi", "capi/src/lib.rs"],
+          ["--crate-name", "usc_limits", "--test", "tests/usc_limits.rs"]):
+    print(m.units_of(a)[3][0], end=" ")
+')
+expect "classes: each crate of the library and kind of compile" \
+  '^shaderc-mali-unit-test shaderc-mali shaderc-unit-test shaderc gl-unit-test gl mali-unit-test vivante-unit-test pvr-unit-test v3d-unit-test other other other archive test-crate $' \
+  "$classes"
 
 # A fake compiler classed as a build script (the smallest class) that holds
 # <MB> in each of <N> children at once for a second.
