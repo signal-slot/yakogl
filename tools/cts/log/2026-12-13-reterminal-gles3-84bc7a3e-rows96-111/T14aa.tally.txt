@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES3 image T14aa (measured on the reTerminal (CM4)): deqp-uart-tally.py --mustpass tools/cts/gles3-mustpass.txt T14aa.console.txt
+T14aa.console.txt: deqp: done: 47 passed, 0 failed, 0 not supported, 0 warnings, complete=1 | deqp: summary: 47 cases begun, 47 with a result, 0 without
+mustpass cases with a result: 15 (of 47 seen)
+group                                       pass   fail    n/s  other
+texture                                       15      0      0      0
+TOTAL                                         15      0      0      0
+(the pass / fail counts above are the result lines seen; the image's own counters:)
+  T14aa: deqp: summary 47 cases begun, 47 with a result; deqp: done 47 passed, 0 failed, 0 not supported, 0 warnings; 84bc7a3e3 DONE, all passed: 47 cases, P 47 F 0 R 0 N 0 other 0; 47 result lines seen
