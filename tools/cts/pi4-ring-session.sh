@@ -139,7 +139,9 @@ trap 'rm -rf "$T"' EXIT
 # accesses only (the region may be mapped as device memory, where a memcpy's
 # unaligned or vector loads fault). `clear` prints the magic word before and
 # after; `read` writes the region raw on stdout. The memory path is the 4th
-# argument only in the self-test (its fake ssh adds it).
+# argument only in the self-test (its fake ssh adds it). No mmap.flush: msync
+# is not valid on a /dev/mem mapping, and the writes of a MAP_SHARED mapping
+# reach memory without it.
 BOARD_PY='
 import mmap, os, struct, sys
 op, addr, size = sys.argv[1], int(sys.argv[2], 0), int(sys.argv[3], 0)
@@ -153,7 +155,6 @@ i = off // 4
 if op == "clear":
     was = w[i]
     w[i] = 0
-    m.flush()
     print("was=%08x now=%08x" % (was, w[i]))
 elif op == "read":
     sys.stdout.buffer.write(struct.pack("<%dI" % (size // 4), *w[i:i + size // 4].tolist()))
