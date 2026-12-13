@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# the verdict line tools/board.sh x2 printed for entry 117 on the Armadillo-X2 (one pass, NAMES=0; the fails are named by the console, e117.console.txt). resets=absent: board.sh x2 counts no console recoveries; the console shows 27 GPU recoveries (README.md)
+board.sh x2 e117 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b083a,001200ab,00000000 back_after=110s (kexec-dev: a development run, never a row)
