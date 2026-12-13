@@ -105,14 +105,27 @@ A draw of several targets is still refused, each case by name:
 
 | Case | Refusal |
 |---|---|
-| A frame that does not start from a whole colour clear (the colour preload draws back target 0 only) | `NOT_BUILT_TARGETS_PRELOAD` |
-| A masked, scissored or per-draw-buffer clear, or a clear after a draw (the clear quad writes target 0 only) | `NOT_BUILT_TARGETS_CLEAR` |
+| A 4x frame that does not start from a whole colour clear (the preload of several targets is the single-sampled one) | `NOT_BUILT_TARGETS_PRELOAD` |
+| A masked or scissored clear, or a clear after a draw (the clear quad writes target 0 only) | `NOT_BUILT_TARGETS_CLEAR` |
 | Targets of different sizes | `NOT_BUILT_TARGET_SIZES` |
 | A GL_NONE draw buffer between targets | `NOT_BUILT_TARGET_GAP` |
 | Target 0 at another pitch than the linear pitch for its width (a mip level) | `NOT_BUILT_TARGETS_PITCH` |
 | Targets of different sample counts, a Z/S preload, a blend shader | `frame::NOT_BUILT_MRT` |
 
-The preload refusal is the one dEQP's MRT cases are most likely to meet next.
+A single-sampled frame of several targets starts each target from a whole
+clear or from its old image (issue #20, gl_test case 106's second step):
+`frame::OpenFrame::preload_targets` names the targets the colour preload
+draws back and `more_clears` the clear colour of each other one, so a
+glClearBuffer of some draw buffers before any draw is their start value
+(`start_clear` in `src/mali/backend.rs`). The pre-frame draw is Mesa's for
+the views of `pan_preload_get_views`: one texture a preloaded target, a
+blend descriptor a target (off for a cleared one), render target mask 0x1,
+and the program of the mask (`preload::colour_targets`, Mesa's words for
+masks 0b111 and 0b101); with a target cleared, pre frame 0 is ALWAYS
+(TSIX-2033). References: `tools/mali/testdata/preload_mrt3.trace` and
+`preload_mrt3_clear1.trace` (`gl_ref.py --mrt 3 --second-frame`, and
+`--second-clear-buffer 1`), compared by `src/mali/frame_mrt_preload_tests.rs`.
+It has not been checked on the board.
 The pitch check guards target 0 only. A target 1.. that is a level past 0
 of a texture with a chain is laid out at level 0's pitch, which the draw
 cannot see, so it would be written at the wrong stride (inside its own

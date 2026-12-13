@@ -8,6 +8,7 @@ tools/mali/drm_shim_ref.sh).
     tools/mali/gl_ref.py <libdir> vs.vert fs.frag [--prim triangles|lines|points]
         [--size WxH] [--viewport X,Y,W,H] [--depth-range N,F] [--uniform-values]
         [--second-frame] [--depth-stencil] [--second-clear depth|stencil]
+        [--second-clear-buffer N]
         [--blend-func SRC,DST] [--blend-color R,G,B,A] [--mrt N] [--levels N]
         [--samples 4] [--interleaved] [--instances N] [--divisors D0,D1,...]
         [--attrib-bindings NAME=LOC,NAME=LOC,...] [--struct-samplers]
@@ -67,6 +68,13 @@ on) and the stencil test (ALWAYS, REPLACE): with `--second-frame` the
 second frame also reloads depth and stencil, Mesa's Z/S preload (pre
 frame 1). `--second-clear depth` (or `stencil`) clears that plane first
 in the second frame, so Mesa preloads only the other one.
+
+`--second-clear-buffer N` (with `--mrt` and `--second-frame`) clears draw
+buffer N alone first in the second frame, glClearBufferfv(GL_COLOR, N,
+{0.25, 0.5, 0.75, 1.0}): that target starts from its own clear colour and
+the others from their old images, so Mesa's preload draws back only those
+(`fb->rts[N].preload` off, its blend descriptor off, its render target
+cleared to that colour; gl_test case 106's targets starting apart).
 
 `--blend-func SRC,DST` turns GL_BLEND on for the draw with glBlendFunc of
 the two GL factor names (without the `GL_` prefix, e.g.
@@ -175,6 +183,7 @@ GL_TEXTURE0, GL_NEAREST, GL_CLAMP_TO_EDGE = 0x84C0, 0x2600, 0x812F
 GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES = 0x8D41, 0x88F0
 GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT = 0x8D00, 0x8D20
 GL_DEPTH_BUFFER_BIT, GL_STENCIL_BUFFER_BIT = 0x0100, 0x0400
+GL_COLOR = 0x1800
 GL_DEPTH_TEST, GL_STENCIL_TEST, GL_LESS, GL_ALWAYS, GL_KEEP, GL_REPLACE = 0x0B71, 0x0B90, 0x0201, 0x0207, 0x1E00, 0x1E01
 GL_GEQUAL = 0x0206
 GL_BLEND = 0x0BE2
@@ -469,6 +478,7 @@ def main():
         viewport = option(args, "--viewport", (0, 0, width, height), lambda v: tuple(int(x) for x in v.split(",")))
         near, far = option(args, "--depth-range", (0.0, 1.0), lambda v: tuple(float(x) for x in v.split(",")))
         second_clear = option(args, "--second-clear", None, str)
+        second_clear_buffer = option(args, "--second-clear-buffer", None, int)
         blend_func = option(args, "--blend-func", None, lambda v: tuple(BLEND_FACTORS[x] for x in v.split(",")))
         mrt = option(args, "--mrt", 0, int)
         levels = option(args, "--levels", 1, int)
@@ -497,6 +507,9 @@ def main():
     if zs:
         args.remove("--depth-stencil")
     if second_clear not in (None, "depth", "stencil") or (second_clear and not (second and zs)):
+        print(__doc__, file=sys.stderr)
+        return 2
+    if second_clear_buffer is not None and not (second and 0 <= second_clear_buffer < mrt):
         print(__doc__, file=sys.stderr)
         return 2
     if (len(args) != 3 or prim not in PRIMS or len(viewport) != 4
@@ -796,6 +809,9 @@ def main():
     if second:
         if second_clear:
             gl.glClear(GL_DEPTH_BUFFER_BIT if second_clear == "depth" else GL_STENCIL_BUFFER_BIT)
+        if second_clear_buffer is not None:
+            colour = (C.c_float * 4)(0.25, 0.5, 0.75, 1.0)
+            gl.glClearBufferfv(GL_COLOR, second_clear_buffer, colour)
         draw()
         gl.glFlush()
     err = gl.glGetError()

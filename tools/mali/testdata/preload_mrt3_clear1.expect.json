@@ -1,0 +1,51 @@
+{
+ "trace": "preload_mrt3_clear1.trace",
+ "secondary_offset": null,
+ "regions": {
+  "fs.fragment": {
+   "va": "7fffffffe280",
+   "found": true,
+   "words": [
+    "6854b2041200007d",
+    "0910c018001000c0",
+    "0091c20000000032",
+    "0091c30000000033",
+    "0091c100000000c0",
+    "492842b453c00040",
+    "007f4008b23c02f0",
+    "0710f000000008fe",
+    "002fc1100000f1c0",
+    "0091c00000000072",
+    "0091c10000000073",
+    "0110c218011000c0",
+    "0091c300000000c0",
+    "492840b413c00002",
+    "787f4008723c00f4",
+    "0110f000000000c0",
+    "002fc1100000f5c0"
+   ],
+   "text": [
+    "LD_VAR_IMM.slot0.v2.f32.center.store.discard @r50:r51, r61^, table:0x0, index:0x0",
+    "IADD_IMM.i32.wait0 r0, 0x0, #0x18001000",
+    "MOV.i32 r2, r50",
+    "MOV.i32 r3, r51",
+    "MOV.i32 r1, 0x0",
+    "TEX_SINGLE.slot1.skip.reserved.32.2d.zero.wait @r0:r1:r2:r3, @r2:r3, [r0^:r1^]",
+    "BLEND.slot2.v4.f32 @r0:r1:r2:r3, blend_descriptor_0.w0, r60, target:0x2",
+    "IADD_IMM.i32 r48, program_counter.w0, #0x8",
+    "BRANCHZI.eq.absolute 0x0, blend_descriptor_0.w1",
+    "MOV.i32 r0, r50^",
+    "MOV.i32 r1, r51^",
+    "IADD_IMM.i32 r2, 0x0, #0x18011000",
+    "MOV.i32 r3, 0x0",
+    "TEX_SINGLE.slot0.skip.reserved.32.2d.zero.wait @r0:r1:r2:r3, @r0:r1, [r2:r3]",
+    "BLEND.slot1.v4.f32.end @r0:r1:r2:r3, blend_descriptor_2.w0, r60, target:0x0",
+    "IADD_IMM.i32 r48, 0x0, #0x0",
+    "BRANCHZI.eq.absolute 0x0, blend_descriptor_2.w1"
+   ],
+   "work_reg_count": null,
+   "preload": null,
+   "fau": null
+  }
+ }
+}
