@@ -5,7 +5,8 @@
 tools/board.sh front door, on the fake board (no board, no ssh, no network).
 
 tools/board.sh dispatches
-  tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall | nodefault
+  BOARD_BOOT=sd-default tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall
+  tools/board.sh [--dry-run] stm32mp257f-dk nodefault
   tools/board.sh [--dry-run] stm32mp257f-dk default <image> <1-9|forever>
 to tools/board-stm32mp2-standalone.sh (MP2S_STANDALONE_RUNNER overriding the
 runner path), exec'ing it with --dry-run passed first and its exit code kept.
@@ -300,8 +301,14 @@ def main():
 
     # ---- the five dispatched verbs, dry-run: identical doors, accepted
     # transcripts
+    # status, install and uninstall are the counted default's only with
+    # BOARD_BOOT=sd-default (without it board.sh sends them to the DK's
+    # default backend, the env-armed one-shot uboot-sd); default and
+    # nodefault are the counted default's with any BOARD_BOOT. The runner
+    # ignores BOARD_BOOT, so both doors get the same environment.
     for verb in ("status", "install", "uninstall", "nodefault"):
-        one_case(verb, 0, {}, ["--dry-run", verb])
+        over = {} if verb == "nodefault" else {"BOARD_BOOT": "sd-default"}
+        one_case(verb, 0, over, ["--dry-run", verb])
         transcript_checks(verb)
     one_case("default 2", 0, {}, ["--dry-run", "default", str(img), "2"])
     transcript_checks("default 2")
