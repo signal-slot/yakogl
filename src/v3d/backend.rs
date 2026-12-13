@@ -25,6 +25,7 @@ use super::ffi::*;
 use super::kick::{V3dKick, V3D_KICK_MAGIC};
 use super::state;
 use super::texture;
+use super::zskeep71::{Plane71, ZsRefusal71};
 use crate::backend::*;
 use crate::ds_retention::{self, Parked};
 use crate::msaa_hw::v3d as msaa_v3d;
@@ -3991,14 +3992,10 @@ enum Attempt {
 fn record(g: &mut V3dState, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader) -> Result<(), Attempt> {
     let (reads_z, reads_s, writes_z, writes_s) = state::zs_use(d);
     if reads_z && !g.j.z_valid {
-        return Err(Attempt::Unsupported(
-            "the draw reads depth an earlier job wrote, and the target has no depth/stencil buffer to keep it in",
-        ));
+        return Err(Attempt::Unsupported(ZsRefusal71::ReadLost(Plane71::Depth).message()));
     }
     if reads_s && !g.j.s_valid {
-        return Err(Attempt::Unsupported(
-            "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in",
-        ));
+        return Err(Attempt::Unsupported(ZsRefusal71::ReadLost(Plane71::Stencil).message()));
     }
     let (fsp, vsp, csp) = programs(d, fs).map_err(Attempt::Refused)?;
     check_program(g, fs).map_err(Attempt::Refused)?;
