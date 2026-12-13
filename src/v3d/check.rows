@@ -10,16 +10,17 @@ run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/s
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
   src/v3d/ffi_layout_check.c
 
-# The Raspberry Pi 5 (V3D 7.1) feature set: the library's tests, whole, and
-# clippy over every target, so a change that stops this set compiling is
-# seen in its pull request (from f5a64ebc4a to issue #25446 it did not
+# The Raspberry Pi 5 (V3D 7.1) feature set: the back end's tests
+# (yakogl-v3d), whole, and clippy over every target (the library and tests/
+# here, the back end's crate below), so a change that stops this set
+# compiling is seen in its pull request (from f5a64ebc4a to issue #25446 it did not
 # compile, and nothing noticed). Its tests/ targets get their row when they
 # pass: issues #25442 and #25443 hold the failing ones.
 row: clippy  host-test,gpu-v3d71,shaderc-online,no-shader-table
 run: cargo clippy --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --all-targets
 
 row: test    host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib)
-run: cargo_test --no-fail-fast --no-default-features
+run: cargo_test --no-fail-fast -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d71,shaderc-online,no-shader-table --lib
 
 # The same with `report-es2`: the Pi 5 images report ES 2.0 by default
@@ -29,10 +30,10 @@ run: cargo clippy --no-default-features
   --features host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 --all-targets
 
 row: test    host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 (--lib)
-run: cargo_test --no-fail-fast --no-default-features
+run: cargo_test --no-fail-fast -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 --lib
 
-# The library's tests in the Pi 4's ES 2.0 image configuration: the V3D
+# The back end's tests (yakogl-v3d) in the Pi 4's ES 2.0 image configuration: the V3D
 # feature set with `report-es2`, which the C builds turn on by default
 # (CMake and Kconfig YAKOGL_REPORT_ES2; the dEQP-GLES2 image of
 # driver/samples/zephyr/deqp). All of them, not a filter: tests that need
@@ -40,14 +41,16 @@ run: cargo_test --no-fail-fast --no-default-features
 # only this build compiles (separate depth and stencil images, which ES 3.0
 # 4.4.4.2 refuses) run here and nowhere else.
 row: test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 (--lib)
-run: cargo_test --no-fail-fast --no-default-features
+run: cargo_test --no-fail-fast -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --lib
 
 # The Raspberry Pi 4's V3D (`gpu-v3d`). Its only shader back end is the
 # in-process compiler and it has no offline table, so its one host
 # configuration is the image's feature set plus `host-test` (lib.rs refuses
-# every other). Linted with every target; the library's tests of the set are
-# a row of tools/check.sh, its every-tests/-target row is in tests/check.rows.
+# every other). Linted with every target (the library and tests/ here, the
+# back end's crate below); the unit tests of the set are the row of
+# tools/gate/rows/v3d-lib-tests.sh, its every-tests/-target row is in
+# tests/check.rows.
 row: clippy  host-test,gpu-v3d,shaderc-online,no-shader-table
 run: cargo clippy --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
 scope: v3d local
@@ -61,6 +64,32 @@ scope: v3d
 # The library as an image takes it (no `host-test`, the bare-metal target):
 # see the GC7000's row in src/vivante/check.rows.
 row: clippy  osal-zephyr,gpu-v3d,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-v3d,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-v3d,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
+scope: v3d
+
+# yakogl-v3d is a package of its own, so its unit tests (the back end's:
+# `v3d::` and the hooks' `backend::tests`) are in no row of the library's
+# feature sets (`cargo test --features ...` at the root builds and lints the
+# library and tests/ only). Its test rows are the `--lib` rows above and,
+# for the V3D 4.2 set, tools/gate/rows/v3d-lib-tests.sh; these lint it in
+# the four sets.
+row: clippy  yakogl-v3d host-test,gpu-v3d,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-v3d --no-default-features
+  --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
+scope: v3d local
+
+row: clippy  yakogl-v3d host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
+run: cargo clippy -p yakogl-v3d --no-default-features
+  --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --all-targets
+scope: v3d
+
+row: clippy  yakogl-v3d host-test,gpu-v3d71,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-v3d --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table --all-targets
+scope: v3d
+
+row: clippy  yakogl-v3d host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
+run: cargo clippy -p yakogl-v3d --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 --all-targets
 scope: v3d

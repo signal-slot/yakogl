@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! V3D test knobs (`test-knobs` feature), in the `v3d_debug_*` namespace the
 //! gate reads (tools/check.sh "no test knob in the artefact"). The V3D twin
-//! of `crate::pvr::debug`.
+//! of the PowerVR's `pvr::debug`.
 #![cfg(feature = "test-knobs")]
 
 use crate::backend::{draw_targets, GLES_MAX_TARGETS, KNOB_DRAW_TARGETS};

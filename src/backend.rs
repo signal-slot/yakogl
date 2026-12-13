@@ -9,14 +9,14 @@
 //! as [`g_backend`], and the answers that are not entries of the table, which
 //! the GL core reads through its own table of them
 //! ([`crate::gl::hooks::BackendHooks`]). A back end that is a crate of its own
-//! defines that table itself (the PowerVR: src/pvr/hooks.rs; the GC7000:
-//! src/vivante/hooks.rs); the one below is the other back ends'.
+//! defines that table itself (src/pvr/hooks.rs, src/vivante/hooks.rs,
+//! src/v3d/hooks.rs); the one below is the Mali's.
 
 #[cfg(feature = "gpu-mali")]
 pub use crate::gl::hooks::renderer;
 #[cfg(feature = "host-test")]
 pub use crate::gl::hooks::rig_reset;
-#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
+#[cfg(feature = "gpu-mali")]
 use crate::gl::hooks::BackendHooks;
 pub use yakogl_gl::backend::*;
 
@@ -57,11 +57,10 @@ pub static mut g_backend: *const YakoglBackend = &crate::mali::backend::yakogl_b
 
 /// What the GL core asks this build's back end outside its table
 /// (src/gl/hooks.rs says what each entry is asked): the symbol the GL core
-/// declares and reads, defined here for the back ends that are modules of
-/// this crate. Each function below names the back ends with an answer; each
-/// back end answers from its own state alone, so a build on a mock table
-/// (the host tests) links them without the C job builders.
-#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
+/// declares and reads, defined here for the Mali, the back end that is a
+/// module of this crate. It answers from its own state alone, so a build on
+/// a mock table (the host tests) links it without the OSAL's submit.
+#[cfg(feature = "gpu-mali")]
 #[no_mangle]
 pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     narrow_la_texels: hook_narrow_la_texels,
@@ -69,89 +68,41 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     defers_depth_storage: hook_defers_depth_storage,
     storage_current: hook_storage_current,
     window_msaa: hook_window_msaa,
-    #[cfg(feature = "gpu-mali")]
     renderer: crate::mali::backend::renderer,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };
 
-/// `narrow_la_texels`: the V3D always; the Mali samples nothing yet
+/// `narrow_la_texels`: the Mali samples nothing narrow yet
 /// (`mali::backend::SAMPLED_TEXFMTS`).
-#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
+#[cfg(feature = "gpu-mali")]
 fn hook_narrow_la_texels() -> bool {
-    cfg!(feature = "gpu-v3d")
+    false
 }
 
-/// `samples_rendered_depth`: both back ends have an answer.
-#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
+/// `samples_rendered_depth`: the back end's C entry point of the same
+/// question.
+#[cfg(feature = "gpu-mali")]
 fn hook_samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
-    #[cfg(feature = "gpu-v3d")]
-    {
-        crate::v3d::backend::v3d_depth_sampled(id, w, h)
-    }
-    #[cfg(feature = "gpu-mali")]
-    {
-        crate::mali::backend::mali_depth_sampled(id, w, h)
-    }
+    crate::mali::backend::mali_depth_sampled(id, w, h)
 }
 
-/// `defers_depth_storage`: the V3D, while initialised.
-#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
+/// `defers_depth_storage`: the Mali does not defer it.
+#[cfg(feature = "gpu-mali")]
 fn hook_defers_depth_storage() -> bool {
-    #[cfg(feature = "gpu-v3d")]
-    {
-        crate::v3d::backend::v3d_defers_depth_storage()
-    }
-    #[cfg(not(feature = "gpu-v3d"))]
-    {
-        false
-    }
+    false
 }
 
-/// `storage_current`: the V3D's lazy raster store.
-#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
-fn hook_storage_current(b: &GlesTextureBind) {
-    #[cfg(feature = "gpu-v3d")]
-    crate::v3d::backend::v3d_storage_current(b);
-    #[cfg(not(feature = "gpu-v3d"))]
-    let _ = b;
-}
+/// `storage_current`: the Mali keeps no image of its own to write back.
+#[cfg(feature = "gpu-mali")]
+fn hook_storage_current(_: &GlesTextureBind) {}
 
-/// `window_msaa`: the V3D's MSAA switch; the Mali multisamples a 4x window
-/// surface in every build.
-#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
+/// `window_msaa`: the Mali multisamples a 4x window surface in every build.
+#[cfg(feature = "gpu-mali")]
 fn hook_window_msaa() -> bool {
-    #[cfg(feature = "gpu-v3d")]
-    {
-        crate::v3d::backend::msaa_on()
-    }
-    #[cfg(not(feature = "gpu-v3d"))]
-    {
-        true
-    }
+    true
 }
 
-/// `rig_reset`: neither back end has a switch a rig puts back.
-#[cfg(all(feature = "host-test", any(feature = "gpu-v3d", feature = "gpu-mali")))]
+/// `rig_reset`: the Mali has no switch a rig puts back.
+#[cfg(all(feature = "host-test", feature = "gpu-mali"))]
 fn hook_rig_reset() {}
-
-/// The answers above as the GL core reads them, where a test can turn a
-/// back end's switch: the V3D's.
-#[cfg(all(test, feature = "gpu-v3d"))]
-mod tests {
-    use crate::gl::hooks;
-    use crate::testutil::TestGl;
-
-    /// The GL core's question for the 4x EGL config is the V3D's MSAA
-    /// switch: off, and on while the switch says so.
-    #[test]
-    fn the_window_msaa_answer_is_the_v3d_s_switch() {
-        let _gl = TestGl::new(4, 4);
-        assert!(!hooks::window_msaa());
-        crate::v3d::backend::v3d_debug_set_msaa(1);
-        let on = hooks::window_msaa();
-        crate::v3d::backend::v3d_debug_set_msaa(0);
-        assert!(on);
-        assert!(!hooks::window_msaa());
-    }
-}

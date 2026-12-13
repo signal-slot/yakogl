@@ -444,6 +444,7 @@ dependencies = [
  "yakogl-pvr",
  "yakogl-shaderc",
  "yakogl-shaderc-mali",
+ "yakogl-v3d",
  "yakogl-vivante",
 ]
 
@@ -573,6 +574,14 @@ dependencies = [
 [[package]]
 name = "yakogl-triangle-check"
 version = "0.1.0"
+
+[[package]]
+name = "yakogl-v3d"
+version = "0.1.0"
+dependencies = [
+ "yakogl-core",
+ "yakogl-gl",
+]
 
 [[package]]
 name = "yakogl-vivante"

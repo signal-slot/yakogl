@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-v3d: the Broadcom V3D back end of the library
+# (docs/notes/crate-split-plan.md, stage 7): the V3D 4.2's table
+# `yakogl_backend_v3d` and, with `gpu-v3d71`, the V3D 7.1's
+# `yakogl_backend_v3d71`, the Rust side of the job builders and the test
+# knobs. It reads yakogl-core and the GL front end (with the shader back
+# ends the front end names), and defines the answers the GL core asks a
+# back end outside its table (hooks.rs). The library takes it in a
+# `gpu-v3d` build and names it `v3d` (`yakogl::v3d::...`), which is the path
+# its own files use (`crate::v3d::...`, lib.rs). no_std outside a
+# `host-test` build.
+[package]
+name = "yakogl-v3d"
+description = "The Broadcom V3D 4.2 and 7.1 back end of YakoGL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is), which turns it on here; this crate has no default feature.
+# One that the GL front end or yakogl-core reads as well is forwarded to it,
+# so that a build of this package alone (`cargo test -p yakogl-v3d
+# --features ...`) is whole.
+#
+# The GPU: without it the crate is empty.
+gpu-v3d = ["yakogl-gl/gpu-v3d"]
+# The V3D 7.1: its table and the modules behind it.
+gpu-v3d71 = ["gpu-v3d", "yakogl-gl/gpu-v3d71"]
+# Host tests: std, the tests' hooks, the 7.1 texture modules.
+host-test = ["yakogl-gl/host-test"]
+# The ES 2.0 report: the formats and limits the tables answer with.
+report-es2 = ["yakogl-gl/report-es2"]
+# The test knobs: `v3d_debug_*`.
+test-knobs = ["yakogl-gl/test-knobs"]
+# 4x multisampled framebuffer objects (`max_samples`).
+msaa-fbo = []
+# Float colour targets: the 32-bit TLB write and Mesa's 32F clear words.
+color-buffer-float = ["yakogl-core/color-buffer-float"]
+# Read by nothing here; the sets the back end's unit tests run under name
+# them, and so do this package's rows.
+shaderc-online = ["yakogl-gl/shaderc-online"]
+no-shader-table = ["yakogl-gl/no-shader-table"]
+
+[dependencies]
+yakogl-core = { path = "../core" }
+yakogl-gl = { path = "../gl" }
+
+# The unit tests run on the GL front end's rig (`crate::testutil`,
+# src/gl/testutil.rs).
+[dev-dependencies]
+yakogl-gl = { path = "../gl", features = ["testutil"] }

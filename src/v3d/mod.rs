@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The Broadcom V3D 4.2 backend of the Raspberry Pi 4, the sibling of
-//! [`crate::vivante`] and [`crate::pvr`].
+//! The Broadcom V3D 4.2 backend of the Raspberry Pi 4, the sibling of the
+//! GC7000's and the PowerVR's (`yakogl::vivante`, `yakogl::pvr`).
 //!
 //! `gl/draw.rs` resolves the current GL context into one
 //! [`crate::backend::GlesDraw`] and calls the backend; this one records the
