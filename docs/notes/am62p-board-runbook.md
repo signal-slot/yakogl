@@ -634,13 +634,15 @@ needs exactly one cause family:
 python3 -I tools/cts/slices.py families --board am62p --set gles3 --rules tools/cts/am62p-gles3-families
 ```
 
-It exits 1 and names each case no family takes, each case two families
-take, and each rule that no longer matches a case (a fixed cause: delete the
-rule, or the file when it was the last). Add the rules to the family's file
-(`tools/cts/am62p-gles3-families/<family>.txt`, one a line: a case glob, a
-tab, a message regex) in the same pull request as the slice; a new cause is
-a new file whose `#` lines say where the outcome is decided and the issue.
-`tools/cts/slices-families-selftest.sh` runs the same check in the gate.
+After the view it lists each case no family takes (`no family names: ...`)
+and each rule that no longer matches a case (`rule matches no not-pass
+case: ...`, a fixed cause: delete the rule, or the file when it was the
+last); it exits 1 only for a case two families take. Add the rules to the
+family's file (`tools/cts/am62p-gles3-families/<family>.txt`, one a line: a
+case glob, a tab, a message regex); a new cause is a new file whose `#`
+lines say where the outcome is decided and the issue. The slice's pull
+request needs none of this: the gate does not read the tree's slices
+against the family files.
 
 Before the slice is made, `tools/cts/gles3-notpass.py --splice` can still
 write a not-pass TSV in the session's working directory (not in the tree)

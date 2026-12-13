@@ -5,20 +5,21 @@
 # The self-test of `tools/cts/slices.py families` with a directory of family
 # files (one file per cause family, one rule per line):
 #
-#   - on slices made here: a case goes to the family whose rules match it
-#     (case glob, message regex); --tsv prints the not-pass list with the
-#     family; a case no family names, a case two families name and a rule
-#     that matches nothing are refused (exit 1, each named); a malformed
-#     family file is a usage error (exit 2); slices that list only their
-#     not-pass cases read with a newer run that lists every case, and one
-#     newer than such a run is refused;
-#   - on the tree: every not-pass case of the AM62P dEQP-GLES3 slices under
-#     tools/cts/log/ is in exactly one family of
-#     tools/cts/am62p-gles3-families/, and every rule there names a case.
+#   on slices made here: a case goes to the family whose rules match it
+#   (case glob, message regex); --tsv prints the not-pass list with the
+#   family; a case no family names and a rule that matches nothing are
+#   listed after the view (exit 0); a case two families name is refused
+#   (exit 1, named); a malformed family file is a usage error (exit 2);
+#   slices that list only their not-pass cases read with a newer run that
+#   lists every case, and one newer than such a run is refused.
+#
+# It reads neither the slices under tools/cts/log nor the family files of the
+# tree: a result pull request adds a slice and nothing else, and its new
+# cases are triage (the view's `unclassified`), not a red gate.
 #
 #   tools/cts/slices-families-selftest.sh   prints "slices-families-selftest: N checks passed, M failed"
 #
-# Host only, a few seconds. No count of the tree is kept here.
+# Host only, a few seconds.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOOL=$HERE/slices.py
@@ -81,14 +82,14 @@ check "--tsv lines are sorted by case" 0 - cmp "$tmp/list.tsv" <(sort -t "$(prin
 check "--cases and --tsv are one or the other" 2 'not allowed with' fam --rules "$tmp/good" --cases --tsv
 
 cp -r "$tmp/good" "$tmp/none" && rm "$tmp/none/ns.txt"
-check "a case no family names is refused" 1 'NotSupported dEQP-GLES3\.functional\.b\.two: no family names it' fam --rules "$tmp/none"
-check "the view is printed before the refusal" 1 '^  unclassified +1 ' fam --rules "$tmp/none"
+check "a case no family names is listed, not refused" 0 '^no family names: NotSupported dEQP-GLES3\.functional\.b\.two ' fam --rules "$tmp/none"
+check "it is in the view as unclassified" 0 '^  unclassified +1 ' fam --rules "$tmp/none"
 cp -r "$tmp/good" "$tmp/two" && rules two other 'dEQP-GLES3.functional.b.*'
 check "a case two families name is refused, with both rules" 1 'b\.two: in 2 families \(.*ns\.txt:4, .*other\.txt:4\)' fam --rules "$tmp/two"
 cp -r "$tmp/good" "$tmp/unused" && rules unused image "$(printf 'dEQP-GLES3.functional.a.*\tImage comparison')" 'dEQP-GLES3.functional.z.*'
-check "a rule that matches no case is refused, by file and line" 1 'image\.txt:5: the rule matches no not-pass case' fam --rules "$tmp/unused"
+check "a rule that matches no case is listed by file and line, not refused" 0 '^rule matches no not-pass case: .*image\.txt:5$' fam --rules "$tmp/unused"
 cp -r "$tmp/good" "$tmp/msg" && rules msg image "$(printf 'dEQP-GLES3.functional.a.*\tImage verification')"
-check "the message regex must match too" 1 'Fail dEQP-GLES3\.functional\.a\.one: no family names it' fam --rules "$tmp/msg"
+check "the message regex must match too" 0 '^no family names: Fail dEQP-GLES3\.functional\.a\.one ' fam --rules "$tmp/msg"
 
 cp -r "$tmp/good" "$tmp/comma" && rules comma ns 'dEQP-GLES3.functional.b.two,dEQP-GLES3.functional.b.x'
 check "two globs on one line are a usage error" 2 'one glob a line' fam --rules "$tmp/comma"
@@ -108,15 +109,12 @@ mkall() { # mkall <name> <commit> <date>: a listed=all slice, cases from stdin
   sed -i '/^listed=/d' "$tmp/log/$1/slice.txt"
 }
 printf 'dEQP-GLES3.functional.a.one\tPass\t-\t\n' | mkall 2026-11-03-am62p-gles3-all "$B" 2026-11-03
-check "a newer run's Pass replaces the older not-pass case (whose rule then names none)" 1 'image\.txt:4: the rule matches no not-pass case' fam --rules "$tmp/good"
+check "a newer run's Pass replaces the older not-pass case (whose rule then names none)" 0 '^rule matches no not-pass case: .*image\.txt:4$' fam --rules "$tmp/good"
 rm -rf "$tmp/log" && cp -r "$tmp/log-notpass" "$tmp/log"
 printf 'dEQP-GLES3.functional.a.one\tPass\t-\t\n' | mkall 2026-10-01-am62p-gles3-all "$A" 2026-10-01
 check "a not-pass-only slice newer than a full run is refused" 1 'is newer than 2026-10-01-am62p-gles3-all' fam --rules "$tmp/good"
 rm -rf "$tmp/log" && mv "$tmp/log-notpass" "$tmp/log"
 
-# The tree's AM62P slices and rules: every not-pass case in exactly one family.
-check "the AM62P dEQP-GLES3 slices and tools/cts/am62p-gles3-families/" 0 'not-pass cases in' \
-  python3 -I "$TOOL" families --board am62p --set gles3 --rules "$HERE/am62p-gles3-families"
 
 echo "slices-families-selftest: $passed checks passed, $failed failed"
 # checks_end names each check line that did not run
