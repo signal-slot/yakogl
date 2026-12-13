@@ -24,6 +24,7 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test es3_msaa_pvr_texdst
 //! ```
+//! gate: test host-test,gpu-powervr,shaderc-online,msaa-fbo
 //!
 //! Not built with `report-es2`.
 

@@ -24,6 +24,7 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_mali_mrt
 //! ```
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo
 
 //! ES 3.0 4.5.1 leaves the invalidated contents undefined, so nothing here
 //! asserts a pixel that only the invalidated contents could give (where the
