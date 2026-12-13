@@ -3,7 +3,7 @@
 # legit-notsupported-color-buffer-float: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
 # NotSupported, allowed by ES 3.0. Two causes share this file:
-# (1) src/backend.rs: the R32F, RG32F, RGBA32F and R11F_G11F_B10F colour
+# (1) src/core/backend.rs:615 (FLOAT_RT_FORMATS): the R32F, RG32F, RGBA32F and R11F_G11F_B10F colour
 # targets are renderable only with GL_EXT_color_buffer_float, which the
 # PowerVR does not claim (FLOAT_RT_FORMATS is 0 off the V3D); the fbo.*,
 # fragment_out.* and pbo.renderbuffer.* lines below are these. Issue #313;
