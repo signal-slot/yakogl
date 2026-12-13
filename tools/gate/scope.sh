@@ -68,7 +68,13 @@ path_scopes() {
   # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
   # for 30 hours (issue #25243). So a change of any document runs every
   # tools row.
-  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore) PATH_SCOPES="docs tools" ;;
+  # A document among test data or fixtures reaches the rows of its
+  # directory's claim as well: a test that lists or loads the directory
+  # (tests/mali_ref's Reference::load reads tools/mali/testdata/) reads
+  # it with the data, so the claim's rows are its readers
+  # (tools/check_scope_readers.py). Unclaimed, it is `all`.
+  */testdata/*.md | */fixtures/*.md) PATH_SCOPES="docs tools ${OWNED[$1]:-all}" ;;
+  docs/* | */*.md | *.md | website/*| NOTICE | LICENSE* | .github/* | records/* | .gitignore) PATH_SCOPES="docs tools" ;;
   # A claim decides what every path under it reaches, as an edit of this
   # script does.
   check.rows | */check.rows) PATH_SCOPES=all ;;
