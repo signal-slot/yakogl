@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! `fill71::fill_each`, the no-allocator core of the 7.1 fill
-//! (docs/notes/v3d71-nostd.md section 4, item N5), on the op lists of the
+//! (the 7.1 no_std note, docs/notes/v3d71-nostd.md, item N5), on the op lists of the
 //! six gl_test cases the Pi 5's first board run takes (P9: 5, 58, 59, 66,
 //! 67 and 102; driver/tools/pvrlab/gl_test.c `case_scissor`,
 //! `case_clearscis`, `case_clearmask`, `case_clearvp`, `case_fbods`,
