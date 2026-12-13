@@ -1,6 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/samples/zephyr/deqp/Kconfig
+# gate-reads: driver/samples/zephyr/deqp/boards/stm32mp257f_dk_stm32mp257fxx_a35.conf
+# gate-reads: tools/cts/mp2-group-resplit.py
 #
 #   tools/cts/mp2_group_resplit_selftest.sh
 #

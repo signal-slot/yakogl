@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/imx95_bbm_record.sh
 #
 # imx95_bbm_record_selftest.sh - tools/imx95_bbm_record.sh without a board.
 #

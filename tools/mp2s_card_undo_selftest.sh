@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_card_undo.sh
 #
 # Selftest of tools/mp2s_card_undo.sh. No board, no real device: ext4 images
 # built under $TMPDIR with mke2fs -d from fake trees.
