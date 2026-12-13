@@ -453,10 +453,10 @@ expect "v3d: a MESA_V3D_TREE without build-v3d is a gap" "^gap   v3d tex_check, 
 out=$(plan src/mali/genxml/pack.rs)
 expect "mali: its clippy row" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "mali: its tests" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(--lib mali' "$out"
-mali_lib='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt\)$'
+mali_lib='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(--lib, every test but the mali:: ones\)$'
 expect "mali: the rest of the library" "$mali_lib" "$out"
-mali_all='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(every tests/ target, failures as tools/mali/known-failures.txt\)$'
-mali_all_es2='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 \(every tests/ target, failures as tools/mali/known-failures.txt\)$'
+mali_all='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(every tests/ target\)$'
+mali_all_es2='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 \(every tests/ target\)$'
 expect "mali: every tests/ target" "$mali_all" "$out"
 expect "mali: every tests/ target, report-es2" "$mali_all_es2" "$out"
 expect "mali: the generated packers" '^plan  gen     src/mali/genxml == tools/mali/gen_pack_rs.py' "$out"

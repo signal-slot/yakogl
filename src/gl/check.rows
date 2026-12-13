@@ -16,9 +16,8 @@
 # - `precompiled-shaders` needs the tier tables, which tools/check.sh makes
 #   for the rows that read them; its rows of this package are there, beside
 #   the library's and yakogl-shaderc's of the same sets;
-# - the Mali sets' test rows judge the library's, this package's and the
-#   compiler's binaries together (the failures of
-#   tools/mali/known-failures.txt): src/mali/check.rows;
+# - the Mali sets' test rows run the library's, this package's and the
+#   compiler's binaries together: src/mali/check.rows;
 # - the V3D 4.2 set's test row counts the tests that passed and lists the
 #   ignored ones over the three binaries (tools/gate/rows/v3d-lib-tests.sh);
 # - the `test-knobs` sets' test rows name their knob-driven tests, this

@@ -4,7 +4,7 @@
 //! own compiler, on the host, into a table an image can carry.
 //!
 //! ```text
-//! yakogl-precompile [--list LIST] [--refusals FILE] [--refused-steps STEPS]
+//! yakogl-precompile [--list LIST] [--refused-steps STEPS]
 //!                   [--app NAME]... [-o OUT] [--verify TABLE] [--pin COUNTS]
 //! ```
 //!
@@ -16,11 +16,10 @@
 //! record. Then it writes every record the compiler's cache held, as Rust
 //! (`table`), to OUT (default `build/precompiled/<gpu>[-es2].rs`).
 //!
-//! * A source the compiler refuses must be a listed refusal: FILE, default
-//!   `tests/fixtures/online_refused_<gpu>[_es2].txt`, which
-//!   tests/online_corpus.rs pins message for message. A listed one is
-//!   reported and left out with the pairs that name it (`--skip-failures`
-//!   by name); a refusal not listed, or a listed source that compiles now,
+//! * A source the compiler refuses by design (desktop GLSL, the front end's
+//!   `pp::DESKTOP_GLSL`; GLSL ES 3.00 in a build that reports ES 2.0,
+//!   `pp::ES300_IN_ES2`; tests/online_corpus.rs holds the corpus to that) is
+//!   reported and left out with the pairs that name it. Any other refusal
 //!   fails the run.
 //! * A link or a variant the compiler refuses (a program the GL refuses to
 //!   link, a blend state whose draws it refuses) must be in STEPS, default
@@ -85,7 +84,6 @@ fn repo() -> String {
 
 struct Args {
     list: String,
-    refusals: String,
     refused_steps: String,
     apps: Vec<String>,
     output: String,
@@ -97,7 +95,7 @@ struct Args {
     output_given: bool,
 }
 
-const USAGE: &str = "usage: yakogl-precompile [--list LIST] [--refusals FILE] [--refused-steps STEPS]
+const USAGE: &str = "usage: yakogl-precompile [--list LIST] [--refused-steps STEPS]
                          [--app NAME]... [-o OUT] [--verify TABLE] [--pin COUNTS]
        yakogl-precompile --internal [--list LIST] [-o OUT] [--verify FILE]";
 
@@ -105,7 +103,6 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let es2 = if ES2 == 1 { "_es2" } else { "" };
     let mut a = Args {
         list: format!("{}/tools/shaders/precompiled.list", repo()),
-        refusals: format!("{}/tests/fixtures/online_refused_{GPU}{es2}.txt", repo()),
         refused_steps: format!("{}/tests/fixtures/precompile_refused_{GPU}{es2}.txt", repo()),
         apps: Vec::new(),
         output: format!("{}/build/precompiled/{GPU}{}.rs", repo(), if ES2 == 1 { "-es2" } else { "" }),
@@ -119,7 +116,6 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         let mut value = || it.next().cloned().ok_or_else(|| format!("{arg} needs a value\n{USAGE}"));
         match arg.as_str() {
             "--list" => a.list = value()?,
-            "--refusals" => a.refusals = value()?,
             "--refused-steps" => a.refused_steps = value()?,
             "--app" => a.apps.push(value()?),
             "-o" | "--output" => {
@@ -139,15 +135,11 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-/// `path: message` per line, as tests/online_corpus.rs writes them.
-fn read_refusals(path: &str) -> Result<HashMap<String, String>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    let mut out = HashMap::new();
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        let (p, m) = line.split_once(": ").ok_or_else(|| format!("{path}: not `path: message`: {line}"))?;
-        out.insert(p.to_string(), m.to_string());
-    }
-    Ok(out)
+/// Whether `log` is a refusal by design: desktop GLSL in every build, GLSL
+/// ES 3.00 in a build that reports ES 2.0 (the front end's own texts).
+fn refused_by_design(log: &str) -> bool {
+    use yakogl::shaderc::online::pp;
+    log.contains(pp::DESKTOP_GLSL) || (ES2 == 1 && log.contains(pp::ES300_IN_ES2))
 }
 
 /// The list's path as a refusal names it: relative to the repository when it
@@ -195,7 +187,7 @@ struct Plan {
     /// source by text).
     by_text: HashMap<String, usize>,
     jobs: Vec<Job>,
-    /// The listed refusals among the sources, with their messages.
+    /// The sources refused by design, with their messages.
     refused: Vec<(String, String)>,
     pairs_dropped: usize,
     internal: usize,
@@ -217,7 +209,6 @@ impl Plan {
                 return Err(format!("--app {app}: the list has no such app ({})", list.apps().join(", ")));
             }
         }
-        let refusals = read_refusals(&a.refusals)?;
         let internal = |rel: &str| list.dir(rel).is_some_and(|d| d.roles.contains(&Role::Internal));
         /* the GC7000's sources are its directories' (offarm/ is the PowerVR's) */
         let this_gpu = |rel: &str| {
@@ -267,9 +258,17 @@ impl Plan {
             by_text.entry(text.clone()).or_insert(i);
             sources.push(Source { name: s.clone(), text });
         }
-        /* the listed refusals are left out, with every pair naming one */
-        let refused: Vec<(String, String)> =
-            names.iter().filter_map(|s| refusals.get(s).map(|m| (s.clone(), m.clone()))).collect();
+        /* the sources refused by design are left out, with every pair naming one */
+        let mut refused: Vec<(String, String)> = Vec::new();
+        for s in &sources {
+            let mut h = drive::Holders::default();
+            let got = drive::compile(&mut h, drive::stage_of(&s.name), &s.text);
+            h.release_all()?;
+            match got {
+                Err(m) if refused_by_design(&m) => refused.push((s.name.clone(), m)),
+                _ => {}
+            }
+        }
         let gone: HashSet<&String> = refused.iter().map(|(s, _)| s).collect();
         let before = pairs.len();
         pairs.retain(|(v, f)| !gone.contains(v) && !gone.contains(f));
@@ -284,25 +283,7 @@ impl Plan {
                     .map(|s| Job::Alone { src: s.clone() }),
             );
         }
-        let pl = Plan { list, sources, by_text, jobs, refused, pairs_dropped, internal: internal_n };
-        pl.check_refusals()?;
-        Ok(pl)
-    }
-
-    /// A listed refusal is still refused, and with its message: a list that
-    /// has rotted says so rather than excusing a source that compiles now.
-    fn check_refusals(&self) -> Result<(), String> {
-        for (s, want) in &self.refused {
-            let mut h = drive::Holders::default();
-            let got = drive::compile(&mut h, drive::stage_of(s), self.text(s));
-            h.release_all()?;
-            match got {
-                Err(m) if &m == want => {}
-                Err(m) => return Err(format!("{s}: refused, but not as listed\n    listed: {want}\n    now:    {m}")),
-                Ok(_) => return Err(format!("{s}: listed as refused, and it compiles (re-derive the fixture)")),
-            }
-        }
-        Ok(())
+        Ok(Plan { list, sources, by_text, jobs, refused, pairs_dropped, internal: internal_n })
     }
 
     fn text(&self, rel: &str) -> &str {
@@ -376,7 +357,7 @@ fn run_held(
     };
     let wants = |step: Step| only.is_none_or(|(_, s)| s == step);
     let compile = |h: &mut drive::Holders, rel: &str| {
-        drive::compile(h, drive::stage_of(rel), plan.text(rel)).map_err(|m| format!("{rel}: refused, not listed: {m}"))
+        drive::compile(h, drive::stage_of(rel), plan.text(rel)).map_err(|m| format!("{rel}: refused: {m}"))
     };
     match job {
         Job::Alone { src } => {
@@ -667,10 +648,10 @@ fn generate(a: &Args, mark: &str) -> Result<Generated, String> {
             if a.apps.is_empty() { "every one, and every listed source".to_string() } else { a.apps.join(", ") }
         ),
         format!(
-            "Left out: {} source(s) the compiler refuses as {} lists them, {} pair(s) naming one or off this GPU, \
-             the internal directories ({} sources: the back ends' own, --internal's).",
+            "Left out: {} source(s) the compiler refuses by design (desktop GLSL{}), {} pair(s) naming one or off \
+             this GPU, the internal directories ({} sources: the back ends' own, --internal's).",
             plan.refused.len(),
-            a.refusals.rsplit('/').next().unwrap_or(&a.refusals),
+            if ES2 == 1 { ", GLSL ES 3.00" } else { "" },
             plan.pairs_dropped,
             plan.internal
         ),
@@ -774,7 +755,7 @@ fn main_r(argv: &[String]) -> Result<(), String> {
     let bytes: usize = rows.iter().map(Row::code_bytes).sum();
     println!(
         "yakogl-precompile: {GPU} es2={ES2} app={apps}: {} rows (vs {vs}, fs {}) of {} sources, {bytes} code bytes, \
-         table {} bytes; {} jobs, {:.1} s; refused as listed {}, pairs left out {}, internal skipped ({} sources)",
+         table {} bytes; {} jobs, {:.1} s; refused by design {}, pairs left out {}, internal skipped ({} sources)",
         rows.len(),
         rows.len() - vs,
         g.sources.len(),
@@ -844,8 +825,8 @@ mod tests {
         a
     }
 
-    /// A tree of its own under the repository's build/, with a list and two
-    /// empty refusal files.
+    /// A tree of its own under the repository's build/, with a list and an
+    /// empty file of refused steps.
     fn tree(name: &str, files: &[(&str, &str)], list: &str) -> Args {
         let root = format!("{}/build/test-tmp/precompile-{name}", repo());
         let _ = std::fs::remove_dir_all(&root);
@@ -855,7 +836,6 @@ mod tests {
         }
         let mut a = args(&[]);
         a.list = format!("{root}/l.list");
-        a.refusals = format!("{root}/none.txt");
         a.refused_steps = format!("{root}/none.txt");
         a
     }
@@ -1007,34 +987,32 @@ mod tests {
         assert!(check_pin(&path, &text).expect_err("no file").contains("PRECOMPILE_PIN_WRITE=1 writes it"));
     }
 
-    /// A refusal the fixtures do not list fails the run, for a source and
-    /// for a variant alike; with the source listed, it is left out with its
-    /// pair and the run goes on.
+    /// A refusal not by design fails the run, for a source and for a
+    /// variant alike; a source refused by design (desktop GLSL) is left out
+    /// with its pair and the run goes on.
     #[test]
-    fn a_refusal_must_be_listed() {
+    fn a_refusal_not_by_design_fails_the_run() {
         let _c = compiler();
         let good_vs = "attribute vec4 p;\nvoid main(){ gl_Position = p; }\n";
         let bad_fs = "precision mediump float;\nvoid main(){ gl_FragColor = undeclared; }\n";
+        let desktop_fs = "#version 450\nlayout(location = 0) out vec4 o;\nvoid main(){ o = vec4(1.0); }\n";
         let a = tree(
             "refusal",
             &[("p.vert", good_vs), ("bad.frag", bad_fs)],
             "dir . gc7000\nsrc p.vert\nsrc bad.frag\napp x\npair p.vert bad.frag\n",
         );
-        let e = generate(&a, "test").err().expect("an unlisted refusal");
-        assert!(
-            e.contains("bad.frag: refused, not listed: ") && e.contains("'undeclared' : undeclared identifier"),
-            "{e}"
+        let e = generate(&a, "test").err().expect("a refusal not by design");
+        assert!(e.contains("bad.frag: refused: ") && e.contains("'undeclared' : undeclared identifier"), "{e}");
+        let a = tree(
+            "refusal-desktop",
+            &[("p.vert", good_vs), ("desktop.frag", desktop_fs)],
+            "dir . gc7000\nsrc p.vert\nsrc desktop.frag\napp x\npair p.vert desktop.frag\n",
         );
-        let mut listed = a;
-        let fixture = format!("{}.refused", listed.list);
-        let msg = e.split("not listed: ").nth(1).unwrap().to_string();
-        std::fs::write(&fixture, format!("bad.frag: {msg}\n")).unwrap();
-        listed.refusals = fixture;
-        let g = generate(&listed, "test").expect("listed, it is left out");
+        let g = generate(&a, "test").expect("desktop GLSL is left out");
         assert_eq!((g.rows.len(), g.plan.pairs_dropped, g.plan.refused.len()), (1, 1, 1), "p.vert alone");
         if cfg!(feature = "gpu-powervr") {
             let mut a = args(&["femtovg"]);
-            a.refused_steps = listed.refusals.replace(".refused", ".none");
+            a.refused_steps = format!("{}/build/test-tmp/precompile-refusal/steps.none", repo());
             std::fs::write(&a.refused_steps, "").unwrap();
             let e = generate(&a, "test").err().expect("femtovg's refused constant-colour variant, unlisted");
             assert!(e.contains("refused, and not as") && e.contains("variant 0xb9ee7"), "{e}");
