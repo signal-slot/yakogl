@@ -735,18 +735,13 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("z", z as u32)?.put("stencil", s as u32)?;
             f.put("staging_register_index", reg(i.dest[0].idx)?)?;
         }
-        Op::Blend { f32, u32, .. } => {
+        Op::Blend { fmt, .. } => {
             f = Fill::new(IsaOp::Blend);
             /* the descriptor's low word; the coverage as a bare register,
              * without its last-use bit (`va_pack_reg`, va_pack.c:1011-1012);
-             * register format f16 (3), f32 (2) or u32 (6) */
+             * the register format ([`RegFmt::code`]) */
             f.put("src0", src_byte(&i.src[2])?)?.put("src2", reg(i.src[1].idx)?)?;
-            let fmt = match (f32, u32) {
-                (_, true) => 6,
-                (true, false) => 2,
-                (false, false) => 3,
-            };
-            f.put("register_format", fmt)?.put("message_slot_index", i.slot as u32)?;
+            f.put("register_format", fmt.code())?.put("message_slot_index", i.slot as u32)?;
             /* `target`: the bytes a BLEND without `.end` skips ([`branch_offset`]) */
             let skip = branch.checked_mul(8).ok_or(MaliError::Defect(Defect::Operand))? as u32;
             f.put("staging_register_index", reg(i.src[0].idx)?)?.put("offset", skip)?;
@@ -1024,7 +1019,7 @@ pub fn pack(p: &Prog<'_>, out: &mut [u64]) -> Result<usize, MaliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shaderc::online::mali::bir::Dest;
+    use crate::shaderc::online::mali::bir::{Dest, RegFmt};
 
     fn r(n: u8) -> Src {
         Src::of(Idx::Reg(n))
@@ -1053,7 +1048,7 @@ mod tests {
     fn a_blend_ending_a_block_keeps_its_link_and_call_in_that_block() {
         let mut buf = vec![Ins::NOP; 8];
         let mut p = Prog::new(&mut buf);
-        let blend = Op::Blend { sr_count: 4, f32: false, u32: false };
+        let blend = Op::Blend { sr_count: 4, fmt: RegFmt::F16 };
         p.push(Ins::new(blend, &[Dest { idx: Idx::Reg(48), swz: Swz::H01 }], &[r(0), r(60), lut(0), lut(1)]))
             .expect("room");
         p.cur = p.new_block().expect("room");

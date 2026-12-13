@@ -47,7 +47,7 @@
 //! shader of dEQP-GLES2 fragment_ops.blend; blend_*.expect.json and
 //! blend_case*.words, the shim driver's; tests.rs).
 
-use super::bir::{clamp, Dest, Idx, Ins, Op, Prog, Src, Swz};
+use super::bir::{clamp, Dest, Idx, Ins, Op, Prog, RegFmt, Src, Swz};
 pub use super::blend_nir::{Base, Channel, Factor, Func, Key, Target};
 use super::blend_nir::{Intr, Kind, Nir, Op as N};
 use super::select::{alu, split};
@@ -516,7 +516,7 @@ fn select<X: View>(s: &mut Sel<'_, '_, X>, p: &mut Prog<'_>, i: X::I) -> Result<
             let desc = nir.konst(desc, 0);
             alu(
                 p,
-                Op::Blend { sr_count: 2, f32: false, u32: false },
+                Op::Blend { sr_count: 2, fmt: RegFmt::F16 },
                 &[
                     Src::ssa(col),
                     s.word(operand(0))?,

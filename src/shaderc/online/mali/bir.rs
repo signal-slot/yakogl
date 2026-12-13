@@ -63,6 +63,42 @@ pub const MAX_PREDS: usize = 4;
 
 /// A special FAU value (valhall/ISA.xml "FAU special page 0"), each 64 bits:
 /// the source names one 32-bit half.
+/// The register format of a `BLEND`'s colour (`bi_reg_fmt_for_nir`,
+/// bifrost_compile.c:376-394, of the output's NIR type; Valhall's codes,
+/// valhall/ISA.xml `register_format`, va_pack.c:827-847): an fp16 colour
+/// (gl_FragColor, a mediump output), an fp32 one (a highp output), and an
+/// integer output's, 32-bit when highp and 16-bit when mediump or lowp
+/// (`nir_lower_mediump_io`'s `i2imp` of the store, nir_lower_mediump.c:
+/// 65-106).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RegFmt {
+    F16,
+    F32,
+    S32,
+    S16,
+    U32,
+    U16,
+}
+
+impl RegFmt {
+    /// The `register_format` field's value.
+    pub fn code(self) -> u32 {
+        match self {
+            RegFmt::F32 => 2,
+            RegFmt::F16 => 3,
+            RegFmt::S32 => 4,
+            RegFmt::S16 => 5,
+            RegFmt::U32 => 6,
+            RegFmt::U16 => 7,
+        }
+    }
+
+    /// The format's registers hold 16-bit lanes, two a register.
+    pub fn is_16(self) -> bool {
+        matches!(self, RegFmt::F16 | RegFmt::S16 | RegFmt::U16)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Special {
     /// `atest_datum` (page 0, entry 5).
@@ -646,13 +682,11 @@ pub enum Op {
         z: bool,
         s: bool,
     },
-    /// `f32`: the colour in fp32 registers (register format F32), else fp16;
-    /// `u32`: in unsigned integer registers (U32, a `uvec4` output's
-    /// `nir_type_uint32`, `bi_reg_fmt_for_nir`), `f32` then false.
+    /// `fmt`: the register format of the colour's registers, its NIR type's
+    /// (`bi_reg_fmt_for_nir`, [`RegFmt`]).
     Blend {
         sr_count: u8,
-        f32: bool,
-        u32: bool,
+        fmt: RegFmt,
     },
     /// `BRANCHZI.absolute`: `.eq` the fragment shader's blend-shader call
     /// (va_lower_blend), `.ne` a blend shader's return through the link

@@ -123,8 +123,11 @@ impl Moved {
 /// ever appended. [`flag`] marks movable exactly these.
 /// `U2f` moves only off a flat varying (case 89's `float(v_idx) / 4.0`,
 /// intbool_89_flatlast); `F2i` to `Isub` (5-11) only off a flat or a
-/// convergent one (case 199's integer lanes, fsarith_199_es3trunc).
-pub(super) const OPS: [Alu; 12] = [
+/// convergent one (case 199's integer lanes, fsarith_199_es3trunc), and so
+/// do `Iadd` and `Imul` (12, 13: gl_test 241/242's `v_in0 + v_in1` and
+/// `v_in0 * v_in1` of two flat varyings, es3prec_int_highp_add and _mul's
+/// varying programs).
+pub(super) const OPS: [Alu; 14] = [
     Alu::Fadd,
     Alu::Fmul,
     Alu::Fneg,
@@ -137,6 +140,8 @@ pub(super) const OPS: [Alu; 12] = [
     Alu::Ishr,
     Alu::Ushr,
     Alu::Isub,
+    Alu::Iadd,
+    Alu::Imul,
 ];
 
 /// `moved` as the bytes of a record key, into `out`; the bytes written. An

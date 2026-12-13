@@ -86,7 +86,7 @@
 //! names.
 
 use super::super::bir::{
-    Access, Cmpf, Dest, Idx, Ins, LodMode, Op, Prog, Special, Src, Swz, Sysval, TexDim, VaryingName, MAX_NODES,
+    Access, Cmpf, Dest, Idx, Ins, LodMode, Op, Prog, RegFmt, Special, Src, Swz, Sysval, TexDim, VaryingName, MAX_NODES,
     MAX_SRCS,
 };
 use super::super::emit;
@@ -1020,10 +1020,10 @@ fn emit_blend(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId) -> R<
     let rgba_src = sh.instr_src(i, 2);
     let mut rgba = src_index(sh, rgba_src)?;
     let ty = sh.index(i, NirIndex::SrcType).map_or(defect(), Ok)?;
-    let (f32, u32, size) = match ty {
-        t if t == i32::from(super::alu_type::FLOAT | 16) => (false, false, 16),
-        t if t == i32::from(super::alu_type::FLOAT | 32) => (true, false, 32),
-        t if t == i32::from(super::alu_type::UINT | 32) => (false, true, 32),
+    let (fmt, size) = match ty {
+        t if t == i32::from(super::alu_type::FLOAT | 16) => (RegFmt::F16, 16),
+        t if t == i32::from(super::alu_type::FLOAT | 32) => (RegFmt::F32, 32),
+        t if t == i32::from(super::alu_type::UINT | 32) => (RegFmt::U32, 32),
         _ => return refuse("a blend_pan of a colour other than fp16, fp32 or uint32"),
     };
     if sh.def(sh.src_def(rgba_src)).comps != 4 || u32::from(sh.def(sh.src_def(rgba_src)).bits) != size {
@@ -1042,7 +1042,7 @@ fn emit_blend(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId) -> R<
     let (lo, hi) = (cx.extract(desc, 0)?, cx.extract(desc, 1)?);
     let sr_count = if size <= 16 { 2 } else { 4 };
     let t = p.temp().map_err(full)?;
-    let blend = Op::Blend { sr_count, f32, u32 };
+    let blend = Op::Blend { sr_count, fmt };
     p.push(Ins::new(blend, &[Dest::ssa(t)], &[rgba, coverage, lo, hi, Src::NULL])).map_err(full)?;
     let rec = &mut cx.fs;
     rec.colour_outputs |= 1 << rt;

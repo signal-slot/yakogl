@@ -3484,7 +3484,7 @@ const ALL_OPS: [bir::Op; 107] = {
         O::LdVarImmF32 { table: 0, index: 0, vecsize: 4 },
         O::Atest,
         O::ZsEmit { z: true, s: true },
-        O::Blend { sr_count: 4, f32: false, u32: false },
+        O::Blend { sr_count: 4, fmt: super::bir::RegFmt::F16 },
         O::BranchzI { eq: true },
         O::LshiftAndI32,
         O::LshiftOrI32,
@@ -6307,7 +6307,8 @@ fn a_moved_expression_s_operations_round_trip_by_number() {
     /* bytes encode never writes */
     let defect = Err(MaliError::Defect(Defect::IrIndex));
     assert_eq!(motion::decode(&[1, 2, 0], &mut back), defect, "an entry of no node");
-    assert_eq!(motion::decode(&[1, 2, 1, 2, 12, 0, 0, 0, 0], &mut back), defect, "a number past the table");
+    let past = motion::OPS.len() as u8;
+    assert_eq!(motion::decode(&[1, 2, 1, 2, past, 0, 0, 0, 0], &mut back), defect, "a number past the table");
     assert_eq!(motion::decode(&[1, 2, 1, 2, 3, 0, 1, 2, 0], &mut back), Ok(1), "ffma's number");
     assert_eq!(back[0].nodes(), &[op(Alu::Ffma, [0, 1, 2])]);
     /* `u2f32`, appended for case 89: the numbers before it stand */
@@ -7603,13 +7604,16 @@ fn intuni_intrt_is_byte_equal_to_mesa_26_2_1() {
     check_intbool("intrt");
 }
 
-/// An integer colour output other than one declared `highp uvec4` has no
-/// Mesa reference: it is refused by name (`IntColour`), never compiled as
-/// a float colour. Before, each of these compiled with `colour_f16` true:
-/// its integer words were converted to fp16 and stored `BLEND.v4.f16`,
-/// and a blended draw took the fp16 colour's blend shader, where Mesa
-/// stores `BLEND.v4.i32`/`.u32` and keys the blend shader on int32/uint32.
-/// The declared `highp uvec4` stays (intuni_intrt above, fbload_int).
+/// The integer colour outputs that still have no Mesa reference are
+/// refused by name (`IntColour`), never compiled as a float colour (before
+/// the refusal each compiled with `colour_f16` true: its integer words
+/// converted to fp16 and stored `BLEND.v4.f16`): a mediump or lowp output
+/// of more than one lane (the default int precision of a fragment shader is
+/// mediump, so a bare `ivec4` is one), whose second lane shares the first's
+/// register (Mesa's `MKVEC.v2i16`), and an integer output beside an output
+/// of another type, each target's own register format. The highp ones and
+/// a mediump or lowp scalar compile ([`es3prec_shapes_are_byte_equal_to_mesa_26_2_1`]),
+/// in the register format of their type and precision.
 #[test]
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn an_integer_colour_without_a_reference_is_refused_by_name() {
@@ -7619,20 +7623,232 @@ fn an_integer_colour_without_a_reference_is_refused_by_name() {
     let u = "uvec4(1u, 2u, 3u, 4u)";
     let i = "ivec4(1, 2, 3, 4)";
     for src in [
-        fs("precision highp int;\nout uvec4 o;", u),
         fs("out uvec4 o;", u),
         fs("out mediump uvec4 o;", u),
-        fs("out highp ivec4 o;", i),
         fs("out ivec4 o;", i),
-        fs("precision highp int;\nout ivec4 o;", i),
-        fs("out highp uint o;", "7u"),
-        fs("out highp int o;", "7"),
-        fs("out highp uvec2 o;", "uvec2(1u, 2u)"),
+        fs("out lowp ivec2 o;", "ivec2(1, 2)"),
+        fs("layout(location = 0) out highp uvec4 o;\nlayout(location = 1) out highp vec4 g;", u),
+        fs("layout(location = 0) out highp uvec4 o;\nlayout(location = 1) out highp ivec4 g;", u),
     ] {
         assert_eq!(gap(SHC_STAGE_FRAGMENT, &src), MaliError::IntColour, "{src}");
     }
-    let f = compile_alone(SHC_STAGE_FRAGMENT, &fs("out highp uvec4 o;", u)).expect("a declared highp uvec4 compiles");
-    assert!(!f.info.colour_f16, "its blend shader takes the 32-bit key");
+    use super::bir::RegFmt;
+    for (src, fmt) in [
+        (fs("out highp uvec4 o;", u), RegFmt::U32),
+        (fs("precision highp int;\nout uvec4 o;", u), RegFmt::U32),
+        (fs("out highp ivec4 o;", i), RegFmt::S32),
+        (fs("precision highp int;\nout ivec4 o;", i), RegFmt::S32),
+        (fs("out highp uint o;", "7u"), RegFmt::U32),
+        (fs("out highp int o;", "7"), RegFmt::S32),
+        (fs("out highp uvec2 o;", "uvec2(1u, 2u)"), RegFmt::U32),
+        (fs("out mediump int o;", "7"), RegFmt::S16),
+        (fs("out lowp uint o;", "7u"), RegFmt::U16),
+        (fs("out uint o;", "7u"), RegFmt::U16),
+    ] {
+        let f = compile_alone(SHC_STAGE_FRAGMENT, &src).unwrap_or_else(|e| panic!("{src}: {e:?}"));
+        assert!(!f.info.colour_f16, "{src}: its blend shader takes the integer key");
+        assert_eq!(blend_formats(&f.code), [fmt], "{src}");
+    }
+}
+
+/// The register format of every `BLEND` of `code`, read back from its
+/// disassembly (`BLEND.slotN.v4.<format>`).
+#[cfg(not(feature = "report-es2"))]
+fn blend_formats(code: &[u64]) -> Vec<super::bir::RegFmt> {
+    use super::bir::RegFmt;
+    let mut out = Vec::new();
+    for &w in code {
+        let mut t = String::new();
+        if super::isa::describe_word(w, &mut t).is_err() || !t.starts_with("BLEND.") {
+            continue;
+        }
+        let m = t.split_whitespace().next().unwrap_or("");
+        let fmt = m.split('.').find_map(|p| match p {
+            "f16" => Some(RegFmt::F16),
+            "f32" => Some(RegFmt::F32),
+            "s32" => Some(RegFmt::S32),
+            "s16" => Some(RegFmt::S16),
+            "u32" => Some(RegFmt::U32),
+            "u16" => Some(RegFmt::U16),
+            _ => None,
+        });
+        out.push(fmt.unwrap_or_else(|| panic!("a BLEND without a register format: {t}")));
+    }
+    out
+}
+
+/// gl_test 241/242 es3_precision_int/uint's program
+/// (driver/tools/pvrlab/gl_test_es3_precision.inc `es3prec_run`, the
+/// shape of dEQP-GLES3 shaders.precision.{int,uint}.*_fragment): two
+/// integer attributes passed on as flat varyings of precision `prec`, the
+/// fragment shader's scalar output `o_out = v_in0 OP v_in1`.
+#[cfg(not(feature = "report-es2"))]
+fn es3prec_program(ty: &str, prec: &str, op: &str) -> (String, String) {
+    let vs = format!(
+        "#version 300 es\n\
+         layout(location = 1) in highp {ty} a_in0;\n\
+         layout(location = 2) in highp {ty} a_in1;\n\
+         flat out {prec} {ty} v_in0;\n\
+         flat out {prec} {ty} v_in1;\n\
+         void main()\n\
+         {{\n    \
+         vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n    \
+         gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n    \
+         v_in0 = a_in0;\n    \
+         v_in1 = a_in1;\n\
+         }}\n"
+    );
+    let fs = format!(
+        "#version 300 es\n\
+         flat in {prec} {ty} v_in0;\n\
+         flat in {prec} {ty} v_in1;\n\
+         layout(location = 0) out {prec} {ty} o_out;\n\
+         void main()\n\
+         {{\n    \
+         o_out = v_in0 {op} v_in1;\n\
+         }}\n"
+    );
+    (vs, fs)
+}
+
+/// The Mesa 26.2.1 drm-shim references (tools/mali/deqp_ref.sh
+/// `--instrument shim`) of gl_test 241/242's `*` programs, one for each
+/// type and precision; `+` and `-` draw the same fragment program, for
+/// Mesa's link moves the arithmetic of the two flat varyings into the
+/// vertex shader (nir_opt_varyings' backward code motion, motion.rs: the
+/// varying program's `IMUL.i32`, `IADD.s32`, `ISUB.s32`), and the fragment
+/// program stores the loaded result: highp `BLEND.v4.s32`/`.u32` of four
+/// registers, lanes 1-3 0; mediump and lowp `U16_TO_U32` of the low half
+/// and `BLEND.v4.s16`/`.u16` of two.
+#[cfg(not(feature = "report-es2"))]
+const ES3PREC_REFS: [(&str, &str, &str, &str, &str); 6] = [
+    (
+        "int",
+        "highp",
+        td!("es3prec_int_highp_mul.vert"),
+        td!("es3prec_int_highp_mul.frag"),
+        td!("es3prec_int_highp_mul.expect.json"),
+    ),
+    (
+        "int",
+        "mediump",
+        td!("es3prec_int_mediump_mul.vert"),
+        td!("es3prec_int_mediump_mul.frag"),
+        td!("es3prec_int_mediump_mul.expect.json"),
+    ),
+    (
+        "int",
+        "lowp",
+        td!("es3prec_int_lowp_mul.vert"),
+        td!("es3prec_int_lowp_mul.frag"),
+        td!("es3prec_int_lowp_mul.expect.json"),
+    ),
+    (
+        "uint",
+        "highp",
+        td!("es3prec_uint_highp_mul.vert"),
+        td!("es3prec_uint_highp_mul.frag"),
+        td!("es3prec_uint_highp_mul.expect.json"),
+    ),
+    (
+        "uint",
+        "mediump",
+        td!("es3prec_uint_mediump_mul.vert"),
+        td!("es3prec_uint_mediump_mul.frag"),
+        td!("es3prec_uint_mediump_mul.expect.json"),
+    ),
+    (
+        "uint",
+        "lowp",
+        td!("es3prec_uint_lowp_mul.vert"),
+        td!("es3prec_uint_lowp_mul.frag"),
+        td!("es3prec_uint_lowp_mul.expect.json"),
+    ),
+];
+
+/// The fragment program of `f` against region `fs.fragment` of `json`:
+/// its words, padding and facts.
+#[cfg(not(feature = "report-es2"))]
+fn check_fragment_program(name: &str, f: &Stage, json: &str) {
+    let rf = region(json, "fs.fragment").expect("fs.fragment");
+    assert_words(&format!("{name} fs.fragment"), &trim(&f.code), &rf.words);
+    assert_facts(
+        &format!("{name} fs.fragment"),
+        &rf,
+        f.info.work_reg_count,
+        f.info.preload,
+        &f.info.fau,
+        VIEWPORT_64X64,
+        &|_| 0,
+    );
+    assert_eq!(f.code.len(), padded_words(rf.words.len()), "{name}: the padding");
+}
+
+/// Every program of gl_test 241 and 242 (both types, the three
+/// precisions, `+`, `-` and `*`), linked as the product links it: its
+/// fragment program is Mesa's, word for word, and stores the colour in the
+/// register format of its type and precision. The vertex programs are not
+/// compared: yakogl loads an integer attribute as f32 where Mesa's
+/// `LD_ATTR_IMM` is `.auto`, and keeps storing `v_in1`, which Mesa's link
+/// removes once the arithmetic has moved (the result is the same).
+#[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+fn es3prec_shapes_are_byte_equal_to_mesa_26_2_1() {
+    use super::bir::RegFmt;
+    for (ty, prec, vs_ref, fs_ref, json) in ES3PREC_REFS {
+        let (vs, fs) = es3prec_program(ty, prec, "*");
+        assert_eq!((vs.as_str(), fs.as_str()), (vs_ref, fs_ref), "es3prec_{ty}_{prec}_mul: the case's sources");
+        let fmt = match (ty, prec) {
+            ("int", "highp") => RegFmt::S32,
+            ("int", _) => RegFmt::S16,
+            ("uint", "highp") => RegFmt::U32,
+            _ => RegFmt::U16,
+        };
+        for op in ["+", "-", "*"] {
+            let name = format!("{ty} {prec} {op}");
+            let (vs, fs) = es3prec_program(ty, prec, op);
+            let (_, f) = compile_linked(&vs, &fs);
+            check_fragment_program(&name, &f, json);
+            assert_eq!(blend_formats(&f.code), [fmt], "{name}");
+            assert!(!f.info.colour_f16, "{name}: its blend shader takes the integer key");
+            /* the fragment shader compiled alone, as glCompileShader does
+             * before the link, is not refused either */
+            let alone = compile_alone(SHC_STAGE_FRAGMENT, &fs).unwrap_or_else(|e| panic!("{name} alone: {e:?}"));
+            assert_eq!(blend_formats(&alone.code), [fmt], "{name} alone");
+        }
+    }
+}
+
+/// Integer outputs beside the case's, against their drm-shim references:
+/// a mediump `uint` constant (one word of two 16-bit lanes, `7` and the
+/// padding 0, from the FAU), a highp `int` constant, and a highp `ivec4`
+/// of a flat varying stored whole (`BLEND.v4.s32` of its four words).
+#[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+fn integer_colour_constants_and_vectors_are_byte_equal_to_mesa_26_2_1() {
+    for (name, vs, fs, json) in [
+        (
+            "es3prec_const_mediump_uint",
+            td!("es3prec_const_mediump_uint.vert"),
+            td!("es3prec_const_mediump_uint.frag"),
+            td!("es3prec_const_mediump_uint.expect.json"),
+        ),
+        (
+            "es3prec_const_highp_int",
+            td!("es3prec_const_highp_int.vert"),
+            td!("es3prec_const_highp_int.frag"),
+            td!("es3prec_const_highp_int.expect.json"),
+        ),
+        (
+            "es3prec_ivec4_highp",
+            td!("es3prec_ivec4_highp.vert"),
+            td!("es3prec_ivec4_highp.frag"),
+            td!("es3prec_ivec4_highp.expect.json"),
+        ),
+    ] {
+        let (_, f) = compile_linked(vs, fs);
+        check_fragment_program(name, &f, json);
+    }
 }
 
 #[test]

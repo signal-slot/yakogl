@@ -262,8 +262,9 @@ pub enum MaliError {
     /// (nir_fs.rs `ADMITTED`).
     FsOperandForm,
     FragOutput,
-    /// An integer colour output other than a `uvec4` declared `highp`, the
-    /// one a Mesa reference draws (`FsPrecision::of`).
+    /// An integer colour output no Mesa reference draws: a mediump or lowp
+    /// one of more than one lane, or one beside an output of another type
+    /// (`FsPrecision::of`).
     IntColour,
     /// A fragment shader that writes no colour.
     NoColour,
@@ -544,7 +545,7 @@ impl MaliError {
             }
             MaliError::FragOutput => "Valhall: a fragment output other than gl_FragColor is not lowered yet",
             MaliError::IntColour => {
-                "Valhall: an integer colour output other than one declared `highp uvec4` (an ivec4, int or uint, fewer lanes, or a uvec4 mediump or highp only by `precision highp int`) is not lowered yet"
+                "Valhall: an integer colour output of more than one lane at mediump or lowp precision (the fragment shader's default int precision), or beside an output of another type, is not lowered yet"
             }
             MaliError::NoColour => "Valhall: a fragment shader that leaves gl_FragColor unwritten is not lowered yet",
             MaliError::Interpolation => "Valhall: a flat, centroid or noperspective varying is not lowered yet",
