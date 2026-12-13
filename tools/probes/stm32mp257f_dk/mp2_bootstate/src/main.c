@@ -191,7 +191,13 @@ static uint64_t cntfrq(void)
  * names them: RCC_GPUCFGR 0x83C (driver/rust/src/soc/stm32mp2/rcc.rs; bit 0
  * the reset, bit 1 the clock gate, bit 2 the gate in sleep), RCC_MUXSELCFGR
  * 0x1000 (the PLLs' reference muxes, 2 bits each), PLL4CFGR1 0x1360 and
- * PLL8CFGR1 0x1400 (one PLL per 0x28: PLL3CFGR1 is 0x1338). CFGR1..5 at +0,
+ * PLL8CFGR1 0x1400 (one PLL per 0x28: PLL3CFGR1 is 0x1338, the stride
+ * from PLL4CFGR1 one PLL down; both anchors are ST stm32mp25_rcc.h's as
+ * mp2_display_state cites them. No copy of that header, of the DT bindings
+ * or of hal_stm32's STM32MP25 files is in this tree or in the Zephyr
+ * workspace, so 0x1338 is derived, not read from a header: the printed
+ * "rcc pll3cfgr" words are the check, PLL3 on at the GPU's clock means the
+ * offset is right). CFGR1..5 at +0,
  * 4, 8, 0xC, 0x10, CFGR6 and 7 at 0x18 and 0x1C. The GPU kernel clock
  * ck_ker_gpu is a gate on RCC_GPUCFGR whose parent is ck_pll3, with no
  * flexgen channel between (OP-TEE 4.0.0-stm32mp-r3.1
