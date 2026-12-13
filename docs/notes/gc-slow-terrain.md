@@ -457,12 +457,25 @@ What the runs showed, in words:
   PERF pages were not read, so whether any small rise in the swap is the RS
   copy-backs is not told. The cause of terrain's frame is unchanged: most of
   each frame is the wait for the GPU's fragment shading (rank 1), not the
-  target layout. The before reading at `72972ba4` is pending (to be filled by
-  x2-before-72972ba4); the slice
-  `tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/` is a written stop.
-  The run ended `not_back` and its gl_test A/B did not run, so the arms are
-  console-green by `gc-tiled-wire.md`'s rule, not `green`
-  (`x2-glmark2-slow-scenes.md`); the figure is not judged.
+  target layout. The before reading at `72972ba4` exists:
+  slice `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`, one image,
+  one boot, `verdict=done`, console-green (its README quotes board.sh's line:
+  `board.sh x2 gm-72972ba4 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=absent record=594b120e,fc3f0001,610c003f back_after=82s unsupported=0 (kexec-dev: a development run, never a row)`).
+  A repeat of the session A image, `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`, shows the run-to-run
+  spread and also ended `verdict=done`. The session A slice itself ended
+  `not_back` and its gl_test A/B did not run, so its arms are console-green by
+  `gc-tiled-wire.md`'s rule, not `green` (`x2-glmark2-slow-scenes.md`); the
+  figure is not judged.
+- **Terrain, before against the tip.** The tip is faster than `72972ba4`.
+  The `glmark2-steps` line of the before console puts nearly the whole frame
+  in the `gc frame` step (the wait for the GPU's fragment shading); at the tip
+  (session A's console, knob off) that step is about half as long, and the
+  other steps stay small in both. So the measured gain comes from `gc frame`,
+  i.e. from plan #328's landed GPU-side fixes (terrain shader and compiler
+  ranks, one kick per mipmap chain, RS copies, the RS clears), not from the
+  target layout. The numbers are in the slices' `cases.tsv`; the two code
+  versions also met the display differently (see the before slice's README),
+  which touches `swap`, not `gc frame`.
 
 The X2 runner: the autostarting `slint-launcher` container made `board.sh x2
 run` refuse in the stops of 2026-11-24 and 25; at the jump of 2026-11-27
@@ -562,7 +575,7 @@ Verdin i.MX8MP.
 
 ### Session A on the X2: terrain on against off (slice paths)
 
-Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: written stop `tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/`).
+Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`, `verdict=done`; spread: `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`).
 `gc_tiled_rt` on was within noise of off for terrain: neither faster nor
 slower. The cause is the host reading above: the knob adds RS jobs and early
 depth rejects almost nothing, while the frame is the GPU's fragment shading.

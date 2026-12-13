@@ -545,8 +545,9 @@ texture). Refract's frame fell by a large factor against the X2 reading at
 PowerVR was after `21099fcd`. Shadow's frame is a whole number of 60 Hz
 periods, so the present may round the GPU time up. Terrain never used the
 resolve (v3 and v1 zero in every mode), so it is the control and shows no
-effect of mode 4. No X2 before reading exists at `72972ba4` for shadow and
-refract: that run stopped after terrain. The "Ranked causes" remark above
+effect of mode 4. The X2 before reading at `72972ba4` for shadow and
+refract exists now: slice `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (see "Session A for shadow and
+refract" below). The "Ranked causes" remark above
 that page 4 v3 does not count the resolve is out of date: the counter landed
 (`count_resolve_bytes`, `src/vivante/ds_cache.rs`). The records:
 `tools/cts/log/<date>-x2-glmark2-<sha8>/`.
@@ -581,8 +582,25 @@ no GL errors and no refused draws.
 
 ### Session A for shadow and refract: cause and gain (plan #355, measured on the Armadillo-X2)
 
-- **Before:** no X2 before reading at `72972ba4` was ever taken for either
-  scene by the early sessions; the sessions' slices carry what exists.
+- **Before:** slice `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (shadow and refract at `72972ba4`, measured on the
+  Armadillo-X2, one boot, no knob, so one arm). Board.sh's line, verbatim:
+  `board.sh x2 gm-72972ba4 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=absent record=594b120e,fc3f0001,610c003f back_after=82s unsupported=0 (kexec-dev: a development run, never a row)`
+  Console record words: `yk-record: 594b120e fc3f0001 610c003f`,
+  `3 scenes ran, 0 failed, 0 unsupported`, `GPU resets 0`, `draws refused 0`,
+  `glmark2: PASS`, no scene black. A repeat of the tip image for spread is
+  `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`.
+- **Measured cause, before against the tip.** At `72972ba4` almost the whole
+  frame of both scenes sits in the per-frame `textures` step of
+  `glmark2-steps` (the CPU's depth-to-texture resolve and its wait); at the tip
+  (the session A console) that step is gone, a few microseconds, and the
+  frame is the swap's fence wait. Refract also lost most of its `gc frame`
+  time. Both scenes are far faster at the tip than before; the figures are in
+  the slices' `cases.tsv`. The gain is plan #328's depth-resolve fixes (wide
+  loads, the resolve on its own kick, no cache maintenance on the carve-out,
+  mode 4 depth view), not `gc_tiled_rt`. Caveat: the before run saw a display
+  that was not scanning (every swap refused the buffer) and the tip run a failed cold
+  HDMI bring-up, so `swap` is not comparable between them; `textures` and
+  `gc frame` are.
 - **Cause measured on the host** (`tests/gc_scene_kicks_tiled.rs`, header
   table): shadow 2 kicks and refract 3 with the knob off and on, RS tile-in
   and copy back 0 in both. Shadow's depth-only pass does take W12a's no-colour
@@ -594,7 +612,7 @@ no GL errors and no refused draws.
 
 ### Session A on the X2: shadow and refract on against off (slice paths)
 
-Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: written stop `tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/`).
+Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`, `verdict=done`; spread: `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`).
 Shadow and refract were each within noise with `gc_tiled_rt` on against off:
 neither faster nor slower. Cause: refract's pass is refused by the tiled rule
 and renders the same stream; shadow's depth-only pass takes the no-colour arm,
