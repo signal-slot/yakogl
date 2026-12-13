@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-imx8mp-gles3-9bc82915-rows84-94: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.mipmap.2d.base_level.linear_linear	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.base_level.linear_nearest	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.base_level.nearest_linear	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.base_level.nearest_nearest	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.max_lod.linear_linear	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.max_lod.linear_nearest	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.max_lod.nearest_linear	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.max_lod.nearest_nearest	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.min_lod.linear_linear	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.min_lod.linear_nearest	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.min_lod.nearest_linear	Fail	-	
+dEQP-GLES3.functional.texture.mipmap.2d.min_lod.nearest_nearest	Fail	-	
