@@ -6,6 +6,7 @@
 # Host only; no count is pinned.
 # gate-row: row: tools   slices-unnamed-selftest.sh (slices.py state names the mustpass cases that no slice names)
 # gate-row: run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
+# gate-row: reads: tools/cts/slices.py
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/slices.py"

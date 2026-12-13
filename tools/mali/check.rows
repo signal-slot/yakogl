@@ -7,11 +7,17 @@ scope: mali
 # audit, on canned test outputs (no cargo).
 row: tools   mali deqp-defect-audit classifier self-test
 run: tools/mali/deqp-defect-audit-selftest.sh
+reads: tools/mali/deqp-defect-audit-selftest.sh tools/mali/deqp-defect-audit.sh
+  tools/selftest_checks.sh
 
 # tools/mali/host-rank.py --self-test: one refusal text counted once across its
 # spellings (fixture tools/mali/testdata/host_rank/merge). Host only.
 row: tools   host-rank.py --self-test (spellings of one refusal text merge into one row)
 run: python3 -I tools/mali/host-rank.py --self-test
+reads: tools/mali/host-rank.py tools/mali/testdata/host_rank/merge/measure.tsv
+  tools/mali/testdata/host_rank/merge/mustpass.txt tools/mali/testdata/host_rank/merge/summary.md
+  tools/mali/testdata/host_rank/mustpass.txt tools/mali/testdata/host_rank/out/measure.tsv
+  tools/mali/testdata/host_rank/out/summary.md
 
 # yakogl-mali-panthor (tools/mali/panthor), the development OSAL of the Mali
 # port over panthor's uAPI: a std crate for the NanoPC-T6 under Linux that no
@@ -43,11 +49,14 @@ scope: mali local
 # Mesa). The row judges the exit status; it pins no test count.
 row: tools   mali snir_deqp case-class self-test
 run: python3 -I tools/mali/test_snir_deqp.py
+reads: tools/mali/test_snir_deqp.py
 
 # tools/mali/route.sh's per-program watchdog, against a fake compiler that
 # hangs on one program (no cargo).
 row: tools   mali route.sh watchdog self-test (a hang is recorded, the share goes on)
 run: tools/mali/route-selftest.sh
+reads: tools/mali/route-selftest.sh tools/mali/route.sh tools/mali/route_cells.py
+  tools/selftest_checks.sh
 
 # tools/mali/selftest-host-rsg-fma.sh: the host's dEQP random shader
 # generator, built alone with tools/cts/host-fma-flags.sh's flags (the

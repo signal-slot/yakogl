@@ -1,6 +1,22 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/** driver/rust/Cargo.toml
+# gate-reads: driver/rust/src/* driver/rust/src/board/*
+# gate-reads: driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
+# gate-reads: driver/tools/kexec-zephyr/board_lock.sh driver/tools/pvrlab/runner/Cargo.toml
+# gate-reads: driver/tools/uboot-mp2/*.cmd driver/tools/uboot-mp2/build.sh
+# gate-reads: examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+# gate-reads: examples/triangle-rust/Cargo.toml examples/triangle/** include/EGL/** include/GLES2/**
+# gate-reads: include/GLES3/** src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/**
+# gate-reads: src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
+# gate-reads: src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+# gate-reads: tests/reference/** third_party/mesa-26.2.1/src/imagination/csbgen/*
+# gate-reads: third_party/mesa-26.2.1/src/imagination/include/* tools/*.py
+# gate-reads: tools/board-session-lib.sh tools/board-stm32mp2-uboot.sh tools/cts/gles2-mustpass.txt
+# gate-reads: tools/cts/gles3-mustpass.txt tools/mali/panthor/Cargo.toml tools/precompile/**
+# gate-reads: tools/selftest_checks.sh tools/shaders/internal/es/fbload.frag
+# gate-reads: tools/testdata/mp2-uboot-yk-record/** tools/uboot-netboot-lib.sh tools/yakogl-tools/**
 #
 # board_stm32mp2_uboot_selftest.sh - tools/board-stm32mp2-uboot.sh without a
 # board (the DK's typed U-Boot one-shot runner).
