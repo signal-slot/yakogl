@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/board-stage-lossy.py tools/cts/board-stage.sh
+# gate-reads: tools/cts/testdata/board-stage-lossy/**
 #
 #   tools/cts/board-stage-lossy-selftest.sh
 #

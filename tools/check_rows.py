@@ -131,6 +131,17 @@ in the check.rows file of the directory of what it checks:
   when it exits 0 where the rows are planned, and is not there at all
   otherwise (neither planned, skipped nor a gap): a row that belongs to
   one state of the host (the reference build that MESA_V3D_TREE replaces).
+- `reads:` the tracked files the row's command reads, as globs of git's
+  `:(glob)` pathspecs (`*` and `?` stop at `/`, `**` crosses it, `**`
+  alone is the whole tree), blank-separated, on as many
+  continued lines as it takes. Every row of the kinds tools, gen, run and
+  zephyr (SCRIPT_KINDS) in a check.rows file has it; a script's header row
+  reads the script without saying so, and nothing else unless it says so. check.sh traces each such row as it runs and fails
+  it when it read a file no glob matches (tools/check_reads.py
+  check-row). A row that walks a directory (the record slices, a board
+  list) declares a glob that matches a new entry there, not the entries
+  of today. In a `rows-from:` block, a glob written `<word>,...=<glob>`
+  is the reads of the rows of those words alone.
 - `tests:` the root test targets (tests/<name>.rs, by name) the row runs
   from a script or a function, where check.sh cannot see a `--test` in
   the command: a change confined to tests/ that reaches one of them
@@ -207,7 +218,7 @@ not a blank to the shell's `read`, so an empty field stays a field):
 
     <branch> US <declaring path> US <label> US <scopes> US <uses> US
     <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick> US <weight>
-    US <tests> US <plan-if words> US <command word> US ...
+    US <tests> US <plan-if words> US <reads> US <command word> US ...
 
 Before the rows, one line for each suite block:
     suite US <file> US <features> US <scopes of `also:`>
@@ -224,7 +235,8 @@ how, a `gap-unless:` or `rows-from:` in a check.rows file, a
 `gap-unless:` or `rows-from:` whose words have a blank or whose first word
 with a `/` is not a tracked file, a `quick:` other than `no`, a
 `rows-from:` that does not run the script, or whose row has no `{}` in its
-label or in its command, or that prints no word, a label it makes that is
+label or in its command, or that prints no word, a row of a SCRIPT_KINDS
+kind without `reads:`, a `reads:` with no glob, a label it makes that is
 declared already, a weight that is not a count, a `for-readers:` that is
 not one lane the row writes, a second row for the readers of a lane, a
 `for-readers:` row with `scope:`, `quick:`, `gap-unless:` or `rows-from:`,
@@ -278,7 +290,11 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers", "tests", "plan-if")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers", "tests", "plan-if",
+            "reads")
+# the kinds of the rows that run scripts, not cargo: each declares the files
+# it reads (`reads:`)
+SCRIPT_KINDS = ("tools", "gen", "run", "zephyr")
 # the keys only a script's header row has: their command runs the script
 # itself
 HEADER_ONLY_KEYS = ("gap-unless", "rows-from")
@@ -450,7 +466,7 @@ def test_blocks(got):
             label = "test    %s (tests/%s.rs)" % (features, target)
             tests, words = "", ["cargo_test", "--no-fail-fast", "--no-default-features", "--features", features,
                                 "--test", target]
-        lines.append(US.join(["row", "tests/%s.rs" % target, label, scopes, "", "", "", "", "", "", "", tests, ""]
+        lines.append(US.join(["row", "tests/%s.rs" % target, label, scopes, "", "", "", "", "", "", "", tests, "", ""]
                              + words))
     return lines
 
@@ -803,8 +819,23 @@ def row_blocks(files, claims, bad, expand=False):
             # a zephyr image row runs in check.sh's ZEPHYR_WS branch, a row
             # made for a lane's readers where the first of them is planned
             branch = "for:" + lane if lane else "zephyr" if m and m.group(1) == "zephyr" else "row"
+            reads = []
+            if "reads" in b:
+                reads = b["reads"][1].split()
+                if not reads or any(US in w for w in reads) or ("rows-from" not in b and any("=" in w for w in reads)):
+                    bad.append("%s:%d: 'reads:' is one or more globs (`<word>,...=<glob>` only in a rows-from block)"
+                               % (path, b["reads"][0]))
+                    continue
+                # a script's header row reads the script
+                if path in SCRIPTS and path not in reads:
+                    reads.append(path)
+            elif path in SCRIPTS and m and m.group(1) in SCRIPT_KINDS:
+                reads = [path]
+            elif m and m.group(1) in SCRIPT_KINDS:
+                bad.append("%s: a row of the %s kind without 'reads:' (the files its command reads)" % (where, m.group(1)))
+                continue
             fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight,
-                      " ".join(tests), plan_if]
+                      " ".join(tests), plan_if, " ".join(reads)]
             if "rows-from" not in b:
                 got.append(US.join([branch, path, label] + fields + words))
                 continue
@@ -836,19 +867,28 @@ def row_blocks(files, claims, bad, expand=False):
             except OSError:
                 each = None
             if each is None:
-                made = [(label[:8] + " ".join([os.path.basename(path)] + fw[fw.index(path) + 1:]), fw)]
+                made = [(label[:8] + " ".join([os.path.basename(path)] + fw[fw.index(path) + 1:]), fw,
+                         [g.split("=", 1)[-1] for g in reads])]
             elif not each:
                 bad.append("%s:%d: the rows-from command printed no word: it declares no row" % (path, fn))
                 continue
             else:
-                made = [(label.replace(EACH, w), [x.replace(EACH, w) for x in words]) for w in each]
-            for made_label, made_words in made:
+                # a glob `<word>,...=<glob>` of the block's reads is those rows' alone
+                unknown = sorted({w for g in reads if "=" in g for w in g.split("=", 1)[0].split(",")} - set(each))
+                if unknown:
+                    bad.append("%s:%d: 'reads:' names rows the rows-from command does not make: %s"
+                               % (path, b["reads"][0], " ".join(unknown)))
+                    continue
+                made = [(label.replace(EACH, w), [x.replace(EACH, w) for x in words],
+                         [g.split("=", 1)[-1] for g in reads
+                          if "=" not in g or w in g.split("=", 1)[0].split(",")]) for w in each]
+            for made_label, made_words, made_reads in made:
                 if made_label in labels:
                     bad.append("%s: the row '%s' is declared a second time (first at %s)"
                                % (where, made_label, labels[made_label]))
                     continue
                 labels[made_label] = where
-                got.append(US.join([branch, path, made_label] + fields + made_words))
+                got.append(US.join([branch, path, made_label] + fields[:-1] + [" ".join(made_reads)] + made_words))
     return got
 
 

@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/selftest.sh tools/*.py tools/*.sh
+# gate-reads: tools/testdata/efi_varfile_selftest.sh tools/testdata/mp2s-env/test_mp2s_env.py
 #
 # mp2s_selftest_all_selftest.sh - tools/mp2s_selftest_all.sh against a fake
 # tree (MP2S_SELFTEST_ROOT) holding one passing, one failing and one hanging

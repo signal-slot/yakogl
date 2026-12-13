@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: include/GLES2/** tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py
+# gate-reads: tools/vivante/*
 #
 # mesa-etna-build_selftest.sh - checks tools/vivante/mesa-etna-build.sh and
 # the MESA_ETNA_TREE line of tools/cts/deps-env.sh without Mesa, a network

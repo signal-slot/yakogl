@@ -14,6 +14,7 @@
 # believes, which catches a field moving or appearing.
 # gate-row: row: tools   fault-record matches its writer
 # gate-row: run: python3 tools/cts/fault-record.py --check-writer
+# gate-row: reads: driver/zephyr/lib/board/imx8mp/*
 """Read and decode the A53 fault record the Zephyr samples leave in DDR.
 
 The i.MX8MP board has no UART, so a Zephyr run reports through the panel and

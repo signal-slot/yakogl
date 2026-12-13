@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/ci/main_watch.py
 #
 # Pins tools/ci/main_watch.py (the skip-when-unchanged step of
 # .github/workflows/main-watch.yml) on fixture answers of the API:

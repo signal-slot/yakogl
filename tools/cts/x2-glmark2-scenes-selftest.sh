@@ -5,6 +5,9 @@
 # The X2 scene runner without a board. Host only.
 # gate-row: row: tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect)
 # gate-row: run: no_board_env bash tools/cts/x2-glmark2-scenes-selftest.sh
+# gate-row: reads: tools/cts/check-redaction.py tools/cts/imx8mp-env.sh
+# gate-row:   tools/cts/imx8mp-gltest-build.sh tools/cts/slices.py tools/cts/x2-glmark2-scenes.sh
+# gate-row:   tools/redact-diff-scan.py
 #
 #   tools/cts/x2-glmark2-scenes-selftest.sh
 #

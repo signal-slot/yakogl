@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/gles2-mustpass.txt tools/cts/mp2-deqp-shards.py
+# gate-reads: tools/cts/testdata/mp2-deqp-shards/**
 #
 #   tools/cts/mp2_deqp_shards_selftest.sh
 #

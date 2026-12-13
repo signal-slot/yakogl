@@ -6,6 +6,10 @@
 # compiler prints skip without it, never a gap.
 # gate-row: row: tools   mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run)
 # gate-row: run: no_board_env bash tools/cts/mali-glmark2-build-selftest.sh
+# gate-row: reads: tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py
+# gate-row:   tools/cts/mali-glmark2-build.sh tools/cts/mali-glmark2-pbuffer.patch
+# gate-row:   tools/cts/testdata/mali-glmark2-build/** tools/mali/panthor-gles/build.sh
+# gate-row:   tools/mali/panthor-gles/check.sh tools/selftest_checks.sh
 #
 # The self-test of tools/cts/mali-glmark2-build.sh, the NanoPC-T6 glmark2-es2
 # build, without network, cross toolchain or board: --dry-run in a scratch

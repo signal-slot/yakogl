@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/env/gate-cache-trim.sh tools/env/gate-probe.sh
 #
 # Self-test of tools/env/gate-probe.sh: the summary on canned samples, and a
 # start/stop round trip on a canned rows directory.
