@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/pvr-hwperf/decode.py tools/testdata/pvr-hwperf/**
 # Self-test of tools/pvr-hwperf/decode.py: decode the hand-written
 # tools/testdata/pvr-hwperf/fixture.log and compare with expected.txt there
 # (its "# SPDX-" header lines aside); read the same log from stdin; check that --core-mhz changes the

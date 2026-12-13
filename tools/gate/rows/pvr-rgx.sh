@@ -30,11 +30,34 @@
 # gate-row: run: tools/gate/rows/pvr-rgx.sh rgxlayer
 # gate-row: scope: pvr drivers
 # gate-row: uses: w:rgx-target
+# gate-row: reads: Cargo.lock Cargo.toml capi/Cargo.toml driver/compat/* driver/rust/Cargo.toml
+# gate-row:   driver/rust/include/** driver/rust/src/* driver/rust/src/board/*
+# gate-row:   driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+# gate-row:   driver/rust/src/gpu/pvr/* driver/rust/src/ip/* driver/rust/src/soc/*
+# gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+# gate-row:   driver/tools/offsetof/ddk-cflags.sh driver/tools/pvrlab/runner/Cargo.toml
+# gate-row:   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+# gate-row:   examples/triangle-rust/Cargo.toml examples/triangle/** src/core/Cargo.toml
+# gate-row:   src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+# gate-row:   third_party/ti-img-rogue-ddk-25.2/** tools/check_rustc_slot.py tools/gate/lib.sh
+# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml tools/pvr/**
+# gate-row:   tools/yakogl-tools/Cargo.toml
 #
 # gate-row: row: run     pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers)
 # gate-row: run: tools/gate/rows/pvr-rgx.sh km
 # gate-row: scope: pvr drivers
 # gate-row: uses: w:rgx-target
+# gate-row: reads: Cargo.lock Cargo.toml capi/Cargo.toml driver/compat/* driver/rust/Cargo.toml
+# gate-row:   driver/rust/include/** driver/rust/src/* driver/rust/src/board/*
+# gate-row:   driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+# gate-row:   driver/rust/src/gpu/pvr/* driver/rust/src/ip/* driver/rust/src/soc/*
+# gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/*
+# gate-row:   driver/tools/offsetof/ddk-cflags.sh driver/tools/pvrlab/runner/Cargo.toml
+# gate-row:   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+# gate-row:   examples/triangle-rust/Cargo.toml examples/triangle/** src/core/Cargo.toml
+# gate-row:   src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
+# gate-row:   third_party/ti-img-rogue-ddk-25.2/** tools/gate/lib.sh tools/mali/panthor/Cargo.toml
+# gate-row:   tools/precompile/Cargo.toml tools/pvr/** tools/yakogl-tools/Cargo.toml
 set -u
 . tools/gate/lib.sh
 a=build/pvr-check/rgx-target/debug/libyakogl_drivers.a

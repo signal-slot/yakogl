@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/t6-uboot-deqp-compare.py tools/cts/t6-uboot-rows.sh
 #
 #   bash tools/cts/t6-uboot-deqp-compare-selftest.sh
 #

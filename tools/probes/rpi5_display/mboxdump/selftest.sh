@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/mboxdump/fixtures/**
+# gate-reads: tools/probes/rpi5_display/mboxdump/mboxdump.py
 # Self-test of mboxdump.py against the fixtures next to it.
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at
