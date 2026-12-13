@@ -21,6 +21,7 @@ Classes (severity H or M is a finding, L is information):
                     nor a dEQP release such as vulkan-cts-1.4.6.2-555-g<hex>)
   ipv6-local     H  IPv6 link-local (fe80::/10) and ULA (fc00::/7)
   som-serial     M  verdin-(am62p|imx8mp|imx95)-<8 hex> host names
+  usb-serial     M  'Serial#' (with or without ':' / '=') then a serial value
   bridge-port    H  serial-bridge ports 3593x (x one digit)
   tailnet-dns    H  <name>.ts.net
   token          H  ghp_, github_pat_, gho_, AKIA, xox?-, AIza, sk- token shapes,
@@ -143,6 +144,15 @@ def ipv6_local(m):
     return "::" in rest or rest.count(":") >= 3
 
 
+FAKE_SERIAL = re.compile(r"(\w)\1*|FAKE\w*|0?123456\w*", re.I)
+
+
+def usb_serial(m):
+    # An obviously fake value (all one character such as 00000000, FAKE0001,
+    # 12345678...) is a fixture, not a serial number.
+    return not FAKE_SERIAL.fullmatch(m.group("v"))
+
+
 def som_serial(m):
     return True
 
@@ -165,6 +175,9 @@ PUBLIC_CLASSES = [
      re.I, ipv6_local),
     ("som-serial", "SoM serial in a host name", "M",
      r"verdin-(?:am62p|imx8mp|imx95)-[0-9a-fA-F]{8}(?![0-9A-Za-z])", 0, None),
+    ("usb-serial", "Board serial number after 'Serial#'", "M",
+     r"(?<![\w#])[Ss]erial#[ \t]*[:=]?[ \t]*(?=[A-Za-z0-9]*\d)(?P<v>[A-Za-z0-9]+)",
+     0, usb_serial),
     ("bridge-port", "Serial-bridge port", "H",
      r"(?<!\d)3593\d(?!\d)", 0, None),
     ("tailnet-dns", "Tailnet DNS name", "H",
@@ -192,6 +205,7 @@ NEEDLES = {
     "private-ipv4": (".",),
     "ipv6-local": (":",),
     "som-serial": ("verdin-",),
+    "usb-serial": ("Serial#", "serial#"),
     "bridge-port": ("3593",),
     "tailnet-dns": (".ts.net",),
     "token": ("ghp_", "github_pat_", "gho_", "AKIA", "xox", "AIza", "sk-",
@@ -594,6 +608,10 @@ def self_test():
             + ", by " + names["public"],
             "root " + j(["root", "@realhost"]) + " vs root@<t6>",
             "runner " + names["runner"],
+            "banner " + j(["Serial", "# Q7R8S9T1"]) + " and " + j(["Serial", "#: Q7R8S9T2"])
+            + " and " + j(["serial", "#=Q7R8S9T3"]) + ", not " + j(["Serial", "# <serial>"])
+            + " nor the " + j(["'Serial", "#' value"]) + ", fakes " + j(["Serial", "# 00000000"])
+            + " " + j(["Serial", "#: FAKE0004"]),
         ]) + "\n",
         names["runner"] + ".log": "port " + j(["3593", "5"]) + " in a file named after a lab host\n",
         "logs/" + names["owner"] + "-notes.txt": "only the path names the owner\n",
@@ -698,6 +716,8 @@ def self_test():
                              "src/deqp.txt:7  1***[8]"],
             "ipv6-local": ["src/a.txt:5  f***[7]", "src/a.txt:5  f***[17]"],
             "som-serial": ["src/a.txt:8  v***[21]", "src/a.txt:8  v***[21]"],
+            "usb-serial": ["src/a.txt:21  Q***[8]", "src/a.txt:21  Q***[8]",
+                           "src/a.txt:21  Q***[8]"],
             "bridge-port": [names["runner"] + ".log:1  3***[5]",
                             "src/a.txt:9  3***[5]"],
             "tailnet-dns": ["src/a.txt:10  b***[19]"],

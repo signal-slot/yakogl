@@ -29,7 +29,8 @@ tools/board.sh), so it matches the address alternative. The rewrite rules, in or
   g) the login user name, given by --user NAME or $BOARD_USER (never read from a file), when it
      appears as a word -> <user>. Without a name the rule is off. Rules f) and g) are new; text
      with no user@host and no name gets byte for byte what a)..e) gave before.
-  h) U-Boot's board serial: 'serial#=VALUE' (printenv, env print) -> 'serial#=<serial>' (the value is
+  h) U-Boot's board serial: 'serial#=VALUE' (printenv, env print) -> 'serial#=<serial>', and the
+     Toradex banner's 'Serial# VALUE' (no colon) -> 'Serial# <serial>' (the value is
      kept off by name, as tools/cts/mali-slice-redact.py does).
   i) a UUID/GUID on U-Boot's partition output -> <uuid>: on any line naming a GUID, UUID or PARTUUID
      (mmc part's 'Partition GUID:', 'Type GUID:', root=PARTUUID=..), and on every line of an
@@ -64,7 +65,10 @@ VERSION = re.compile(
 # unit name such as ethernet@8000000 in U-Boot output is not a login); judged in userhost().
 USERHOST = re.compile(rb"(?<![\w.@-])[A-Za-z_][\w.-]*@(<addr>|[A-Za-z](?:[\w.-]*[A-Za-z0-9])?)(?P<prompt>:[~/])?")
 
-SERIAL = re.compile(rb"(?<![\w#])(serial#[ \t]*[:=][ \t]*)[^\s<][^\s]*", re.I)
+# 'serial#=VALUE' / 'Serial#: VALUE', and the Toradex banner's 'Serial# VALUE' (no colon, then the
+# value must be one token with a digit in it, so prose such as "the 'Serial#' value" is kept).
+SERIAL = re.compile(rb"(?<![\w#])(serial#[ \t]*[:=][ \t]*)[^\s<][^\s]*"
+                    rb"|(?<![\w#])(serial#[ \t]+)(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]+", re.I)
 UUID = re.compile(rb"(?<![0-9A-Fa-f-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f-])")
 UUID_WORD = re.compile(rb"guid|uuid", re.I)
 PART_HEAD = re.compile(rb"^\s*(Partition Map for|Part\s)", re.I)
@@ -118,6 +122,10 @@ def addr(m):
     return b"<addr>"
 
 
+def serial(m):
+    return (m.group(1) or m.group(2)) + b"<serial>"
+
+
 def bracket(m):
     """vulkan-cts-X.Y.Z.W-N-g<sha> -> vulkan-cts-<X.Y.Z-W>-N-g<sha>"""
     x, y, z, w, n, sha = (m.group(i) for i in range(1, 7))
@@ -139,7 +147,7 @@ def redact(data, tally=None, user=None):
     data = step(data, UART_RULE, UART, b"<uart>", tally)
     data = step(data, HOME_RULE, HOME, b"<home>", tally)
     data = step(data, MAC_RULE, MAC, b"<mac>", tally)
-    data = step(data, SERIAL_RULE, SERIAL, rb"\1<serial>", tally)
+    data = step(data, SERIAL_RULE, SERIAL, serial, tally)
     data = uuids(data, tally)
     data = step(data, USERHOST_RULE, USERHOST, userhost, tally)
     if user:
