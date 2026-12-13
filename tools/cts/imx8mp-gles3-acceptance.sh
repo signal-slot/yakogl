@@ -47,8 +47,8 @@
 #       measured.
 #   c6  imx8mp-es2-regress.py over the campaign's ES 2.0 record directories
 #       exits 0 (all 29 entries, none worse than the stage-1 baseline).
-#   c7  check-imx8mp-gles3-tree.py -q prints 'matched exactly once 42810'
-#       and OK.
+#   c7  check-imx8mp-gles3-tree.py -q exits 0 and prints OK: every case of
+#       the mustpass list is matched by exactly one entry of the table.
 #   c8  no /dev/tty(USB|ACM), IPv4 address or login (a user name, '@',
 #       a host name with a domain) in tools/cts/log/*-imx8mp-gles3-*, *-x2-gles3-* and
 #       *-imx8mp-es2-*; and imx8mp-gles3-redact.py --check over those
@@ -300,9 +300,8 @@ fi
 # c7
 out=$(tool check-imx8mp-gles3-tree.py -q 2>&1)
 rc=$?
-if [ $rc -eq 0 ] && grep -q 'matched exactly once 42810' <<<"$out" &&
-	grep -Eq '(^|[^A-Za-z])OK([^A-Za-z]|$)' <<<"$out"; then
-	res 7 ok "matched exactly once 42810"
+if [ $rc -eq 0 ] && grep -Eq '(^|[^A-Za-z])OK([^A-Za-z]|$)' <<<"$out"; then
+	res 7 ok "every mustpass case matched exactly once"
 else
 	res 7 FAIL "check-imx8mp-gles3-tree.py -q exit $rc: $(printf '%s\n' "$out" | tail -1)"
 fi

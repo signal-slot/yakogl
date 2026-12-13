@@ -341,7 +341,11 @@ pyr --sessions 1 | grep -v '^#' | awk -F'\t' 'NR == 2 {exit !($2 == 0 && $3 == 2
 # verdicts.txt and results.tsv (what the measured rates come from) frozen in tools/cts/testdata/imx8mp-gles3-sessions/,
 # so a slice landing in tools/cts/log does not move the budgets checked here.
 x2slices="$fix/*-imx8mp-gles3-9bc82915-rows*"
-python3 "$py" --x2 --record "$rec" --group-rates --board-slices "$x2slices" > "$tmp/x2.tsv" 2> "$tmp/x2e.txt" || fail "--x2 run: $(cat "$tmp/x2e.txt")"
+# the GLES3 table and mustpass list those slices ran against, frozen too (not the live ones)
+FROZEN=$here/testdata/imx8mp-gles3-e2e/tools/cts
+gzip -dc "$FROZEN/gles3-mustpass.txt.gz" > "$tmp/gles3-mustpass.txt" || fail "frozen mustpass"
+px3() { python3 "$py" --table "$FROZEN/imx8mp-gles3-tree.txt" --mustpass "$tmp/gles3-mustpass.txt" "$@"; }
+px3 --x2 --record "$rec" --group-rates --board-slices "$x2slices" > "$tmp/x2.tsv" 2> "$tmp/x2e.txt" || fail "--x2 run: $(cat "$tmp/x2e.txt")"
 for d in rows52-57 rows58-61 rows62-67 rows68-75 rows76-83 rows84-94 rows95-107 rows108-117 rows118-122 rows123-128 rows129-133 rows14-16; do
   grep -q "^2026-11-imx8mp-gles3-x2-9bc82915-$d	" "$tmp/x2.tsv" || fail "--x2 lacks slice $d"
 done
@@ -349,8 +353,8 @@ done
 grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 && $9 !~ /tools\/board\.sh x2 tree / {bad = 1} END {exit bad}' || fail "--x2 command line lacks 'board.sh x2'"
 grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 {c += $4; if ($7 % 300 || $7 <= $5) bad = 1} END {exit bad || c != 14351}' || fail "--x2 cases do not add to 14351 or a budget is off"
 grep -q 'rows58-61' "$tmp/x2.tsv" && grep -q 'RISK' "$tmp/x2.tsv" || fail "--x2 lacks the risk advice"
-python3 "$py" --x2 --record "$rec" --group-rates --board-slices "$x2slices" --x2-commit 05769bf2 --x2-month 2026-12 | grep -q '^2026-12-imx8mp-gles3-x2-05769bf2-rows52-57	' || fail "--x2-commit/--x2-month"
-python3 "$py" --x2 --record "$rec" --group-rates --board-slices "$x2slices" --rows 0..3 > /dev/null 2>&1 && fail "--x2 --rows accepted"
+px3 --x2 --record "$rec" --group-rates --board-slices "$x2slices" --x2-commit 05769bf2 --x2-month 2026-12 | grep -q '^2026-12-imx8mp-gles3-x2-05769bf2-rows52-57	' || fail "--x2-commit/--x2-month"
+px3 --x2 --record "$rec" --group-rates --board-slices "$x2slices" --rows 0..3 > /dev/null 2>&1 && fail "--x2 --rows accepted"
 # the existing default output is unchanged by the option (over the same frozen slices: the default glob of the live
 # tools/cts/log names two campaign commits, which the tool refuses, so that run would test nothing)
 out=$(python3 "$py" --record "$rec" --group-rates --board-slices "$x2slices") || fail "the default listing over the frozen slices exited nonzero"

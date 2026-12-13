@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The one check of the committed table against the committed mustpass list
+# (exit 0; no count pinned). imx8mp-gles3-gen-selftest.sh checks the table
+# is the generator's output; the self-tests of this checker use frozen copies.
+# gate-row: row: tools   imx8mp-gles3-tree.txt selects every gles3-mustpass.txt case once (check-imx8mp-gles3-tree.py)
+# gate-row: run: python3 -I tools/cts/check-imx8mp-gles3-tree.py -q
+# gate-row: rowkey: key_python_row tools/cts/check-imx8mp-gles3-tree.py tools/cts/imx8mp-gles3-tree.txt tools/cts/gles3-mustpass.txt
 """Check a dEQP table file (one CONFIG_DEQP_CASE_TABLE entry per line) against a mustpass list.
 
   check-imx8mp-gles3-tree.py [--table tools/cts/imx8mp-gles3-tree.txt] [--mustpass tools/cts/gles3-mustpass.txt]

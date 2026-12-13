@@ -22,6 +22,8 @@
 # Reset and hang rows (--scan, x2-faults-*.txt): marker-led README lines, counted by report.py's fault_events.
 # A record's meta.txt (case 7: fake X2 records, a ping-less return and a refused jump) is copied as eNN.meta.txt
 # with the reader keys only, redacted; times.py's fallback then times the ping-less entry from the copy.
+# The table and the mustpass list the tools read are the frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/
+# tools/cts/ (the ones the fixture slices ran against), never the live ones.
 # Host only, no argument; scratch under $TMPDIR (else the current directory), never /tmp.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -34,10 +36,15 @@ base=${TMPDIR:-$PWD}
 case "$(cd "$base" && pwd -P)" in /tmp | /tmp/* | /var/tmp | /var/tmp/*) echo "slice-selftest: refusing scratch under /tmp; set TMPDIR" >&2; exit 2 ;; esac
 tmp=$(mktemp -d "$base/gles3-slice-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
+FROZEN=$here/testdata/imx8mp-gles3-e2e/tools/cts
+TABLE=$FROZEN/imx8mp-gles3-tree.txt
+MUST=$tmp/gles3-mustpass.txt
+gzip -dc "$FROZEN/gles3-mustpass.txt.gz" > "$MUST" || exit 2
+export TABLE MUST
 nok=0 nfail=0
 ok() { echo "ok: $*"; nok=$((nok + 1)); }
 bad() { echo "FAIL: $*" >&2; nfail=$((nfail + 1)); }
-run() { python3 -I "$tool" "$@"; }
+run() { python3 -I "$tool" --table "$TABLE" --mustpass "$MUST" "$@"; }
 vlines() { grep -E '^board\.sh imx8mp e[0-9]+ rc=' "$1"; }
 
 # 1. the fixture rows17-34 slice (entries 16-33), rebuilt. Its README quotes e26 a second time (the rerun, with
@@ -68,10 +75,10 @@ grep -q '^| e18 | 0 | done | absent | 54s | 25s | 2 | ' "$tmp/a/slice/README.md"
 	&& ok "per-entry row: back_after, uptime, 2 pages" || bad "per-entry row of e18"
 grep -q '^Records (gitignored): `records/imx8mp/runs`\.$' "$tmp/a/slice/README.md" \
 	&& ok "records named by their last component" || bad "records line"
-python3 -I "$merge" --check --partial "$tmp/a/slice" > "$tmp/m.txt" 2>&1 \
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/a/slice" > "$tmp/m.txt" 2>&1 \
 	&& ok "merge --check --partial passes" || bad "merge --check: $(cat "$tmp/m.txt")"
-python3 -I "$merge" --notpass --partial "$tmp/a/slice" > "$tmp/n1.txt" 2>/dev/null
-python3 -I "$merge" --notpass --partial "$slice" > "$tmp/n2.txt" 2>/dev/null
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --notpass --partial "$tmp/a/slice" > "$tmp/n1.txt" 2>/dev/null
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --notpass --partial "$slice" > "$tmp/n2.txt" 2>/dev/null
 [ -s "$tmp/n1.txt" ] && cmp -s "$tmp/n1.txt" "$tmp/n2.txt" \
 	&& ok "merge --notpass equals the committed slice's" || bad "merge --notpass differs from the committed slice's"
 python3 -I "$redact" --check "$tmp/a/slice/README.md" > "$tmp/r.txt" 2>&1 \
@@ -94,11 +101,11 @@ run --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" --results 
 grep -q '^# i\.MX8MP dEQP-GLES3 table image es3-9bc82915, rows 58 (entry 57)$' "$tmp/b/README.md" \
 	&& ok "rows58: the title names entry 57" || bad "rows58 title"
 grep -q '^- e57: 1 failing: dEQP-GLES3\.x\.y$' "$tmp/b/README.md" && ok "rows58: not-pass list" || bad "rows58 not-pass list"
-python3 -I "$merge" --check --partial "$tmp/b" > "$tmp/m.txt" 2>&1 \
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/b" > "$tmp/m.txt" 2>&1 \
 	&& ok "rows58: merge --check --partial passes" || bad "rows58 merge --check: $(cat "$tmp/m.txt")"
 python3 -I "$redact" --check "$tmp/b/README.md" > "$tmp/r.txt" 2>&1 \
 	&& ok "rows58: redact --check passes" || bad "rows58 redact --check: $(cat "$tmp/r.txt")"
-python3 -I "$here/imx8mp-gles3-times.py" --tsv "$tmp/b" 2>/dev/null | grep -q "	e57	68	" \
+python3 -I "$here/imx8mp-gles3-times.py" --table "$TABLE" --mustpass "$MUST" --tsv "$tmp/b" 2>/dev/null | grep -q "	e57	68	" \
 	&& ok "rows58: times.py reads 93s - 25s" || bad "rows58: times.py"
 
 # 3. refusals: exit 2 (exit 1 for a redact hit), nothing printed and no README written
@@ -180,7 +187,7 @@ grep -q '3 `ok` lines, `preflight: all ok`' "$d" && ok "preflight result" || bad
 grep -q 'TREE_ROWS=16-33 TREE_IMAGE=\$IMX8MP_OUT/es3-9bc82915/' "$d" && ok "commands with knob names" || bad "commands"
 grep -qF "$pre" "$d" && bad "a path was copied" || ok "no path copied"
 python3 -I "$redact" --check "$d" > "$tmp/r.txt" 2>&1 && ok "new-options draft passes redact --check" || bad "redact: $(cat "$tmp/r.txt")"
-python3 -I "$merge" --check --partial "$tmp/d" > "$tmp/m.txt" 2>&1 && ok "new-options draft: merge --check passes" \
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/d" > "$tmp/m.txt" 2>&1 && ok "new-options draft: merge --check passes" \
 	|| bad "new-options merge --check: $(cat "$tmp/m.txt")"
 refuse "bad window" 2 --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" --window 25:00/26:00
 refuse "empty artefacts" 2 --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" --artefacts "$tmp/pre.txt"
@@ -208,12 +215,12 @@ grep -q 'e53-p0' "$x" && bad "x2: a page line was copied" || ok "x2: page lines 
 grep -q '^| e53 | 0 | done | absent | 38s | - | 1 | - | 132 | 2 | 0 | 0 | - |$' "$x" \
 	&& ok "x2: per-entry row (no uptime, one page, begun and none '-')" || bad "x2: per-entry row of e53"
 grep -q '^Records (gitignored): `records/x2/runs`\.$' "$x" && ok "x2: records under records/x2" || bad "x2: records line"
-python3 -I "$merge" --check --partial "$tmp/x/slice" > "$tmp/m.txt" 2>&1 \
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/x/slice" > "$tmp/m.txt" 2>&1 \
 	&& ok "x2: merge --check --partial passes" || bad "x2: merge --check: $(cat "$tmp/m.txt")"
-python3 -I "$merge" --check --partial "$tmp/a/slice" "$tmp/x/slice" > "$tmp/m.txt" 2>&1 \
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/a/slice" "$tmp/x/slice" > "$tmp/m.txt" 2>&1 \
 	&& ok "x2: a Verdin slice and an X2 slice of one commit merge" || bad "x2: Verdin+X2 merge --check: $(cat "$tmp/m.txt")"
 python3 -I "$redact" --check "$x" > "$tmp/r.txt" 2>&1 && ok "x2: redact --check passes" || bad "x2: redact: $(cat "$tmp/r.txt")"
-python3 -I "$here/imx8mp-gles3-times.py" --tsv "$tmp/x/slice" 2>/dev/null | grep -q "	e53	" \
+python3 -I "$here/imx8mp-gles3-times.py" --table "$TABLE" --mustpass "$MUST" --tsv "$tmp/x/slice" 2>/dev/null | grep -q "	e53	" \
 	&& ok "x2: times.py reads the X2 lines" || bad "x2: times.py"
 pre2=$tmp/ws2"/out"
 {
@@ -305,7 +312,7 @@ PYEOF
 [ "$(python3 -I "$tmp/count.py" "$here/imx8mp-gles3-report.py" "$f")" = "1 1 0" ] \
 	&& ok "report.py counts 1 reset and 1 hang, none unknown" || bad "report.py count: $(python3 -I "$tmp/count.py" "$here/imx8mp-gles3-report.py" "$f" 2>&1)"
 python3 -I "$redact" --check "$f/README.md" > "$tmp/r.txt" 2>&1 && ok "fault: redact --check passes" || bad "fault: redact: $(cat "$tmp/r.txt")"
-python3 -I "$merge" --check --partial "$f" > "$tmp/m.txt" 2>&1 && bad "fault: merge --check passed a no_record row" \
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$f" > "$tmp/m.txt" 2>&1 && bad "fault: merge --check passed a no_record row" \
 	|| ok "fault: merge --check still refuses the not-clean row (as it must)"
 sed 's/e52 rc=0 verdict=done /e52 rc=0 verdict=done_with_resets /' "$slice/x2-faults-lines.txt" > "$tmp/f2.txt"
 run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/f2.txt" > "$tmp/f2.md" 2>&1
@@ -355,7 +362,7 @@ python3 -I "$redact" --check "$g/slice/e52.meta.txt" "$g/slice/e53.meta.txt" > "
 	&& ok "meta: redact --check passes on the copies" || bad "meta: redact: $(cat "$tmp/r.txt")"
 python3 -I "$redact" --check "$g/slice" > "$tmp/r.txt" 2>&1 && ok "meta: redact --check passes on the slice directory" \
 	|| bad "meta: redact (directory): $(cat "$tmp/r.txt")"
-python3 -I "$here/imx8mp-gles3-times.py" --tsv "$g/slice" > "$tmp/g-times.txt" 2> "$tmp/g-times.err"
+python3 -I "$here/imx8mp-gles3-times.py" --table "$TABLE" --mustpass "$MUST" --tsv "$g/slice" > "$tmp/g-times.txt" 2> "$tmp/g-times.err"
 grep -q "	e52	88	" "$tmp/g-times.txt" && ok "meta: times.py times the ping-less e52 from e52.meta.txt (88 s)" \
 	|| bad "meta: times.py: $(cat "$tmp/g-times.txt" "$tmp/g-times.err")"
 run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/g-lines.txt" --records "$g/runs" > "$tmp/g.md" 2>&1
@@ -387,9 +394,9 @@ here, out, what = sys.argv[1:4]
 sp = importlib.util.spec_from_file_location('m', os.path.join(here, 'imx8mp-gles3-merge.py'))
 m = importlib.util.module_from_spec(sp)
 sp.loader.exec_module(m)
-table = m.load_table(os.path.join(here, 'imx8mp-gles3-tree.txt'))
+table = m.load_table(os.environ['TABLE'])
 ents = [int(e) for e in (what[6:] if what.startswith('count:') else what).split(',')]
-per = dict(zip(ents, m.entry_cases([table[e] for e in ents], os.path.join(here, 'gles3-mustpass.txt'))))
+per = dict(zip(ents, m.entry_cases([table[e] for e in ents], os.environ['MUST'])))
 if what.startswith('count:'):
     print(sum(len(per[e]) for e in ents))
     sys.exit(0)
@@ -460,7 +467,7 @@ grep -qP "^$f1\tFail\t-\tGot <addr>, expected 7\$" "$cs/cases.tsv" \
 	&& ok "campaign: a failing case keeps its message, the address scrubbed" || bad "campaign: Fail row of $f1"
 [ "$(cut -f2 "$cs/cases.tsv" | grep -c '^Fail$')" = "$(grep -P '^53\t' "$cg/tally/results.tsv" | cut -f5)" ] \
 	&& ok "campaign: as many Fail rows as the record counts" || bad "campaign: Fail rows"
-python3 -I "$merge" --check --partial "$cs" > "$tmp/m.txt" 2>&1 && grep -q 'measured on the Armadillo-X2' "$tmp/m.txt" \
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$cs" > "$tmp/m.txt" 2>&1 && grep -q 'measured on the Armadillo-X2' "$tmp/m.txt" \
 	&& ok "campaign: merge --check --partial passes and names the Armadillo-X2" || bad "campaign: merge --check: $(cat "$tmp/m.txt")"
 python3 -I "$redact" --check "$cs" > "$tmp/r.txt" 2>&1 && ok "campaign: redact --check passes on the slice" \
 	|| bad "campaign: redact: $(cat "$tmp/r.txt")"
@@ -559,7 +566,7 @@ mkdir -p "$nl/runs/20261210-0100-e52-$c8" "$nl/runs/20261210-0110-e54-$c8" "$nl/
 sed 's/ e53/ e54/; s/^=== e53/=== e54/' "$slice/x2-lines.txt" > "$nl/lines.txt"
 filt=$(python3 -I -c 'import importlib.util as u,sys
 sp = u.spec_from_file_location("m", sys.argv[1] + "/imx8mp-gles3-merge.py"); m = u.module_from_spec(sp); sp.loader.exec_module(m)
-print(m.load_table(sys.argv[1] + "/imx8mp-gles3-tree.txt")[54])' "$here")
+print(m.load_table(sys.argv[2])[54])' "$here" "$TABLE")
 awk -F'\t' -v n="$(con - count:54)" -v f="$filt" 'BEGIN { OFS = "\t" } $1 == 52 { r = $0 } $1 == 53 { for (i = 3; i <= 9; i++) $i = "-" } $1 == 54 { $0 = r; $1 = 54; $2 = f; $4 = n } { print }' \
 	"$slice/x2-results.tsv" > "$nl/results.tsv"
 con "$nl/runs/20261210-0100-e52-$c8/console.txt" 52
@@ -581,7 +588,7 @@ grep -qF "\`$nname\`, rows 53, 55 of" "$ns/README.md" \
 	&& ok "rows list: the README names the rows" || bad "rows list: README"
 grep -qE '^dEQP-GLES3\.' "$ns/cases.tsv" && ! grep -q 'e53' "$ns/README.md" \
 	&& ok "rows list: the entry between the rows is not in the slice" || bad "rows list: e53 in the slice"
-python3 -I "$here/imx8mp-gles3-merge.py" --check --partial "$ns" > "$tmp/m9.txt" 2>&1 \
+python3 -I "$here/imx8mp-gles3-merge.py" --table "$TABLE" --mustpass "$MUST" --check --partial "$ns" > "$tmp/m9.txt" 2>&1 \
 	&& ok "rows list: merge --check --partial passes" || bad "rows list: merge --check: $(cat "$tmp/m9.txt")"
 rm -rf "$nl/r"
 nrun "$nl/r/$nname" 55,53 > /dev/null 2> "$tmp/e9.txt"

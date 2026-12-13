@@ -54,8 +54,7 @@ mkfix() { # mkfix <dir>: an all-pass fake repository
 	printf '# SPDX-License-Identifier: Apache-2.0\n# the campaign\n\n%s\n' "$FULL" >"$R/tools/cts/imx8mp-gles3-campaign.txt"
 	stub imx8mp-gles3-merge.py "checked 2 inputs, 133 entries with a record: OK"
 	stub imx8mp-gles3-report.py "drafts"
-	stub check-imx8mp-gles3-tree.py "matched exactly once 42810
-OK"
+	stub check-imx8mp-gles3-tree.py "OK"
 	stub imx8mp-gles3-compare.py "# verdict	cause	entry	outcome	case
 board-only	rc1-int-color-rt	e00	Fail	dEQP-GLES3.functional.a"
 	stub imx8mp-es2-regress.py "es2 regress: 29/29 entries, 0 worse, 0 missing"
@@ -334,18 +333,21 @@ run_case "an x2-<sha8> slice without the measured-on line fails c1" 1 "c1"
 ARGS=
 
 # The real merge tool on a mixed tree: a Verdin slice (entries 0-66) and an X2 slice (entries 67-132, '-' in
-# begun and noresult, board.sh x2 lines) of one commit give c1 ok
+# begun and noresult, board.sh x2 lines) of one commit give c1 ok. The table and the mustpass list are the
+# frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/ (133 entries), never the live ones.
+FROZEN="$HERE/testdata/imx8mp-gles3-e2e/tools/cts"
 fresh real
 rm -r "$R"/tools/cts/log/*-imx8mp-gles3-*
-cp "$HERE/imx8mp-gles3-merge.py" "$HERE/imx8mp-gles3-tree.txt" "$HERE/gles3-mustpass.txt" "$R/tools/cts/"
+cp "$HERE/imx8mp-gles3-merge.py" "$FROZEN/imx8mp-gles3-tree.txt" "$R/tools/cts/"
+gzip -dc "$FROZEN/gles3-mustpass.txt.gz" >"$R/tools/cts/gles3-mustpass.txt"
 V="$R/tools/cts/log/2026-11-16-imx8mp-gles3-0123abcd-rows01-67"
 X="$R/tools/cts/log/2026-11-16-imx8mp-gles3-0123abcd-rows68-133"
 mkdir -p "$V" "$X"
-python3 -I - "$HERE/imx8mp-gles3-tree.txt" "$V" "$X" <<'PYEOF'
+python3 -I - "$FROZEN/imx8mp-gles3-tree.txt" "$V" "$X" <<'PYEOF'
 import sys
 table = [l.rstrip('\n') for l in open(sys.argv[1]) if l.strip() and not l.lstrip().startswith('#')]
 c = '0123abcd' + '0' * 32
-for d, lo, hi, board in ((sys.argv[2], 0, 67, 'imx8mp'), (sys.argv[3], 67, 133, 'x2')):
+for d, lo, hi, board in ((sys.argv[2], 0, 67, 'imx8mp'), (sys.argv[3], 67, len(table), 'x2')):
     with open(d + '/README.md', 'w') as f:
         f.write('commit %s\n' % c)
         if board == 'x2':

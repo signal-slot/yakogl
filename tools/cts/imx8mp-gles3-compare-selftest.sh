@@ -188,12 +188,13 @@ grep -q '| verdin |' "$tmp/vv.md" || fail "Verdin board with --verdin: no column
 # `slices.py families --board am62p --set gles3 --rules tools/cts/am62p-gles3-families --tsv` printed on
 # 6b82475ed, frozen in tools/cts/testdata/imx8mp-gles3-compare/ (gzipped): the AM62P slices under
 # tools/cts/log grow, and the families run over them is gles3-triage-selftest.sh's and slices-families-selftest.sh's.
+# The entry map is the frozen i.MX8MP table under tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/, not the live one.
 am="$tmp/am62p-notpass.tsv"
 gzip -dc "$here/testdata/imx8mp-gles3-compare/am62p-notpass.tsv.gz" >"$am" && [ -s "$am" ] ||
   fail "real: the frozen AM62P families list"
 n=$(grep -vc -e '^#' -e '^[[:space:]]*$' "$am")
 python3 -I "$cmp" "$am" "$am" --causes "$here/imx8mp-gles3-causes.tsv" \
-  --table "$here/imx8mp-gles3-tree.txt" --tsv >"$tmp/real.tsv"
+  --table "$here/testdata/imx8mp-gles3-e2e/tools/cts/imx8mp-gles3-tree.txt" --tsv >"$tmp/real.tsv"
 [ "$(wc -l <"$tmp/real.tsv")" = "$n" ] || fail "real: line count"
 [ "$(cut -f1 "$tmp/real.tsv" | sort -u)" = host-predicted ] || fail "real: not all host-predicted"
 cut -f2 "$tmp/real.tsv" | grep -qvx unclassified || fail "real: no case is classified"
