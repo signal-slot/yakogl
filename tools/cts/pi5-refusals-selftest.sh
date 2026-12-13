@@ -14,7 +14,9 @@
 # and --check is run on the real tools/cts/pi5-family-refusals.txt against
 # pi5-full-tree.txt, gles2-mustpass.txt and src/v3d/*.rs, and on a families
 # file with a bad text, image and count (each named). Then the real file on
-# consoles of images D, T1, XT and FB2 built from mustpass names: one text is
+# consoles of images D, T1, XT and FB2 built from mustpass names (D, T1 and
+# FB2 with the retired no-texture line added: the product table samples
+# textures now, so no source has its text): one text is
 # one family (the texture refusal of D and T1), the multisampled
 # render-to-texture NotSupported is a family of its own, FB2's textured
 # fbo.render cases are in scope and its renderbuffer colour clears are not;
@@ -127,9 +129,20 @@ check "the measured SMALL record (6 DepthScaleTooSmall) is entirely expected" ba
 
 # The real file on the images of item 12, with case names from the mustpass
 # list. A product build logs a refusal kind once: the first case of a kind
-# has the "draw refused" line, the later ones only their status.
+# has the "draw refused" line, the later ones only their status. The texture
+# refusal of D, T1 and FB2 is the retired no-texture family (REF_NO_TEXTURES,
+# gone since the product table samples textures), added to a copy of the real
+# file with the scopes these consoles use.
 MP=$HERE/gles2-mustpass.txt
 NT="yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)"
+FBT="$P.fbo.render.color.*,$P.fbo.render.color_clear.tex2d_*,$P.fbo.render.depth.*,$P.fbo.render.recreate_*"
+FBT="$FBT,$P.fbo.render.repeated_clear.*,$P.fbo.render.resize.*,$P.fbo.render.shared_colorbuffer.*"
+FBT="$FBT,$P.fbo.render.shared_colorbuffer_clear.tex2d_*,$P.fbo.render.shared_depthbuffer.*,$P.fbo.render.stencil.*"
+FBT="$FBT,$P.fbo.render.stencil_clear.*,$P.fbo.render.texsubimage.*"
+{
+  cat "$HERE/pi5-family-refusals.txt"
+  printf 'no-texture\tREF_NO_TEXTURES\tv3d71\tthe table samples no texture in this build\tD=5:%s.shaders.discard.*_texture;FB2:%s;T1:*\n' "$P" "$FBT"
+} > "$tmp/fam-nt.txt"
 console() { # console <refusal line or -> <status> <case>...: one case per name
   local line=$1 status=$2 first=1; shift 2
   for c in "$@"; do
@@ -148,12 +161,12 @@ mapfile -t dfc < <(grep -E "^$P\.shaders\.builtin_variable\.(fragcoord_xyz|point
   console "$NT" Fail "${dtex[@]}"
   console "yakogl/v3d71: draw refused: uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x5) is not given on 7.1 yet" Fail "${dfc[@]}"
 } > "$tmp/d.txt"
-python3 -I "$TOOL" D="$tmp/d.txt" > "$tmp/outd.txt" 2>&1
+python3 -I "$TOOL" --families "$tmp/fam-nt.txt" D="$tmp/d.txt" > "$tmp/outd.txt" 2>&1
 check "image D: the discard texture cases and gl_FragCoord y are expected, nothing new" \
   bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2" && grep -q "expected  uniform71::Refusal::FragCoordY" "$2"' _ $? "$tmp/outd.txt"
 mapfile -t t1 < <(grep -E "^$P\.texture\.(completeness|format|wrap)\." "$MP" | head -n 3)
 console "$NT" Fail "${t1[@]}" > "$tmp/t1.txt"
-python3 -I "$TOOL" T1="$tmp/t1.txt" > "$tmp/outt1.txt" 2>&1
+python3 -I "$TOOL" --families "$tmp/fam-nt.txt" T1="$tmp/t1.txt" > "$tmp/outt1.txt" 2>&1
 check "image T1: the same texture text is the same family, expected, not outside a scope" \
   bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2" && ! grep -q "outside its scope" "$2"' _ $? "$tmp/outt1.txt"
 printf 'a\tC\tdeqp\tsame words\tSMALL:*\nb\tC\tdeqp\tthe same words here\tFF:*\n' > "$tmp/shadow.txt"
@@ -184,11 +197,11 @@ check "image XT: the multisample family's text on an MSRTT case is outside its s
 mapfile -t fbt < <(grep -E "^$P\.fbo\.render\." "$MP" | grep -Ev "\.(color_clear|shared_colorbuffer_clear)\.rbo_")
 mapfile -t fbr < <(grep -E "^$P\.fbo\.render\.(color_clear|shared_colorbuffer_clear)\.rbo_" "$MP")
 { console "$NT" Fail "${fbt[@]}"; console - Pass "${fbr[@]}"; } > "$tmp/fb2.txt"
-python3 -I "$TOOL" FB2="$tmp/fb2.txt" > "$tmp/outfb2.txt" 2>&1
+python3 -I "$TOOL" --families "$tmp/fam-nt.txt" FB2="$tmp/fb2.txt" > "$tmp/outfb2.txt" 2>&1
 check "image FB2: every textured fbo.render case is expected REF_NO_TEXTURES, nothing new" \
   bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2"' _ $? "$tmp/outfb2.txt"
 console "$NT" Fail "${fbr[0]}" > "$tmp/fb2r.txt"
-python3 -I "$TOOL" FB2="$tmp/fb2r.txt" > "$tmp/outfb2r.txt" 2>&1
+python3 -I "$TOOL" --families "$tmp/fam-nt.txt" FB2="$tmp/fb2r.txt" > "$tmp/outfb2r.txt" 2>&1
 check "image FB2: a texture refusal on a renderbuffer colour clear is outside the scope" \
   grep -q "^  NEW       REF_NO_TEXTURES (the table samples no texture in this build) on a case outside its scope in image FB2: " "$tmp/outfb2r.txt"
 

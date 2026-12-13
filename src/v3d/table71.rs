@@ -116,13 +116,12 @@
 //! # The product build
 //!
 //! The recording path is core-only (no `Vec`, `String`, `Box`) and is in
-//! every `gpu-v3d71` build: src/v3d/mod.rs opens the 7.1 modules and
-//! `backend71` to `gpu-v3d71` (docs/notes/v3d71-nostd.md item N8). The
-//! texture path stays `host-test`; `backend71tex` is included here with
-//! `#[path]` for it. When the texture path leaves `host-test`, the 7.1 image
-//! must build its C too (driver/src/v3d/v3d_tex71.c, v3d_tfu71.c and
-//! v3d_tiling_mesa.c; the 7.1 list of zephyr/CMakeLists.txt has v3d_job71.c
-//! only), as the host rig does (tests/v3d71_table_rig/mod.rs).
+//! every `gpu-v3d71` build: src/v3d/mod.rs opens the 7.1 modules, the
+//! texture modules among them, and `backend71` to `gpu-v3d71`
+//! (docs/notes/v3d71-nostd.md item N8). `backend71tex` is included here
+//! with `#[path]`. The 7.1 image builds the C the texture path calls
+//! (driver/src/v3d/v3d_tex71.c, v3d_tfu71.c and v3d_tiling_mesa.c), as the
+//! host rig does (tests/v3d71_table_rig/mod.rs).
 //!
 //! # Textures and mip chains (P10; src/v3d/table71tex.rs)
 //!
@@ -140,10 +139,14 @@
 //! `return_mipmap_chain`. `samples_texel_copies` is true: a draw reads the
 //! copy made when it was recorded.
 //!
-//! The texture modules are host-test only, and so is this path (`rec::tex`,
-//! with owned lists; a queue holding a textured draw fills and flushes
-//! through fill71's and backend71's owned forms). Without it a draw that
-//! samples a texture is refused by [`REF_NO_TEXTURES`].
+//! The path is core-only, as the rest of the recording path (`rec::tex`):
+//! a textured draw's bindings are kept in [`TEX_BINDS`] fixed slots, its
+//! program's own lists beside the masked ones in the list pool, and a job
+//! with a textured draw is assembled by `backend71tex::assemble_view_tex`
+//! in the store's lent storage, inside the same `fill71::fill_each` sink as
+//! an untextured one. A queue whose draws bind more than [`TEX_BINDS`]
+//! units is submitted before the draw that does not fit, as for the
+//! uniform pools.
 //!
 //! The hooks the design note leaves `None` in the first cut (depth/stencil
 //! resolve and write, queries) are `None` here: the GL core then refuses by
@@ -156,12 +159,10 @@ use crate::backend::*;
 #[allow(unused_imports)]
 use super::{admit71, attr71, backend71, clearplan71, ffi71, fill71, ident71, record71, rt71, uniform71, zskeep71};
 /// backend71tex's siblings (it is included below with `#[path]`).
-#[cfg(feature = "host-test")]
 #[allow(unused_imports)]
 use super::{texfill71, texuni71};
 
 /// The textured job assembly (P10): backend71's, with the sampler bindings.
-#[cfg(feature = "host-test")]
 #[allow(dead_code)]
 #[path = "backend71tex.rs"]
 mod backend71tex;
@@ -225,10 +226,10 @@ pub const STREAM_POOL: usize = 64 * 1024;
 /// queue before it was submitted (when they do not fit beside the queue, the
 /// queue is submitted first).
 pub const REF_POOLS: &str = "the draw's uniforms do not fit the 7.1 table's pools";
-/// A draw that samples a texture in a build without the texture path: the
-/// texture modules are host-test only (P10).
-pub const REF_NO_TEXTURES: &str =
-    "V3D 7.1: the table samples no texture in this build (the texture path is host-test only)";
+/// The sampler bindings the queued draws hold (P10): the texture units
+/// each textured draw's program reads, both stages. A draw that does not
+/// fit beside the queue has the queue submitted first, as for [`REF_POOLS`].
+pub const TEX_BINDS: usize = 256;
 
 /// The depth/stencil buffers kept between jobs: one per `GlesDraw::ds_id`,
 /// as the 4.2 table keeps them (`ZsBuf`, src/v3d/backend.rs), each a D24S8
@@ -263,10 +264,11 @@ mod rec {
     use core::sync::atomic::Ordering;
 
     use super::backend71::{self, CBuilder71, LentBuilder71, List71, Table71};
+    use super::backend71tex::{self, CTexBuilder71, TexLent71, TmuSpan71};
     use super::{
         BCL_BYTES_PER_DRAW, BCL_FIXED, DATA_BYTES, DEFAULT_DRAWS_PER_JOB, IND_BYTES_PER_DRAW, IND_FIXED, INITED,
-        LIST_POOL, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, REFUSAL_PREFIX, REFUSED, REF_CLEAR_PROGRAM, REF_POOLS,
-        STREAM_POOL, WORD_POOL, ZS_BUFS,
+        LIST_POOL, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING, REFUSAL_PREFIX, REFUSED,
+        REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
     };
     use crate::backend::GlesDraw;
     use crate::osal::{
@@ -402,8 +404,7 @@ mod rec {
         vs_words: Span,
         fs_words: Span,
         indices: Option<glue71::IndexPlace>,
-        /// A draw that samples textures: its bindings (the texture path's,
-        /// host-test only, P10).
+        /// A draw that samples textures: its bindings ([`Store::qtex`], P10).
         tex: Option<u32>,
     }
 
@@ -492,7 +493,7 @@ mod rec {
         tile_state: OsalGpuMem,
         /// A job's texture and sampler records (backend71tex's arena).
         recs: OsalGpuMem,
-        /// The texture path's state (P10; host-test only).
+        /// The texture path's state (P10).
         tex: tex::TexState,
         clear_program: ClearProgram,
         open: Option<Open>,
@@ -548,8 +549,8 @@ mod rec {
     }
 
     /// State's fixed storage: the queue, the pools its draws' lists and
-    /// blocks are copied into, and one fill's and one job's scratch. About
-    /// 3.2 MiB with the defaults, so it is a static of its own, all zero
+    /// blocks are copied into, the textured draws' bindings, and one fill's
+    /// and one job's scratch. About 3.3 MiB with the defaults, so it is a static of its own, all zero
     /// (`.bss`), and never a value on the stack: [`State`] is reset by
     /// value, this is not. The slots that hold values borrowing the pools
     /// (fill71's programs, operations and draw views) are typed with
@@ -577,11 +578,22 @@ mod rec {
         /// The clear quad's program as the fill reads it (a copy of
         /// [`BuiltClear`]'s, so that a flush borrows the store alone).
         quad: Option<(ProgInfo, [[uniform71::Word; CLEAR_LIST]; 3], [usize; 3])>,
+        /// The queued textured draws ([`Queued::tex`] indexes them) and the
+        /// bindings they hold (P10).
+        qtex: [tex::QTex; QUEUE_CAP],
+        binds: [tex::QBind; TEX_BINDS],
+        /// One job's draws' textured draw ([`tex::NO_TEX`]: none), its TMU
+        /// tables and its records (backend71tex's `TexLent71`).
+        jtex: [u32; JOB_DRAWS],
+        tmus: [ffi71::V3dJob71Tmu; TEX_BINDS],
+        tspans: [TmuSpan71; JOB_DRAWS],
+        trecs: [(u32, ffi71::V3dTex71State); TEX_BINDS],
+        tsamplers: [(u32, ffi71::V3dTex71Sampler); TEX_BINDS],
     }
 
     static G: Global<State> = Global::new(State::ZERO);
-    /// All zero is a valid [`Store`]: words, `MaybeUninit`s and an `Option`
-    /// of plain data; `views`, `plans`, `layouts` and `quad` are written at
+    /// All zero is a valid [`Store`]: words, `MaybeUninit`s, an `Option`
+    /// of plain data and plain structs of integers, floats and bools; `views`, `plans`, `layouts` and `quad` are written at
     /// each init before they are lent.
     static STORE: Global<Store> = Global::zeroed();
 
@@ -1219,7 +1231,7 @@ mod rec {
         ];
         let reads = raw.iter().any(|l| l.iter().any(|w| is_texture_word(w.contents)));
         if d.num_textures != 0 || d.num_vs_textures != 0 || reads {
-            q.tex = Some(tex::textures(g, &mut s.lists, d, &raw, &lists)?);
+            q.tex = Some(tex::textures(g, &mut s.lists, &mut s.binds, &mut s.qtex, d, &lists)?);
         }
         let v3d = &fs.v3d;
         let list = &d.attribs[..(d.num_attribs as usize).min(d.attribs.len())];
@@ -1264,24 +1276,24 @@ mod rec {
         data: usize,
         words: usize,
         lists: usize,
-        tex: usize,
+        tex: tex::TexMark,
     }
 
     impl Marks {
         fn of(g: &State) -> Marks {
-            Marks { data: g.data_used, words: g.words_used, lists: g.lists_used, tex: g.tex.draws() }
+            Marks { data: g.data_used, words: g.words_used, lists: g.lists_used, tex: g.tex.mark() }
         }
 
         /// The marks of an empty queue.
         fn empty() -> Marks {
-            Marks { data: DUMMY_BYTES, words: 0, lists: 0, tex: 0 }
+            Marks { data: DUMMY_BYTES, words: 0, lists: 0, tex: tex::TexMark::EMPTY }
         }
 
         fn restore(self, g: &mut State) {
             g.data_used = self.data.min(g.data_used);
             g.words_used = self.words.min(g.words_used);
             g.lists_used = self.lists.min(g.lists_used);
-            g.tex.truncate(self.tex);
+            g.tex.restore(self.tex);
         }
     }
 
@@ -1388,11 +1400,23 @@ mod rec {
         };
     }
 
+    /// The texture path's part of the store during one fill (`tex`): the
+    /// queue, its textured draws and their bindings and lists, read; one
+    /// job's textured draws and its lent TMU tables and records, written.
+    struct TexCtx<'s> {
+        queue: &'s [Queued],
+        qtex: &'s [tex::QTex],
+        binds: &'s [tex::QBind],
+        lists: &'s [uniform71::Word],
+        jtex: &'s mut [u32],
+        tl: TexLent71<'s>,
+    }
+
     /// fill71's operations of `queue[..n]` on `frame`, with the clear quad,
-    /// handed to `f` with the fill's draw scratch and one job's lent
-    /// storage. The programs and operations are written into the store's
-    /// scratch and dropped after `f`. A glue71 refusal of an entry is the
-    /// result.
+    /// handed to `f` with the fill's draw scratch, one job's lent storage
+    /// and the texture path's part of the store. The programs and
+    /// operations are written into the store's scratch and dropped after
+    /// `f`. A glue71 refusal of an entry is the result.
     fn with_ops<R>(
         s: &mut Store,
         frame: &glue71::Frame71,
@@ -1403,9 +1427,29 @@ mod rec {
             &fill71::ClearQuad<'a>,
             &mut [fill71::DrawView<'a>],
             &mut backend71::Lent71<'_>,
+            &mut TexCtx<'_>,
         ) -> R,
     ) -> Result<R, fill71::Refusal> {
-        let Store { queue, words, lists, programs, ops, draws, views, streams, plans, layouts, quad } = s;
+        let Store {
+            queue,
+            words,
+            lists,
+            programs,
+            ops,
+            draws,
+            views,
+            streams,
+            plans,
+            layouts,
+            quad,
+            qtex,
+            binds,
+            jtex,
+            tmus,
+            tspans,
+            trecs,
+            tsamplers,
+        } = s;
         // SAFETY: the first `n` entries are the queue (and the draw being
         // admitted), written by `stage_entry`.
         let queue = unsafe { written(&queue[..], n) };
@@ -1436,7 +1480,14 @@ mod rec {
                 oq_addr: 0,
                 indices: q.indices,
             });
-            match glue71::ops_inline(&q.d, frame, input.as_ref()) {
+            /* a textured draw: its units are the table's to sample (P10),
+             * so glue71 runs every check but the "textures" one on it, as
+             * `draw_call` does */
+            let mut d = q.d;
+            if q.tex.is_some() {
+                (d.num_textures, d.num_vs_textures) = (0, 0);
+            }
+            match glue71::ops_inline(&d, frame, input.as_ref()) {
                 Ok(o) => {
                     /* each entry lends its own draw slot (QUEUE_CAP slots) */
                     let Some(dslot) = dslots.next() else { break 'queue };
@@ -1472,7 +1523,20 @@ mod rec {
                     )
                 };
                 let mut lent = backend71::Lent71 { pool: &mut streams[..], plans, layouts };
-                Ok(f(ops_w, &cq, views, &mut lent))
+                let mut tc = TexCtx {
+                    queue,
+                    qtex: &qtex[..],
+                    binds: &binds[..],
+                    lists,
+                    jtex: &mut jtex[..],
+                    tl: TexLent71 {
+                        tmus: &mut tmus[..],
+                        spans: &mut tspans[..],
+                        tex: &mut trecs[..],
+                        samplers: &mut tsamplers[..],
+                    },
+                };
+                Ok(f(ops_w, &cq, views, &mut lent, &mut tc))
             }
         };
         for o in &mut oslots[..nops] {
@@ -1495,23 +1559,26 @@ mod rec {
         ds_id: u32,
         n: usize,
     ) -> Result<Tally, fill71::Refusal> {
-        if tex::any(s, n) {
-            return tex::dry_run(g, s, frame, ds_id, n);
-        }
         let dummy = g.data.gpu as u32;
         let rev = g.table.map_or(record71::BCM2712_D0, |t| t.rev);
         let hist = history(g, frame, ds_id);
         let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
         lend_clear_program(g, s);
         let built = s.quad.is_some();
-        with_ops(s, frame, n, dummy, |ops, quad, views, _lent| {
+        with_ops(s, frame, n, dummy, |ops, quad, views, lent, tc| {
             let mut t = Tally { recs_fit: true, ..Tally::default() };
+            let mut drawn = 0;
             let r = fill71::fill_each(&fb, rev, &hist, quad, ops, views, |j| {
                 for d in j.draws {
                     if d.is_clear && !built {
                         return Err(no_clear_program(g));
                     }
                     backend71::draw_of_view(d)?;
+                }
+                /* a textured job: what the flush will plan for it, run dry
+                 * (a refusal of backend71tex or texuni71 is the draw's) */
+                if tex::job_tex(tc, j.draws, &mut drawn) {
+                    t.recs_fit &= tex::dry_job(g, j.draws, lent, tc)?;
                 }
                 t.job(j.draws.iter().map(|d| {
                     (d.fs_uniforms.len() + d.vs_uniforms.len() + d.cs_uniforms.len(), d.num_attrs, d.quad.is_some())
@@ -1769,10 +1836,11 @@ mod rec {
         0
     }
 
-    /// Fill, build and submit `queue[..n]` of the open frame (no textured
-    /// draw among them): job by job, each through `fill71::fill_each` and
-    /// `backend71::assemble_view` in the store's lent storage. 0, or the
-    /// error of a job that was not submitted.
+    /// Fill, build and submit `queue[..n]` of the open frame: job by job,
+    /// each through `fill71::fill_each` and `backend71::assemble_view` (a
+    /// job with a textured draw: `backend71tex::assemble_view_tex`) in the
+    /// store's lent storage. 0, or the error of a job that was not
+    /// submitted.
     fn flush_lent(g: &mut State, s: &mut Store, frame: &glue71::Frame71, ds_id: u32, n: usize) -> i32 {
         let Some(table) = g.table else {
             return -ENODEV;
@@ -1782,17 +1850,20 @@ mod rec {
          * submits move g's */
         let hist = history(g, frame, ds_id);
         lend_clear_program(g, s);
-        let r = with_ops(s, frame, n, dummy, |ops, quad, views, lent| {
+        let r = with_ops(s, frame, n, dummy, |ops, quad, views, lent, tc| {
             let mut rc = 0;
             /* job k: fill_each stops once it is handed, its draws the first
              * slots of `views`, and the quads are placed in them */
             for k in 0.. {
                 let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
                 let mut seen = 0usize;
+                /* the GL draws of the jobs before k (their textured draws) */
+                let mut drawn = 0usize;
                 let mut got = None;
                 let r = fill71::fill_each(&fb, table.rev, &hist, quad, ops, views, |j| {
                     if seen < k {
                         seen += 1;
+                        drawn += j.draws.iter().filter(|d| !d.is_clear).count();
                         return Ok(());
                     }
                     got = Some((j.target, j.clear, j.after, j.draws.len()));
@@ -1823,22 +1894,50 @@ mod rec {
                     return -ENOMEM;
                 }
                 let job = fill71::JobView { target, draws: &*draws, clear, after };
-                // SAFETY: the three arenas are live, apart, and nothing else
-                // holds their mappings while the builder writes them.
-                let mut b = unsafe { CBuilder71::new(list(&g.bcl), list(&g.rcl), list(&g.ind), backend71::PAGE_SIZE) };
-                let built = match backend71::assemble_view(&table, &fb, &job, &mut b, lent) {
-                    Ok(a) => (a.built.tile_alloc_size, a.built.tile_state_size),
+                let textured = tex::job_tex(tc, job.draws, &mut drawn);
+                let assembled = if textured {
+                    /* backend71tex places the records in the record arena and
+                     * hands the bindings to the builder */
+                    // SAFETY: the four arenas are live, apart, and nothing
+                    // else holds their mappings while the builders write them.
+                    let mut b = unsafe {
+                        CTexBuilder71::new(
+                            list(&g.bcl),
+                            list(&g.rcl),
+                            list(&g.ind),
+                            list(&g.recs),
+                            backend71::PAGE_SIZE,
+                        )
+                    };
+                    let (qtex, binds, lists, jtex) = (tc.qtex, tc.binds, tc.lists, &*tc.jtex);
+                    let tex = |i: usize| tex::draw_tex(qtex, binds, lists, jtex, i);
+                    backend71tex::assemble_view_tex(&table, &fb, &job, tex, &mut b, lent, &mut tc.tl).map(|a| {
+                        let built = (a.built.tile_alloc_size, a.built.tile_state_size);
+                        let used = [List71::Bcl, List71::Rcl, List71::Ind].map(|l| b.list_bytes(l).len());
+                        (built, used, b.arena_written().len())
+                    })
+                } else {
+                    // SAFETY: the three arenas are live, apart, and nothing
+                    // else holds their mappings while the builder writes them.
+                    let mut b =
+                        unsafe { CBuilder71::new(list(&g.bcl), list(&g.rcl), list(&g.ind), backend71::PAGE_SIZE) };
+                    backend71::assemble_view(&table, &fb, &job, &mut b, lent).map(|a| {
+                        let built = (a.built.tile_alloc_size, a.built.tile_state_size);
+                        (built, [List71::Bcl, List71::Rcl, List71::Ind].map(|l| b.list_bytes(l).len()), 0)
+                    })
+                };
+                let (built, used, recs_used) = match assembled {
+                    Ok(a) => a,
                     Err(r) => {
                         glog!("yakogl/v3d71: flush: the job does not assemble ({}): not submitted", r);
                         return -EIO;
                     }
                 };
-                let used = [List71::Bcl, List71::Rcl, List71::Ind].map(|l| b.list_bytes(l).len());
-                let sub = submit_job(g, built, used, 0, frame, ds_id, &after);
+                let sub = submit_job(g, built, used, recs_used, frame, ds_id, &after);
                 if sub < 0 {
                     return sub;
                 }
-                g.tex.sampled_kick(g.kicks);
+                tex::note_job(g, tc, job.draws.len());
             }
             rc
         });
@@ -1866,11 +1965,7 @@ mod rec {
             return 0;
         }
         job_open_to_osal(false);
-        if tex::any(s, n) {
-            tex::flush(g, s, &frame, ds_id, n)
-        } else {
-            flush_lent(g, s, &frame, ds_id, n)
-        }
+        flush_lent(g, s, &frame, ds_id, n)
     }
 
     /* ---- draw --------------------------------------------------------------------------- */
@@ -1923,7 +2018,7 @@ mod rec {
         }
         g.data_used = DUMMY_BYTES;
         (g.words_used, g.lists_used) = (0, 0);
-        g.tex.truncate(0);
+        g.tex.restore(tex::TexMark::EMPTY);
         /* nothing queued, nothing in flight: no draw names a dead copy */
         g.tex.free_dead();
         Ok(())
@@ -2164,47 +2259,104 @@ mod rec {
 
     /// The texture path: table71tex's copies, texglue71's and texfill71's
     /// records and backend71tex's assembly (module docs, "Textures and mip
-    /// chains"). Those modules are host-test only (src/v3d/mod.rs), so this
-    /// is too, with its owned lists; a queue holding a textured draw fills
-    /// and flushes through the owned forms (`fill71::fill`,
-    /// `backend71::assemble_filled`, `backend71tex::assemble_filled`).
-    #[cfg(feature = "host-test")]
+    /// chains"), core-only as the rest of the recording path: the bindings
+    /// in [`Store::binds`], each textured draw's in [`Store::qtex`], and a
+    /// textured job assembled in the store's lent storage
+    /// (`backend71tex::assemble_view_tex`).
     mod tex {
-        use super::super::backend71tex::{self, Binding71, CTexBuilder71, DrawTex71, Lists71, TexBuilder71};
-        use super::super::RECS_BYTES_PER_BINDING;
         use super::*;
-        use crate::backend::GlesTextureBind;
-        use crate::v3d::table71tex::{CopyInfo, Textures};
-        use crate::v3d::{ffi71, texfill71, texuni71};
+        use crate::backend::{GlesTextureBind, GLES_MAX_TEX_BINDS, GLES_MAX_VS_TEX_BINDS};
+        #[cfg(feature = "host-test")]
+        use crate::v3d::table71tex::CopyInfo;
+        use crate::v3d::table71tex::Textures;
+        use crate::v3d::texuni71;
+        use backend71tex::{DrawTexOf, Lists71, TexBinding71};
 
-        /// The sampler bindings of a textured draw (P10).
-        struct QTex {
-            /// (unit, the records' values) per stage; the vertex stage's serve
-            /// the coordinate shader too.
-            fs: Vec<(u32, texfill71::Filled71)>,
-            vs: Vec<(u32, texfill71::Filled71)>,
-            /// The units the GlesDraw binds, read or not (glue71's TexInputs).
-            fs_units: Vec<ffi71::V3dJob71Tmu>,
-            vs_units: Vec<ffi71::V3dJob71Tmu>,
-            /// The program's FS, VS and CS lists, texture words included.
-            lists: [Vec<ffi71::V3dUniform>; 3],
-            /// The copies sampled (their GPU addresses).
-            copies: Vec<u32>,
+        /// A job's draw slot with no textured draw ([`Store::jtex`]).
+        pub(super) const NO_TEX: u32 = u32::MAX;
+        /// The copies one draw binds at most, both stages: the copies a new
+        /// one must not evict (`Textures::bind`'s `pinned`).
+        const DRAW_UNITS: usize = GLES_MAX_TEX_BINDS + GLES_MAX_VS_TEX_BINDS;
+
+        /// One sampler binding of a queued draw: the unit its program reads,
+        /// the copy it samples and the two records' values (texfill71's,
+        /// without the composition's layout).
+        #[derive(Clone, Copy)]
+        pub(super) struct QBind {
+            unit: u32,
+            /// The copy's GPU address (kept for a test, [`sampled_by`]).
+            #[cfg_attr(not(feature = "host-test"), allow(dead_code))]
+            gpu: u32,
+            state: ffi71::V3dTex71State,
+            sampler: ffi71::V3dTex71Sampler,
+            base: (u32, u32),
+        }
+
+        impl TexBinding71 for QBind {
+            fn unit(&self) -> u32 {
+                self.unit
+            }
+
+            fn state(&self) -> &ffi71::V3dTex71State {
+                &self.state
+            }
+
+            fn sampler(&self) -> &ffi71::V3dTex71Sampler {
+                &self.sampler
+            }
+
+            fn base_size(&self) -> (u32, u32) {
+                self.base
+            }
+        }
+
+        /// A queued textured draw: its bindings per stage in [`Store::binds`]
+        /// (the vertex stage's serve the coordinate shader too), and its
+        /// program's FS, VS and CS lists, texture words included, in the list
+        /// pool (the queue's own lists are masked for fill71).
+        #[derive(Clone, Copy)]
+        pub(super) struct QTex {
+            fs: Span,
+            vs: Span,
+            lists: [Span; 3],
+        }
+
+        /// The kicks' sampled copies, for a test ([`sampled_by`]; the last
+        /// [`HISTORY`] kicks).
+        #[cfg(feature = "host-test")]
+        type Sampled = Vec<(u32, Vec<u32>)>;
+        #[cfg(not(feature = "host-test"))]
+        type Sampled = ();
+        #[cfg(feature = "host-test")]
+        const SAMPLED: Sampled = Vec::new();
+        #[cfg(not(feature = "host-test"))]
+        const SAMPLED: Sampled = ();
+
+        /// Where the queue's textured draws and bindings stand, to roll a
+        /// refused draw back.
+        #[derive(Clone, Copy)]
+        pub(super) struct TexMark {
+            draws: usize,
+            binds: usize,
+        }
+
+        impl TexMark {
+            pub(super) const EMPTY: TexMark = TexMark { draws: 0, binds: 0 };
         }
 
         pub(super) struct TexState {
             /// The tiled copies the TMU samples.
             textures: Textures,
-            /// The queue's textured draws (`Queued::tex` indexes it).
-            draws: Vec<QTex>,
-            /// Per submitted kick, the copies its draws sample (the last
-            /// [`HISTORY`] kicks), for a test.
-            sampled: Vec<(u32, Vec<u32>)>,
+            /// The queue's textured draws ([`Store::qtex`]) and their
+            /// bindings ([`Store::binds`]): the first of each.
+            draws: usize,
+            binds: usize,
+            #[cfg_attr(not(feature = "host-test"), allow(dead_code))]
+            sampled: Sampled,
         }
 
         impl TexState {
-            pub(super) const NEW: TexState =
-                TexState { textures: Textures::NEW, draws: Vec::new(), sampled: Vec::new() };
+            pub(super) const NEW: TexState = TexState { textures: Textures::NEW, draws: 0, binds: 0, sampled: SAMPLED };
 
             pub(super) fn free_all(&mut self) {
                 self.textures.free_all();
@@ -2214,33 +2366,15 @@ mod rec {
                 self.textures.free_dead();
             }
 
-            /// The textured draws staged.
-            pub(super) fn draws(&self) -> usize {
-                self.draws.len()
+            pub(super) fn mark(&self) -> TexMark {
+                TexMark { draws: self.draws, binds: self.binds }
             }
 
-            /// Forget the textured draws from the `n`th on.
-            pub(super) fn truncate(&mut self, n: usize) {
-                self.draws.truncate(n);
+            /// Forget the textured draws and bindings staged after `m`.
+            pub(super) fn restore(&mut self, m: TexMark) {
+                self.draws = m.draws.min(self.draws);
+                self.binds = m.binds.min(self.binds);
             }
-
-            /// Kick `kick` samples nothing.
-            pub(super) fn sampled_kick(&mut self, kick: u32) {
-                self.note(kick, Vec::new());
-            }
-
-            fn note(&mut self, kick: u32, copies: Vec<u32>) {
-                if self.sampled.len() >= HISTORY {
-                    self.sampled.remove(0);
-                }
-                self.sampled.push((kick, copies));
-            }
-        }
-
-        /// Whether `queue[..n]` holds a textured draw.
-        pub(super) fn any(s: &Store, n: usize) -> bool {
-            // SAFETY: the first `n` entries are written (`with_ops`).
-            unsafe { written(&s.queue[..], n) }.iter().any(|q| q.tex.is_some())
         }
 
         /// The sampler unit a texture word names (texuni71's rule), or `None`
@@ -2256,346 +2390,178 @@ mod rec {
             }
         }
 
-        /// Bind one stage's textures: each binding its program reads, through a
-        /// copy (`table71tex`); `pinned` gathers the copies this draw holds.
+        /// The copies a draw has bound so far (`Textures::bind`'s `pinned`).
+        struct Pinned {
+            copies: [usize; DRAW_UNITS],
+            n: usize,
+        }
+
+        /// Bind one stage's textures: each unit its program reads, in order of
+        /// first use, through a copy (`table71tex`), into `binds` after the
+        /// bindings staged. A binding nobody reads gets no record. More units
+        /// than the slots hold is [`Fail::Pools`] (the queue is submitted
+        /// first).
         fn bind_stage(
             g: &mut State,
-            binds: &[GlesTextureBind],
+            binds: &mut [QBind],
+            gl: &[GlesTextureBind],
             lists: [&[uniform71::Word]; 2],
-            pinned: &mut Vec<usize>,
-            copies: &mut Vec<u32>,
-        ) -> Result<Vec<(u32, texfill71::Filled71)>, Fail> {
+            pinned: &mut Pinned,
+        ) -> Result<Span, Fail> {
             let t = g.table.ok_or(Fail::Lost(-ENODEV))?;
             let words = || lists.iter().flat_map(|l| l.iter());
-            /* the units the program reads, in order of first use; a binding
-             * nobody reads gets no record */
-            let mut units: Vec<u32> = Vec::new();
-            for u in words().filter_map(tex_unit) {
-                if !units.contains(&u) {
-                    units.push(u);
+            let start = g.tex.binds;
+            for unit in words().filter_map(tex_unit) {
+                if binds[start..g.tex.binds].iter().any(|b| b.unit == unit) {
+                    continue;
                 }
-            }
-            let mut out = Vec::with_capacity(units.len());
-            for unit in units {
+                if g.tex.binds >= binds.len() || pinned.n >= DRAW_UNITS {
+                    return Err(Fail::Pools);
+                }
                 /* a unit the GL core passes no binding for samples as an
                  * incomplete texture: the black stand-in (GL ES 2.0 3.7.10) */
                 let none = GlesTextureBind { unit: unit as u8, incomplete: 1, ..GlesTextureBind::ZERO };
-                let b = binds.iter().find(|b| u32::from(b.unit) == unit).unwrap_or(&none);
+                let b = gl.iter().find(|b| u32::from(b.unit) == unit).unwrap_or(&none);
                 let p1 =
                     words().find(|w| w.contents == texuni71::TMU_CONFIG_P1 && w.data >> 24 == unit).map(|w| w.data);
-                let bound = g.tex.textures.bind(b, pinned, p1, t.ident.ver, t.ident.iprev)?;
-                pinned.push(bound.copy);
-                copies.push(bound.gpu);
-                out.push((unit, bound.filled));
+                let bound = g.tex.textures.bind(b, &pinned.copies[..pinned.n], p1, t.ident.ver, t.ident.iprev)?;
+                pinned.copies[pinned.n] = bound.copy;
+                pinned.n += 1;
+                binds[g.tex.binds] = QBind {
+                    unit,
+                    gpu: bound.gpu,
+                    state: bound.filled.state,
+                    sampler: bound.filled.sampler,
+                    base: backend71tex::base_size(&bound.filled),
+                };
+                g.tex.binds += 1;
             }
-            Ok(out)
+            Ok(Span { at: start, len: g.tex.binds - start })
         }
 
         /// A textured draw's bindings: the program's lists (`spans` in
-        /// `pool`) are masked there for fill71 and kept whole in the
-        /// bindings. The index of the bindings is the result.
+        /// `lists`) are copied whole after the pool's used part, and masked
+        /// where they are for fill71. The index of the draw in `qtex` is the
+        /// result.
         pub(super) fn textures(
             g: &mut State,
-            pool: &mut [uniform71::Word],
+            lists: &mut [uniform71::Word],
+            binds: &mut [QBind],
+            qtex: &mut [QTex],
             d: &GlesDraw,
-            _raw: &[&[ShcV3dUniform]; 3],
             spans: &[Span; 3],
         ) -> Result<u32, Fail> {
-            let own = |l: &[uniform71::Word]| -> Vec<uniform71::Word> { l.to_vec() };
-            let [fs_l, vs_l, cs_l] = spans.map(|sp| own(sp.of(pool)));
-            let fs_binds = &d.textures[..(d.num_textures as usize).min(d.textures.len())];
-            let vs_binds = &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())];
-            let (mut pinned, mut copies) = (Vec::new(), Vec::new());
-            let fs = bind_stage(g, fs_binds, [&fs_l, &[]], &mut pinned, &mut copies)?;
-            let vs = bind_stage(g, vs_binds, [&vs_l, &cs_l], &mut pinned, &mut copies)?;
-            let ffi = |l: &[uniform71::Word]| -> Vec<ffi71::V3dUniform> {
-                l.iter().map(|w| ffi71::V3dUniform { contents: w.contents, data: w.data }).collect()
-            };
-            let lists = [ffi(&fs_l), ffi(&vs_l), ffi(&cs_l)];
+            let index = g.tex.draws;
+            if index >= qtex.len() {
+                return Err(Fail::Pools);
+            }
+            let mut own = [Span::EMPTY; 3];
+            for (o, sp) in own.iter_mut().zip(spans) {
+                let at = g.lists_used;
+                if at + sp.len > lists.len() {
+                    return Err(Fail::Pools);
+                }
+                lists.copy_within(sp.at..sp.at + sp.len, at);
+                g.lists_used += sp.len;
+                *o = Span { at, len: sp.len };
+            }
+            let fs_gl = &d.textures[..(d.num_textures as usize).min(d.textures.len())];
+            let vs_gl = &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())];
+            let mut pinned = Pinned { copies: [0; DRAW_UNITS], n: 0 };
+            let fs = bind_stage(g, binds, fs_gl, [own[0].of(lists), &[]], &mut pinned)?;
+            let vs = bind_stage(g, binds, vs_gl, [own[1].of(lists), own[2].of(lists)], &mut pinned)?;
             for sp in spans {
-                let masked = backend71tex::masked(sp.of(pool));
-                pool[sp.at..sp.at + sp.len].copy_from_slice(&masked);
+                backend71tex::mask(&mut lists[sp.at..sp.at + sp.len]);
             }
-            let units = |bs: &[GlesTextureBind]| -> Vec<ffi71::V3dJob71Tmu> {
-                bs.iter().map(|b| ffi71::V3dJob71Tmu { unit: u32::from(b.unit), ..Default::default() }).collect()
+            qtex[index] = QTex { fs, vs, lists: own };
+            g.tex.draws += 1;
+            Ok(index as u32)
+        }
+
+        /// The bindings of a job's draw `i` as backend71tex takes them
+        /// ([`NO_TEX`] in `jtex`: none).
+        pub(super) fn draw_tex<'a>(
+            qtex: &'a [QTex],
+            binds: &'a [QBind],
+            lists: &'a [uniform71::Word],
+            jtex: &[u32],
+            i: usize,
+        ) -> DrawTexOf<'a, QBind> {
+            let Some(q) = jtex.get(i).filter(|&&t| t != NO_TEX).and_then(|&t| qtex.get(t as usize)) else {
+                return DrawTexOf::default();
             };
-            g.tex.draws.push(QTex { fs, vs, fs_units: units(fs_binds), vs_units: units(vs_binds), lists, copies });
-            Ok(g.tex.draws.len() as u32 - 1)
+            let list = |sp: Span| backend71tex::ffi_list(sp.of(lists));
+            DrawTexOf {
+                fs: q.fs.of(binds),
+                vs: q.vs.of(binds),
+                lists: Some(Lists71 { fs: list(q.lists[0]), vs: list(q.lists[1]), cs: list(q.lists[2]) }),
+            }
         }
 
-        /// A queued draw's program view over the pools.
-        fn view<'p>(s: &'p Store, p: &Prog) -> fill71::Program<'p> {
-            p.info.view(p.lists.map(|l| l.of(&s.lists[..])))
+        /// The textured draw of each draw of a job into `tc.jtex` ([`NO_TEX`]
+        /// for a clear quad and an untextured draw): fill71 gives one draw per
+        /// `fill71::Op::Draw`, in order, and each queued GlesDraw with indices
+        /// and a program has one. `drawn` counts the GL draws of the jobs
+        /// before this one, and this one's. Whether one of them is textured.
+        pub(super) fn job_tex(tc: &mut TexCtx<'_>, draws: &[fill71::DrawView<'_>], drawn: &mut usize) -> bool {
+            let mut entries = tc.queue.iter().filter(|q| q.d.index_count != 0 && q.prog.is_some()).skip(*drawn);
+            let mut any = false;
+            for (slot, d) in tc.jtex.iter_mut().zip(draws) {
+                *slot = if d.is_clear {
+                    NO_TEX
+                } else {
+                    *drawn += 1;
+                    entries.next().and_then(|q| q.tex).unwrap_or(NO_TEX)
+                };
+                any |= *slot != NO_TEX;
+            }
+            any
         }
 
-        /// The textured draw of each draw of `jobs` (`None` for a clear quad and
-        /// an untextured draw), as an index into `TexState::draws`: fill71
-        /// gives one draw per [`fill71::Op::Draw`], in order, and each queued
-        /// GlesDraw with indices has one.
-        fn tex_of(all: &[Queued], jobs: &[fill71::FilledJob]) -> Vec<Vec<Option<usize>>> {
-            let mut drawn = all.iter().filter(|q| q.d.index_count != 0 && q.prog.is_some());
-            jobs.iter()
-                .map(|j| {
-                    j.draws
-                        .iter()
-                        .map(|d| if d.is_clear { None } else { drawn.next().and_then(|q| q.tex).map(|t| t as usize) })
-                        .collect()
-                })
-                .collect()
-        }
-
-        /// [`tex_of`]'s indices as the bindings.
-        fn tex_refs<'q>(g: &'q State, tex: &[Option<usize>]) -> Vec<Option<&'q QTex>> {
-            tex.iter().map(|t| t.map(|i| &g.tex.draws[i])).collect()
-        }
-
-        /// The bindings of one textured draw as backend71tex takes them.
-        fn bindings(v: &[(u32, texfill71::Filled71)]) -> Vec<Binding71<'_>> {
-            v.iter().map(|(unit, filled)| Binding71 { unit: *unit, filled }).collect()
-        }
-
-        /// `fill71::fill` over `queue[..n]` on the open frame, with what the
-        /// builder path would refuse later (backend71's own refusals, a clear
-        /// quad without its program).
-        fn fill(
+        /// What the flush will plan for a textured job (`draws`, its textured
+        /// draws in `tc.jtex`), run dry: a refusal of backend71tex (texuni71's
+        /// words, a binding twice) is the draw's. `Ok(false)`: the job's
+        /// records do not fit the record arena.
+        pub(super) fn dry_job(
             g: &State,
-            s: &Store,
-            frame: &glue71::Frame71,
-            ds_id: u32,
-            n: usize,
-        ) -> Result<Vec<fill71::FilledJob>, fill71::Refusal> {
-            // SAFETY: the first `n` entries are written.
-            let all = unsafe { written(&s.queue[..], n) };
-            let dummy = g.data.gpu as u32;
-            let programs: Vec<Option<fill71::Program<'_>>> =
-                all.iter().map(|q| q.prog.as_ref().map(|p| view(s, p))).collect();
-            let mut ops = Vec::with_capacity(all.len() + 1);
-            for (q, p) in all.iter().zip(&programs) {
-                let input = p.as_ref().map(|program| glue71::DrawInputs {
-                    program,
-                    attrs: &q.attrs[..q.nattrs],
-                    vs_words: q.vs_words.of(&s.words[..]),
-                    fs_words: q.fs_words.of(&s.words[..]),
-                    dummy_addr: dummy,
-                    oq_addr: 0,
-                    indices: q.indices,
-                });
-                match q.tex {
-                    /* fill71 gets the masked lists; the units named here are
-                     * what glue71 checks against the GlesDraw */
-                    Some(t) => {
-                        let t = &g.tex.draws[t as usize];
-                        ops.extend(
-                            glue71::ops_textured(
-                                &q.d,
-                                frame,
-                                input.as_ref(),
-                                &glue71::TexInputs { fs: &t.fs_units, vs: &t.vs_units },
-                            )?
-                            .ops,
-                        )
-                    }
-                    None => ops.extend(glue71::ops(&q.d, frame, input.as_ref())?),
-                }
-            }
-            let built = s
-                .quad
-                .as_ref()
-                .map(|(info, l, lens)| info.view([&l[0][..lens[0]], &l[1][..lens[1]], &l[2][..lens[2]]]));
-            let program = built.unwrap_or_else(|| stand_in(dummy));
-            let quad = fill71::ClearQuad { program: &program, attr: quad_attr(dummy), dummy_addr: dummy };
-            let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
-            let rev = g.table.map_or(record71::BCM2712_D0, |t| t.rev);
-            let jobs = fill71::fill(&fb, rev, &history(g, frame, ds_id), &quad, &ops)?;
-            for j in &jobs {
-                for d in &j.draws {
-                    if d.is_clear && built.is_none() {
-                        return Err(no_clear_program(g));
-                    }
-                    backend71::draw_of(d)?;
-                }
-            }
-            Ok(jobs)
-        }
-
-        /// What the flush will plan for the textured draws of `jobs`, run dry:
-        /// a refusal of backend71tex (texuni71's words, a binding twice) is the
-        /// draw's. `Ok(false)`: a job's records do not fit the record arena.
-        fn check_textured(g: &State, all: &[Queued], jobs: &[fill71::FilledJob]) -> Result<bool, fill71::Refusal> {
+            draws: &[fill71::DrawView<'_>],
+            lent: &mut backend71::Lent71<'_>,
+            tc: &mut TexCtx<'_>,
+        ) -> Result<bool, fill71::Refusal> {
             let Some(table) = g.table else { return Ok(true) };
-            let recs = u32::try_from(g.recs.gpu).unwrap_or(0);
-            for (job, tex) in jobs.iter().zip(tex_of(all, jobs)) {
-                let tex = tex_refs(g, &tex);
-                let n: usize = tex.iter().flatten().map(|t| t.fs.len() + t.vs.len()).sum();
-                if n * RECS_BYTES_PER_BINDING > RECS_BYTES {
-                    return Ok(false);
-                }
-                let mut arena = backend71tex::Arena71::new(recs, RECS_BYTES as u32)?;
-                let mut records = backend71tex::Records71::default();
-                for (fd, t) in job.draws.iter().zip(tex) {
-                    let Some(t) = t else { continue };
-                    let d = backend71::draw_of(fd)?;
-                    let d = backend71::Draw71 {
-                        fs_uniforms: &t.lists[0],
-                        vs_uniforms: &t.lists[1],
-                        cs_uniforms: &t.lists[2],
-                        ..d
-                    };
-                    let (fs, vs) = (bindings(&t.fs), bindings(&t.vs));
-                    let x = DrawTex71 { fs: &fs, vs: &vs, lists: None };
-                    backend71tex::plan_draw(
-                        &table,
-                        &d,
-                        &x,
-                        u32::try_from(g.ind.gpu).unwrap_or(0),
-                        &mut arena,
-                        &mut records,
-                    )?;
-                }
+            let (qtex, binds, lists, jtex) = (tc.qtex, tc.binds, tc.lists, &*tc.jtex);
+            let n: usize =
+                jtex[..draws.len()].iter().filter_map(|&t| qtex.get(t as usize)).map(|q| q.fs.len + q.vs.len).sum();
+            if n * RECS_BYTES_PER_BINDING > RECS_BYTES {
+                return Ok(false);
             }
+            let recs = u32::try_from(g.recs.gpu).unwrap_or(0);
+            let mut arena = backend71tex::Arena71::new(recs, RECS_BYTES as u32)?;
+            let tex = |i: usize| draw_tex(qtex, binds, lists, jtex, i);
+            let ind = u32::try_from(g.ind.gpu).unwrap_or(0);
+            backend71tex::plan_views(&table, draws, tex, ind, &mut arena, lent, &mut tc.tl)?;
             Ok(true)
         }
 
-        /// [`super::dry_run`] for a queue with a textured draw.
-        pub(super) fn dry_run(
-            g: &State,
-            s: &mut Store,
-            frame: &glue71::Frame71,
-            ds_id: u32,
-            n: usize,
-        ) -> Result<Tally, fill71::Refusal> {
-            lend_clear_program(g, s);
-            let jobs = fill(g, s, frame, ds_id, n)?;
-            // SAFETY: the first `n` entries are written.
-            let all = unsafe { written(&s.queue[..], n) };
-            let recs_fit = check_textured(g, all, &jobs)?;
-            let mut t = Tally { recs_fit, ..Tally::default() };
-            for j in &jobs {
-                t.job(j.draws.iter().map(|d| {
-                    (d.fs_uniforms.len() + d.vs_uniforms.len() + d.cs_uniforms.len(), d.attrs.len(), d.quad.is_some())
-                }));
+        /// Note the copies the job just submitted (its first `n` draws)
+        /// samples, for a test ([`sampled_by`]).
+        #[cfg(feature = "host-test")]
+        pub(super) fn note_job(g: &mut State, tc: &TexCtx<'_>, n: usize) {
+            let mut copies = Vec::new();
+            for &t in tc.jtex[..n].iter().filter(|&&t| t != NO_TEX) {
+                let q = &tc.qtex[t as usize];
+                copies.extend(q.fs.of(tc.binds).iter().chain(q.vs.of(tc.binds)).map(|b| b.gpu));
             }
-            Ok(t)
+            if g.tex.sampled.len() >= HISTORY {
+                g.tex.sampled.remove(0);
+            }
+            g.tex.sampled.push((g.kicks, copies));
         }
 
-        /// Write each clear quad's vertices into the data arena and point the
-        /// quad's attribute record at them (the owned form).
-        fn place_quads(g: &mut State, job: &mut fill71::FilledJob) -> bool {
-            for d in &mut job.draws {
-                let Some(q) = d.quad else { continue };
-                let Ok(at) = stage(g, q.as_ptr() as *const c_void, QUAD_BYTES) else {
-                    return false;
-                };
-                match d.attrs.first_mut() {
-                    Some(a) => a.address = at,
-                    None => return false,
-                }
-            }
-            true
-        }
-
-        /// [`super::flush_lent`] for a queue with a textured draw, through the
-        /// owned forms.
-        pub(super) fn flush(g: &mut State, s: &mut Store, frame: &glue71::Frame71, ds_id: u32, n: usize) -> i32 {
-            lend_clear_program(g, s);
-            let mut jobs = match fill(g, s, frame, ds_id, n) {
-                Ok(j) => j,
-                Err(r) => {
-                    /* the dry run admitted every draw of it */
-                    glog!("yakogl/v3d71: flush: the queued draws are refused ({}): not submitted", r);
-                    return -EIO;
-                }
-            };
-            /* the quads' vertices, after the draws' arrays; every job of the
-             * flush before the first is submitted (a job in flight reads the
-             * arena, and nothing it reads is written again) */
-            for job in &mut jobs {
-                if !place_quads(g, job) {
-                    glog!("yakogl/v3d71: flush: the clear quads do not fit the job's data arena: not submitted");
-                    return -ENOMEM;
-                }
-            }
-            let Some(table) = g.table else {
-                return -ENODEV;
-            };
-            // SAFETY: the first `n` entries are written.
-            let all = unsafe { written(&s.queue[..], n) };
-            let texs = tex_of(all, &jobs);
-            let mut rc = 0;
-            for (job, tex) in jobs.iter().zip(&texs) {
-                /* one arena set: the job in flight reads the lists */
-                let waited = wait_in_flight(g);
-                if waited < 0 {
-                    rc = waited;
-                }
-                let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
-                let tex = tex_refs(g, tex);
-                let sampled: Vec<u32> = tex.iter().flatten().flat_map(|t| t.copies.iter().copied()).collect();
-                let assembled = if tex.iter().all(Option::is_none) {
-                    // SAFETY: the three arenas are live, apart, and nothing else
-                    // holds their mappings while the builder writes them.
-                    let mut b =
-                        unsafe { CBuilder71::new(list(&g.bcl), list(&g.rcl), list(&g.ind), backend71::PAGE_SIZE) };
-                    backend71::assemble_filled(&table, &fb, job, &mut b).map(|a| {
-                        let sizes = (a.built.tile_alloc_size, a.built.tile_state_size);
-                        (sizes, [List71::Bcl, List71::Rcl, List71::Ind].map(|l| b.list_bytes(l).len()), 0)
-                    })
-                } else {
-                    /* a textured job: backend71tex places the records in the
-                     * record arena and hands the bindings to the builder */
-                    let binds: Vec<(Vec<Binding71<'_>>, Vec<Binding71<'_>>)> = tex
-                        .iter()
-                        .map(|t| t.map_or((Vec::new(), Vec::new()), |t| (bindings(&t.fs), bindings(&t.vs))))
-                        .collect();
-                    let draws: Vec<DrawTex71<'_>> = tex
-                        .iter()
-                        .zip(&binds)
-                        .map(|(t, (fs, vs))| match t {
-                            Some(t) => DrawTex71 {
-                                fs,
-                                vs,
-                                lists: Some(Lists71 { fs: &t.lists[0], vs: &t.lists[1], cs: &t.lists[2] }),
-                            },
-                            None => DrawTex71::default(),
-                        })
-                        .collect();
-                    // SAFETY: the four arenas are live, apart, and nothing else
-                    // holds their mappings while the builders write them.
-                    let mut b = unsafe {
-                        CTexBuilder71::new(
-                            list(&g.bcl),
-                            list(&g.rcl),
-                            list(&g.ind),
-                            list(&g.recs),
-                            backend71::PAGE_SIZE,
-                        )
-                    };
-                    backend71tex::assemble_filled(&table, &fb, job, &draws, &mut b).map(|a| {
-                        let sizes = (a.built.tile_alloc_size, a.built.tile_state_size);
-                        (
-                            sizes,
-                            [List71::Bcl, List71::Rcl, List71::Ind].map(|l| b.bytes(l).len()),
-                            b.arena_bytes().len(),
-                        )
-                    })
-                };
-                let (built, used, recs_used) = match assembled {
-                    Ok(a) => a,
-                    Err(r) => {
-                        glog!("yakogl/v3d71: flush: the job does not assemble ({}): not submitted", r);
-                        return -EIO;
-                    }
-                };
-                drop(tex);
-                let after = job.after;
-                let sub = submit_job(g, built, used, recs_used, frame, ds_id, &after);
-                if sub < 0 {
-                    return sub;
-                }
-                g.tex.note(g.kicks, sampled);
-            }
-            rc
-        }
+        /// Note the copies the job just submitted samples: kept for a test
+        /// only.
+        #[cfg(not(feature = "host-test"))]
+        pub(super) fn note_job(_g: &mut State, _tc: &TexCtx<'_>, _n: usize) {}
 
         /// glGenerateMipmap (`YakoglBackend::generate_mipmap`): the chain by the
         /// TFU in a copy (1), or 0. The jobs that render into the texture are
@@ -2634,88 +2600,21 @@ mod rec {
             }
         }
 
+        #[cfg(feature = "host-test")]
         pub fn texture_copies() -> Vec<CopyInfo> {
             g().tex.textures.info()
         }
 
+        #[cfg(feature = "host-test")]
         pub fn tfu_counts() -> (u32, u32) {
             let g = g();
             (g.tex.textures.tfu_jobs, g.tex.textures.tfu_failed)
         }
 
+        #[cfg(feature = "host-test")]
         pub fn sampled_by(kick: u32) -> Option<Vec<u32>> {
             g().tex.sampled.iter().find(|s| s.0 == kick).map(|s| s.1.clone())
         }
-    }
-
-    /// The texture path in a product build: the texture modules are
-    /// host-test only (P10), so a draw that samples a texture is refused by
-    /// name ([`super::REF_NO_TEXTURES`]) and the mip hooks do nothing.
-    #[cfg(not(feature = "host-test"))]
-    mod tex {
-        use super::*;
-        use crate::backend::GlesTextureBind;
-
-        pub(super) struct TexState;
-
-        impl TexState {
-            pub(super) const NEW: TexState = TexState;
-
-            pub(super) fn free_all(&mut self) {}
-
-            pub(super) fn free_dead(&mut self) {}
-
-            pub(super) fn draws(&self) -> usize {
-                0
-            }
-
-            pub(super) fn truncate(&mut self, _n: usize) {}
-
-            pub(super) fn sampled_kick(&mut self, _kick: u32) {}
-        }
-
-        pub(super) fn any(_s: &Store, _n: usize) -> bool {
-            false
-        }
-
-        pub(super) fn textures(
-            _g: &mut State,
-            _pool: &mut [uniform71::Word],
-            _d: &GlesDraw,
-            _raw: &[&[ShcV3dUniform]; 3],
-            _spans: &[Span; 3],
-        ) -> Result<u32, Fail> {
-            Err(refused(super::super::REF_NO_TEXTURES, -ENOTSUP))
-        }
-
-        pub(super) fn dry_run(
-            _g: &State,
-            _s: &mut Store,
-            _frame: &glue71::Frame71,
-            _ds_id: u32,
-            _n: usize,
-        ) -> Result<Tally, fill71::Refusal> {
-            Err(fill71::Refusal {
-                module: "table71",
-                reason: admit71::reason(format_args!("{}", super::super::REF_NO_TEXTURES)),
-            })
-        }
-
-        pub(super) fn flush(_g: &mut State, _s: &mut Store, _f: &glue71::Frame71, _ds_id: u32, _n: usize) -> i32 {
-            -EIO
-        }
-
-        /// # Safety
-        /// None: nothing is read.
-        pub unsafe fn generate_mipmap(_b: *const GlesTextureBind, _levels: u32) -> i32 {
-            0
-        }
-
-        /// # Safety
-        /// None: nothing is read.
-        pub unsafe fn return_mipmap_chain(_b: *const GlesTextureBind) {}
-
-        pub fn texture_released(_base: u64, _bytes: u64) {}
     }
 }
 
