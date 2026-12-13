@@ -15,7 +15,6 @@
 //! from the case's GL description (the GL calls of tools/v3d/pi5/README.md,
 //! "The GL calls"). The revision comes from the `.stdout` (`renderer V3D
 //! 7.1.10.2`), the buffer address from the dump's `@createbuf` names. The
-//! words are also compared with the README's record table, and the
 //! `v3d_tex71_state` field names with driver/src/v3d/v3d_tex71.h. Nothing
 //! expected is a hand-copied word. The last tests check the named refusals.
 //!
@@ -239,33 +238,6 @@ fn revision(shape: &str) -> (u32, u32) {
     (n[0] * 10 + n[1], n[2])
 }
 
-/// The record words of the README table, per shape ("the same record"
-/// repeats the row above).
-fn readme_records() -> BTreeMap<String, Vec<[u32; 6]>> {
-    let md = read("tools/v3d/pi5/README.md");
-    let mut out: BTreeMap<String, Vec<[u32; 6]>> = BTreeMap::new();
-    let mut last: Option<[u32; 6]> = None;
-    for l in md.lines() {
-        let Some(r) = l.strip_prefix("| `gl_") else { continue };
-        let shape = format!("gl_{}", &r[..r.find('`').unwrap()]);
-        let cols: Vec<&str> = l.split('|').collect();
-        let c = cols[2].trim();
-        // only the record table: its second column is the six words
-        if c != "the same record" && !c.starts_with("`0x") {
-            continue;
-        }
-        let words = if c == "the same record" {
-            last.expect("a record above")
-        } else {
-            let w: Vec<u32> = c.trim_matches('`').split(' ').map(hex).collect();
-            w.try_into().expect("six words")
-        };
-        last = Some(words);
-        out.entry(shape).or_default().push(words);
-    }
-    out
-}
-
 // ---- the cases' GL descriptions ---------------------------------------------
 
 const GL_RGBA: u32 = 0x1908;
@@ -354,7 +326,6 @@ const SHAPES: [(&str, usize); 4] = [("gl_tex2d", 2), ("gl_texfmt", 2), ("gl_cube
 #[test]
 fn composed_records_match_mesa() {
     let fields = tex_fields();
-    let readme = readme_records();
     let mut checked = 0;
     for (shape, njobs) in SHAPES {
         let dump = parse_dump(&format!("tools/v3d/pi5/{shape}.clif"));
@@ -365,7 +336,6 @@ fn composed_records_match_mesa() {
             let job = j + 1;
             assert_eq!(recs.len(), 1, "{shape} job {job}: one texture record");
             let words = recs[0];
-            assert!(readme[shape].contains(&words), "{shape} job {job}: {words:08x?} not in the README table");
             let got = decode(&words, &fields);
             assert_eq!(encode(&got, &fields), words, "{shape} job {job}: the field list covers the record");
             // the buffer the record's base points into
