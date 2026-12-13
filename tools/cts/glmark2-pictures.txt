@@ -6,6 +6,11 @@
 #
 #   <column> | <scene info string> | <the text after "glmark2-picture: <scene>: ">
 #
+# A row may end with its provenance, " | <8-hex commit> | records/<board>/<name>": the
+# origin/main commit of the image and the record (gitignored, on the machine that made it)
+# the row was read from (tools/cts/glmark2-pictures-column.py, which also writes the imx8mp
+# header from these fields). A row without them is from an older run named in its header.
+#
 # The column is the board the run was made on (am62p, pi4, imx8mp; mali, the NanoPC-T6's
 # Mali-G610 under its Armbian), or host (the host harness, tools/hostharness/glmark2). The
 # value is a glmark2 image's picture line
@@ -63,10 +68,10 @@ imx8mp | [build] use-vbo=true | 800x600; probes c a0a4a000, tl 00000000, tr 0000
 imx8mp | [texture] texture-filter=nearest | 800x600; probes c 38383800, tl 181c1800, tr 00000000, bl 00040000, br 00000000; crc16 1651, crc16q 1926; mean 14 14 14; black no
 imx8mp | [texture] texture-filter=linear | 800x600; probes c 30343000, tl 181c1800, tr 00000000, bl 00040000, br 00000000; crc16 530a, crc16q a4b5; mean 14 14 14; black no
 imx8mp | [texture] texture-filter=mipmap | 800x600; probes c 30343000, tl 00000000, tr 00000000, bl 00040000, br 00000000; crc16 e4ab, crc16q b0af; mean 14 14 14; black no
-imx8mp | [shading] shading=gouraud | 800x600; probes c 0000c8ff, tl 000000ff, tr 000000ff, bl 00000eff, br 000092ff; crc16 c38b, crc16q a697; mean 0 0 17; black no
-imx8mp | [shading] shading=blinn-phong-inf | 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191924ff, br 19198cff; crc16 f572, crc16q a5f5; mean 5 5 18; black no
-imx8mp | [shading] shading=phong | 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050585ff, br 0505bfff; crc16 091e, crc16q 7a22; mean 1 1 28; black no
-imx8mp | [shading] shading=cel | 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 1650, crc16q f20c; mean 0 25 0; black no
+imx8mp | [shading] shading=gouraud | 800x600; probes c 0000c8ff, tl 000000ff, tr 000000ff, bl 00000eff, br 000092ff; crc16 c38b, crc16q a697; mean 0 0 17; black no | 8348fcbf | records/imx8mp/20261212-1529-gm06-shading-a2a326e1
+imx8mp | [shading] shading=blinn-phong-inf | 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191924ff, br 19198cff; crc16 f572, crc16q a5f5; mean 5 5 18; black no | 8348fcbf | records/imx8mp/20261212-1529-gm07-shading-a2a326e1
+imx8mp | [shading] shading=phong | 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050585ff, br 0505bfff; crc16 091e, crc16q 7a22; mean 1 1 28; black no | 8348fcbf | records/imx8mp/20261212-1529-gm08-shading-a2a326e1
+imx8mp | [shading] shading=cel | 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 1650, crc16q f20c; mean 0 25 0; black no | 8348fcbf | records/imx8mp/20261212-1529-gm09-shading-a2a326e1
 imx8mp | [bump] bump-render=high-poly | 800x600; probes c a0a0a000, tl 00000000, tr 00000000, bl 00000000, br 00000000; crc16 0be0, crc16q 9870; mean 15 15 15; black no
 imx8mp | [bump] bump-render=normals | 800x600; probes c a8a8a800, tl 00000000, tr 00000000, bl 00000000, br 00000000; crc16 f536, crc16q 26a2; mean 15 15 15; black no
 imx8mp | [bump] bump-render=height | 800x600; probes c 98989800, tl 00000000, tr 00000000, bl 00000000, br 00000000; crc16 852a, crc16q feb3; mean 15 15 15; black no
