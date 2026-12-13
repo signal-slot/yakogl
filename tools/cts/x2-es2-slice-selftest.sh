@@ -7,6 +7,9 @@
 # on the result. Host only, no board.
 # gate-row: row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
 # gate-row: run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
+# gate-row: reads: tools/cts/gles2-mustpass.txt tools/cts/imx8mp-full-tree.txt
+# gate-row:   tools/cts/imx8mp-gles3-merge.py tools/cts/slices.py tools/cts/x2-es2-slice-selftest.sh
+# gate-row:   tools/cts/x2-es2-slice.py
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/x2-es2-slice.py"

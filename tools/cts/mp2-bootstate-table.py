@@ -4,6 +4,7 @@
 # gate-row: row: tools   mp2-bootstate-table.py self-test (synthetic mp2_bootstate console logs)
 # gate-row: run: python3 -I tools/cts/mp2-bootstate-table.py --self-test
 # gate-row: rowkey: key_python_row tools/cts/mp2-bootstate-table.py
+# gate-row: reads: tools/cts/mp2-bootstate-table.py
 """One row per boot from mp2_bootstate console logs (tools/probes/stm32mp257f_dk/mp2_bootstate).
 
 usage: mp2-bootstate-table.py LOG [LOG ...]      (one console log per boot)
