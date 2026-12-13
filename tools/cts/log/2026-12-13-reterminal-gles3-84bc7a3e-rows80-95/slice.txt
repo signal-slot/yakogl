@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-reterminal-gles3-84bc7a3e-rows80-95: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=84bc7a3e33bc175fb62c9ff7be87c909bbdff620
+date=2026-12-13
+result=cases
+listed=all
+scope=rows80-95: images F3C2 F3C3 F3C4 F3F1 F3F2 F3F3 F3F4 F3F5 F3S1 F3S2 T05a T05b T05c T05ca T05cb T05cc of tools/cts/pi4-gles3-tree.txt
