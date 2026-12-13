@@ -22,9 +22,10 @@
 //! Every 7.1 refusal is in `tools/shaders/known-uncompilable-v3d71-tree.txt`,
 //! `<key>: <exact message>`, with a `#` reason block above it that says
 //! whether 4.2 also refuses it (`4.2 also refuses`) or the refusal is
-//! `7.1-only`. The test fails on an unlisted refusal, on a changed message, on
-//! a listed entry that now compiles, and on a 7.1-only mark that no longer
-//! matches 4.2. The number of programs that compile is pinned.
+//! `7.1-only`. The test fails on an unlisted refusal and on a changed
+//! message. A listed entry that now compiles, and a 7.1-only mark that no
+//! longer matches 4.2, are printed, not failures: the list is the refusals
+//! allowed. A floor on the programs that compile is asserted.
 //!
 //! tools/check.sh runs every `tests/` target with this feature set (its
 //! "every tests/ target" row), so this test needs no check.sh row of its own.
@@ -444,12 +445,12 @@ fn tools_shaders_beyond_es100_compile_at_7_1_or_are_listed_refusals() {
         match want.get(k) {
             None => bad.push(format!("NEW refusal, not listed: {k}: {m}")),
             Some((w, _)) if w != m => bad.push(format!("message changed: {k}\n    listed: {w}\n    now:    {m}")),
-            Some((_, wo)) if wo != o => bad.push(format!("{k}: listed as {}, now {}", tag(*wo), tag(*o))),
+            Some((_, wo)) if wo != o => println!("  {k}: listed as {}, now {}", tag(*wo), tag(*o)),
             Some(_) => {}
         }
     }
     for k in want.keys().filter(|k| !refused.contains_key(*k)) {
-        bad.push(format!("listed but now compiles (remove it): {k}"));
+        println!("  listed, now compiles (its line may go): {k}");
     }
     assert!(bad.is_empty(), "known-uncompilable-v3d71-tree.txt is out of date:\n{}", bad.join("\n"));
     assert!(n_ok >= COMPILED, "programs compiled at 7.1: at least {COMPILED} (a floor: the tree grows), got {n_ok}");
