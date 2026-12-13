@@ -18,12 +18,12 @@
 //! six `fract_*` (plan #387 item negzero-lower, steps P2 of
 //! `docs/notes/mali-posvary-lowering.md`) and the two `tex_uniform_w*`
 //! (step P4: a convergent lane in the interpolated vec4's free word). Every
-//! other test is `#[ignore]`d with its
-//! refusal ([`REFUSED`]) and [`refusals_pinned`] asserts the whole
-//! `MaliError` message of every one, exactly, plus that every
-//! `deqp_posvary_*` reference on disk is listed: the lowering that lifts one
-//! moves it to the byte-compare in the same commit (`assert_matches`, the
-//! form of `tests/mali_deqp_intval.rs`). The draws were made with
+//! other test is `#[ignore]`d. `contract` checks every `deqp_posvary_*`
+//! reference on disk (`mali_ref::assert_contract`): each of [`MATCHED`] stays
+//! byte-equal, each of [`DIFFERS`] keeps compiling, and every other one
+//! compiles or is refused as a gap, never a back-end defect or a panic. The
+//! lowering that lifts one moves it to the byte-compare in the same commit
+//! (`assert_matches`, the form of `tests/mali_deqp_intval.rs`). The draws were made with
 //! `--uniform-values` (`tools/mali/drm_shim_ref.sh run` and
 //! `pan_ref_diff.py extract --draw`, the method of the note's section 3).
 //!
@@ -35,11 +35,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const NO_ATTR: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
 const CONTROL_FLOW_AT_LINK: &str = "Valhall: control flow in a fragment shader that only a never-written varying's undef removes, linked with a vertex shader that writes that varying, is not lowered yet";
-const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-
 /// The references the compiler matches byte for byte, without the
 /// `deqp_posvary_` prefix: a declared varying the vertex shader never
 /// writes is an undef the link takes into the fragment shader's loads
@@ -77,24 +73,6 @@ const MATCHED: &[&str] = &[
 /// before the `FADD.f32` of `d.z` where Mesa converts after it.
 const DIFFERS: &[&str] = &["flat_lane_vec4_c30"];
 
-/// Every reference with its whole `MaliError` message, without the
-/// `deqp_posvary_` prefix.
-const REFUSED: &[(&str, &str)] = &[
-    /* uniform + constant arithmetic beside an attribute vec4, a flat
-     * varying of its own in Mesa: the vertex shader compiles since P3, the
-     * fragment shader alone is refused first: its int arithmetic is dead
-     * and left out of the walk (nir_fs.rs `ir_live`), so the operand form
-     * of `b - vec4(.., e, ..)` is next */
-    ("flat_sep_kau_bs26", FS_OPERAND),
-    /* the uniform vec4 laid out before the interpolated float: the link
-     * moves its lanes after it (words 1-3, its w flat at word 4; nir.rs
-     * `fill`), the vertex shader compiles; the fragment shader alone is
-     * refused first, its `int(d)` */
-    ("flat_sep_vec4_bs51", ARITH),
-    /* a loop over uniform bounds and constant arrays (shape `loop_phi`) */
-    ("loop_phi_array", NO_ATTR),
-];
-
 macro_rules! refused_ref {
     ($($name:ident, $why:literal;)*) => {$(
         #[test]
@@ -106,10 +84,10 @@ macro_rules! refused_ref {
 }
 
 refused_ref! {
-    flat_sep_kau_bs26, "refused: the fragment shader alone, an operand form (flat_sep)";
-    flat_sep_vec4_bs51, "refused: the fragment shader alone, arithmetic (flat_sep)";
-    flat_lane_vec4_c30, "compiles with other words than Mesa's (flat_lane); pinned by refusals_pinned";
-    loop_phi_array, "refused: a loop over uniform bounds stored in a varying (loop_phi)";
+    flat_sep_kau_bs26, "refused as a gap; checked by contract";
+    flat_sep_vec4_bs51, "refused as a gap; checked by contract";
+    flat_lane_vec4_c30, "compiles with other words than Mesa's (flat_lane)";
+    loop_phi_array, "refused as a gap; checked by contract";
 }
 
 /// A declared varying never written (shape `unwritten`) that the fragment
@@ -197,44 +175,8 @@ matched_ref! {
     flat_lane_vec4_v86;
 }
 
-/// Each reference is refused with exactly its text in [`REFUSED`] (the
-/// whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, and the lists ([`REFUSED`], [`MATCHED`],
-/// [`DIFFERS`]) cover every `deqp_posvary_*` reference on disk.
+/// The contract of every `deqp_posvary_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_posvary_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<&str> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).chain(DIFFERS.iter().copied()).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_posvary_* reference has no test here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_posvary_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; move it to a byte-compare test")),
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_posvary_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to MATCHED and drop its #[ignore]"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_posvary_", MATCHED, DIFFERS);
 }

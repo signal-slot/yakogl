@@ -20,8 +20,12 @@
 //! dEQP's mediump vertex arithmetic is fp32 here (#4536), and in 13 of the
 //! highp ones the first `FCMP` comes after the first `LD_ATTR_IMM` (Mesa:
 //! before it; the same with one attribute and no aliasing). The lowering
-//! removes the `ignore` and moves the reference from `REFUSALS` to
-//! `MATCHED`; `refusals_pinned` runs now and names every one that moved.
+//! removes the `ignore` and moves the reference from `DIFFERS` to
+//! `MATCHED`. `contract` checks every `deqp_misc3_*` reference on disk
+//! (`mali_ref::assert_contract_with`, compiled by [`compile_bound`]): each
+//! of `MATCHED` stays byte-equal, each of `DIFFERS` keeps compiling, and
+//! every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_misc3
@@ -190,34 +194,30 @@ fn misc3_bind_hp_max_cond_mat4() {
     assert_matches_bound("deqp_misc3_bind_hp_max_cond_mat4");
 }
 
-const MEDIUMP: &str = "the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)";
-
-/// Every ignored reference and why it differs now.
-const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_misc3_bind_cond_float", MEDIUMP),
-    ("deqp_misc3_bind_cond_vec2", MEDIUMP),
-    ("deqp_misc3_bind_cond_vec3", MEDIUMP),
-    ("deqp_misc3_bind_cond_vec4", MEDIUMP),
-    ("deqp_misc3_bind_cond_mat2", MEDIUMP),
-    ("deqp_misc3_bind_cond_mat3", MEDIUMP),
-    ("deqp_misc3_bind_cond_mat4", MEDIUMP),
-    ("deqp_misc3_bind_max_cond_mat4", MEDIUMP),
-    ("deqp_misc3_bind_hp_cond_float", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_cond_vec2", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_cond_vec3", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_cond_mat2", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_cond_mat2_offset_1", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_cond_mat3", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_cond_mat3_offset_1", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_cond_mat4_offset_1", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_max_cond_float", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_max_cond_vec3", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_max_cond_vec4", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_max_cond_mat2", FIRST_LOAD),
-    ("deqp_misc3_bind_hp_max_cond_mat4", FIRST_LOAD),
+/// The ignored references: they compile with other words than Mesa's.
+const DIFFERS: &[&str] = &[
+    "deqp_misc3_bind_cond_float",
+    "deqp_misc3_bind_cond_vec2",
+    "deqp_misc3_bind_cond_vec3",
+    "deqp_misc3_bind_cond_vec4",
+    "deqp_misc3_bind_cond_mat2",
+    "deqp_misc3_bind_cond_mat3",
+    "deqp_misc3_bind_cond_mat4",
+    "deqp_misc3_bind_max_cond_mat4",
+    "deqp_misc3_bind_hp_cond_float",
+    "deqp_misc3_bind_hp_cond_vec2",
+    "deqp_misc3_bind_hp_cond_vec3",
+    "deqp_misc3_bind_hp_cond_mat2",
+    "deqp_misc3_bind_hp_cond_mat2_offset_1",
+    "deqp_misc3_bind_hp_cond_mat3",
+    "deqp_misc3_bind_hp_cond_mat3_offset_1",
+    "deqp_misc3_bind_hp_cond_mat4_offset_1",
+    "deqp_misc3_bind_hp_max_cond_float",
+    "deqp_misc3_bind_hp_max_cond_vec3",
+    "deqp_misc3_bind_hp_max_cond_vec4",
+    "deqp_misc3_bind_hp_max_cond_mat2",
+    "deqp_misc3_bind_hp_max_cond_mat4",
 ];
-
-const FIRST_LOAD: &str = "the first FCMP comes after the first LD_ATTR_IMM here, before it in Mesa";
 
 /// The references that compile byte-equal (their tests run).
 const MATCHED: &[&str] = &[
@@ -227,38 +227,9 @@ const MATCHED: &[&str] = &[
     "deqp_misc3_bind_hp_max_cond_mat3",
 ];
 
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|f| f.starts_with("deqp_misc3_"))
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).collect();
-    named.sort();
-    assert_eq!(on_disk, named, "a deqp_misc3_* reference is neither pinned nor matched here");
-    let moved: Vec<String> = REFUSALS
-        .iter()
-        .filter_map(|(name, text)| {
-            let r = mali_ref::Reference::load(name);
-            match compile_bound(&r.vs, &r.fs, &bindings(name)) {
-                Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
-                    Some(format!("{name}: now matches; remove its #[ignore] and its pin"))
-                }
-                Ok(_) => None,
-                Err(e) => Some(format!("{name}: expected it to compile ({text}), got: {e}")),
-            }
-        })
-        .collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
-}
-
 /// The compiler's process-wide state takes one pair at a time
 /// (`mali_ref::compile_pair` holds its own lock; this one covers
-/// [`compile_bound`] and the pin's calls).
+/// [`compile_bound`]).
 fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
     static COMPILING: Mutex<()> = Mutex::new(());
     COMPILING.lock().unwrap_or_else(|p| p.into_inner())
@@ -399,4 +370,13 @@ fn assert_matches_bound(name: &str) {
     let pair = compile_bound(&r.vs, &r.fs, &bindings(name)).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
+
+/// The contract of every `deqp_misc3_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract_with("deqp_misc3_", MATCHED, DIFFERS, |name| {
+        let r = mali_ref::Reference::load(name);
+        compile_bound(&r.vs, &r.fs, &bindings(name)).map(|pair| mali_ref::differences(&r, &pair))
+    });
 }

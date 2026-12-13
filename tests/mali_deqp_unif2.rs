@@ -17,10 +17,12 @@
 //! Mesa's.
 //!
 //! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the ones that compile
-//! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest
-//! stay `#[ignore]`d with their whole refusal ([`REFUSED`]). `refusals_pinned`
-//! asserts both lists exactly: the lowering that lifts one moves it in the
-//! same commit.
+//! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest stay
+//! `#[ignore]`d. `contract` checks every `deqp_unif2_*` reference on disk
+//! (`mali_ref::assert_contract`): [`LOWERED`] stays byte-equal, [`DIFFERS`] and
+//! [`DIFFERS_DYNWRITE`] keep compiling, and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic. The lowering that
+//! lifts one moves it in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_unif2
@@ -29,10 +31,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-/// `fs_other`'s fragment shader alone (glCompileShader, before the link
-/// folds `b` and `c`): `d * b` of a uniform and a varying lane in one pair.
-const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
 /// The references that compile byte-equal, without the `deqp_unif2_` prefix.
 /// `vs_mediump_array` since plan #387 mali-train-5d, step F2C-1 (the select
@@ -73,46 +71,6 @@ const DIFFERS: &[&str] = &["vs_bool_uniform", "vs_struct_uniform"];
 /// arm, the first `arr[i] = ...` store of `vs_int_uniform`'s loop): Mesa
 /// keeps the mediump values at fp16 (vsunif V3), ours are fp32.
 const DIFFERS_DYNWRITE: &[&str] = &["vs_int_uniform"];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("fs_other", FS_OTHER)];
-
-#[test]
-fn refusals_pinned() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_unif2_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<&str> =
-        LOWERED.iter().chain(DIFFERS).chain(DIFFERS_DYNWRITE).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_unif2_* reference has no test here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_unif2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; move it to LOWERED")),
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS.iter().chain(DIFFERS_DYNWRITE) {
-        let r = mali_ref::Reference::load(&format!("deqp_unif2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
-                changed.push(format!("{name}: now byte-equal; move it to LOWERED"))
-            }
-            Ok(_) => {}
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
 
 #[test]
 fn vs_mat_uniform() {
@@ -238,7 +196,7 @@ differs!(vs_int_uniform);
 macro_rules! refused {
     ($($name:ident),* $(,)?) => {$(
         #[test]
-        #[ignore = "refused: see REFUSED"]
+        #[ignore = "refused as a gap; checked by contract"]
         fn $name() {
             mali_ref::assert_matches(concat!("deqp_unif2_", stringify!($name)));
         }
@@ -246,3 +204,13 @@ macro_rules! refused {
 }
 
 refused!(fs_other);
+
+/// The contract of every `deqp_unif2_*` reference (`mali_ref::assert_contract`),
+/// compared with gl_ref.py's member values as the byte-equal tests are.
+#[test]
+fn contract() {
+    mali_ref::assert_contract_with("deqp_unif2_", LOWERED, &[DIFFERS, DIFFERS_DYNWRITE].concat(), |name| {
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+    });
+}

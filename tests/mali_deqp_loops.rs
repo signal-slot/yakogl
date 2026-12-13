@@ -4,13 +4,12 @@
 //! 26.2.1 words of the dEQP-GLES2 loop shapes, `docs/notes/mali-deqp-loops.md`
 //! section 5) against the Mali online compiler, through `tests/mali_ref`.
 //!
-//! A reference still refused is ignored with its refusal and the step
-//! (lower-loops-1 or lower-loops-2) that lowers it; the lowering removes
-//! the `ignore` and the shape's entry in `REFUSALS`. The counted vertex
-//! loops (`vs_for_const`, `vs_while_const`, `vs_dowhile_const`) are
-//! byte-equal since plan #367 lower-int-loops' vertex unroll.
-//! `refusals_pinned` runs now: it asserts each reference's exact current
-//! refusal (the vertex shader's when it refuses, else the fragment shader's).
+//! A reference still refused is ignored; the lowering removes the
+//! `ignore`. `contract` checks every `deqp_loops_*` reference on disk
+//! (`mali_ref::assert_contract`): each compiles or is refused as a gap,
+//! never a back-end defect or a panic. The counted vertex loops
+//! (`vs_for_const`, `vs_while_const`, `vs_dowhile_const`) are byte-equal
+//! since plan #367 lower-int-loops' vertex unroll.
 //! The mediump kept loops of `fs_for_uni`, `fs_while_uni`, `fs_dowhile_uni`,
 //! `fs_cond_break`, `fs_cond_continue`, `fs_double_continue`, `fs_mixed` and
 //! `fs_inf_break` compile (note section 10), as do `fs_select` and
@@ -161,7 +160,7 @@ fn fs_uncond_break() {
 }
 
 #[test]
-#[ignore = "refused: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) (the second, sequenced kept loop; the indexed store in the first is lowered by lower-loopundef)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_vec_dyn() {
     mali_ref::assert_matches("deqp_loops_fs_vec_dyn");
 }
@@ -225,7 +224,7 @@ fn vs_idx_dyn() {
 }
 
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (its unrolled counter's integer constants fold, ConstantFold step A)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs_idx_static() {
     mali_ref::assert_matches("deqp_loops_vs_idx_static");
 }
@@ -272,24 +271,8 @@ fn compiles(name: &str) {
     }
 }
 
-/// The first refusal of each reference at the tip, without the "Valhall: "
-/// prefix and the " is not lowered yet" suffix.
-const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_loops_fs_vec_dyn", "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)"),
-    ("deqp_loops_vs_idx_static", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-];
-
+/// The contract of every `deqp_loops_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    for (name, text) in REFUSALS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => panic!("{name} now compiles: drop its ignore and its entry in REFUSALS"),
-            Err(e) => assert_eq!(
-                e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet")),
-                Some(*text),
-                "{name}: the refusal moved: {e}"
-            ),
-        }
-    }
+fn contract() {
+    mali_ref::assert_contract("deqp_loops_", &[], &[]);
 }

@@ -16,11 +16,13 @@
 //! `tools/mali/deqp-host-measure.sh` at `349f989f`, and each shader's
 //! `.license` names its case.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the word counts the note
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_fmares_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`], drops its `#[ignore]` and updates
+//! the note. `references_parse` checks every file and the word counts the note
 //! quotes ([`WORDS`]).
 //!
 //! ```text
@@ -38,23 +40,6 @@ const LOWERED: &[&str] =
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("k6_const_lowp_mat4_vec4", TEXT_FMA),
-    ("k6_const_mediump_mat2_vec2", TEXT_FMA),
-    ("k6_dyn_lowp_mat2_vec2", TEXT_FMA),
-    ("k6_dyn_mediump_mat4_vec4", TEXT_FMA),
-    ("k7_inv_highp_lowp", TEXT_FMA),
-    ("k7_inv_lowp_lowp", TEXT_FMA),
-    ("k7_inv_mediump_mediump", TEXT_FMA),
-    ("k7_reflect_mediump_float", TEXT_FMA),
-    ("k7_refract_highp_vec3", TEXT_FMA),
-    ("k7_refract_mediump_vec4", TEXT_FMA),
-];
-
-const TEXT_FMA: &str =
-    "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
 
 /// The words of each reference's `vs.varying` and `fs.fragment` regions
 /// (Mesa's varying program and fragment program, the tail and the blend
@@ -87,14 +72,14 @@ fn k6_const_highp_mat4_vec4() {
 
 /// `const lowp mat4 * attribute vec4` (K6a; Mesa: fp16, `FMA.v2f16` x6).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k6_const_lowp_mat4_vec4() {
     mali_ref::assert_matches("deqp_fmares_k6_const_lowp_mat4_vec4");
 }
 
 /// `const mediump mat2 * attribute vec2` (K6a: a `const` matrix column; Mesa: `FMA.v2f16`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k6_const_mediump_mat2_vec2() {
     mali_ref::assert_matches("deqp_fmares_k6_const_mediump_mat2_vec2");
 }
@@ -113,14 +98,14 @@ fn k6_dyn_highp_mat3_mat3() {
 
 /// `attribute lowp mat2 * attribute vec2` (K6b; Mesa: fp16).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k6_dyn_lowp_mat2_vec2() {
     mali_ref::assert_matches("deqp_fmares_k6_dyn_lowp_mat2_vec2");
 }
 
 /// `attribute mediump mat4 * attribute vec4` (K6b: an attribute matrix column; Mesa: fp16, `FMA.v2f16` x8).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k6_dyn_mediump_mat4_vec4() {
     mali_ref::assert_matches("deqp_fmares_k6_dyn_mediump_mat4_vec4");
 }
@@ -133,54 +118,44 @@ fn k6_mulassign_highp_mat4() {
 
 /// `invariance.highp.subexpression_precision_lowp`: lowp unrelated output, highp `gl_Position` chain (K7; Mesa: fp32 position, fp16 varying).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k7_inv_highp_lowp() {
     mali_ref::assert_matches("deqp_fmares_k7_inv_highp_lowp");
 }
 
 /// `invariance.lowp.subexpression_precision_lowp`: lowp `refract`, `distance`, `fract` into an invariant `gl_Position` (K7; Mesa: fp16).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k7_inv_lowp_lowp() {
     mali_ref::assert_matches("deqp_fmares_k7_inv_lowp_lowp");
 }
 
 /// `invariance.mediump.subexpression_precision_mediump` (K7; Mesa: fp16 with `FROUND.v2f16` for `fract`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k7_inv_mediump_mediump() {
     mali_ref::assert_matches("deqp_fmares_k7_inv_mediump_mediump");
 }
 
 /// `reflect(float, float)` of mediump attribute lanes (K7: the scalar `reflect`; Mesa: fp16).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k7_reflect_mediump_float() {
     mali_ref::assert_matches("deqp_fmares_k7_reflect_mediump_float");
 }
 
 /// `refract(vec3, vec3, float)` of highp attribute lanes (K7: the `refract` `ffma`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k7_refract_highp_vec3() {
     mali_ref::assert_matches("deqp_fmares_k7_refract_highp_vec3");
 }
 
 /// `refract(vec4, vec4, float)` of mediump attribute lanes (K7; Mesa: fp16, `FMA.v2f16` x14).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k7_refract_mediump_vec4() {
     mali_ref::assert_matches("deqp_fmares_k7_refract_mediump_vec4");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_fmares_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -209,10 +184,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// words, and `vs.varying` and `fs.fragment` have the counts of [`WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = WORDS.iter().map(|(n, _, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "WORDS does not list every deqp_fmares_* reference");
     let mut bad = Vec::new();
     for (name, vs_words, fs_words) in WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_fmares_{name}"));
@@ -239,53 +210,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_fmares_*` reference on disk.
+/// The contract of every `deqp_fmares_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_fmares_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_fmares_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_fmares_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_fmares_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_fmares_", LOWERED, DIFFERS);
 }

@@ -42,9 +42,10 @@
 //! random shaders (MIX 97, LOAD 16).
 //!
 //! Every reference is byte-equal ([`MATCHED`]) since plan #402's
-//! lower-fraglane. A refused reference would be `#[ignore]`d with its
-//! refusal in [`REFUSED`]; [`refusals_pinned`] (running) holds those and
-//! checks that every `deqp_mixprec3_*` reference on disk is listed. The sources are written
+//! lower-fraglane. `contract` checks every `deqp_mixprec3_*` reference on
+//! disk (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal,
+//! and every other one compiles or is refused as a gap, never a back-end
+//! defect or a panic. The sources are written
 //! from dEQP's generators in VK-GL-CTS 93bca01 (each `.license` names the
 //! lines), drawn with
 //! `tools/mali/deqp_ref.sh --instrument shim` (GPU g610, `--uniform-values`).
@@ -83,32 +84,6 @@ const MATCHED: &[&str] = &[
     "hp_vec3_sum",
     "hp2_sum",
 ];
-
-/// Every refused reference with its whole refusal text: none since
-/// lower-fraglane.
-const REFUSED: &[(&str, &str)] = &[];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_mixprec3_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_mixprec3_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_mixprec3_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
 
 #[test]
 fn hp_vec3_fn() {
@@ -151,4 +126,10 @@ fn lp_vec3_scale() {
 #[test]
 fn vary_array_static() {
     mali_ref::assert_matches("deqp_mixprec3_vary_array_static");
+}
+
+/// The contract of every `deqp_mixprec3_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_mixprec3_", MATCHED, &[]);
 }

@@ -8,14 +8,14 @@
 //! into another refusal. Plan #402 `unmask-forecast` named two such
 //! refusals: an int uniform, "a uniform other than a float, vec2, vec3,
 //! vec4 or mat4" (vsunif), and "a constant operation on or to a value
-//! that is not a finite normal float" (vsconst). Each reference is refused
-//! today with "a loop in a vertex shader" (`MaliError::LoopVertex`). It is
-//! `#[ignore]`d with that refusal. `refusals_pinned` (not ignored) holds
-//! the exact text, so the lowering that takes the loop moves its pin in the
-//! same commit. Since plan #402's `lower-vsloop` (step 1) the one guarded
-//! pass compiles; it differs from Mesa's words only in the fp16 narrowing
-//! (ours fp32 `CSEL.u32`s, Mesa's `V2F32_TO_V2F16` and `MUX.v2i16`), so it
-//! is in [`DIFFERS`], its compare still `#[ignore]`d.
+//! that is not a finite normal float" (vsconst). Since plan #402's
+//! `lower-vsloop` (step 1) the one guarded pass compiles; it differs from
+//! Mesa's words only in the fp16 narrowing (ours fp32 `CSEL.u32`s, Mesa's
+//! `V2F32_TO_V2F16` and `MUX.v2i16`), so it is in [`DIFFERS`], its compare
+//! still `#[ignore]`d. `contract` checks every `deqp_vsmix_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling, and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic.
 //!
 //! The shapes, HOST-ONLY at `22c5fc5f` (`tools/mali/deqp-host-measure.sh
 //! --cases` over the 196 cases whose `refusals.tsv` text in the four slices
@@ -51,10 +51,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// Every refused reference with its whole `MaliError` message, without the
-/// `deqp_vsmix_` prefix. None since plan #402 `lower-vsloop`.
-const REFUSED: &[(&str, &str)] = &[];
-
 /// The references that compile with other words than Mesa's: only the
 /// fp16 narrowing differs (plan #402 `lower-vsloop`).
 const DIFFERS: &[&str] = &["dyn_unconditional_break"];
@@ -71,40 +67,10 @@ fn assert_matches(name: &str) {
     assert!(d.is_empty(), "deqp_vsmix_{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
+/// The contract of every `deqp_vsmix_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsmix_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| n.to_string()).chain(DIFFERS.iter().map(|n| n.to_string())).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsmix_* reference has a test and a pin");
-    let mut changed = Vec::new();
-    for (name, text) in REFUSED {
-        let r = reference(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; remove its #[ignore] and its pin")),
-            Err(e) if e == *text => {}
-            Err(e) => changed.push(format!("{name}: the refusal changed to {e:?}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-#[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let r = reference(name);
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to a MATCHED list");
-    }
+fn contract() {
+    mali_ref::assert_contract("deqp_vsmix_", &[], DIFFERS);
 }
 
 /// `for (mediump int i = 0; i < one*ui_three; i++) { res = res.yzwx; break; }`

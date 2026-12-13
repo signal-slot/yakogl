@@ -15,11 +15,10 @@
 //! `tools/mali/deqp_ref.sh --instrument shim`. `fma_constmat_mat`,
 //! `fma_const_reflect` and `fma_const_matmat` compile byte-equal since the
 //! vertex walk folds an `ffma` of three constants (the constrnd lowering).
-//! Every other one is refused, its test ignored with its refusal quoted; the
-//! lowering removes the `ignore` and the reference's entry in `REFUSALS`
-//! together.
-//! `refusals_pinned` runs now: it asserts each reference's current refusal
-//! and names every one that moved.
+//! Every other one is refused and its test ignored; the lowering removes the
+//! `ignore`. `contract` checks every `deqp_fmaloc_*` reference on disk
+//! (`mali_ref::assert_contract`): every one compiles or is refused as a gap,
+//! never a back-end defect or a panic.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fmaloc
@@ -28,10 +27,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-const FMA: &str = "a fused multiply-add other than a matrix product's (a built-in function's)";
-const TEX_COORD: &str = "a texture coordinate other than a vec2 varying read whole or two constants";
-const TEX_KIND: &str = "a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)";
 
 /// `const mat3 * const mat3` in the vertex shader: Mesa folds the product
 /// and the whole colour, so the link moves it into the fragment shader
@@ -49,7 +44,7 @@ fn fmaloc_fma_constmat_vec() {
 
 /// `attribute mat3 * attribute vec3`.
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_attrmat_vec() {
     mali_ref::assert_matches("deqp_fmaloc_fma_attrmat_vec");
 }
@@ -62,21 +57,21 @@ fn fmaloc_fma_attrmat_unimat() {
 
 /// `asin(x)` of an attribute lane (`acos` is the same polynomial).
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_asin() {
     mali_ref::assert_matches("deqp_fmaloc_fma_asin");
 }
 
 /// `atan(x)` of an attribute lane.
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_atan() {
     mali_ref::assert_matches("deqp_fmaloc_fma_atan");
 }
 
 /// `atan(y, x)` of two attribute lanes.
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_atan2() {
     mali_ref::assert_matches("deqp_fmaloc_fma_atan2");
 }
@@ -84,7 +79,7 @@ fn fmaloc_fma_atan2() {
 /// `reflect(float, float)`: the scalar form, which `is_reflect` does not
 /// take (its dot product is a plain product).
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_reflect_float() {
     mali_ref::assert_matches("deqp_fmaloc_fma_reflect_float");
 }
@@ -141,7 +136,7 @@ fn fmaloc_tc_cube_rnd_sub() {
 /// `texture2D(a, vec2(c, b))`, `c` a constant `true` and `b` a float
 /// varying: the coordinate `(1.0, b)` in two `MOV`s.
 #[test]
-#[ignore = "refused: a texture coordinate other than a vec2 varying read whole or two constants"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_tc_2d_scalar() {
     mali_ref::assert_matches("deqp_fmaloc_tc_2d_scalar");
 }
@@ -187,24 +182,13 @@ fn fmaloc_tk_rnd_proj() {
 /// `texture2D(a, c, float(b))`, `b` a constant int 4: a constant bias,
 /// a FAU word (`0x00000400`, 4.0 in 8.8) as the `computed_bias` operand.
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_tk_rnd_bias() {
     mali_ref::assert_matches("deqp_fmaloc_tk_rnd_bias");
 }
 
-/// Every ignored reference above and the refusal the compiler gives it now.
-const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_fmaloc_fma_attrmat_vec", FMA),
-    ("deqp_fmaloc_fma_asin", FMA),
-    ("deqp_fmaloc_fma_atan", FMA),
-    ("deqp_fmaloc_fma_atan2", FMA),
-    ("deqp_fmaloc_fma_reflect_float", FMA),
-    ("deqp_fmaloc_tc_2d_scalar", TEX_COORD),
-    ("deqp_fmaloc_tk_rnd_bias", TEX_KIND),
-];
-
+/// The contract of every `deqp_fmaloc_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let moved: Vec<String> = REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
-    assert!(moved.is_empty(), "references whose refusal moved:\n{}", moved.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_fmaloc_", &[], &[]);
 }

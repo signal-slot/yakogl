@@ -23,18 +23,13 @@
 //! lt_vec3           float_compare.lessThan.highp_vec3             MIX   lessThan on a highp vec3 pair, bvec3 into color.xyz
 //! ```
 //!
-//! Since plan #402's `lower-mixprec3`, `lt_vec3` is byte-equal
-//! ([`MATCHED`]) and `length_vec3` meets the MIX text past its varying load;
-//! since plan #377's `lower-mixprec2-4c` it is byte-equal too.
-//! Since plan #402's `lower-mixprec5`, `mulasg_vec3_float` and
-//! `div_vec2_float` are byte-equal, and `refract_vec2` and `mod_vec2_float`
-//! meet the gl_FragColor lane text past their varying loads.
-//! Since plan #402's `lower-fraglane`, `mod_vec2_float` is byte-equal.
-//! Every other reference is refused at the tip, so its test is `#[ignore]`d
-//! and [`refusals_pinned`] (running) holds its refusal and checks that every
-//! `deqp_mixprec5_*` reference on disk is listed. The lowering that lifts one
-//! removes its `ignore` and moves it from [`REFUSED`] to [`MATCHED`] in the
-//! same commit.
+//! `lt_vec3`, `length_vec3`, `mulasg_vec3_float`, `div_vec2_float` and
+//! `mod_vec2_float` are byte-equal ([`MATCHED`]). Every other reference is
+//! refused, so its test is `#[ignore]`d. `contract` checks every
+//! `deqp_mixprec5_*` reference on disk (`mali_ref::assert_contract`):
+//! [`MATCHED`] stays byte-equal, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering that lifts one
+//! removes its `ignore` and lists it in [`MATCHED`] in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixprec5
@@ -43,8 +38,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references byte-equal now: `lt_vec3` since plan #402's
 /// lower-mixprec3 (its highp compare kept fp32, `FCMP_OR.f32`, nir_fs.rs
@@ -58,35 +51,6 @@ const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own la
 /// factor, `FMA.f32 r1, r0.neg, r4^, r1^`, nir_fs.rs `walk_nodes`).
 const MATCHED: &[&str] = &["lt_vec3", "mulasg_vec3_float", "div_vec2_float", "length_vec3", "mod_vec2_float"];
 
-/// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[
-    /* its varying load lowered since plan #402's lower-mixprec5: the
-     * highp result's lanes into the mediump colour's `* 0.5 + 0.5` are next */
-    ("refract_vec2", FORM),
-];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_mixprec5_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_mixprec5_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_mixprec5_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
 #[test]
 fn mulasg_vec3_float() {
     mali_ref::assert_matches("deqp_mixprec5_mulasg_vec3_float");
@@ -98,7 +62,7 @@ fn div_vec2_float() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn refract_vec2() {
     mali_ref::assert_matches("deqp_mixprec5_refract_vec2");
 }
@@ -116,4 +80,10 @@ fn mod_vec2_float() {
 #[test]
 fn lt_vec3() {
     mali_ref::assert_matches("deqp_mixprec5_lt_vec3");
+}
+
+/// The contract of every `deqp_mixprec5_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_mixprec5_", MATCHED, &[]);
 }

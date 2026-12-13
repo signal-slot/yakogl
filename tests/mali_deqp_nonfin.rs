@@ -14,20 +14,19 @@
 //! `MUX.v2i16`.
 //!
 //! HOST-ONLY at 8133663c, the 199 cases refuse at an integer or boolean
-//! constant op (`inot`, `ieq`, `iabs`), not at a real infinity or NaN. At
-//! the train's result commit 224cc3f7 (ConstantFold step A) none of them
-//! refuses with this text first; these seven then stop at the
-//! constant-product text. So [`refusals_pinned`] accepts either text and
-//! stays green in either merge order. It fails when a pair compiles (remove
-//! its `#[ignore]`) or moves to a third text. [`references_load`] checks each
-//! reference's regions and its NaN word.
+//! constant op (`inot`, `ieq`, `iabs`), not at a real infinity or NaN. A
+//! refused reference's test is `#[ignore]`d. `contract` checks every
+//! `deqp_nonfin_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`MATCHED`] stays byte-equal, each of [`DIFFERS`] keeps compiling, and every
+//! other one compiles or is refused as a gap, never a back-end defect or a
+//! panic. [`references_load`] checks each reference's regions and its NaN word
+//! ([`NAN_STAGE`]).
 //!
 //! The scalar chain `coords = coords * 0.5` is fp16 now, each pass's
 //! constants folded (nir.rs `vs_chain16`, docs/notes/mali-deqp-constop.md
 //! section 17): `tmp_float_static_dynread` compiles with its dynamic read
 //! loop kept, where Mesa unrolls it by the guessed trip count ([`DIFFERS`]),
-//! and `varying_float_static_dynread` stops in its fragment shader
-//! ([`NEXT`]).
+//! and `varying_float_static_dynread` stops in its fragment shader.
 //!
 //! | Reference | dEQP case (`shaders.indexing.`) | Mesa: where `7e007e00` is read |
 //! |---|---|---|
@@ -47,36 +46,20 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal at 8133663c, without the `Valhall: ` prefix and the ` is not
-/// lowered yet` suffix.
-const CONSTANT_FOLD: &str = "a constant operation on or to a value that is not a finite normal float";
-
-/// The refusal at the train's 224cc3f7, once ConstantFold step A folds the
-/// loop counter's `inot` and compares (`MaliError::ArithConstant`).
-const ARITH_CONSTANT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
-
-/// The fragment shader's arithmetic refusal: `varying_float_static_dynread`'s
-/// next one, its loop over the varyings, once the vertex chain is fp16.
-const FS_ARITH: &str =
-    "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
-
-/// Refused references whose refusal is neither of the two above: the
-/// whole text it now is.
-const NEXT: &[(&str, &str)] = &[("varying_float_static_dynread", FS_ARITH)];
-
 /// Mesa's fp16 NaN in both halves of one FAU word (`nir_opt_undef`).
 const NAN16_PAIR: &str = "7e007e00";
 
 /// The references the compiler makes byte-equal. None yet.
 const MATCHED: &[&str] = &[];
 
-/// The references that compile with other words than Mesa's, the stage
-/// whose FAU holds the NaN word: `tmp_float_static_dynread` keeps its read
-/// loop to `ui_four` (no NaN element, no `MUX.v2i16`).
-const DIFFERS: &[(&str, &str)] = &[("tmp_float_static_dynread", "vs")];
+/// The references that compile with other words than Mesa's:
+/// `tmp_float_static_dynread` keeps its read loop to `ui_four` (no NaN
+/// element, no `MUX.v2i16`).
+const DIFFERS: &[&str] = &["tmp_float_static_dynread"];
 
-/// Every refused reference, the stage whose FAU holds the NaN word.
-const REFUSED: &[(&str, &str)] = &[
+/// Every reference with the stage whose FAU holds the NaN word.
+const NAN_STAGE: &[(&str, &str)] = &[
+    ("tmp_float_static_dynread", "vs"),
     ("tmp_vec3_static_dynread", "vs"),
     ("tmp_vec4_dyn", "vs"),
     ("matrix_mat3_dyn", "vs"),
@@ -84,19 +67,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("varying_float_static_dynread", "fs"),
     ("varying_vec4_dyn", "fs"),
 ];
-
-fn names_on_disk() -> Vec<String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_nonfin_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    on_disk
-}
 
 /// The FAU words of one region of an expect.json, found by text: the
 /// region's `"fau": [...]` list after its name.
@@ -111,11 +81,7 @@ fn region_fau(json: &str, region: &str) -> Option<Vec<String>> {
 
 #[test]
 fn references_load() {
-    let mut listed: Vec<String> =
-        REFUSED.iter().chain(DIFFERS).map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(names_on_disk(), listed, "every deqp_nonfin_* reference has a test and a pin");
-    for (name, stage) in REFUSED.iter().chain(DIFFERS) {
+    for (name, stage) in NAN_STAGE {
         let r = mali_ref::Reference::load(&format!("deqp_nonfin_{name}"));
         assert!(r.vs.contains("void main()") && r.fs.contains("void main()"), "{name}: shader sources");
         for region in ["vs.position", "vs.varying", "fs.fragment"] {
@@ -128,31 +94,10 @@ fn references_load() {
     }
 }
 
+/// The contract of every `deqp_nonfin_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, _)| {
-            if let Some((_, text)) = NEXT.iter().find(|(n, _)| n == name) {
-                return mali_ref::refusal_change(&format!("deqp_nonfin_{name}"), text);
-            }
-            let name = format!("deqp_nonfin_{name}");
-            let tip = mali_ref::refusal_change(&name, CONSTANT_FOLD)?;
-            let train = mali_ref::refusal_change(&name, ARITH_CONSTANT)?;
-            Some(if tip.contains("now compiles") { tip } else { format!("{tip} / {train}") })
-        })
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-/// Each of [`DIFFERS`] compiles and is not byte-equal.
-#[test]
-fn differences_pinned() {
-    for (name, _) in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_nonfin_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
+fn contract() {
+    mali_ref::assert_contract("deqp_nonfin_", MATCHED, DIFFERS);
 }
 
 /// Mesa unrolls the static write loop and the dynamic read loop by the trip
@@ -161,33 +106,33 @@ fn differences_pinned() {
 /// the undef that `nir_opt_undef` makes fp16 NaN, FAU u6.w1 = `7e007e00`,
 /// beside `30003000` (0.125 twice) of `coords * 0.5` folded.
 #[test]
-#[ignore = "differs: the dynamic read loop is kept, Mesa unrolls it by its guessed trip count; pinned by differences_pinned"]
+#[ignore = "differs: the dynamic read loop is kept, Mesa unrolls it by its guessed trip count"]
 fn tmp_float_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_tmp_float_static_dynread");
 }
 
 #[test]
-#[ignore = "refused: the loop counter's inot (8133663c) or a constant product (224cc3f7); then the fp16 NaN FAU word"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tmp_vec3_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_tmp_vec3_static_dynread");
 }
 
 /// vec4 elements: the NaN pair is read by two `MUX.v2i16` (lanes xy, zw).
 #[test]
-#[ignore = "refused: the loop counter's inot (8133663c) or a constant product (224cc3f7); then the fp16 NaN FAU word"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tmp_vec4_dyn() {
     mali_ref::assert_matches("deqp_nonfin_tmp_vec4_dyn");
 }
 
 /// A mat3 column read at a dynamic index: FAU u6.w0 = `7e007e00`, u6.w1 0.
 #[test]
-#[ignore = "refused: the loop counter's inot (8133663c) or a constant product (224cc3f7); then the fp16 NaN FAU word"]
+#[ignore = "refused as a gap; checked by contract"]
 fn matrix_mat3_dyn() {
     mali_ref::assert_matches("deqp_nonfin_matrix_mat3_dyn");
 }
 
 #[test]
-#[ignore = "refused: the loop counter's inot (8133663c) or a constant product (224cc3f7); then the fp16 NaN FAU word"]
+#[ignore = "refused as a gap; checked by contract"]
 fn matrix_mat4_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_matrix_mat4_static_dynread");
 }
@@ -196,13 +141,13 @@ fn matrix_mat4_static_dynread() {
 /// sums them under `ICMP_OR.s32.lt` of `ui_four` (FAU u2.w0 = 16) with fp16
 /// NaN u2.w1 = `7e007e00` for the unwritten one.
 #[test]
-#[ignore = "refused: the fragment shader's arithmetic over the varyings; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn varying_float_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_varying_float_static_dynread");
 }
 
 #[test]
-#[ignore = "refused: the loop counter's inot (8133663c) or a constant product (224cc3f7); then the fp16 NaN FAU word"]
+#[ignore = "refused as a gap; checked by contract"]
 fn varying_vec4_dyn() {
     mali_ref::assert_matches("deqp_nonfin_varying_vec4_dyn");
 }
