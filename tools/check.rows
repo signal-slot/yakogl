@@ -66,10 +66,17 @@ row: tools   scope readers: every tracked file a row reads reaches it (check_sco
 run: python3 -I tools/check_scope_readers.py
 scope: licence
 weight: 2
+reads: tools/check.sh tools/check_live_tests.py tools/check_scope_readers.allow
+  tools/check_scope_readers.py tools/check_tests_reach.py
 
 # the checker's own self-test, on fixture trees
 row: tools   scope readers checker on fixtures (check_scope_readers_selftest.py)
 run: python3 -I tools/check_scope_readers_selftest.py
+reads: tools/check.sh tools/check_scope_readers.allow tools/check_scope_readers.py
+  tools/check_scope_readers_selftest.py
+  tools/testdata/check_scope_readers/doc-unreached/tools/doc_check_test.sh
+  tools/testdata/check_scope_readers/include-unreached/tests/*
+  tools/testdata/check_scope_readers/repo/**
 
 # The live dEQP image tables (tools/cts/baseline-tree.txt, am62p-full-tree.txt,
 # am62p-ms4-tree.txt, common-tree.txt): tools/board_selftest.sh dry-runs the
@@ -78,9 +85,12 @@ run: python3 -I tools/check_scope_readers_selftest.py
 # files, so the tools scope (the catch-all below) reaches them when one changes.
 row: tools   am62p-deqp-images.sh --dry-run reads the live baseline, am62p-full and am62p-ms4 tables
 run: sh -c 'for t in baseline-tree am62p-full-tree am62p-ms4-tree; do tools/cts/am62p-deqp-images.sh --dry-run tools/cts/$t.txt "${TMPDIR:-/tmp}/live-tree-dry" t >/dev/null || exit 1; done'
+reads: tools/cts/am62p-deqp-images.sh tools/cts/am62p-full-tree.txt tools/cts/am62p-ms4-tree.txt
+  tools/cts/baseline-tree.txt
 
 row: tools   common-images.sh --dry-run reads the live common-tree.txt for pi4, am62p and imx8mp
 run: sh -c 'for b in pi4 am62p imx8mp; do tools/cts/common-images.sh --dry-run $b tools/cts/common-tree.txt "${TMPDIR:-/tmp}/live-common-dry" >/dev/null || exit 1; done'
+reads: tools/cts/common-images.sh tools/cts/common-tree.txt
 
 # board.sh am62p with the console from a file (BOARD_UART=file:<path>, the
 # leased console's MCP holds the bridge): dry runs, the refusals, and the
@@ -106,17 +116,77 @@ run: zephyr_werror_image verdin_am62p/am62p54/a53 gl_test am62p-msaa
   -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n -DEXTRA_CONF_FILE=msaa-fbo.conf
 scope: pvr gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION,driver/src/fw/pvr_fw_blob.h set ZEPHYR_WS; make the blob with driver/tools/mkfwblob.sh
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/compat/** driver/drivers/** driver/dts/**
+  driver/include/yakogl_drv/** driver/lib/tisci_zephyr/* driver/rust/Cargo.toml
+  driver/rust/include/** driver/rust/src/* driver/rust/src/board/* driver/rust/src/ffi/**
+  driver/rust/src/firmware/** driver/rust/src/gpu/* driver/rust/src/gpu/pvr/* driver/rust/src/ip/*
+  driver/rust/src/soc/* driver/rust/src/soc/am62p/*
+  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/**
+  driver/samples/zephyr/gl_test/** driver/soc/** driver/src/* driver/src/pvr/generated/**
+  driver/tools/offsetof/** driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/** driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
+  third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/**
+  third_party/mesa-26.2.1/src/util/* third_party/ti-img-rogue-ddk-25.2/** tools/check_rustc_slot.py
+  tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml
+  tools/shaders/internal/es/fbload.frag tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  imx8mp gl_test image with msaa-fbo.conf, -Werror on our C files
 run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp-msaa
   -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y -DEXTRA_CONF_FILE=msaa-fbo.conf
 scope: vivante gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/bindings/**
+  driver/include/yakogl_drv/** driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/*
+  driver/rust/src/board/* driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/vivante/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/imx8mp/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/* driver/samples/zephyr/gl_test/** driver/soc/** driver/src/*
+  driver/src/display/** driver/src/vivante/* driver/src/vivante/hw/** driver/tools/pvrlab/**
+  driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
+  driver/zephyr/lib/board/common/** driver/zephyr/lib/board/imx8mp/*
+  driver/zephyr/lib/board/include/** driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
+  src/shaderc/online/select/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 row: zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror on our C files
 run: zephyr_werror_image rpi_4b gl_test rpi4-msaa -DEXTRA_CONF_FILE=msaa-fbo.conf
 scope: v3d gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/*/*/board.yml driver/boards/*/armadillo_x2/board.yml
+  driver/boards/*/nanopc_t6/board.yml driver/boards/*/ok3572_c/board.yml
+  driver/boards/*/rpi_zero_2w/board.yml driver/boards/*/stm32mp257f_dk/board.yml
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/** driver/rust/Cargo.toml
+  driver/rust/src/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/* driver/samples/zephyr/gl_test/** driver/soc/** driver/src/*
+  driver/src/v3d/** driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/rpi4/**
+  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
+  examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+  examples/triangle-rust/Cargo.toml examples/triangle/** include/** src/* src/core/* src/gl/**
+  src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/v3d/**
+  src/shaderc/online/vivante/** src/v3d/** src/vivante/** third_party/mesa-26.2.1/include/**
+  third_party/mesa-26.2.1/src/broadcom/** third_party/mesa-26.2.1/src/util/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/v3d/* tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The tree key scan (tree_key_scan, tools/check.sh): every path a literal
 # in the test code names is under TEST_TREE_PATHS. A file a test reads
@@ -128,3 +198,4 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 row: tools   tree key: every path a test names is under TEST_TREE_PATHS
 run: tree_key_scan
 scope: treekey local
+reads: **

@@ -40,18 +40,34 @@
 # gate-row: gap-unless: tools/gate/rows/v3d-mesa.sh --probe
 # gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
+# gate-row: reads: driver/src/v3d/** third_party/mesa-26.2.1/include/**
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/** third_party/mesa-26.2.1/src/c11/**
+# gate-row:   third_party/mesa-26.2.1/src/compiler/* third_party/mesa-26.2.1/src/gallium/**
+# gate-row:   third_party/mesa-26.2.1/src/util/* third_party/mesa-26.2.1/src/util/*/u_format.h
+# gate-row:   third_party/mesa-26.2.1/src/util/*/u_format.yaml
+# gate-row:   third_party/mesa-26.2.1/src/util/*/u_format_parse.py
+# gate-row:   third_party/mesa-26.2.1/src/util/*/u_formats.h
+# gate-row:   third_party/mesa-26.2.1/src/util/*/u_perfetto.h tools/v3d/* tools/v3d/mesa-stub/**
 #
 # gate-row: row: run     v3d cl_golden (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh cl_golden
 # gate-row: plan-if: tools/gate/rows/v3d-mesa.sh --tree
 # gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
+# gate-row: reads: driver/src/v3d/* driver/src/v3d/generated/* third_party/mesa-26.2.1/include/*
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/cle/** third_party/mesa-26.2.1/src/util/*
+# gate-row:   tools/v3d/*
 #
 # gate-row: row: run     v3d job_check (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh job_check
 # gate-row: plan-if: tools/gate/rows/v3d-mesa.sh --tree
 # gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
+# gate-row: reads: driver/src/v3d/** third_party/mesa-26.2.1/include/**
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/cle/**
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/clif/**
+# gate-row:   third_party/mesa-26.2.1/src/broadcom/common/** third_party/mesa-26.2.1/src/util/*
+# gate-row:   third_party/mesa-26.2.1/src/util/format/** tools/v3d/*
 set -u
 tree=${MESA_V3D_TREE:-}
 inc=(-Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom

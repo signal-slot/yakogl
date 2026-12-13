@@ -9,6 +9,8 @@
 # gate-row: row: tools   check_rustc_slot.py: the memory classes hold their compilers
 # gate-row: run: tools/check_rustc_slot_selftest.sh
 # gate-row: scope: tools local
+# gate-row: reads: **/Cargo.toml tools/check.sh tools/gate/*.sh tools/check_rustc_slot.py
+# gate-row:   tools/reads/rowtrace.c tools/selftest_checks.sh
 #
 # Pins the compilers' memory classes (tools/check_rustc_slot.py, issue
 # #25313). The table is whole: every class has a measured peak and books at

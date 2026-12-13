@@ -1,6 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/am62p-deqp-images.sh tools/cts/am62p-full-tree.txt
+# gate-reads: tools/cts/am62p-gles3-tree.txt tools/cts/am62p-ms4-tree.txt tools/cts/board-stage.sh
+# gate-reads: tools/cts/gles3-mustpass.txt tools/cts/pi4-gles3-tree.txt
 #
 # board-stage-dryrun-selftest.sh -- BOARD_STAGE_DRY_RUN=1 of tools/cts/board-stage.sh
 # prints what the real run does and does nothing real. No board, no images, no

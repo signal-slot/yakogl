@@ -277,6 +277,20 @@ K added path(s) it cannot answer for`. `tools/check_reads_selftest.sh`
 checks the library, the record and the plan, a reached and an unreached
 row for each rule, the #25243 case among them.
 
+**Declared reads.** A row of the kinds `tools`, `gen`, `run` and `zephyr`
+(a script row) says what it reads: `reads: <glob>...` in its block, globs
+of git's `:(glob)` pathspecs (`*` stops at `/`, `**` crosses it, `**`
+alone is the whole tree). A script's header row reads the script without
+saying so; a self-test that no row names reads itself and what the
+`# gate-reads:` lines of its header name. A row that walks a directory
+(the record slices, a board list) declares a glob that matches a new
+entry there. Every run of `tools/check.sh` that runs rows traces each
+script row with the same library, and `tools/check_reads.py check-row`
+fails a row that passed and read a tracked file its globs do not match,
+naming the file: the row's declaration is wrong, and the fix is in its
+`reads:` lines. A row the trace did not see run (its own program is not
+among its reads) is not judged, and its log says why.
+
 **A change confined to `tests/`** (the scope `tests`; any `tests/` path the
 GPU-named scopes above do not claim, and `tools/release/redaction-scan.allow`)
 runs the cargo test rows, the rows every change reaches (fmt, the licence

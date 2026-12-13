@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/docs/stm32mp257f-dk-display-allow.txt
+# gate-reads: tools/probes/stm32mp257f_dk/linux_display_dump/linux_display_dump.py
 # Host selftest of linux_display_dump.py with fake registers and a fake
 # /sys tree; also checks the allow file and that the script has no write path.
 set -eu

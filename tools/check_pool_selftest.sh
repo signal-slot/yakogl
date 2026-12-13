@@ -7,6 +7,10 @@
 # gate-row: row: tools   check.sh --jobs: the log in order, the counts, a lane
 # gate-row: run: tools/check_pool_selftest.sh
 # gate-row: scope: tools local
+# gate-row: reads: **/*.rs **/Cargo.toml tools/check.sh tools/gate/*.sh tools/check_rustc_slot.py
+# gate-row:   tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py tools/reads/rowtrace.c
+# gate-row:   tools/selftest_checks.sh tools/vivante/etna_shc.c tools/vivante/*.patch
+# gate-row:   tools/vivante/mesa-etna-build.sh
 #
 # Pins tools/check.sh's row pool (--jobs). The same rows give the same log,
 # line for line, with one job and with four: the order is the script's, a

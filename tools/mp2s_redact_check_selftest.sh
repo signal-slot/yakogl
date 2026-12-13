@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt
+# gate-reads: tools/mp2s_redact_check.py
 #
 # mp2s_redact_check_selftest.sh - tools/mp2s_redact_check.py without a board
 # (plan #362, item redact-check).

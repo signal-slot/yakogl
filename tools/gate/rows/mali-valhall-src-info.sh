@@ -8,6 +8,7 @@
 # gate-row: row: run     mali valhall_src_info self-test
 # gate-row: run: tools/gate/rows/mali-valhall-src-info.sh
 # gate-row: scope: mali
+# gate-row: reads: tools/mali/test_valhall_src_info.py tools/mali/valhall_src_info.py
 set -u
 out=$(python3 -I tools/mali/test_valhall_src_info.py 2>&1) || { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4

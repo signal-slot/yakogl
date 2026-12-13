@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/ci_stats.py tools/testdata/ci_stats/**
 """Self-test of tools/ci_stats.py on tools/testdata/ci_stats/ (no network, no token).
 
 Run: python3 -I tools/ci_stats_selftest.py

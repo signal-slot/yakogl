@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/pvr-fwtrace-pr.py tools/cts/testdata/pvr-fwtrace-pr/**
 #
 #   tools/cts/pvr-fwtrace-pr-selftest.sh   (runs under sh)
 #

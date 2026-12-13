@@ -6,6 +6,7 @@
 # throwaway tree. Host only, no board.
 # gate-row: row: tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)
 # gate-row: run: no_board_env bash tools/cts/check-redaction-selftest.sh
+# gate-row: reads: tools/cts/check-redaction.py tools/redact-diff-scan.py
 #
 # check-redaction-selftest.sh - tools/cts/check-redaction.py on a throwaway
 # git repository in $TMPDIR (plan #388, criterion c7).

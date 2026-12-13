@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/record.sh
 #
 # Host self-test of record.sh. No board, no network.
 #   bash tools/probes/rpi5_display/record_selftest.sh

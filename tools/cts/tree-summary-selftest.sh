@@ -6,6 +6,7 @@
 # Host only.
 # gate-row: row: tools   tree-summary-selftest.sh (tree-summary.sh verdict line forms)
 # gate-row: run: no_board_env bash tools/cts/tree-summary-selftest.sh
+# gate-row: reads: tools/cts/tree-summary.sh
 # Self-test of tree-summary.sh: which verdict-line forms it reads (plain,
 # "row NN: " prefixed, tagged labels). Checks the rows it reads, no counts.
 set -u
