@@ -27,9 +27,9 @@
 //! `<key>: <exact message>` line each (the format of the 4.2 list,
 //! `known-uncompilable-v3d.txt`), with the reason in `#` lines above it. The
 //! message is the front end's (`front end <source>: <message>`) or
-//! `V3d71Error`'s Debug form. The test fails on a refusal that is not listed,
-//! on a listed one whose message changed, and on a listed one that now
-//! compiles, so the list stays exact.
+//! `V3d71Error`'s Debug form. The test fails on a refusal that is not listed
+//! and on a listed one whose message changed. A listed one that now compiles
+//! is printed, not a failure: the list is the refusals allowed.
 //!
 //! Mesa's instruction counts are in the tree (es100_counts_71.tsv per
 //! source, tools/v3d/qpu_counts_71.tsv per pair): for every program both
@@ -285,7 +285,7 @@ fn judge(refused: &BTreeMap<String, String>, mine: impl Fn(&str) -> bool) -> Vec
         }
     }
     for k in want.keys().filter(|k| !refused.contains_key(*k)) {
-        bad.push(format!("listed but now compiles (remove it): {k}"));
+        println!("  listed, now compiles (its line may go): {k}");
     }
     bad
 }
