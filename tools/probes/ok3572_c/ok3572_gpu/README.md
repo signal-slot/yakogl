@@ -5,7 +5,7 @@
 The Forlinx OK3572-C's first GPU image (`docs/notes/pre-study-ok3572-c.md`,
 board items B3 and B4 in one image): is the GPU the Mali-G310 the tree
 takes, which variant is it, and does the pinned CSF firmware boot on it?
-Run on the board on 2026-12-12: every line below came as written, with the
+Run on the board on 2026-12-12 (commit `e5f2f045d`): every line below came as written, with the
 values in `docs/notes/rk3572-gpu-power.md` ("What the board read").
 
     west build -p always -b ok3572_c tools/probes/ok3572_c/ok3572_gpu \
