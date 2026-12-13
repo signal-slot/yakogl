@@ -87,6 +87,69 @@ pub fn colour<'s>(out: &'s mut [u64], scratch: &Arena<'_>) -> Result<Preload<'s>
     finish(p, out, scratch)
 }
 
+/// The colour preload program of a frame of several single-sampled 2D
+/// float colour targets, of which those in `mask` (bit k: render target k)
+/// start from their old images (`pan_preload_get_shader` with
+/// `key.surfaces[k]` set for each, pan_fb_preload.c:455-527): the
+/// coordinate as for [`colour`], then for each such target in order a
+/// `txl` of texture index n (the n-th of the frame's preloaded targets,
+/// `tex_hw_index(active_count)`) on its own copy of the coordinate, its
+/// fp32 result stored to colour output k, a BLEND through descriptor k on
+/// the coverage in r60. Mask 0b1 is [`colour`]. Mesa 26.2.1 made the same
+/// words on the shim for masks 0b111 and 0b101
+/// (src/mali/frame_mrt_preload_tests.rs).
+pub fn colour_targets<'s>(out: &'s mut [u64], scratch: &Arena<'_>, mask: u8) -> Result<Preload<'s>, MaliError> {
+    if mask == 0 {
+        return Err(MaliError::Defect(super::Defect::PreloadPlanes));
+    }
+    let ins = scratch.alloc_filled(super::bir::MAX_INSTRS, Ins::NOP).map_err(|_| MaliError::OutOfScratch)?;
+    let mut p = Prog::new(ins);
+    let ld = p.temp()?;
+    let op = Op::LdVarImmF32 { table: COORD_TABLE, index: 0, vecsize: 2 };
+    p.push(Ins::new(op, &[Dest::ssa(ld)], &[Src::of(Idx::Reg(61))]))?;
+    let c = split(&mut p, ld, 2)?;
+    /* every look-up first, then every BLEND, in target order: Mesa's NIR
+     * stores the outputs as it goes, but its BLENDs are emitted after the
+     * look-ups (`bi_emit_fragment_out` at the end of the shader), and the
+     * scheduler moves each up to its look-up (the region's IR, not kept:
+     * BIFROST_MESA_DEBUG=shaders,internal) */
+    let mut words = [[0u16; 4]; 8];
+    /* look-up n reads texture n, the n-th target of the mask */
+    for (n, w) in words.iter_mut().take(mask.count_ones() as usize).enumerate() {
+        /* each look-up's own coordinate vector, as `bi_emit_tex_valhall`
+         * collects one a `tex` (the coordinate stays in r50:r51 and each
+         * TEX's staging pair is a copy of it, preload_mrt3.expect.json) */
+        let sr = alu(&mut p, Op::Collect, &[Src::ssa(c[0]), Src::ssa(c[1])])?;
+        let op = Op::TexSingle {
+            sr_count: 2,
+            mask: 0xf,
+            f16: false,
+            skip: false,
+            lod: LodMode::Zero,
+            dim: TexDim::D2,
+            shadow: false,
+        };
+        let handle = PRELOAD_TEX_HANDLE | ((n as u32) << 16);
+        let t = alu(&mut p, op, &[Src::ssa(sr), Src::of(Idx::Const(handle)), Src::of(Idx::Const(0))])?;
+        *w = split(&mut p, t, 4)?;
+    }
+    for (rt, w) in (0..8u8).filter(|rt| mask >> rt & 1 != 0).zip(&words) {
+        let col = alu(&mut p, Op::Collect, &[Src::ssa(w[0]), Src::ssa(w[1]), Src::ssa(w[2]), Src::ssa(w[3])])?;
+        alu(
+            &mut p,
+            Op::Blend { sr_count: 4, f32: true, u32: false },
+            &[
+                Src::ssa(col),
+                Src::of(Idx::Reg(60)),
+                Src::of(Idx::Special(Special::BlendDescriptor(rt), false)),
+                Src::of(Idx::Special(Special::BlendDescriptor(rt), true)),
+                Src::NULL,
+            ],
+        )?;
+    }
+    finish(p, out, scratch)
+}
+
 /// The per-sample colour preload program: the colour preload of a
 /// multisampled image (`pan_preload_get_shader` for a 2D surface of more than
 /// one sample, pan_fb_preload.c:460-497), which the pre-frame draw runs once
