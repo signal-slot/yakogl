@@ -209,11 +209,13 @@ bwrap() { # bwrap <env...> -- <args...>: imx8mp-gles3-board.sh's output in $W/lo
 	rc=$?
 }
 : > "$W/any.bin"
+# the wrapper hands tools/board.sh the committed table; the row count it must read is that table's own
+NROWS=$(grep -vc -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$HERE/imx8mp-gles3-tree.txt")
 bwrap IMX8MP_BOARD=x2 TREE_IMAGE="$W/any.bin" -- --dry-run tree "$W/tree"
 expect "board.sh wrapper: IMX8MP_BOARD=x2 runs tools/board.sh --dry-run x2 tree" 0 \
 	"imx8mp-gles3-board: tools/board.sh --dry-run x2 tree tools/cts/imx8mp-gles3-tree.txt"
-grep -q '^board.sh x2: tree: 133 rows from .*imx8mp-gles3-tree.txt' "$W/log" \
-	&& grep -q '^DRY host\$ tools/board.sh x2 tally ' "$W/log" && echo "  ok   board.sh x2 read the 133-row table, tally named" \
+grep -q "^board.sh x2: tree: $NROWS rows from .*imx8mp-gles3-tree.txt" "$W/log" \
+	&& grep -q '^DRY host\$ tools/board.sh x2 tally ' "$W/log" && echo "  ok   board.sh x2 read every row of the table ($NROWS), tally named" \
 	|| { echo "  FAIL board.sh x2 tree output"; sed 's/^/       /' "$W/log"; fails=$((fails + 1)); }
 mkdir -p "$W/g/out/x2/es3-fedcba98/zephyr" "$W/g/out/es3-01234567/zephyr"
 mkimg "$W/g/out/x2/es3-fedcba98/zephyr/zephyr.bin"; : > "$W/g/out/es3-01234567/zephyr/zephyr.bin"
@@ -223,7 +225,7 @@ expect "board.sh wrapper: --board x2 defaults to the newest <out>/x2/es3-* image
 grep -q 'no AArch64 Image header' "$W/log" && { echo "  FAIL --board x2 took the Verdin image"; fails=$((fails + 1)); }
 bwrap TREE_IMAGE="$W/any.bin" -- --dry-run tree "$W/tree"
 expect "board.sh wrapper: the default board stays imx8mp" 0 "imx8mp-gles3-board: tools/board.sh --dry-run imx8mp tree"
-grep -q '^board.sh imx8mp: tree: 133 rows' "$W/log" || { echo "  FAIL default board is not imx8mp"; fails=$((fails + 1)); }
+grep -q "^board.sh imx8mp: tree: $NROWS rows" "$W/log" || { echo "  FAIL default board is not imx8mp"; fails=$((fails + 1)); }
 bwrap TREE_IMAGE="$W/any.bin" -- --board am62p tree "$W/tree"
 expect "board.sh wrapper: another board is a usage error" 2 "the board is imx8mp or x2, not 'am62p'"
 if [ ! -e "$W/tree" ] && [ ! -s "$W/touched" ]; then echo "  ok   board.sh wrapper dry runs: nothing written, no stub ran"

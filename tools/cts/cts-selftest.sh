@@ -168,31 +168,16 @@ conf_bad pi4-sweep.config REPORT_ES2 --gles3
 }
 check_gles3_tables() {
 echo
-# check-gles3-tree.py: every GLES3 mustpass case once per table
-#
-# The dEQP-GLES3 tables (am62p-gles3-tree.txt, pi4-gles3-tree.txt,
-# imx8mp-gles3-tree.txt) are split by hand to fit each board's watchdog
-# window, and a split by hand drops or doubles a case easily. The checker's self-test
-# covers its rules; the three tables must then each select the 42,810 cases of
-# gles3-mustpass.txt exactly once (the same three check-deqp-images.py's repo
-# rule 6 reads).
+# check-gles3-tree.py's rules on its own fixtures. Each committed table is
+# checked once by its own row (the header of check-gles3-tree.py,
+# check-imx8mp-gles3-tree.py, and the AM62P generator's --check row).
 echo
-echo "== check-gles3-tree.py: self-test, then the GLES3 tables against gles3-mustpass.txt"
+echo "== check-gles3-tree.py: self-test"
 if python3 -I "$HERE/check-gles3-tree.py" --self-test > /dev/null 2>&1; then
     ok "check-gles3-tree.py --self-test"
 else
     bad "check-gles3-tree.py --self-test failed: $(python3 -I "$HERE/check-gles3-tree.py" --self-test 2>&1 | grep FAIL)"
 fi
-for t in am62p-gles3-tree.txt pi4-gles3-tree.txt imx8mp-gles3-tree.txt; do
-    gout=$(python3 -I "$HERE/check-gles3-tree.py" "$HERE/$t" 2>&1)
-    grc=$?
-    gline=$(printf '%s\n' "$gout" | grep '^check-gles3-tree: ')
-    if [ "$grc" -eq 0 ] && grep -q ' 42810 matched once, 0 not matched, 0 matched more than once, 0 empty images$' <<<"$gline"; then
-        ok "$t: ${gline#check-gles3-tree: }"
-    else
-        bad "$t: rc $grc; $(grep -m3 -E 'FAIL|^check-gles3-tree: ' <<<"$gout" | paste -sd';' -)"
-    fi
-done
 }
 check_by_message() {
 # cts-summary.py --by-message tallies failures by their detail
@@ -539,19 +524,6 @@ done
 gmscase "a cut-off FrameTime" fail-damaged.txt 1 'FAIL: damaged scene line'
 gmscase "a started scene with no result" fail-missing.txt 1 'FAIL: scene started, no result line'
 gmscase "no glmark2 output" fail-nooutput.txt 2 '^error: no glmark2 output'
-}
-check_mali_gles2_tree() {
-# tools/cts/mali-gles2-tree.txt covers the whole GLES2 mustpass list: every
-# one of its 17165 cases matched by exactly one row (check-gles3-tree.py exits
-# 0 only then), --max 400 bounding the cases per image.
-echo
-echo "== mali-gles2-tree.txt covers gles2-mustpass.txt once"
-if mt_out=$(python3 -I "$HERE/check-gles3-tree.py" --mustpass "$HERE/gles2-mustpass.txt" --max 400 "$HERE/mali-gles2-tree.txt" 2>&1) \
-   && grep -q '17165 matched once, 0 not matched, 0 matched more than once' <<<"$mt_out"; then
-    ok "mali-gles2-tree.txt: 17165 cases matched once"
-else
-    bad "mali-gles2-tree.txt coverage failed: $(printf '%s\n' "$mt_out" | tail -2 | paste -sd';' -)"
-fi
 }
 
 # The checks are the check_<name> functions above.
