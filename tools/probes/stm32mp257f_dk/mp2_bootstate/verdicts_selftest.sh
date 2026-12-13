@@ -45,7 +45,7 @@ head_lines() {
   echo "bootstate: fw perf domain 1 level 800000"
   echo "bootstate: fw rc 0 have 0x3 err kind 0 step 0 a 0x0 b 0x0"
   echo "bootstate: power-on level found 800000 set 800000 (asked 0, 0 = the level found)"
-  echo "bootstate: regs rcc-release hash 0x11111111 shown 90 changing 2"
+  echo "bootstate: regs rcc-release hash 0x11111111 shown 28 changing 2"
   echo "mp2_bootstate: build 0123abcd, 1000 WAITs, lifetime 100000 ms"
   echo "bootstate: rcc gpucfgr 0x00000006 (reset released, gate on, sleep gate on)"
   echo "bootstate: rcc muxselcfgr 0x00005555"
@@ -56,7 +56,7 @@ head_lines() {
   echo "bootstate: id feature 0xe0287cad"
   echo "bootstate: ctl clock_control 0x00000100"
   echo "bootstate: ctl fscale 64/64 dvfs-period 0 internal-dfs 0"
-  echo "bootstate: regs hw-init hash 0x22222222 shown 92 changing 3"
+  echo "bootstate: regs hw-init hash 0x22222222 shown 30 changing 3"
   echo "bootstate: gpu-clock 800 (MHz; 800.000 MHz from 1000 WAITs x 65535 cycles in 3276750 ticks, empty 40 ticks, cntfrq 40000000 Hz)"
 }
 

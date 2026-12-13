@@ -7,7 +7,7 @@
  *
  * Every reading is also on the console as it is taken, as "bootstate: ..."
  * lines: the firmware's GPU state before the power-on (gc_power_mp2.c), and
- * the GPU's register window at three points of the driver's bring-up.
+ * the GPU's documented registers at three points of the driver's bring-up.
  */
 #ifndef YAKOGL_STM32MP2_BOOTSTATE_H
 #define YAKOGL_STM32MP2_BOOTSTATE_H
@@ -53,8 +53,8 @@ void mp2_bootstate_fw(const struct yd_mp2_gpu *g);
 /* gc_power_mp2.c, after it: the register block and what the power-on found. */
 void mp2_bootstate_powered(mm_reg_t regs, const struct yd_mp2_gpu_up *up);
 
-/* Read and print the register window 0x000..0x7fc (without 0x010,
- * INTR_ACKNOWLEDGE, which clears on read) as point `point`. The hooks call
+/* Read and print the documented GPU registers (bootstate_mp2.c's list, not
+ * the whole window; never 0x010, INTR_ACKNOWLEDGE, which clears on read) as point `point`. The hooks call
  * it at the three points; a later call reads that point again. */
 void mp2_bootstate_regs(unsigned int point);
 

@@ -12,7 +12,7 @@
  *    attributes, levels, limits and level, every voltage domain and the
  *    clocks named like the GPU or PLL3, all read-only SCMI through OP-TEE
  *    (yd_mp2_gpu_fw_state, soc::stm32mp2::power::fw_state);
- *  - the GPU's register window 0x000..0x7fc at three points of the
+ *  - the GPU's documented registers (the `documented` table below) at three points of the
  *    driver's bring-up: after the RCC reset's release (gc_init_mark's
  *    IDENTIFY step, right after gc_board_power_on), after yd_gc_reset
  *    (gc_init_mark's DONE step) and after yd_gc_hw_init (gc_render_mark's
@@ -22,8 +22,8 @@
  * The window is read twice in a row at each point: a register the two reads
  * disagree on (a counter, an idle bit) is marked '~' and left out of the
  * point's hash, so that the hash compares what a boot leaves behind, not
- * when it was read. 0x010 (INTR_ACKNOWLEDGE) clears on read and is never
- * read; a value 0xdeadde.. (the interconnect's answer for no register) is
+ * when it was read. 0x010 (INTR_ACKNOWLEDGE) clears on read and is not in
+ * the list; a value 0xdeadde.. (the interconnect's answer for no register) is
  * neither printed nor hashed.
  */
 #include <zephyr/kernel.h>
@@ -35,8 +35,22 @@
 
 #include "bootstate_mp2.h"
 
-#define WINDOW_WORDS     (0x800u / 4u)
-#define INTR_ACKNOWLEDGE 0x010u
+/* The registers read, and only these: no blind sweep of the 0x800 window.
+ * Each is named in driver/src/vivante/hw/state_hi.xml.h (Mesa etnaviv's
+ * rules-ng-ng state_hi.xml, the vendored copy src/vivante's regs.rs uses):
+ * VIVS_HI_* 0x000..0x0e8 (clock control, idle state, AXI, chip identity,
+ * specs and minor features, VIVS_HI_PROFILE_TOTAL_CYCLES 0x078 and
+ * VIVS_HI_PROFILE_IDLE_CYCLES 0x07c, the cycle counters), VIVS_PM_* 0x100..
+ * 0x10c (power controls, module controls and status, pulse eater) and
+ * VIVS_MMUv2_AHB_CONTROL 0x3a8. 0x010 (VIVS_HI_INTR_ACKNOWLEDGE) clears on
+ * read and is not in the list. */
+static const uint16_t documented[] = {
+	0x000, 0x004, 0x008, 0x00c, 0x018, 0x01c, 0x020, 0x024, 0x028, 0x02c,
+	0x030, 0x034, 0x048, 0x070, 0x074, 0x078, 0x07c, 0x080, 0x084, 0x088,
+	0x08c, 0x094, 0x09c, 0x0a0, 0x0a8, 0x0e8, 0x100, 0x104, 0x108, 0x10c,
+	0x3a8,
+};
+#define WINDOW_WORDS ARRAY_SIZE(documented)
 #define ABSENT_MASK      0xffffff00u
 #define ABSENT           0xdeadde00u
 #define PER_LINE         6u
@@ -119,17 +133,14 @@ void mp2_bootstate_regs(unsigned int point)
 		return;
 	}
 	for (uint32_t i = 0; i < WINDOW_WORDS; i++) {
-		s_first[i] = i * 4u == INTR_ACKNOWLEDGE ? 0u : sys_read32(s_regs + i * 4u);
+		s_first[i] = sys_read32(s_regs + documented[i]);
 	}
 	*p = (struct mp2_bootstate_point){ .read = true };
 	for (uint32_t i = 0; i < WINDOW_WORDS; i++) {
-		uint32_t off = i * 4u, v;
+		uint32_t off = documented[i], v;
 		bool changing;
 		int w;
 
-		if (off == INTR_ACKNOWLEDGE) {
-			continue;
-		}
 		v = sys_read32(s_regs + off);
 		if ((v & ABSENT_MASK) == ABSENT && (s_first[i] & ABSENT_MASK) == ABSENT) {
 			continue;

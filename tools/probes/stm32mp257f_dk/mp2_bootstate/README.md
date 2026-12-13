@@ -69,12 +69,17 @@ before `main()`:
    `bootstate: fw ! ...` line (the probe goes on). Then the usual
    `gc_power: ...` power-on lines follow, and `bootstate: power-on level
    found <kHz> set <kHz>`.
-2. **Register window** 0x000..0x7fc (0x010, INTR_ACKNOWLEDGE, which clears
-   on read, is never read). The window is read at three points: `rcc-release`
+2. **Registers** (`bootstate_mp2.c`'s `documented` list, not the whole
+   window: no blind read of 0x200..0x7fc). Only offsets that
+   `driver/src/vivante/hw/state_hi.xml.h` (Mesa etnaviv's state_hi.xml)
+   names: `VIVS_HI_*` 0x000..0x0e8 (including the cycle counters 0x078 and
+   0x07c), `VIVS_PM_*` 0x100..0x10c and `VIVS_MMUv2_AHB_CONTROL` 0x3a8.
+   0x010, INTR_ACKNOWLEDGE, clears on read and is never read. They are read
+   at three points: `rcc-release`
    (right after the power-on, from the driver's `gc_init_mark` IDENTIFY
    step), `reset` (after `yd_gc_reset`, `gc_init_mark` DONE) and `hw-init`
    (after `yd_gc_hw_init`, from `gc_render_mark`'s HW step in
-   `gc_render_init`). Each point reads the window twice. Values that are not
+   `gc_render_init`). Each point reads the list twice. Values that are not
    `0xdeadde..` are printed six to a line as `<off>=<value>`. A register the
    two reads disagree on is marked `~` and left out of the point's FNV-1a
    hash, which therefore compares what the boot left and not when it was
@@ -85,7 +90,7 @@ before `main()`:
 - **RCC** (`CONFIG_MP2_BOOTSTATE_RCC`, on by default; read-only), right
   after the build line: `RCC_GPUCFGR` (0x83C: bit 0 the reset, bit 1 the
   clock gate, bit 2 the gate in sleep), `RCC_MUXSELCFGR` (0x1000) and PLL3's
-  seven configuration words (`RCC_PLL3CFGR1` at 0x1338), then PLL3's fields
+  seven configuration words (`RCC_PLL3CFGR1` at 0x1338: PLL4CFGR1 0x1360 less one 0x28 stride; no STM32MP25 RCC header is in the tree, so the printed words are the check), then PLL3's fields
   and its output worked out for each reference the DK has:
   `bootstate: rcc pll3-khz hse <kHz> hsi <kHz>`. The GPU's kernel clock
   `ck_ker_gpu` is a gate on `RCC_GPUCFGR` fed by `ck_pll3` directly, with no
@@ -105,7 +110,7 @@ before `main()`:
   `PM_PULSE_EATER`, then `bootstate: ctl fscale <n>/64 dvfs-period <n>
   internal-dfs <0|1>`: what sets how many core clock edges the shader sees.
   The shader's own state (0x0800 up) is loaded through the front end and
-  cannot be read back over MMIO; the window above is all of it that can.
+  cannot be read back over MMIO; the registers above are all of it that can.
 
 3. **Clock**: `CONFIG_MP2_BOOTSTATE_CLOCK_WAITS` (1000) front-end WAITs of
    0xffff cycles and a fence, against one NOP and a fence. Each is timed with
