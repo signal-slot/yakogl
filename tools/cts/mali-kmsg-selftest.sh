@@ -6,6 +6,7 @@
 # logs per chunk (resets, job timeouts, MMU and CS faults), on its fixtures.
 # gate-row: row: tools   mali-kmsg-selftest.sh (panthor kernel message classifier)
 # gate-row: run: bash tools/cts/mali-kmsg-selftest.sh
+# gate-row: reads: tools/cts/mali-kmsg.py tools/cts/testdata/mali-kmsg/**
 #
 #   tools/cts/mali-kmsg-selftest.sh
 #

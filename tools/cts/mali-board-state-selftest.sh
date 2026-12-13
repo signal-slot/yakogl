@@ -5,6 +5,7 @@
 # Against fake ssh/scp and stubs. Host only.
 # gate-row: row: tools   mali-board-state-selftest.sh (NanoPC-T6 /boot, U-Boot env and module snapshot, fake ssh)
 # gate-row: run: no_board_env bash tools/cts/mali-board-state-selftest.sh
+# gate-row: reads: tools/cts/mali-board-state.sh tools/cts/testdata/mali-board-state/**
 #
 # The self-test of tools/cts/mali-board-state.sh without a board: a fake ssh on
 # PATH (testdata/mali-board-state/bin/ssh) serves canned outputs from

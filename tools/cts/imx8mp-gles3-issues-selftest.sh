@@ -5,6 +5,9 @@
 # Host only, no board.
 # gate-row: row: tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-issues-selftest.sh
+# gate-row: reads: docs/es3/board-recipe-imx8mp.md docs/notes/gc-ubo-const-limit.md src/vivante/**
+# gate-row:   tools/board.sh tools/cts/imx8mp-gles3-causes.tsv tools/cts/imx8mp-gles3-issues.py
+# gate-row:   tools/cts/imx8mp-gles3-merge.py
 #
 # Selftest of imx8mp-gles3-issues.py on synthetic compare output: grouping by cause, sort by count, the
 # verdict filter, --examples, entry order, unknown causes, bad input. Host only; writes under $TMPDIR.
