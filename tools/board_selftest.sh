@@ -2001,6 +2001,22 @@ check "AM62P resets: a counter that started above 0 counts from its start (4 -> 
 check "AM62P resets: 0 only for a run that reached its end; cut short or fatal is absent" \
     eval 'printf "%s\n" "$END_GT" > "$S/end.txt"; [ "$(pvr_resets "$S/end.txt")" = 0 ] &&
           [ "$(pvr_resets "$S/cut.txt")" = absent ] && [ "$(pvr_resets "$S/fatal.txt")" = absent ] && [ "$(pvr_resets "$S/none")" = absent ]'
+# The Armadillo-X2's GC7000UL recoveries (x2_resets, driver/src/vivante/gc_render.c):
+# one "recovering the GPU (" line per recovery, counted only from a console that
+# shows the GPU's bring-up; without one the count is unread, never 0 or absent
+evalb "$(sed -n '/^plain() {/p;/^x2_resets() {/,/^}/p' "$B")"
+X2_UP='07:48:16 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)'
+X2_REC1='07:48:16 E: recovering the GPU (fence timeout): fences 2690..2690 abandoned, 2689 already done'
+X2_REC2='07:48:16 E: recover: GPU reset and re-initialised (reset 1); fences through 2690 report a lost context'
+X2_SUM='07:48:16 deqp: summary: 189 cases begun, 189 with a result, 0 without'
+printf '%s\n' "$X2_UP" "$X2_REC1" "$X2_REC2" "$X2_REC1" "$X2_REC2" "$X2_SUM" > "$S/x2rec2.txt"
+printf '%s\n' "$X2_UP" "$X2_SUM" > "$S/x2rec0.txt"
+printf '%s\n' "$X2_REC1" "$X2_REC2" "$X2_SUM" > "$S/x2late.txt"
+printf '\0\0\0\0' > "$S/x2nul.txt"
+check "x2 resets: two recoveries read 2 (the start line, not the 'recover:' end line, is counted)" eval '[ "$(x2_resets "$S/x2rec2.txt")" = 2 ]'
+check "x2 resets: a console from the bring-up with no recovery reads 0" eval '[ "$(x2_resets "$S/x2rec0.txt")" = 0 ]'
+check "x2 resets: no console, a NUL-only one, or one without the bring-up line is unread (never 0)" \
+    eval '[ "$(x2_resets "$S/none")" = unread ] && [ "$(x2_resets "$S/x2nul.txt")" = unread ] && [ "$(x2_resets "$S/x2late.txt")" = unread ]'
 check "boot_build: absent when the console has none, and without a console" \
     eval '[ "$(boot_build "$TD/pi4-tryboot-TF-29460f96.console.txt")" = "absent (the console has no build line)" ] &&
           boot_build "$S/none" | grep -q "^absent (no console"'
@@ -2217,6 +2233,15 @@ mkrun "$d" board=x2 boot=kexec-dev name=app probe=0 back=1 lost=3 up=40 t_reboot
 echo "594b0202 00000001 00000001 00000000" > "$d/snvs.txt"
 check "x2 kexec-dev: an APP pass record after the jump -> done, DEV, boot_verdict complete" \
     says x2 "$d" "rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:APP .*never a row"
+check "x2 kexec-dev: no console -> resets=unread (the record has no reset field), never absent or 0" \
+    eval 'says x2 "$d" "rc=0 verdict=done .* resets=unread " && ! says x2 "$d" " resets=absent " && ! says x2 "$d" " resets=0 "'
+printf '%s\n' "$X2_UP" "$X2_REC1" "$X2_REC2" > "$d/console.txt"
+check "x2 kexec-dev: a pass record and a console with one GC7000UL recovery -> done_with_resets resets=1 rc 4" \
+    says x2 "$d" "rc=4 verdict=done_with_resets .* resets=1 "
+printf '%s\n' "$X2_UP" > "$d/console.txt"
+check "x2 kexec-dev: a pass record and a console from the bring-up with no recovery -> done resets=0" \
+    says x2 "$d" "rc=0 verdict=done .* resets=0 "
+rm -f "$d/console.txt"
 echo "00000000 00000000 00000000 00000000" > "$d/snvs.txt"
 check "x2 kexec-dev: the record still the cleared one, no console -> no_record rc 4" says x2 "$d" "rc=4 verdict=no_record"
 printf '10:00:01 gl_test: all: 0 of 40 cases failed (40 passed; 0 timed out; first failure case -1 at index -1)\n' > "$d/console.txt"
