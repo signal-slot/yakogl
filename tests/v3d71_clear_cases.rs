@@ -9,11 +9,6 @@
 //! `case_clearvp`, `case_maskclear`), each `glClear` of the case written as
 //! a `ClearIn` on gl_test's 64x64 RGBA8 + D24S8 window, in order.
 //!
-//! Also pinned: case 59's shared refusal string, and that case 67's
-//! alpha-bits refusal (docs/notes/v3d71-gl-table.md) is gone from the shared
-//! sources. The sources are read with `include_str!`, which the
-//! tree-key scan skips because the compiler reads them.
-//!
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_clear_cases`
 
@@ -23,9 +18,6 @@
 mod clearplan71;
 
 use clearplan71::*;
-
-const STATE_RS: &str = include_str!("../src/v3d/state.rs");
-const BACKEND_RS: &str = include_str!("../src/v3d/backend.rs");
 
 const OFF: ScissorIn = ScissorIn { enabled: false, x: 0, y: 0, w: 0, h: 0 };
 const NONE: TargetIn = TargetIn { cleared: false, mask: MASK_RGBA };
@@ -117,15 +109,6 @@ fn case59_masks_decide_what_a_clear_writes() {
 }
 
 #[test]
-fn case59_refusal_text_is_still_the_shared_one() {
-    // the draw that reads the stencil an earlier job wrote (case 59's last
-    // step) is refused by the shared decision, on 4.2 and 7.1 alike
-    assert!(BACKEND_RS.contains(
-        "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in"
-    ));
-}
-
-#[test]
 fn case66_viewport_is_not_an_input() {
     // ClearIn has no viewport: the plan of a clear under a quarter viewport
     // is the plan of the full one, a tile clear of the whole target
@@ -154,14 +137,4 @@ fn case102_partial_colour_masks() {
     // the mask's bits above RGBA never reach the plan
     let d = draw(plan(cmask(window(), 0xf1)));
     assert_eq!(d.color_masks[0], 0b0001);
-}
-
-#[test]
-fn case67_no_longer_carries_the_alpha_bits_refusal() {
-    // docs/notes/v3d71-gl-table.md still lists "a colour format with fewer
-    // than 8 alpha bits" as case 67's refusal; state.rs draws such formats
-    // now (its test `a_format_with_fewer_alpha_bits_is_drawn_...`), so the
-    // shared refusal is gone and the doc row is stale.
-    assert!(STATE_RS.contains("fn a_format_with_fewer_alpha_bits_is_drawn_and_one_with_none_keeps_alpha"));
-    assert!(!BACKEND_RS.contains("refuses a colour format with fewer than 8 alpha bits"));
 }

@@ -103,5 +103,6 @@ pub mod texuni71;
 pub mod tfuplan71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod uniform71;
-#[cfg(feature = "gpu-v3d71")]
+/// In every V3D build: the 4.2 table's read-lost refusals are its
+/// `ZsRefusal71::ReadLost` messages, one text for both tables.
 pub mod zskeep71;

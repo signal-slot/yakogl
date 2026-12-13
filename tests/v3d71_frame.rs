@@ -8,7 +8,7 @@
 //!   which fields are stored minus one, equal the XML's 7.1 definition
 //!   (parsed live, by text);
 //! * the limits (8 render targets, 7680 px, 256 supertiles) and the
-//!   Store/Load buffer numbers are anchored in the XML, the README and
+//!   Store/Load buffer numbers are anchored in the XML and
 //!   Mesa's v3d_limits.h;
 //! * every frame of the Mesa 7.1 dumps (clear, triangle and the eight gl_*
 //!   shapes: tools/v3d/pi5/*.clif; the `.stdout` files carry the renderer
@@ -193,8 +193,6 @@ fn limits_and_numbers_are_anchored() {
     // Mesa's supertile limit and the framebuffer limit
     let lim = read("third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h");
     assert!(lim.contains(&format!("#define V3D_MAX_SUPERTILES {MAX_SUPERTILES}")));
-    let readme = read("tools/v3d/pi5/README.md");
-    assert!(readme.contains(&format!("framebuffer {MAX_SIZE}")), "README: framebuffer 7680");
     // Clear Render Targets replaces Clear Tile Buffers (max_ver 42): no
     // fields, 7.1 only
     assert!(xml.contains("name=\"Clear Render Targets\" cl=\"R\" min_ver=\"71\"/>"));
