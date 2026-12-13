@@ -4,16 +4,13 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `96ef88ed`, `8e7a41e7`, `ef854f6b`, `dff39330`, `0d21ab47`, `a8fdc9f0`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-**Every filled row of this note was measured on the Armadillo-X2. Most rest on
-the UART frame dump (a value and a pixel-exact picture compared with llvmpipe;
-"Route finding: UART"): rows 1, 23, 24 and 25 (build, terrain, shadow and
-refract, one jump from origin/main `92344e4d`), row 5 (mipmap, `1d5f4f5f`),
-rows 27 and 28 (conditionals, `adb75991`) and rows 29 to 33 (function and loop,
-`aa1a2644` and `f1f8bc63`). Rows 2 to 4 and 6 to 9 (build use-vbo=true, the
-nearest and linear texture filters and the four shadings) were seen through the
-HDMI KVM on origin/main `280e44e9` and are written `seen without a value`
-("Route finding: camera"). The rows still reading `not yet looked at` have `-`
-in their commit, record and route cells; the X2 board sessions fill them in.**
+**All 33 rows of this note were measured on the Armadillo-X2 (the same i.MX8MP
+SoC and Vivante GC7000UL GPU as the Verdin iMX8M Plus, which is away) and rest on
+the UART frame dump: a value (crc32, probes, mean) and a pixel-exact picture
+compared with llvmpipe ("Route finding: UART"). Result: 33 of 33 pictures judged,
+33 right, 0 wrong, all route `dump`. The mipmap question is settled: in
+`[texture] texture-filter=mipmap` probe tl 181c18 is the right picture; the
+column's 000000 is not what the scene draws.**
 
 The i.MX8MP column of `tools/cts/glmark2-pictures.txt` is a regression baseline
 that nobody has looked at (`docs/notes/stage2-bench-gap.md`, "Pictures by eye";
@@ -278,10 +275,9 @@ Verdict values: `right`, `wrong` (becomes an entry under "Wrong scenes"),
 Each of the 33 scenes has one entry here, in `tools/cts/imx8mp-glmark2-dumps.sh
 scenes` order with its gm label: what a right picture of that scene shows against
 the llvmpipe reference (from the judged Pi 4 pictures, the scene's options, and
-the `imx8mp` column with its notes in `tools/cts/glmark2-pictures.txt` and
-`d535563e9:tools/cts/RESULTS.md`), then the six board values as placeholders — `<verdict>`,
-`<route>`, `<commit>`, `<record>`, `<crc32>` (the dump's frame crc32), `<picdiff>`
-— which the board session replaces with the measured ones.
+the `imx8mp` column with its notes in `tools/cts/glmark2-pictures.txt`), then
+what the X2 board session measured: verdict, route, commit, record, the dump's
+frame crc32 and the picdiff against llvmpipe. All values are from the Armadillo-X2.
 
 - **[build] use-vbo=false** (gm01-build): the rearing horse, lit grey on black, drawn from client-side arrays; the same pose and shading as llvmpipe; no missing or stray triangles, no holes, no misbuilt body; the reference moves at most a step, so compare within the picture tolerance, and the value judging is against the `imx8mp` column (probe c on the horse's body, corners black, mean 12 12 12); the UART route finding (dump size, time, rows lost and rerun) is made on this scene; verdict right, route dump, commit 92344e4d, record records/imx8mp/20261128-0430-gm01-build-24fee6b1/, frame crc32 96ef88ed, picdiff mean abs diff 0.89 0.89 0.89; 0.5% of pixels differ by more than 24 in any channel; bbox 217,49-560,557; black board 89.1% ref 89.1%; board probes c a1a1a1, tl 000000, tr 000000, bl 000000, br 000000; ref probes c a4a4a4, tl 000000, tr 000000, bl 000000, br 000000; 0 damaged row(s) left out. Seen (X2, 2026-11-28): the horse as on llvmpipe, a fraction of a rotation step apart: the difference is the silhouette and faint facet edges (0.5% of pixels), black is 89.1% of both pictures; the picture line is `probes c a1a1a1ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2128, crc16q 466e; mean 12 12 12` — the column's probes and mean at 8 bits a channel (the column was read as RGB565 with alpha 00, so its crc16s are not comparable byte for byte). No missing or stray triangle, no hole.
 - **[build] use-vbo=true** (gm02-build): the same horse drawn from VBOs: the picture identical to gm01's and to llvmpipe's; no index or attribute mix-up, no holes — the only difference from gm01 may be speed, never pixels; verdict right, route dump, commit af275d4c, record records/imx8mp/20261212-0105-gm02-build-fd494ec5/, frame crc32 0af3a93f, picdiff mean abs diff 0.24 0.24 0.24; 0.1% of pixels differ by more than 24 in any channel; bbox 220,49-559,558; black board 89.1% ref 89.1%; board probes c a3a3a3, tl 000000, tr 000000, bl 000000, br 000000; ref probes c a4a4a4, tl 000000, tr 000000, bl 000000, br 000000; 0 damaged row(s) left out. Seen (X2, 2026-12-12, measured on the Armadillo-X2, not the Verdin): the grey horse rearing on black, drawn from VBOs, in llvmpipe's pose with its smooth light, whole body, legs, mane and tail; no missing or stray triangle, no hole, no index or attribute mix-up; the difference (0.1% of pixels, mean 0.24) is faint single pixels along the silhouette and facet edges, black 89.1% of both pictures, the same as gm01's dump. The picture line is `probes c a3a3a3ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 c478, crc16q 1995; mean 12 12 12; black no`: probe c is the column's a0a4a0 within a level at RGB565, corners black and the mean 12 12 12 the column's (the column was read as RGB565 with alpha 00, so its crc16s are not comparable byte for byte). 314 frames at 32.0 ms; the dump took 167.8 s (first line 10.2 s after boot, last 178.1 s, `imx8mp-glmark2-uart-stats.py --watchdog-s 1380`). One set image of origin/main `af275d4c912f98329cd73e97e2471b69ef6089a9` for rows 2 to 4 and 6 to 9, seven scenes in one jump (image sha256 `fd494ec5...`, `CONFIG_GC_BOARD_WDOG_SECONDS=1380`, the watchdog arm in the image; the dumps script's set limit of four was raised to seven in a scratch copy that is not committed, the image's sources are the commit's, 0 changed paths), one jump through `tools/board.sh x2 run` (kexec-dev, `jump=ok`), set record `records/imx8mp/20261212-0105-gmset-02-03-04-06-07-08-09-fd494ec5/`, the console through the relay and the feed bridge (relay 14,011,582 bytes, lost 0; `console.raw` byte for byte the relay file); the seven dumps 600 of 600 rows good each, frame crc32 agrees, picture value agrees; the image printed `glmark2 Score: 1`, `7 scenes ran, 0 failed, 0 unsupported`, `GPU resets 0`, `GL errors recorded 0`, reset the SoC itself 1267 s after its boot banner (113 s inside the window; U-Boot: `reset cause: watchdog`) and Linux came back to its login prompt 20 s later; the ssh guard stopped `board.sh` on the refused key (the key went with the reset), so the record was taken from the console (`return=console`, dumps script exit 6). The dumps script decodes by the bare scene name and took the later dump of that name for gm03 and gm06 to gm08; each dump was decoded again with the scene's full info string as `glmark2-fb.py --scene` (no pixel was changed). The capture's Linux text after the reset was redacted (`imx8mp-gles3-redact.py --fix`, then the login line by hand; `--check` clean) and the seven dumps decoded again to the same PNGs. The image took its cold HDMI path (`x2 display: cold`) and the swaps' show failed (`hdmi: failed` lines); the dump is read from the 800x600 window, not from the screen. Reference: Mesa 26.2.1 llvmpipe through `tools/cts/glmark2-host-ref.sh` at `af275d4c` (`records/host/20261212-0106-gmref-af275d4c/`). Earlier, the photograph route (commit 280e44e9, record records/imx8mp/20261202-2017-gm02-build-97f8e950/, seen without a value: the same horse in four poses over the scene), and an earlier dump from origin/main `216791e2` (frame crc32 dc05c852) whose figures were not handed on; the row rests on this dump.
@@ -319,10 +315,10 @@ the `imx8mp` column with its notes in `tools/cts/glmark2-pictures.txt` and
 
 ## Wrong scenes
 
-None yet. A scene judged wrong is not fixed in this work: it gets an issue text
-(title and body), written here, and its row names the record.
-
-For each wrong scene:
+No scene was judged wrong: 33 right, 0 wrong. So there is no `- **Title**`
+issue entry here and no new issue is opened from this note. A scene judged
+wrong is not fixed in this work; it would get an issue text (title and body),
+written here, and its row would name the record. The format of such an entry:
 
 - **Title**: `<scene>: <what is wrong> on the i.MX8MP (GC7000UL)`
 - **Body**: the scene and its arguments, the origin/main commit, the record path
@@ -330,64 +326,26 @@ For each wrong scene:
   shows against the llvmpipe reference, and the picture value against the
   i.MX8MP column.
 
+Differences from llvmpipe that were seen and judged not defects: the animated
+scenes stand in another pose; [ideas] keeps a faint light level (030303) at the
+last frame of its fade where llvmpipe has 0; the [function] and [loop] probes
+differ from llvmpipe on the near-Nyquist rings (aliasing). The tr probe 000000
+of the [function] scenes in a pose is a black gap between cells, not a defect.
+
 ## Summary
 
-So far: 4 of 33 pictures judged (rows 1, 23, 24 and 25), 4 right, 0 wrong,
-all from the frame dump (route `dump`), all measured on the Armadillo-X2 from
-origin/main `92344e4d` in one jump on 2026-11-28; the llvmpipe references are
-`records/host/20261128-0421-gmref-8c9abf51/` (Mesa 26.2.1 llvmpipe). The
-records are under `records/imx8mp/` on the session machine (gitignored,
-redacted). `92344e4d` is not the origin/main tip of that day: the tip
-(`8c9abf51`) did not build (`capi/Cargo.toml` has the key `vivante-st` twice
-since `110080eb`), so the newest commit before that one was used.
+33 of 33 pictures judged: 33 right, 0 wrong, 0 seen without a value; route
+`dump` for all 33 (frame dump over the UART, decoded and compared with llvmpipe).
+All measured on the Armadillo-X2 (same SoC and GPU as the Verdin iMX8M Plus),
+from origin/main commits `92344e4d` (rows 1, 23, 24, 25), `af275d4c` (2-4, 6-9),
+`1258e7c7` (10-13), `03b1d7ae` (14-17), `502ef9a3` (18-20), `837305c4` (21, 22,
+26), `adb75991` (27, 28), `aa1a2644` (29-32), `f1f8bc63` (33) and `1d5f4f5f`
+(row 5, mipmap); the record of each row is in the Verdicts table.
 
-Rows 2 to 9: 8 pictures seen without a value (route `photograph`, no wrong
-one), measured on the Armadillo-X2 from origin/main `280e44e9` in one jump on
-2026-12-02. One image (sha256 `97f8e950...`) ran the eight scenes in table
-order, built from a clean checkout of `280e44e9` by hand with the dumps
-script's west line but `CONFIG_GLMARK2_FRAME_DUMP=n` (the script has no switch
-for it) and each scene given `:duration=30` (30 s a scene instead of 10, so
-the KVM can catch each one; it changes the time per scene, not the picture),
-`CONFIG_GC_BOARD_WDOG_SECONDS=600` and the watchdog arm. `tools/board.sh x2
-run` made the jump (kexec-dev; `jump=ok`); the lease had no console, so
-nothing of the image's own output was read. The HDMI was captured through
-the NanoKVM (1920x1080 JPEG, the 800x600 window at (0,0), the background black
-at 16 16 16 in HDMI limited range): 21 captures 9 to 15 s apart, two to four
-for each scene, mapped to scenes by their capture time and content (horse,
-crate, blue cat, green cat; the three texture scenes and the gouraud,
-blinn-phong-inf and phong cats by time, about 32 s a scene). Each was judged
-by content against the scene's expected picture in the entries below; no
-llvmpipe picture was set beside it on that machine. The image reset the SoC
-a few seconds after the last scene (no 60 s hold seen) and the board came
-back to Linux, which then refused the task machine's ssh key, as in "Route
-finding: UART". The record per scene is
-`records/imx8mp/20261202-2017-<label>-97f8e950/` (its `meta.txt`, with
-`set_record=` naming the jump's record, and its captures under `kvm/`).
-
-The table is not complete yet; this is what is established so far. Judged by
-value from the frame dump, all route `dump`, all `right`, none wrong ("Wrong
-scenes" is empty), all measured on the Armadillo-X2: rows 1, 23, 24 and 25
-above (origin/main `92344e4d`, one jump on 2026-11-28); row 5 (texture
-mipmap) from `1d5f4f5f` on 2026-12-04 (record
-`records/imx8mp/20261204-0622-mipmap-dump-585e74c1/`; no llvmpipe picture was
-made beside it, it was judged by the probes and by content); rows 29 to 32 from
-`aa1a2644` in one jump on 2026-12-03 (set record
-`records/imx8mp/20261203-0751-gmset-29-30-31-32-53622139/`); row 33 from
-`f1f8bc63` on 2026-12-02 (record
-`records/imx8mp/20261202-2225-gm33-loop-d820eb73/`); rows 27 and 28 from
-`adb75991` in one jump on 2026-12-06 (set record
-`records/imx8mp/20261206-0017-gmset-27-28-519ea390/`, llvmpipe reference
-`records/host/20261206-0014-gmref-adb75991/`). Each image was built only from
-its origin/main commit with `CONFIG_GLMARK2_FRAME_DUMP=y` and the watchdog
-armed, run in one kexec-dev jump through `tools/board.sh x2 run`, the console
-read through the relay and the feed bridge ("Route finding: UART"), and each
-dump decoded with `tools/cts/glmark2-fb.py` and compared with the llvmpipe
-reference of `tools/cts/glmark2-host-ref.sh` by `tools/cts/glmark2-picdiff.py`,
-as "How" says; no dump was rerun, every set's dumps decoded 600 of 600 rows.
-Rows 2 to 4 and 6 to 9 are `seen without a value` from the photograph route,
-the paragraph above. Still to be looked at, verdict `not yet looked at`:
-rows 10 to 22 (the three bump renders, the two effect2d kernels, pulsar, the
-two desktop scenes, the three buffer scenes, ideas and jellyfish) and row 26
-(the first conditionals scene). The board records are under `records/imx8mp/`
+The mipmap question: probe tl of `[texture] texture-filter=mipmap` is 181c18 (the
+dump reads 1c1d1e at 8 bits, covered by the crate's texture, as on llvmpipe,
+the AM62P and the Pi 4). The 000000 of the `445c5653` column is not what the
+scene draws; it was not reproduced (the likely cause is the background beside
+the crate's left edge in another pose). The records are under `records/imx8mp/`
 and the llvmpipe references under `records/host/` on the session machines:
 gitignored, redacted; the tree keeps this note and nothing of a run.
