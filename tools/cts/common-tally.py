@@ -364,10 +364,15 @@ def read_picture_table(path=PICTURE_TABLE):
         if line.startswith("tolerance "):
             table["tolerance"] = int(line.split()[1])
             continue
-        parts = [p.strip() for p in line.split(" | ", 2)]
+        parts = [p.strip() for p in line.split(" | ")]
+        # a row may end with its provenance, " | <8-hex commit> | records/<board>/<name>"
+        # (tools/cts/glmark2-pictures-column.py); the picture value is the third field
+        if len(parts) == 5 and re.fullmatch(r"[0-9a-f]{8}", parts[3]) and parts[4].startswith("records/"):
+            parts = parts[:3]
         value = parse_picture_value(parts[2]) if len(parts) == 3 else None
         if value is None:
-            raise SystemExit("common-tally: %s:%d is not '<column> | <scene> | <picture value>'" % (path, n))
+            raise SystemExit("common-tally: %s:%d is not '<column> | <scene> | <picture value>"
+                             "[ | <commit> | <record>]'" % (path, n))
         table["columns"].setdefault(parts[0], {})[parts[1]] = value
     return table
 

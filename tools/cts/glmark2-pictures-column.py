@@ -1,38 +1,39 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-r"""Replace one column of tools/cts/glmark2-pictures.txt from a glmark2 run.
+r"""Replace one column of tools/cts/glmark2-pictures.txt from glmark2 runs.
 
 Usage:
   glmark2-pictures-column.py <table> <column> <console log or run dir>
-      --commit <8 hex> --record records/<board>/<name> --header-text <text>
+      --commit <8 hex> --record records/<board>/<name> [--header-text <text>]
       [--out <file> | --in-place] [--check]
   glmark2-pictures-column.py <table> <column> --check
   glmark2-pictures-column.py <table> <column> --dumps <records dir>
-      [--out <file> | --in-place]
-  glmark2-pictures-column.py <table> <column> --dumps <records dir>
-      --commit <8 hex> --record records/<board>/<name> --header-text <text>
-      [--out <file> | --in-place]
+      [--commit <8 hex>] [--out <file> | --in-place]
+  glmark2-pictures-column.py <table> imx8mp --header [--out <file> | --in-place]
 
-The 33 lines come from `common-tally.py --gm-picture-lines <src> <column>`
-(this tool does not parse the console itself). They must be exactly the 33
-default scenes, in the order of the table's host column (of the existing
-column when the table has no host column), each once. The column's lines and
-its single "# <column>:" header are replaced in place; every other line is
-kept byte for byte. Without --out and --in-place the new table goes to stdout.
+A row of a column is
+  <column> | <scene> | <picture value> | <8-hex commit> | records/<board>/<name>
+The last two fields are the row's provenance: the origin/main commit of the
+image that drew the picture and the record (gitignored, on the machine that
+made it) it was read from. A row without them is from a run made before rows
+carried their provenance (the imx8mp rows of 445c5653): an old row. Every row
+still starts with "<column> | ". Records are never copied between machines, so
+each board session fills only its own rows; the imx8mp header is then written
+from the rows (--header), never from one records directory.
 
-Refused (exit 1): a header text without the commit and the record, a commit
-that is not 8 hex digits, a record that is not under records/, a missing,
-extra or duplicate scene, a scene out of order, and any text (header or
-line) matching the redaction regex
-  ([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/
+Console run (the first form): the 33 lines come from `common-tally.py
+--gm-picture-lines <src> <column>` (this tool does not parse the console
+itself). They must be exactly the 33 default scenes, in the order of the
+table's host column (of the existing column when the table has no host
+column), each once; each gets --commit and --record as its provenance. For a
+column other than imx8mp --header-text is required and replaces the column's
+single "# <column>:" header (it must name the commit and the record). For
+imx8mp --header-text is refused: the header comes from the rows (--header)
+and is kept here. Every other line is kept byte for byte. Without --out and
+--in-place the new table goes to stdout.
 
-For the imx8mp column the new header must also read "looked at by eye", then the
-commit, then records/imx8mp/<name> (acceptance c3), contain no "NOT looked at by
-eye", say "X2" (measured on the Armadillo-X2) and name the probe source
-("framebuffer" for UART values, "KVM-approximate" for KVM screenshots).
-
---dumps takes the rows from frame-dump records instead of a console
+--dumps takes rows from frame-dump records instead of a console
 (tools/cts/imx8mp-glmark2-dumps.sh run/take): <records dir> holds one record
 directory per scene, <stamp>-gmNN-<name>-<sha8>/ with gmNN-<name>.png (or is
 one such record). NN is the scene's place in the table's order; of several
@@ -40,17 +41,39 @@ records of one scene the last stamp wins; a *.damaged.png is ignored. Each
 row is computed from the PNG with the board's own probe points (centre and the
 four quarter points, the 40x30 grid: crc16, crc16q, mean, black), in the
 format of the console's "glmark2-picture:" lines (alpha ff). A PNG that is not
-the 800x600 of the glmark2 scenes is refused. Without header options this is
-a partial run: only the rows of the scenes that have a record are replaced,
-every other line, the header included, is kept byte for byte (the imx8mp
-header keeps saying "NOT looked at by eye"). With --commit, --record and
---header-text (the imx8mp header rules above) it is the header step: refused,
-and nothing written, unless all 33 scenes have a record in <records dir>.
+the 800x600 of the glmark2 scenes is refused. Its provenance is the record's
+own: the commit is the first 8 hex digits of the commit= line of the record's
+meta.txt (--commit stands in for a record without one, and must agree with
+one that has it), the record is records/<column>/<record directory name>.
+Only the rows of the scenes that have a record are replaced; every other
+line, the header included, is kept byte for byte. Runs from different record
+directories (different sessions, different machines) add up in the table.
+
+--header (imx8mp only) writes the imx8mp header from the rows in the table and
+needs no records directory: refused, and nothing written, unless every scene's
+row carries its provenance (no old row left). The header says the pictures
+were looked at by eye (frame dumps on the Armadillo-X2, the same SoC and GPU
+as the i.MX8MP; probes are framebuffer values) and names each commit with the
+scenes and records it covers. Run it only when the by-eye verdicts of every
+scene are in docs/notes/imx8mp-glmark2-pictures-by-eye.md.
+
+Refused (exit 1): a header text without the commit and the record, a commit
+that is not 8 hex digits, a record that is not under records/, a missing,
+extra or duplicate scene, a scene out of order, a row whose provenance is not
+"<8 hex> | records/...", and any text (header or line) matching the redaction
+regex
+  ([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/
+
+An imx8mp header (written by --header) must read "looked at by eye", then the
+commit, then records/imx8mp/<name> (acceptance c3), contain no "NOT looked at
+by eye", say "X2" (measured on the Armadillo-X2) and name the probe source
+("framebuffer" for UART values, "KVM-approximate" for KVM screenshots).
 
 --check validates the column of an existing table only: 33 lines in the host
-column's order, one header with an 8-hex commit and a records/ path, nothing
-matching the redaction regex. It prints the state; exit 0 when it is sound,
-1 when not. Exit 2 for a usage error or a run with no picture lines.
+column's order, one header with an 8-hex commit and a records/ path, each
+row's provenance when it has one, nothing matching the redaction regex. It
+prints the state; exit 0 when it is sound, 1 when not. Exit 2 for a usage
+error or a run with no picture lines.
 """
 
 import importlib.util
@@ -65,6 +88,8 @@ SCENES = 33
 REDACT_RE = re.compile(r"([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/")
 COMMIT_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
 RECORD_RE = re.compile(r"records/[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]*[A-Za-z0-9_-]")
+SHA8_RE = re.compile(r"[0-9a-f]{8}")
+META_COMMIT_RE = re.compile(r"^commit=([0-9a-f]{8,40})\s*$", re.M)
 
 
 DUMP_RE = re.compile(r"^gm([0-9]{2})-.+\.png$")
@@ -75,6 +100,10 @@ def _load(name):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+class Refused(Exception):
+    pass
 
 
 def dump_row(png_path, scene):
@@ -99,9 +128,30 @@ def dump_row(png_path, scene):
         w, h, pr, crc, crcq, mean[0], mean[1], mean[2], "yes" if black else "no")
 
 
-def dump_rows(src, column, order):
-    """{scene: line} from the dump records of src (a records dir or one record)"""
-    cands = {}  # NN -> (record name, png path)
+def make_row(column, scene, value, commit, record):
+    return "%s | %s | %s | %s | %s" % (column, scene, value, commit, record)
+
+
+def record_commit(d, override):
+    """the 8-hex commit of a dump record: its meta.txt commit= line, else --commit"""
+    try:
+        with open(os.path.join(d, "meta.txt"), encoding="utf-8", errors="replace") as f:
+            m = META_COMMIT_RE.findall(f.read())
+    except OSError:
+        m = []
+    commit = m[-1][:8] if m else None
+    if commit and override and commit != override:
+        raise Refused("%s: meta.txt names commit %s, --commit says %s" % (os.path.basename(d), commit, override))
+    commit = commit or override
+    if not commit:
+        raise Refused("%s: no commit= line in its meta.txt and no --commit" % os.path.basename(d))
+    return commit
+
+
+def dump_rows(src, column, order, override):
+    """{scene: line} from the dump records of src (a records dir or one record), each row with
+    its record's own provenance"""
+    cands = {}  # NN -> (record name, record dir, png path)
     entries = [(os.path.basename(os.path.normpath(src)), src)]
     if os.path.isdir(src):
         entries += [(n, os.path.join(src, n)) for n in sorted(os.listdir(src))]
@@ -116,15 +166,17 @@ def dump_rows(src, column, order):
             if not 1 <= n <= len(order):
                 raise Refused("%s: scene number %d is outside 1-%d" % (fn, n, len(order)))
             if n not in cands or name >= cands[n][0]:
-                cands[n] = (name, os.path.join(d, fn))
+                cands[n] = (name, d, os.path.join(d, fn))
     if not cands:
         raise Refused("no gmNN-<name>.png in the dump records of %s" % src)
-    return {order[n - 1]: "%s | %s | %s" % (column, order[n - 1], dump_row(path, order[n - 1]))
-            for n, (_, path) in sorted(cands.items())}
-
-
-class Refused(Exception):
-    pass
+    got = {}
+    for n, (name, d, path) in sorted(cands.items()):
+        record = "records/%s/%s" % (column, name)
+        if not RECORD_RE.fullmatch(record):
+            raise Refused("record name %r is not a plain directory name" % name)
+        scene = order[n - 1]
+        got[scene] = make_row(column, scene, dump_row(path, scene), record_commit(d, override), record)
+    return got
 
 
 def usage(msg=None):
@@ -139,6 +191,21 @@ def column_parts(lines, column):
     head = [i for i, l in enumerate(lines) if l.startswith("# %s:" % column)]
     rows = [i for i, l in enumerate(lines) if l.startswith("%s | " % column)]
     return head, rows
+
+
+def row_parts(line):
+    """(column, scene, value, provenance) of a row; provenance is (commit, record), or None
+    for an old row (no provenance fields)"""
+    parts = line.split(" | ")
+    if len(parts) == 3:
+        return parts[0], parts[1], parts[2], None
+    if len(parts) == 5:
+        if not SHA8_RE.fullmatch(parts[3]):
+            raise Refused("row of %s: provenance commit %r is not 8 hex digits" % (parts[1], parts[3]))
+        if not RECORD_RE.fullmatch(parts[4]):
+            raise Refused("row of %s: provenance record %r is not records/<board>/<name>" % (parts[1], parts[4]))
+        return parts[0], parts[1], parts[2], (parts[3], parts[4])
+    raise Refused("a row is not '<column> | <scene> | <value>[ | <commit> | <record>]': %s" % line[:80])
 
 
 def scene_of(line):
@@ -201,15 +268,20 @@ def check_scenes(scenes, order):
 
 
 def check_table(lines, column):
+    """the column is sound; returns the number of rows that carry their provenance"""
     head, rows = column_parts(lines, column)
     if len(head) != 1:
         raise Refused("%d '# %s:' header lines, not 1" % (len(head), column))
     if len(rows) != SCENES:
         raise Refused("%d '%s |' lines, not %d" % (len(rows), column, SCENES))
     check_header(lines[head[0]], column)
+    prov = 0
     for i in rows:
         redaction(lines[i], "line %d" % (i + 1))
+        if row_parts(lines[i])[3] is not None:
+            prov += 1
     check_scenes([scene_of(lines[i]) for i in rows], reference_order(lines, column))
+    return prov
 
 
 def run_tally(src, column):
@@ -222,22 +294,47 @@ def run_tally(src, column):
     return [l for l in p.stdout.splitlines() if l.startswith("%s | " % column)]
 
 
-def replace(lines, column, new, header):
-    head, rows = column_parts(lines, column)
-    if len(head) != 1:
-        raise Refused("the table has %d '# %s:' header lines, not 1" % (len(head), column))
-    if len(rows) != SCENES:
-        raise Refused("the table's %s column has %d lines, not %d" % (column, len(rows), SCENES))
-    out = list(lines)
-    out[head[0]] = header
-    for i, l in zip(rows, new):
-        out[i] = l
-    return out
+def ranges(nums):
+    """'6-9, 12' from [6, 7, 8, 9, 12]"""
+    out, start, prev = [], None, None
+    for n in nums:
+        if start is not None and n == prev + 1:
+            prev = n
+            continue
+        if start is not None:
+            out.append("%d" % start if start == prev else "%d-%d" % (start, prev))
+        start = prev = n
+    if start is not None:
+        out.append("%d" % start if start == prev else "%d-%d" % (start, prev))
+    return ", ".join(out)
 
 
-def main(argv):
+def header_from_rows(lines, column):
+    """the imx8mp header written from the rows' own provenance"""
+    _, rows = column_parts(lines, column)
+    parts = [row_parts(lines[i]) for i in rows]
+    old = [p[1] for p in parts if p[3] is None]
+    if old:
+        raise Refused("%d of %d %s rows have no provenance (old run): %s"
+                      % (len(old), len(parts), column, "; ".join(old)))
+    by_commit = {}  # commit -> ([scene numbers], [records]) in row order
+    for n, p in enumerate(parts, 1):
+        nums, recs = by_commit.setdefault(p[3][0], ([], []))
+        nums.append(n)
+        if p[3][1] not in recs:
+            recs.append(p[3][1])
+    groups = "; ".join("commit %s, scenes %s: %s" % (c, ranges(nums), ", ".join(recs))
+                       for c, (nums, recs) in by_commit.items())
+    return ("# %s: looked at by eye, one frame dump a scene on the Armadillo-X2 (measured on the X2, "
+            "the same SoC and GPU as the i.MX8MP, standing in for the Verdin iMX8MP), read over the UART: "
+            "the probes are framebuffer values, alpha ff. Each row ends with its own commit (the "
+            "origin/main commit of the image) and record (gitignored, on the machine that made it); "
+            "verdicts in docs/notes/imx8mp-glmark2-pictures-by-eye.md. %s." % (column, groups))
+
+
+def parse_args(argv):
     pos, opt = [], {}
-    flags = {"--check", "--in-place"}
+    flags = {"--check", "--in-place", "--header"}
     withval = {"--commit", "--record", "--header-text", "--out", "--dumps"}
     i = 0
     while i < len(argv):
@@ -254,15 +351,33 @@ def main(argv):
         else:
             pos.append(a)
         i += 1
-    opt["table"] = pos[0] if pos else None
-    check = "--check" in opt
-    if "--dumps" in opt and not check:
-        pos.append(opt["--dumps"])
-    if len(pos) not in ((2, 3) if check else (3,)):
-        usage("wrong arguments")
     if "--out" in opt and "--in-place" in opt:
         usage("--out and --in-place exclude each other")
+    modes = [m for m in ("--dumps", "--header") if m in opt]
+    if len(modes) > 1:
+        usage("--dumps and --header exclude each other")
+    if modes and "--check" in opt:
+        usage("--check takes a console run or nothing, not %s" % modes[0])
+    if modes and len(pos) != 2:
+        usage("wrong arguments")
+    if "--header" in opt:
+        if pos[1] != "imx8mp":
+            usage("--header writes the imx8mp header only")
+        if any(k in opt for k in ("--commit", "--record", "--header-text")):
+            usage("--header takes no --commit, --record or --header-text: the header comes from the rows")
+    if "--dumps" in opt and any(k in opt for k in ("--record", "--header-text")):
+        usage("--dumps takes each row's record from its record directory and writes no header "
+              "(the imx8mp header: --header)")
+    if not modes and len(pos) not in ((2, 3) if "--check" in opt else (3,)):
+        usage("wrong arguments")
+    return pos, opt
+
+
+def main(argv):
+    pos, opt = parse_args(argv)
+    opt["table"] = pos[0]
     table, column = pos[0], pos[1]
+    check = "--check" in opt
     with open(table, encoding="utf-8", newline="") as f:
         data = f.read()
     # keep every line's own ending: split on \n only, rejoin the same way
@@ -273,15 +388,30 @@ def main(argv):
 
     try:
         if check and len(pos) == 2:
-            check_table(lines, column)
+            prov = check_table(lines, column)
             head, _ = column_parts(lines, column)
-            print("glmark2-pictures-column: %s: %s ok (%d lines, header %s)"
-                  % (table, column, SCENES, lines[head[0]][:60] + "..."))
+            print("glmark2-pictures-column: %s: %s ok (%d lines, %d with provenance, header %s)"
+                  % (table, column, SCENES, prov, lines[head[0]][:60] + "..."))
             return 0
 
-        if "--dumps" in opt and not any(k in opt for k in ("--commit", "--record", "--header-text")):
+        if "--header" in opt:
+            check_table(lines, column)
+            header = header_from_rows(lines, column)
+            redaction(header, "the header")
+            check_header(header, column)
+            check_imx8mp_header(header)
+            out = list(lines)
+            out[column_parts(lines, column)[0][0]] = header
+            check_table(out, column)
+            return finish(out, trailing, opt, False, column)
+
+        override = opt.get("--commit")
+        if override is not None and not SHA8_RE.fullmatch(override):
+            raise Refused("--commit is not 8 hex digits")
+
+        if "--dumps" in opt:
             order = reference_order(lines, column)
-            got = dump_rows(opt["--dumps"], column, order)
+            got = dump_rows(opt["--dumps"], column, order, override)
             head, rows = column_parts(lines, column)
             if len(head) != 1 or len(rows) != SCENES:
                 raise Refused("the table's %s column is not 1 header and %d lines" % (column, SCENES))
@@ -295,36 +425,41 @@ def main(argv):
             print("glmark2-pictures-column: %d of %d %s rows replaced from the dump records"
                   % (len(got), SCENES, column), file=sys.stderr)
             return finish(out, trailing, opt, False, column)
-        for k in ("--commit", "--record", "--header-text"):
+
+        # a console run
+        for k in ("--commit", "--record"):
             if k not in opt:
                 usage("%s is required" % k)
-        commit, record, text = opt["--commit"], opt["--record"], opt["--header-text"]
-        if not re.fullmatch(r"[0-9a-f]{8}", commit):
-            raise Refused("--commit is not 8 hex digits")
-        if not re.fullmatch(r"records/.+", record):
-            raise Refused("--record is not under records/")
-        redaction(text, "the header text")
+        if column == "imx8mp" and "--header-text" in opt:
+            usage("the imx8mp header comes from the rows (--header), not --header-text")
+        if column != "imx8mp" and "--header-text" not in opt:
+            usage("--header-text is required")
+        commit, record = override, opt["--record"]
+        if not RECORD_RE.fullmatch(record):
+            raise Refused("--record is not records/<board>/<name>")
         redaction(record, "the record")
-        if commit not in text or record not in text:
-            raise Refused("the header text does not name the commit and the record")
-        header = "# %s: %s" % (column, text)
-        check_header(header, column)
-        if column == "imx8mp":
-            check_imx8mp_header(header)
+        head, rows = column_parts(lines, column)
+        if len(head) != 1:
+            raise Refused("the table has %d '# %s:' header lines, not 1" % (len(head), column))
+        if len(rows) != SCENES:
+            raise Refused("the table's %s column has %d lines, not %d" % (column, len(rows), SCENES))
+        header = lines[head[0]]
+        if "--header-text" in opt:
+            text = opt["--header-text"]
+            redaction(text, "the header text")
+            if commit not in text or record not in text:
+                raise Refused("the header text does not name the commit and the record")
+            header = "# %s: %s" % (column, text)
+            check_header(header, column)
 
-        if "--dumps" in opt:
-            order = reference_order(lines, column)
-            got = dump_rows(opt["--dumps"], column, order)
-            if len(got) != SCENES:
-                raise Refused("%d of %d scenes have a dump record: the header step needs all of them"
-                              % (len(got), SCENES))
-            new = [got[s] for s in order]
-        else:
-            new = run_tally(pos[2], column)
+        new = [l + " | %s | %s" % (commit, record) for l in run_tally(pos[2], column)]
         for l in new:
             redaction(l, "a picture line")
         check_scenes([scene_of(l) for l in new], reference_order(lines, column))
-        out = replace(lines, column, new, header)
+        out = list(lines)
+        out[head[0]] = header
+        for i, l in zip(rows, new):
+            out[i] = l
         check_table(out, column)
     except Refused as e:
         print("glmark2-pictures-column: refused: %s" % e, file=sys.stderr)
