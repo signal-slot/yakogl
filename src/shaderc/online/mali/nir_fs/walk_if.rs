@@ -1,0 +1,587 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The walk of an `if` and of guarded passes.
+
+use super::*;
+
+/// An `if` of a highp shader (`Node::If`), as `nir_lower_vars_to_ssa` and
+/// `emit_cf_list` have it: each side walked in its own block (a side with
+/// a nested `if` ends in a later one), the locals and the colour restored
+/// between them, and at the join a phi per lane the sides left different
+/// ([`Fs::phi`]). The condition is a comparison's mask (its low half is
+/// what the branch tests, `emit_if`). A mediump shader's `if` has no
+/// reference (the pair path, [`select`]). `exit` is what the sides may end
+/// in ([`IfExit`]); the `if`'s own end is returned. The tables of the
+/// locals' lanes it keeps ([`Fs::pool`]) are free again when it returns.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk_if(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    cond: Val,
+    then_: &[Node],
+    else_: &[Node],
+    exit: IfExit<'_>,
+    vals: &mut [[Val; 4]],
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    prec: FsPrecision,
+    join: usize,
+) -> Result<Flow, MaliError> {
+    let top = f.ptop;
+    let r = walk_if_sides(f, m, cond, then_, else_, exit, vals, locals, prec, join);
+    f.ptop = top;
+    r
+}
+
+/// [`walk_if`]'s work.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk_if_sides(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    cond: Val,
+    then_: &[Node],
+    else_: &[Node],
+    exit: IfExit<'_>,
+    vals: &mut [[Val; 4]],
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    prec: FsPrecision,
+    join: usize,
+) -> Result<Flow, MaliError> {
+    /* a mediump pass's guard on the loop's one terminator ([`merged_bound`])
+     * is a region as a highp one's: the ladder the optimisations flatten
+     * afterwards ([`select_highp`]; cflow_71_deadloop), and so is an `if`
+     * with a look-up under it, or a pass's guard in a loop with one: the
+     * peephole takes no `tex` (`block_check_for_allowed_instrs`,
+     * nir_opt_peephole_select.c:319), so the `if` keeps its blocks and its
+     * branch ([`kept16`]; cflow_148_texbranch). Another mediump `if` is the
+     * pair path's ([`walk_if16`]) */
+    let merged = matches!(exit, IfExit::Guard(Unroll { merged: true, .. }));
+    let kept = match exit {
+        IfExit::Guard(lp) => holds_look_up(m, lp.nodes),
+        _ => holds_look_up(m, then_) || holds_look_up(m, else_),
+    };
+    /* a mediump kept loop's `if` whose side jumps (its head test, a
+     * `break`): a region, as a highp shader's ([`loop16`]) */
+    let jumps = |r: &[Node]| matches!(r.last(), Some(Node::Break | Node::Continue));
+    let jump16 = f.kept.is_some() && f.loops == 0 && (jumps(then_) || jumps(else_));
+    if !prec.highp && !merged && !kept && !jump16 {
+        return walk_if16(f, m, cond, then_, else_, exit, vals, locals, prec, join);
+    }
+    let Val::Lane(cn, _) = cond else { return Err(MaliError::IfForm) };
+    let kind = |v: Val| match v {
+        Val::Lane(n, _) => Some(f.nir.nodes[n as usize].kind),
+        _ => None,
+    };
+    let compare = |v: Val| matches!(kind(v), Some(Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_))));
+    /* or a kept loop's head test with its counter's compare OR-ed in
+     * ([`loop_cap_limit`]) */
+    let src = f.nir.nodes[cn as usize].src;
+    let capped = kind(cond) == Some(Kind::Alu(Alu::Ior))
+        && compare(src[0])
+        && kind(src[1]) == Some(Kind::Alu(Alu::Icmp(Cmpf::Lt)));
+    /* or a merged terminator's `ior` of a compare and that
+     * ([`merged_break`]) */
+    let inner = |v: Val| match v {
+        Val::Lane(n, _) => f.nir.nodes[n as usize].src,
+        _ => [Val::Undef; 3],
+    };
+    let and_of_compares =
+        |v: Val| kind(v) == Some(Kind::Alu(Alu::Iand)) && compare(inner(v)[0]) && compare(inner(v)[1]);
+    let merged_head = kind(cond) == Some(Kind::Alu(Alu::Ior))
+        && (compare(src[0]) || and_of_compares(src[0]))
+        && kind(src[1]) == Some(Kind::Alu(Alu::Ior))
+        && compare(inner(src[1])[0])
+        && kind(inner(src[1])[1]) == Some(Kind::Alu(Alu::Icmp(Cmpf::Lt)));
+    let capped = capped || merged_head;
+    if !compare(cond) && !capped {
+        return Err(MaliError::IfForm);
+    }
+    if f.nir.nifs >= nir::MAX_IFS {
+        return Err(MaliError::BlockTableFull);
+    }
+    let before = f.nir.cur;
+    let (saved_locals, saved_colour) = (f.push_locals(locals)?, f.colour);
+    /* a nested `if` that ends a side joins where the side's successor
+     * begins: the else side's first instruction after a then side, this
+     * `if`'s own join after the else side (its phis stand before the
+     * outer join's, nir_opt_peephole_select.c:595 keeping the place) */
+    let first_instr = |r: &[Node]| {
+        r.iter().find_map(|n| match *n {
+            Node::Instr(id) => Some(id.0 as usize),
+            _ => None,
+        })
+    };
+    let then_first = f.nir.new_block(before)?;
+    f.nir.cur = then_first;
+    let then_start = f.nir.n;
+    let then_flow = walk_nodes(f, m, then_, vals, locals, prec, false, first_instr(else_).unwrap_or(join), None)?;
+    let then_end = f.nir.n;
+    let then_last = f.nir.cur;
+    let (then_locals, then_colour) = (f.push_locals(locals)?, f.colour);
+    f.load_locals(saved_locals, locals);
+    f.colour = saved_colour;
+    let else_first = f.nir.new_block(before)?;
+    f.nir.cur = else_first;
+    let else_start = f.nir.n;
+    let rest = match exit {
+        IfExit::Guard(lp) => Some(lp),
+        _ => None,
+    };
+    let past_end = rest.is_some() && core::mem::take(&mut f.past_end);
+    let mut else_flow = walk_nodes(f, m, else_, vals, locals, prec, false, join, rest)?;
+    /* the guard's continue side: the rest of the pass, then the passes
+     * after it, each nested in the one before (`complex_unroll_loop_body`,
+     * nir_opt_loop_unroll.c:237-286) */
+    if let (Some(lp), Flow::Next | Flow::Continue) = (rest, else_flow) {
+        if past_end {
+            past_end_lanes(f, m, else_, saved_locals, locals);
+        } else {
+            walk_passes(f, m, lp, vals, locals, prec)?;
+        }
+        else_flow = Flow::Break;
+    }
+    let else_end = f.nir.n;
+    let else_last = f.nir.cur;
+    /* a `break` or `continue` behind a condition the walk could not fold,
+     * in a form `complex_unroll` does not take ([`walk_loop`]) */
+    /* `if (c) break;` in a loop Mesa keeps: the then side's last block
+     * jumps to the loop's exit, carrying the locals as they stand there
+     * ([`walk_kept_loop`]); the join is entered from the else side alone */
+    let brk = match (exit, then_flow, else_flow, f.kept) {
+        (IfExit::Plain, Flow::Break, Flow::Next, Some(lp)) if f.loops == 0 => Some(lp),
+        _ => None,
+    };
+    if let Some(lp) = brk {
+        if f.nbreaks == MAX_BREAKS {
+            return Err(MaliError::BlockTableFull);
+        }
+        let slot = f.nbreaks;
+        let nl = f.nl;
+        f.pool.copy_within(then_locals * nl..(then_locals + 1) * nl, slot * nl);
+        f.breaks[slot] = BreakEdge { lp, block: then_last, slot: slot as u8, colour: then_colour };
+        f.nbreaks += 1;
+    }
+    let flow = match exit {
+        IfExit::Plain if brk.is_some() => Flow::Next,
+        IfExit::Plain if then_flow == Flow::Next && else_flow == Flow::Next => Flow::Next,
+        IfExit::Guard(_) if then_flow == Flow::Break && else_flow == Flow::Break => Flow::Break,
+        IfExit::Continue if then_flow != Flow::Break && else_flow != Flow::Break => Flow::Next,
+        _ => return Err(MaliError::LoopForm),
+    };
+    /* a side of nothing but discards (their compares computed before the
+     * `if`), the other side empty: the GL front end's third
+     * `nir_opt_peephole_select` (limit 0, `discard_ok`, gl_nir_linker.c:
+     * 107-111) folds it into a `demote_if` of the two conditions' `iand`
+     * (`rewrite_intrinsic_conds`, nir_opt_peephole_select.c:350-376), a
+     * form no reference draws */
+    let only_discards =
+        |start: usize, end: usize| start < end && (start..end).all(|id| f.nir.nodes[id].kind == Kind::Discard);
+    if (only_discards(then_start, then_end) && else_start == else_end && else_.is_empty())
+        || (only_discards(else_start, else_end) && then_start == then_end && then_.is_empty())
+    {
+        return Err(MaliError::DiscardForm);
+    }
+    let after = f.nir.new_block(before)?;
+    f.nir.cur = after;
+    /* a phi stands at the join: after both sides, where the instruction
+     * after the `if` is (the `bcsel` the peephole makes of it keeps the
+     * place, nir_opt_peephole_select.c:595); the variables' phis in the
+     * reverse of their first-reference order ([`Fs::rank`]), each
+     * variable's lanes in order (`nir_lower_phis_to_scalar`, one scalar
+     * phi per lane inserted before the vector one). The colour is an
+     * output temporary (`nir_lower_io_to_temporaries`): a side that leaves
+     * it unwritten leaves it undefined, so the written side's value is the
+     * join's (`nir_opt_undef`) */
+    let at = join;
+    let colour = match (then_colour, f.colour) {
+        _ if brk.is_some() => None,
+        (Some(a), Some(b)) if a != b => Some((a, b)),
+        _ => None,
+    };
+    /* the variables a side changed and the colour (`MAX_LOCALS`), by
+     * (rank, local) from the largest down: a scan per phi set, not a table
+     * of every local on this frame ([`Fs::pool`]) */
+    let mut prev = None;
+    loop {
+        let changed = |l: usize| brk.is_none() && f.table(then_locals)[l] != locals[l];
+        let colour_key = colour.map(|_| (f.colour_rank, MAX_LOCALS));
+        let next = (0..f.nl)
+            .filter(|&l| changed(l))
+            .map(|l| (f.rank[l], l))
+            .chain(colour_key)
+            .filter(|k| prev.is_none_or(|p| *k < p))
+            .max();
+        let Some(key) = next else { break };
+        prev = Some(key);
+        let l = key.1;
+        if l == MAX_LOCALS {
+            let Some((a, b)) = colour else { continue };
+            let mut c = [Val::Undef; 4];
+            for (k, v) in c.iter_mut().enumerate() {
+                *v = f.phi(a[k], b[k], at)?;
+            }
+            f.colour = Some(c);
+            continue;
+        }
+        for c in 0..4 {
+            let (a, b) = (f.table(then_locals)[l][c], locals[l][c]);
+            if a == b || a == Val::Undef || b == Val::Undef {
+                locals[l][c] = f.phi(a, b, at)?;
+                continue;
+            }
+            /* a side's value that is a lane of a vector is copied at the
+             * side's end for the phi (`nir_lower_phis_to_scalar`; a texel,
+             * cflow_148_texbranch) */
+            let a = f.phi_src(a, then_last, at)?;
+            let b = f.phi_src(b, else_last, at)?;
+            locals[l][c] = f.phi(a, b, at)?;
+        }
+    }
+    if colour.is_none() && brk.is_none() {
+        f.colour = then_colour.or(f.colour);
+    }
+    let guard = matches!(exit, IfExit::Guard(_));
+    let seq = f.nir.nseq;
+    f.nir.nseq += 1;
+    f.nir.ifs[f.nir.nifs] = nir::IfRegion {
+        cond,
+        before,
+        then_first,
+        then_last,
+        else_first,
+        else_last,
+        after,
+        live: true,
+        guard,
+        brk,
+        seq,
+        single: matches!(exit, IfExit::Guard(Unroll { merged: true, .. })),
+        inot: false,
+    };
+    f.nir.nifs += 1;
+    Ok(flow)
+}
+
+/// An `if` of a mediump shader whose sides only assign booleans (case 112:
+/// `u_false == sideEffectA && funcB()`, the inlined call's two flags set
+/// under the condition): `nir_opt_peephole_select` makes each variable a
+/// `bcsel` of the condition at the join, which the boolean rules fold
+/// (`bcsel(a, true, false)` is `a`, `bcsel(a, false, true)` `inot(a)`,
+/// `bcsel(a, true, a)` `ior(a, a)`, `bcsel(a, a, false)` `iand(a, a)`,
+/// nir_opt_algebraic.py), so no select is left (intbig_case112.stderr's
+/// final NIR has none). A side that writes the colour or anything but a
+/// boolean, or ends in a `break` or `continue`, has no reference.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk_if16(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    cond: Val,
+    then_: &[Node],
+    else_: &[Node],
+    exit: IfExit<'_>,
+    vals: &mut [[Val; 4]],
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    prec: FsPrecision,
+    join: usize,
+) -> Result<Flow, MaliError> {
+    /* a pass's run-time `break` or `continue` (intloop_contloops' `for (i <
+     * 8)`): Mesa's fp16 ladder, no reference lowered */
+    if !matches!(exit, IfExit::Plain) {
+        return Err(MaliError::GuardMediump);
+    }
+    /* a float compare's 16-bit mask (`pan_nir_lower_bool_to_bitsize`):
+     * the flattened `if`s below */
+    let cmp16 = matches!(cond, Val::Lane(n, 0) if matches!(
+        f.nir.nodes[n as usize],
+        NirNode { kind: Kind::Alu(Alu::Fcmp(_) | Alu::Iand), bits: 16, width: 1, .. }
+    ));
+    if !f.mask_lane(cond) && !cmp16 {
+        return Err(MaliError::ControlFlow);
+    }
+    let (saved_locals, saved_colour) = (f.push_locals(locals)?, f.colour);
+    let (looks, discards) = (f.nlook, f.discards);
+    let then_start = f.nir.n;
+    let then_flow = walk_nodes(f, m, then_, vals, locals, prec, false, join, None)?;
+    let then_locals = f.push_locals(locals)?;
+    f.load_locals(saved_locals, locals);
+    let then_colour = core::mem::replace(&mut f.colour, saved_colour);
+    let else_start = f.nir.n;
+    let else_flow = walk_nodes(f, m, else_, vals, locals, prec, false, join, None)?;
+    /* a discard under a flattened `if` of a mediump kept loop: its demote
+     * would not take this `if`'s condition (deqp_loops2_fs_disc_dynamic's
+     * `if (i > 0) if (..) discard;`), no reference lowered */
+    if f.kept.is_some() && f.discards != discards {
+        return Err(MaliError::DiscardForm);
+    }
+    /* the colours agree where one side's lane is an undef (a varying the
+     * vertex shader never writes, [`super::super::link::FsConsts::undef`]):
+     * `nir_opt_undef` takes the other side's (deqp_varylink_unwritten) */
+    let agree = match (then_colour, f.colour) {
+        (Some(a), Some(b)) => (0..4).all(|k| a[k] == b[k] || a[k] == Val::Undef || b[k] == Val::Undef),
+        (a, b) => a == b,
+    };
+    if then_flow != Flow::Next || else_flow != Flow::Next || (!agree && !cmp16) {
+        return Err(MaliError::ControlFlow);
+    }
+    /* `nir_opt_peephole_select` takes sides of ALU work alone, at most
+     * [`nir::PEEPHOLE_LIMIT`] operations each (nir_opt_peephole_select.c:
+     * 543-549): a look-up, a discard or a longer side keeps its branch, a
+     * form no mediump reference draws (cflow_148_texbranch's) */
+    let alu_only = |a: usize, b: usize| {
+        b - a <= nir::PEEPHOLE_LIMIT as usize
+            && f.nir.nodes[a..b].iter().all(|nd| matches!(nd.kind, Kind::Alu(_) | Kind::Uniform { .. }))
+    };
+    if cmp16
+        && (f.nlook != looks
+            || f.discards != discards
+            || !alu_only(then_start, else_start)
+            || !alu_only(else_start, f.nir.n))
+    {
+        return Err(MaliError::ControlFlow);
+    }
+    let not = |f: &mut Fs<'_>, v: Val| f.int_lane(m, AluOp::Bnot, &[ir::Src::id(ir::ValueId(0)); 3], [v; 3], join);
+    /* a lane each side defines its own way: the peephole's `bcsel_pan` of
+     * the compare at the join (cflow_68_armselect.stderr's `%8 = bcsel_pan
+     * %7.xx, %3.xy, %2.xy`), which [`vectorise`] pairs */
+    let sel = |f: &mut Fs<'_>, t: Val, e: Val| match (t, e) {
+        _ if t == e => Ok(t),
+        (t, Val::Undef) => Ok(t),
+        (Val::Undef, e) => Ok(e),
+        /* a boolean's 32-bit select under a float compare: no reference */
+        _ if cmp16
+            && ![t, e].iter().any(|&v| v == Val::Const(u32::MAX) || (f.mask_lane(v) && !f.is_const(v, &[0]))) =>
+        {
+            f.node(Alu::Bcsel, [cond, t, e], join)
+        }
+        /* a mediump kept loop's fp16 lanes under an integer compare (a
+         * `continue`'s flattened rest, [`walk_nodes`]): `MUX.v2i16` on the
+         * mask's low half */
+        _ if f.kept.is_some() && f.loops == 0 && f.mask_lane(cond) && f.is_f16(t) && f.is_f16(e) => {
+            f.node(Alu::Bcsel, [cond, t, e], join)
+        }
+        /* a mediump shader's varying lanes under an integer compare, no
+         * loop kept (the one pass of a loop `wrapper_unroll` drops,
+         * deqp_loops_fs_uncond_break's `res = res.yzwx` under `0 <
+         * ui_three`): the lanes converted as `nir_lower_mediump_io` does,
+         * then `MUX.v2i16` on the mask's low half ([`loop16`]'s route) */
+        _ if f.kept.is_none()
+            && f.nir.nloops == 0
+            && f.mask_lane(cond)
+            && [t, e].iter().all(|&v| f.input_lane(v).is_some()) =>
+        {
+            f.sel16 = true;
+            f.node(Alu::Bcsel, [cond, t, e], join)
+        }
+        _ => Err(MaliError::ControlFlow),
+    };
+    for (l, lanes) in locals.iter_mut().enumerate().take(f.nl) {
+        /* a local of float constants the sides set apart in a lane, under
+         * an fp16 compare: Mesa's one vector `bcsel` of the phi keeps a
+         * lane of equal constants a select too ([`Fs::vsel`]; gm2_fcsel_2's
+         * z). A lane an earlier such `if` selected counts as a constant: a
+         * chain of `if`s is a chain of vector selects (gm2_fcsel_4). Only
+         * under a compare of sums and products of varying lanes
+         * ([`plain_cmp`]), the one the references draw. A boolean's lanes
+         * (`true` is all ones, [`sel`]'s refusal) and a constant that is no
+         * normal fp16 value (an int's) stay as they were, and so does a
+         * scalar local, whose `bcsel`s `nir_opt_vectorize` leaves one lane
+         * each (cond_sequence's `out0` and `out1`: `MUX.v2i16 r1, 0x0,
+         * 0x3C000000.h11, r0.h00`, `MUX.v2i16 r0, 0x3C000000.h11, 0x0,
+         * r0^.h00`, then `MKVEC.v2i16`) */
+        let then_lanes = f.table(then_locals)[l];
+        let float16 = |v: Val| matches!(v, Val::Const(k) if k != u32::MAX && f16_rtne(k).is_some()) || f.is_vsel(v);
+        let whole = cmp16
+            && plain_cmp(f, cond)
+            && (0..4).all(|c| {
+                (float16(then_lanes[c]) && float16(lanes[c])) || (then_lanes[c], lanes[c]) == (Val::Undef, Val::Undef)
+            })
+            && (0..4).any(|c| then_lanes[c] != lanes[c])
+            && (0..4).filter(|&c| lanes[c] != Val::Undef).count() > 1;
+        for (c, e) in lanes.iter_mut().enumerate() {
+            let t = f.table(then_locals)[l][c];
+            if whole && t != Val::Undef && !(t == *e && f.is_vsel(t)) {
+                /* a lane of the vector `bcsel`, not CSE'd with another
+                 * lane of it: `nir_opt_cse` sees the vector, and the lanes
+                 * of the operations that read it stay apart (gm2_fcsel_5's
+                 * x and z blends, each its own `FMA.v2f16`) */
+                let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [cond, t, *e], bits: 16, width: 1 };
+                let id = f.nir.push_node(nd)?;
+                f.origin[id as usize] = join as u16;
+                let v = Val::Lane(id, 0);
+                if !f.is_vsel(v) {
+                    if f.nvsel == f.vsel.len() {
+                        return Err(MaliError::ControlFlow);
+                    }
+                    f.vsel[f.nvsel] = v;
+                    f.nvsel += 1;
+                }
+                *e = v;
+                continue;
+            }
+            *e = match (t, *e) {
+                _ if t == *e => t,
+                /* a side that leaves it undefined (`nir_opt_undef`) */
+                (t, Val::Undef) => t,
+                (Val::Undef, e) => e,
+                (Val::Const(u32::MAX), Val::Const(0)) if !cmp16 => cond,
+                (Val::Const(0), Val::Const(u32::MAX)) if !cmp16 => not(f, cond)?,
+                (Val::Const(u32::MAX), e) if e == cond && !cmp16 => cond,
+                (t, Val::Const(0)) if t == cond && !cmp16 => cond,
+                /* `a && b` of two fp16 compares' masks, the front end's
+                 * `if (a) t = b;` over `t = a`: `bcsel(a, b, a)` is `iand(a,
+                 * b)` (nir_opt_algebraic.py; deqp_fsint3_seqstmt's `RES = RES
+                 * && isOk(out1, ..)`, `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00,
+                 * r1^`), and `a || b`'s `bcsel(a, a, b)` `ior(a, b)` */
+                (t, e) if cmp16 && e == cond && f.mask16(t) => f.logic_masks(Alu::Iand, cond, t, join)?,
+                (t, e) if cmp16 && t == cond && f.mask16(e) => f.logic_masks(Alu::Ior, cond, e, join)?,
+                (t, e) => sel(f, t, e)?,
+            };
+        }
+    }
+    /* the colour is an output temporary: written on one side alone it is
+     * undefined on the other ([`walk_if`]), else a select per lane
+     * (cflow_74_ifoutput: `%6 = bcsel_pan %4, 0x3c00, 0x0`) */
+    f.colour = match (then_colour, f.colour) {
+        (Some(a), Some(b)) => {
+            let mut c = [Val::Undef; 4];
+            for (k, v) in c.iter_mut().enumerate() {
+                *v = sel(f, a[k], b[k])?;
+            }
+            Some(c)
+        }
+        (a, b) => a.or(b),
+    };
+    Ok(Flow::Next)
+}
+
+/// What the sides of an `if` may end in ([`walk_if`]).
+#[derive(Clone, Copy)]
+pub(super) enum IfExit<'a> {
+    /// Both fall through: an `if` of the source.
+    Plain,
+    /// The guard of a pass `complex_unroll` unrolls ([`walk_guard`]): the
+    /// then side is the `break`, the else side the rest of the pass and
+    /// then the loop's later passes; the `if` ends the loop.
+    Guard(Unroll<'a>),
+    /// `if (c) { ...; continue; }` in a pass: the else side the rest of the
+    /// pass, either side ending in the `continue` or falling through; the
+    /// `if` ends the pass.
+    Continue,
+}
+
+/// A loop being unrolled ([`walk_loop`]): its body, the IR instruction its
+/// nodes stand at, and the pass being walked (from 1).
+#[derive(Clone, Copy)]
+pub(super) struct Unroll<'a> {
+    pub(super) nodes: &'a [Node],
+    pub(super) last: usize,
+    pub(super) pass: usize,
+    /// The guard's `if` is the loop's one terminator ([`merged_bound`]).
+    pub(super) merged: bool,
+}
+
+/// The passes of loop `lp` after its pass `lp.pass`, each walked until a
+/// `break` ends the loop: a folded one, or a guard that took the passes
+/// after it into its continue side ([`walk_guard`]). A loop that runs past
+/// [`MAX_UNROLL_ITERATIONS`] passes has no limiting terminator Mesa
+/// unrolls by ([`MaliError::LoopForm`]).
+pub(super) fn walk_passes(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    lp: Unroll<'_>,
+    vals: &mut [[Val; 4]],
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    prec: FsPrecision,
+) -> Result<(), MaliError> {
+    let mut pass = lp.pass;
+    loop {
+        if pass >= MAX_UNROLL_ITERATIONS {
+            return Err(MaliError::LoopForm);
+        }
+        pass += 1;
+        let next = Unroll { pass, ..lp };
+        let first = f.nir.n;
+        let flow = walk_nodes(f, m, lp.nodes, vals, locals, prec, false, lp.last, Some(next))?;
+        /* a later pass a guard nests in this one ([`walk_guard`]) keeps its own */
+        for id in first..f.nir.n {
+            if f.pass[id] == 0 {
+                f.pass[id] = pass as u8;
+            }
+        }
+        if flow == Flow::Break {
+            return Ok(());
+        }
+    }
+}
+
+/// `if (c) break;` in pass `lp.pass` of a loop, `c` a run-time value: the
+/// loop's other terminator, the one `complex_unroll` (nir_opt_loop_unroll.c:
+/// 338-455) takes besides the limiting one, its counter's test folded in
+/// every pass ([`walk_passes`]). Each pass's copy is nested in the continue
+/// side of the previous one's guard (`get_complex_unroll_insert_location`,
+/// :222): an `if` whose then side is the `break` (the locals as they stand,
+/// at the loop's exit) and whose else side is `rest`, the rest of the pass,
+/// then the later passes; the join's phis are the values the loop leaves.
+/// Mesa takes a loop with exactly two terminators, one of them limiting
+/// (:1129-1150): a second run-time `break` keeps the loop, which no
+/// reference draws. What the optimisations make of the nest
+/// ([`nir::Nir::inverted_guards`], `peephole_select`): measured on gl_test's
+/// databreak, case 87 (docs/notes/mali-loop-break.md).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk_guard(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    c: Val,
+    at: ir::ValueId,
+    rest: &[Node],
+    lp: Unroll<'_>,
+    vals: &mut [[Val; 4]],
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    prec: FsPrecision,
+) -> Result<Flow, MaliError> {
+    if f.guard != u32::MAX && f.guard != at.0 {
+        return Err(MaliError::LoopForm);
+    }
+    f.guard = at.0;
+    /* a mediump float counter's test and the guard on it are one
+     * terminator, `fge(i, fmin(x, C))` (see [`merged_bound`]) */
+    let (c, merged) = match (prec.highp, merged_bound(m, lp.nodes, at), f.alu_of(c)) {
+        (false, Some(bound), Some((Alu::Fcmp(Cmpf::Ge), [i @ Val::Const(_), x, _]))) => {
+            let fm = f.node(Alu::Fmin, [x, Val::Const(bound), Val::Undef], at.0 as usize)?;
+            (f.node(Alu::Fcmp(Cmpf::Ge), [i, fm, Val::Undef], at.0 as usize)?, true)
+        }
+        _ => (c, false),
+    };
+    /* a mediump pass of a loop unrolled by the array it reads: the ladder
+     * of its one terminator, as a merged one's ([`read_trips`]) */
+    let merged = merged || (!prec.highp && read_trips(m, lp.nodes).is_some());
+    let exit = IfExit::Guard(Unroll { merged, ..lp });
+    walk_if(f, m, c, &[Node::Break], rest, exit, vals, locals, prec, lp.last)
+}
+
+/// The pass past the end of the array a mediump loop reads ([`read_trips`]),
+/// walked as `rest`: its read is out of bounds, an undefined value that
+/// Mesa's `nir_opt_undef` carries through the sum it feeds and
+/// `nir_lower_undef_to_zero` leaves alone, so the float lanes that pass
+/// stores from that read are the fp16 NaN (`0x7E00`, [`super::super::select::PAST_END_NAN`]; the `u3.w0` side of
+/// deqp_loops2_fs_idx_tmp_float_dldl's innermost `MUX.v2i16`). A lane the
+/// pass stores from no array element keeps the value it computes.
+pub(super) fn past_end_lanes(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    rest: &[Node],
+    before: usize,
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+) {
+    let arrays = array_element_locals(m);
+    for (l, lanes) in locals.iter_mut().enumerate().take(f.nl) {
+        let float = m.locals.get(l).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32);
+        if !float || !stores_from_array(m, rest, l, &arrays) {
+            continue;
+        }
+        for (c, v) in lanes.iter_mut().enumerate() {
+            if *v != f.table(before)[l][c] {
+                *v = Val::Const(super::super::select::PAST_END_NAN);
+            }
+        }
+    }
+}
