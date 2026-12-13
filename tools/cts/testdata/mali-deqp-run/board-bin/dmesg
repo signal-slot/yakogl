@@ -1,8 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# The fake board's dmesg: FAKE_BOARD/kmsg is its ring; -w follows it, for at
-# most 300 s (a board that went away is never told to stop; the self-test
-# also ends it on exit).
-if [ "${1-}" = -w ]; then exec timeout 300 tail -n +1 -f "$FAKE_BOARD/kmsg"; fi
+# The fake board's dmesg: FAKE_BOARD/kmsg is its ring. -w with its output in
+# a file (the runner's `nohup dmesg -w > <stage>/dmesg-<label>.log`) makes that
+# file a hard link of the ring, so every line written to the ring is in the
+# capture at once, as a real dmesg -w gives it within the runner's settle.
+# Following with tail -f did not: its latency is the tail's (uutils' tail -f
+# passed a line on after 0.5-0.8 s, past the self-test's KMSG_SETTLE_S=0.3,
+# and the end marker was missing). It stays a process for the runner to kill,
+# for at most 300 s (a board that went away is never told to stop; the
+# self-test also ends it on exit, by the ring's path in its arguments).
+if [ "${1-}" = -w ]; then
+  out=$(readlink "/proc/$$/fd/1")
+  if [ -f "$out" ] && ln -f "$FAKE_BOARD/kmsg" "$out" 2> /dev/null; then
+    exec timeout 300 tail -n 0 -f "$FAKE_BOARD/kmsg" > /dev/null
+  fi
+  exec timeout 300 tail -n +1 -f "$FAKE_BOARD/kmsg"
+fi
 cat "$FAKE_BOARD/kmsg"
