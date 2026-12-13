@@ -1,6 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: docs/notes/stm32mp257f-dk-standalone.md driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt
+# gate-reads: tools/mp2s_varname_check.sh
 #
 # mp2s_varname_check_selftest.sh - tools/mp2s_varname_check.sh without a board.
 #

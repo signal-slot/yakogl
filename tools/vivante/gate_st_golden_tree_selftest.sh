@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py tools/vivante/*
 #
 # gate_st_golden_tree_selftest.sh - a gate row of the STM32MP257F's GPU
 # (issues #7, #1281): the ST row's golden command stream (gate_st.sh golden)

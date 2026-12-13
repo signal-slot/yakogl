@@ -1,6 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/build.sh driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: tools/*.py tools/board-stm32mp2-standalone.sh tools/testdata/mp2s-env/both-bad.bin
+# gate-reads: tools/testdata/mp2s-env/counting2.bin tools/testdata/mp2s-env/one-copy-bad.bin
+# gate-reads: tools/testdata/mp2s-env/pristine.bin
 #
 # board_stm32mp2_standalone_selftest.sh - tools/board-stm32mp2-standalone.sh
 # without a board. Checks: every verb under --dry-run (exit 0, "DRY board"

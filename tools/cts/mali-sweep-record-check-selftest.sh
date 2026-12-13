@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/mali-sweep-record-check.py tools/cts/testdata/mali-sweep-record-check/**
 # Self-test for tools/cts/mali-sweep-record-check.py (host only, no board).
 #
 # Builds a good synthetic record and one bad record per failure mode under

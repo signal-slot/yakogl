@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/throttled.sh
 #
 #   tools/probes/rpi5_display/throttled_selftest.sh
 #

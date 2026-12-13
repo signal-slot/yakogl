@@ -5,6 +5,14 @@
 # Against fake ssh/scp and stubs. Host only.
 # gate-row: row: tools   glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end)
 # gate-row: run: no_board_env bash tools/cts/glmark2-mali-e2e-selftest.sh
+# gate-row: reads: driver/tools/kexec-zephyr/board_lock.sh tools/cts/common-tally.py
+# gate-row:   tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py
+# gate-row:   tools/cts/glmark2-host-ref.sh tools/cts/glmark2-mali-tally.py
+# gate-row:   tools/cts/glmark2-pictures.txt tools/cts/mali-glmark2-build.sh
+# gate-row:   tools/cts/mali-glmark2-pbuffer.patch tools/cts/mali-glmark2-run.sh
+# gate-row:   tools/cts/mali-kmsg.py tools/cts/testdata/glmark2-mali-e2e/**
+# gate-row:   tools/cts/testdata/mali-glmark2-run/** tools/mali/panthor-gles/*
+# gate-row:   tools/mali/panthor/board-profile.sh
 #
 # End to end, without a board, GLMARK2_SRC, a cross compiler or the network:
 # the NanoPC-T6 glmark2-es2 chain of plan #332, each script as it is on main.

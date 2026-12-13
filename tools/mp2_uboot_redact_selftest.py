@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2_uboot_redact_check.py
 """Host self-test of tools/mp2_uboot_redact_check.py on DK U-Boot run records
 generated here (plan #357, item uboot-redact-check).
 

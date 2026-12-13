@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deqp-uart-tally.py tools/cts/mp2-p9-c3-check.sh tools/cts/mp2-p9-diff.py
+# gate-reads: tools/cts/testdata/mp2-p9-tree/**
 #
 #   tools/cts/mp2_p9_c3_check_selftest.sh
 #

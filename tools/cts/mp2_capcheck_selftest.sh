@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/mp2-capcheck.py
 # Host selftest of mp2-capcheck.py: synthetic console captures, no board.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)

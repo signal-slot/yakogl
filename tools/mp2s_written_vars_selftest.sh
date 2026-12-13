@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: docs/notes/stm32mp257f-dk-standalone.md driver/tools/mp2-standalone/build.sh
+# gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd
+# gate-reads: driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt tools/*.py
+# gate-reads: tools/board-stm32mp2-standalone.sh tools/mp2s_fakeboard.sh
+# gate-reads: tools/testdata/mp2s-env/pristine.bin
 #
 # mp2s_written_vars_selftest.sh - the variables the DK standalone runner and
 # tools/mp2s_env_plan.py actually WRITE, collected from behaviour:

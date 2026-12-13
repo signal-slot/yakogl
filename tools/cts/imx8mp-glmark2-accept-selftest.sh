@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/glmark2-pictures.txt tools/cts/imx8mp-glmark2-accept.sh
+# gate-reads: tools/cts/imx8mp-glmark2-dumps.sh tools/cts/imx8mp-glmark2-verdicts.py
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-verdicts/skeleton.md
 # Self-test of imx8mp-glmark2-accept.sh on synthetic notes built from the real
 # skeleton note. Needs bash, python3, git and TMPDIR. Exit 2 if TMPDIR is unset.
 set -u

@@ -1,6 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/kexec-zephyr/board_lock.sh tools/cts/check-gles3-tree.py
+# gate-reads: tools/cts/mali-deqp-run.sh tools/cts/mali-deqp-tally.py
+# gate-reads: tools/cts/testdata/mali-deqp-e2e/mustpass.txt
+# gate-reads: tools/cts/testdata/mali-deqp-e2e/tree.txt tools/cts/testdata/mali-deqp-run/bin/**
+# gate-reads: tools/cts/testdata/mali-deqp-run/board-bin/**
+# gate-reads: tools/cts/testdata/mali-deqp-run/fixture-build/**
+# gate-reads: tools/cts/testdata/mali-deqp/runner-percase/deqp-gles2
+# gate-reads: tools/cts/testdata/mali-deqp/shaders/mustpass.txt
+# gate-reads: tools/cts/testdata/mali-deqp/shaders/tree.txt tools/mali/panthor/board-profile.sh
+# gate-reads: tools/selftest_checks.sh
 #
 # Without a board: tools/cts/mali-deqp-run.sh writes refusals/<label>.txt (the
 # chunk's stdout and stderr merged in print order) and mali-deqp-tally.py

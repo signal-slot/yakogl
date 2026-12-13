@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/v3d/check71.sh
 #
 # Pins the exit status and summary of tools/v3d/check71.sh on its ok, gap and
 # failure paths, with scripts made in temporary directories (CHECK71_DIR):

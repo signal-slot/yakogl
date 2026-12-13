@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mali/refusal-compare.sh tools/selftest_checks.sh
 #
 # Host only, no cargo, no dEQP: tools/mali/refusal-compare.sh over synthetic
 # measurements written under $TMPDIR, in the two forms it reads: board-form

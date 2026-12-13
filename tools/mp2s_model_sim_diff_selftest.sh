@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd tools/mp2s_model.py
+# gate-reads: tools/mp2s_model_sim_diff.py tools/mp2s_script_sim.py
 #
 # mp2s_model_sim_diff_selftest.sh - tools/mp2s_model_sim_diff.py without a
 # board (plan #362, item model-sim-diff).

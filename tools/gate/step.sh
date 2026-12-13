@@ -13,9 +13,11 @@ STEP_TAKEN=0
 step() {
   STEP_TAKEN=0
   local label="$1" n row_uses=$ROW_USES row_key=$ROW_KEY row_needs=$ROW_NEEDS row_needs_how=$ROW_NEEDS_HOW h pull=$LANE_PULL
-  local row_w=$ROW_WEIGHT
+  local row_w=$ROW_WEIGHT row_reads=$ROW_READS row_reads_at=$ROW_READS_AT
   shift
   LANE_PULL=0
+  ROW_READS=
+  ROW_READS_AT=
   ROW_USES=
   ROW_KEY=
   ROW_NEEDS=
@@ -37,7 +39,7 @@ step() {
   fi
   if [ "$pull" -eq 0 ] && ! wanted && ! script_row_wanted "$label" "$@"; then
     ROW_TESTS=
-    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$row_reads" "$row_reads_at" "$@"
     skip "$label"
     return 0
   fi
@@ -52,7 +54,7 @@ step() {
   if [ "$pull" -eq 1 ] && [ "$ONLY_PULLER_LEFT" -eq 0 ]; then only_out=0; fi
   ONLY_PULLER_LEFT=$only_out lane_writers "$label" "$row_uses"
   if [ "$only_out" -eq 1 ]; then
-    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$row_reads" "$row_reads_at" "$@"
     for h in $row_uses; do
       case "$h" in w:tree) ;; w:?*) LANE_SKIPPED_ONLY[${h#w:}]=1 ;; esac
     done
@@ -102,6 +104,9 @@ step() {
   lane_deps "$n" "$row_uses"
   [ "$PRUNE" -eq 0 ] || printf '%s\n' "$row_uses" > "$ROWS/$n.uses"
   start_watch
+  # the row's reads, for run_row's process (the trace's judgement)
+  RUN_READS=$row_reads
+  RUN_READS_AT=$row_reads_at
   if [ "$JOBS" -eq 1 ]; then
     [ "$PRUNE" -eq 0 ] || prune_sets "$n"
     run_row "$n" "$ROW_DEPS" "$row_key" "$@"
@@ -172,11 +177,13 @@ run_row() (
       shift $((i - 1))
     fi
   fi
-  # a recording run: the row's processes, this shell from here on included,
-  # write their trace into a directory of the row's own (the shim starts a
-  # file there when ROWTRACE_DIR changes), reduced when the row ends
-  if [ -n "$READS_DIR" ]; then
-    mkdir -p "$READS_DIR/trace/$n" && export ROWTRACE_DIR="$READS_DIR/trace/$n"
+  # a traced row (one that declares its reads, or every row of a recording
+  # run): the row's processes, this shell from here on included, write
+  # their trace into a directory of the row's own (the shim starts a file
+  # there when ROWTRACE_DIR changes), judged and reduced when the row ends
+  local traced=0
+  if [ -n "$TRACE_DIR" ] && { [ -n "$READS_DIR" ] || [ -n "$RUN_READS" ]; }; then
+    mkdir -p "$TRACE_DIR/trace/$n" "$TRACE_DIR/rows" "$TRACE_DIR/deps" && export ROWTRACE_DIR="$TRACE_DIR/trace/$n" && traced=1
   fi
   if [ -n "$key" ] && row_cached "$n" "$key" "$@"; then
     echo $((SECONDS - t0)) > "$ROWS/$n.time"
@@ -208,22 +215,41 @@ run_row() (
   # The row's CPU time: this process's and that of the processes it waited
   # for (row_times; the pool's weights, above).
   times > "$ROWS/$n.cpu"
-  # a recording run: the row's label, verdict, process and program
-  # (tools/check_reads.py reduce)
-  if [ -n "$READS_DIR" ]; then
-    local st=()
+  # a traced row: the row's label, verdict, process and program
+  # (tools/check_reads.py)
+  if [ "$traced" -eq 1 ]; then
+    local st=() why
     read -r -a st < "/proc/$BASHPID/stat"
     { printf '%s\t%s\t%s.%s\t%s' "$(cat "$ROWS/$n.label")" "$(cat "$ROWS/$n.verdict")" "$BASHPID" "${st[21]}" \
-        "$READS_DIR/deps/$n"
-      printf '\t%s' "$@"; echo; } > "$READS_DIR/rows/$n"
-    # its record now, and its trace removed: the trace on disk is the
-    # running rows', and a run cut short keeps the records of the rows that
-    # ended (reads_reduce, tools/check_reads.py reduce-row). A record that
-    # cannot be made fails no row: the row then has none.
-    env -u LD_PRELOAD -u ROWTRACE_DIR python3 -I tools/check_reads.py reduce-row "$READS_DIR/trace/$n" \
-      "$READS_DIR/rows/$n" "$READS_DIR/rows/$n.json" 2>> "$READS_DIR/reduce.log" ||
-      echo "$(cat "$ROWS/$n.label"): reduce-row failed" >> "$READS_DIR/reduce.log"
-    env -u LD_PRELOAD -u ROWTRACE_DIR rm -rf "$READS_DIR/trace/$n"
+        "$TRACE_DIR/deps/$n"
+      printf '\t%s' "$@"; echo; } > "$TRACE_DIR/rows/$n"
+    # A row that passed and read a tracked file its `reads:` globs do not
+    # match fails, with each such file named. A row whose trace cannot be
+    # judged (the trace did not see it) says so, and its verdict stands.
+    if [ -n "$RUN_READS" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ]; then
+      tr " " "\n" <<<"$RUN_READS" > "$TRACE_DIR/rows/$n.reads"
+      why=$(env -u LD_PRELOAD -u ROWTRACE_DIR python3 -I tools/check_reads.py check-row "$TRACE_DIR/trace/$n" \
+        "$TRACE_DIR/rows/$n" "$TRACE_DIR/rows/$n.reads" 2>&1)
+      case $? in
+      0) ;;
+      3) printf '      %s\n' "$why" >> "$ROWS/$n.notes" ;;
+      *)
+        { echo "check.sh: the row read files its reads: lines ($RUN_READS_AT) do not declare (tools/check_reads.py check-row):"
+          printf '%s\n' "$why" | sed 's/^/  /'; } >> "$ROWS/$n.out"
+        echo fail > "$ROWS/$n.verdict"
+        ;;
+      esac
+    fi
+    # a recording run: the row's record now (tools/check_reads.py
+    # reduce-row). The trace on disk is the running rows', and a run cut
+    # short keeps the records of the rows that ended (reads_reduce). A
+    # record that cannot be made fails no row: the row then has none.
+    if [ -n "$READS_DIR" ]; then
+      env -u LD_PRELOAD -u ROWTRACE_DIR python3 -I tools/check_reads.py reduce-row "$READS_DIR/trace/$n" \
+        "$READS_DIR/rows/$n" "$READS_DIR/rows/$n.json" 2>> "$READS_DIR/reduce.log" ||
+        echo "$(cat "$ROWS/$n.label"): reduce-row failed" >> "$READS_DIR/reduce.log"
+    fi
+    env -u LD_PRELOAD -u ROWTRACE_DIR rm -rf "$TRACE_DIR/trace/$n"
   fi
   over_class "$n"
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/tree-verdicts-check.sh
 # Self-test of tree-verdicts-check.sh: exact, tagged and sliced labels, no_reset.
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

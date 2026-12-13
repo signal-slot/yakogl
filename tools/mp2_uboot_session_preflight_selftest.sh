@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2_uboot_session_preflight.sh
 # Selftest of mp2_uboot_session_preflight.sh against a fake tree built under
 # $TMPDIR (MP2_PREFLIGHT_ROOT): the passing run, then one failure at a time.
 # No board, no network, nothing written outside the temp directory.

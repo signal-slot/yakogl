@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/glmark2-photo-probes.py tools/cts/glmark2-photo-tolerance.py
 #
 #   tools/cts/glmark2-photo-tolerance-selftest.sh
 #
