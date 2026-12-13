@@ -57,9 +57,10 @@
 #             image: at 8 MiB dEQP aborts chunk c_150 at
 #             texture.size.cube.512x512_rgb888_mipmap
 #   MODULE    gles2 | gles3 (default gles2). gles3 builds deqp-gles3 in its own
-#             directory, runs the union of VK-GL-CTS's android/cts/main/gles3-main-*.txt
-#             (the yearly lists are increments; read from the checkout, not
-#             copied), and links a library that
+#             directory, runs tools/cts/gles3-mustpass.txt (the AM62P tree's
+#             list; GLES3_MUSTPASS=android reads VK-GL-CTS's
+#             android/cts/main/gles3-main-*.txt instead, the yearly increments),
+#             and links a library that
 #             reports OpenGL ES 3.0 (YAKOGL_REPORT_ES2=OFF), in its own
 #             directories so the two modules never share a build
 #   NATIVE_3D 0 | 1, GPU=powervr only: the PowerVR's native 3D texture
@@ -221,7 +222,17 @@ case "$MODULE" in
     # (all of clipping, most of texture.specification) end NotSupported on the
     # surface size ("Too small viewport", "Render target size must be at least
     # 200x200") before they compile anything (first full run, 2026-10-09).
-    gles3) DEQP_DIR=$BASE/deqp-gles3; MUSTPASS=$CTS/android/cts/main/gles3-main-*.txt
+    # The case list is the one the AM62P tree and the Zephyr tally use,
+    # tools/cts/gles3-mustpass.txt, not only the checkout's android/cts/main
+    # lists: a group with cases that only that list names (aosp_mustpass) was
+    # silently left out. Without the file (or with GLES3_MUSTPASS=android) the
+    # android lists are read, as before.
+    gles3) DEQP_DIR=$BASE/deqp-gles3
+           if [ "${GLES3_MUSTPASS:-}" = android ] || [ ! -f "$HERE/gles3-mustpass.txt" ]; then
+               MUSTPASS=$CTS/android/cts/main/gles3-main-*.txt; LIST_SRC=android
+           else
+               MUSTPASS=$HERE/gles3-mustpass.txt; LIST_SRC=gles3-mustpass.txt
+           fi
            REPORT_ES2=OFF; LIB=$LIB-es3; SUFFIX=$SUFFIX-gles3; SURFACE=256 ;;
     *) echo "host-deqp-run: MODULE must be gles2 or gles3, not '$MODULE'" >&2; exit 1 ;;
 esac
@@ -252,6 +263,25 @@ case "$CHUNK_TIMEOUT" in
     '' | *[!0-9]* | 0) echo "host-deqp-run: CHUNK_TIMEOUT must be a positive number of seconds, not '$CHUNK_TIMEOUT'" >&2; exit 1 ;;
 esac
 FILTER=${1:-}
+
+# The case list: $MUSTPASS (a file or a glob of increments) without duplicates,
+# narrowed to the lines that contain FILTER. $1 = the output directory.
+write_case_list() {
+    mkdir -p "$1"
+    # shellcheck disable=SC2086  # MUSTPASS may be a glob of increments
+    cat $MUSTPASS | tr -d '\r' | awk 'NF && !/^#/ && !seen[$0]++' > "$1/mustpass.txt"
+    if [ -n "$FILTER" ]; then
+        grep -F -- "$FILTER" "$1/mustpass.txt" > "$1/all.txt" || true
+    else
+        cp "$1/mustpass.txt" "$1/all.txt"
+    fi
+}
+# LIST_ONLY=1: write the case list to $OUT/all.txt and stop (no CTS, no build).
+if [ -n "${LIST_ONLY:-}" ]; then
+    write_case_list "$OUT"
+    echo "host-deqp-run: case list from ${LIST_SRC:-$MUSTPASS}: $(wc -l < "$OUT/all.txt") cases in $OUT/all.txt"
+    exit 0
+fi
 
 [ -f "$CTS/targets/yakogl/yakogl.cmake" ] || {
     echo "host-deqp-run: $CTS has no yakogl target (tools/cts/cts-build.sh applies it)" >&2; exit 1; }
@@ -289,15 +319,15 @@ cmake --build "$LIB" -j"$(nproc)" >> "$LIB-build.log" 2>&1 ||
 
 # 3. The case list, in fresh-process chunks.
 rm -rf "$OUT"
-mkdir -p "$OUT"
-# shellcheck disable=SC2086  # MUSTPASS may be a glob of increments
-awk '!seen[$0]++' $MUSTPASS > "$OUT/mustpass.txt"
-if [ -n "$FILTER" ]; then
-    grep -F -- "$FILTER" "$OUT/mustpass.txt" > "$OUT/all.txt" || true
-else
-    cp "$OUT/mustpass.txt" "$OUT/all.txt"
-fi
+write_case_list "$OUT"
 asked=$(wc -l < "$OUT/all.txt")
+echo "host-deqp-run: case list from ${LIST_SRC:-$MUSTPASS}"
+if [ "$MODULE" = gles3 ] && [ "$LIST_SRC" != android ] &&
+   ls "$CTS"/android/cts/main/gles3-main-*.txt > /dev/null 2>&1; then
+    cat "$CTS"/android/cts/main/gles3-main-*.txt | tr -d '\r' | awk 'NF && !seen[$0]++' > "$OUT/android.txt"
+    grep -vxFf "$OUT/android.txt" "$OUT/all.txt" > "$OUT/list-only.txt" || true
+    echo "host-deqp-run: $(wc -l < "$OUT/list-only.txt") of the $asked cases are not in the checkout's android lists (aosp_mustpass only; $OUT/list-only.txt)"
+fi
 [ "$asked" -gt 0 ] || { echo "host-deqp-run: no case matches '$FILTER'" >&2; exit 1; }
 (cd "$OUT" && split -l "$CHUNK" -d -a 3 all.txt c_)
 echo "$COMMIT $GPU $MODULE${NATIVE_3D:+ native-3d=$NATIVE_3D}${MSAA_ARGS[*]:+ ${MSAA_ARGS[*]}}${LIB_ARGS[*]:+ lib-cmake-args=${LIB_ARGS[*]}}" > "$OUT/commit"
