@@ -34,6 +34,13 @@
         A serial bridge on 127.0.0.1:PORT whose bytes are those of FILE as it
         grows: for a console the farm hands out as MCP tools only (see "Feed
         bridge" below). Runs until SIGTERM; exit 0.
+    am62p_netboot_uart.py follow FILE RAW STAMPED [--from OFFSET]
+        "capture" with a console file for the bridge: the bytes appended to
+        FILE from OFFSET on (default: its size now) go to RAW and STAMPED in
+        capture's format, so scan reads them unchanged. For tools/board.sh
+        am62p with BOARD_UART=file:<path> (see "Console file" below). Runs
+        until SIGTERM, then reads FILE once more; exit 0, 3 when FILE is not
+        a readable regular file. It never types.
     am62p_netboot_uart.py scan LOG [--token T] [--json]
         Reads a RAW or STAMPED log and prints the phases it reached (with
         times relative to the first SPL banner when the log is stamped) and
@@ -127,6 +134,16 @@ client is held open) whose source is a file instead of a UART:
     next bytes arrive (a GM row once read back_after=1080s from that wait,
     not from the board). Run against a real board on 2026-10-18: all 7 rows
     of the common set went through the feed with verdict=done.
+Console file ("follow"): the direct form of the feed bridge, without a
+socket. While the farm's console lease holds the bridge, tools/board.sh am62p
+takes BOARD_UART=file:<path> (or BOARD_CONSOLE_LOG=<path>); the session agent
+appends the leased console's serial_read replies to that file through
+tools/console_unescape.py, and board.sh runs "follow" in place of "capture"
+from the file's size just before the reboot. console.raw and console.ts are
+then capture's files (a row is stamped when follow read it, as late as the
+agent's appends: no timing claim from such a run), so scan, its --back wait
+and the resets count read them unchanged. Nothing can be typed in this mode:
+board.sh refuses NETBOOT_ROUTE=typed with a file console.
 Risk the env route does not have: if the host or the bridge fails between
 step 2 and step 4, U-Boot waits at its prompt (no watchdog, no bootretry in
 Toradex's defconfig) until a person resets the board.
@@ -909,6 +926,95 @@ def feed(path, port, ready=None, stop=None):
     return 0
 
 
+FOLLOW_POLL = 0.5   # s between looks at the console file
+
+
+def follow(path, raw_path, stamped_path, start=None, stop=None):
+    """"capture" with a file for the bridge (module docstring, "Console
+    file"): the bytes appended to PATH from byte `start` on (default: its
+    size now) go to RAW unchanged and every completed line to STAMPED as
+    "<unix time> <line>", stamped when this read them. A file that shrinks
+    is read on from its new end. Runs until SIGTERM (or `stop`, a
+    threading.Event, for the self-test), then reads the file once more and
+    writes the unfinished last line. Exit 0; 3 when PATH is not a readable
+    regular file. Messages never name the path."""
+    if not os.path.isfile(path) or not os.access(path, os.R_OK):
+        print("follow: the console file is not a readable regular file", file=sys.stderr)
+        return 3
+    pos = os.stat(path).st_size if start is None else start
+    stopped = stop or threading.Event()
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, lambda signum, frame: stopped.set())
+    pending = b""
+    with open(raw_path, "ab", buffering=0) as raw, open(stamped_path, "a", buffering=1) as st:
+        while True:
+            last = stopped.is_set()
+            try:
+                size = os.stat(path).st_size
+            except OSError:
+                size = pos
+            if size < pos:
+                print("follow: the console file shrank (%d -> %d bytes): read on from its end" % (pos, size),
+                      file=sys.stderr)
+                pos = size
+            while size > pos:
+                with open(path, "rb") as src:
+                    src.seek(pos)
+                    chunk = src.read(min(size - pos, 65536))
+                if not chunk:
+                    break
+                pos += len(chunk)
+                raw.write(chunk)
+                pending += chunk
+                now = time.time()
+                while b"\n" in pending:
+                    line, pending = pending.split(b"\n", 1)
+                    st.write("%.3f %s\n" % (now, _clean(line)))
+            if last:
+                break
+            stopped.wait(FOLLOW_POLL)
+        if pending:
+            st.write("%.3f %s\n" % (time.time(), _clean(pending)))
+    return 0
+
+
+def follow_self_test(check):
+    """follow() as tools/board.sh am62p uses it with BOARD_UART=file:<path>:
+    the bytes before the start are skipped, appended ones reach RAW and
+    STAMPED, the scan reads STAMPED, the last line without its newline is
+    written at the stop, and a missing file is exit 3."""
+    d = tempfile.mkdtemp()
+    path, raw, ts = (os.path.join(d, n) for n in ("am62p.console", "console.raw", "console.ts"))
+    with open(path, "wb") as f:
+        f.write(b"U-Boot SPL old cycle\r\nStarting kernel ...\r\n")
+    stop = threading.Event()
+    out = {}
+    th = threading.Thread(target=lambda: out.setdefault("rc", follow(path, raw, ts, None, stop)))
+    th.start()
+    time.sleep(0.2)
+    with open(path, "ab") as f:
+        f.write(FIXTURE_DONE.encode().replace(b"\n", b"\r\n") + b"login: ")
+    time.sleep(FOLLOW_POLL * 3)
+    res = scan(read_lines(ts), "glt-abc123")
+    check(res["verdict"] == "done" and res["back"] and isinstance(res["phases"]["linux"], float),
+          "follow: appended bytes reach the stamped file; the scan says done and back (%s)" % res["verdict"])
+    stop.set()
+    th.join(10)
+    check(not th.is_alive() and out.get("rc") == 0, "follow: a stop ends it with 0")
+    with open(ts) as f:
+        rows = f.read().split("\n")
+    check(all(STAMP.match(r) for r in rows if r), "follow: every stamped row is '<unix time> <line>'")
+    check(rows[-2].endswith(" login: ") and "old cycle" not in "\n".join(rows),
+          "follow: the last line is written at the stop; the bytes before the start are skipped")
+    with open(raw, "rb") as f:
+        data = f.read()
+        check(data.startswith(b"U-Boot SPL 2024") and b"\r\n" in data, "follow: RAW keeps the bytes unchanged (CRs too)")
+    check(follow(os.path.join(d, "absent"), raw, ts, None, stop) == 3, "follow: a missing console file is exit 3")
+    for n in os.listdir(d):
+        os.unlink(os.path.join(d, n))
+    os.rmdir(d)
+
+
 def feed_self_test(check):
     """feed() with the clients of tools/board.sh: probe ok, a second client
     busy, capture reads what is appended after the start (and not the old
@@ -1087,6 +1193,7 @@ def self_test(saved_log=None):
     capture_self_test(check)
     probe_self_test(check)
     feed_self_test(check)
+    follow_self_test(check)
     if saved_log:
         # A real kexec cycle (Zephyr, then a reset, then Linux): no U-Boot
         # before the image, so no netboot phase may be claimed.
@@ -1107,6 +1214,8 @@ def main(argv):
         return capture(argv[1], argv[2], argv[3])
     if len(argv) == 5 and argv[0] == "typed":
         return typed(argv[1], argv[2], argv[3], argv[4])
+    if len(argv) in (4, 6) and argv[0] == "follow" and (len(argv) == 4 or (argv[4] == "--from" and argv[5].isdigit())):
+        return follow(argv[1], argv[2], argv[3], int(argv[5]) if len(argv) == 6 else None)
     if len(argv) == 3 and argv[0] == "feed" and argv[2].isdigit():
         return feed(argv[1], int(argv[2]))
     if len(argv) >= 2 and argv[0] == "scan":
