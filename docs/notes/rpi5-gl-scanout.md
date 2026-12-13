@@ -8,13 +8,15 @@ rules, the Y flip, the vblank swap and restore, what the 2026-11-25
 `rpi5_scanout32` run does and does not answer, the verdict lines, and the
 order of items G1-G5.
 
-Status: the probe `tools/probes/rpi_5/rpi5_gl_scanout` exists, its host
-self-tests and -Werror image are green, and the board session (G4) is
-pending (2026-12-11).
+Status: G1-G4 done. The probe `tools/probes/rpi_5/rpi5_gl_scanout` ran on
+the board (glscan-board) and passed G4: V3D 7.1 frames rendered into our own
+XBGR8888 HVS6 plane, read back correct, vblank swaps landed, firmware plane
+list restored; the record is its `pi5-ref` slice under `tools/cts/log/`.
+G5 (records and docs) is open.
 `tools/probes/rpi_5/rpi5_gl_scanout/` builds for `rpi_5` with -Werror and
-its host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`); G4 (the
-board session) and G5 (records) are not done, and nothing below marked
-**unverified** has been run. G2 settled two of the open points on the host:
+its host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`); the board
+session (G4) is done and G5 (records) is not; text below marked
+**unverified** was not checked by that session unless the slice says so. G2 settled two of the open points on the host:
 the GPU VA window is 8192 page-table entries (section 4), and the tile
 allocation for one draw is 106496 bytes, the hand reading of section 7
 (`layout_selftest.sh` with the driver's `v3d_frame.c`). The probe's README
