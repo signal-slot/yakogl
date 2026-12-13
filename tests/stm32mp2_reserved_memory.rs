@@ -131,7 +131,7 @@ fn vm_size(conf: &str) -> Option<u64> {
     conf.lines()
         .filter_map(|l| l.trim().strip_prefix("CONFIG_KERNEL_VM_SIZE="))
         .filter_map(|v| number(v.split('#').next().unwrap()).ok())
-        .last()
+        .next_back()
 }
 
 /// Every violation of the rules for one overlay.
