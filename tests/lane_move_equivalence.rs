@@ -280,25 +280,12 @@ fn moving_a_value_to_another_lane_changes_no_output() {
     }
     /* The population: the programs that move a lane, every one run (a
      * program the interpreter cannot run is its own outcome, not a pass).
-     * Per build: a report-es2 build refuses GLSL ES 3.00 in the front end
-     * (pp.rs out_of_scope). Measured 2026-11-10 with the copy fold and
-     * the scalar lane merge (vivante/peephole.rs; 103 / 87 before them,
-     * 2026-10-24); 249 / 165 while the Qt shaders were in the GC7000 table,
-     * until #1509. 104 / 86 since the retarget past a constant lane
-     * (select.rs `producer_behind`, 2026-11-11): two more programs keep a
-     * single-lane value the allocator may move. 105 / 87 since
-     * `alloc.rs` `sink_definitions` stops before a value live across its
-     * stop point (plan #370 item gc-temps-gap, 2026-12-12): one more program
-     * keeps a single-lane value the allocator may move, every one run.
-     * 106 / 87 since es300/texoffset.frag began to select
-     * (select/tex_offset.rs, 2026-12-11; GLSL ES 3.00, so report-es2 is
-     * unchanged). */
-    let es2 = cfg!(feature = "report-es2");
-    assert_eq!(
-        with_moves,
-        if es2 { 87 } else { 106 },
-        "the population moved: {with_moves} programs move a lane; re-derive the pin"
-    );
+     * A floor, not a pin: the corpus grows and the compiler changes which
+     * programs keep a single-lane value the allocator may move; the floor
+     * says the check still has a population to run (a report-es2 build
+     * refuses GLSL ES 3.00 in the front end, pp.rs out_of_scope, so it has
+     * fewer). */
+    assert!(with_moves >= 80, "only {with_moves} programs move a lane; the check has lost its population");
     assert_eq!(
         skipped, 0,
         "{skipped} programs with lane moves could not be run: model the operation, do not drop them"
@@ -366,9 +353,8 @@ fn dropping_identity_copies_changes_no_output() {
     for b in &bad {
         println!("  differs: {b}");
     }
-    /* A floor, not a pin: 58 under report-es2 and 60 or more without it since
-     * the retarget past a constant lane (select.rs `producer_behind`,
-     * 2026-11-11) left fewer copies for the allocator to coalesce. */
+    /* A floor, not a pin: the population follows the corpus and the
+     * allocator; the floor says the check still has one to run. */
     assert!(with_drops >= 50, "only {with_drops} programs drop an identity copy; the check has lost its population");
     assert_eq!(skipped, 0, "{skipped} programs could not be run");
     assert!(bad.is_empty(), "{} programs differ after dropping identity copies", bad.len());

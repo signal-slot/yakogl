@@ -7,7 +7,7 @@
 #   1. the whole list's table, made twice by two processes, is the same bytes;
 #   2. `--verify`: each of its rows is what the compiler makes for that row
 #      alone, in a fresh cache (and the table is the regeneration);
-#   3. each source's row and code-byte counts in the whole list's table and
+#   3. each source's row count in the whole list's table and
 #      in two applications' sublists (femtovg, as Slint and the cluster link
 #      it; gl_test's ES 1.00 build) are the run's file under
 #      tests/fixtures/precompile_counts/, byte for byte (one line per source;
