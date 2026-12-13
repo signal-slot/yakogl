@@ -146,6 +146,40 @@ print("; ".join(bad) or "same")
 PY
 )
 check "UBOOT_V2023_10_SRC unpacks its pinned tarball, the gate job builds it, the build scripts never fetch" "same" "$out"
+# V3D_SHC (Mesa 26.2.1's v3d_shc, the 7.1 reference rows): a gate entry whose
+# value is the binary inside its build tree (gltest_mesa71.sh reads the tree
+# two levels up), built from the pinned Mesa tarball with this repository's
+# v3d_shc.c and meson patch, by the gate job when its machine lacks it.
+out=$("$ENV_SH" --check 2>&1)
+check "--check has the V3D_SHC entry" "missing  V3D_SHC  $L/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc" "$out"
+out=$("$ENV_SH" --present 2>&1)
+absent "--present leaves out V3D_SHC without its build" "V3D_SHC=" "$out"
+mkdir -p "$L/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom" && : > "$L/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc"
+out=$("$ENV_SH" --present 2>&1)
+check "--present prints V3D_SHC, the binary, once it is built" "V3D_SHC=$L/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc" "$out"
+rm -rf "$L/mesa-v3d"
+out=$(python3 -I - "$HERE/deps.toml" "$HERE/../.." <<'PY' 2>&1
+import sys, tomllib
+from pathlib import Path
+d = next(e for e in tomllib.load(open(sys.argv[1], "rb"))["dep"] if e["name"] == "V3D_SHC")
+root = Path(sys.argv[2])
+bad = []
+if not d["path"].endswith("/build-v3d/src/broadcom/v3d_shc") or d["marker"] != d["path"]:
+    bad.append(f"path {d['path']} marker {d['marker']}: not the binary in build-v3d")
+if [(i["url"].rsplit("/", 1)[1], i.get("sha256_from")) for i in d["inputs"]] != [
+        ("mesa-26.2.1.tar.xz", "third_party/mesa-26.2.1/UPSTREAM:tarball-sha256")]:
+    bad.append(f"inputs {d['inputs']}")
+for f in ("tools/v3d/v3d_shc.c", "tools/v3d/mesa-v3d_shc.patch"):
+    if f not in d["build"] or not (root / f).is_file():
+        bad.append(f"the build does not use {f}")
+if "src/broadcom/v3d_shc" not in d["build"].split("ninja", 1)[-1]:
+    bad.append("the build does not make the v3d_shc target")
+if d.get("job_built") is not True:
+    bad.append("not marked job_built (the gate job does not build it)")
+print("; ".join(bad) or "same")
+PY
+)
+check "V3D_SHC is the v3d_shc of a tree built from the pinned Mesa tarball, built by the gate job" "same" "$out"
 # HOST_DEQP_CTS (host-deqp-run.sh's CTS): a board-set entry of its own
 # directory, marked by the target file host-deqp-run.sh checks, at the commit
 # DEQP_WORK and DEQP_GLES3_TEST_DIR pin, applying the patch cts-build.sh applies.
