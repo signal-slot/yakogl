@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Scaffolding for cts-selftest.sh check 22c (COMMON_TALLY_PICTURES): not a real reference.
+# Scaffolding for cts-selftest.sh --check gm_pictures (COMMON_TALLY_PICTURES): not a real reference.
 # Only the pi4 column; am62p has none, so a run on it has no reference.
 tolerance 8
 pi4 | [jellyfish] <default> | 800x600; probes c 4a6f9cff, tl 1c2b4aff, tr 1d2c4bff, bl 0e1a30ff, br 0f1b31ff; crc16 a1b2, crc16q c3d4; mean 40 62 96; black no

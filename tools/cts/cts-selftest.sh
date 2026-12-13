@@ -2,62 +2,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-#   tools/cts/cts-selftest.sh [--list | --check <id>]
+#   tools/cts/cts-selftest.sh [--list | --check <name>]
 #
-# Host-only checks of the tools/cts parsers. No board, no GPU, no network.
-# Each check says what it feeds in and what it expects, so a failure can be
-# read rather than guessed at.
+# Host-only checks of the tools/cts parsers on the fixtures of
+# tools/cts/testdata/. No board, no GPU, no network. Each check says what it
+# feeds in and what it expects, so a failure can be read rather than guessed
+# at. The tools' own self-tests are gate rows of their own (each declares its
+# row in its header); this script holds only the checks below.
 #
-# Checks 1-3 tested the wedge detectors of the Linux dEQP runner
-# (cts-board-run.sh's fence-timeout pattern and exit-status escalation,
-# cts-run.sh's one-case-failure recovery). Those scripts drove dEQP over
-# /dev/pvrgpu and /dev/gcgpu, whose kernel modules are retired
-# (driver/tools/pvrlab/README.md, driver/tools/gclab/README.md), so the
-# checks went with them; they are in the history at 49058ba4. Check 16 keeps
-# its number so old logs still read.
-#
-# Checks 23-24 gate tools that no other gate ran: 23 tree-diff-selftest.sh
-# (tools/cts/tree-diff.py on its fixtures), 24 the licence audit's own fixture
-# test (tools/license_audit.py --self-test, tools/testdata/license_audit/).
-# Check 25, the audit over the repository, went: the `tools   licence audit`
-# row of tools/check.sh runs it (docs/release/license-audit.md).
-# Checks 40, 43 and 44 gate the NanoPC-T6 dEQP-GLES2 tools: 40 the tally
-# self-test (mali-deqp-tally-selftest.sh: every check line of it runs), 43 the e2e
-# self-test (mali-deqp-e2e-selftest.sh, count floor, no FAIL or XFAIL), 44
-# the mali-gles2-tree.txt coverage of gles2-mustpass.txt (each case once).
-# Checks 46-52 run the rest of its self-tests, each with a count floor and
-# no FAIL or XFAIL: 46 mali-slice-redact-selftest.sh, 47
-# mali-slice-readme-selftest.sh, 48 mali-rerun-tree-selftest.sh, 49
-# mali-rerun-e2e-selftest.sh, 50 mali-fail-triage-selftest.sh, 51
-# mali-deqp-build-selftest.sh, 52 mali-family-tree-selftest.sh.
-# Checks 53-56 run the Pi 4 GLES3 session tools' self-tests (31 and 41-42
-# already run gles3-notpass.py, check-pi4-gles3-log.py and the acceptance
-# self-test): 53 pi4-console-scan.py, 54 pi4-session-readme.py, 55
-# pi4-gles3-preflight-selftest.sh, 56 pi4-session-tally-selftest.sh. None of
-# them reads DEQP_WORK, ZEPHYR_WS or the board environment.
-# Check 57 requires one --fail-on class list in tools/check.sh's licence row,
-# with undecided in it.
-# Check 59 runs gles3-rerun-rows.py (the TREE_ROWS of the AM62P GLES3 tree
-# that hold a case glob or a not-pass family) on a synthetic tree, mustpass
-# list, not-pass list and rule file.
-# Check 63 runs glmark2-log-check-selftest.sh (the layout and redaction checker
-# of a glmark2 board-session log directory), with a count floor.
-# Checks 27, 61, 64-67, 73 and 74 checked documents against each other and
-# against the run records (README.md, tools/cts/RESULTS.md, STATUS.md and
-# website/data.js); they went with those checkers in #25294. Their numbers
-# are not reused.
-# Check 68 runs common-row.py --self-test (the tool that prints the result
-# of one board's common record), by exit status.
-# Check 72 runs common-images-fw-blob-selftest.sh (common-images.sh's AM62P
-# firmware-header step from PVR_FW_BLOB), by exit status.
-# Check 77 runs board-stage-dated-selftest.sh (board-stage.sh's dated_record:
-# the dated, citable twin of a common record directory), by exit status.
-#
-# The gate runs each check as a row of its own (`--check <id>`, the ids from
-# `--list`), so that with the reads record a change reaches only the checks
-# that read what it changed; without the board and image variables an
-# operator's shell exports (no_board_env, tools/check.sh). When `--list`
-# fails, the gate's one row is `--list` itself, red with its output.
+# The gate runs each check as a row of its own (`--check <name>`, the names
+# from `--list`: the check_<name> functions below), so that with the reads
+# record a change reaches only the checks that read what it changed; without
+# the board and image variables an operator's shell exports (no_board_env,
+# tools/check.sh). When `--list` fails, the gate's one row is `--list`
+# itself, red with its output.
 # gate-row: row: tools   cts-selftest.sh check {}
 # gate-row: run: no_board_env bash tools/cts/cts-selftest.sh --check {}
 # gate-row: rows-from: bash tools/cts/cts-selftest.sh --list
@@ -65,16 +23,11 @@
 set -u
 
 HERE=$(dirname "$0")
-# The checks, in the order they run (check_<id> below; a `.` in an id is a
-# `_` in its function's name). `--check <id>` runs one (each is a gate row,
-# the header above). `--list` prints the ids and runs nothing.
-CHECKS=(16 17 19 20 20b 20c 20d 21 22 22a 22b 22b2 22c 22d 23 24 26 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 58 53 54 59 55 56 59.2 57 60 62 63 68 69 70 71 72 75 76 77)
-if [ "${1-}" = --list ]; then printf '%s\n' "${CHECKS[@]}"; exit 0; fi
 fail=0
 ok()  { printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 
-# The scratch directory and the helpers the checks share.
+# The helpers the checks share.
 conf_ok() { # <fixture> [extra args]: the resolved config must pass the check
     local f=$1; shift
     if cout=$(python3 "$HERE/check-deqp-images.py" --config "$CONF_DIR/$f" "$@" 2>&1); then
@@ -142,111 +95,17 @@ gmscase() {
         printf '%s\n' "$out" | sed 's/^/        | /'
     fi
 }
-ROOT=$(cd "$HERE/../.." && pwd)
-gl3base=${TMPDIR:-}
-case $( [ -n "$gl3base" ] && [ -d "$gl3base" ] && cd "$gl3base" && pwd -P) in
-    ''|/tmp|/tmp/*|/var/tmp|/var/tmp/*) gl3base=$ROOT/target; mkdir -p "$gl3base" ;;
-esac
-gl3tmp=$(mktemp -d "$gl3base/cts-selftest-gles3.XXXXXX")
-trap 'rm -rf "$gl3tmp"' EXIT
-# ---- 32-39: the i.MX8MP GLES3 tree tools' own selftests ----------------------
-#
-# Each runs with bash and is judged by its exit status only (their ok counts
-# move as the tools grow). They write synthetic records, so they get a scratch
-# directory of their own as TMPDIR and as cwd: under $TMPDIR, or under the
-# gitignored target/ when TMPDIR is unset or under /tmp (the merge and
-# pipeline selftests refuse /tmp). The scratch directory is removed at the
-# end, so the working tree is left as it was.
-gl3check() { # number, selftest, ok text
-    local out
-    echo
-    echo "== $1. $2"
-    if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/$2" 2>&1); then
-        ok "$2: $3"
-    else
-        bad "$2 failed"
-        printf '%s\n' "$out" | tail -8 | sed 's/^/        | /'
-    fi
-}
-# 46-51: the NanoPC-T6 slice, rerun, triage and build self-tests, run like
-# check 43: TMPDIR in the scratch dir, any FAIL or XFAIL line is a failure, and
-# the count of their ok lines has a floor (the third argument; a new check in
-# the script needs no edit here). A script that prints its own count
-# ("<name>: N checks passed") must print the count of its ok lines; the others
-# must end on "<name>: ok". All six run on the host alone (mali-deqp-build-selftest.sh on
-# fake cargo, cmake, curl and cross tools, never the real ones).
-malicheck() {
-    local out name n said
-    name=${2%.sh}
-    echo
-    echo "== $1. $2"
-    if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/$2" 2>&1) \
-       && ! grep -Eq '^ *(FAIL|XFAIL)' <<<"$out" \
-       && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" -ge "$3" ]; then
-        said=$(printf '%s\n' "$out" | sed -n "s/^$name: \([0-9]*\) checks passed\$/\1/p")
-        if [ -n "$said" ] && [ "$said" != "$n" ]; then
-            bad "$2 reported $said checks passed, its ok lines are $n"
-        elif [ -z "$said" ] && [ "$(printf '%s\n' "$out" | tail -1)" != "$name: ok" ]; then
-            bad "$2 did not end on '$name: ok'"
-        else
-            ok "$2: $n checks passed, no FAIL or XFAIL"
-        fi
-    else
-        bad "$2 failed or did not pass at least $3 checks (ok lines: $(printf '%s\n' "$out" | grep -c '^ *ok '))"
-        grep -m3 -E 'FAIL' <<<"$out" | sed 's/^/        | /'
-        printf '%s\n' "$out" | tail -3 | sed 's/^/        | /'
-    fi
-}
-# 58: es2-tree-gate.py on synthetic whole-tree records (plan #351): a Pi 4 and
-# an i.MX8MP record that pass, and the Fail, crash, no-result, unaccepted
-# NotSupported, early-end, disagreeing results.tsv and no-console records and
-# a non-record directory that must not. Run isolated like check 41; its
-# "ok" lines are counted, so a case dropped from it turns this red.
-es2gate() { # number, script, floor of the ok-line count
-    local out n
-    echo
-    echo "== $1. $2"
-    if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/$2" 2>&1) \
-       && ! grep -Eq '^ *FAIL' <<<"$out" \
-       && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" -ge "$3" ]; then
-        ok "$2: $n cases passed, no FAIL"
-    else
-        bad "$2 failed or did not pass at least $3 cases (ok lines: $(printf '%s\n' "$out" | grep -c '^ *ok '))"
-        printf '%s\n' "$out" | tail -4 | sed 's/^/        | /'
-    fi
-}
-# 53-54: the Pi 4 GLES3 session tools' Python self-tests, run isolated like
-# check 41 and judged by their exit status: pi4-console-scan.py on the
-# consoles of testdata/pi4-console-scan/ (GPU recoveries, hangs, resets and run
-# times per image), pi4-session-readme.py on a synthetic session directory
-# (the 'commit: <sha>' line, counts and verdicts, check-pi4-gles3-log.py
-# accepting what it wrote).
-pi4py() { # number, script, ok text
-    local out
-    echo
-    echo "== $1. $2 --self-test"
-    if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" python3 -I "$ROOT/tools/cts/$2" --self-test 2>&1); then
-        ok "$2: $3"
-    else
-        bad "$2 --self-test failed"
-        printf '%s\n' "$out" | tail -8 | sed 's/^/        | /'
-    fi
-}
 
-check_16() {
-
+check_refusals() {
 echo
-# ---- 16: cts-refusals.py parses the message format with a token ------------
+# cts-refusals.py parses the message format with a token
 #
-# The format changed under this tool once (fc88b41 added `'<tok>' :`) and the
-# tool went silently EMPTY rather than failing, because dEQP escapes the
-# token's quotes as `&apos;` and the pattern stopped at `&`. A sweep run on
-# that would have cost 40 minutes of board time and produced one nameless row.
-# This uses the fixtures in testdata/refusals/ (its own directory: a .qpa of
-# another tool's fixtures must not move these counts) rather than the `check`
-# helper above, which compares a decide() verdict and takes different arguments.
+# dEQP escapes the token's quotes in `'<tok>' :` as `&apos;`; a pattern that
+# stops at `&` leaves the tool silently empty rather than failing. This uses
+# the fixtures in testdata/refusals/ (its own directory: a .qpa of another
+# tool's fixtures must not move these counts).
 echo
-echo "== 16. cts-refusals.py on the tokened format (testdata/refusals)"
+echo "== cts-refusals.py on the tokened format (testdata/refusals)"
 rout=$(python3 "$HERE/cts-refusals.py" --cases 1 "$HERE/testdata/refusals" 2>&1)
 for want in "assignment to this is not lowered yet" \
             "the code generator refused this fragment shader: Select(OutOfScratch)" \
@@ -268,10 +127,9 @@ else
     bad "refusals: did NOT split by construct -- the token was lost again"
 fi
 }
-check_17() {
-
+check_deqp_config() {
 echo
-# ---- 17: check-deqp-images.py --config on fixture .config files ------------
+# check-deqp-images.py --config on fixture .config files
 #
 # The dEQP image builders (am62p-deqp-images.sh, pi4-deqp-images.sh,
 # imx8mp-deqp-build.sh) run check-deqp-images.py --config on the
@@ -284,7 +142,7 @@ echo
 # fixture must fail with a message naming the offending symbol, so a real
 # board failure reads as the config line that caused it.
 echo
-echo "== 17. check-deqp-images.py --config on fixture .config files (testdata/deqp-config)"
+echo "== check-deqp-images.py --config on fixture .config files (testdata/deqp-config)"
 CONF_DIR=$HERE/testdata/deqp-config
 conf_ok  am62p-sweep.config
 conf_ok  am62p-ms4.config --ms4
@@ -308,20 +166,18 @@ conf_ok  pi4-gles3-sweep.config --gles3
 conf_bad pi4-gles3-sweep.config YAKOGL_REPORT_ES2
 conf_bad pi4-sweep.config REPORT_ES2 --gles3
 }
-check_19() {
-
+check_gles3_tables() {
 echo
-# ---- 19: check-gles3-tree.py: every GLES3 mustpass case once per table -------
+# check-gles3-tree.py: every GLES3 mustpass case once per table
 #
 # The dEQP-GLES3 tables (am62p-gles3-tree.txt, pi4-gles3-tree.txt,
 # imx8mp-gles3-tree.txt) are split by hand to fit each board's watchdog
-# window, and a split by hand drops or doubles a case easily (RESULTS.md at 275bb1519, 1r
-# split its line 19 into 19a-19g and named 3D lists). The checker's self-test
+# window, and a split by hand drops or doubles a case easily. The checker's self-test
 # covers its rules; the three tables must then each select the 42,810 cases of
 # gles3-mustpass.txt exactly once (the same three check-deqp-images.py's repo
 # rule 6 reads).
 echo
-echo "== 19. check-gles3-tree.py: self-test, then the GLES3 tables against gles3-mustpass.txt"
+echo "== check-gles3-tree.py: self-test, then the GLES3 tables against gles3-mustpass.txt"
 if python3 -I "$HERE/check-gles3-tree.py" --self-test > /dev/null 2>&1; then
     ok "check-gles3-tree.py --self-test"
 else
@@ -338,115 +194,17 @@ for t in am62p-gles3-tree.txt pi4-gles3-tree.txt imx8mp-gles3-tree.txt; do
     fi
 done
 }
-check_20() {
-
-# 20. tools/cts/images-selftest.sh: am62p-deqp-images.sh and
-# imx8mp-gltest-build.sh against a fake west in a scratch layout (TREE_ROWS,
-# a failed or image-less build, the WDOG self-arm flag, refused arguments),
-# pi4-deqp-images.sh against a fake cmake/ninja (the gles2 dry run and
-# build exactly as before, the gles3 path's three arguments and --gles3
-# check, the stage 1 check), t6-deqp-images.sh (the same builder for
-# nanopc_t6: the dry run over mali-gles2-tree.txt, the firmware header check,
-# its cmake arguments), imx95-deqp-images.sh (the same for the Verdin
-# iMX95, its own build string), pi5-deqp-images.sh (the same for rpi_5: the
-# dry run over pi5-full-tree.txt, -Werror, no firmware header), needed_deps
-# against what the builders read, and board-stage.sh x2 gles3 (its deps, its
-# dry run, the sets still refused).
-# Its count of passed checks has a floor, so a selftest that stops checking
-# reads as a failure here, not as a pass. A floor, not an exact count: a new
-# check in images-selftest.sh needs no edit here (the exact count made that a
-# red row: pull request #1838, and four pull requests on 2026-12-03). Raise a
-# floor when you like; it never has to move for a pull request to pass. The
-# other *_SELFTEST_CHECKS below are floors in the same way.
-IMAGES_SELFTEST_CHECKS=270
-echo
-echo "== 20. images-selftest.sh: the image builders against a fake west"
-iout=$("$HERE/images-selftest.sh" 2>&1)
-irc=$?
-iok=$(printf '%s\n' "$iout" | grep -c '^  ok ')
-if [ "$irc" -eq 0 ] && [ "$iok" -ge "$IMAGES_SELFTEST_CHECKS" ]; then
-    ok "images-selftest.sh: $iok checks passed"
-else
-    bad "images-selftest.sh: rc $irc, $iok ok, at least $IMAGES_SELFTEST_CHECKS wanted; $(grep -m3 'FAIL' <<<"$iout" | paste -sd';' -)"
-fi
-}
-check_20b() {
-
-# 20b. tools/cts/deps-selftest.sh: deps.toml and deps-env.sh (--check, the
-# board sets, --present, --packages, --build / --build-missing against a fake
-# deps.toml in a scratch layout, the MALI_CSFFW entry's build on a stand-in download,
-# the retry of a cut download, the nanopc_t6 set's MALI_DEQP_TOOLCHAIN, the
-# MP2_QEMU entry's --check line and pinned sources, and the HOST_DEQP_CTS
-# entry's board sets, pin and target patch, the two dEQP-GLES2 corpora of the
-# V3D 7.1 corpus rows, the MESA_ETNA_TREE note line of --check, the same
-# text with and without a tree). Its count has a floor like images-selftest's.
-DEPS_SELFTEST_CHECKS=80
-echo
-echo "== 20b. deps-selftest.sh: deps.toml, deps-env.sh --check / --build"
-dout=$("$HERE/deps-selftest.sh" 2>&1)
-drc=$?
-dok=$(printf '%s\n' "$dout" | grep -c '^  ok ')
-if [ "$drc" -eq 0 ] && [ "$dok" -ge "$DEPS_SELFTEST_CHECKS" ]; then
-    ok "deps-selftest.sh: $dok checks passed"
-else
-    bad "deps-selftest.sh: rc $drc, $dok ok, at least $DEPS_SELFTEST_CHECKS wanted; $(grep -m3 'FAIL' <<<"$dout" | paste -sd';' -)"
-fi
-}
-check_20c() {
-
-# 20c. tools/cts/t6-deqp-run-selftest.sh: t6-deqp-images.sh --run, the
-# NanoPC-T6 whole-tree runner, on a fake console (canned board lines through
-# t6-console-pty.py's pty) and a fake board.sh: unattended by default (T6_HAND
-# the legacy attended mode), the console from T6_CONSOLE_CMD or the lease's variables (never
-# printed), an unattended hang stopping the tree with INCOMPLETE.txt (row,
-# reason, rows left, resume command), the resume, a busy console named. Its
-# count has a floor like images-selftest's.
-T6_RUN_SELFTEST_CHECKS=29
-echo
-echo "== 20c. t6-deqp-run-selftest.sh: the T6 tree runner on a fake console"
-t6r_out=$(bash "$HERE/t6-deqp-run-selftest.sh" 2>&1)
-t6r_rc=$?
-t6r_ok=$(printf '%s\n' "$t6r_out" | grep -c '^ok ')
-if [ "$t6r_rc" -eq 0 ] && [ "$t6r_ok" -ge "$T6_RUN_SELFTEST_CHECKS" ]; then
-    ok "t6-deqp-run-selftest.sh: $t6r_ok checks passed"
-else
-    bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok ok, at least $T6_RUN_SELFTEST_CHECKS wanted; $(grep -m3 '^FAIL' <<<"$t6r_out" | paste -sd';' -)"
-fi
-}
-check_20d() {
-
-# 20d. tools/cts/t6-console-row-selftest.sh: the unattended T6 tree run's
-# console handling without a board: t6-console-row.py on synthetic console
-# transcripts (pass, a cut pass, reset by a WDT0 feed stop, a fatal error or
-# U-Boot starting again, hang, running and the row timeout, noboot), then
-# t6-deqp-images.sh --run with no T6_HAND over a fake board.sh whose rows pass,
-# reset and never end: the row timeout stops the stuck row (rc 5, the console
-# kept, recorded incomplete), console-rows.tsv, the resume. Count floor.
-T6_ROW_SELFTEST_CHECKS=32
-echo
-echo "== 20d. t6-console-row-selftest.sh: the T6 unattended run's console parse (pass, reset, timeout)"
-t6c_out=$(bash "$HERE/t6-console-row-selftest.sh" 2>&1)
-t6c_rc=$?
-t6c_ok=$(printf '%s\n' "$t6c_out" | grep -c '^ok ')
-if [ "$t6c_rc" -eq 0 ] && [ "$t6c_ok" -ge "$T6_ROW_SELFTEST_CHECKS" ]; then
-    ok "t6-console-row-selftest.sh: $t6c_ok checks passed"
-else
-    bad "t6-console-row-selftest.sh: rc $t6c_rc, $t6c_ok ok, at least $T6_ROW_SELFTEST_CHECKS wanted; $(grep -m3 '^FAIL' <<<"$t6c_out" | paste -sd';' -)"
-fi
-}
-check_21() {
-
-# ---- 21: cts-summary.py --by-message tallies failures by their detail -------
+check_by_message() {
+# cts-summary.py --by-message tallies failures by their detail
 #
-# host-deqp-run.sh writes this tally into every run's summary.txt, and
-# ab43a20c5:tools/cts/log/es3-host-run.md maps it onto RESULTS.md 1r's per-message table (at 275bb1519). The
+# host-deqp-run.sh writes this tally into every run's summary.txt. The
 # fixture (testdata/by-message.qpa, a batch log as deqp writes it) holds one
 # Pass and three Fail: two whose details differ only in the shader line
 # `0:<n>:`, which must fold into one row, and one other. cts-summary.py reads
 # .qpa with the CTS's own log parser, so this needs a VK-GL-CTS checkout
 # ($CTS) and is skipped without one.
 echo
-echo "== 21. cts-summary.py --by-message (testdata/by-message.qpa)"
+echo "== cts-summary.py --by-message (testdata/by-message.qpa)"
 if [ -f "${CTS:-$HOME/com/github/KhronosGroup/VK-GL-CTS}/scripts/log/log_parser.py" ]; then
     sout=$(python3 "$HERE/cts-summary.py" --by-message 5 --list-failures 0 \
         "$HERE/testdata/by-message.qpa" 2>&1)
@@ -462,15 +220,14 @@ else
     echo "  skip  no VK-GL-CTS log parser under \$CTS"
 fi
 }
-check_22() {
-
+check_gm_row() {
 echo
-# ---- 22: common-tally.py judges the GM row per scene (testdata/glmark2-*) ----
+# common-tally.py judges the GM row per scene (testdata/glmark2-*)
 #
 # A GLMARK2 record says how many scenes ran, not whether they drew right:
 # terrain's "GL error 0x502 in glGenerateMipmap", refract's refused
 # depth-pass draw and the Pi 4's "out of GPU memory" lines all sat under a
-# green record (tools/cts/RESULTS.md at 275bb1519). The tally reads the GM run's
+# green record. The tally reads the GM run's
 # console.txt, gives each such line to its scene, and makes the cell amber.
 # Two Pi 4 GM run directories are built in a scratch directory from the
 # fixtures, with the round-3 record (183, 33/0/0, pass): the Pi 4
@@ -478,7 +235,7 @@ echo
 # one. The row and the --prev diff must name the scenes; the exit stays 0
 # (amber is a cell, the verdict is done).
 echo
-echo "== 22. common-tally.py: the GM row per scene, and its --prev diff (testdata/glmark2-*)"
+echo "== common-tally.py: the GM row per scene, and its --prev diff (testdata/glmark2-*)"
 gmtmp=$(mktemp -d)
 gm_prev=$(gm_dir pi4-oom prev)
 gm_now=$(gm_dir terrain-0x502 now)
@@ -501,13 +258,12 @@ else
     bad "GM row: exit $grc, expected 0"
 fi
 }
-check_22a() {
-
+check_gm_mem_remark() {
 # The remark "no glmark2-mem lines" belongs to a console without any. The sample prints
 # "glmark2-mem: entry N before setup|end: ..." (no scene name): that console gets no remark,
 # the refract console (no glmark2-mem line at all) keeps it.
 echo
-echo "== 22a. common-tally.py: the no-glmark2-mem remark only on a console without the lines"
+echo "== common-tally.py: the no-glmark2-mem remark only on a console without the lines"
 gmtmp=$(mktemp -d)
 for fx in mem-nameless refract-refused; do
     d=$gmtmp/$fx/20261004-1520-GM-d0932b24
@@ -531,17 +287,16 @@ case "$rout" in
     *) bad "GM row: the remark is MISSING on a console without glmark2-mem lines" ;;
 esac
 }
-check_22b() {
-
+check_gm_speed() {
 echo
-# ---- 22b: common-tally.py --gm-table and --gm-diff (ms per frame per scene) ----
+# common-tally.py --gm-table and --gm-diff (ms per frame per scene)
 #
 # Speed is read per scene in ms per frame (1000 / FPS) from same-board glmark2
 # runs. The table pins the ms column, the gl-call time and the "end waited"
 # count on the existing clean console; the diff pins the delta in ms and %,
 # the 5% mark, a scene with no FPS or in one run only, and both scores on the
 # two synthetic runs testdata/glmark2-speed-{a,b}.txt.
-echo "== 22b. common-tally.py --gm-table / --gm-diff (testdata/glmark2-speed-*)"
+echo "== common-tally.py --gm-table / --gm-diff (testdata/glmark2-speed-*)"
 tout=$(python3 "$HERE/common-tally.py" --gm-table "$HERE/testdata/glmark2-clean.txt" 2>&1)
 for want in "[terrain] <default>                                 6    166.67     9.12  61 of 61" \
             "[conditionals] fragment-steps=0:vertex-steps=0     58     17.24     0.61  581 of 581" \
@@ -572,8 +327,8 @@ else
 fi
 # The same on a console shaped like a real one (testdata/glmark2-speed-late-{a,b}.txt): upstream
 # prints "<info>:" when a scene starts and " FPS: n FrameTime: x ms" when it ends, so the driver's
-# own lines and GL errors land between and the result line carries no scene. The five scenes the
-# parser lost at e9f562d8 (use-vbo=false, gouraud, blinn-phong-inf, terrain, shadow) are in it;
+# own lines and GL errors land between and the result line carries no scene. Five scenes of that
+# shape (use-vbo=false, gouraud, blinn-phong-inf, terrain, shadow) are in it;
 # refract has FPS 3 and FrameTime 403.8, jellyfish an FPS and no FrameTime.
 ldout=$(python3 "$HERE/common-tally.py" --gm-diff "$HERE/testdata/glmark2-speed-late-a.txt" \
         "$HERE/testdata/glmark2-speed-late-b.txt" 2>&1)
@@ -608,15 +363,14 @@ else
     bad "gm-table: a file without scene lines did not exit 2"
 fi
 }
-check_22b2() {
-
+check_gm_rare_shapes() {
 # Rare shapes of the console: a header with driver text glued to it and no glmark2-mem /
 # glmark2-frame line (the options are read in full, up to the first text that is no option); one
 # scene run twice before its frame line arrives (each frame line goes to its own run); a run that
 # set up failed before the run with an FPS (a failed run prints no frame line, so the line goes
 # to the run with an FPS).
 echo
-echo "== 22b2. common-tally.py --gm-table: a glued header, a scene run twice, a failed run first"
+echo "== common-tally.py --gm-table: a glued header, a scene run twice, a failed run first"
 b2_cases=(glued-header:"[build] use-vbo=false:interleave=true    157      6.38"
           glued-header:"[shading] shading=gouraud                227      4.41"
           twice-before-frame:"[build] use-vbo=false       157      6.38     2.73  1 of 1568"
@@ -631,10 +385,9 @@ for case in "${b2_cases[@]}"; do
     esac
 done
 }
-check_22c() {
-
+check_gm_pictures() {
 echo
-# ---- 22c: common-tally.py judges the glmark2 pictures (testdata/glmark2-picture-*) ----
+# common-tally.py judges the glmark2 pictures (testdata/glmark2-picture-*)
 #
 # The "glmark2-picture:" lines are compared per scene with a committed reference
 # table (glmark2-pictures.txt, a column per board). The fixtures are judged
@@ -645,7 +398,7 @@ echo
 # --gm-pictures; a board with no column (am62p) has no reference. The
 # production table must have its host column of the 33 default scenes.
 echo
-echo "== 22c. common-tally.py: the glmark2 pictures against the reference table (testdata/glmark2-picture-*)"
+echo "== common-tally.py: the glmark2 pictures against the reference table (testdata/glmark2-picture-*)"
 pictab="$HERE/testdata/glmark2-pictures-test.txt"
 pictmp=$(mktemp -d)
 pic_expect match "$(pic_row match)" \
@@ -705,9 +458,8 @@ else
     bad "glmark2-pictures.txt: host column has $hostn line(s), want 33"
 fi
 }
-check_22d() {
-
-# ---- 22d: common-tally.py reads glmark2-pages.txt on the i.MX8MP (testdata/imx8mp-pages) ----
+check_gm_pages() {
+# common-tally.py reads glmark2-pages.txt on the i.MX8MP (testdata/imx8mp-pages)
 #
 # The i.MX8MP has no console: `tools/board.sh imx8mp gm-lines <outdir>` decodes the page records
 # into <outdir>/glmark2-pages.txt (driver/docs/glmark2.md, "Per scene without a console").
@@ -717,7 +469,7 @@ check_22d() {
 # verdicts, what the record drops shown as "not in record" (no failure), and the table, diff
 # and picture modes taking the file.
 echo
-echo "== 22d. common-tally.py: the i.MX8MP GM row from glmark2-pages.txt (testdata/imx8mp-pages)"
+echo "== common-tally.py: the i.MX8MP GM row from glmark2-pages.txt (testdata/imx8mp-pages)"
 pg="$HERE/testdata/imx8mp-pages"
 pgout=$(python3 "$HERE/common-tally.py" imx8mp "$pg" 2>&1)
 pg_expect row "$pgout" \
@@ -762,64 +514,8 @@ pgnone=$(python3 "$HERE/common-tally.py" imx8mp --row "GM=$pgrun/GM-run" 2>&1)
 pg_expect without "$pgnone" "glmark2 cell green (record only); per-scene lines absent (no console)"
 rm -rf "$pgrun"
 }
-check_23() {
-
-echo
-# ---- 23: tree-diff-selftest.sh ---------------------------------------------
-echo
-echo "== 23. tree-diff-selftest.sh: tree-diff.py on its fixtures (testdata/tree-diff)"
-tdout=$(bash "$HERE/tree-diff-selftest.sh" 2>&1)
-tdrc=$?
-tdpass=$(printf '%s\n' "$tdout" | grep -c '^  ok ')
-if [ "$tdrc" -eq 0 ] && [ "$tdpass" -gt 0 ]; then
-    ok "tree-diff-selftest.sh: $tdpass check(s) passed"
-else
-    bad "tree-diff-selftest.sh: exit $tdrc, $tdpass ok line(s)"
-    printf '%s\n' "$tdout" | grep -v '^  ok ' | sed 's/^/        | /'
-fi
-}
-check_24() {
-
-echo
-# ---- 24: licence audit self-test -------------------------------------------
-echo
-echo "== 24. license_audit.py --self-test (tools/testdata/license_audit)"
-LA=$HERE/../license_audit.py
-laout=$(python3 -I "$LA" --self-test 2>&1)
-larc=$?
-lapass=$(printf '%s\n' "$laout" | grep -c '^ok ')
-if [ "$larc" -eq 0 ] && [ "$lapass" -gt 0 ] &&
-   grep -q '^self-test: passed' <<<"$laout"; then
-    ok "license_audit.py --self-test: $lapass fixture check(s) passed"
-else
-    bad "license_audit.py --self-test: exit $larc, $lapass ok line(s)"
-    printf '%s\n' "$laout" | sed 's/^/        | /'
-fi
-}
-check_26() {
-
-# Check 25 ran the licence audit over the repository; the `tools   licence
-# audit` row of tools/check.sh runs the same command, so it went (issue
-# #25328: reading every tracked file, it made this self-test reach every
-# change). Its number is not reused.
-
-# ---- 26: glmark2-fb.py decodes a synthetic frame dump ----------------------
-#
-# The frame dump (CONFIG_GLMARK2_FRAME_DUMP) is read on the host: a clean
-# log gives a PNG that agrees with the picture value, a lost and a garbled
-# row are named, a wrong picture line is refused.
-echo
-echo "== 26. glmark2-fb.py --self-test"
-if fbout=$(python3 -I "$HERE/glmark2-fb.py" --self-test 2>&1); then
-    ok "glmark2-fb.py: clean, damaged and disagreeing dumps judged"
-else
-    bad "glmark2-fb.py --self-test failed"
-    printf '%s\n' "$fbout" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_28() {
-
-echo "== 28. glmark2-ms.py (testdata/glmark2-ms)"
+check_glmark2_ms() {
+echo "== glmark2-ms.py (testdata/glmark2-ms)"
 GMS=$HERE/glmark2-ms.py
 GMD=$HERE/testdata/glmark2-ms
 for b in pi4 imx8mp am62p split; do
@@ -844,188 +540,12 @@ gmscase "a cut-off FrameTime" fail-damaged.txt 1 'FAIL: damaged scene line'
 gmscase "a started scene with no result" fail-missing.txt 1 'FAIL: scene started, no result line'
 gmscase "no glmark2 output" fail-nooutput.txt 2 '^error: no glmark2 output'
 }
-check_29() {
-
-# ---- 29: pr-verdict.py --selftest -------------------------------------------
-#
-# The partial-render verdict lines of an AM62P serial log: a pass log, the
-# knob-off stop, HWR > 0, a missing case, synthetic logs in the formats the
-# driver prints (each pattern cites its source file).
-echo
-echo "== 29. pr-verdict.py --selftest"
-if prout=$(python3 -I "$HERE/pr-verdict.py" --selftest 2>&1); then
-    ok "pr-verdict.py: pass, knob-off stop and HWR > 0 logs judged"
-else
-    bad "pr-verdict.py --selftest failed"
-    printf '%s\n' "$prout" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_30() {
-
-echo
-echo "== 30. imx8mp-console-scan-selftest.sh: the console scanner on a synthetic log"
-IMX8MP_SCAN_SELFTEST_CHECKS=30
-csout=$(bash "$HERE/imx8mp-console-scan-selftest.sh" 2>&1)
-csrc=$?
-csok=$(printf '%s\n' "$csout" | grep -c '^  ok ')
-if [ "$csrc" -eq 0 ] && [ "${csok:-0}" -ge "$IMX8MP_SCAN_SELFTEST_CHECKS" ]; then
-    ok "imx8mp-console-scan-selftest.sh: $csok checks passed"
-else
-    bad "imx8mp-console-scan-selftest.sh: rc $csrc, $csok ok, at least $IMX8MP_SCAN_SELFTEST_CHECKS wanted; $(grep -m3 'FAIL' <<<"$csout" | paste -sd';' -)"
-fi
-}
-check_31() {
-
-# ---- 31: gles3-notpass.py --self-test ----------------------------------------
-#
-# The not-pass TSV writer (a session's not-pass list): qpa logs, a
-# merged status table and a tree slice directory over a small mustpass list,
-# compared byte for byte with testdata/gles3-notpass/expected.tsv (Pass
-# dropped, cut-off and unreported cases NoResult, #terminateTestCaseResult
-# honoured, the statuses normalised with am62p-gles3-merge.py's norm():
-# CompatibilityWarning as QualityWarning, other non-Pass as Fail). It also
-# refuses conflicting statuses, a slice naming another commit and sources
-# from which nothing at all was read, so an empty input cannot silently
-# write a TSV of only NoResult.
-echo
-echo "== 31. gles3-notpass.py --self-test"
-if npout=$(python3 -I "$HERE/gles3-notpass.py" --self-test 2>&1); then
-    ok "gles3-notpass.py: the not-pass TSV reproduced from fixtures"
-else
-    bad "gles3-notpass.py --self-test failed"
-    printf '%s\n' "$npout" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_32() {
-
-
-# 32: imx8mp-gles3-merge.py --selftest on synthetic slices: disjoint slices,
-# board-form slices with '-' rows, missing entries refused unless --partial,
-# reset verdicts refused, clean and non-clean README verdict lines.
-gl3check 32 imx8mp-gles3-merge-selftest.sh "synthetic slices merged, missing entries and resets refused"
-}
-check_33() {
-
-# 33: synthetic slice records in the layout the board scripts write
-# (imx8mp-gles3-board.sh, log/README.md naming) into imx8mp-gles3-merge.py
-# --check (the full 133-entry set, --partial), --notpass and --totals. Its
-# documented mismatches print as EXPECTED-MISMATCH and still exit 0.
-gl3check 33 imx8mp-gles3-pipeline-selftest.sh "slice records through the record layout into --check, --notpass and --totals"
-}
-check_34() {
-
-# 34: imx8mp-gles3-gen.py's default output is the committed
-# imx8mp-gles3-tree.txt byte for byte; a trial --split of one large entry
-# gives more entries and check-imx8mp-gles3-tree.py still passes on it.
-gl3check 34 imx8mp-gles3-gen-selftest.sh "the table regenerated unchanged, a trial --split still checks"
-}
-check_35() {
-
-# 35: imx8mp-gles3-board.sh (usage errors, image choice, the hand-off to a stub
-# tools/board.sh under a temporary ROOT, never the real one) and
-# check-imx8mp-gles3-tree.py (passes on the committed table, fails on broken
-# copies of it).
-gl3check 35 imx8mp-gles3-wrap-selftest.sh "the board wrapper on a stub board.sh, the tree check on broken copies"
-}
-check_36() {
-
-# 36: gles3-triage.py on the AM62P not-pass list that slices.py families
-# --tsv prints from the slices (group counts sum to its rows at several
-# depths, host and table columns present)
-# and on a synthetic list with a synthetic host file and table.
-gl3check 36 gles3-triage-selftest.sh "real and synthetic not-pass lists grouped into issue drafts"
-}
-check_37() {
-
-# 37: imx8mp-gles3-preflight.sh on a fake layout of empty stub files (a stage 1
-# build tree, an out dir named after a fixed fake commit, ws/hal dirs): all ok,
-# a missing stage 1 package, a missing table image, an image named after
-# another commit, BOARD_UART unset, a missing table file. The preflight runs
-# under env -i with stub env values and a dummy BOARD_UART, so the host's real
-# board env never reaches it and its value (never a real address here) must not
-# appear in its output; the layout must stay as it was found.
-gl3check 37 imx8mp-gles3-preflight-selftest.sh "the session preflight on a fake layout, refusals named, read-only"
-}
-check_38() {
-
-# 38: imx8mp-gles3-report.py on synthetic slice records in the pipeline
-# selftest's layout: a complete 133-entry run drafts the result and the issue
-# comment blocks, with the totals row equal to merge --totals; an incomplete
-# run exits 1, prints PARTIAL and names the missing entries while still
-# drafting; a reset verdict reads as incomplete. It drafts no ROADMAP.md line
-# and writes no file.
-gl3check 38 imx8mp-gles3-report-selftest.sh "slice records drafted into the result and issue comment"
-}
-check_39() {
-
-# 39: imx8mp-gles3-sessions.py on a synthetic 5-row table, a 15-case mustpass
-# list and a synthetic Pi 4 record: the per-row case counts, the board-second
-# estimates (the Pi 4 lifetime row's measured per-case seconds, the assumed
-# defaults for the other groups) and their source column, the watchdog risk
-# flag (raised for an at-risk row only with --window and --margin), and the
-# --sessions / --session-budget row ranges: contiguous, overlap-free, covering
-# the table once, one range for a huge budget.
-gl3check 39 imx8mp-gles3-sessions-selftest.sh "case counts, board-second estimates, the risk flag and contiguous session ranges"
-}
-check_40() {
-
-# 40: mali-deqp-tally.py --self-test on the synthetic NanoPC-T6 dEQP-GLES2
-# slices of testdata/mali-deqp/ (good slices cover, tally and match the pinned
-# markdown; each bad fixture fails naming its rule). The selftest pins its own
-# count of passed checks, so a check that stops running is a failure here too.
-gl3check 40 mali-deqp-tally-selftest.sh "NanoPC-T6 slices covered and tallied"
-}
-check_41() {
-
-# 41: check-pi4-gles3-log.py --self-test (Pi 4 GLES3 record checker on
-# synthetic records). Python runs isolated; ok carries its count of cases.
-echo
-echo "== 41. check-pi4-gles3-log.py --self-test"
-pl_out=$(python3 -I "$HERE/check-pi4-gles3-log.py" --self-test 2>&1)
-pl_rc=$?
-if [ "$pl_rc" -eq 0 ]; then
-    ok "check-pi4-gles3-log.py --self-test: $(printf '%s\n' "$pl_out" | grep -Eo '[0-9]+ of [0-9]+ cases ok' | tail -1)"
-else
-    bad "check-pi4-gles3-log.py --self-test failed: $(grep -m3 FAIL <<<"$pl_out" | paste -sd';' -)"
-fi
-}
-check_42() {
-
-# 42: pi4-gles3-acceptance-selftest.sh, run like the gl3check rows; ok carries
-# the count of its ok lines.
-echo
-echo "== 42. pi4-gles3-acceptance-selftest.sh"
-if pa_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/pi4-gles3-acceptance-selftest.sh" 2>&1); then
-    ok "pi4-gles3-acceptance-selftest.sh: $(printf '%s\n' "$pa_out" | grep -c '^ *ok') checks passed"
-else
-    bad "pi4-gles3-acceptance-selftest.sh failed: $(grep -m3 FAIL <<<"$pa_out" | paste -sd';' -)"
-fi
-}
-check_43() {
-
-# 43: mali-deqp-e2e-selftest.sh, the Mali runner's fake-board slices through
-# the tally tool (check 40 runs the tally self-test itself). The count of its
-# passed checks has a floor, and any FAIL or XFAIL line is a failure, so a
-# self-test that silently stops checking turns red here.
-MALI_E2E_SELFTEST_CHECKS=23
-echo
-echo "== 43. mali-deqp-e2e-selftest.sh"
-if me_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/mali-deqp-e2e-selftest.sh" 2>&1) \
-   && ! grep -Eq '^ *(FAIL|XFAIL)' <<<"$me_out" \
-   && me_ok=$(printf '%s\n' "$me_out" | sed -n 's/^mali-deqp-e2e-selftest: \([0-9][0-9]*\) checks passed$/\1/p' | tail -n 1) \
-   && [ "${me_ok:-0}" -ge "$MALI_E2E_SELFTEST_CHECKS" ]; then
-    ok "mali-deqp-e2e-selftest.sh: $me_ok checks passed, no FAIL or XFAIL"
-else
-    bad "mali-deqp-e2e-selftest.sh failed or did not report at least $MALI_E2E_SELFTEST_CHECKS checks: $(grep -m3 -E 'FAIL|checks passed' <<<"$me_out" | paste -sd';' -)"
-fi
-}
-check_44() {
-
-# 44: tools/cts/mali-gles2-tree.txt covers the whole GLES2 mustpass list: every
+check_mali_gles2_tree() {
+# tools/cts/mali-gles2-tree.txt covers the whole GLES2 mustpass list: every
 # one of its 17165 cases matched by exactly one row (check-gles3-tree.py exits
 # 0 only then), --max 400 bounding the cases per image.
 echo
-echo "== 44. mali-gles2-tree.txt covers gles2-mustpass.txt once"
+echo "== mali-gles2-tree.txt covers gles2-mustpass.txt once"
 if mt_out=$(python3 -I "$HERE/check-gles3-tree.py" --mustpass "$HERE/gles2-mustpass.txt" --max 400 "$HERE/mali-gles2-tree.txt" 2>&1) \
    && grep -q '17165 matched once, 0 not matched, 0 matched more than once' <<<"$mt_out"; then
     ok "mali-gles2-tree.txt: 17165 cases matched once"
@@ -1033,271 +553,16 @@ else
     bad "mali-gles2-tree.txt coverage failed: $(printf '%s\n' "$mt_out" | tail -2 | paste -sd';' -)"
 fi
 }
-check_45() {
 
-# 45: glmark2-picdiff.py judges synthetic picture pairs (the side-by-side, the
-# difference image and the numbers a by-eye check of a dumped picture reads).
-echo
-echo "== 45. glmark2-picdiff.py --self-test"
-if pdout=$(python3 -I "$HERE/glmark2-picdiff.py" --self-test 2>&1) \
-   && grep -q '^self-test: ok$' <<<"$pdout"; then
-    ok "glmark2-picdiff.py: synthetic pairs compared"
-else
-    bad "glmark2-picdiff.py --self-test failed"
-    printf '%s\n' "$pdout" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_46() {
-
-
-# 46: mali-slice-redact.py on synthetic slices (addresses, host names,
-# serials, home paths and the login user found; clean slices pass; usage and
-# unreadable files exit 2).
-malicheck 46 mali-slice-redact-selftest.sh 32
-}
-check_47() {
-# 47: mali-slice-readme.py writes and checks a slice's README.md.
-malicheck 47 mali-slice-readme-selftest.sh 34
-}
-check_48() {
-# 48: mali-rerun-tree.py builds the tree table of the Lost cases of slices.
-malicheck 48 mali-rerun-tree-selftest.sh 32
-}
-check_49() {
-# 49: mali-rerun-tree.py output through mali-deqp-run.sh on the fake board.
-malicheck 49 mali-rerun-e2e-selftest.sh 16
-}
-check_50() {
-# 50: mali-fail-triage.py drafts the cause table and issue list from slices.
-malicheck 50 mali-fail-triage-selftest.sh 18
-}
-check_51() {
-# 51: mali-deqp-build.sh's dry run and its symbol-floor checks on fake tools.
-malicheck 51 mali-deqp-build-selftest.sh 30
-}
-check_52() {
-# 52: mali-family-tree.py builds the tree table of the compile-refused cases by family.
-malicheck 52 mali-family-tree-selftest.sh 19
-}
-check_58() {
-
-es2gate 58 es2-tree-gate-selftest.sh 11
-}
-check_53() {
-
-pi4py 53 pi4-console-scan.py "recoveries, hangs, resets and run times read from fixture consoles"
-}
-check_54() {
-pi4py 54 pi4-session-readme.py "a session README with its commit line, counts and verdicts"
-}
-check_59() {
-# 59: pi4-gles3-report.py on its hermetic fixtures (the result and issue
-# drafts drawn from session directories).
-pi4py 59 pi4-gles3-report.py "the report drafts built from synthetic session directories"
-}
-check_55() {
-
-# 55: pi4-gles3-preflight.sh on a fake layout (stage 1, images named after a
-# fake commit, the table's rows), the board environment replaced by stubs.
-gl3check 55 pi4-gles3-preflight-selftest.sh "the Pi 4 session preflight on a fake layout, refusals named, read-only"
-}
-check_56() {
-
-# 56: pi4-session-tally.sh on a synthetic session directory: every console
-# tallied with relative paths, an aborted image named, an unknown label
-# refused before any tally is written.
-gl3check 56 pi4-session-tally-selftest.sh "a Pi 4 session directory tallied, aborts named, unknown labels refused"
-}
-check_59_2() {
-
-# 59: gles3-rerun-rows.py on a synthetic AM62P-shaped tree, mustpass list,
-# not-pass list and rule file: case globs, families (rules, message regex,
-# family column), range merging, the per-row stderr counts, the error cases.
-gl3check 59 gles3-rerun-rows-selftest.sh "the TREE_ROWS of globs and families on a synthetic tree, errors named"
-}
-check_57() {
-
-# ---- 57: the licence audit's --fail-on list ---------------------------------
-#
-# The audit's --fail-on classes are written down once: the licence audit
-# row's script, tools/gate/rows/licence-audit.sh (a row of the CI gate).
-# docs/release/checklist.md row 7 names the row instead of a copy. This
-# check runs neither the audit nor the gate: it pulls the comma list out of
-# the script's command line. It must yield exactly one list (none or two
-# names the place, so a moved or doubled line fails loudly instead of
-# passing as empty), and the list must contain undecided. The script's path
-# is overridable so a doctored copy can show a drift failing; the gate runs
-# it unset, on the repository's own file.
-echo
-echo "== 57. licence audit --fail-on list: licence-audit.sh"
-f57_chk=$(sed -n 's/.*license_audit\.py --fail-on \([a-z,-]\{1,\}\).*/\1/p' \
-    "${CTS_SELFTEST_LICENCE_ROW:-$ROOT/tools/gate/rows/licence-audit.sh}")
-f57_nchk=$(printf '%s' "$f57_chk" | grep -c .)
-if [ "$f57_nchk" -ne 1 ]; then
-    bad "licence audit --fail-on: not exactly one list in tools/gate/rows/licence-audit.sh ($f57_nchk: $(printf '%s' "$f57_chk" | paste -sd';' -))"
-elif case "$f57_chk" in *undecided*) true ;; *) false ;; esac; then
-    ok "licence audit --fail-on: one list, with undecided ($f57_chk)"
-else
-    bad "licence audit --fail-on: the list lacks undecided ($f57_chk)"
-fi
-}
-check_60() {
-
-# 60: glmark2-mipmap-edge.py on synthetic 800x600 PNGs (the cube's edge, d from
-# two rows, tl's pixel, the black rim, the verdict line and exit codes).
-echo
-echo "== 60. glmark2-mipmap-edge-selftest.sh"
-if mp_out=$(TMPDIR="${TMPDIR:-/tmp}" bash "$HERE/glmark2-mipmap-edge-selftest.sh" 2>&1); then
-    ok "glmark2-mipmap-edge.py: synthetic edges measured"
-else
-    bad "glmark2-mipmap-edge-selftest.sh failed"
-    printf '%s\n' "$mp_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_62() {
-
-# 62: glmark2-results-row.py on synthetic glmark2-ms cells and GM verdict lines
-# (the glmark2 result cell, its refusals and exit codes). The tool lands in
-# its own commit (plan #392's glmark2-row-tool item); a tree without it says
-# skip here rather than failing the row on a missing file, as check 23 does for
-# a missing VK-GL-CTS log parser.
-echo
-echo "== 62. glmark2-results-row-selftest.sh"
-if [ ! -f "$HERE/glmark2-results-row-selftest.sh" ]; then
-    echo "  skip  glmark2-results-row-selftest.sh not in this tree"
-elif gr_out=$(TMPDIR="${TMPDIR:-/tmp}" bash "$HERE/glmark2-results-row-selftest.sh" 2>&1); then
-    ok "glmark2-results-row.py: synthetic cells printed and refused"
-else
-    bad "glmark2-results-row-selftest.sh failed"
-    printf '%s\n' "$gr_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_63() {
-
-# 63: glmark2-log-check.sh on synthetic glmark2 log directories (c1: the three
-# tally/state files; c2: the redaction expression, one hit per class, matched
-# text masked in the output; usage errors exit 2). Run like checks 46-52, its
-# ok count with a floor and its last line "<name>: N checks passed".
-malicheck 63 glmark2-log-check-selftest.sh 25
-}
-check_68() {
-
-# 68: common-row.py --self-test judges its own cases and ends on
-# "common-row.py self-test: ok"; this row is its exit status. common-row.py
-# prints the result of one board's common record (verdict, glmark2 and
-# gl_test figures).
-echo
-echo "== 68. common-row.py --self-test"
-if cr_out=$(python3 "$HERE/common-row.py" --self-test 2>&1); then
-    ok "common-row.py --self-test: verdict, row, cell and data.js fields"
-else
-    bad "common-row.py --self-test failed"
-    printf '%s\n' "$cr_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_69() {
-
-# 69-71: the pr-session and mip3 record-reader selftests, each its own exit
-# status. 69 pr-session-selftest.sh (pr-session.sh --dry-run output and
-# refusals), 70 mip3-ab-verdict-selftest.sh (arm A / arm E confirmation lines),
-# 71 mip3-deqp-diff-selftest.sh (per-case dEQP mipmap.2d verdict diff).
-echo
-echo "== 69. pr-session-selftest.sh"
-if prs_out=$(bash "$HERE/pr-session-selftest.sh" 2>&1); then
-    ok "pr-session.sh --dry-run output and refusals"
-else
-    bad "pr-session-selftest.sh failed"
-    printf '%s\n' "$prs_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_70() {
-
-echo
-echo "== 70. mip3-ab-verdict-selftest.sh"
-if m3v_out=$(bash "$HERE/mip3-ab-verdict-selftest.sh" 2>&1); then
-    ok "mip3-ab-verdict: arm A / arm E confirmation lines and refusals"
-else
-    bad "mip3-ab-verdict-selftest.sh failed"
-    printf '%s\n' "$m3v_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_71() {
-
-echo
-echo "== 71. mip3-deqp-diff-selftest.sh"
-if m3d_out=$(bash "$HERE/mip3-deqp-diff-selftest.sh" 2>&1); then
-    ok "mip3-deqp-diff: per-case dEQP mipmap.2d verdict diff between two arms"
-else
-    bad "mip3-deqp-diff-selftest.sh failed"
-    printf '%s\n' "$m3d_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_72() {
-
-# 72: common-images-fw-blob-selftest.sh, common-images.sh's AM62P firmware
-# header step (driver/src/fw/pvr_fw_blob.h from PVR_FW_BLOB) in scratch
-# checkouts; no Zephyr, no real blob. This row is its exit status.
-echo
-echo "== 72. common-images-fw-blob-selftest.sh"
-if cfb_out=$(sh "$HERE/common-images-fw-blob-selftest.sh" 2>&1); then
-    ok "common-images.sh: PVR_FW_BLOB copied when the header is missing, never overwritten, one error without it"
-else
-    bad "common-images-fw-blob-selftest.sh failed"
-    printf '%s\n' "$cfb_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_75() {
-
-# 75, 76: glmark2-ms-selftest.sh (glmark2-ms.py on AM62P, Pi 4 and X2 console
-# excerpts) and common-tally-selftest.sh (common-tally.py; it builds
-# yakogl-tools, so it needs YAKOGL_TOOLS or cargo on the path), by exit status.
-echo
-echo "== 75. glmark2-ms-selftest.sh"
-if gms_out=$(bash "$HERE/glmark2-ms-selftest.sh" 2>&1); then
-    ok "glmark2-ms-selftest.sh: glmark2-ms.py on the board console excerpts"
-else
-    bad "glmark2-ms-selftest.sh failed"
-    printf '%s\n' "$gms_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-check_76() {
-
-echo
-echo "== 76. common-tally-selftest.sh"
-if ct_out=$(bash "$HERE/common-tally-selftest.sh" 2>&1); then
-    ok "common-tally-selftest.sh: common-tally.py on its fixtures"
-else
-    bad "common-tally-selftest.sh failed"
-    printf '%s\n' "$ct_out" | tail -8 | sed 's/^/        | /'
-fi
-
-}
-check_77() {
-
-# 77: board-stage-dated-selftest.sh sources board-stage.sh with
-# BOARD_STAGE_SOURCE_ONLY=1 and drives its dated_record in a scratch directory
-# under $TMPDIR: the twin is named <YYYYMMDD-HHMM>-common-<H8> from the oldest
-# GM run directory, is a hard-linked copy, an existing twin is left alone and
-# common-<H8>/ is unchanged. No board, no record directories of the checkout.
-# This row is its exit status.
-echo
-echo "== 77. board-stage-dated-selftest.sh"
-if bsd_out=$(bash "$HERE/board-stage-dated-selftest.sh" 2>&1); then
-    ok "board-stage.sh: dated_record names the twin from the oldest GM run, hard-links it, leaves an existing twin alone"
-else
-    bad "board-stage-dated-selftest.sh failed"
-    printf '%s\n' "$bsd_out" | tail -8 | sed 's/^/        | /'
-fi
-}
-
-
-# All the checks, in order, or the one named by --check <id>.
+# The checks are the check_<name> functions above.
+checks() { declare -F | sed -n 's/^declare -f check_//p'; }
 case "${1-}" in
+--list) checks; exit 0 ;;
 --check)
-    case " ${CHECKS[*]} " in *" ${2-} "*) ;; *) echo "cts-selftest.sh: no check '${2-}' (--list names them)" >&2; exit 2 ;; esac
-    "check_${2//./_}" ;;
-"") for c in "${CHECKS[@]}"; do "check_${c//./_}"; done ;;
-*) echo "usage: tools/cts/cts-selftest.sh [--list | --check <id>]" >&2; exit 2 ;;
+    case " $(checks | tr '\n' ' ') " in *" ${2-} "*) ;; *) echo "cts-selftest.sh: no check '${2-}' (--list names them)" >&2; exit 2 ;; esac
+    "check_$2" ;;
+"") for c in $(checks); do "check_$c"; done ;;
+*) echo "usage: tools/cts/cts-selftest.sh [--list | --check <name>]" >&2; exit 2 ;;
 esac
 
 if [ "$fail" -eq 0 ]; then

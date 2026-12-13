@@ -4,6 +4,8 @@
 # Selftest of imx8mp-gles3-gen.py: (a) the default output is the committed imx8mp-gles3-tree.txt byte for byte,
 # (b) a trial --split of one large entry gives more entries and the checker (every mustpass case matched by
 # exactly one entry, length and entry limits) still passes on it. Host only; writes under $TMPDIR.
+# gate-row: row: tools   imx8mp-gles3-gen-selftest.sh (the i.MX8MP GLES3 table regenerated unchanged, a trial --split still checks)
+# gate-row: run: selftest_row tools/cts/imx8mp-gles3-gen-selftest.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gles3-gen-selftest.XXXXXX")

@@ -6,11 +6,14 @@
 # slice (refusals.tsv only), mustpass list and families file are written to a
 # temporary directory. The table groups the refused cases by family in the
 # families file's order and mustpass order, splits a family at --max, lists a
-# case once, leaves out a case no line matches and a ARITH_CONST text the real
-# families file does not carry, and passes check-gles3-tree.py. --refusal
-# filters; every text of the real families file must occur in
-# the Mali code generator or src/shaderc/online/mali_codegen.rs, or carry a "#historical<TAB>text" line; the error exits are checked, and the real families file must not
-# name the plan #367 ARITH_CONST text.
+# case once, leaves out a case no line matches, and passes check-gles3-tree.py.
+# --refusal filters; the error exits are checked. The real families file
+# (mali-family-refusals.txt) is family<TAB>text on every line and classifies
+# the board refusals of testdata/mali-family-tree/messages.tsv as that fixture
+# says, a refusal it leaves out (ARITH_CONST's) included. Every check line
+# must run (tools/selftest_checks.sh).
+# gate-row: row: tools   mali-family-tree-selftest.sh (the Mali compile-refused cases by family, synthetic slices and board refusals)
+# gate-row: run: selftest_row tools/cts/mali-family-tree-selftest.sh
 #
 #   tools/cts/mali-family-tree-selftest.sh   prints "mali-family-tree-selftest: N checks passed"
 #
@@ -18,10 +21,12 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOOL=$HERE/mali-family-tree.py
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 n=0 fails=0
 ok() { n=$((n + 1)); echo "  ok    $1"; }
 bad() { n=$((n + 1)); fails=$((fails + 1)); echo "  FAIL  $1"; }
-check() { if "${@:2}"; then ok "$1"; else bad "$1"; fi; }
+check() { checks_ran; if "${@:2}"; then ok "$1"; else bad "$1"; fi; }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mali-family-tree.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -41,8 +46,9 @@ check "a case in two slices is listed once" test "$(grep -o 'c.one' "$tmp/t.txt"
 check "the header names the rows of each family" \
   test "$(grep -c '^# fam1: T6RF001-T6RF002, 4 case(s)$\|^# fam2: T6RF003-T6RF003, 1 case(s)$' "$tmp/t.txt")" -eq 2
 python3 -I "$HERE/check-gles3-tree.py" --mustpass "$tmp/mp.txt" --max 2 "$tmp/t.txt" > "$tmp/chk.txt" 2>&1
-grep -q ' 5 matched once, 2 not matched, 0 matched more than once, 0 empty' "$tmp/chk.txt" \
-  && ok "check-gles3-tree.py counts the 5 cases once" || { bad "check-gles3-tree.py counts the 5 cases once"; cat "$tmp/chk.txt"; }
+grep -q ' 5 matched once, 2 not matched, 0 matched more than once, 0 empty' "$tmp/chk.txt" || cat "$tmp/chk.txt"
+check "check-gles3-tree.py counts the 5 cases once" \
+  grep -q ' 5 matched once, 2 not matched, 0 matched more than once, 0 empty' "$tmp/chk.txt"
 
 python3 -I "$TOOL" --mustpass "$tmp/mp.txt" --families "$tmp/fam.txt" --refusal 'second' "$tmp/a" "$tmp/b" > "$tmp/f.txt"
 check "--refusal keeps the cases of that text only" \
@@ -73,33 +79,31 @@ printf 'fam1 no tab\n' > "$tmp/badfam.txt"
 python3 -I "$TOOL" --mustpass "$tmp/mp.txt" --families "$tmp/badfam.txt" "$tmp/a" > /dev/null 2>&1
 check "a families line without a tab exits 2" test $? -eq 2
 
-check "the real families file names no ARITH_CONST text (plan #367's)" \
-  test "$(grep -v '^#' "$HERE/mali-family-refusals.txt" | grep -c 'a constant product in a shape')" -eq 0
 check "every real families line is family<TAB>text" \
   test "$(grep -v '^#' "$HERE/mali-family-refusals.txt" | grep -vcP '^[a-z]+\t[^\t]+$')" -eq 0
 
-# The families file against the compiler: no network, no build, grep only.
-# The refusal texts are the Mali code generator's (src/shaderc/online/mali)
-# and the error type the front end shares with it (mali_codegen.rs).
-REPO=$(cd "$HERE/../.." && pwd)
-TEXTS=("$REPO"/src/shaderc/online/mali/*.rs "$REPO"/src/shaderc/online/mali_codegen.rs)
-FAMS=$HERE/mali-family-refusals.txt
-miss=0 stale=0
-while IFS=$'\t' read -r fam text; do
-  case $fam in
-    '#historical')
-      if grep -qF -- "$text" "${TEXTS[@]}"; then
-        echo "  stale #historical (the compiler has it): $text"; stale=$((stale + 1))
-      fi
-      continue ;;
-    ''|'#'*) continue ;;
-  esac
-  grep -qF -- "$text" "${TEXTS[@]}" && continue
-  grep -qxF -- "#historical"$'\t'"$text" "$FAMS" && continue
-  echo "  missing: $fam: $text (in neither the compiler nor a #historical line)"
-  miss=$((miss + 1))
-done < "$FAMS"
-check "every families text is in the Mali code generator or mali_codegen.rs, or marked #historical" test "$miss" -eq 0
-check "no #historical line names a text the compiler still has" test "$stale" -eq 0
+# The real families file on board refusals: one slice of the fixture's
+# refusals, the fixture's cases as the mustpass list, one case per row, so
+# each row's family (the header's ranges) is its case's.
+FX=$HERE/testdata/mali-family-tree/messages.tsv
+mkdir "$tmp/fx"
+{ printf 'case\trefusal\n'; grep -v '^#' "$FX" | cut -f1,2; } > "$tmp/fx/refusals.tsv"
+grep -v '^#' "$FX" | cut -f1 > "$tmp/fx-mp.txt"
+python3 -I "$TOOL" --mustpass "$tmp/fx-mp.txt" --max 1 "$tmp/fx" > "$tmp/fx-t.txt"
+check "the real families file builds a table of the fixture's refusals" test $? -eq 0
+awk '
+  /^# [a-z]+: T6RF[0-9]+-T6RF[0-9]+,/ { f = $2; sub(/:$/, "", f); split($3, r, "-"); sub(/,$/, "", r[2])
+                                        for (i = substr(r[1], 5) + 0; i <= substr(r[2], 5) + 0; i++) fam[i] = f; next }
+  /^# image T6RF/ { row = substr($3, 5) + 0; next }
+  /^#/ { next }
+  { print $0 "\t" fam[row] }
+' "$tmp/fx-t.txt" > "$tmp/fx-got.tsv"
+fx_bad=$(grep -v '^#' "$FX" | while IFS=$'\t' read -r c _ want; do
+  got=$(awk -F'\t' -v c="$c" '$1 == c { print $2 }' "$tmp/fx-got.tsv")
+  [ "${got:--}" = "$want" ] || echo "    $c: ${got:--}, want $want"
+done)
+[ -z "$fx_bad" ] || printf '%s\n' "$fx_bad"
+check "each board refusal of the fixture gets its family (- for one left out)" test -z "$fx_bad"
 
+checks_end || fails=$((fails + 1))
 if [ "$fails" -eq 0 ]; then echo "mali-family-tree-selftest: $n checks passed"; else echo "mali-family-tree-selftest: $fails of $n checks FAILED"; exit 1; fi

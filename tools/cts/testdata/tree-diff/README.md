@@ -19,8 +19,8 @@ says what it exercises.
 - `accepted.txt`: an `--accepted` list, one glob with its reason.
 - `a-qpa.txt`, `b-qpa.txt`: the `qpa` form, B with a
   `#terminateTestCaseResult Crash` and a case never closed. Named `*-qpa.txt`,
-  not `*.qpa`: `cts-selftest.sh` check 16 runs `cts-refusals.py` over every
-  `.qpa` under `tools/cts/testdata/` and pins its counts. The selftest copies
+  not `*.qpa`, so a tool that reads the `.qpa` files of a directory does not
+  take them. The selftest copies
   `b-qpa.txt` to a scratch `c_001.qpa` for the directory check.
 - bad input (exit 2): `bad-input.txt` (no per-case form), `bad-status-qpa.txt`
   (an unknown `StatusCode`), `results-tsv.txt` (the i.MX8MP selector form,

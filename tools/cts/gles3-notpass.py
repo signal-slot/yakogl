@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   gles3-notpass.py --self-test (the not-pass TSV reproduced from fixtures)
+# gate-row: run: no_board_env python3 -I tools/cts/gles3-notpass.py --self-test
 """Write a dEQP-GLES3 not-pass TSV (a session's working list; the tree keeps its slices).
 
   gles3-notpass.py [--commit SHA] [--board NAME] [--date RUN]

@@ -22,8 +22,7 @@
 # `glmark2-log-check: FAIL <n>`, n the number of failed checks (exit 1).
 # A usage error (no argument, not a directory) exits 2.
 #
-# Self-test: tools/cts/glmark2-log-check-selftest.sh (run by
-# tools/cts/cts-selftest.sh, check 62).
+# Self-test: tools/cts/glmark2-log-check-selftest.sh (a gate row of its own).
 set -u
 
 PROG=glmark2-log-check

@@ -20,7 +20,7 @@ tools/cts/
 
   deps.toml                    every external dependency: name, path, marker, build, downloads, packages
   deps-env.sh, deps_env.py     the dependency layout as environment lines (ZEPHYR_WS, PCO_SHC, ...); --check, --build
-  deps-selftest.sh             host checks of deps.toml and deps-env.sh (run by cts-selftest.sh)
+  deps-selftest.sh             host checks of deps.toml and deps-env.sh (a gate row of its own)
   zephyr-modules.sh            the Zephyr module list of a west workspace, for the builds below
   cts-build-zephyr.sh          stage 1: dEQP's sources and libraries for the Zephyr images
   cts-yakogl-zephyr.patch      applied by cts-build-zephyr.sh to its own clone of the CTS
@@ -66,8 +66,8 @@ tools/cts/
   cts_resume.py                which cases still have no result, and why
   cts-summary.py               .qpa -> per-group Pass/Fail/NotSupported/Crash
   cts-refusals.py              the compiler's refusals in a host run, bucketed by reason (2b)
-  pr-verdict.py                an AM62P serial log -> the partial-render verdict lines per gl_test case (`--expect pr|stop`; `--selftest`, run by cts-selftest.sh check 29)
-  cts-selftest.sh              host self-tests of the parsers above
+  pr-verdict.py                an AM62P serial log -> the partial-render verdict lines per gl_test case (`--expect pr|stop`; `--selftest`, a gate row of its own)
+  cts-selftest.sh              host checks of the parsers above on testdata/ (one gate row per check)
   fault-record.py              decodes the A53 fault record a Zephyr sample leaves in DDR
   check-es100-skips.py         the GL_TEST_ES100 skip list, checked against the code
   glmark2-ms.py                a board's glmark2 console log -> per-scene ms a frame table
@@ -83,7 +83,7 @@ score. `--cells` prints only `terrain 178.86 ms (6 FPS), shadow ..., refract
 not fps). Exit 0: parsed; 1: a scene line damaged, a scene that started
 and printed no result, a ran count that disagrees with the lines, no score, or
 (with `--cells`) one of the three scenes without a time; 2: no glmark2 output.
-`cts-selftest.sh` check 28 runs it on `testdata/glmark2-ms/` (a pass log in
+`cts-selftest.sh --check glmark2_ms` runs it on `testdata/glmark2-ms/` (a pass log in
 each board's format with its expected table and cells, and one log per exit).
 
 ## 0. The dependencies outside the repository
@@ -259,7 +259,7 @@ and build ids; with an earlier common run, the row-by-row diff (for the GM row
 also the cell and each scene's changed line counts). `--dry-run`
 prints every command and does nothing. `common-tally.py --self-test` runs in
 `tools/check.sh` (it replays the `glmark2-*.txt`
-console snippets in `tools/cts/testdata`; `cts-selftest.sh` check 22 runs the
+console snippets in `tools/cts/testdata`; `cts-selftest.sh --check gm_row` runs the
 GM row and its diff through the command line);
 `tools/board_selftest.sh` checks the three boards' dry runs.
 
@@ -300,7 +300,7 @@ ms is 1000 / FPS says `(A: 1000/FPS)` or `(B: 1000/FPS)`. The last lines count
 the scenes from FrameTime and from 1000 / FPS in each run, then give the score
 of each run and its change. Examples, on fixtures:
 `common-tally.py --gm-diff tools/cts/testdata/glmark2-speed-a.txt
-tools/cts/testdata/glmark2-speed-b.txt` (`cts-selftest.sh` check 22b) and
+tools/cts/testdata/glmark2-speed-b.txt` (`cts-selftest.sh --check gm_speed`) and
 `glmark2-speed-late-{a,b}.txt`, the shape of a real console: FPS lines after
 other lines, refract with FPS 3 and FrameTime 403.8, a scene with no
 FrameTime.
@@ -480,7 +480,7 @@ The `host` column is what the host harness (`tools/hostharness/glmark2`)
 prints: it draws nothing, so every scene is black with the crc16 of an
 all-zero grid. It checks the parser and the table; no board is judged
 against it. Fixtures: `testdata/glmark2-picture-{match,mismatch,black,absent,unreadable}.txt`
-against `testdata/glmark2-pictures-test.txt` (`cts-selftest.sh` check 22c;
+against `testdata/glmark2-pictures-test.txt` (`cts-selftest.sh --check gm_pictures`;
 `COMMON_TALLY_PICTURES` names another table).
 
 #### The i.MX8MP pages
@@ -517,7 +517,7 @@ Fixture: `testdata/imx8mp-pages/` (`glmark2-pages.txt` is `board.sh gm-lines`
 run on the 18 synthetic page runs of `driver/rust/tests/gm-record/runs`, byte
 for byte `driver/rust/tests/gm-record/glmark2-pages.txt`; a GM run directory
 with a synthetic record and a `tree.txt` beside it);
-`cts-selftest.sh` check 22d.
+`cts-selftest.sh --check gm_pages`.
 
 The board images compile shaders in the image (the online compiler) or look
 them up in the offline table.
@@ -1244,7 +1244,7 @@ A refused row (rc 3) stops it the same way; a console whose adapter answers
 "busy" (its one client slot held, e.g. by the farm's own serial console
 server of the lease) is named there. Self-test without a board:
 `tools/cts/t6-deqp-run-selftest.sh` (a fake console through
-`t6-console-pty.py`, a fake `board.sh`; `cts-selftest.sh` check 20c).
+`t6-console-pty.py`, a fake `board.sh`).
 
 The Verdin iMX95's (Mali-G310) tree is the T6's rows, `mali-gles2-tree.txt`
 as it is, built by the same builder (`imx95-deqp-images.sh` is
@@ -1551,7 +1551,7 @@ work; `driver/docs/nanopc-t6-mali.md` is the board note. The scripts:
   cover check and the tally by status and cause, printed for the reader (no
   document keeps a copy, #25294; `docs/es2/board-recipe-mali.md` section 7).
   `mali-deqp-tally-selftest.sh` runs its `--self-test` on
-  `testdata/mali-deqp/` (`cts-selftest.sh` check 40).
+  `testdata/mali-deqp/`.
 - `mali-slice-readme.py [--write|--check] SLICEDIR`: the `README.md` of a
   committed `t6-gles2` slice, from its `meta.txt`, `chunks.tsv`, `results.tsv`
   and `kmsg/`: session, rows, commit, kernel and library, the dEQP status
@@ -1579,7 +1579,8 @@ work; `driver/docs/nanopc-t6-mali.md` is the board note. The scripts:
   compile refusal, one family per row group (`mali-family-refusals.txt` maps
   refusal texts to families), for reruns of one family;
   `docs/notes/mali-deqp-families.md` section 17 counts them.
-  `mali-family-tree-selftest.sh` checks it (`cts-selftest.sh` check 52).
+  `mali-family-tree-selftest.sh` checks it, and the families file on the
+  board refusals of `testdata/mali-family-tree/messages.tsv`.
 - `mali-deqp-e2e-selftest.sh`: the runner's slices on its fake board (three
   runs over a 7-case tree in `testdata/mali-deqp-e2e/`: clean with a dEQP
   Fail, a hang, a crash) through `mali-deqp-tally.py`: `--check-cover` passes
@@ -1602,9 +1603,7 @@ tools/cts/mali-rerun-tree-selftest.sh
 tools/cts/mali-deqp-e2e-selftest.sh
 ```
 
-The gate runs all of them: `tools/check.sh` has its own row for
-`mali-deqp-selftest.sh` and for `mali-kmsg-selftest.sh`, and
-`cts-selftest.sh` runs the others.
+The gate runs all of them: each declares its own row in its header.
 
 `--dry-run` makes no ssh call and writes nothing: it lists the rows and cases it
 would run, says whether the build's commit is on `origin/main`, and goes on

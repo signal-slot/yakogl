@@ -4,14 +4,15 @@
 
 Tool: `tools/license_audit.py`. Re-run:
 
-    python3 -I tools/license_audit.py [--depth N] [--list CLASS] [--json] [--strict] [--fail-on CLASSES]
+    python3 -I tools/license_audit.py [--depth N] [--list CLASS] [--json] [--report-only] [--fail-on CLASSES]
     python3 -I tools/license_audit.py --self-test
 
-`--strict` exits non-zero on any finding. `--fail-on missing-spdx,unknown-id`
-does so for the named classes only. `tools/cts/cts-selftest.sh` (run by
-`tools/check.sh`) runs checks 23-25: the tree-diff self-test, `--self-test`
-of this tool, and the audit over the repository (below). The repository's own
-allowlist is `tools/license_audit.allow`, read by default.
+The plain command exits non-zero on any finding and on any `undecided` file;
+`--report-only` always exits 0; `--fail-on missing-spdx,unknown-id` counts the
+named classes only. The tool's `--self-test` is a gate row of its own (its
+`# gate-row:` header), and the audit over the repository is the licence audit
+row (below). The repository's own allowlist is `tools/license_audit.allow`,
+read by default.
 
 Measured at `3ec29c70` (origin/main, 2026-11-26): 18458 tracked files, 18423
 audited (`tools/testdata/license_audit/` is not scanned). Earlier reads: 11173
@@ -22,21 +23,20 @@ kept in the sections that describe that pass.
 ## Gate (the licence audit row)
 
 The `tools   licence audit` row (`tools/gate/rows/licence-audit.sh`) runs
-`python3 -I tools/license_audit.py --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided`
-over the repository (check 25 of `tools/cts/cts-selftest.sh` ran the same
-command until 2026-12-07; check 57 there requires `undecided` in the row's
-list). It fails when a tracked file has no SPDX line, no
+`python3 -I tools/license_audit.py` over the repository; the classes it fails
+on are the tool's default (`GATE_CLASSES`). It fails when a tracked file has no SPDX line, no
 allowlist row and no `.license` sidecar, when an identifier has no text in
 `LICENSES/`, or when a third-party or generated file's licence disagrees with
 its upstream or generator, when a text in `LICENSES/` is named by no file,
 and when a file is `undecided` (open provenance), so no new file can be
 parked again. A new source file takes the two SPDX lines (comment
 syntax of its kind, as the neighbours do); a new data file takes a row in
-`tools/license_audit.allow`. Check 24 runs `--self-test`: the fixtures under
+`tools/license_audit.allow`. `--self-test` runs the fixtures under
 `tools/testdata/license_audit/` (`basic` has a headerless `nohdr.rs`; `clean`
-has headed files, an allowlisted file and an `undecided` patch) and the
-`--fail-on` exit status, including a new headerless `.rs` added to the clean
-tree, which must fail.
+has headed files, an allowlisted file and an `undecided` patch) and the exit
+status: the plain command fails on `nohdr.rs` and on the `undecided` patch
+and passes once the patch has a licence; under `--fail-on`, a new headerless
+`.rs` added to the clean tree must fail.
 
 Counts (`python3 -I tools/license_audit.py`, at `3ec29c70`, exit 0 with the
 six-class `--fail-on` list above; `--self-test` passes):

@@ -4,6 +4,8 @@
 # Self-test of imx8mp-gles3-sessions.py on a small synthetic table, mustpass list, Pi 4 record and board slices
 # of both GC7000UL boards (Verdin 'board.sh imx8mp' lines and Armadillo-X2 'board.sh x2' lines):
 # sh tools/cts/imx8mp-gles3-sessions-selftest.sh   (host only, exit 0 when every check holds)
+# gate-row: row: tools   imx8mp-gles3-sessions-selftest.sh (i.MX8MP GLES3 case counts, board-second estimates and session ranges)
+# gate-row: run: selftest_row tools/cts/imx8mp-gles3-sessions-selftest.sh
 set -eu
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at

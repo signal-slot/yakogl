@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   glmark2-fb.py --self-test (a synthetic frame dump decoded)
+# gate-row: run: no_board_env python3 -I tools/cts/glmark2-fb.py --self-test
 """Decode a glmark2 image's frame dump (CONFIG_GLMARK2_FRAME_DUMP) to a PNG.
 
     tools/cts/glmark2-fb.py <console log> <out.png> [--scene SUBSTRING]

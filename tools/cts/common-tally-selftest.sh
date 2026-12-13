@@ -23,6 +23,8 @@
 # Needs yakogl-tools (YAKOGL_TOOLS, else cargo builds it), as common-tally.py does.
 #
 #   --update   rewrite the expected files from the output (review the diff)
+# gate-row: row: tools   common-tally-selftest.sh (common-tally.py on its fixtures)
+# gate-row: run: selftest_row tools/cts/common-tally-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT=$HERE/common-tally.py

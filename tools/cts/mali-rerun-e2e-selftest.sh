@@ -11,10 +11,13 @@
 #
 #   tools/cts/mali-rerun-e2e-selftest.sh    prints "mali-rerun-e2e-selftest: N checks passed"
 #
-# Host only. Not in tools/cts/cts-selftest.sh yet; the gate wiring is
-#   bash tools/cts/mali-rerun-e2e-selftest.sh
+# Host only. Every check line must run (tools/selftest_checks.sh).
+# gate-row: row: tools   mali-rerun-e2e-selftest.sh (the rerun table through mali-deqp-run.sh on the fake board)
+# gate-row: run: selftest_row tools/cts/mali-rerun-e2e-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 REPO=$(cd "$HERE/../.." && pwd)
 RUNFIX=$HERE/testdata/mali-deqp-run
 FIX=$HERE/testdata/mali-rerun-e2e
@@ -25,6 +28,7 @@ tmp=$(mktemp -d "$base/mali-rerun-e2e-selftest-XXXXXX")
 trap 'pkill -f -- "$tmp/" 2>/dev/null; rm -rf "$tmp"' EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -108,6 +112,7 @@ check "...all Pass (the Lost cases are no longer lost)" \
 check "chunks.tsv: four chunks, all done" \
   bash -c "[ \"\$(awk -F'\t' 'NR > 1 { print \$2, \$3, \$4 }' '$tmp/slice/chunks.tsv' | paste -sd,)\" = 'T6RR001 1 done,T6RR002 2 done,T6RR003 1 done,T6RR004 2 done' ]"
 
+checks_end || failed=$((failed + 1))
 total=$((passed + failed))
 if [ "$failed" -ne 0 ]; then
   echo "mali-rerun-e2e-selftest: $failed of $total checks failed" >&2

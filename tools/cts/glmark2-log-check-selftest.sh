@@ -17,14 +17,18 @@
 # 198.51.100.0/24 (RFC 5737), a locally administered MAC, .example hosts.
 #
 # Scratch: a directory under $TMPDIR, or under the gitignored target/ of the
-# repository when TMPDIR is unset or under /tmp or /var/tmp (as
-# tools/cts/cts-selftest.sh does); removed on exit.
+# repository when TMPDIR is unset or under /tmp or /var/tmp; removed on exit.
 #
-# Run by tools/cts/cts-selftest.sh as check 62 with its ok count pinned; ends on
+# Every check line must run (tools/selftest_checks.sh); ends on
 # "glmark2-log-check-selftest: N checks passed".
+# gate-row: row: tools   glmark2-log-check-selftest.sh (the glmark2 log directory checker, synthetic logs)
+# gate-row: run: selftest_row tools/cts/glmark2-log-check-selftest.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok leak hit
 ROOT=$(cd "$HERE/../.." && pwd)
 CHECK="$HERE/glmark2-log-check.sh"
 NAME=glmark2-log-check-selftest
@@ -38,7 +42,7 @@ trap 'rm -rf "$scratch"' EXIT
 
 pass=0
 fail=0
-ok()  { printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
+ok()  { checks_ran; printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 
 # The checker's c2 expression, rebuilt here so a hit in the checker's output
@@ -183,6 +187,7 @@ run "$scratch/none"
 if [ "$rc" -eq 2 ]; then ok "not a directory: exit 2"; else bad "not a directory: rc $rc"; show; fi
 leak "not a directory"
 
+checks_end || fail=$((fail + 1))
 if [ "$fail" -ne 0 ]; then
     echo "$NAME: $fail check(s) FAILED, $pass passed"
     exit 1

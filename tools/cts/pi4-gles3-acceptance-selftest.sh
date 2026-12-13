@@ -20,6 +20,8 @@
 # mixed with a Pi 4 dir; a missing tally and a foreign commit fail c1). Nothing
 # outside $TMPDIR is read or written; the acceptance script itself stays
 # read-only.
+# gate-row: row: tools   pi4-gles3-acceptance-selftest.sh (the Pi 4 GLES3 acceptance on synthetic records)
+# gate-row: run: selftest_row tools/cts/pi4-gles3-acceptance-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ACC="$HERE/pi4-gles3-acceptance.sh"

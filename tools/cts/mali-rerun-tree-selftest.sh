@@ -9,18 +9,24 @@
 # case Lost in both slices is listed once); the table must pass
 # check-gles3-tree.py against the synthetic mustpass (exactly the Lost cases)
 # and mali-deqp-run.sh --dry-run --tree must print its plan. --reason filters
-# and the error exits are checked too.
+# and the error exits are checked too. Every check line must run
+# (tools/selftest_checks.sh).
+# gate-row: row: tools   mali-rerun-tree-selftest.sh (the rerun table of the Lost cases of synthetic slices)
+# gate-row: run: selftest_row tools/cts/mali-rerun-tree-selftest.sh
 #
 #   tools/cts/mali-rerun-tree-selftest.sh   prints "mali-rerun-tree-selftest: N checks passed"
 #
 # Host only, a few seconds.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites check ok
 D=$HERE/testdata/mali-rerun-tree
 TOOL=$HERE/mali-rerun-tree.py
 MP=$D/mustpass.txt
 n=0 fails=0
-ok() { n=$((n + 1)); echo "  ok    $1"; }
+ok() { checks_ran; n=$((n + 1)); echo "  ok    $1"; }
 bad() { n=$((n + 1)); fails=$((fails + 1)); echo "  FAIL  $1"; }
 check() { if "${@:2}"; then ok "$1"; else bad "$1"; fi; }
 
@@ -119,4 +125,5 @@ check "an unknown board with --prefix works" test $? -eq 0
 check "the table tool and its self-test are executable" \
   test -x "$TOOL" -a -x "$0"
 
+checks_end || fails=$((fails + 1))
 if [ "$fails" -eq 0 ]; then echo "mali-rerun-tree-selftest: $n checks passed"; else echo "mali-rerun-tree-selftest: $fails of $n checks FAILED"; exit 1; fi

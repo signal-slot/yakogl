@@ -20,6 +20,8 @@
 # Host only, about 15 s (the hang waits for a 2 s timeout). Not in
 # tools/check.sh yet; the gate row is
 #   bash tools/cts/mali-deqp-e2e-selftest.sh
+# gate-row: row: tools   mali-deqp-e2e-selftest.sh (the Mali runner's fake-board slices through the tally)
+# gate-row: run: selftest_row tools/cts/mali-deqp-e2e-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)

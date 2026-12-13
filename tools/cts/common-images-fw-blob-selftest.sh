@@ -12,6 +12,8 @@
 # never overwritten; PVR_FW_BLOB unset or naming no readable file gives one
 # error naming PVR_FW_BLOB (rc 2); a real am62p run stops there before the
 # Zephyr checks, and a pi4 run ignores the header.
+# gate-row: row: tools   common-images-fw-blob-selftest.sh (common-images.sh's AM62P firmware header step)
+# gate-row: run: selftest_row tools/cts/common-images-fw-blob-selftest.sh
 set -u
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at

@@ -3,8 +3,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # pr-session-selftest.sh -- pr-session.sh's --dry-run output and refusals.
-# Host only: no board, no toolchain, no environment. Listed in
-# tools/cts/cts-selftest.sh as check 69.
+# Host only: no board, no toolchain, no environment.
+# gate-row: row: tools   pr-session-selftest.sh (pr-session.sh --dry-run output and refusals)
+# gate-row: run: selftest_row tools/cts/pr-session-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$HERE/pr-session.sh
@@ -67,9 +68,10 @@ for k in off on; do
     lacks "$l" 'GLMARK2|secret|10[.]9[.]8[.]7' "217-$k: no glmark2/board address"
 done
 # the placement probe legs, against the committed fragments (no stand-ins):
-# fragment found, Kconfig symbols declared, verdict command found, and the
-# control leg is 217-on's own line
-REPO=$(cd "$HERE/../.." && pwd)
+# fragment found, verdict command found, and the control leg is 217-on's own
+# line. A fragment's symbols are not looked up here: the real run builds with
+# it (-DEXTRA_CONF_FILE), and Zephyr's Kconfig refuses an assignment to an
+# undefined symbol in a hand-written fragment.
 real() { env -i PATH="$PATH" BOARD_HOST=secret-user@10.9.8.7 "$S" "$@" --allow-local --dry-run 2>&1; }
 for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB-on:217-bgndB-on:2; do
     IFS=: read -r n frag pl <<< "$lp"
@@ -83,11 +85,6 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
     has "$l" "pr-session.sh t --leg 217-$n" "217-$n: command line"
     has "$l" 'results: tools/cts/log/[0-9-]+-pr-t/' "217-$n: log directory"
     [ -f "$HERE/pr-configs/gl_test-$frag.conf" ] || fail "217-$n: fragment file absent"
-    # every CONFIG_ symbol of the fragment is declared in a Kconfig file
-    for sym in $(grep -oE '^CONFIG_[A-Za-z0-9_]+' "$HERE/pr-configs/gl_test-$frag.conf" | sed 's/^CONFIG_//'); do
-        grep -qE "^(menu)?config[[:space:]]+$sym[[:space:]]*\$" "$REPO/driver/zephyr/Kconfig" "$REPO/driver/samples/zephyr/gl_test/Kconfig" ||
-            fail "217-$n: CONFIG_$sym is declared in no Kconfig"
-    done
     if [ "$pl" != 0 ]; then
         grep -qx "CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=$pl" "$HERE/pr-configs/gl_test-$frag.conf" ||
             fail "217-$n: fragment lacks placement $pl"

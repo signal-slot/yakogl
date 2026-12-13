@@ -481,7 +481,7 @@ def self_test():
         ok(check_dotconfig(p, False), 'a .config without YAKOGL_REPORT_ES2 is refused')
     # the fixture .config files under testdata/deqp-config/ (the form a Zephyr
     # build writes): one good per board plus the ms4 image, one bad per rule.
-    # cts-selftest.sh check 17 runs the same matrix through the command line;
+    # cts-selftest.sh --check deqp_config runs the same matrix through the command line;
     # this keeps it inside the script's own self-test, which
     # tools/board_selftest.sh runs in the pre-landing gate.
     fixtures = os.path.join(HERE, 'testdata', 'deqp-config')

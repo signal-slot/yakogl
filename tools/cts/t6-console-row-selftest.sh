@@ -22,9 +22,15 @@
 # R3. Then a lost console (--back: the board came back, the capture has no end
 # marker: console-lost, counted on its own), the rerun of listed rows (--rows,
 # --rerun-lost-of, with --dry-run) and the merge of a rerun into the earlier
-# run's per-case results (--merge). cts-selftest.sh runs it (check 20d). No network, no board, about 15 s.
+# run's per-case results (--merge). Every check line must run
+# (tools/selftest_checks.sh). No network, no board, about 15 s.
+# gate-row: row: tools   t6-console-row-selftest.sh (the T6 unattended run's console parse: pass, reset, timeout)
+# gate-row: run: selftest_row tools/cts/t6-console-row-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites chk
 P=$HERE/t6-console-row.py
 S=$HERE/t6-deqp-images.sh
 TO=${T6_SELFTEST_TIMEOUT:-60}
@@ -34,7 +40,7 @@ trap 'rm -rf "$W"' EXIT
 fail=0 n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }
 bad() { n=$((n + 1)); echo "FAIL $1"; fail=1; }
-chk() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+chk() { checks_ran; if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 unset T6_HAND T6_UNATTENDED T6_UART BOARD_UART T6_CONSOLE_CMD T6_SCREEN BOARD_SCREEN T6_RECORDS \
 	RESOURCE_NANOPC_T6_SSH RESOURCE_NANOPC_T6_CONSOLE_HOST RESOURCE_NANOPC_T6_CONSOLE_PORT \
 	RESOURCE_SERIAL_NANOPC_T6_HOST RESOURCE_SERIAL_NANOPC_T6_PORT T6_CONSOLE_LEASE
@@ -253,5 +259,6 @@ chk "--merge: a rerun lost again adds nothing over the earlier lost capture; its
 out=$(run "$S" --merge "$M" 2>&1); rc=$?
 chk "--merge with no records dir: exit 2 (rc $rc)" '[ $rc = 2 ]'
 
+checks_end || fail=1
 echo "t6-console-row-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
 [ $fail = 0 ]

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   common-row.py --self-test (the result of one board's common record)
+# gate-row: run: no_board_env python3 -I tools/cts/common-row.py --self-test
 """common-row.py - the result of one common record: verdict, row and website/data.js fields.
 
     tools/cts/common-row.py [--board B] [--cite DIR] RECORD

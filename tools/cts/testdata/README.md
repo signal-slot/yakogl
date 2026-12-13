@@ -25,8 +25,8 @@ row. The fixture pins:
 `refusals/text-and-notsupported.qpa`: the other refusal forms
 `cts-refusals.py` reads. A code-generator refusal written in a `<Text>`
 element (not an `<InfoLog>`), one in an `<InfoLog>` with an
-entity-escaped message, and a case dEQP marked `NotSupported`. Check 16
-of `cts-selftest.sh` runs `cts-refusals.py` over `refusals/` alone, so it
+entity-escaped message, and a case dEQP marked `NotSupported`.
+`cts-selftest.sh --check refusals` runs `cts-refusals.py` over `refusals/` alone, so it
 reads these two `.qpa` files and no other tool's fixture, and expects, among
 others, one refusal on a NotSupported case (excused, not a gap) and the
 `Usc(Record(MatrixAttrib { index: 0 }))` reason.
@@ -34,7 +34,7 @@ others, one refusal on a NotSupported case (excused, not a gap) and the
 `by-message.qpa` — a batch log as deqp-gles3 writes one (`#beginTestCaseResult`
 lines around each case, which the CTS's own log parser needs and the two
 refusal fixtures do not have), for `cts-summary.py --by-message`
-(`cts-selftest.sh` check 21). Session header from a real host run; the four
+(`cts-selftest.sh --check by_message`). Session header from a real host run; the four
 cases are scaffolding: one Pass, "Got invalid error", and two "Compile failed"
 details that differ only in the shader line `0:12:` / `0:7:`, which must fold
 into one row of 2.
@@ -42,7 +42,7 @@ into one row of 2.
 `deqp-config/` — resolved Zephyr configurations in the form a build writes
 its `zephyr/.config` (`CONFIG_X=value` lines, a disabled bool as
 `# CONFIG_X is not set`), fed to `check-deqp-images.py --config` by
-`cts-selftest.sh` check 17. The dEQP image builders run that same check on
+`cts-selftest.sh --check deqp_config`. The dEQP image builders run that same check on
 every image they build, and the workers have no Zephyr build, so these
 fixtures are its only host evidence:
 
@@ -67,7 +67,7 @@ fixtures are its only host evidence:
 
 `glmark2-*.txt`: GM console snippets in board.sh's `console.txt` form
 (`HH:MM:SS line`), for `common-tally.py`'s per-scene verdict
-(`--self-test`, and `cts-selftest.sh` check 22, which wraps two of them in
+(`--self-test`, and `cts-selftest.sh --check gm_row`, which wraps two of them in
 Pi 4 run directories with the round-3 GLMARK2 record). The known-bad lines
 are in their source's format string and quoted in `tools/cts/RESULTS.md` at 275bb1519; the
 scene lines are the glmark2 sample's (`main.cpp` print_mem and print_cost,
@@ -97,14 +97,14 @@ scaffolding:
   the tally must not print "no glmark2-mem lines"
 
 `glmark2-speed-a.txt`, `glmark2-speed-b.txt`: two small synthetic runs for
-`common-tally.py --gm-table` and `--gm-diff` (`cts-selftest.sh` check 22b).
+`common-tally.py --gm-table` and `--gm-diff` (`cts-selftest.sh --check gm_speed`).
 Result and `glmark2-frame:` lines only, no memory lines. A has build, terrain,
 shadow (20 FPS) and an unsupported refract, score 150. B has the same plus
 refract (10 FPS) and a new jellyfish; build moves 2%, terrain 0%, shadow
 -20% (marked), score 160. All numbers are scaffolding.
 
 `glmark2-glued-header.txt`, `glmark2-twice-before-frame.txt`,
-`glmark2-failed-then-fps.txt` (`cts-selftest.sh` check 22b2): rare shapes of
+`glmark2-failed-then-fps.txt` (`cts-selftest.sh --check gm_rare_shapes`): rare shapes of
 the console for `common-tally.py --gm-table`, none with `glmark2-mem:` lines.
 glued-header: two scenes whose header has driver text glued after it and no
 `glmark2-frame:` line; the scene name keeps all its leading options.
@@ -116,7 +116,7 @@ to the run that has an FPS (a failed run prints none).
 `glmark2-picture-{match,mismatch,black,absent}.txt`, `glmark2-pictures-test.txt`:
 three-scene consoles with `glmark2-picture:` lines, and a reference table with
 a `pi4` column of those scenes, for `common-tally.py`'s picture verdict
-(`cts-selftest.sh` check 22c and `--self-test`). match: terrain's centre probe
+(`cts-selftest.sh --check gm_pictures` and `--self-test`). match: terrain's centre probe
 3 levels off and its crc16 different (still a match); mismatch: terrain's
 centre probe and mean far off; black: shadow all black; absent: terrain's
 readback failed. All values are scaffolding, not a real picture.
@@ -134,11 +134,10 @@ investigation (`wedge-shaders/README.md`). No test reads them.
 page runs of `driver/rust/tests/gm-record/runs` (byte for byte
 `driver/rust/tests/gm-record/glmark2-pages.txt`: F pages 0-8 and 10, P pages of
 scenes 0, 21, 22, 25, a RATE record, which no row reads). The run directory
-holds a synthetic GLMARK2 record; `tree.txt` names it. `cts-selftest.sh` check
-22d reads the rows, `--gm-table`, `--gm-diff` and `--gm-pictures` over it.
+holds a synthetic GLMARK2 record; `tree.txt` names it. `cts-selftest.sh --check
+gm_pages` reads the rows, `--gm-table`, `--gm-diff` and `--gm-pictures` over it.
 
-`gles3-notpass/`: fixtures for `gles3-notpass.py` (`cts-selftest.sh` check 31,
-`--self-test`): a toy mustpass list, two qpa logs (a cut-off case, a
+`gles3-notpass/`: fixtures for `gles3-notpass.py` (its `--self-test`): a toy mustpass list, two qpa logs (a cut-off case, a
 `#terminateTestCaseResult`, entity-escaped messages, `CompatibilityWarning`
 and `Timeout`), a merged status table, and `slices/` with one slice directory
 in the tree's layout (`README.md` commit line, `cases.tsv`). The tool must
