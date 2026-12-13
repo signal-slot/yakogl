@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   check-pi4-gles3-log.py --self-test (the Pi 4 GLES3 record checker on synthetic records)
+# gate-row: run: no_board_env python3 -I tools/cts/check-pi4-gles3-log.py --self-test
 """Check the one-commit Pi 4 dEQP-GLES3 session record.
 
 Usage:

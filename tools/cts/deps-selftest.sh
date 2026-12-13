@@ -10,16 +10,24 @@
 # deps.toml (DEPS_TOML) whose downloads are file:// URLs in the scratch
 # directory, and the retry of a cut download against a stand-in urlopen. No
 # network, nothing outside the scratch directory is written.
+# gate-row: row: tools   deps-selftest.sh (deps.toml and deps-env.sh --check / --build)
+# gate-row: run: selftest_row tools/cts/deps-selftest.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ENV_SH=$HERE/deps-env.sh
+# Every check line must run (tools/selftest_checks.sh): ok, check and absent
+# are the checks.
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok check absent
 fail=0
-ok()  { printf '  ok    %s\n' "$1"; }
+pass() { printf '  ok    %s\n' "$1"; }
+ok()  { checks_ran; pass "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 # check NAME WANT GOT: GOT must contain WANT
-check() { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1: wanted '$2' in: $3" ;; esac; }
-absent() { case "$3" in *"$2"*) bad "$1: found '$2' in: $3" ;; *) ok "$1" ;; esac; }
+check() { checks_ran; case "$3" in *"$2"*) pass "$1" ;; *) bad "$1: wanted '$2' in: $3" ;; esac; }
+absent() { checks_ran; case "$3" in *"$2"*) bad "$1: found '$2' in: $3" ;; *) pass "$1" ;; esac; }
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/deps-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
@@ -50,7 +58,8 @@ absent "--check without a board has no board entry" DEQP_WORK "$out"
 check "--check has the Mali firmware entry" "missing  MALI_CSFFW  $L/mali-csffw/mali_csffw.bin" "$out"
 check "--check has the rustup target entry" "RUST_TARGET_AARCH64_LINUX  $(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/lib" "$out"
 etna_line=$(printf '%s\n' "$out" | grep ' MESA_ETNA_TREE ')
-check "--check names MESA_ETNA_TREE (outside deps.toml)" "note     MESA_ETNA_TREE  outside deps.toml, not counted here: $L/mesa-etna-26.2.1/mesa-26.2.1, built by tools/vivante/mesa-etna-build.sh" "$etna_line"
+check "--check names MESA_ETNA_TREE (outside deps.toml) and the script that builds it" "note     MESA_ETNA_TREE  outside deps.toml, not counted here: $L/mesa-etna-26.2.1/mesa-26.2.1, built by " "$etna_line"
+check "--check's MESA_ETNA_TREE line names mesa-etna-build.sh" "/mesa-etna-build.sh" "$etna_line"
 # the line does not follow the tree's state (check.sh's test cache key reads it)
 mkdir -p "$L/mesa-etna-26.2.1"; : > "$L/mesa-etna-26.2.1/mesa-etna-build.done"
 [ "$("$ENV_SH" --check 2>&1 | grep ' MESA_ETNA_TREE ')" = "$etna_line" ] && ok "--check's MESA_ETNA_TREE line is the same with a tree directory" || bad "--check's MESA_ETNA_TREE line changed with the tree directory"
@@ -436,6 +445,7 @@ check "an error of the local file is not tried again" "disk-full: FetchError: [E
 check "a wrong sha256 is not tried again" "expected $(printf '%064d' 0); tries 1; waits []; part []" "$out"
 
 echo
+checks_end || fail=$((fail + 1))
 if [ "$fail" -eq 0 ]; then
   echo "== deps-selftest: all checks passed"
 else

@@ -3,6 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Selftest of tools/cts/mip3-deqp-diff.py on the synthetic fixtures in
 # tools/cts/testdata/mip3-deqp-diff/: no difference, a new failure, a new pass.
+# gate-row: row: tools   mip3-deqp-diff-selftest.sh (per-case dEQP mipmap.2d verdict diff between two arms)
+# gate-row: run: selftest_row tools/cts/mip3-deqp-diff-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 d=$here/testdata/mip3-deqp-diff

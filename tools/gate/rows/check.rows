@@ -15,10 +15,9 @@ scope: v3d
 paths: pvr-*
 scope: pvr
 
-# the licence audit reads every tracked file; its --fail-on list is also
-# read by tools/cts/cts-selftest.sh check 57, a tools row
+# the licence audit reads every tracked file
 paths: licence-*
-scope: licence tools
+scope: licence
 
 paths: host-replay.sh
 scope: samples

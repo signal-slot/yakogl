@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   glmark2-picdiff.py --self-test (synthetic picture pairs compared)
+# gate-row: run: no_board_env python3 -I tools/cts/glmark2-picdiff.py --self-test
 """A dumped glmark2 picture beside its reference, with a difference image.
 
     tools/cts/glmark2-picdiff.py <board.png> <ref.png> <out.png> [--threshold N]

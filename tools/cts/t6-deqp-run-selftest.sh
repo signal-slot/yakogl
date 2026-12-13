@@ -28,9 +28,15 @@
 # and --help names the console and unattended options; --rows and
 # --rerun-lost-of cut the table to the listed rows (also in a dry run). The console parse
 # and the row timeout have their own self-test, t6-console-row-selftest.sh.
-# cts-selftest.sh runs it (check 20c). No network, no board, about 20 s.
+# Every check line must run (tools/selftest_checks.sh). No network, no
+# board, about 20 s.
+# gate-row: row: tools   t6-deqp-run-selftest.sh (the T6 tree runner on a fake console)
+# gate-row: run: selftest_row tools/cts/t6-deqp-run-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites chk ok
 S=$HERE/t6-deqp-images.sh
 # every run of the script under test is bounded: a pty that never closes
 # fails a check instead of holding the gate
@@ -40,9 +46,9 @@ run() { timeout -k 5 "$TO" "$@"; }
 W=$(mktemp -d "${TMPDIR:-/tmp}/t6run.XXXXXX") || exit 1
 trap 'rm -rf "$W"' EXIT
 fail=0 n=0
-ok() { n=$((n + 1)); echo "ok   $1"; }
+ok() { checks_ran; n=$((n + 1)); echo "ok   $1"; }
 bad() { n=$((n + 1)); echo "FAIL $1"; fail=1; }
-chk() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+chk() { checks_ran; if eval "$2"; then n=$((n + 1)); echo "ok   $1"; else bad "$1"; fi; }
 export T6_POLL_S=1
 unset T6_RECORDS T6_ROW_TIMEOUT T6_HAND T6_UNATTENDED T6_UART BOARD_UART T6_CONSOLE_CMD T6_SCREEN BOARD_SCREEN \
 	RESOURCE_NANOPC_T6_SSH RESOURCE_NANOPC_T6_CONSOLE_HOST RESOURCE_NANOPC_T6_CONSOLE_PORT \
@@ -162,10 +168,10 @@ chk "a record directory inside the checkout is refused, exit 2 (rc $rc)" \
 	'[ $rc = 2 ] && grep -qF "inside a git checkout" <<<"$out" && [ ! -e "$HERE/t6run-rec" ]'
 if git -C "$HERE" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
 	out=$(BOARD_UART=/dev/null run "$S" --run --dry-run "$T" "$W/img" 2>&1); rc=$?
-	chk "no <out-dir>: records/nanopc-t6 of the checkout (gitignored), accepted; the dry run makes nothing (rc $rc)" \
+	chk_if "no <out-dir>: records/nanopc-t6 of the checkout (gitignored), accepted; the dry run makes nothing (rc $rc)" \
 		'[ $rc = 0 ] && grep -qF "nanopc-t6 tree $T $(cd "$HERE/../.." && pwd)/records/nanopc-t6" <<<"$out"'
 else
-	ok "no <out-dir>: records/nanopc-t6 (not checked: no git checkout around the script)"
+	ok_if "no <out-dir>: records/nanopc-t6 (not checked: no git checkout around the script)"
 fi
 
 # 5. unattended, the fake console through the pty, R2 hangs
@@ -256,5 +262,6 @@ chk "--run --rows: board.sh runs R1 and R3 only; console-rows.tsv holds those tw
 pout=$(run python3 -I "$HERE/t6-console-pty.py" --self-test 2>&1); prc=$?
 chk "t6-console-pty.py --self-test passes ($(tail -n1 <<<"$pout"))" '[ $prc = 0 ]'
 
+checks_end || fail=1
 echo "t6-deqp-run-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
 [ $fail = 0 ]

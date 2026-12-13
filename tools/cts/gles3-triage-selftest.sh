@@ -5,6 +5,8 @@
 # the AM62P not-pass list, a host tip list and a tree table) and synthetic
 # lists. It reads no live file, so a change to docs/ or the slices cannot
 # break it from outside its own scope.
+# gate-row: row: tools   gles3-triage-selftest.sh (not-pass lists grouped into issue drafts)
+# gate-row: run: selftest_row tools/cts/gles3-triage-selftest.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 fx="$here/testdata/gles3-triage"

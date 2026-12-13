@@ -11,6 +11,8 @@
 # same checks and must name the board. Host only; no board, no driver. Everything is written under $TMPDIR (never /tmp) and removed at the end.
 # Exit 0 when the chain agrees, 1 on any failure. (M4, --notpass naming only Fail and NoResult, is closed:
 # the slices carry a cases.tsv and the rows must name NotSupported/QualityWarning/Crash/Timeout.)
+# gate-row: row: tools   imx8mp-gles3-pipeline-selftest.sh (i.MX8MP GLES3 slice records into --check, --notpass and --totals)
+# gate-row: run: selftest_row tools/cts/imx8mp-gles3-pipeline-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 MERGE=$HERE/imx8mp-gles3-merge.py

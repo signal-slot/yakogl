@@ -34,23 +34,23 @@
 #
 #   tools/cts/glmark2-mali-e2e-selftest.sh    prints "glmark2-mali-e2e-selftest: N checks: N ok, 0 failed"
 #
-# Host only (bash, git, python3), about 30 s (faults.tsv's job timeout waits
-# for a 2 s --timeout). Its temp directory is under $TMPDIR (else build/ of
-# the checkout), never /tmp. Its gate row in tools/check.sh is added by plan
-# #332's gate items:
-#   bash tools/cts/glmark2-mali-e2e-selftest.sh
+# Every check line must run (tools/selftest_checks.sh). Host only (bash,
+# git, python3), about 30 s (faults.tsv's job timeout waits for a 2 s
+# --timeout). Its temp directory is under $TMPDIR (else build/ of the
+# checkout), never /tmp.
 set -uo pipefail
 # A known locale: the scripts run below inherit it, so a caller's LC_ALL that
 # is not installed makes no "setlocale" warning in the output checked.
 export LC_ALL=C LANG=C
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 REPO=$(cd "$HERE/../.." && pwd)
 RUNFIX=$HERE/testdata/mali-glmark2-run
 FIX=$HERE/testdata/glmark2-mali-e2e
 BUILD_SH=$HERE/mali-glmark2-build.sh
 RUN=$HERE/mali-glmark2-run.sh
 TALLY=$HERE/glmark2-mali-tally.py
-EXPECT=31
 base=${TMPDIR:-$REPO/build}
 case $base in /tmp | /tmp/* | /var/tmp | /var/tmp/*) base=$REPO/build ;; esac
 mkdir -p "$base"
@@ -63,6 +63,7 @@ cleanup() {
 trap cleanup EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -234,10 +235,11 @@ check "--causes: draft issues for the GPU faults and the hang, none marked as pl
 check "a child bash prints no setlocale warning (the locale is pinned, whatever the caller's LC_ALL)" \
   bash -c '! bash -c : 2>&1 | grep -q setlocale'
 
+# checks_end names each check line that did not run
+checks_end || failed=$((failed + 1))
 total=$((passed + failed))
 echo "glmark2-mali-e2e-selftest: $total checks: $passed ok, $failed failed"
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "glmark2-mali-e2e-selftest: the self-test pins $EXPECT checks" >&2
+if [ "$failed" -ne 0 ]; then
   for f in build.txt clean/run.txt faults/run.txt clean/table.err faults/table.err; do echo "--- $f"; tail -12 "$tmp/$f" 2> /dev/null; done >&2
   exit 1
 fi

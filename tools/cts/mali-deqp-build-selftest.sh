@@ -13,6 +13,8 @@
 #   tools/cts/mali-deqp-build-selftest.sh   prints "mali-deqp-build-selftest: N checks passed"
 #
 # Host only, a few seconds.
+# gate-row: row: tools   mali-deqp-build-selftest.sh (mali-deqp-build.sh's dry run and symbol floors on fake tools)
+# gate-row: run: selftest_row tools/cts/mali-deqp-build-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/mali-deqp-build

@@ -6,6 +6,8 @@
 # a dirty build, a row range past the table end, BOARD_UART unset, DEQP_MODULE=gles2, no stage 1; that BOARD_UART's
 # value never appears; the reterminal board (--board reterminal|cm4: console and host env, session dir name) and that the script writes nothing. The worker's own env is replaced (env -i).
 #   TMPDIR=<dir> tools/cts/pi4-gles3-preflight-selftest.sh
+# gate-row: row: tools   pi4-gles3-preflight-selftest.sh (the Pi 4 session preflight on a fake layout)
+# gate-row: run: selftest_row tools/cts/pi4-gles3-preflight-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${TMPDIR:?set TMPDIR to a directory}"

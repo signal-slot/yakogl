@@ -17,6 +17,8 @@
 #   TMPDIR=<dir> sh tools/cts/imx8mp-gles3-report-selftest.sh
 #
 # Host only. Everything is written under $TMPDIR (never /tmp) and removed at the end.
+# gate-row: row: tools   imx8mp-gles3-report-selftest.sh (i.MX8MP GLES3 slice records drafted into the result and issue comment)
+# gate-row: run: selftest_row tools/cts/imx8mp-gles3-report-selftest.sh
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)

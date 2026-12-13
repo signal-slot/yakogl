@@ -7,6 +7,8 @@
 # stderr row counts on stdout only the spec, and the error cases
 # (unknown family, a family with no row, a glob matching nothing,
 # a case no row holds, usage).
+# gate-row: row: tools   gles3-rerun-rows-selftest.sh (the TREE_ROWS of globs and families on a synthetic tree)
+# gate-row: run: selftest_row tools/cts/gles3-rerun-rows-selftest.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/gles3-rerun-rows.py

@@ -380,11 +380,8 @@ probe, no retry); a commit not on the main ref refused before any ssh
 (exit 6); `--dry-run` making no ssh or scp call. `MALI_DEQP_SELFTEST_KEEP=1`
 keeps the temporary directory.
 
-**The gate row.** On the tip no row of `tools/check.sh`, `cts-selftest.sh` or
-the CI runs `mali-deqp-selftest.sh` or `mali-kmsg-selftest.sh`: the wiring is
-item `mali-deqp-recipe` of plan #327 (it also adds the READMEs). Until it is
-in, a session runs both by hand; a recipe line does not claim a gate row that
-is not there.
+**The gate row.** `mali-deqp-selftest.sh` and `mali-kmsg-selftest.sh` each
+declare their gate row in their header.
 
 ## 6. Kernel messages: `tools/cts/mali-kmsg.py`
 
@@ -514,9 +511,8 @@ their directories (with `slice.txt` and `cases.tsv`,
 `tools/cts/log/README.md`) and copies no count into a document.
 
 `tools/cts/mali-deqp-tally-selftest.sh` runs `--self-test` on the synthetic
-slices of `tools/cts/testdata/mali-deqp/` and pins its count of passed checks;
-`tools/cts/cts-selftest.sh` runs it as check 40, so the gate's
-`cts-selftest.sh` row covers it.
+slices of `tools/cts/testdata/mali-deqp/`, every check line of which must
+run; it declares its own gate row in its header.
 
 ## 8. The board rules
 

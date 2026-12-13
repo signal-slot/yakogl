@@ -7,6 +7,8 @@
 # Hermetic check of tools/cts/pi4-session-tally.sh on a scratch copy of the
 # testdata consoles: a tally per console, no absolute path in it, an unknown
 # label refused with nothing written, no other file changed.
+# gate-row: row: tools   pi4-session-tally-selftest.sh (a Pi 4 session directory tallied, aborts named, unknown labels refused)
+# gate-row: run: selftest_row tools/cts/pi4-session-tally-selftest.sh
 set -u
 unset BOARD BOARD_UART DEQP_MODULE DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_WORK \
     IMX8MP_OUT MESA_V3D_TREE PI4_TREE PI4_MUSTPASS ZEPHYR_WS LANGUAGE LC_ALL

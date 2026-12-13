@@ -13,14 +13,19 @@
 # built at run time, whose look-alikes are assembled from parts so that
 # neither this file's text nor the tool's holds one (the way
 # t6-redact-check.sh concatenates its own patterns). Exits 0 only if every
-# check holds.
+# check holds, and every check line runs (tools/selftest_checks.sh).
+# gate-row: row: tools   mali-slice-redact-selftest.sh (mali-slice-redact.py on synthetic slices)
+# gate-row: run: selftest_row tools/cts/mali-slice-redact-selftest.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok
 TOOL=$HERE/mali-slice-redact.py
 DATA=$HERE/testdata/mali-slice-redact
 fail=0
-ok()  { printf '  ok    %s\n' "$1"; }
+ok()  { checks_ran; printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 
 # The login-name rule reads BOARD_USER from the environment; start without it
@@ -75,10 +80,10 @@ python3 -I "$TOOL" "$work/missing" >/dev/null 2>&1; rc=$?
 mkdir "$work/s"; echo "ok" > "$work/s/meta.txt"; echo "ok" > "$work/s/locked.txt"
 chmod 000 "$work/s/locked.txt"
 if [ -r "$work/s/locked.txt" ]; then
-    ok "unreadable file: skipped (running as a user that reads everything)"
+    ok_if "unreadable file: skipped (running as a user that reads everything)"
 else
     err=$(python3 -I "$TOOL" "$work/s" 2>&1 >/dev/null); rc=$?
-    if [ "$rc" = 2 ] && grep -q 'locked.txt' <<<"$err"; then ok "unreadable file: exit 2, file named"; else bad "unreadable file: exit $rc: $err"; fi
+    if [ "$rc" = 2 ] && grep -q 'locked.txt' <<<"$err"; then ok_if "unreadable file: exit 2, file named"; else bad "unreadable file: exit $rc: $err"; fi
 fi
 
 # The home-path rule: a /home/<name> reports; a <redacted> name and a bare
@@ -154,6 +159,7 @@ else
     ok "the tool and this file hold no home path in their own text"
 fi
 
+checks_end || fail=$((fail + 1))
 if [ "$fail" = 0 ]; then echo "mali-slice-redact-selftest: ok"; exit 0; fi
 echo "mali-slice-redact-selftest: $fail failed"
 exit 1

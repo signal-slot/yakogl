@@ -897,8 +897,9 @@ to families and leaves out what plan #367 holds through glmark2:
 `ARITH_CONST`, `ARITH`, `FRAGCOLOR_LANE`, `FS_OPERAND`, `TEX_COORD`, `FMA`,
 `LOCALS`, the rebalance, control flow and varying load texts), each family's
 cases in mustpass order, at most 400 per row.
-`tools/cts/mali-family-tree-selftest.sh` checks the tool
-(`cts-selftest.sh` check 52). `check-gles3-tree.py --mustpass
+`tools/cts/mali-family-tree-selftest.sh` checks the tool, and the
+families file against board refusals
+(`tools/cts/testdata/mali-family-tree/messages.tsv`). `check-gles3-tree.py --mustpass
 gles2-mustpass.txt --max 400` sees 27 rows, 7,313 cases matched once, 0
 matched more than once and 0 empty rows; its exit is 1 because the table is a
 partial rerun table, not whole-tree coverage (9,852 mustpass cases are
@@ -1027,8 +1028,7 @@ in section 2).
 script's `FAMILIES` table; `tools/cts/mali-family-refusals.txt` is the
 board's tree (section 17) and is unchanged: the new texts were not first
 refusals of the board's tree rows (they sit in what the tree leaves out), and
-changing it would move `tools/cts/mali-family-tree-selftest.sh`'s pinned
-counts without a board rerun.
+changing it would move the board's tree without a board rerun.
 
 ### 18.3 Work order and the shapes each item must cover
 

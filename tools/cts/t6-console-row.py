@@ -70,7 +70,7 @@ decided the status (the last line for hang, '-' for an empty capture), at
 most 200 characters, tabs replaced.
 
 Exit 0 whatever the status (2 for a usage error or an unreadable file).
-Self-test: tools/cts/t6-console-row-selftest.sh (cts-selftest.sh check 20d).
+Self-test: tools/cts/t6-console-row-selftest.sh.
 """
 import argparse
 import os
