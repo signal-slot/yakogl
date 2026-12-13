@@ -296,8 +296,8 @@ out of GPU memory, so every non-passing row is a wrong picture.
 | 9 | bump high-poly | mismatch | pending KVM | possibly (vertex) | wrong picture (mean a little brighter): G3 |
 | 10 | bump normals | mismatch | pending KVM | **likely** | wrong picture (mean a little brighter): G1 |
 | 11 | bump height | mismatch | pending KVM | possibly (vertex) | wrong picture (mean a little brighter): G3 |
-| 12 | effect2d 3x3 edge | mismatch | pending KVM | **likely** | wrong picture (centre blue where black; the gate did not move it): G4, no lane-z cause |
-| 13 | effect2d 5x5 blur | mismatch | pending KVM | not | wrong picture (mean off in blue only): G4, cause open |
+| 12 | effect2d 3x3 edge | mismatch | pending KVM | **likely** (literal) and texld | wrong picture (centre blue where black; the gate did not move it): G6, texld blue lane-z fault (draft: "DK: lane-z fault hits the blue channel of texld results"); possibly affected, lane-z-gate fix expected, check on the board |
+| 13 | effect2d 5x5 blur | mismatch | pending KVM | not (literal); texld | wrong picture (mean off in blue only): G6, texld blue lane-z fault (draft: "DK: lane-z fault hits the blue channel of texld results"); possibly affected, lane-z-gate fix expected, check on the board |
 | 14 | pulsar | mismatch | pending KVM | possibly (vertex) | wrong picture (darker probes and mean): G4 |
 | 15 | desktop blur | mismatch | pending KVM | not | wrong picture (two window probes grey where white): G4 |
 | 16 | desktop shadow | mismatch | pending KVM | not | wrong picture (shadow probe yellow where grey; window probe grey where white): G4 |
@@ -396,8 +396,9 @@ What this means for this note:
   - **possibly (vertex)** (the other 18 scenes): a lane-z literal only in the
     vertex shader. Phong (7), jellyfish (21) and shadow (23) are the
     sensitive ones.
-  - **not** (13, 15, 16): no lane-z literal. All three still mismatch, so a
-    difference there has another cause (G4) or the same per-boot one.
+  - **not** (13, 15, 16): no lane-z literal. All three still mismatch. Scene
+    13's cause is G6 (the fault hits texld results, not literals); 15 and 16
+    have another cause (G4) or the same per-boot one.
 
 ### 6.5 What the host forecast
 
@@ -427,7 +428,9 @@ bit23=0 expect=1 mismatch`, and an AHB_CONTROL read of 0xdeaddeac.
 
 No scene failed, was refused, raised a GL error or ran out of GPU memory.
 The non-passing rows are wrong pictures by the interim reference, grouped
-here; none is confirmed by eye yet. The image of this run is origin/main
+here (every row's cause column names its group; each group, P1-P3 and R1
+has an issue draft in the report of the item that wrote this section, titled
+with the group's heading below); none is confirmed by eye yet. The image of this run is origin/main
 `77956ef0d`, which is **before** lane-z-gate (`4bba247ee`, on main now:
 the ST profile reads every float literal, vertex stage included, from the
 constant file). At that commit the `vivante-st` and the GC7000UL listings of
@@ -471,18 +474,15 @@ so the difference is the ST profile or the ST part.
   `pow(max(x, 0.0), 100.0)` with x <= 0 on the DK and on the X2 tells whether
   the ST part executes `pow` differently.
 - **G4. Differences with no lane-z colour path, judged only against another
-  board** (2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19): the texture scenes'
-  top-left corner and brighter mean, gouraud's lower corners, blur's mean
-  blue, pulsar's probes, desktop's window colours, buffer map's centre. Scenes 13, 15 and 16 have no
-  lane-z literal at all, and 12 and 13 did not change with the gate (13's
-  cause is open here). Some may be differences between the DK and the
+  board** (2, 3, 4, 5, 14, 15, 16, 17, 18, 19; 12 and 13 moved to G6): the texture scenes'
+  top-left corner and brighter mean, gouraud's lower corners, pulsar's probes, desktop's window colours, buffer map's centre. Scenes 15 and 16 have no
+  lane-z literal at all. Some may be differences between the DK and the
   am62p (readback, aliasing, animation phase) rather than faults; the eye
   check and a DK reference column decide. Reference weakness: scene 19 and
   scene 15's tr probe are the only rows whose am62p reference is itself weak,
-  so do not count them as DK faults without the DK's absolute values. Scenes
-  13 and 23 (blue-only differences, no literal the exposure table counts)
-  need a frame dump of 13 and the DK's mean R and G to tell a one-channel
-  fault from a shifted picture.
+  so do not count them as DK faults without the DK's absolute values. Scene 23's
+  blue-only difference needs the DK's mean R and G to tell a one-channel
+  fault from a shifted picture (13's was settled in G6).
 - **G5. The grid scenes are darker** (25, 27, 28, 29, 30, 31, 32; 29 is also
   in G1): the mean is far outside the 8-level tolerance, darker in all three
   channels, and where a lit probe is off it is black where am62p has
@@ -492,6 +492,24 @@ so the difference is the ST profile or the ST part.
   fault (a regular half of the vertices clipped predicts a grid about a quarter
   darker). The test: once the per-boot cause is fixed the grid means go back to
   the reference. Not confirmed by eye.
+- **G6. Scenes 12 and 13 (effect2d 3x3 edge, 5x5 blur): the lane-z fault hits
+  the blue channel of texld (texture read) results.** Cause, found by the
+  blur13 investigation: the DK's lane-z fault is not limited to literals; it
+  also corrupts lane z of a texld result, which is the blue channel. Evidence:
+  only blue shifts in 13 (R and G match); the scene's mean matches the
+  `|0x700000` pattern; the ST shader listing of 13 has no lane-z literal, so
+  the gate (which moved literals to the constant file) could not change it
+  and did not; and dEQP-GLES2 `texture.format` fails the same way on the DK
+  while the a8 formats (no blue channel) pass. It is not a compiler limit, a
+  register spill or a texture-coordinate problem. Scene 12 has a literal too
+  (so it is also "likely" in the exposure table), but its blue cast where
+  black is expected is the same symptom. Both are **possibly affected by the
+  lane-z fault**, not confirmed. Expected fix: plan #426's lane-z-gate work
+  (gating lane-z on texld results, and probably also literals), not on main
+  yet; check scenes 12 and 13 on the board once it is. Other scenes that
+  sample textures (2, 3, 4, 15, 16, 24) may share it; the G4 and G1 wording
+  for them stays until that check. Issue draft: "DK: lane-z fault hits the
+  blue channel of texld results (glmark2 scenes 12 and 13, dEQP texture.format)".
 - **P1. The display ceiling is three periods, not two** (all scenes; buffer
   map one period above). Cause: the 800x600 window never takes the in-place
   branch of `board_show` (`board_stm32mp2.c`), so the `memcpy` of the
