@@ -39,8 +39,14 @@
  *   RGBA32I and RGBA32UI colour attachment is INVALID_OPERATION; a 4-sample
  *   RGBA8 renderbuffer is NO_ERROR, makes a complete framebuffer with
  *   SAMPLE_BUFFERS 1, and glReadPixels(RGBA, UNSIGNED_BYTE) from it is
- *   INVALID_OPERATION. A FAIL at glRenderbufferStorageMultisample is RC8
- *   (plan #339, multisample renderbuffers), not a read rule.
+ *   INVALID_OPERATION. A back end without a capability skips that part by name,
+ *   and the case is SKIP when nothing failed: an integer texture its
+ *   glTexImage2D refuses (GL_INVALID_OPERATION: the class is not sampled) or
+ *   its framebuffer calls incomplete (no such render target), and the
+ *   multisample part where GL_MAX_SAMPLES < 4 (no cargo feature msaa-fbo).
+ *   The Mali has none of the three (tests/mali_readpix_fmt.rs, issue #4496).
+ *   A FAIL at glRenderbufferStorageMultisample in a build that has 4x FBOs
+ *   is RC8 (plan #339, multisample renderbuffers), not a read rule.
  * tf_deleted_output      dEQP-GLES3.functional.lifetime.attach.deleted_output.buffer_transform_feedback
  *   Rule and sequence: docs/notes/es3-tf-lifetime.md sections 1, 2 and 5
  *   (ES 3.0 D.1.2 and 2.9; es3fLifetimeTests.cpp). A buffer attached to an
@@ -274,9 +280,9 @@ static int case_negapi_readpix_fmt(void)
 	};
 	static uint8_t px[32 * 32 * 16];
 	GLuint fbo = 0, tex = 0, rb = 0;
-	GLint sample_buffers = -1;
+	GLint sample_buffers = -1, max_samples = 0;
 	GLenum status;
-	bool ok = true;
+	bool ok = true, skipped = false;
 
 	if (na_is_es2("negapi_readpix_fmt"))
 		return -3;
@@ -289,12 +295,29 @@ static int case_negapi_readpix_fmt(void)
 		char what[64];
 
 		glTexImage2D(GL_TEXTURE_2D, 0, tex_fmt[i].ifmt, 32, 32, 0, tex_fmt[i].fmt, tex_fmt[i].type, NULL);
+		if (i > 0 && glGetError() == GL_INVALID_OPERATION) {
+			/* a back end that does not sample the integer class refuses the
+			 * texture (src/gl/es3_formats.rs): a capability it lacks, as
+			 * case 201 usamp, not a defect of the read rule */
+			pr_info("gl_test: negapi_readpix_fmt: %s: SKIP (glTexImage2D GL_INVALID_OPERATION: "
+				"this back end samples no such texture)\n", tex_fmt[i].name);
+			skipped = true;
+			continue;
+		}
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
 		snprintf(what, sizeof(what), "%s texture on the FBO", tex_fmt[i].name);
 		ok &= na_expect(what, GL_NO_ERROR);
 		status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+		if (i > 0 && status == GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT) {
+			/* sampled but not a render target of this back end
+			 * (backend::INTEGER_RT_FORMATS, as case 200 intrt) */
+			pr_info("gl_test: negapi_readpix_fmt: %s: SKIP (not a colour attachment of this back end)\n",
+				tex_fmt[i].name);
+			skipped = true;
+			continue;
+		}
 		if (status != GL_FRAMEBUFFER_COMPLETE) {
 			pr_err("gl_test: negapi: %s FBO status 0x%x, want COMPLETE\n",
 			       tex_fmt[i].name, (unsigned)status);
@@ -308,27 +331,38 @@ static int case_negapi_readpix_fmt(void)
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDeleteTextures(1, &tex);
 
-	glGenRenderbuffers(1, &rb);
-	glBindRenderbuffer(GL_RENDERBUFFER, rb);
-	glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, 32, 32);
-	ok &= na_expect("RenderbufferStorageMultisample(4, RGBA8) 32x32", GL_NO_ERROR);
-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
-	ok &= na_expect("FramebufferRenderbuffer", GL_NO_ERROR);
-	status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-	if (status != GL_FRAMEBUFFER_COMPLETE) {
-		pr_err("gl_test: negapi: multisample FBO status 0x%x, want COMPLETE\n", (unsigned)status);
-		ok = false;
-	}
-	glGetIntegerv(GL_SAMPLE_BUFFERS, &sample_buffers);
-	ok &= na_expect("GetIntegerv(SAMPLE_BUFFERS)", GL_NO_ERROR);
-	if (sample_buffers <= 0) {
-		pr_err("gl_test: negapi: SAMPLE_BUFFERS %d, want 1 (dEQP: Got invalid value)\n",
-		       (int)sample_buffers);
-		ok = false;
+	glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
+	ok &= na_expect("GetIntegerv(MAX_SAMPLES)", GL_NO_ERROR);
+	if (max_samples < 4) {
+		/* ES 3.0 4.4.2: 4 samples past GL_MAX_SAMPLES is INVALID_OPERATION
+		 * (tests/es3_negapi_readpixels.rs); a build without 4x FBOs (cargo
+		 * feature msaa-fbo) skips by name, as case 223 msaarbo */
+		pr_info("gl_test: negapi_readpix_fmt: multisample: SKIP (GL_MAX_SAMPLES %d < 4: "
+			"4x FBOs are off in this build, cargo feature msaa-fbo)\n", (int)max_samples);
+		skipped = true;
 	} else {
-		glReadPixels(0, 0, 32, 32, GL_RGBA, GL_UNSIGNED_BYTE, px);
-		ok &= na_expect("ReadPixels RGBA, UNSIGNED_BYTE from a multisample FBO",
-				GL_INVALID_OPERATION);
+		glGenRenderbuffers(1, &rb);
+		glBindRenderbuffer(GL_RENDERBUFFER, rb);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, 32, 32);
+		ok &= na_expect("RenderbufferStorageMultisample(4, RGBA8) 32x32", GL_NO_ERROR);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+		ok &= na_expect("FramebufferRenderbuffer", GL_NO_ERROR);
+		status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+		if (status != GL_FRAMEBUFFER_COMPLETE) {
+			pr_err("gl_test: negapi: multisample FBO status 0x%x, want COMPLETE\n", (unsigned)status);
+			ok = false;
+		}
+		glGetIntegerv(GL_SAMPLE_BUFFERS, &sample_buffers);
+		ok &= na_expect("GetIntegerv(SAMPLE_BUFFERS)", GL_NO_ERROR);
+		if (sample_buffers <= 0) {
+			pr_err("gl_test: negapi: SAMPLE_BUFFERS %d, want 1 (dEQP: Got invalid value)\n",
+			       (int)sample_buffers);
+			ok = false;
+		} else {
+			glReadPixels(0, 0, 32, 32, GL_RGBA, GL_UNSIGNED_BYTE, px);
+			ok &= na_expect("ReadPixels RGBA, UNSIGNED_BYTE from a multisample FBO",
+					GL_INVALID_OPERATION);
+		}
 	}
 
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, 0);
@@ -337,7 +371,9 @@ static int case_negapi_readpix_fmt(void)
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glDeleteFramebuffers(1, &fbo);
 	ok &= na_expect("negapi_readpix_fmt teardown", GL_NO_ERROR);
-	return ok ? 0 : -1;
+	if (!ok)
+		return -1;
+	return skipped ? -3 : 0;
 }
 
 /* ---- lifetime.attach.deleted_output.buffer_transform_feedback (es3-tf-lifetime.md) */
