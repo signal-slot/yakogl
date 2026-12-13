@@ -628,6 +628,55 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   run) and for the P10 re-runs above.
 - P11 (the scanout of a rendered frame) is in `rpi5-gl-scanout.md`.
 
+**Where each Pi 5 piece stands (2026-12-13, origin/main `90abf8f9f`).**
+
+- **`pi5-deqp-images.sh` and `pi5-full-tree.txt`** (pi5deqpimg): done.
+  The tree table and the `rpi_5` arm of `deqp-tree-images.sh` are
+  `e40017347`; the unknown-label exit is `4efd0a63e`; the script runs under
+  dash with its dry-run selftest row in `90abf8f9f`. The table is the
+  builders' filter list, not a `board.sh tree` table (`board.sh pi5 tree`
+  takes `name<TAB>image` rows whose names match `[A-Za-z0-9_-]+`).
+- **glmark2 `rpi_5` image** (glmark5img): it links with `-DYAKOGL_WERROR=ON`
+  and needed no change at the tip. The work behind it is `a6bb122f7` (board
+  files), `d4f95c294` (the BCM2712 arm of the board layer) and `8133663ca`
+  (off-screen). No new commit delivered this item.
+- **`board.sh pi5` windows** (boardsh5win): done, no change needed. The pi5
+  end regex is `END_RE_DEFAULT` in the pi5 arm of `tools/board.sh` (line
+  672: `deqp: summary`, `v3d_deqp: build B DONE|INCOMPLETE|STOPPED`,
+  `v3d_gl_test RECORD end` and the probe end lines); the load window is
+  0x200000 to 0x12200000. In `run_tryboot`, an image holding
+  `glmark2: upstream` gets 720 s to the end and 480 s back, and
+  `|glmark2: score [0-9]+: )` is appended to the end regex unless
+  `BOARD_END_RE` is set (`7b46c00d7`).
+- **deps** (deps5rest): `deps-env.sh --check rpi_5` is complete for the
+  dEQP-GLES2 inputs (the case is `95eb8c3ba`); no deps change was needed.
+  Only `DEQP_WORK` must be built, on a host that lacks it:
+  `deps-env.sh --build --board rpi_5 DEQP_WORK`. The farm has built it once
+  (VK-GL-CTS `93bca01`).
+- **Item 8's texture state on main.** In a product `gpu-v3d71` build:
+  `texuni71`, `texstate71` and `sampler71` (no `host-test` gate). Still
+  behind `host-test` in `src/v3d/mod.rs`: `texture71`, `texglue71`,
+  `texfill71`, `mip71`, `tfuplan71` and `table71tex`. The 7.1 library's C
+  list builds `v3d_tex71.c`, `v3d_tfu71.c` and `v3d_tiling_mesa.c` (plan item
+  tex71clist). `REF_NO_TEXTURES` still exists
+  (`src/v3d/table71.rs`): a draw that samples a texture is refused by that
+  name. The remaining wiring (the pure modules without an allocator, the
+  texture copies, lent textured glue, the table) is pending (plan items
+  tex71core, tex71copies, tex71lent, tex71table).
+- **Board result for item 7.** The gl_test image built from origin/main
+  `03b1d7ae2` passed all six cases 5, 58, 59, 66, 67 and 102 on the Pi 5.
+  Cases 59 and 67 are no longer refused (`5ac13cd6c`).
+- **The next Pi 5 gl_test case set** is `5,58,59,66,67,102,8,9,10,47`. Append
+  `,2,115` only once the texture wiring is in the product image; until then a
+  texture case reports `REF_NO_TEXTURES` by name (`e292c1909` is the slice that
+  showed 2, 115 and 118 refused so). The default of `V3D_GL_TEST_CASES` for
+  `rpi_5` lives in `driver/samples/zephyr/gl_test/Kconfig`; it changes there
+  when the set is adopted (plan #403 holds that file, so this note does not
+  edit it).
+- **Item 13 note.** glmark2 raises one `GL_INVALID_FRAMEBUFFER_OPERATION`
+  (0x506) at canvas init (its first `glClear` into the off-screen FBO). That is
+  a glmark2 bug, not a 7.1 blocker.
+
 Sequence: 1 and 2 may start as soon as the cargo feature is in the tree
 (`feat71`; `backend71` itself is merged); 3 is a farm build and can run beside them; 5 and 6 follow 2;
 7 to 9 are the other plan items; the board runs 10 to 13 come last, in that
