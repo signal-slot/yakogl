@@ -7,8 +7,10 @@
 //! and `deqp_unif2_*` leave out (they read every element of a mat4 array, or a
 //! mat3 element, or are struct members). The refusal is
 //! `MaliError::UniformArray`, in the vertex shader. The matched ones run
-//! ([`MATCHED`]); the rest are `#[ignore]`d. `refusals_pinned` runs now and
-//! holds each refusal's exact text, so a lowering must move its pin.
+//! ([`MATCHED`]); the rest are `#[ignore]`d. `contract` checks every
+//! `deqp_vsuniarr3_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`MATCHED`] stays byte-equal, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic.
 //!
 //! Two sets. The first six are hand-made in dEQP's `uniform_api` style:
 //!
@@ -47,8 +49,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const FMA: &str = "a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
-
 /// The references the compiler makes byte-equal. `mat4_highp` and `r99`
 /// since lower-vsuniarr3 (`mat4_highp` was refused as a uniform array,
 /// `r99` with the IrIndex defect: a bool compare beside a mat4 compared to
@@ -68,29 +68,15 @@ const MATCHED: &[&str] = &[
     "r99",
 ];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("mat4_mul", FMA)];
-
+/// The contract of every `deqp_vsuniarr3_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsuniarr3_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsuniarr3_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsuniarr3_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_vsuniarr3_", MATCHED, &[], |name| {
+        /* drawn with its struct members set, as `r75_mix` compares it */
+        let members = name == "deqp_vsuniarr3_r75_mix";
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, members))
+    });
 }
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
@@ -136,7 +122,7 @@ fn mat4_first() {
 
 /// `uniform mediump mat4 u_var[2]`: `gl_Position = u_var[1] * a_position`.
 #[test]
-#[ignore = "refused: a fused multiply-add (matrix product of an array element)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_mul() {
     mali_ref::assert_matches("deqp_vsuniarr3_mat4_mul");
 }

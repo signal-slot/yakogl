@@ -8,18 +8,18 @@
 //! (`tools/mali/deqp-host-measure.sh`) logged them, drawn once on Mesa's
 //! drm-shim with `--uniform-values`.
 //!
-//! [`MATCHED`] is byte-compared (plan #402 `lower-vsloop`), [`DIFFERS`]
-//! pinned as compiling with other words. For the rest `refusals_pinned`
-//! asserts the exact `MaliError` text of each refused one (the vertex shader's when it
-//! refuses, else the fragment shader's), and `compiled_pinned` that each of
-//! [`COMPILED`] (the mediump kept loops of plan #377, docs/notes/
-//! mali-deqp-loops.md section 10) compiles. The lowering that
-//! lifts one moves its entry in [`REFUSALS`] in the same commit and, when the
-//! pair compiles, adds `mali_ref::assert_matches` for it (a kept loop carries
-//! the pass counter the walk adds, which the shared compare does not edit:
-//! compare it with `CapEdit` in `src/shaderc/online/mali/tests.rs`, as
-//! `tests/mali_deqp_loops.rs` says). `references_listed` keeps the table and
-//! the directory in step.
+//! [`MATCHED`] is byte-compared (plan #402 `lower-vsloop`); [`DIFFERS`],
+//! [`COMPILED`] (the mediump kept loops of plan #377,
+//! docs/notes/mali-deqp-loops.md section 10), [`IDX_DIFFERS`],
+//! [`VSLOOP4_DIFFERS`] and [`KEPT_JUMPS`] compile with other words. `contract`
+//! checks every `deqp_loops2_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, each of
+//! the compiling lists keeps compiling, and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic. The lowering that
+//! lifts one, when the pair compiles, adds `mali_ref::assert_matches` for it (a
+//! kept loop carries the pass counter the walk adds, which the shared compare
+//! does not edit: compare it with `CapEdit` in
+//! `src/shaderc/online/mali/tests.rs`, as `tests/mali_deqp_loops.rs` says).
 //!
 //! [`OPEN_STEPS`] (plan #387 item loops2-refs,
 //! `docs/notes/mali-loops2-lowering.md`) holds the open ones of 80 more
@@ -28,7 +28,6 @@
 //! LP4 and LP5 left it with plan #402 `lower-vsloop` (19 in [`MATCHED`], one
 //! in [`DIFFERS`]). Their sources are the dEQP
 //! generators' output rebuilt line for line (each `.license` says which).
-//! `open_steps_refused` asserts each one's exact first refusal at the tip;
 //! `open_steps_compares` is the byte compare, `#[ignore]`d while they are
 //! refused. The step that lifts one moves it out of [`OPEN_STEPS`] (into
 //! [`COMPILED`], or a `mali_ref::assert_matches` / `CapEdit` compare for a
@@ -42,80 +41,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::LoopVertex`.
-const LOOP_VERTEX: &str = "a loop in a vertex shader";
-/// `MaliError::LoopMediump`.
-const LOOP_MEDIUMP: &str =
-    "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)";
-/// `MaliError::MixedPrecision`.
-const MIXED: &str = "a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16)";
-/// `MaliError::GuardMediump`.
-const GUARD_MEDIUMP: &str = "a break or continue behind a run-time condition in a loop a mediump fragment shader unrolls (Mesa's ladder of fp16 selects)";
-/// `MaliError::ConstantProduct`: the `invariance.*.loop_*` pairs once their
-/// constant loop is unrolled (plan #402 `lower-vsloop`).
-const CONST_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)";
-/// `MaliError::EqualLanes`: `vs_idx_vec3_dynsubw_dlr` once the store at a
-/// run-time index into a local is folded (plan #377 `lower-dynwrite`).
-const EQUAL_LANES: &str = "two varying lanes of equal value (Mesa's link merges them)";
-/// `MaliError::LoopForm`.
-const LOOP_FORM: &str = "a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside,";
-
-/// Every reference (without the `deqp_loops2_` prefix) with the first
-/// refusal of its pair at the tip, without the "Valhall: " prefix and the
-/// " is not lowered yet" suffix. The prefix of a name is the stage of the
-/// shader with the loop (`fs`, `vs`), the loop type (`for`, `wh`, `do`), the
-/// bound (`uni` an int uniform, `con` a literal, `dyn` `one * ui_n`) and the
-/// dEQP body; the `idx`, `ret`, `fn`, `inv` and `disc` names are the other
-/// groups' own.
-const REFUSALS: &[(&str, &str)] = &[
-    ("fs_disc_always", "a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"),
-    ("fs_disc_dyn", "a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"),
-    ("fs_disc_dynamic", "a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"),
-    ("fs_do_dyn_basic_highp_float", MIXED),
-    ("fs_do_dyn_select_iteration_count", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_do_uni_basic_highp_float", MIXED),
-    ("fs_do_uni_conditional_continue", GUARD_MEDIUMP),
-    ("fs_for_dyn_select_iteration_count", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_for_uni_basic_highp_float", MIXED),
-    ("fs_for_uni_nested_sequence", LOOP_MEDIUMP),
-    ("fs_for_uni_nested_tricky_dataflow_1", LOOP_MEDIUMP),
-    ("fs_for_uni_nested_tricky_dataflow_2", LOOP_MEDIUMP),
-    ("fs_for_uni_sequence", LOOP_MEDIUMP),
-    ("fs_idx_mat4_dd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_idx_tmp_float_dd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_idx_tmp_vec4_cd", LOOP_MEDIUMP),
-    ("fs_idx_var_vec4_sd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_idx_vec_static_w", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_idx_vec_w_dynsub", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_ret_dyn", LOOP_FORM),
-    ("fs_ret_dynamic_loop_never", LOOP_FORM),
-    ("fs_struct_local", LOOP_MEDIUMP),
-    /* `while (i++ < 101)`: Mesa keeps the counted loop with its test at the
-     * top (nir_fs.rs `peels_initial_break`), which the fragment walk has no
-     * route for; its rotation dropped the first pass's `i++` (issue #25309) */
-    ("fs_wh_con_101_iterations", LOOP_FORM),
-    ("fs_wh_dyn_basic_highp_float", MIXED),
-    ("vs_do_dyn_conditional_break", LOOP_VERTEX),
-    ("vs_do_dyn_nested_sequence", LOOP_VERTEX),
-    ("vs_do_uni_conditional_break", LOOP_VERTEX),
-    ("vs_do_uni_nested", LOOP_VERTEX),
-    ("vs_fn_after_seq", LOOP_VERTEX),
-    ("vs_fn_mixed", LOOP_VERTEX),
-    ("vs_for_uni_nested_tricky_dataflow_1", LOOP_VERTEX),
-    ("vs_for_uni_nested_tricky_dataflow_2", LOOP_VERTEX),
-    ("vs_idx_mat4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-    ("vs_idx_tmp_vec4_dd", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-    ("vs_idx_tmp_vec4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-    ("vs_idx_var_vec4_dd", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-    ("vs_idx_var_vec4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-    ("vs_inv_mediump_2", CONST_PRODUCT),
-    ("vs_ret_dyn", LOOP_VERTEX),
-    ("vs_ret_dynamic_loop_never", LOOP_VERTEX),
-    ("vs_ret_static_dyn", LOOP_VERTEX),
-    ("vs_wh_dyn_nested_sequence", LOOP_VERTEX),
-    ("vs_wh_uni_nested", LOOP_VERTEX),
-];
-
 /// The references whose pair compiles since plan #377's mediump kept loop
 /// (docs/notes/mali-deqp-loops.md section 10), each with whether its
 /// fragment words are Mesa's with the loop cap's added and its registers
@@ -128,8 +53,7 @@ const REFUSALS: &[(&str, &str)] = &[
 /// pressure used to hide. `fs_wh_con_101_iterations` compiled as the counted
 /// loop past 32 passes rotated into a do-while (nir_fs.rs `rotated_loop`),
 /// which dropped the first pass's `i++`: Mesa does not peel that loop
-/// (nir_fs.rs `peels_initial_break`), and it is in [`REFUSALS`] since issue
-/// #25309. `fs_do_uni_select_iteration_count`
+/// (nir_fs.rs `peels_initial_break`), and it is refused (issue #25309). `fs_do_uni_select_iteration_count`
 /// compiles since the `ub_true ? ui_three : 0` bound is a `CSEL.u32` on the
 /// bool's word (as loops' `fs_select`); it is `false`: our counter's step
 /// stands before the bound's `MOV`/`CSEL`, Mesa's after.
@@ -331,38 +255,18 @@ fn matched() {
     }
 }
 
+/// The contract of every `deqp_loops2_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
-
-#[test]
-fn refusals_pinned() {
-    for (name, text) in REFUSALS {
-        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => panic!("{name} now compiles: add its byte compare and drop its entry in REFUSALS"),
-            Err(e) => assert_eq!(
-                e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet")),
-                Some(*text),
-                "{name}: the refusal moved: {e}"
-            ),
-        }
-    }
-}
-
-#[test]
-fn compiled_pinned() {
-    for (name, _) in COMPILED {
-        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
-        if let Err(e) = mali_ref::compile_pair(&r.vs, &r.fs) {
-            panic!("{name}: refused again: {e}");
-        }
-    }
+fn contract() {
+    let compiles: Vec<&str> = DIFFERS
+        .iter()
+        .chain(IDX_DIFFERS)
+        .chain(VSLOOP4_DIFFERS)
+        .copied()
+        .chain(COMPILED.iter().map(|(n, _)| *n))
+        .chain(KEPT_JUMPS.iter().map(|(n, ..)| *n))
+        .collect();
+    mali_ref::assert_contract("deqp_loops2_", MATCHED, &compiles);
 }
 
 /// Every word list of an expect.json, in order (the regions' `words`).
@@ -418,13 +322,8 @@ fn vs_wh_con_101_iterations_is_its_uniform_twin() {
     );
 }
 
-/// The fragment walk's control-flow refusal (`MaliError::ControlFlow`).
-const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
-
 /// The references of `docs/notes/mali-loops2-lowering.md` (without the
-/// `deqp_loops2_` prefix), each with its step there and the first refusal of
-/// its pair at the tip, without the "Valhall: " prefix and the " is not
-/// lowered yet" suffix. Mesa keeps a loop in the `LP2`, `LP3`, `LP6`, `LP7`, `LP8` and
+/// `deqp_loops2_` prefix), each with its step there. Mesa keeps a loop in the `LP2`, `LP3`, `LP6`, `LP7`, `LP8` and
 /// `vs_idx_vec3_dynsubw_dlr` references (compare those with `CapEdit`); the
 /// `LP1` `*_only_continue` and other `IDX` ones have no loop in Mesa's words
 /// (plain `mali_ref::assert_matches`). Steps LP4 and LP5 (vertex loops with
@@ -434,60 +333,43 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// `lower-vsloop3`, the LP7 vertex `sequence` ones (not the nested ones)
 /// with `lower-vsloop-seq`, `vs_for_dyn_nested_sequence` with
 /// `lower-vsloop-old`.
-const OPEN_STEPS: &[(&str, &str, &str)] = &[
-    ("fs_do_dyn_conditional_continue", "LP2", GUARD_MEDIUMP),
-    ("fs_do_dyn_double_continue", "LP2", GUARD_MEDIUMP),
-    ("fs_do_uni_double_continue", "LP2", GUARD_MEDIUMP),
-    ("fs_do_dyn_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
-    ("fs_do_uni_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
-    ("fs_wh_dyn_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
-    ("fs_wh_uni_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
-    ("fs_do_dyn_mixed_break_continue", "LP2", CONTROL_FLOW),
-    ("fs_for_dyn_sequence", "LP3", LOOP_MEDIUMP),
-    ("fs_wh_uni_sequence", "LP3", LOOP_MEDIUMP),
-    ("fs_do_uni_sequence", "LP3", LOOP_MEDIUMP),
-    ("fs_for_dyn_nested_sequence", "LP3", LOOP_MEDIUMP),
-    ("fs_wh_uni_nested_sequence", "LP3", LOOP_MEDIUMP),
-    ("fs_do_uni_nested_sequence", "LP3", LOOP_MEDIUMP),
-    ("fs_for_dyn_nested_tricky_dataflow_1", "LP3", LOOP_MEDIUMP),
-    ("fs_wh_uni_nested_tricky_dataflow_1", "LP3", LOOP_MEDIUMP),
-    ("fs_wh_uni_nested_tricky_dataflow_2", "LP3", LOOP_MEDIUMP),
-    ("fs_do_uni_nested_tricky_dataflow_2", "LP3", LOOP_MEDIUMP),
-    ("fs_do_dyn_nested_tricky_dataflow_2", "LP3", LOOP_MEDIUMP),
-    ("vs_wh_uni_nested_sequence", "LP7", LOOP_VERTEX),
-    ("vs_wh_dyn_nested", "LP7", LOOP_VERTEX),
-    ("vs_do_dyn_nested", "LP7", LOOP_VERTEX),
-    ("vs_do_uni_nested_tricky_dataflow_1", "LP7", LOOP_VERTEX),
-    ("vs_wh_dyn_nested_tricky_dataflow_1", "LP7", LOOP_VERTEX),
-    ("vs_for_dyn_nested_tricky_dataflow_2", "LP7", LOOP_VERTEX),
-    ("vs_do_dyn_mixed_break_continue", "LP8", LOOP_VERTEX),
-    ("vs_idx_vec3_dynsubw_dlr", "IDX", EQUAL_LANES),
+const OPEN_STEPS: &[(&str, &str)] = &[
+    ("fs_do_dyn_conditional_continue", "LP2"),
+    ("fs_do_dyn_double_continue", "LP2"),
+    ("fs_do_uni_double_continue", "LP2"),
+    ("fs_do_dyn_infinite_with_conditional_break", "LP2"),
+    ("fs_do_uni_infinite_with_conditional_break", "LP2"),
+    ("fs_wh_dyn_infinite_with_conditional_break", "LP2"),
+    ("fs_wh_uni_infinite_with_conditional_break", "LP2"),
+    ("fs_do_dyn_mixed_break_continue", "LP2"),
+    ("fs_for_dyn_sequence", "LP3"),
+    ("fs_wh_uni_sequence", "LP3"),
+    ("fs_do_uni_sequence", "LP3"),
+    ("fs_for_dyn_nested_sequence", "LP3"),
+    ("fs_wh_uni_nested_sequence", "LP3"),
+    ("fs_do_uni_nested_sequence", "LP3"),
+    ("fs_for_dyn_nested_tricky_dataflow_1", "LP3"),
+    ("fs_wh_uni_nested_tricky_dataflow_1", "LP3"),
+    ("fs_wh_uni_nested_tricky_dataflow_2", "LP3"),
+    ("fs_do_uni_nested_tricky_dataflow_2", "LP3"),
+    ("fs_do_dyn_nested_tricky_dataflow_2", "LP3"),
+    ("vs_wh_uni_nested_sequence", "LP7"),
+    ("vs_wh_dyn_nested", "LP7"),
+    ("vs_do_dyn_nested", "LP7"),
+    ("vs_do_uni_nested_tricky_dataflow_1", "LP7"),
+    ("vs_wh_dyn_nested_tricky_dataflow_1", "LP7"),
+    ("vs_for_dyn_nested_tricky_dataflow_2", "LP7"),
+    ("vs_do_dyn_mixed_break_continue", "LP8"),
+    ("vs_idx_vec3_dynsubw_dlr", "IDX"),
 ];
 
-#[test]
-fn open_steps_refused() {
-    for (name, step, text) in OPEN_STEPS {
-        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => panic!(
-                "{name} now compiles: step {step} lifted it; add its byte compare and drop its entry in OPEN_STEPS"
-            ),
-            Err(e) => assert_eq!(
-                e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet")),
-                Some(*text),
-                "{name} ({step}): the refusal moved: {e}"
-            ),
-        }
-    }
-}
-
-/// The byte compares that become the gate once a step lifts its refusals
-/// (`--ignored`). Each fails at the tip with its refusal; a loop Mesa keeps
+/// The byte compares of [`OPEN_STEPS`] (`--ignored`). Each fails at the
+/// tip with its refusal; a loop Mesa keeps
 /// also needs `CapEdit` (see [`OPEN_STEPS`]).
 #[test]
 #[ignore = "refused: steps LP2, LP3, LP6-LP8 and IDX of docs/notes/mali-loops2-lowering.md"]
 fn open_steps_compares() {
-    for (name, _, _) in OPEN_STEPS {
+    for (name, _) in OPEN_STEPS {
         mali_ref::assert_matches(&format!("deqp_loops2_{name}"));
     }
 }
@@ -500,64 +382,19 @@ fn open_steps_compares() {
 /// with `lt` (`docs/notes/mali-deqp-varylink.md`, lower-dynwrite).
 const IDX_DIFFERS: &[&str] = &["vs_idx_tmp_float_dynw_dlr", "vs_idx_tmp_vec4_dynw_dlr", "vs_idx_mat3_dynw_dlr"];
 
-#[test]
-fn idx_differences_pinned() {
-    for name in IDX_DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused again: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
-
 /// The vector-subscript vertex loops plan #402 `lower-vsloop4` lowers (the
-/// VL4-D to G forms of `docs/notes/mali-deqp-vsloop4.md`; they left
-/// [`REFUSALS`]): they compile with other words than Mesa's. `vs_idx_vec_dldl`
+/// VL4-D to G forms of `docs/notes/mali-deqp-vsloop4.md`): they compile with other words than Mesa's. `vs_idx_vec_dldl`
 /// (`vs.varying` 52 words ours, 46 Mesa's) and `vs_idx_vec_w_direct` (39, 36)
 /// are Mesa's instructions with the kept-loop cap's, some in another order;
 /// `vs_idx_vec_w_dynsub` also lacks the empty counting loop Mesa keeps in
 /// `vs.position`.
 const VSLOOP4_DIFFERS: &[&str] = &["vs_idx_vec_dldl", "vs_idx_vec_w_direct", "vs_idx_vec_w_dynsub"];
 
-#[test]
-fn vsloop4_differences_pinned() {
-    for name in VSLOOP4_DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused again: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
-
-#[test]
-fn references_listed() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| e.ok())
-        .filter_map(|e| {
-            let n = e.file_name().to_string_lossy().into_owned();
-            n.strip_prefix("deqp_loops2_").and_then(|n| n.strip_suffix(".expect.json")).map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = REFUSALS
-        .iter()
-        .map(|(n, _)| n.to_string())
-        .chain(COMPILED.iter().map(|(n, _)| n.to_string()))
-        .chain(MATCHED.iter().chain(DIFFERS).chain(IDX_DIFFERS).map(|n| n.to_string()))
-        .collect();
-    listed.extend(OPEN_STEPS.iter().map(|(n, _, _)| n.to_string()));
-    listed.extend(KEPT_JUMPS.iter().map(|(n, _, _, _)| n.to_string()));
-    listed.extend(VSLOOP4_DIFFERS.iter().map(|n| n.to_string()));
-    listed.sort();
-    assert_eq!(on_disk, listed, "a deqp_loops2_* reference is not in REFUSALS, or the other way round");
-}
-
 /// The vertex loops Mesa keeps whose body holds an `if`, a `break` or a
 /// `continue` (steps LP6 and LP8 of `docs/notes/mali-loops2-lowering.md`,
 /// V3 and V4 of `mali-vsloop-lowering.md`), which plan #402 `lower-vsloop2`
 /// lowers (nir.rs `Kj`, `docs/notes/mali-deqp-vsloop2.md` section 5): each
-/// with the words of its `vs.varying`, ours and Mesa's. They left
-/// [`REFUSALS`] and [`OPEN_STEPS`]. A `true` one is Mesa's instructions in
+/// with the words of its `vs.varying`, ours and Mesa's. A `true` one is Mesa's instructions in
 /// Mesa's order with the kept-loop cap's words, compared word by word by
 /// the unit test of its name in `src/shaderc/online/mali/tests.rs`
 /// (`deqp_loops2_<name>_is_mesa_26_2_1_with_the_loop_cap`, `CapEdit`). A

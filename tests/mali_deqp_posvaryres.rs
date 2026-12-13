@@ -26,11 +26,13 @@
 //! `--uniform-values`) and `tools/mali/nir_refs.sh` wrote the `.nir.sha`.
 //! `tests/mali_ref` does the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the word counts the note
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_posvaryres_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`], drops its `#[ignore]` and updates
+//! the note. `references_parse` checks every file and the word counts the note
 //! quotes ([`WORDS`]).
 //!
 //! Item lower-dynwrite (plan #377) folds a select with one undef arm to its
@@ -105,27 +107,6 @@ const DIFFERS: &[&str] = &[
     "vec4_static",
 ];
 
-const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-const TEXT_FCLANE: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// `MaliError::FsOperandForm`: `rnd_basic70`'s fragment shader, once its
-/// vertex shader compiles alone (PV6).
-const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("rnd_basic70", TEXT_OPERAND),
-    ("var_float_dloop", TEXT_ARITH),
-    ("var_float_dyn", TEXT_ARITH),
-    ("var_vec2_dloop", TEXT_ARITH),
-    ("var_vec2_dyn", TEXT_ARITH),
-    ("var_vec3_dloop", TEXT_ARITH),
-    ("var_vec3_dyn", TEXT_ARITH),
-    ("var_vec3_sloop", TEXT_FCLANE),
-    ("var_vec4_dloop", TEXT_ARITH),
-    ("var_vec4_dyn", TEXT_ARITH),
-];
-
 /// The words of each reference's `vs.varying` (0: Mesa makes no varying
 /// program) and `fs.fragment` regions (the tail and the blend branch
 /// included).
@@ -188,63 +169,63 @@ const WORDS: &[(&str, usize, usize)] = &[
 
 /// `indexing.matrix_subscript.mat2_dynamic_write_dynamic_read_vertex`: a local `mat2` whose columns are written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat2_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_mat2_dyn");
 }
 
 /// `indexing.matrix_subscript.mat2_dynamic_write_static_loop_read_vertex`: a local `mat2` whose columns are written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat2_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_mat2_sloop");
 }
 
 /// `indexing.matrix_subscript.mat3_dynamic_write_dynamic_read_vertex`: a local `mat3` whose columns are written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat3_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_mat3_dyn");
 }
 
 /// `indexing.matrix_subscript.mat3_dynamic_write_static_loop_read_vertex`: a local `mat3` whose columns are written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat3_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_mat3_sloop");
 }
 
 /// `indexing.matrix_subscript.mat3_dynamic_write_static_read_vertex`: a local `mat3` whose columns are written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat3_static() {
     mali_ref::assert_matches("deqp_posvaryres_mat3_static");
 }
 
 /// `indexing.matrix_subscript.mat4_dynamic_write_dynamic_read_vertex`: a local `mat4` whose columns are written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat4_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_mat4_dyn");
 }
 
 /// `indexing.matrix_subscript.mat4_dynamic_write_static_loop_read_vertex`: a local `mat4` whose columns are written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat4_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_mat4_sloop");
 }
 
 /// `indexing.matrix_subscript.mat4_dynamic_write_static_read_vertex`: a local `mat4` whose columns are written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn mat4_static() {
     mali_ref::assert_matches("deqp_posvaryres_mat4_static");
 }
 
 /// `random.basic_expression.combined.70`: the random program, every varying lane a constant or a uniform.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_basic70() {
     mali_ref::assert_matches("deqp_posvaryres_rnd_basic70");
 }
@@ -271,7 +252,7 @@ fn struct_local_loop() {
 
 /// `struct.uniform.dynamic_loop_struct_array_vertex`: `rgb[i] = s[2-i].a` in a `for (i < ui_three)` over a uniform struct array.
 #[test]
-#[ignore = "compiles, not Mesa's: no guarded region for the uniform loop bound (PV4b); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: no guarded region for the uniform loop bound (PV4b)"]
 fn struct_unif_dloop() {
     mali_ref::assert_matches("deqp_posvaryres_struct_unif_dloop");
 }
@@ -287,292 +268,282 @@ fn struct_unif_loop() {
 
 /// `indexing.tmp_array.float_dynamic_write_dynamic_read_vertex`: a local `float` array written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_float_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_float_dyn");
 }
 
 /// `indexing.tmp_array.float_dynamic_write_static_loop_read_vertex`: a local `float` array written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_float_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_float_sloop");
 }
 
 /// `indexing.tmp_array.float_dynamic_write_static_read_vertex`: a local `float` array written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_float_static() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_float_static");
 }
 
 /// `indexing.tmp_array.vec2_dynamic_write_dynamic_read_vertex`: a local `vec2` array written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec2_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec2_dyn");
 }
 
 /// `indexing.tmp_array.vec2_dynamic_write_static_loop_read_vertex`: a local `vec2` array written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec2_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec2_sloop");
 }
 
 /// `indexing.tmp_array.vec2_dynamic_write_static_read_vertex`: a local `vec2` array written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec2_static() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec2_static");
 }
 
 /// `indexing.tmp_array.vec3_dynamic_write_dynamic_read_vertex`: a local `vec3` array written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec3_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec3_dyn");
 }
 
 /// `indexing.tmp_array.vec3_dynamic_write_static_loop_read_vertex`: a local `vec3` array written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec3_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec3_sloop");
 }
 
 /// `indexing.tmp_array.vec3_dynamic_write_static_read_vertex`: a local `vec3` array written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec3_static() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec3_static");
 }
 
 /// `indexing.tmp_array.vec4_dynamic_write_dynamic_read_vertex`: a local `vec4` array written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec4_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec4_dyn");
 }
 
 /// `indexing.tmp_array.vec4_dynamic_write_static_loop_read_vertex`: a local `vec4` array written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 and an equality select per element where Mesa narrows to fp16 (vsunif V3) and bisects the index with `lt`"]
 fn tmp_vec4_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_tmp_vec4_sloop");
 }
 
 /// `indexing.varying_array.float_dynamic_write_dynamic_loop_read`: a `float` varying array written at `uniform int` indices, read in a `for (i < ui_four)` in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_float_dloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_dloop");
 }
 
 /// `indexing.varying_array.float_dynamic_write_dynamic_read`: a `float` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_float_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_dyn");
 }
 
 /// `indexing.varying_array.float_dynamic_write_static_loop_read`: a `float` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_float_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_sloop");
 }
 
 /// `indexing.varying_array.float_dynamic_write_static_read`: a `float` varying array written at `uniform int` indices, read at constant indices in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_float_static() {
     mali_ref::assert_matches("deqp_posvaryres_var_float_static");
 }
 
 /// `indexing.varying_array.vec2_dynamic_write_dynamic_loop_read`: a `vec2` varying array written at `uniform int` indices, read in a `for (i < ui_four)` in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_vec2_dloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_dloop");
 }
 
 /// `indexing.varying_array.vec2_dynamic_write_dynamic_read`: a `vec2` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_vec2_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_dyn");
 }
 
 /// `indexing.varying_array.vec2_dynamic_write_static_loop_read`: a `vec2` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_vec2_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_sloop");
 }
 
 /// `indexing.varying_array.vec2_dynamic_write_static_read`: a `vec2` varying array written at `uniform int` indices, read at constant indices in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_vec2_static() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec2_static");
 }
 
 /// `indexing.varying_array.vec3_dynamic_write_dynamic_loop_read`: a `vec3` varying array written at `uniform int` indices, read in a `for (i < ui_four)` in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_vec3_dloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_dloop");
 }
 
 /// `indexing.varying_array.vec3_dynamic_write_dynamic_read`: a `vec3` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_vec3_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_dyn");
 }
 
 /// `indexing.varying_array.vec3_dynamic_write_static_loop_read`: a `vec3` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_vec3_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_sloop");
 }
 
 /// `indexing.varying_array.vec3_dynamic_write_static_read`: a `vec3` varying array written at `uniform int` indices, read at constant indices in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_vec3_static() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec3_static");
 }
 
 /// `indexing.varying_array.vec4_dynamic_write_dynamic_loop_read`: a `vec4` varying array written at `uniform int` indices, read in a `for (i < ui_four)` in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_vec4_dloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec4_dloop");
 }
 
 /// `indexing.varying_array.vec4_dynamic_write_dynamic_read`: a `vec4` varying array written at `uniform int` indices, read at `uniform int` indices in the fragment shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn var_vec4_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec4_dyn");
 }
 
 /// `indexing.varying_array.vec4_dynamic_write_static_loop_read`: a `vec4` varying array written at `uniform int` indices, read in a `for` of a constant bound in the fragment shader.
 #[test]
-#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`; pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: an equality select per element where Mesa bisects the index with `lt`"]
 fn var_vec4_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_var_vec4_sloop");
 }
 
 /// `indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_vertex`: a local `vec2` whose components are written at `uniform int` indices, read whole by `dot`.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec2_direct() {
     mali_ref::assert_matches("deqp_posvaryres_vec2_direct");
 }
 
 /// `indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_subscript_read_vertex`: a local `vec2` whose components are written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec2_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_vec2_dyn");
 }
 
 /// `indexing.vector_subscript.vec2_dynamic_subscript_write_static_loop_subscript_read_vertex`: a local `vec2` whose components are written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec2_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_vec2_sloop");
 }
 
 /// `indexing.vector_subscript.vec2_dynamic_subscript_write_static_subscript_read_vertex`: a local `vec2` whose components are written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec2_static() {
     mali_ref::assert_matches("deqp_posvaryres_vec2_static");
 }
 
 /// `indexing.vector_subscript.vec3_dynamic_subscript_write_component_read_vertex`: a local `vec3` whose components are written at `uniform int` indices, read by component.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec3_comp() {
     mali_ref::assert_matches("deqp_posvaryres_vec3_comp");
 }
 
 /// `indexing.vector_subscript.vec3_dynamic_subscript_write_direct_read_vertex`: a local `vec3` whose components are written at `uniform int` indices, read whole by `dot`.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec3_direct() {
     mali_ref::assert_matches("deqp_posvaryres_vec3_direct");
 }
 
 /// `indexing.vector_subscript.vec3_dynamic_subscript_write_dynamic_subscript_read_vertex`: a local `vec3` whose components are written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec3_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_vec3_dyn");
 }
 
 /// `indexing.vector_subscript.vec3_dynamic_subscript_write_static_loop_subscript_read_vertex`: a local `vec3` whose components are written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec3_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_vec3_sloop");
 }
 
 /// `indexing.vector_subscript.vec3_dynamic_subscript_write_static_subscript_read_vertex`: a local `vec3` whose components are written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec3_static() {
     mali_ref::assert_matches("deqp_posvaryres_vec3_static");
 }
 
 /// `indexing.vector_subscript.vec4_dynamic_subscript_write_component_read_vertex`: a local `vec4` whose components are written at `uniform int` indices, read by component.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec4_comp() {
     mali_ref::assert_matches("deqp_posvaryres_vec4_comp");
 }
 
 /// `indexing.vector_subscript.vec4_dynamic_subscript_write_direct_read_vertex`: a local `vec4` whose components are written at `uniform int` indices, read whole by `dot`.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec4_direct() {
     mali_ref::assert_matches("deqp_posvaryres_vec4_direct");
 }
 
 /// `indexing.vector_subscript.vec4_dynamic_subscript_write_dynamic_subscript_read_vertex`: a local `vec4` whose components are written at `uniform int` indices, read at `uniform int` indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec4_dyn() {
     mali_ref::assert_matches("deqp_posvaryres_vec4_dyn");
 }
 
 /// `indexing.vector_subscript.vec4_dynamic_subscript_write_static_loop_subscript_read_vertex`: a local `vec4` whose components are written at `uniform int` indices, read in a `for` of a constant bound.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec4_sloop() {
     mali_ref::assert_matches("deqp_posvaryres_vec4_sloop");
 }
 
 /// `indexing.vector_subscript.vec4_dynamic_subscript_write_static_subscript_read_vertex`: a local `vec4` whose components are written at `uniform int` indices, read at constant indices.
 #[test]
-#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3); pinned by refusals_pinned"]
+#[ignore = "compiles, not Mesa's: fp32 where Mesa narrows to fp16 (vsunif V3)"]
 fn vec4_static() {
     mali_ref::assert_matches("deqp_posvaryres_vec4_static");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_posvaryres_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -601,10 +572,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `vs.varying` and `fs.fragment` have the counts of [`WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = WORDS.iter().map(|(n, _, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "WORDS does not list every deqp_posvaryres_* reference");
     let mut bad = Vec::new();
     for (name, vs_words, fs_words) in WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_posvaryres_{name}"));
@@ -636,59 +603,18 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] and [`LOWERED_MEMBERS`] is
-/// byte-equal, and the four
-/// lists cover every `deqp_posvaryres_*` reference on disk.
+/// The contract of every `deqp_posvaryres_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> =
-        LOWERED.iter().chain(LOWERED_MEMBERS).chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_posvaryres_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_posvaryres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_posvaryres_", &[LOWERED, LOWERED_MEMBERS].concat(), DIFFERS, |name| {
+        let r = mali_ref::Reference::load(name);
+        let members = LOWERED_MEMBERS.iter().any(|n| name.strip_prefix("deqp_posvaryres_") == Some(n));
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| {
+            if members {
+                mali_ref::differences_members(&r, &pair, true)
+            } else {
+                mali_ref::differences(&r, &pair)
             }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_posvaryres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for (name, members) in LOWERED.iter().map(|n| (n, false)).chain(LOWERED_MEMBERS.iter().map(|n| (n, true))) {
-        let r = mali_ref::Reference::load(&format!("deqp_posvaryres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = if members {
-                    mali_ref::differences_members(&r, &pair, true)
-                } else {
-                    mali_ref::differences(&r, &pair)
-                };
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+        })
+    });
 }

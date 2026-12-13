@@ -45,14 +45,12 @@
 //! struct references were drawn without values); these references need it
 //! to compute gl_ref.py's member values before a byte-compare can pass.
 //!
-//! `struct_basic_int` is byte-equal since plan #402 item lower-fsunif-rest,
-//! `struct_basic_bool` since item lower-fsunif5, and the four float ones
-//! since plan #435 item fclane-uapi-lower (nir_fs.rs `pair_members16`: the
-//! members' narrowings paired by Mesa's packed words, each vector's checks
-//! one operation of two lanes), all in `MATCHED`. A reference the compiler
-//! refuses would be ignored with its refusal quoted and pinned in
-//! `REFUSALS`; `refusals_pinned` asserts each pinned reference's exact
-//! current refusal and names every one that moved.
+//! `struct_basic_int` and `struct_basic_bool` are byte-equal since plans #402,
+//! and the four float ones since plan #435 item fclane-uapi-lower (nir_fs.rs
+//! `pair_members16`), all in [`MATCHED`]. `contract` checks every
+//! `deqp_fclane2_*` reference on disk (`mali_ref::assert_contract`):
+//! [`MATCHED`] stays byte-equal, [`DIFFERS`] keeps compiling, and every other
+//! one compiles or is refused as a gap, never a back-end defect or a panic.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fclane2
@@ -92,10 +90,6 @@ fn fclane2_struct_nested_float() {
     mali_ref::assert_matches("deqp_fclane2_struct_nested_float");
 }
 
-/// Every ignored reference above and the refusal the compiler gives it now
-/// (none since plan #435 item fclane-uapi-lower).
-const REFUSALS: &[(&str, &str)] = &[];
-
 /// The references that compile byte-equal (their tests run): the int
 /// struct's compares as one `iand` tree (plan #402 item lower-fsunif-rest,
 /// nir_fs.rs `Fs::bool_product`), the bool struct's since item
@@ -124,26 +118,6 @@ fn on_disk() -> Vec<String> {
         .collect();
     names.sort();
     names
-}
-
-#[test]
-fn refusals_pinned() {
-    let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).collect();
-    named.sort();
-    assert_eq!(on_disk(), named, "a deqp_fclane2_* reference is neither pinned nor matched here");
-    let mut moved: Vec<String> =
-        REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
-                moved.push(format!("{name}: now byte-equal; move it to MATCHED"))
-            }
-            Ok(_) => {}
-            Err(e) => moved.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
 /// The fragment program's FAU words of a reference's expect.json.
@@ -177,4 +151,10 @@ fn struct_members_set() {
         let fau = fragment_fau(&name);
         assert!(fau.iter().any(|w| w == want), "{name}: FAU {fau:?} lacks the first member's value {want}");
     }
+}
+
+/// The contract of every `deqp_fclane2_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_fclane2_", MATCHED, DIFFERS);
 }

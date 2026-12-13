@@ -13,10 +13,11 @@
 //! reference's name without `highpfs_l3_` and `_vs`
 //! (`docs/notes/mali-train4-refs.md` has the table).
 //!
-//! [`STATE`] pins each reference's state at the tip: `Ok(true)` byte-equal,
-//! `Ok(false)` compiles with other words than Mesa's, `Err(text)` refused with
-//! the whole `MaliError` text. The step that changes a state moves it here
-//! and drops the test's `#[ignore]` in the same commit.
+//! `contract` checks every `deqp_t4gap_*` reference on disk
+//! (`mali_ref::assert_contract_with`): each of [`DIFFERS`] (compiles with
+//! other words than Mesa's) keeps compiling, and every other one compiles or
+//! is refused as a gap, never a back-end defect or a panic. The step that
+//! makes one byte-equal drops the test's `#[ignore]` in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_t4gap
@@ -29,19 +30,18 @@ mod mali_ref;
 /// Every reference compiles with other words than Mesa's since plan #402's
 /// fix-irindex (`mali-deqp-irindex.md` 5.3: the `mat3` varying's second load
 /// stands before the two-lane conversion that reads it, nir_fs.rs
-/// `move_loads`; Mesa converts each load's lanes apart). It was
-/// `Defect(IrIndex)`.
-const STATE: &[(&str, Result<bool, &str>)] = &[
-    ("highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_bool_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_int_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_mat2_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_mat4_to_mat3_vs", Ok(false)),
-    ("highpfs_l3_varying_type_mat3", Ok(false)),
-    ("highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs", Ok(false)),
+/// `move_loads`; Mesa converts each load's lanes apart).
+const DIFFERS: &[&str] = &[
+    "highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs",
+    "highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs",
+    "highpfs_l3_bool_to_mat3_vs",
+    "highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs",
+    "highpfs_l3_int_to_mat3_vs",
+    "highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs",
+    "highpfs_l3_mat2_to_mat3_vs",
+    "highpfs_l3_mat4_to_mat3_vs",
+    "highpfs_l3_varying_type_mat3",
+    "highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs",
 ];
 
 fn reference(name: &str) -> mali_ref::Reference {
@@ -54,121 +54,85 @@ fn differences(name: &str) -> Result<Vec<String>, String> {
     Ok(mali_ref::differences_members(&r, &pair, false))
 }
 
-/// Every reference on disk is pinned, and each is in its pinned state.
-#[test]
-fn state_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_t4gap_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let listed: Vec<String> = STATE.iter().map(|(n, _)| n.to_string()).collect();
-    assert_eq!(on_disk, listed, "every deqp_t4gap_* reference has a pin (sorted)");
-    let mut changed = Vec::new();
-    for (name, want) in STATE {
-        let now = differences(name).map(|d| d.is_empty());
-        let same = match (&now, want) {
-            (Ok(a), Ok(b)) => a == b,
-            (Err(a), Err(b)) => a == b,
-            _ => false,
-        };
-        if !same {
-            changed.push(format!("{name}: pinned {want:?}, now {now:?}"));
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
 fn assert_matches(name: &str) {
     let d = differences(name).unwrap_or_else(|e| panic!("deqp_t4gap_{name}: the pair is refused: {e}"));
     assert!(d.is_empty(), "deqp_t4gap_{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
-/// Every pinned refusal is still that refusal, whole text, or says at once
-/// which reference moved (a reference that now compiles moves to `Ok(..)`).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-fn refusals_pinned() {
-    let mut moved = Vec::new();
-    for (name, want) in STATE {
-        if let Err(text) = want {
-            if let Some(m) = mali_ref::refusal_change(&format!("deqp_t4gap_{name}"), text) {
-                moved.push(m);
-            }
-        }
-    }
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
-}
-
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
-#[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_int_to_mat3_vs() {
     assert_matches("highpfs_l3_int_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs() {
     assert_matches("highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_mat2_to_mat3_vs() {
     assert_matches("highpfs_l3_mat2_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_mat4_to_mat3_vs() {
     assert_matches("highpfs_l3_mat4_to_mat3_vs");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_varying_type_mat3() {
     assert_matches("highpfs_l3_varying_type_mat3");
 }
 
-/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`DIFFERS`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4)"]
 fn highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs");
+}
+
+/// The contract of every `deqp_t4gap_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract_with("deqp_t4gap_", &[], DIFFERS, |name| {
+        differences(name.strip_prefix("deqp_t4gap_").unwrap_or(name))
+    });
 }

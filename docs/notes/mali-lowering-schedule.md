@@ -426,7 +426,7 @@ Owners are **placeholders** (`NEW: <name>`): the planner turns them into plan it
 ### 5.2 Every step
 
 "Byte-compare" is the pinned reference(s) the step must turn byte-equal with Mesa 26.2.1: in the
-family's test (`tests/mali_deqp_<family>.rs`) move it from `REFUSED` to `LOWERED` (vsuarr: `MATCHED`)
+family's test (`tests/mali_deqp_<family>.rs`) add it to `LOWERED` (vsuarr: `MATCHED`)
 and drop its `#[ignore]` in the same commit as the lowering. Regenerate any pinned file the change
 moves in the same commit.
 

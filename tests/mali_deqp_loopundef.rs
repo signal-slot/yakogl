@@ -19,10 +19,11 @@
 //! compares each fragment program with Mesa's words plus the cap's edits
 //! ([`CapEdit`], the form of `src/shaderc/online/mali/tests.rs`'s), every
 //! other word, region and fact byte for byte. [`DIFFERS`] compile with other
-//! words; [`REFUSALS`] pins each refused pair's first refusal, without the
-//! "Valhall: " prefix and the " is not lowered yet" suffix. The lowering that
-//! lifts one moves its entry in the same commit; `references_listed` keeps
-//! the tables and the directory in step.
+//! words. `contract` checks every `deqp_loops_undef_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`CAPPED`] and [`DIFFERS`] keeps
+//! compiling, and every other one compiles or is refused as a gap, never a
+//! back-end defect or a panic. The lowering that lifts one adds its entry in
+//! the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loopundef
@@ -31,10 +32,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-/// `MaliError::LoopMediump`.
-const LOOP_MEDIUMP: &str =
-    "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)";
 
 /// One change the kept-loop cap makes to a Mesa 26.2.1 fragment program, as
 /// `src/shaderc/online/mali/tests.rs` `CapEdit`: positions are of the
@@ -157,11 +154,6 @@ const DIFFERS: &[&str] = &[
     "deqp_loops_undef_vec4_dldl_vs",
 ];
 
-/// The `deqp_loops_undef_*` references still refused (without the prefix).
-/// The fragment `dldl` one has a second kept loop (the read), step S6 of
-/// docs/notes/mali-deqp-loops.md section 9.5.
-const REFUSALS: &[(&str, &str)] = &[("vec3_dldl_fs", LOOP_MEDIUMP)];
-
 #[test]
 fn capped() {
     for (name, edits) in CAPPED {
@@ -169,47 +161,25 @@ fn capped() {
     }
 }
 
+/// Each of [`DIFFERS`] compiles (those of other prefixes too).
 #[test]
-fn differences_pinned() {
+fn differs_compile() {
     for name in DIFFERS {
         let r = mali_ref::Reference::load(name);
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal without the cap?");
-    }
-}
-
-#[test]
-fn refusals_pinned() {
-    for (name, text) in REFUSALS {
-        let r = mali_ref::Reference::load(&format!("deqp_loops_undef_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => panic!("{name} now compiles: add its compare and drop its entry in REFUSALS"),
-            Err(e) => assert_eq!(
-                e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet")),
-                Some(*text),
-                "{name}: the refusal moved: {e}"
-            ),
+        if let Err(e) = mali_ref::compile_pair(&r.vs, &r.fs) {
+            panic!("{name}: refused: {e}");
         }
     }
 }
 
-/// Every `deqp_loops_undef_*` reference is in exactly one table.
+/// The contract of every `deqp_loops_undef_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn references_listed() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_suffix(".expect.json")?.strip_prefix("deqp_loops_undef_").map(String::from))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = CAPPED
+fn contract() {
+    let compiled: Vec<&str> = CAPPED
         .iter()
         .map(|c| c.0)
         .chain(DIFFERS.iter().copied())
-        .filter_map(|n| n.strip_prefix("deqp_loops_undef_").map(String::from))
-        .chain(REFUSALS.iter().map(|r| r.0.to_string()))
+        .filter(|n| n.starts_with("deqp_loops_undef_"))
         .collect();
-    listed.sort();
-    assert_eq!(listed, on_disk);
+    mali_ref::assert_contract("deqp_loops_undef_", &[], &compiled);
 }

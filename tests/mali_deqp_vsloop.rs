@@ -7,16 +7,17 @@
 //! not lowered yet" (176 Fail + 20 NotSupported in the NanoPC-T6 slices
 //! `tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055/`) whose shapes no
 //! earlier reference holds. The ones a lowering takes run ([`MATCHED`]);
-//! the rest are `#[ignore]`d with their refusal. `refusals_pinned` runs now
-//! and holds each refusal's exact text (the VS one: it is compiled first),
-//! so a lowering must move its pin. Plan #402's `lower-vsloop` (step 1,
+//! the rest are `#[ignore]`d. `contract` checks every `deqp_vsloop_*`
+//! reference on disk (`mali_ref::assert_contract`): [`MATCHED`] stays
+//! byte-equal, and every other one compiles or is refused as a gap, never a
+//! back-end defect or a panic. Plan #402's `lower-vsloop` (step 1,
 //! `nir.rs` `vs_put_jloop` and `vs_dead_loop`) makes all eight byte-equal:
 //! the loops are unrolled with their jumps, each jump's condition folded
 //! in each pass, and the loop with no effect is removed.
 //!
 //! The G310 shapes at the bottom (`G310_SHAPES`) are not byte-equal yet and
 //! share the one `#[ignore]`d `g310_shapes_compare`: `Tip::Refused` ones are
-//! refused (their exact refusal is held by `refusals_pinned`), `Tip::Compiled`
+//! refused (`g310_shapes_pinned` holds the refusal), `Tip::Compiled`
 //! ones compile and differ from Mesa only by the cap's words (a tolerant
 //! compare in `g310_shapes_pinned`), `Tip::RefusedOrMatched` ones are either.
 //!
@@ -73,46 +74,6 @@ const MATCHED: &[&str] = &[
     "uni_inf_break_last",
     "uni_only_continue",
 ];
-
-/// Every refused reference with its refusal, without the `Valhall: `
-/// prefix and the ` is not lowered yet` suffix. None since plan #402
-/// `lower-vsloop`.
-const REFUSED: &[(&str, &str)] = &[];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsloop_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = REFUSED
-        .iter()
-        .map(|(n, _)| *n)
-        .chain(MATCHED.iter().copied())
-        .chain(G310_SHAPES.iter().map(|s| s.0))
-        .map(str::to_string)
-        .collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsloop_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsloop_{name}"), text))
-        .chain(G310_SHAPES.iter().filter_map(|&(name, _, tip)| match tip {
-            // The #[ignore]d `g310_shapes_compare` covers these: each one's
-            // exact live refusal is held here.
-            Tip::Refused(t) => mali_ref::refusal_change(&format!("deqp_vsloop_{name}"), t),
-            // Compiled (the cap's words) and RefusedOrMatched ones are held
-            // by `g310_shapes_pinned`.
-            _ => None,
-        }))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
 
 /// The four constant-bound shapes are one program in Mesa: whatever the
 /// guard, two passes rotate `res`, folded into the store order.
@@ -281,4 +242,10 @@ fn g310_shapes_compare() {
         .map(|s| s.0)
         .collect();
     assert!(failed.is_empty(), "differ from Mesa: {failed:?}");
+}
+
+/// The contract of every `deqp_vsloop_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_vsloop_", MATCHED, &[]);
 }

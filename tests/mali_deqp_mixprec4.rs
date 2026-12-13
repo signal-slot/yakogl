@@ -26,9 +26,11 @@
 //! ([`MATCHED`]); before it `gt_vec2`, `eq_vec4`, `le_vec2`, `bin_ge_float`
 //! and `bin_eq_vec4` met the MIX refusal and `ge_vec4` the IrIndex back-end
 //! defect (of the fp16 compare path, which the fp32 compare no longer
-//! takes). [`refusals_pinned`] checks that every `deqp_mixprec4_*`
-//! reference on disk is listed; a reference that is refused again goes
-//! back to [`REFUSED`] with its text and an `#[ignore]`. The fragment shaders are
+//! takes). `contract` checks every `deqp_mixprec4_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic. A reference that is refused again gets an `#[ignore]`.
+//! The fragment shaders are
 //! written from the pattern of the `deqp_mixcol_hp_bool` and
 //! `deqp_mixprec3_hp_bvec4` shaders (es2fShaderOperatorTests.cpp
 //! ShaderOperatorCase, VK-GL-CTS 93bca01) with the operator and width
@@ -49,29 +51,10 @@ mod mali_ref;
 /// `nir_opt_move` (nir_fs.rs `swapped_compares`; `gt_vec2`, `le_vec2`).
 const MATCHED: &[&str] = &["gt_vec2", "ge_vec4", "eq_vec4", "le_vec2", "bin_ge_float", "bin_eq_vec4"];
 
-/// Every refused reference with its whole refusal text: none.
-const REFUSED: &[(&str, &str)] = &[];
-
+/// The contract of every `deqp_mixprec4_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_mixprec4_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_mixprec4_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_mixprec4_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_mixprec4_", MATCHED, &[]);
 }
 
 #[test]

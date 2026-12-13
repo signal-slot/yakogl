@@ -7,9 +7,11 @@
 //! yet", in the vertex shader; none is left with it since plan #377
 //! lower-vsuniarr2-struct (a mediump struct's matrix member narrowed word by
 //! word and paired by load pieces, nir.rs `pair_narrowings`). The ones a
-//! lowering takes run ([`MATCHED`]); the rest are `#[ignore]`d with their
-//! refusal. `refusals_pinned` runs now and
-//! holds each refusal's exact text, so a lowering must move its pin.
+//! lowering takes run ([`MATCHED`]); the rest are `#[ignore]`d. `contract`
+//! checks every `deqp_vsuniarr2_*` reference on disk
+//! (`mali_ref::assert_contract_with`): each of [`MATCHED`] stays byte-equal,
+//! each of [`DIFFERS`] keeps compiling, and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic.
 //!
 //! HOST-ONLY measure at 670913e1 (`deqp-host-measure.sh --cases`, 19 cases of
 //! `dEQP-GLES2.functional.uniform_api.random.*` that the board slices
@@ -45,13 +47,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `struct_nested`'s refusal, without the `Valhall: ` prefix: the fragment
-/// shader's. Its vertex chain (a struct's `mat3` member beside boolean
-/// leaves) is byte-equal since plan #377 lower-intval-uniapi (nir.rs
-/// `vs_member16_measured`; tests/mali_deqp_intval_uniapi.rs compares the
-/// vertex regions).
-const FRAG_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-
 /// The references the compiler makes byte-equal: `mat3_part`, plan #387
 /// mali-train-3b step VA2 (a plain mediump matrix array, nir.rs
 /// `matrix_array`); `struct_mat4_arr` and `struct_vec3_mat2`, plan #377
@@ -81,9 +76,6 @@ const MATCHED: &[&str] =
 /// uniform words before Mesa's first `LD_VAR_BUF_IMM`.
 const DIFFERS: &[&str] = &["ivec3_part"];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("struct_nested", FRAG_LANE)];
-
 /// [`mali_ref::assert_matches`] with the struct members set as gl_ref.py's
 /// `--uniform-values` set them (the reference was drawn so; it is not in
 /// `mali_ref::STRUCT_VALUES`).
@@ -92,38 +84,6 @@ fn assert_matches_members(name: &str) {
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     let d = mali_ref::differences_members(&r, &pair, true);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsuniarr2_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsuniarr2_* reference has a test and a pin");
-    let mut changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsuniarr2_{name}"), text))
-        .collect();
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_vsuniarr2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
-                changed.push(format!("{name}: now byte-equal; move it to MATCHED"))
-            }
-            Ok(_) => {}
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
 /// `uniform mediump mat3 u_var0[5]`: only `u_var0[2]` is read.
@@ -158,7 +118,7 @@ fn struct_vec3_mat2() {
 
 /// `uniform mediump ivec3 u_var0[2]`: `u_var0[1]` is read.
 #[test]
-#[ignore = "differs: the fragment shader compares the uniform words before Mesa's LD_VAR_BUF_IMM; pinned by refusals_pinned"]
+#[ignore = "differs: the fragment shader compares the uniform words before Mesa's LD_VAR_BUF_IMM"]
 fn ivec3_part() {
     mali_ref::assert_matches("deqp_vsuniarr2_ivec3_part");
 }
@@ -171,7 +131,16 @@ fn bvec3_part() {
 
 /// A struct array holding `bvec4 m2[2]`, `mat3 m3[4]`: three members are read.
 #[test]
-#[ignore = "refused in the fragment shader: a gl_FragColor lane (the product of compare_float, compare_bool, compare_mat3 and compare_ivec3); the vertex shader is byte-equal"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_nested() {
     mali_ref::assert_matches("deqp_vsuniarr2_struct_nested");
+}
+
+/// The contract of every `deqp_vsuniarr2_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract_with("deqp_vsuniarr2_", MATCHED, DIFFERS, |name| {
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+    });
 }

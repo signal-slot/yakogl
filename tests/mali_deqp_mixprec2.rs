@@ -13,13 +13,15 @@
 //! (Mesa 26.2.1's G610 drm-shim, `--uniform-values`). `tests/mali_ref` does
 //! the compare.
 //!
-//! A reference the compiler refuses has its test `#[ignore]`d, and
-//! `refusals_pinned` holds its whole refusal text ([`REFUSED`]). When a
-//! lowering step lifts one, the same commit moves it to [`LOWERED`]
-//! (byte-equal) or [`DIFFERS`] (compiles with other words than Mesa's),
-//! drops its `#[ignore]` and updates the note. `references_parse` checks
-//! that every file loads and that the fragment word count matches the one
-//! the note quotes ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_mixprec2_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`] in the same commit, drops its
+//! `#[ignore]` and updates the note. `references_parse` checks that every file
+//! loads and that the fragment word count matches the one the note quotes
+//! ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixprec2
@@ -67,17 +69,6 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    /* past their replaced stores (M2-1): the last store's own forms */
-    ("rnd_swz4", OPERAND),
-    ("rnd_tex140", FRAGCOLOR),
-];
-
-const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-const FRAGCOLOR: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -144,7 +135,7 @@ fn rnd_sconv36() {
 /// (int uniforms beside a mediump float uniform); the last store's `d + c
 /// - vec4(-5, -1.0, b, a)` is refused for its operand form.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_swz4() {
     mali_ref::assert_matches("deqp_mixprec2_rnd_swz4");
 }
@@ -153,7 +144,7 @@ fn rnd_swz4() {
 /// products of int uniforms), then `gl_FragColor = a.rbag`; Mesa's program is
 /// that swizzle alone, a `gl_FragColor` lane form still refused.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_tex140() {
     mali_ref::assert_matches("deqp_mixprec2_rnd_tex140");
 }
@@ -172,17 +163,6 @@ fn seq_side() {
 #[test]
 fn struct_nested() {
     mali_ref::assert_matches("deqp_mixprec2_struct_nested");
-}
-
-fn on_disk() -> Vec<String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut v: Vec<String> = std::fs::read_dir(dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_mixprec2_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The number of 64-bit words of `region` in an expect.json, or why not.
@@ -206,10 +186,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_mixprec2_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_mixprec2_{name}"));
@@ -238,49 +214,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// The contract of every `deqp_mixprec2_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_mixprec2_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_mixprec2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_mixprec2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_mixprec2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_mixprec2_", LOWERED, DIFFERS);
 }

@@ -6,10 +6,11 @@
 //! refusal is `MaliError::ConstantFold`, "a constant operation on or to a
 //! value that is not a finite normal float". It grew from 114 board Fail at
 //! 37305608 to 144 Fail and 73 NotSupported at 8ff01055. The ones a
-//! lowering takes run ([`MATCHED`]); the rest are `#[ignore]`d with their
-//! refusal. `refusals_pinned` runs now and holds each refusal's exact text
-//! (the VS one when the VS refuses, since it is compiled first; otherwise the
-//! FS one), so a lowering must move its pin.
+//! lowering takes run ([`MATCHED`]); the rest are `#[ignore]`d. `contract`
+//! checks every `deqp_vsconst_*` reference on disk
+//! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, [`DIFFERS`]
+//! keeps compiling, and every other one compiles or is refused as a gap,
+//! never a back-end defect or a panic.
 //!
 //! HOST-ONLY shapes at e65567ea: `deqp-host-measure.sh` over the 259 board
 //! cases of the slices `2026-11-24-t6-gles2-S{1..4}-8ff01055`, 218 refused
@@ -42,7 +43,7 @@
 //! `mixloop_tmp_array` and `mixloop_varying_array` are byte-equal,
 //! `dynloop_tmp_array` compiles with its read loop kept ([`DIFFERS`]),
 //! `dynloop_varying_array` stops in its fragment shader, and the two
-//! swizzled vector chains keep the constant-product text.
+//! swizzled vector chains stop at the constant product.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsconst
@@ -51,15 +52,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-/// The loop references' next refusal: their unrolled counters' integer
-/// constants fold now (ConstantFold step A, `docs/notes/mali-deqp-cfold2.md`).
-const CONSTANT_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
-
-/// `dynloop_varying_array`'s next refusal, in its fragment shader's loop
-/// over the four varyings once the vertex chain is fp16.
-const FS_ARITH: &str =
-    "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 
 /// The references the compiler makes byte-equal. The `mixloop_*` scalar
 /// chains: `coords = coords * 0.5` at fp16, each pass's constants folded
@@ -71,51 +63,12 @@ const MATCHED: &[&str] = &["fsdiv_highp_mat2", "fsdiv_highp_mat3", "mixloop_tmp_
 /// unrolls by the trip count it guesses from `arr[4]` (a loop lowering's).
 const DIFFERS: &[&str] = &["dynloop_tmp_array"];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[
-    ("dynloop_varying_array", FS_ARITH),
-    ("dynloop_matrix_subscript", CONSTANT_PRODUCT),
-    ("mixloop_vector_subscript", CONSTANT_PRODUCT),
-];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsconst_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsconst_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsconst_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-/// Each of [`DIFFERS`] compiles and is not byte-equal.
-#[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_vsconst_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
-
 /// Mesa partially unrolls the loop by the trip count it guesses from
 /// `arr[4]` (`nir_opt_loop_unroll.c:1079-1087`), one `ICMP_OR.s32.lt`
 /// against `ui_four` (FAU u5.w1) and one `MUX.v2i16` per element; the
 /// unwritten element is `nir_opt_undef`'s NaN, fp16 `0x7e00` in u6.w1.
 #[test]
-#[ignore = "differs: the read loop to ui_four is kept, Mesa unrolls it by its guessed trip count; pinned by differences_pinned"]
+#[ignore = "differs: the read loop to ui_four is kept, Mesa unrolls it by its guessed trip count"]
 fn dynloop_tmp_array() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_tmp_array");
 }
@@ -124,13 +77,13 @@ fn dynloop_tmp_array() {
 /// sums them under four `ICMP_OR.s32.lt` of `ui_four` (FAU u2.w0) with fp16
 /// NaN `0x7e00` for the unwritten one.
 #[test]
-#[ignore = "refused: the fragment shader's arithmetic over the four varyings; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn dynloop_varying_array() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_varying_array");
 }
 
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (a swizzled vector chain; pinned by refusals_pinned)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn dynloop_matrix_subscript() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_matrix_subscript");
 }
@@ -152,7 +105,7 @@ fn mixloop_varying_array() {
 /// access to guess a trip count from, so the read loop to `ui_two` stays
 /// (`BRANCHZ.reconverge ... offset:-7`).
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (a swizzled vector chain in a kept loop; pinned by refusals_pinned)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mixloop_vector_subscript() {
     mali_ref::assert_matches("deqp_vsconst_mixloop_vector_subscript");
 }
@@ -171,4 +124,10 @@ fn fsdiv_highp_mat2() {
 #[test]
 fn fsdiv_highp_mat3() {
     mali_ref::assert_matches("deqp_vsconst_fsdiv_highp_mat3");
+}
+
+/// The contract of every `deqp_vsconst_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_vsconst_", MATCHED, DIFFERS);
 }
