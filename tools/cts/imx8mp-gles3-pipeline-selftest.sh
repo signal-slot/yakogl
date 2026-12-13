@@ -8,7 +8,8 @@
 #   TMPDIR=<dir> tools/cts/imx8mp-gles3-pipeline-selftest.sh
 #
 # Armadillo-X2 slices (three-word rows, board.sh x2 verdict lines, the X2 campaign's slice names) go through the
-# same checks and must name the board. Host only; no board, no driver. Everything is written under $TMPDIR (never /tmp) and removed at the end.
+# same checks and must name the board. The table and the mustpass list are the frozen copies under
+# tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/, never the live ones: the entry counts and ranges below are theirs. Host only; no board, no driver. Everything is written under $TMPDIR (never /tmp) and removed at the end.
 # Exit 0 when the chain agrees, 1 on any failure. (M4, --notpass naming only Fail and NoResult, is closed:
 # the slices carry a cases.tsv and the rows must name NotSupported/QualityWarning/Crash/Timeout.)
 # gate-row: row: tools   imx8mp-gles3-pipeline-selftest.sh (i.MX8MP GLES3 slice records into --check, --notpass and --totals)
@@ -21,6 +22,10 @@ MERGE=$HERE/imx8mp-gles3-merge.py
 case $(cd "$TMPDIR" && pwd -P) in /tmp|/tmp/*|/var/tmp|/var/tmp/*) echo "TMPDIR must not be under /tmp" >&2; exit 2 ;; esac
 work=$(mktemp -d "$TMPDIR/imx8mp-pipeline-XXXXXX") || exit 2
 trap 'rm -rf "$work"' EXIT
+FROZEN=$HERE/testdata/imx8mp-gles3-e2e/tools/cts
+TABLE=$FROZEN/imx8mp-gles3-tree.txt
+MUST=$work/gles3-mustpass.txt
+gzip -dc "$FROZEN/gles3-mustpass.txt.gz" > "$MUST" || exit 2
 
 fails=0
 ok() { printf 'ok   %s\n' "$1"; }
@@ -30,16 +35,15 @@ expect() { if [ "$2" = 0 ]; then ok "$1"; else bad "$1"; fi; }
 C1=0123456789abcdef0123456789abcdef01234567
 C2=fedcba9876543210fedcba9876543210fedcba98
 
-# The generator: slices of the real table and mustpass list, in the layout of board.sh results_tsv.
+# The generator: slices of the frozen table and mustpass list, in the layout of board.sh results_tsv.
 cat > "$work/gen.py" <<'PY'
 import importlib.util, os, sys
-root, here, commit, mode = sys.argv[1:5]
+root, here, commit, mode, table_path, must_path = sys.argv[1:7]
 spec = importlib.util.spec_from_file_location('merge', os.path.join(here, 'imx8mp-gles3-merge.py'))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-table = m.load_table(os.path.join(here, 'imx8mp-gles3-tree.txt'))
-per = m.entry_cases(table, os.path.join(here, 'gles3-mustpass.txt'))
+table = m.load_table(table_path)
+per = m.entry_cases(table, must_path)
 n = len(table)
-assert n == 133, n
 cut = [(0, 45), (45, 90), (90, n)]
 names = ['2026-11-10-imx8mp-gles3-%s-rows%03d-%03d' % (commit[:8], a + 1, b) for a, b in cut]
 if mode == 'x2':     # the Armadillo-X2 campaign's names (docs/es3/board-recipe-imx8mp.md, "Armadillo-X2 campaign")
@@ -106,9 +110,9 @@ PY
 
 py() { python3 -I "$@"; }
 for mode in board committed x2; do
-	py "$work/gen.py" "$work" "$HERE" "$C1" "$mode" || { echo "generator failed" >&2; exit 2; }
+	py "$work/gen.py" "$work" "$HERE" "$C1" "$mode" "$TABLE" "$MUST" || { echo "generator failed" >&2; exit 2; }
 done
-mp() { python3 "$MERGE" "$@"; }
+mp() { python3 "$MERGE" --table "$TABLE" --mustpass "$MUST" "$@"; }
 
 mapfile -t S < <(ls -d "$work"/committed/*/)
 mapfile -t B < <(ls -d "$work"/board/*/)
@@ -125,7 +129,7 @@ expect "check --partial exits 0 on two slices of three" "$rc"
 
 echo "== --check, the failing inputs"
 # mixed commit
-py "$work/gen.py" "$work" "$HERE" "$C2" mixed
+py "$work/gen.py" "$work" "$HERE" "$C2" mixed "$TABLE" "$MUST"
 mapfile -t X < <(ls -d "$work"/mixed/*/)
 mp --check --partial "${S[0]}" "${X[1]}" > "$work/c2.out" 2>&1; rc=$?
 { [ "$rc" = 1 ] && grep -q 'different commits' "$work/c2.out"; }; expect "check fails on a mixed commit" $?

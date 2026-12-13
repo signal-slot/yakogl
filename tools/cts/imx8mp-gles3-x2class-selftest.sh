@@ -88,9 +88,9 @@ ok "unreadable input (no directory) exits 2" '[ "$rc" = 2 ]'
 python3 -I "$tool" $T "$tmp/s1" >/dev/null 2>&1 && rc=0 || rc=$?
 ok "an unproven or non-clean entry still exits 0" '[ "$rc" = 0 ]'
 
-sum=$(python3 -I "$tool" --expected | awk -F'\t' '$1=="sum" {print $2}')
-n=$(python3 -I "$tool" --expected | grep -c '^[0-9]')
-ok "expected begun over the 133 entries sums to 42810" '[ "$sum" = 42810 ] && [ "$n" = 133 ]'
+sum=$(python3 -I "$tool" $T --expected | awk -F'\t' '$1=="sum" {print $2}')
+n=$(python3 -I "$tool" $T --expected | grep -c '^[0-9]')
+ok "expected begun: one line per entry of the synthetic table, summing to its 910 cases" '[ "$sum" = 910 ] && [ "$n" = 10 ]'
 python3 -I "$tool" --help >/dev/null 2>&1 && rc=0 || rc=$?
 ok "--help works" '[ "$rc" = 0 ]'
 

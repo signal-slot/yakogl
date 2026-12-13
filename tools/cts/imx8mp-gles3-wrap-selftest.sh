@@ -3,8 +3,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Selftest of imx8mp-gles3-board.sh (usage errors, image choice, argument hand-off to tools/board.sh, for the Verdin
 # and for the Armadillo-X2: --board x2 / IMX8MP_BOARD=x2, $IMX8MP_OUT/x2/es3-* images, board.sh x2) and of
-# check-imx8mp-gles3-tree.py (passes on the committed table, fails on broken copies of it). The wrapper runs
+# check-imx8mp-gles3-tree.py (passes on a whole table, fails on broken copies of it). The wrapper runs
 # from a copy under a temporary ROOT whose tools/board.sh is a stub, so the real board.sh is never called.
+# The table and the mustpass list are the frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/:
+# this tests the wrapper and the checker; the committed table's own check is check-imx8mp-gles3-tree.py's row.
 # Host only; writes under ${TMPDIR:-$PWD}.
 # gate-row: row: tools   imx8mp-gles3-wrap-selftest.sh (the i.MX8MP GLES3 board wrapper on a stub board.sh, the tree check on broken copies)
 # gate-row: run: selftest_row tools/cts/imx8mp-gles3-wrap-selftest.sh
@@ -12,6 +14,7 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-$PWD}/gles3-wrap-selftest.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
+FROZEN=$here/testdata/imx8mp-gles3-e2e/tools/cts
 nfail=0 nok=0
 ok() { echo "ok: $*"; nok=$((nok + 1)); }
 bad() { echo "FAIL: $*" >&2; nfail=$((nfail + 1)); }
@@ -19,7 +22,7 @@ bad() { echo "FAIL: $*" >&2; nfail=$((nfail + 1)); }
 # ---- (A) imx8mp-gles3-board.sh under a fake ROOT
 root=$tmp/root
 mkdir -p "$root/tools/cts"
-cp "$here/imx8mp-gles3-board.sh" "$here/imx8mp-gles3-tree.txt" "$root/tools/cts/"
+cp "$here/imx8mp-gles3-board.sh" "$FROZEN/imx8mp-gles3-tree.txt" "$root/tools/cts/"
 cat > "$root/tools/board.sh" <<'STUB'
 #!/bin/bash
 echo "ARGS: $*"
@@ -238,14 +241,15 @@ ls -d "$tmp"/x2-keep-key.* > /dev/null 2>&1 && bad "X2_KEEP_KEY: a kept-copy dir
 
 # ---- (B) check-imx8mp-gles3-tree.py
 chk=$here/check-imx8mp-gles3-tree.py
-table=$here/imx8mp-gles3-tree.txt
-must=$here/gles3-mustpass.txt
+table=$FROZEN/imx8mp-gles3-tree.txt
+must=$tmp/gles3-mustpass.txt
+gzip -dc "$FROZEN/gles3-mustpass.txt.gz" > "$must" || exit 2
 run_chk() { python3 "$chk" -q --table "$1" --mustpass "${2:-$must}" > "$tmp/c" 2>&1; }
 
-if run_chk "$table" && tail -1 "$tmp/c" | grep -qx OK; then ok "checker passes on the committed table"
-else bad "checker rejects the committed table: $(tail -3 "$tmp/c")"; fi
+if run_chk "$table" && tail -1 "$tmp/c" | grep -qx OK; then ok "checker passes on a whole table"
+else bad "checker rejects a whole table: $(tail -3 "$tmp/c")"; fi
 
-expect_fail() { # description, table, mustpass ('' = committed), text the output must hold
+expect_fail() { # description, table, mustpass ('' = the frozen list), text the output must hold
 	if run_chk "$2" "${3:-$must}"; then bad "$1: checker passed"
 	elif ! grep -q -- "$4" "$tmp/c"; then bad "$1: failed, but without '$4': $(tail -3 "$tmp/c")"
 	else ok "$1: checker fails ($4)"; fi

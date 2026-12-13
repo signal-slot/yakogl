@@ -444,7 +444,10 @@ change() {
   cp "$cache/restore/$(echo "$1" | tr / _)" "$1"
 }
 change tools/tftp_oneshot.py "the TFTP server" 'TFTP server'
-change tools/cts/am62p-gles3-tree.txt "the GLES3 tree table" 'gles3-tree'
+change tools/cts/am62p-gles3-tree.txt "the GLES3 tree table" 'am62p-gles3-tree'
+change tools/cts/pi4-gles3-tree.txt "the Pi 4 GLES3 tree table" '^tools   pi4-gles3-tree\.txt '
+change tools/cts/imx8mp-gles3-tree.txt "the i.MX8MP GLES3 tree table" '^tools   imx8mp-gles3-tree\.txt '
+change tools/cts/mali-gles2-tree.txt "the T6 GLES2 tree table" '^tools   mali-gles2-tree\.txt '
 change tests/reference/blobs.rs "the committed Mesa table" '^(gen     tests/reference|no )'
 # The environment: the toolchain's variables, the interpreter's. Rows whose
 # key holds the toolchain (key_toolchain) move with RUSTFLAGS: the precompile

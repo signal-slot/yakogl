@@ -1,6 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The hand-split tables it reads, one row each, keyed on the checker, the
+# table and its mustpass list: the row is the one check that the committed
+# table selects every case once (exit 0; no case count is pinned here, the
+# list's own count is gles3-mustpass-check.py's). The AM62P table's is its
+# generator's --check row (tools/cts/check.rows), the i.MX8MP table's is
+# check-imx8mp-gles3-tree.py's.
+# gate-row: row: tools   pi4-gles3-tree.txt selects every gles3-mustpass.txt case once (check-gles3-tree.py)
+# gate-row: run: python3 -I tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-tree.txt
+# gate-row: rowkey: key_python_row tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-tree.txt tools/cts/gles3-mustpass.txt
+#
+# gate-row: row: tools   mali-gles2-tree.txt selects every gles2-mustpass.txt case once, at most 400 an image (check-gles3-tree.py)
+# gate-row: run: python3 -I tools/cts/check-gles3-tree.py --mustpass tools/cts/gles2-mustpass.txt --max 400 tools/cts/mali-gles2-tree.txt
+# gate-row: rowkey: key_python_row tools/cts/check-gles3-tree.py tools/cts/mali-gles2-tree.txt tools/cts/gles2-mustpass.txt
 """Does a dEQP tree table select every mustpass case exactly once?
 
   tools/cts/check-gles3-tree.py [--mustpass FILE] [--max N] TABLE...
@@ -41,8 +55,7 @@ leaves it out too.
 Why: tools/cts/RESULTS.md (at 275bb1519) section 1r's AM62P run had to split line 19 of its
 table by hand into 19a-19g and the 3D filtering cases into named lists; a
 split by hand drops or doubles a case easily, and a doubled case costs board
-time while a dropped one is a silent hole in the total. check-deqp-images.py
-runs this on the GLES3 tables as one of its repo rules.
+time while a dropped one is a silent hole in the total.
 """
 import bisect
 import os
