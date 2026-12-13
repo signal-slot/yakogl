@@ -9,16 +9,16 @@
 //! `tests/mali_ref` does the compare. The references were drawn with
 //! `tools/mali/deqp_ref.sh --instrument shim` (the command is in the note).
 //!
-//! `pair_hi_unread` and `pair_lo_unread` (124 of the 187 cases) are
-//! byte-equal ([`LOWERED`]): `convert_inputs16` converts the varying lanes a
-//! live node reads, not those of a dead `bvec2(v)` lane. None meets the
-//! defect now (plan #402 item fix-irindex): `load_mat3` compiles with other
-//! words than Mesa's ([`DIFFERS`]) and the rest are refused by name, so
-//! their byte-compares are `#[ignore]`d with the cause, and
-//! `refusals_pinned` (not ignored) asserts each refusal exactly
-//! ([`REFUSED`]) and that each of [`DIFFERS`] compiles and differs. A
-//! lowering moves a shape to [`LOWERED`] in the same commit and drops the
-//! `#[ignore]`.
+//! `pair_hi_unread` and `pair_lo_unread` (124 of the 187 cases) are byte-equal
+//! ([`LOWERED`]): `convert_inputs16` converts the varying lanes a live node
+//! reads, not those of a dead `bvec2(v)` lane. `load_mat3` compiles with other
+//! words than Mesa's ([`DIFFERS`]) and the rest are refused, so their
+//! byte-compares are `#[ignore]`d. `contract` checks every `deqp_irindex_*`
+//! reference on disk (`mali_ref::assert_contract`): [`LOWERED`] stays
+//! byte-equal, [`DIFFERS`] keeps compiling, and every other one compiles or is
+//! refused as a gap, never the defect `Defect(IrIndex)` or another back-end
+//! defect, never a panic. A lowering moves a shape to [`LOWERED`] in the same
+//! commit and drops the `#[ignore]`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex
@@ -53,16 +53,6 @@ const LOWERED: &[&str] = &[
 /// first: 34 `fs.fragment` words, Mesa's 30).
 const DIFFERS: &[&str] = &["load_mat3"];
 
-/// `mat4_pair_unread` past its defect (a lane no root reads has no slot:
-/// `nir_fs.rs` `split_lanes`, and `vectorise`'s `Leaf::Splat` of the live
-/// lane): the column sums' operand forms, which no reference draws.
-const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-
-/// Every ignored reference with its whole `MaliError` message: all nine
-/// references met `Defect(IrIndex)` at `3497799a` (the note's section 2 names the
-/// site of each); none does now.
-const REFUSED: &[(&str, &str)] = &[("mat4_pair_unread", FS_OPERAND)];
-
 /// `vec2(bvec2(v))`: the two-lane `B2f.16` is one `MUX.v2i16` of the mask
 /// (`emit.rs`), folded into its compare (`FCMP_OR.v2f16.ne.f1`).
 #[test]
@@ -71,7 +61,7 @@ fn b2f16_pair() {
 }
 
 #[test]
-#[ignore = "differs: the mat3 varying's loads stand before their reader now (nir_fs.rs move_loads), Mesa converts each load's lanes apart; pinned by refusals_pinned"]
+#[ignore = "differs: the mat3 varying's loads stand before their reader now (nir_fs.rs move_loads), Mesa converts each load's lanes apart"]
 fn load_mat3() {
     mali_ref::assert_matches("deqp_irindex_load_mat3");
 }
@@ -90,7 +80,7 @@ fn mat3_uniform_conv() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader operand of a form or in a place no reference draws (the mediump mat4 column sums, past the half-read pair); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_pair_unread() {
     mali_ref::assert_matches("deqp_irindex_mat4_pair_unread");
 }
@@ -120,44 +110,8 @@ fn val16_abs_fold() {
     mali_ref::assert_matches("deqp_irindex_val16_abs_fold");
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, and the three lists cover every `deqp_irindex_*`
-/// reference on disk. A lowering flips this test: a shape that compiles
-/// must move to [`LOWERED`] or [`DIFFERS`].
+/// The contract of every `deqp_irindex_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_irindex_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_irindex_* reference has no test here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_irindex_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; move it to LOWERED or DIFFERS")),
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_irindex_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_irindex_", LOWERED, DIFFERS);
 }

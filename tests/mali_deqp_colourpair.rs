@@ -39,11 +39,11 @@
 //! values since then, with other words ([`FS_DIFFERS`]): Mesa makes the
 //! product's two constant pairs with `IADD_IMM`, we push them to the FAU.
 //!
-//! No reference is refused now ([`REFUSALS`] is empty); `refusals_pinned`
-//! asserts each ignored reference's state today — a refusal's
-//! `MaliError::message` without its `Valhall: ` prefix and its ` is not
-//! lowered yet` suffix, or the stage that differs — so a state that moves
-//! breaks its pin, and its test is what starts running.
+//! `contract` checks every `deqp_colourpair_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`DIFFERS`] and [`FS_DIFFERS`]
+//! keeps compiling, and every other one compiles or is refused as a gap,
+//! never a back-end defect or a panic. `differs_in_the_vertex_program_alone`
+//! keeps the fragment programs of [`DIFFERS`] Mesa's.
 //!
 //! What each byte-compare covers once lowered: the base references compare
 //! every region (their lowering is a link rule, the vertex varying program
@@ -59,16 +59,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-/// Every refused reference and its pinned first refusal at this tip, the
-/// table behind [`refusals_pinned`], in `MaliError::message`'s middle form
-/// (without the `Valhall: ` prefix and the ` is not lowered yet` suffix):
-/// none since spike-colourpair-rest. A lowering that refuses one again
-/// adds it here, its test `#[ignore]`d with the same text
-/// (`MaliError::ColourPair`'s "a colour pair of a constant then a varying
-/// lane", `MaliError::ColourZeroHalf`'s "a colour pair of a varying lane and
-/// 0.0 (Mesa's U16_TO_U32)").
-const REFUSALS: &[(&str, &str)] = &[];
 
 /// The references that compile with other words than Mesa's, in the vertex
 /// program alone: the mediump attributes' lanes are added at fp16 in Mesa
@@ -104,7 +94,7 @@ fn ck_lane() {
 }
 
 #[test]
-#[ignore = "differs: Mesa adds the mediump attributes' lanes at fp16, the vertex walk at fp32 (mixprec's vertex side); pinned by refusals_pinned"]
+#[ignore = "differs: Mesa adds the mediump attributes' lanes at fp16, the vertex walk at fp32 (mixprec's vertex side)"]
 fn ck_lane_mediump() {
     mali_ref::assert_matches("deqp_colourpair_ck_lane_mediump");
 }
@@ -137,7 +127,7 @@ fn rnd_fs_ck_lz() {
 }
 
 #[test]
-#[ignore = "differs: Mesa makes the product's constant pairs with IADD_IMM, we push them to the FAU; pinned by refusals_pinned"]
+#[ignore = "differs: Mesa makes the product's constant pairs with IADD_IMM, we push them to the FAU"]
 fn rnd_fs_ck_madd() {
     assert_fs_matches("deqp_colourpair_rnd_fs_ck_madd");
 }
@@ -175,7 +165,7 @@ fn rnd_vs_ck_lz() {
 }
 
 #[test]
-#[ignore = "differs: Mesa computes the mediump expression at fp16, the vertex walk at fp32 (mixprec's vertex side); pinned by refusals_pinned"]
+#[ignore = "differs: Mesa computes the mediump expression at fp16, the vertex walk at fp32 (mixprec's vertex side)"]
 fn rnd_vs_mediump_kept() {
     mali_ref::assert_matches("deqp_colourpair_rnd_vs_mediump_kept");
 }
@@ -200,52 +190,31 @@ fn rnd_vs_zk_lz() {
     mali_ref::assert_matches("deqp_colourpair_rnd_vs_zk_lz");
 }
 
-/* ---- the pins ------------------------------------------------------------- */
+/* ---- the contract ------------------------------------------------------- */
 
-/// The exact current refusal of every ignored reference: the code
-/// generator's message must be `Valhall: <pin> is not lowered yet` (a
-/// refusal that is not the code generator's is pinned as the whole log).
-/// A pin that no longer matches is a refusal that moved — lowered, or moved
-/// to another family — and the test names both texts.
+/// The contract of every `deqp_colourpair_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
+fn contract() {
+    let differs: Vec<&str> = DIFFERS.iter().chain(FS_DIFFERS).copied().collect();
+    mali_ref::assert_contract("deqp_colourpair_", &[], &differs);
+}
+
+/// Each of [`DIFFERS`] differs from Mesa's in the vertex program alone: its
+/// fragment program is byte-equal.
+#[test]
+fn differs_in_the_vertex_program_alone() {
     let mut moved = Vec::new();
-    for (name, pin) in REFUSALS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => moved.push(format!("{name}: the pair compiles; its test is ready to un-ignore")),
-            Err(e) => {
-                let want = format!("Valhall: {pin} is not lowered yet");
-                if e != want && e != *pin {
-                    moved.push(format!("{name}: refusal {e:?}, pinned {pin:?}"));
-                }
-            }
-        }
-    }
     for name in DIFFERS {
         let r = mali_ref::Reference::load(name);
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {
                 let d = mali_ref::differences(&r, &pair);
-                if d.is_empty() {
-                    moved.push(format!("{name}: now byte-equal; un-ignore its test"));
-                } else if d.iter().any(|m| m.starts_with("fs")) {
+                if d.iter().any(|m| m.starts_with("fs")) {
                     moved.push(format!("{name}: its fragment program differs now:\n{}", d.join("\n")));
                 }
             }
             Err(e) => moved.push(format!("{name}: now refused: {e}")),
         }
     }
-    for name in FS_DIFFERS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if !mali_ref::differences(&r, &pair).iter().any(|m| m.starts_with("fs")) {
-                    moved.push(format!("{name}: its fragment program is byte-equal now; un-ignore its test"));
-                }
-            }
-            Err(e) => moved.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(moved.is_empty(), "the pinned refusals moved:\n{}", moved.join("\n"));
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }

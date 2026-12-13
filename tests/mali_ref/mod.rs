@@ -36,6 +36,11 @@
 //!   gl_ref.py's for the `deqp_fclane2_*` shapes.
 //! * [`assert_refused`] / [`assert_refused_ref`]: the pair still refuses,
 //!   with the code generator's `MaliError` text containing a given text.
+//! * [`assert_contract`] / [`assert_contract_with`]: the contract of a
+//!   family of references, every one on disk of a prefix: the byte-equal
+//!   ones stay byte-equal, the compiling ones keep compiling, and every
+//!   other one compiles or is refused as a gap ([`is_gap`]), never a
+//!   back-end defect or a panic.
 //!
 //! What the public API reaches: everything above. The words are
 //! `ShcShader::usc_words`, the facts are `MaliShader::of(&sh)`
@@ -857,6 +862,91 @@ pub fn refusal_change(name: &str, text: &str) -> Option<String> {
         Err(e) if e.contains(text) => None,
         Err(e) => Some(format!("{name}: expected a refusal containing {text:?}, got: {e}")),
     }
+}
+
+/* ---- the contract of a family of references ----------------------------- */
+
+/// The end of every gap's message: `MaliError::GAPS` and the link's
+/// refusals (`src/shaderc/online/mali/tests.rs`
+/// `every_gap_has_its_own_message_of_the_not_lowered_class`).
+pub const GAP_SUFFIX: &str = "is not lowered yet";
+
+/// A refusal is a gap: every line of its log ends with [`GAP_SUFFIX`], a
+/// link's line followed by the varying it names (`('v')`). A back-end
+/// defect (`Defect(..)`) or any other text is not.
+pub fn is_gap(refusal: &str) -> bool {
+    refusal.split(" / ").all(|line| {
+        let line = line.trim_end();
+        let line = match line.strip_suffix("')").and_then(|l| l.rsplit_once(" ('")) {
+            Some((text, _)) => text,
+            None => line,
+        };
+        line.ends_with(GAP_SUFFIX)
+    })
+}
+
+/// What a reference's pair gives: Ok with its differences from the
+/// reference (empty when byte-equal), or Err with the refusal.
+pub type Outcome = Result<Vec<String>, String>;
+
+/// The [`Outcome`] of a reference loaded with [`Reference::load`] and
+/// compared by [`differences`].
+pub fn outcome(name: &str) -> Outcome {
+    let r = Reference::load(name);
+    compile_pair(&r.vs, &r.fs).map(|pair| differences(&r, &pair))
+}
+
+/// The contract of every reference `tools/mali/testdata/<prefix>*`, with
+/// [`outcome`]. See [`assert_contract_with`].
+pub fn assert_contract(prefix: &str, lowered: &[&str], differs: &[&str]) {
+    assert_contract_with(prefix, lowered, differs, outcome);
+}
+
+/// The contract of every reference `tools/mali/testdata/<prefix>*`:
+/// each of `lowered` compiles byte-equal to Mesa's, each of `differs`
+/// compiles, and every reference on disk compiles or is refused as a gap
+/// ([`is_gap`]): never a back-end defect, never a panic. A name in the
+/// lists is with or without `prefix`. `outcome` gets the whole name. A
+/// refused reference that compiles, or one of `differs` that is
+/// byte-equal, is an improvement: printed, not a failure.
+pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], outcome: impl Fn(&str) -> Outcome) {
+    let full = |n: &str| if n.starts_with(prefix) { n.to_string() } else { format!("{prefix}{n}") };
+    let lowered: Vec<String> = lowered.iter().map(|n| full(n)).collect();
+    let differs: Vec<String> = differs.iter().map(|n| full(n)).collect();
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|f| f.strip_suffix(".expect.json").filter(|n| n.starts_with(prefix)).map(str::to_string))
+        .chain(lowered.iter().cloned())
+        .chain(differs.iter().cloned())
+        .collect();
+    names.sort();
+    names.dedup();
+    let mut broken = Vec::new();
+    for name in &names {
+        let got = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| outcome(name))) {
+            Ok(got) => got,
+            Err(_) => {
+                broken.push(format!("{name}: the compile panicked"));
+                continue;
+            }
+        };
+        match got {
+            Ok(d) if lowered.contains(name) && !d.is_empty() => {
+                broken.push(format!("{name}: no longer byte-equal: {}", d[0]));
+            }
+            Ok(d) if d.is_empty() && !lowered.contains(name) => println!("{name}: compiles byte-equal"),
+            Ok(_) if !lowered.contains(name) && !differs.contains(name) => println!("{name}: compiles"),
+            Ok(_) => {}
+            Err(e) if lowered.contains(name) || differs.contains(name) => {
+                broken.push(format!("{name}: now refused: {e}"))
+            }
+            Err(e) if !is_gap(&e) => broken.push(format!("{name}: refused with no gap's message: {e}")),
+            Err(_) => {}
+        }
+    }
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
 /* ---- the measure: a list of programs, one row each ---------------------- */

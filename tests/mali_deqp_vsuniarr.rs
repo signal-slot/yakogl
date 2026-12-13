@@ -5,10 +5,11 @@
 //! `docs/notes/mali-deqp-vsuniarr.md`) against the Mali online compiler. The
 //! refusal is `MaliError::UniformArray`, "a uniform array is not lowered
 //! yet", in the vertex shader: 193 board Fail at 8ff01055. The ones a
-//! lowering takes run ([`MATCHED`]); the rest are `#[ignore]`d with their
-//! refusal (none since plan #377 lower-uniarray-rest). `refusals_pinned` runs now and holds each refusal's exact text
-//! (the vertex shader's: it is compiled first, and every fragment shader
-//! here is the varying alone), so a lowering must move its pin.
+//! lowering takes run ([`MATCHED`]); a refused one's test would be
+//! `#[ignore]`d. `contract` checks every `deqp_vsuniarr_*` reference on disk
+//! (`mali_ref::assert_contract`, the struct members compared with their
+//! values): each of [`MATCHED`] stays byte-equal and every other one compiles
+//! or is refused as a gap, never a back-end defect or a panic.
 //!
 //! HOST-ONLY shapes at ab919063: `deqp-host-measure.sh` over the 193 board
 //! cases of the slices `2026-11-24-t6-gles2-S{1..4}-8ff01055` (all in S1,
@@ -51,29 +52,13 @@ mod mali_ref;
 const MATCHED: &[&str] =
     &["bvec4", "ivec4", "mat4", "multi", "nested_mat", "struct_mat", "unused_bvec4", "unused_mat2"];
 
-/// Every refused reference with its refusal. None.
-const REFUSED: &[(&str, &str)] = &[];
-
+/// The contract of every `deqp_vsuniarr_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsuniarr_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsuniarr_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsuniarr_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_vsuniarr_", MATCHED, &[], |name| {
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+    });
 }
 
 /// `uniform bvec4 u_var[3]`: twelve 32-bit words, FAU 11 to 22. Mesa

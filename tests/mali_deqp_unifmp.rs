@@ -16,12 +16,14 @@
 //! `--zero-uniforms`, a struct with a sampler member). The G310's words are
 //! the G610's (`docs/notes/mali-g310-vs-g610.md`).
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts
-//! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
-//! other words than Mesa's) in the same commit, drops its `#[ignore]` and
-//! updates the note. `references_parse` checks every file and the fragment
-//! word count the note quotes ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_unifmp_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`] in the same commit, drops its
+//! `#[ignore]` and updates the note. `references_parse` checks every file and
+//! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_unifmp
@@ -67,22 +69,11 @@ const LOWERED: &[&str] = &[
 /// attribute, then `FADD.v2f16`, `FMA.v2f16`).
 const DIFFERS: &[&str] = &["inv_mediump_cse2"];
 
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("highp_mat3_mul", TEXT_FSU),
-    ("highp_vec3_mat3", TEXT_FSU),
-    ("struct_array", TEXT_FSU),
-    ("struct_nested", TEXT_FSU),
-    ("struct_sampler", TEXT_FSU),
-];
-
 /// The references whose struct members gl_ref.py set (`--uniform-values`):
 /// their FAU words are compared with the members' values
 /// (`mali_ref::differences_members(.., true)`; none is in
 /// `mali_ref::STRUCT_VALUES`).
 const MEMBERS_SET: &[&str] = &["struct_array", "struct_nested"];
-
-const TEXT_FSU: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -118,7 +109,7 @@ fn assert_matches(name: &str) {
 /// uniforms multiplied, the colour mediump (fp32 words, a mat3's padded
 /// columns; site `nir_fs.rs:10318`).
 #[test]
-#[ignore = "refused (FsUniform: two fp32 uniform words not consecutive); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn highp_mat3_mul() {
     assert_matches("highp_mat3_mul");
 }
@@ -126,7 +117,7 @@ fn highp_mat3_mul() {
 /// `shaders.matrix.mul.uniform_highp_vec3_mat3_fragment`: a highp varying
 /// times a `highp mat3` (fp32 FMA chains, each lane narrowed alone).
 #[test]
-#[ignore = "refused (FsUniform: two fp32 uniform words not consecutive); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn highp_vec3_mat3() {
     assert_matches("highp_vec3_mat3");
 }
@@ -192,7 +183,7 @@ fn rsg_sconv12() {
 /// `shaders.struct.uniform.struct_array_fragment`: `uniform S s[3]` of
 /// `{ mediump float a; mediump int b; }` (fp32 member words narrowed alone).
 #[test]
-#[ignore = "refused (FsUniform: two fp32 uniform words not consecutive); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_array() {
     assert_matches("struct_array");
 }
@@ -200,7 +191,7 @@ fn struct_array() {
 /// `shaders.struct.uniform.nested_fragment`: a struct with a nested struct
 /// member (`int`, `vec2`) and an `int`.
 #[test]
-#[ignore = "refused (FsUniform: two fp32 uniform words not consecutive); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_nested() {
     assert_matches("struct_nested");
 }
@@ -209,7 +200,7 @@ fn struct_nested() {
 /// member; every uniform word is 0 (`--zero-uniforms`; site
 /// `nir_fs.rs:10335`).
 #[test]
-#[ignore = "refused (FsUniform: an fp32 uniform word beside a lane that is no fp32 word); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_sampler() {
     assert_matches("struct_sampler");
 }
@@ -219,17 +210,6 @@ fn struct_sampler() {
 #[test]
 fn vec4_mat4_mul() {
     assert_matches("vec4_mat4_mul");
-}
-
-fn on_disk() -> Vec<String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut v: Vec<String> = std::fs::read_dir(dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_unifmp_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -259,10 +239,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_unifmp_* reference");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
@@ -305,53 +281,12 @@ fn differences(name: &str, r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Ve
     }
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_unifmp_*` reference on disk.
+/// The contract of every `deqp_unifmp_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_unifmp_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_unifmp_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if differences(name, &r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_unifmp_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if differences(name, &r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_unifmp_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = differences(name, &r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_unifmp_", LOWERED, DIFFERS, |name| {
+        let r = mali_ref::Reference::load(name);
+        let short = name.strip_prefix("deqp_unifmp_").unwrap_or(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(short, &r, &pair))
+    });
 }

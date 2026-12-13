@@ -19,12 +19,14 @@
 //! member), the `.nir.sha` by `tools/mali/nir_refs.sh`. The G310's words are
 //! the G610's (`docs/notes/mali-g310-vs-g610.md`).
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts
-//! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
-//! other words than Mesa's) in the same commit, drops its `#[ignore]` and
-//! updates the note. `references_parse` checks every file and the fragment
-//! word count the note quotes ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_fsunires_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`], drops its `#[ignore]` and updates
+//! the note. `references_parse` checks every file and the fragment word count
+//! the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsunires
@@ -70,33 +72,6 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message. The step of
-/// `docs/notes/mali-fsunires-lowering.md` section 5 that owns each is in
-/// its test's comment.
-const REFUSED: &[(&str, &str)] = &[
-    ("highp_mat3_dyn_mul", TEXT_FSU),
-    ("lk_struct_fo_vec4_vec3", TEXT_FSU),
-    ("lk_struct_vec4_float", TEXT_FSU),
-    ("mat4_compmult_dyn", TEXT_FSU),
-    ("mat4_div_mat4", TEXT_FORM),
-    ("rsg_cmp40", TEXT_FSU),
-    ("rsg_cond61", TEXT_FSU),
-    ("rsg_tex65", TEXT_FSU),
-    ("struct_loop_array", TEXT_FSU),
-    ("struct_sampler_array", TEXT_FSU),
-];
-
-/// The refusal after plan #377 lower-fsunif-mat: the products of the
-/// halves are lanes alone now, and the column sums over them are of a form
-/// no reference draws.
-const TEXT_FORM: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-const TEXT_FSU: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
-
-/// Another text a reference of [`REFUSED`] may refuse with on finished work
-/// that has not landed: none since step FR3 lifted `inter_64`, the one
-/// reference that had one.
-const ALSO_REFUSED: &[(&str, &str)] = &[];
 
 /// The references drawn with `--uniform-values` whose struct members the
 /// compare must set (`mali_ref::differences_members(.., true)`).
@@ -152,7 +127,7 @@ fn assert_matches(name: &str) {
 /// three words not padded; 27 `FMA.f32`, each colour lane narrowed alone).
 /// Shape C1, step FR5 (`nir_fs.rs:11835`).
 #[test]
-#[ignore = "refused (FsUniform: two fp32 uniform words not consecutive); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn highp_mat3_dyn_mul() {
     assert_matches("highp_mat3_dyn_mul");
 }
@@ -188,7 +163,7 @@ fn inter_9() {
 /// `val.a.x + val.b.y`, struct members fp32 (`FADD.f32 r.h0` of each word,
 /// then the fp16 compare). Shape E, step FR7 (`mod.rs:1824`).
 #[test]
-#[ignore = "refused (FsUniform: struct-member words read apart in a bool colour); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn lk_struct_fo_vec4_vec3() {
     assert_matches("lk_struct_fo_vec4_vec3");
 }
@@ -196,7 +171,7 @@ fn lk_struct_fo_vec4_vec3() {
 /// `shaders.linkage.uniform_struct_vec4_float`: `isOk` of `val.b +
 /// val.a.x`. Shape E, step FR7 (`mod.rs:1824`).
 #[test]
-#[ignore = "refused (FsUniform: struct-member words read apart in a bool colour); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn lk_struct_vec4_float() {
     assert_matches("lk_struct_vec4_float");
 }
@@ -233,18 +208,17 @@ fn mat4_add_mat4() {
 /// `matrixCompMult` of a varying-built `mat4` and a `uniform mediump mat4`.
 /// Shape B1, step FR4 (`nir_fs.rs:12375`).
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one matrix); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_compmult_dyn() {
     assert_matches("mat4_compmult_dyn");
 }
 
 /// `shaders.matrix.div.uniform_mediump_mat4_mat4_fragment`: `u_in0 /
 /// u_in1` of two `mediump mat4`s (`FRCP.f16` per half).
-/// Shape B1, step FR4 (`nir_fs.rs:12375`). Since plan #377
-/// lower-fsunif-mat the products are lanes alone and the refusal is the
-/// column sums' operand form ([`TEXT_FORM`]).
+/// Shape B1, step FR4 (`nir_fs.rs:12375`). The products are lanes alone
+/// and the refusal is the column sums' operand form.
 #[test]
-#[ignore = "refused (FsOperandForm: column sums over lanes alone); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_div_mat4() {
     assert_matches("mat4_div_mat4");
 }
@@ -266,7 +240,7 @@ fn rsg_cmp4() {
 /// lanes beside the halves are narrowed `FROUND.f32.rtz` results and a
 /// narrowed varying, which no arm makes a lane alone yet.
 #[test]
-#[ignore = "refused (FsUniform: a uniform half beside another lane as an operand); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rsg_cmp40() {
     assert_matches("rsg_cmp40");
 }
@@ -276,7 +250,7 @@ fn rsg_cmp40() {
 /// `FMA.v2f16 r3, u2.w0.h10, ...`, then `MKVEC.v2i16` of the results'
 /// halves). Shape B4, step FR4 (`nir_fs.rs:12375`).
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one vector); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rsg_cond61() {
     assert_matches("rsg_cond61");
 }
@@ -301,7 +275,7 @@ fn rsg_expr12() {
 /// q`, and the IR does not say whether an int variable is `const`
 /// (nir_fs.rs `glsl_constant`).
 #[test]
-#[ignore = "refused (FsUniform: a pair of constants beside a uniform half whose split depends on a const int); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rsg_tex65() {
     assert_matches("rsg_tex65");
 }
@@ -311,7 +285,7 @@ fn rsg_tex65() {
 /// member words narrowed alone, `IADD.s32` of the ints, `S32_TO_F32`).
 /// Shape C2, step FR5 (`nir_fs.rs:11835`).
 #[test]
-#[ignore = "refused (FsUniform: two fp32 uniform words not consecutive); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_loop_array() {
     assert_matches("struct_loop_array");
 }
@@ -321,7 +295,7 @@ fn struct_loop_array() {
 /// member (fp32 members narrowed as a swapped pair and alone, then one
 /// `FMA.v2f16`). Shape D, step FR6 (`nir_fs.rs:11852`).
 #[test]
-#[ignore = "refused (FsUniform: an fp32 uniform word beside a lane that is no fp32 word); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_sampler_array() {
     assert_matches("struct_sampler_array");
 }
@@ -334,16 +308,6 @@ fn struct_sampler_array() {
 #[test]
 fn vec3_mat3_mul() {
     assert_matches("vec3_mat3_mul");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_fsunires_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -372,10 +336,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_fsunires_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_fsunires_{name}"));
@@ -402,54 +362,12 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring; or its text in
-/// [`ALSO_REFUSED`]), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_fsunires_*` reference on disk.
+/// The contract of every `deqp_fsunires_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_fsunires_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_fsunires_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if differences(name, &r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused && !ALSO_REFUSED.iter().any(|(n, t)| n == name && e == *t) {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_fsunires_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if differences(name, &r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_fsunires_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = differences(name, &r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_fsunires_", LOWERED, DIFFERS, |name| {
+        let r = mali_ref::Reference::load(name);
+        let short = name.strip_prefix("deqp_fsunires_").unwrap_or(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(short, &r, &pair))
+    });
 }

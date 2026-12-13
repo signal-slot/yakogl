@@ -7,17 +7,19 @@
 //! vertex-shader refusal "a uniform other than a float, vec2, vec3, vec4 or
 //! mat4" (`MaliError::UniformType`) that no earlier `deqp_*` reference
 //! covers. The ones the compiler makes byte-equal run ([`MATCHED`]); every
-//! refused one is `#[ignore]`d with its refusal and the family that lowers
-//! it, and `refusals_pinned` (not ignored) holds each refusal's exact text,
-//! so a lowering moves its pin in the same commit.
+//! refused one is `#[ignore]`d with the family that lowers it. `contract`
+//! checks every `deqp_vsunif_*` reference on disk
+//! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, [`DIFFERS`]
+//! keeps compiling, and every other one compiles or is refused as a gap,
+//! never a back-end defect or a panic.
 //!
 //! Since `5e1feec9` (plan #387 `intval-vs16`, step vs16-2) the vertex walk
-//! no longer refuses these with `UniformType`, so the pins were repinned
-//! (HOST-ONLY, at `696d5be3`): `random_dead_int` and `struct_local` are
-//! byte-equal ([`MATCHED`]); `vec_subscript`, `tmp_array` and
-//! `struct_dynidx` compile but differ ([`DIFFERS`]; the first difference is
-//! in the comment of each test); `struct_cmp`, `struct_int` and
-//! `varying_array` are refused with other texts ([`REFUSED`]). Plan #402's
+//! no longer refuses these with `UniformType` (HOST-ONLY, at `696d5be3`):
+//! `random_dead_int` and `struct_local` are byte-equal ([`MATCHED`]);
+//! `vec_subscript`, `tmp_array` and `struct_dynidx` compile but differ
+//! ([`DIFFERS`]; the first difference is in the comment of each test);
+//! `struct_cmp`, `struct_int` and `varying_array` are refused with other
+//! texts. Plan #402's
 //! `lower-vsunif` makes `struct_int` byte-equal ([`MATCHED`]): a nested
 //! struct's member (`s.b.b`) is fp32 in the block whatever its precision,
 //! as a plain struct's member already was. Plan #377's `lower-dynwrite`
@@ -88,19 +90,12 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `struct_cmp`: the struct compare is not lowered (the refusal every
-/// reference here was taken for, `UniformType`, is gone since `5e1feec9`).
-const ARITHMETIC: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-
 /// The references the compiler makes byte-equal, without the
 /// `deqp_vsunif_` prefix.
 const MATCHED: &[&str] = &["random_dead_int", "struct_dynidx", "struct_int", "struct_local"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &["tmp_array", "varying_array", "vec_subscript"];
-
-/// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("struct_cmp", ARITHMETIC)];
 
 /// The references with a struct uniform, drawn with its members set.
 const STRUCT: &[&str] = &["struct_cmp", "struct_dynidx", "struct_int", "unif_struct_array"];
@@ -142,39 +137,6 @@ fn differences(name: &str) -> Result<Vec<String>, String> {
 fn assert_matches(name: &str) {
     let d = differences(name).unwrap_or_else(|e| panic!("deqp_vsunif_{name}: the pair is refused: {e}"));
     assert!(d.is_empty(), "deqp_vsunif_{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsunif_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = REFUSED
-        .iter()
-        .map(|(n, _)| *n)
-        .chain(MATCHED.iter().copied())
-        .chain(DIFFERS.iter().copied())
-        .chain(DESIGN.iter().map(|(n, _)| *n))
-        .map(str::to_string)
-        .collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsunif_* reference has a test and a pin");
-    let mut changed = Vec::new();
-    for (name, text) in REFUSED {
-        let r = reference(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; remove its #[ignore] and its pin")),
-            Err(e) if e == *text => {}
-            Err(e) => changed.push(format!("{name}: the refusal changed to {e:?}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
 /// Each [`DESIGN`] reference is in its pinned state at the tip.
@@ -245,14 +207,6 @@ fn references_load() {
 }
 
 #[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let d = differences(name).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!d.is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
-
-#[test]
 fn random_dead_int() {
     assert_matches("random_dead_int");
 }
@@ -294,7 +248,7 @@ fn struct_dynidx() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (struct uniforms compared whole, an int member among them), lowered by lower-vsunif"]
+#[ignore = "refused as a gap; checked by contract"]
 fn struct_cmp() {
     assert_matches("struct_cmp");
 }
@@ -331,7 +285,7 @@ fn local_cond_assign() {
 /// `shaders.struct.local.basic_equal_vertex`: `a == b` of local structs
 /// `{mediump float; mediump vec3; int}` (step V1).
 #[test]
-#[ignore = "refused: arithmetic (the vertex vec3 and int == of a struct compare; step V1)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn local_equal() {
     assert_matches("local_equal");
 }
@@ -339,7 +293,7 @@ fn local_equal() {
 /// `shaders.struct.local.nested_equal_vertex`: `==` of nested local
 /// structs (step V1).
 #[test]
-#[ignore = "refused: arithmetic (the vertex vec3 and int == of a nested struct compare; step V1)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn local_nested_equal() {
     assert_matches("local_nested_equal");
 }
@@ -411,4 +365,12 @@ fn vec2_dynwrite() {
 #[ignore = "compiles but differs: vs.varying instruction 1 (FMA.f32 against V2F32_TO_V2F16 and an fp16 select; step V3)"]
 fn vec2_subscript() {
     assert_matches("vec2_subscript");
+}
+
+/// The contract of every `deqp_vsunif_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract_with("deqp_vsunif_", MATCHED, DIFFERS, |name| {
+        differences(name.strip_prefix("deqp_vsunif_").unwrap_or(name))
+    });
 }

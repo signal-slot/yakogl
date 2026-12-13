@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! `deqp_varylink_*` references (`tools/mali/testdata/`, purpose in
-//! `docs/notes/mali-deqp-varylink.md`). A reference the compiler still
-//! refuses is `#[ignore]`d with its refusal, and one that compiles to other
-//! words than Mesa's with what differs; `refusals_pinned` runs now and
-//! asserts each one's exact refusal or difference, so the lowering that
-//! reaches it moves the pin and removes the ignore.
+//! `docs/notes/mali-deqp-varylink.md`). A reference the compiler refuses is
+//! `#[ignore]`d, and one that compiles to other words than Mesa's with what
+//! differs. `contract` checks that every `deqp_varylink_*` reference on disk
+//! compiles or is refused as a gap, never a back-end defect or a panic
+//! (`mali_ref::assert_contract`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varylink
@@ -80,12 +80,8 @@ fn gm2_ideas_equal_uniform_lanes() {
     mali_ref::assert_matches("gm2_varylink_dup_uniform");
 }
 
-/// The refusal each ignored reference meets at the tip (none is left:
-/// `discard` compiles byte-equal since plan #387 mali-train-5e's CT-2).
+/// The contract of every `deqp_varylink_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let pins: [(&str, &str); 0] = [];
-    for (name, text) in pins {
-        mali_ref::assert_refused_ref(&format!("deqp_varylink_{name}"), text);
-    }
+fn contract() {
+    mali_ref::assert_contract("deqp_varylink_", &[], &[]);
 }

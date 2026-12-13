@@ -28,12 +28,13 @@
 //! eight shapes above are the cap. Since plan #402's `lower-mixprec3`,
 //! `rnd57`, `rnd31`, `basic33`, `cond19` and `tex110` are byte-equal
 //! ([`MATCHED`]); `cond36` and `basic8` compile with other words than
-//! Mesa's ([`DIFFERS`], held by [`differences_pinned`]); `swz41` is byte-equal
-//! since plan #387's mali-train-5e (VR2).
-//! A refused or differing test is `#[ignore]`d and [`refusals_pinned`]
-//! (running) holds its refusal and checks that every `deqp_varyload_*`
-//! reference on disk is listed. The lowering that lifts one removes its
-//! `ignore` and moves it to [`MATCHED`] in the same commit.
+//! Mesa's ([`DIFFERS`]); `swz41` is byte-equal since plan #387's
+//! mali-train-5e (VR2). A refused or differing test is `#[ignore]`d.
+//! `contract` checks every `deqp_varyload_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, each
+//! of [`DIFFERS`] keeps compiling, and every other one compiles or is refused
+//! as a gap, never a back-end defect or a panic. The lowering that lifts one
+//! removes its `ignore` and moves it to [`MATCHED`] in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyload
@@ -63,46 +64,6 @@ const MATCHED: &[&str] = &["rnd57", "rnd31", "basic33", "cond19", "tex110", "swz
 /// the z, w pair and fuses each lane alone: 18 fragment words, 19 Mesa's).
 const DIFFERS: &[&str] = &["cond36", "basic8"];
 
-/// Every refused reference with its whole refusal text (none is left).
-const REFUSED: &[(&str, &str)] = &[];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_varyload_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = REFUSED
-        .iter()
-        .map(|(n, _)| *n)
-        .chain(MATCHED.iter().copied())
-        .chain(DIFFERS.iter().copied())
-        .map(str::to_string)
-        .collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_varyload_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_varyload_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-/// Each [`DIFFERS`] reference compiles, with other words than Mesa's.
-#[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_varyload_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
-
 #[test]
 fn rnd57() {
     mali_ref::assert_matches("deqp_varyload_rnd57");
@@ -114,7 +75,7 @@ fn rnd31() {
 }
 
 #[test]
-#[ignore = "differs from its reference; pinned by differences_pinned"]
+#[ignore = "differs from its reference"]
 fn cond36() {
     mali_ref::assert_matches("deqp_varyload_cond36");
 }
@@ -135,7 +96,7 @@ fn swz41() {
 }
 
 #[test]
-#[ignore = "differs from its reference; pinned by differences_pinned"]
+#[ignore = "differs from its reference"]
 fn basic8() {
     mali_ref::assert_matches("deqp_varyload_basic8");
 }
@@ -143,4 +104,10 @@ fn basic8() {
 #[test]
 fn tex110() {
     mali_ref::assert_matches("deqp_varyload_tex110");
+}
+
+/// The contract of every `deqp_varyload_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_varyload_", MATCHED, DIFFERS);
 }

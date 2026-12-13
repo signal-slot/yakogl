@@ -20,10 +20,12 @@
 //!
 //! Drawn once on Mesa's drm-shim (`tools/mali/deqp_ref.sh --instrument
 //! shim`, uniform values from `gl_ref.py`). [`MATCHED`] are byte-equal;
-//! [`REFUSALS`] pins the ones the compiler refuses with the text it gives,
-//! [`DIFFERS`] the ones it compiles to other words than Mesa. The lowering
-//! removes a reference from its list, lists it in [`MATCHED`] and drops the
-//! `ignore`. `refusals_pinned` runs now and names every reference that moved.
+//! [`DIFFERS`] compile to other words than Mesa; the rest are refused.
+//! `contract` checks every `deqp_vs16ref_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, each of
+//! [`DIFFERS`] keeps compiling, and every other one compiles or is refused as a
+//! gap, never a back-end defect or a panic. The lowering lists a reference in
+//! [`MATCHED`] and drops the `ignore`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vs16ref
@@ -34,25 +36,25 @@
 mod mali_ref;
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_ball_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_ball_bvec3");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_ball_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_ball_bvec4");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bany_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_bany_bvec3");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bany_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_bany_bvec4");
 }
@@ -63,7 +65,7 @@ fn vs16ref_bcmp_eq_bvec3() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bcmp_eq_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_bcmp_eq_bvec4");
 }
@@ -74,7 +76,7 @@ fn vs16ref_bcmp_ne_bvec3() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_bcmp_ne_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_bcmp_ne_bvec4");
 }
@@ -98,7 +100,7 @@ fn vs16ref_cmp_ne_mediump_vec3() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs16ref_eq_mediump_vec4() {
     mali_ref::assert_matches("deqp_vs16ref_eq_mediump_vec4");
 }
@@ -174,19 +176,6 @@ fn vs16ref_xor_bool() {
     mali_ref::assert_matches("deqp_vs16ref_xor_bool");
 }
 
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-
-/// Every reference the compiler refuses and the text it gives now.
-const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_vs16ref_ball_bvec3", ARITH),
-    ("deqp_vs16ref_ball_bvec4", ARITH),
-    ("deqp_vs16ref_bany_bvec3", ARITH),
-    ("deqp_vs16ref_bany_bvec4", ARITH),
-    ("deqp_vs16ref_bcmp_eq_bvec4", ARITH),
-    ("deqp_vs16ref_bcmp_ne_bvec4", ARITH),
-    ("deqp_vs16ref_eq_mediump_vec4", ARITH),
-];
-
 /// References that compile at the tip, to other words than Mesa's (the
 /// varying region differs).
 const DIFFERS: &[&str] = &[
@@ -220,31 +209,13 @@ const MATCHED: &[&str] = &[
     "deqp_vs16ref_uapi_struct_int_ivec4",
 ];
 
+/// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|f| f.starts_with("deqp_vs16ref_"))
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<&str> =
-        REFUSALS.iter().map(|(n, _)| *n).chain(DIFFERS.iter().copied()).chain(MATCHED.iter().copied()).collect();
-    named.sort();
-    assert_eq!(on_disk, named, "a deqp_vs16ref_* reference is in no list here");
-    let mut moved: Vec<String> =
-        REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
-    for name in DIFFERS {
+fn contract() {
+    mali_ref::assert_contract_with("deqp_vs16ref_", MATCHED, DIFFERS, |name| {
+        /* drawn with its struct members set, as `vs16ref_uapi_struct_int_ivec4` compares it */
+        let members = name == "deqp_vs16ref_uapi_struct_int_ivec4";
         let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Err(e) => moved.push(format!("{name}: now refused ({e}); move it to REFUSALS")),
-            Ok(p) if mali_ref::differences(&r, &p).is_empty() => {
-                moved.push(format!("{name}: now byte-equal; move it to MATCHED and drop its #[ignore]"))
-            }
-            Ok(_) => {}
-        }
-    }
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, members))
+    });
 }

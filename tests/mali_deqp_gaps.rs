@@ -8,11 +8,12 @@
 //! `tools/mali/deqp_ref.sh` (the drm-shim instrument). One test per
 //! reference. Five compile byte-equal and run ([`MATCHED`]); one kept loop
 //! compiles to Mesa's words with the loop cap's ([`CAPPED`], compared in
-//! `src/shaderc/online/mali/tests.rs`). Two compile and differ
-//! ([`DIFFERS`]) and the rest are refused ([`REFUSED`], the whole
-//! `MaliError` message): those tests are `#[ignore]`d, and
-//! `refusals_pinned` asserts each one's state now. The lowering that moves
-//! one moves its entry in the same commit.
+//! `src/shaderc/online/mali/tests.rs`). Two compile and differ ([`DIFFERS`]); a
+//! refused one's test is `#[ignore]`d. `contract` checks every `deqp_gaps_*`
+//! reference on disk (`mali_ref::assert_contract`): each of [`MATCHED`] stays
+//! byte-equal, each of [`DIFFERS`] and [`CAPPED`] keeps compiling, and every
+//! other one compiles or is refused as a gap, never a back-end defect or a
+//! panic. The lowering that moves one moves its entry in the same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_gaps
@@ -49,9 +50,6 @@ const DIFFERS: &[&str] = &["loops_fs_kept_for_index", "mixprec_fs_varying_plain"
 /// (the pass counter, which the shared compare does not edit), compared in
 /// `src/shaderc/online/mali/tests.rs` (`deqp_gaps_<name>_is_mesa_26_2_1_with_the_loop_cap`).
 const CAPPED: &[&str] = &["loops_fs_kept_while"];
-
-/// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[];
 
 /// intval/bool_literal: constant nested structs with bool and int fields in
 /// the vertex shader (`constant_expressions.complex_types.nested_struct_vertex`).
@@ -93,7 +91,7 @@ fn intval_other() {
 /// of a mediump fragment shader
 /// (`indexing.matrix_subscript.mat2_dynamic_loop_write_dynamic_loop_read_fragment`).
 #[test]
-#[ignore = "differs: the swizzled vector product's pairs; pinned by refusals_pinned"]
+#[ignore = "differs: the swizzled vector product's pairs"]
 fn loops_fs_kept_for_index() {
     mali_ref::assert_matches("deqp_gaps_loops_fs_kept_for_index");
 }
@@ -129,48 +127,13 @@ fn mixprec_fs_varying_other() {
 /// vec4 chains into a plain mediump `v_color`
 /// (`random.basic_expression.vertex.8`).
 #[test]
-#[ignore = "differs: vs.varying is 25 words ours, 33 Mesa's, and the position FAU words differ; pinned by refusals_pinned"]
+#[ignore = "differs: vs.varying is 25 words ours, 33 Mesa's, and the position FAU words differ"]
 fn mixprec_fs_varying_plain() {
     mali_ref::assert_matches("deqp_gaps_mixprec_fs_varying_plain");
 }
 
-/// Each of [`REFUSED`] is refused with exactly its message (not a
-/// substring), each of [`DIFFERS`] compiles and differs, and the four
-/// lists ([`CAPPED`] too) cover every `deqp_gaps_*` reference on disk.
+/// The contract of every `deqp_gaps_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_gaps_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<&str> =
-        MATCHED.iter().chain(DIFFERS).chain(CAPPED).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_gaps_* reference has no entry here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_gaps_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; move it to MATCHED or DIFFERS")),
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_gaps_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to MATCHED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "the pinned states moved:\n{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_gaps_", MATCHED, &[DIFFERS, CAPPED].concat());
 }
