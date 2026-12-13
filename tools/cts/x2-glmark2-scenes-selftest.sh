@@ -607,6 +607,9 @@ abc --ab-slice "$PL" --commit "$FULL" --date 2026-12-09 --suffix plain --out "$S
 rc_is "ab-slice single arm: exit 0" 0 "$rc"
 P=$SL/2026-12-09-x2-glmark2-$F8-plain
 check "ab-slice single arm: refract row" "glmark2 refract	Pass	50.000	arm=none" "$(cat "$P/cases.tsv")"
+check "ab-slice single arm: terrain row" "glmark2 terrain	Pass	111.111	arm=none" "$(cat "$P/cases.tsv")"
+check "ab-slice single arm: shadow row" "glmark2 shadow	Pass	25.000	arm=none" "$(cat "$P/cases.tsv")"
+check "ab-slice single arm: README names the X2" "Armadillo-X2" "$(cat "$P/README.md")"
 [ "$(grep -c '^glmark2 ' "$P/cases.tsv")" = 3 ] && ok "ab-slice single arm: a row a scene" || bad "ab-slice single arm: rows"
 absent "ab-slice single arm: no variant" "variant=" "$(cat "$P/slice.txt")"
 if python3 -I "$HERE/slices.py" check "$P" > "$T/sl.out" 2>&1; then ok "ab-slice single arm: slices.py check passes"; else bad "ab-slice single arm: check: $(cat "$T/sl.out")"; fi
