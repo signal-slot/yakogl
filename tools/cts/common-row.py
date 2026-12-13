@@ -27,7 +27,8 @@ An X2 record under records/imx8mp stays the Verdin's stand-in, unchanged.
 It prints (a) a verdict block ending in one line 'VERDICT: pass' or 'VERDICT:
 fail <reasons>', (b) the result as one table row (board, glmark2, gl_test,
 resets: for the commit message that adds the record's slice, or an issue
-comment), (c) the website/data.js figure fields. The verdict needs 33 scenes, 0
+comment), (c) the website/data.js figure fields. The verdict needs every scene
+of the pictures table's host column (glmark2's default scenes, 33), 0
 failed, 0 GL errors, 0 out-of-memory scenes, every scene's picture present,
 not black and with a reference in tools/cts/glmark2-pictures.txt (a probe off
 by more than the tolerance is counted and listed, not failed: animated
@@ -70,7 +71,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BOARDS = {"am62p": "AM62P", "imx8mp": "i.MX8MP", "pi4": "Pi 4", "x2": "Armadillo-X2"}
 X2_BOOT = "uboot-mmc"  # the only boot form an X2 row may come from (the support gate); kexec-dev is development
 SLOW = ("terrain", "shadow", "refract")
-WANT_SCENES = 33
+
+def want_scenes(table):
+    """the scenes a run must have: the host column of the pictures table lists glmark2's default
+    scenes, one line each"""
+    return len(table["columns"].get("host", {}))
 RUN_RE = re.compile(r"^(\d{8})-(\d{4})-(GM|GT)-([0-9a-f]{8}|probe)$")
 
 
@@ -229,8 +234,10 @@ def analyse(record, board, ct, cite=None, gt_record=None):
     scenes = sp["scenes"]
     d["scenes"] = scenes
     d["nscenes"] = len(scenes)
-    if len(scenes) != WANT_SCENES:
-        fails.append("%d scenes, want %d" % (len(scenes), WANT_SCENES))
+    table = ct.read_picture_table()
+    want = d["want"] = want_scenes(table)
+    if len(scenes) != want:
+        fails.append("%d scenes, want %d" % (len(scenes), want))
     score = sp["score"]
     sm = re.search(r"glmark2: score (\d+): (\d+) scenes ran, (\d+) failed, (\d+) unsupported", text or "")
     im = ct.GLMARK2_RE.search(gidx) if hasattr(ct, "GLMARK2_RE") else None
@@ -278,7 +285,6 @@ def analyse(record, board, ct, cite=None, gt_record=None):
             "%s %d" % kvp for kvp in sorted(d["other_bad"].items())))
 
     # ---- pictures
-    table = ct.read_picture_table()
     column = "imx8mp" if board == "x2" else board  # the X2 has the GC7000UL: the imx8mp column
     judged = ct.judge_pictures(ct.glmark2_pictures(text), table, column)
     d["pic"] = {}
@@ -291,8 +297,8 @@ def analyse(record, board, ct, cite=None, gt_record=None):
         npic = len(judged["order"])
         bad = {k: v for k, v in d["pic_states"].items()
                if k in ("black", "absent", "unreadable", "no-reference", "not-in-record")}
-        if npic != WANT_SCENES:
-            fails.append("%d picture lines, want %d" % (npic, WANT_SCENES))
+        if npic != want:
+            fails.append("%d picture lines, want %d" % (npic, want))
         if bad:
             fails.append("pictures: " + ", ".join("%s %d" % kvp for kvp in sorted(bad.items())))
         d["mismatch"] = sorted(s for s, (st, _) in judged["scenes"].items() if st == "mismatch")
@@ -419,7 +425,7 @@ def verdict_block(d):
     pics = d["pic_states"]
     recs = rel(d["record"]) if d["gt_record"] == d["record"] else "GM %s + GT %s" % (rel(d["record"]), rel(d["gt_record"]))
     L = ["== common record %s (%s, main %s) ==" % (recs, BOARDS[d["board_key"]], d["sha8"]),
-         "scenes: %d (want %d)" % (d["nscenes"], WANT_SCENES),
+         "scenes: %d (want %d)" % (d["nscenes"], d["want"]),
          "failed scenes: %d" % d["failed"],
          "GL errors: %s" % ("not recorded" if d["gl_errors"] is None else d["gl_errors"]),
          "out-of-memory scenes: %d%s" % (len(d["oom"]), " (%s)" % ", ".join(d["oom"]) if d["oom"] else ""),
@@ -463,6 +469,11 @@ def render(record, board=None, cite=None, gt_record=None):
 
 
 # ---------------------------------------------------------------- self test
+# the pictures table the self-test reads: a frozen copy, so a column landing in the live table
+# does not change it (the live table is checked by its own row in tools/cts/check.rows)
+SELFTEST_PICTURES = os.path.join(HERE, "testdata", "glmark2-pictures-column", "glmark2-pictures.txt")
+
+
 def synth(root, board, sha8, scenes=33, gl_error=False, name="common", boot=None):
     base = os.path.join(root, "records", board, "20261125-1200-%s-%s" % (name, sha8)
                         if name != "common" else "common-%s" % sha8)
@@ -471,13 +482,11 @@ def synth(root, board, sha8, scenes=33, gl_error=False, name="common", boot=None
     os.makedirs(gm)
     os.makedirs(gt)
     ref = {}
-    for line in open(os.path.join(HERE, "glmark2-pictures.txt"), encoding="utf-8"):
+    for line in open(SELFTEST_PICTURES, encoding="utf-8"):
         p = [x.strip() for x in line.rstrip("\n").split(" | ", 2)]
         if len(p) == 3 and p[0] == ("imx8mp" if board == "x2" else board):
             ref[p[1]] = p[2]
-    infos = list(ref)[:WANT_SCENES]
-    assert len(infos) == WANT_SCENES, "glmark2-pictures.txt has %d scenes for %s" % (len(ref), board)
-    infos = infos[:scenes]
+    infos = list(ref)[:scenes]
     con = []
     for i, info in enumerate(infos):
         sc = info.split("]")[0].lstrip("[")
@@ -506,6 +515,7 @@ def synth(root, board, sha8, scenes=33, gl_error=False, name="common", boot=None
 
 
 def self_test():
+    os.environ["COMMON_TALLY_PICTURES"] = SELFTEST_PICTURES
     ct = load_tally()
     fails = []
 
