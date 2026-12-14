@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-reterminal-gles3-d23072f9-fboorder7: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=d23072f95642e69763ede8de94b9b55cbd15325b
+date=2026-12-14
+result=cases
+listed=all
+scope=fboorder7: filtered image O7 of item rt-fbo-order-bisect, a prefix then the 24 cases of family v3d-fbo-render-depth-stencil (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4
