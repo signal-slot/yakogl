@@ -55,6 +55,9 @@ mod mali_ref;
 /// half in both lanes of an output word is `MKVEC.v2i16 u.hN, u.hN`, which
 /// opt.rs makes Mesa's `IADD.v2u16` (`select`'s output words).
 const LOWERED: &[&str] = &[
+    /* class HO: plan #494 attrloc-refusal, fsopform step FO5 (nir_fs.rs
+     * `conversion_order`'s swapped conversion) */
+    "ret_never",
     "clamp_vec3_float",
     "matadd_uniform",
     "matmul_const",
@@ -152,7 +155,6 @@ fn ret_dynamic() {
 /// `vec4(v_coords.wzy, 1.0)` after a dead `return`: a varying's swapped
 /// pair as an output word (class HO).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ret_never() {
     mali_ref::assert_matches("deqp_opform_ret_never");
 }
