@@ -1302,6 +1302,10 @@ pub const ADMITTED: u128 = {
         | prod(HalfSwapped, MulB)
         /* `-a2.yx` (fsneg_swapped, fstex_cubedir_negyx) */
         | prod(HalfSwapped, NegSrc)
+        /* a swapped pair as a colour word (fsopform FO5:
+         * deqp_fsopform_ho_attrloc_vec2's `IADD.v2u16 r1, r0.h10, 0x0`;
+         * deqp_fsopform_ho_rnd_expr89's swapped conversion) */
+        | prod(HalfSwapped, Output)
         | prod(Half, NegSrc)
         | prod(Op, NegSrc)
         | prod(Neg, AddB)
@@ -17177,6 +17181,30 @@ fn conversion_order(
                 out.swap[k] |= 1 << d;
             }
         }
+        /* a colour word that is a pair swapped ([`Leaf::Half`] with
+         * `.h10`), the colour's first read of the pair: the odd lane's
+         * `f2fmp` stands first at the store and `nir_opt_vectorize` keeps
+         * it low, so the swap is the conversion's operand order and the
+         * word is the conversion itself (step FO5 of docs/notes/mali
+         * -fsopform-lowering.md; deqp_fsopform_ho_rnd_expr89's `vec4(c, c,
+         * b, a)` of `a`, `b` packed as x, y: `V2F32_TO_V2F16 r0, r1^,
+         * r0^`, then `MOV.i32` of it). Only where no tree and no other
+         * leaf reads the pair's lanes: a pair read in order first keeps
+         * the even lane low (deqp_fsopform_ho_attrloc_vec2's `vec4(a.xy,
+         * a.yx)`), and one read in order after it has no reference */
+        for g in mesa[..nm].iter_mut() {
+            let (c, Some(d)) = (g.0, g.1) else { continue };
+            let swapped =
+                |x: &P| matches!(*x, P::Leaf(Leaf::Half { k: j, h, swz: Swz::H10 }) if j as usize == k && 2 * h == d);
+            let reads = |x: &P| lanes_of(x).into_iter().flatten().any(|(j, l)| j as usize == k && l & !1 == d);
+            let word = roots.iter().any(|&r| swapped(&pr.nodes[r as usize]));
+            let alone = pr.nodes[..pr.n].iter().all(|x| !reads(x) || swapped(x));
+            if c & 1 == 1 && d + 1 == c && word && alone && tree[k] >> d & 3 == 0 && ours[..no].contains(&(d, Some(c)))
+            {
+                *g = (d, Some(c));
+                out.swap[k] |= 1 << d;
+            }
+        }
         /* the same conversions; a tree's at the load, in Mesa's order */
         let same = nm == no && mesa[..nm].iter().all(|g| ours[..no].contains(g));
         if !same {
@@ -20574,6 +20602,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         },
         /* a swapped word's high lane is the look-up word's low half */
         (None, P::Leaf(Leaf::TexSwapped(..))) => operand(&pr, roots[1], &lv, &val)?.swz(Swz::H00),
+        /* and so is a varying's swapped pair's: the conversion's low half
+         * (deqp_fsopform_ho_attrloc_vec2's `vec4(a.xy, a.yx)`: `ATEST ..
+         * r0.h0`), unless the conversion itself has the odd lane low
+         * ([`Conversions::swap`]: deqp_fsopform_ho_rnd_expr89's `ATEST ..
+         * r0.h1`) */
+        (None, P::Leaf(Leaf::Half { k, h, swz: Swz::H10 })) if half_swz(&lv, k, h, Swz::H10) == Swz::H10 => {
+            operand(&pr, roots[1], &lv, &val)?.swz(Swz::H00)
+        }
         (None, _) => operand(&pr, roots[1], &lv, &val)?.swz(Swz::H11),
     };
     let t = alu(p, Op::Atest, &[Src::of(Idx::Reg(60)), at, Src::of(Idx::Special(Special::AtestDatum, false))])?;
@@ -20638,6 +20674,21 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
              * opt.rs `lower_mkvec_swz` makes `IADD.v2u16 r0, r0^.h10, 0x0`
              * (gm2_texswz_3) */
             P::Leaf(Leaf::TexSwapped(..)) => {
+                let w = operand(&pr, roots[k], &lv, &val)?;
+                let s = [w.swz(Swz::H11), w.swz(Swz::H00)];
+                Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?)
+            }
+            /* a varying's swapped pair (step FO5 of docs/notes/mali-fsopform
+             * -lowering.md). Where the colour reads the pair in order first,
+             * the conversion has the even lane low and this word is
+             * `MKVEC.v2i16 w.h1, w.h0`, which opt.rs `lower_mkvec_swz`
+             * makes `IADD.v2u16 r1, r0.h10, 0x0`
+             * (deqp_fsopform_ho_attrloc_vec2). Where the colour reads the
+             * odd lane first, Mesa's conversion has that lane low
+             * ([`conversion_order`], `V2F32_TO_V2F16 r0, r1^, r0^`) and the
+             * word is the conversion itself, the arm below
+             * (deqp_fsopform_ho_rnd_expr89) */
+            P::Leaf(Leaf::Half { k: v, h, swz: Swz::H10 }) if half_swz(&lv, v, h, Swz::H10) == Swz::H10 => {
                 let w = operand(&pr, roots[k], &lv, &val)?;
                 let s = [w.swz(Swz::H11), w.swz(Swz::H00)];
                 Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?)

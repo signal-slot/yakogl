@@ -53,6 +53,9 @@ mod mali_ref;
 /// half in both lanes of an output word is `MKVEC.v2i16 u.hN, u.hN`, which
 /// opt.rs makes Mesa's `IADD.v2u16` (`select`'s output words).
 const LOWERED: &[&str] = &[
+    /* class HO: plan #494 attrloc-refusal, fsopform step FO5 (nir_fs.rs
+     * `conversion_order`'s swapped conversion) */
+    "ret_never",
     "clamp_vec3_float",
     "matadd_uniform",
     "matmul_const",
@@ -67,12 +70,8 @@ const LOWERED: &[&str] = &[
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("conv_vec3", TEXT_OPERAND),
-    ("ret_dynamic", TEXT_OPERAND),
-    ("ret_never", TEXT_OPERAND),
-    ("rnd_constneg85", TEXT_OPERAND),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("conv_vec3", TEXT_OPERAND), ("ret_dynamic", TEXT_OPERAND), ("rnd_constneg85", TEXT_OPERAND)];
 
 const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
@@ -160,7 +159,6 @@ fn ret_dynamic() {
 /// `vec4(v_coords.wzy, 1.0)` after a dead `return`: a varying's swapped
 /// pair as an output word (class HO).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn ret_never() {
     mali_ref::assert_matches("deqp_opform_ret_never");
 }

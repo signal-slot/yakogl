@@ -34,6 +34,15 @@ mod mali_ref;
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsopform_` prefix.
 const LOWERED: &[&str] = &[
+    /* Plan #494 attrloc-refusal, step FO5: a varying's swapped pair as a
+     * colour word (`HalfSwapped@Output` admitted). The pair read in order
+     * first keeps its conversion and the word is `IADD.v2u16 r1, r0.h10,
+     * 0x0` (ho_attrloc_vec2); the pair read swapped first is Mesa's
+     * swapped conversion, `V2F32_TO_V2F16 r0, r1^, r0^` (ho_rnd_expr89,
+     * nir_fs.rs `conversion_order`). */
+    "ho_attrloc_vec2",
+    "ho_inter_39",
+    "ho_rnd_expr89",
     /* Plan #387 mali-train-5d, step FC-R5: the product of two constant
      * matrices folded at fp16, each product and sum rounded (nir_fs.rs
      * `walk_nodes`' `Ffma` arm of three constants). */
@@ -51,8 +60,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("bm_conv_mat4", TEXT_FOF),
     ("cn_rnd_expr5", TEXT_FOF),
     ("cn_rnd_expr59", TEXT_FOF),
-    ("ho_inter_39", TEXT_FOF),
-    ("ho_rnd_expr89", TEXT_FOF),
     ("if_inter_21", TEXT_FOF),
     ("ma_inter_25", TEXT_FOF),
     ("ma_inter_95", TEXT_FOF),
@@ -87,6 +94,7 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("bm_conv_mat4", 67),
     ("cn_rnd_expr5", 16),
     ("cn_rnd_expr59", 16),
+    ("ho_attrloc_vec2", 7),
     ("ho_inter_39", 8),
     ("ho_rnd_expr89", 10),
     ("if_inter_21", 8),
@@ -164,22 +172,37 @@ fn cn_rnd_expr59() {
     assert_matches("cn_rnd_expr59");
 }
 
-/// `fragment_ops.interaction.basic_shader.39`: production
-/// `HalfSwapped@Output`: a varying's swapped pair as an output word; with
-/// the gate off it stops at `FsVaryingLoad`. Shape HO, step FO5
-/// (`nir_fs.rs:15454`).
+/// `attribute_location.bind.vec2`: the vertex shader writes `v_color =
+/// vec4(a_0.xy, a_0.yx)`, so the link's equal lanes (z is y, w is x) make
+/// the colour's second word the varying's pair swapped
+/// (`HalfSwapped@Output`). The colour reads the pair in order first: one
+/// conversion, the even lane low, and the word is `IADD.v2u16 r1, r0.h10,
+/// 0x0`. Shape HO, step FO5. Unlike the others here, the pair is program
+/// `5971a2ab3e8f69e3` of the set `tools/cts/deqp-es2-programs.sh`
+/// extracted at da11eb6 (plan #494, attrloc-refusal), drawn without
+/// `--attrib-bindings` (the case's bound location is not the fragment
+/// program's matter, and `mali_ref` binds none), and it is the pair of an
+/// earlier reference, `deqp_arith_other_storeoutput_fs_none`, with the
+/// same words.
 #[test]
-#[ignore = "refused (FsOperandForm: `HalfSwapped@Output`); pinned by refusals_pinned"]
+fn ho_attrloc_vec2() {
+    assert_matches("ho_attrloc_vec2");
+}
+
+/// `fragment_ops.interaction.basic_shader.39`: production
+/// `HalfSwapped@Output`: a varying's swapped pair as an output word
+/// (`a.tsqp`, three of whose lanes the link makes constants). Shape HO,
+/// step FO5.
+#[test]
 fn ho_inter_39() {
     assert_matches("ho_inter_39");
 }
 
 /// `shaders.random.basic_expression.fragment.89`: `vec4(c, c, b, a)`: the
-/// varyings `b`, `a` as the swapped z,w word (`HalfSwapped@Output`); with
-/// the gate off it stops at `FsVaryingLoad`. Shape HO, step FO5
-/// (`nir_fs.rs:15454`).
+/// varyings `b`, `a` as the swapped z,w word (`HalfSwapped@Output`), which
+/// is Mesa's swapped conversion (`V2F32_TO_V2F16 r0, r1^, r0^`). Shape HO,
+/// step FO5.
 #[test]
-#[ignore = "refused (FsOperandForm: `HalfSwapped@Output`); pinned by refusals_pinned"]
 fn ho_rnd_expr89() {
     assert_matches("ho_rnd_expr89");
 }

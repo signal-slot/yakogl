@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The frag shader of dEQP-GLES2 case dEQP-GLES2.functional.attribute_location.bind.vec2 (VK-GL-CTS 93bca01), verbatim from the program set tools/cts/deqp-es2-programs.sh extracted on the host at da11eb6 (program 5971a2ab3e8f69e3; plan #494 item attrloc-refusal, docs/notes/mali-fsopform-lowering.md step FO5).
