@@ -14,6 +14,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 
 const BOARD71: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d71_board.c");
 const BOARD: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d_board.c");

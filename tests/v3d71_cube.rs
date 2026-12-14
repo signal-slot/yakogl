@@ -20,6 +20,7 @@
 //! and `sampler71::sampler71` produce for the same GL calls.
 
 #![allow(dead_code)]
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/format71.rs"]
 mod format71;
