@@ -360,6 +360,37 @@ impl<K: Copy + PartialEq, P: Copy + PartialEq, const N: usize> Parked<K, P, N> {
         Some(e.planes)
     }
 
+    /// [`Parked::take`] for a backend whose keys are names a new object can
+    /// take over while the old one lives on elsewhere (the V3D's `zs_keys`:
+    /// an orphan moves to another name, src/gl/framebuffer.rs "the orphan
+    /// rule"). The entry is the planes of the objects `owners`: under `key`
+    /// when its owners are theirs ([`owned_by`]), else under any key when
+    /// its owners are exactly `owners` (the objects' names moved). Another
+    /// object's planes under `key` stay parked.
+    pub fn take_owned(&mut self, key: K, owners: [u32; 2]) -> Option<[P; 2]> {
+        let i = self
+            .e
+            .iter()
+            .position(|e| e.used && e.key == key && owned_by(e.owners, owners))
+            .or_else(|| self.e.iter().position(|e| e.used && owners != [0; 2] && e.owners == owners))?;
+        self.e[i].used = false;
+        Some(self.e[i].planes)
+    }
+
+    /// [`Parked::park`] keyed as [`Parked::take_owned`] takes: it replaces
+    /// only the entry of the same objects, never another object's planes
+    /// parked under the same `key`.
+    pub fn park_owned(&mut self, key: K, owners: [u32; 2], planes: [P; 2]) -> bool {
+        self.take_owned(key, owners);
+        match self.e.iter_mut().find(|e| !e.used) {
+            Some(e) => {
+                *e = ParkedEntry { used: true, key, owners, planes };
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Is anything parked for `key`?
     pub fn holds(&self, key: K) -> bool {
         self.e.iter().any(|e| e.used && e.key == key)
@@ -403,6 +434,15 @@ impl<K: Copy + PartialEq, P: Copy + PartialEq, const N: usize> Parked<K, P, N> {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+}
+
+/// Do planes kept for the GL objects `kept` (`GlesDraw::depth_id` form, one
+/// per plane; 0: none, or gone) belong to the objects `owners` a draw names?
+/// Each plane's object is the same, or the plane has none any more
+/// (`attachment_gone` made it hold nothing). A plane of another object that
+/// still lives does not: its contents are that object's (ES 2.0.25 4.4.3).
+pub fn owned_by(kept: [u32; 2], owners: [u32; 2]) -> bool {
+    (0..2).all(|p| kept[p] == 0 || kept[p] == owners[p])
 }
 
 /// The words every refusal line starts with (tests look for them).
@@ -487,6 +527,27 @@ mod tests {
         assert_eq!(t.len(), 1, "the stencil object 61 went; the depth object 60's clear value stays");
         t.forget(60);
         assert!(t.is_empty(), "nothing left: the entry goes");
+    }
+
+    /// A key a new object took over (the old one's name moved): the planes
+    /// parked for the old object are taken by its owners under its new key,
+    /// never by the new object under the old key, and parking the new
+    /// object's planes there keeps the old object's.
+    #[test]
+    fn parked_planes_follow_their_objects_not_the_key() {
+        let mut t: Parked<u32, Plane, 4> = Parked::new(0, Plane::UNDEFINED);
+        assert!(t.park_owned(5, [50, 50], [Plane::cleared(1), Plane::cleared(2)]));
+        assert_eq!(t.take_owned(5, [51, 51]), None, "another object under the key");
+        assert!(t.park_owned(5, [51, 51], [Plane::cleared(3), Plane::UNDEFINED]));
+        assert_eq!(t.len(), 2, "both objects' planes stay parked under key 5");
+        assert_eq!(t.take_owned(9, [50, 50]), Some([Plane::cleared(1), Plane::cleared(2)]), "moved to key 9");
+        assert_eq!(t.take_owned(5, [51, 51]).map(|p| p[0]), Some(Plane::cleared(3)));
+        assert!(t.park_owned(6, [60, 0], [Plane::cleared(4), Plane::UNDEFINED]));
+        t.forget(60);
+        assert!(t.is_empty());
+        assert!(t.park_owned(6, [0, 61], [Plane::UNDEFINED, Plane::cleared(7)]));
+        assert_eq!(t.take_owned(6, [62, 61]).map(|p| p[1]), Some(Plane::cleared(7)), "a gone plane is no one's");
+        assert!(owned_by([0, 0], [1, 2]) && owned_by([1, 0], [1, 2]) && !owned_by([1, 3], [1, 2]));
     }
 
     /// Every 24-bit depth a backend resolves into a texel goes back into its

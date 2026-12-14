@@ -1695,8 +1695,17 @@ fn zs_buf(
     g.zs_clock = g.zs_clock.wrapping_add(1);
     let now = g.zs_clock;
     let mut slot = None;
+    /* The id is made of the attachments' names (draw.rs ds_pair_id), the
+     * owners of the objects. A name can change hands while its object lives
+     * on: a deleted object a framebuffer that is not bound still holds is an
+     * orphan, and binding its name again makes a new object under the name
+     * while the orphan moves to another name (src/gl/framebuffer.rs "the
+     * orphan rule"). So a buffer under `id` is this draw's only when its
+     * planes belong to `owners` (ds_retention::owned_by); one holding a
+     * living other object's planes stays that object's, never handed to
+     * the new one with its history, and never freed as resized. */
     for (i, b) in g.zsbufs.iter_mut().enumerate().take(ZS_BUFS) {
-        if b.live() && b.id == id {
+        if b.live() && b.id == id && ds_retention::owned_by(b.owners, owners) {
             if (b.w, b.h, b.msaa, b.s8) == (w, h, msaa, s8) {
                 (b.used, b.owners) = (now, owners);
                 return Ok(i);
@@ -1710,6 +1719,17 @@ fn zs_buf(
         if !b.live() && slot.is_none() {
             slot = Some(i);
         }
+    }
+    /* Moved: the same objects under another id (the orphan's new name): the
+     * buffer, and the history it keeps, goes with them. Only the same kind. */
+    let moved = (0..ZS_BUFS).find(|&i| {
+        let b = &g.zsbufs[i];
+        b.live() && b.id != id && owners != [0; 2] && b.owners == owners && (b.w, b.h, b.msaa, b.s8) == (w, h, msaa, s8)
+    });
+    if let Some(i) = moved {
+        let b = &mut g.zsbufs[i];
+        (b.id, b.used) = (id, now);
+        return Ok(i);
     }
     /* Lent: a live buffer of the same size whose depth and stencil are both
      * undefined holds nothing to keep (Untouched: after its surface's swap,
@@ -1730,7 +1750,7 @@ fn zs_buf(
     });
     if let Some(i) = lend {
         g.zs_lent += 1;
-        let parked = g.zs_parked.take(id);
+        let parked = g.zs_parked.take_owned(id, owners);
         let b = &mut g.zsbufs[i];
         (b.id, b.used, b.owners) = (id, now, owners);
         if let Some([z, s]) = parked {
@@ -1801,7 +1821,7 @@ fn zs_buf(
     }
     let i = slot.expect("a free slot was found, or one given up, above");
     let (memory_format, height_in_ub) = zs_layout(&l.slices[0], if s8 { 1 } else { 4 });
-    let (z, s) = g.zs_parked.take(id).map_or((ZsKnown::Untouched, ZsKnown::Untouched), |[z, s]| (z, s));
+    let (z, s) = g.zs_parked.take_owned(id, owners).map_or((ZsKnown::Untouched, ZsKnown::Untouched), |[z, s]| (z, s));
     g.zsbufs[i] =
         ZsBuf { id, w, h, msaa, s8, mem, address, memory_format, height_in_ub, z, s, target: 0, used: now, owners };
     let live = g.zsbufs.iter().filter(|b| b.live());
@@ -1826,7 +1846,7 @@ fn zs_reclaimable(g: &V3dState, keep: Option<usize>, now: u32) -> Option<usize> 
 fn zs_release(g: &mut V3dState, i: usize) {
     let b = g.zsbufs[i];
     if b.holds_history() {
-        g.zs_parked.park(b.id, b.owners, [b.z, b.s]);
+        g.zs_parked.park_owned(b.id, b.owners, [b.z, b.s]);
     }
     osal::gpu_free(&mut g.zsbufs[i].mem);
     g.zsbufs[i] = ZsBuf::NONE;
