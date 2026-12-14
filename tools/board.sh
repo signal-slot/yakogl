@@ -5216,7 +5216,7 @@ cmd_default() {
         reterminal:*) die "$BOARD: the firmware has no boot count: 'forever' only, with a person (docs/standalone-boot.md)" 2 ;;
         pi4:forever | pi5:forever | am62p:forever | imx8mp:forever | imx95:forever) ;;
         pi4:* | pi5:*) die "$BOARD: the firmware has no boot count: 'forever' only, with a person (docs/standalone-boot.md)" 2 ;;
-        x2:forever) die "x2: no 'forever': the X2 has no remote power control and its U-Boot prompt is reached only through the console; give a boot count (1-9)" 2 ;;
+        x2:forever) die "x2: no 'forever': no power unit on the farm switches the X2 and its U-Boot prompt is reached only through the console; give a boot count (1-9)" 2 ;;
         *:[1-9]) ;;
         *) die "boots must be 1-9 or forever, not '$BOOTS_N'" 2 ;;
         esac
@@ -5699,7 +5699,7 @@ cmd_diff() {
 #    staged file) are printed; install and uninstall print the UNDO of their
 #    one write the same way;
 #  - the image must carry "gc_wdog_arm: armed" (NETBOOT_NO_WATCHDOG does not
-#    apply: the X2 has no remote power control) and end, its file and its
+#    apply: no power unit on the farm switches the X2) and end, its file and its
 #    image_size alike, below 0x70000000;
 #  - the record is LPGPR1..3 (snvs_lpgpr, as kexec-dev's), BOARD_UART the
 #    optional console (a TCP serial bridge's host:port, or rfc2217://); a board
@@ -5752,7 +5752,7 @@ if [ "$BOARD" = x2 ] && [ "$BOOT" = uboot-mmc ]; then
     check_image() {
         local end
         grep -aqF "$MARKER" "$1" 2>/dev/null ||
-            die "REFUSED: $1 does not contain \"$MARKER\": it would not arm WDOG1, and the X2 has no remote power control (NETBOOT_NO_WATCHDOG does not apply to x2 uboot-mmc)"
+            die "REFUSED: $1 does not contain \"$MARKER\": it would not arm WDOG1, and no power unit on the farm switches the X2 (NETBOOT_NO_WATCHDOG does not apply to x2 uboot-mmc)"
         x2_check_image_shared "$1"
         end=$((YAKO_ADDR + (footprint > IMG_SIZE ? footprint : IMG_SIZE)))
         [ "$end" -lt $((LOAD_END)) ] ||
@@ -5827,12 +5827,12 @@ if [ "$BOARD" = x2 ] && [ "$BOOT" = uboot-mmc ]; then
         note "U-Boot at the next boot: $m"
     }
 
-    # x2_needs_person: no remote power control, so no retry
+    # x2_needs_person: the X2 power cannot be switched from the farm, so no retry
     x2_needs_person() {
-        meta needs_person "Linux did not come back within RUN_BOUND=$RUN_BOUND s; the X2 has no remote power control"
+        meta needs_person "Linux did not come back within RUN_BOUND=$RUN_BOUND s; no power unit on the farm switches the X2"
         [ "$X2_AK_KEPT" != 1 ] ||
             meta key_restore "not run: Linux did not come back; the lease key stays persisted, the UNDO line above restores the copy"
-        note "NEEDS-PERSON: Linux did not come back within $RUN_BOUND s and the X2 has no remote power control: a person must power-cycle it. Do not retry." >&2
+        note "NEEDS-PERSON: Linux did not come back within $RUN_BOUND s and no power unit on the farm switches the X2: a person must power-cycle it. Do not retry." >&2
     }
 
     # x2_uboot_record: after the cycle, LPGPR1..3 into snvs.txt (the tool again:
