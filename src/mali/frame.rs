@@ -947,6 +947,21 @@ pub enum TargetFormat {
     /// (`BFMT_FLOAT`), in a frame with a blended or colour-masked draw
     /// ([`OpenFrame::float_blend`], docs/notes/mali-blend-shaders.md).
     Rgba16f,
+    /// R, G, B, A signed 32-bit integers (`PIPE_FORMAT_R32G32B32A32_SINT`,
+    /// GL_RGBA32I). No blendable format: Mesa stores it raw, RAW128 in the
+    /// tile buffer and on writeback (`get_rt_formats`, Mesa 26.2.1
+    /// pan_desc.c:678-713), and the blend descriptor converts into the
+    /// format itself (`pan_dithered_format_from_pipe_format`,
+    /// pan_format.h:355-363: RGBA32I RGBA, pan_format.c:547). The fragment
+    /// shader's BLEND names the register format (`.s32`, or `.s16` for a
+    /// mediump or lowp output: the compiler's `bir::RegFmt`); v10's blend
+    /// descriptor has none. Never blended, never preloaded (the colour
+    /// preload's program is a float one: `backend::NOT_BUILT_INT_LOAD`).
+    Rgba32i,
+    /// R, G, B, A unsigned 32-bit integers (`PIPE_FORMAT_R32G32B32A32_UINT`,
+    /// GL_RGBA32UI), as [`TargetFormat::Rgba32i`] (RGBA32UI RGBA,
+    /// pan_format.c:443; BLEND `.u32` or `.u16`).
+    Rgba32ui,
 }
 
 impl TargetFormat {
@@ -956,17 +971,26 @@ impl TargetFormat {
             TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 => 4,
             TargetFormat::Rgb565 => 2,
             TargetFormat::Rgba16f => 8,
+            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 16,
         }
+    }
+
+    /// An integer layout: its words are stored as the shader computed them,
+    /// never blended, and a clear's four values are their bit patterns
+    /// (`GlesDraw::clear_rgba`).
+    pub fn is_integer(self) -> bool {
+        matches!(self, TargetFormat::Rgba32i | TargetFormat::Rgba32ui)
     }
 
     /// Bytes a sample in the tile buffer (`pan_format_tib_size`,
     /// pan_format.h:127-139): 4 for the 8-bit and 565 layouts, the raw 8
     /// bytes of four halves (the board's 16F frames: `Color Buffer
-    /// Allocation` 8192 where RGBA8 has 4096).
+    /// Allocation` 8192 where RGBA8 has 4096), the 16 bytes of RAW128.
     fn tib_bytes(self) -> u32 {
         match self {
             TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Rgb565 => 4,
             TargetFormat::Rgba16f => 8,
+            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 16,
         }
     }
 
@@ -982,6 +1006,9 @@ impl TargetFormat {
              * `Writeback Format` RAW64 (5), not the RGBA16F pair 26.2.1's
              * BFMT_FLOAT names (mali-frame-formats.md section 6) */
             TargetFormat::Rgba16f => (ColorBufferInternalFormat::RAW64, ColorFormat::RAW64),
+            /* no blendable format: RAW8 + log2(128 / 8) internally and
+             * `pan_mfbd_raw_format(128)` on writeback (pan_desc.c:700-711) */
+            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => (ColorBufferInternalFormat::RAW128, ColorFormat::RAW128),
         }
     }
 
@@ -992,7 +1019,10 @@ impl TargetFormat {
     fn swizzle(self) -> u32 {
         let s = |x: u32, y: u32, z: u32, w: u32| x | y << 3 | z << 6 | w << 9;
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Rgba16f => s(0, 1, 2, 3),
+            /* a raw format keeps the identity (pan_desc.c:684-689, 712) */
+            TargetFormat::Rgba8888 | TargetFormat::Rgba16f | TargetFormat::Rgba32i | TargetFormat::Rgba32ui => {
+                s(0, 1, 2, 3)
+            }
             TargetFormat::Xrgb8888 | TargetFormat::Rgb565 => s(2, 1, 0, 4),
         }
     }
@@ -1009,6 +1039,10 @@ impl TargetFormat {
             /* MALI_BLEND_RGBA16F (BFMT_FLOAT, pan_format.c:34-37, 117-121);
              * the board's blend `Format (v7): RGBA16F RGBA` */
             TargetFormat::Rgba16f => Format::RGBA16F.0 << 12 | RgbComponentOrder::RGBA.0,
+            /* no blendable entry: the format's own `hw` word
+             * (`MALI_PACK_FMT`, pan_format.h:312-314, sRGB off) */
+            TargetFormat::Rgba32i => Format::RGBA32I.0 << 12 | RgbComponentOrder::RGBA.0,
+            TargetFormat::Rgba32ui => Format::RGBA32UI.0 << 12 | RgbComponentOrder::RGBA.0,
         }
     }
 
@@ -1024,6 +1058,9 @@ impl TargetFormat {
             TargetFormat::Rgb565 => Format::R5G6B5_PU.0 << 12 | RgbComponentOrder::RGB1.0,
             /* BFMT_FLOAT has the one format dithered or not */
             TargetFormat::Rgba16f => Format::RGBA16F.0 << 12 | RgbComponentOrder::RGBA.0,
+            /* the format's own word either way; no frame preloads one
+             * (`backend::NOT_BUILT_INT_LOAD`) */
+            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => self.blend_memory_format(),
         }
     }
 
@@ -1039,6 +1076,8 @@ impl TargetFormat {
             TargetFormat::Rgb565 => (Format::RGB565.0 << 12 | RgbComponentOrder::BGR1.0, ClumpFormat::RAW16),
             /* PIPE_FORMAT_R16G16B16A16_FLOAT, 64 bits a texel */
             TargetFormat::Rgba16f => (Format::RGBA16F.0 << 12 | RgbComponentOrder::RGBA.0, ClumpFormat::RAW64),
+            /* 128 bits a texel; not preloaded (`backend::NOT_BUILT_INT_LOAD`) */
+            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => (self.blend_memory_format(), ClumpFormat::RAW128),
         }
     }
 
@@ -1049,12 +1088,13 @@ impl TargetFormat {
             TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 => 8,
             TargetFormat::Rgb565 => 5,
             TargetFormat::Rgba16f => 16,
+            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 32,
         }
     }
 
     /// The layout has an alpha channel (`util_format_has_alpha`).
     fn has_alpha(self) -> bool {
-        matches!(self, TargetFormat::Rgba8888 | TargetFormat::Rgba16f)
+        matches!(self, TargetFormat::Rgba8888 | TargetFormat::Rgba16f | TargetFormat::Rgba32i | TargetFormat::Rgba32ui)
     }
 
     /// The channels a draw writes into this layout: GL's mask (bit 0 R ..
@@ -2092,8 +2132,15 @@ fn unorm(f: f32, bits: u32) -> u32 {
 /// all four words (pan_clear.c:49-54, 104-160). A float layout is raw
 /// (`pan_pack_raw`, pan_clear.c:61-113): the four halves, R lowest, in 8
 /// bytes, written twice (the board's 16F blue: 0, 0x3C003C00, 0,
-/// 0x3C003C00).
+/// 0x3C003C00). An integer layout is raw too: its four 32-bit values, the
+/// bit patterns of `rgba` (`GlesDraw::clear_rgba`), R in word 0
+/// (`pan_pack_raw`'s 16-byte copy, pan_clear.c:96-98; `util_pack_color`
+/// packs a pure integer format from the union's integers).
 fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
+    if format.is_integer() {
+        let w = rgba.map(f32::to_bits);
+        return RtClear { color_0: w[0], color_1: w[1], color_2: w[2], color_3: w[3] };
+    }
     if format == TargetFormat::Rgba16f {
         let h = |c: usize| u32::from(f32_to_f16(rgba[c].to_bits()));
         let (lo, hi) = (h(0) | h(1) << 16, h(2) | h(3) << 16);
@@ -2156,9 +2203,10 @@ fn check_target(t: &Target) -> Result<(), FrameError> {
 /// samples), clamped to the hardware's (:639); the allocation 1 KiB-aligned
 /// (:643). The doubling of a tile under 16 pixels (:634-635) needs more
 /// than a sixteenth of a budget a pixel (512 bytes of colour or, at 4x, of
-/// depth on a G310v1-v3), which no frame here has: a target is at most 8
-/// bytes a sample ([`TargetFormat::tib_bytes`]) and several targets are
-/// built single-sampled only (`OpenFrame::check_targets`).
+/// depth on a G310v1-v3), which no frame here has: a target is at most 16
+/// bytes a sample ([`TargetFormat::tib_bytes`], RGBA32I/UI), four of them
+/// 64 bytes a pixel, and several targets are built single-sampled only
+/// (`OpenFrame::check_targets`).
 ///
 /// On the G610 (budgets 16384 and 8192): one RGBA8 target 1024 pixels and
 /// 4096 bytes; two 1024 and 8192 (tools/mali/testdata/fsout_55_es3mrt.trace);
@@ -3680,6 +3728,11 @@ fn emit_draw(
     };
     /* the descriptor of render target `rt`, of layout `format` */
     let blend_of = |format: TargetFormat, rt: u32| {
+        /* an integer target is never blended (ES 3.0 4.1.8; st/mesa's
+         * blend state turns it off for an integer colour buffer), even
+         * beside a blended one */
+        let blending = blending.filter(|_| !format.is_integer());
+        let load_dest = (mask != 0xf && writes_colour) || blending.is_some_and(|b| super::blend::reads_dest(&b));
         /* a fixed-function DST_ALPHA, INV_DST_ALPHA add on a target without
          * alpha is opaque (alpha is 1), which the hardware does not see by
          * itself (pan_cmdstream.c:313-325) */

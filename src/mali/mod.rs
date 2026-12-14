@@ -76,6 +76,8 @@ mod frame_query_tests;
 #[cfg(test)]
 mod frame_room_tests;
 #[cfg(test)]
+mod frame_rt_int32_tests;
+#[cfg(test)]
 mod frame_split_tests;
 #[cfg(test)]
 mod frame_tests;
