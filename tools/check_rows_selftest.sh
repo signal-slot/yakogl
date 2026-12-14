@@ -246,6 +246,7 @@ EOF2
 : > "$blk/t/tool.py"
 : > "$blk/t/x/check.sh"
 : > "$blk/t/y/gen.sh"
+: > "$blk/t/y/a.txt"
 git -C "$blk" init -q && git -C "$blk" add t || exit 1
 us=$'\x1f'
 want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}t/tool.py${us}python3${us}-I${us}t/tool.py${us}--self-test
@@ -312,7 +313,7 @@ got=$(cd "$tmp/tst" && python3 -I "$tool" --blocks 2> "$tmp/err")
 rs=$'\x1e'
 mkdir -p "$tmp/pif/t" && printf '%s\n' 'scope: one' '' 'row: run     a row of some hosts' 'run: true' 'plan-if: test -d some/tree' 'reads: some/tree/**' \
   'needs: a/first how the first is made' 'needs: $SOME/b|c/d how the second is made' \
-  > "$tmp/pif/t/check.rows" && git -C "$tmp/pif" init -q && git -C "$tmp/pif" add t || exit 1
+  > "$tmp/pif/t/check.rows" && mkdir -p "$tmp/pif/some/tree" && : > "$tmp/pif/some/tree/f" && git -C "$tmp/pif" init -q && git -C "$tmp/pif" add t some || exit 1
 got=$(cd "$tmp/pif" && python3 -I "$tool" --blocks 2> "$tmp/err")
 [ "$got" = "row${us}t/check.rows${us}run     a row of some hosts${us}one${us}${us}${us}a/first${rs}\$SOME/b|c/d${us}how the first is made${rs}how the second is made${us}${us}${us}${us}${us}test -d some/tree${us}some/tree/**${us}true" ] &&
   ok "--blocks: plan-if: and a second needs:" || { bad "plan-if and needs: $(tr "$us$rs" '|^' <<<"$got")"; cat "$tmp/err"; }
@@ -431,6 +432,10 @@ block_refused() {
 }
 block_refused "a key a row does not have" 'row: tools   z\nrun: true\nwrites: z\n' "t/z/check.rows:3: 'writes: z' is not a key"
 block_refused "a script row without reads" 'row: tools   z\nrun: true\n' "t/z/check.rows:1: a row of the tools kind without 'reads:'"
+block_refused "reads naming no tracked file" 'row: tools   z\nrun: true\nreads: t/z/gone/*\n' \
+  "'reads:' globs that match no tracked file: t/z/gone/*"
+block_refused "reads: ** inside a name is not a directory crossing" 'row: tools   z\nrun: true\nreads: t/**.nothere\n' \
+  "'reads:' globs that match no tracked file: t/**.nothere"
 block_refused "reads with a word for a row" 'row: tools   z\nrun: true\nreads: a=t/z/x\n' \
   "t/z/check.rows:3: 'reads:' is one or more globs (\`<word>,...=<glob>\` only in a rows-from block)"
 block_refused "a row without run" 'row: tools   z\n' 't/z/check.rows:1: a row without'
@@ -615,6 +620,7 @@ rm "$rf/t/twice"
 # of those words' rows alone; a word the command does not print is refused
 cp "$rf/t/g.sh" "$tmp/g.sh" || exit 1
 sed -i 's|^\(# gate-row: uses: w:lane\)$|\1\n# gate-row: reads: t/common/** a=t/only-a a,c=t/a-c|' "$rf/t/g.sh"
+mkdir -p "$rf/t/common" && touch "$rf/t/common/x" "$rf/t/only-a" "$rf/t/a-c" "$rf/t/a-z" && git -C "$rf" add t || exit 1
 got=$(cd "$rf" && python3 -I "$tool" --blocks 2> "$tmp/err" | cut -d"$us" -f3,14)
 [ "$got" = "tools   c row${us}t/check.rows
 tools   g check a${us}t/common/** t/only-a t/a-c t/g.sh
