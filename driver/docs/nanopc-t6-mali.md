@@ -891,6 +891,18 @@ milestones (Zephyr booted by U-Boot), as on every board.
   run: three new console connections after run 1 were silent from their
   start (issue #11874). Detail: docs/notes/nanopc-t6-uboot-handover.md,
   "Session 6".
+  Session 7 (uboot-s7 2026-12-14, images at main 65de418a; slice
+  `tools/cts/log/2026-12-14-t6-uboot-s7-65de418a/`, go records
+  `20261214-210428-t6-uboot-go-t6_fw` and `20261214-210819-t6-uboot-go-t6_submit`):
+  t6_fw ran from U-Boot's `go` and passed (`VERDICT t6_fw PASS`): the Z3 CSF
+  firmware booted on the GPU powered from U-Boot's state (`MCU_STATUS` 0 -> 1,
+  GLB 1.5.0, init and PING acked), return by PSCI `SYSTEM_RESET`, Armbian
+  back. With s6, t6_gpu and t6_fw have passed from U-Boot. t6_submit did not
+  start: the console stream stalled at the U-Boot prompt after the reboot
+  (issue #11874), the dropped line made the route type `reset`, and the board
+  was left outside Linux needing a person; no `go` was entered. gl_test,
+  triangle and the dEQP rows have not run from U-Boot, so the sign-off is
+  still open. Detail: docs/notes/nanopc-t6-uboot-handover.md, "Session 7".
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
@@ -3028,6 +3040,18 @@ What is left needs a run from U-Boot or a job from Zephyr:
   stream died inside Linux's boot output after run 1 and three new connections
   carried no byte from their start (issue #11874, lease or adapter side, not
   the board); the next session needs a console that carries bytes first.
+- **Session 7 (uboot-s7 2026-12-14, `tools/cts/log/2026-12-14-t6-uboot-s7-65de418a/`).**
+  t6_fw ran from U-Boot and passed (go record `20261214-210428-t6-uboot-go-t6_fw`):
+  Z3 firmware boot from U-Boot's hand-over, return by PSCI `SYSTEM_RESET`, WDT0 arm
+  line as before. t6_gpu (s6) and t6_fw have passed from U-Boot. t6_submit did not
+  start (go record `20261214-210819-t6-uboot-go-t6_submit`, no `go` entered): the
+  stream stalled at the U-Boot prompt between the reboot and `go`, and the board
+  was left outside Linux, needing a person (stage.sh undo and the stock-file
+  comparison still to do once Armbian is back). Still open from U-Boot: t6_submit,
+  gl_test, triangle and the dEQP rows, the WDT0 gates, a return by WDT0, the DCDC1
+  ramp. Cause of the stop: issue #11874; without a leased power-cycle resource a
+  stall before `go` strands the board, so the next session needs a console that
+  carries bytes and a way to recover the board without a person.
 - **The QoS words' effect.** The choice is made in code: `soc::rk3588::QosPolicy`
   holds the two candidates — `Reset`, the hardware reset values (`MODE` 3,
   `BANDWIDTH` 0x12d, `SATURATION` 0x40), and `LinuxZero`, what Linux reads with the
