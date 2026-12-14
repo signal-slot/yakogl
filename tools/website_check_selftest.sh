@@ -3,14 +3,13 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Self-test of tools/website-check.sh: it passes on the unmodified tree and
-# fails, naming the figure, when a data.js figure breaks its schema (a build
-# commit that is no commit here, result counts that do not add up, a source
-# that is not a repository path). This row is also what runs the site's own
-# checks in the gate (.github/workflows/pages.yml).
+# fails, naming the problem, for each check that remains: a local link to a
+# missing file, a page without a meta description, a website file without an
+# SPDX line, an unresolved data-* hook, and a data.js that is not strict JSON.
 #
 # Each case runs in a scratch git worktree of HEAD under $TMPDIR (never /tmp),
-# so the checker's git-history tests see the real repository. The working
-# tree's website/ and tools/website-check.sh are copied in first,
+# so the checker sees a repository checkout. The working tree's website/
+# and tools/website-check.sh are copied in first,
 # so uncommitted edits are what is tested. The worktree is removed on exit.
 #
 # Usage: tools/website_check_selftest.sh     Exit 0 when every case behaves.
@@ -36,40 +35,32 @@ reset_tree() {
     cp "$ROOT/tools/website-check.sh" "$WT/tools/website-check.sh"
 }
 
-# mutate FIGURE KEY VALUE: set figures[FIGURE].KEY (KEY may be value.pass) in
-# the worktree's data.js, keeping the rest of the file byte for byte.
-mutate() {
-    python3 -I - "$WT/website/data.js" "$1" "$2" "$3" <<'PY'
-import json, re, sys
-path, fid, key, new = sys.argv[1:]
-with open(path, encoding="utf-8") as f:
-    text = f.read()
-start = text.index(json.dumps(fid) + ": {")
-field = key.split(".")[-1]
-m = re.compile(r'("' + re.escape(field) + r'": )("[^"]*"|-?\d+)').search(text, start)
-if m is None:
-    sys.exit(f"selftest: no {key} in {fid}")
-value = json.dumps(int(new)) if new.isdigit() else json.dumps(new)
-text = text[:m.start(2)] + value + text[m.end(2):]
-with open(path, "w", encoding="utf-8") as f:
-    f.write(text)
-PY
-}
-
 fails=0
 pass_case() { echo "ok   $1"; }
 fail_case() { echo "FAIL $1"; fails=$((fails + 1)); }
 
-# expect_fail NAME FIGURE KEY VALUE MESSAGE
+# expect_fail NAME MESSAGE FILE PYTHON-EXPR: FILE (under website/) is rewritten
+# by the expression on its text `t`, then the checker must fail with MESSAGE.
 expect_fail() {
     reset_tree
-    mutate "$2" "$3" "$4"
+    python3 -I - "$WT/website/$3" "$4" <<'PY'
+import sys
+path, expr = sys.argv[1:]
+with open(path, encoding="utf-8") as f:
+    t = f.read()
+import re
+new = eval(expr)
+if new == t:
+    sys.exit("selftest: mutation changed nothing")
+with open(path, "w", encoding="utf-8") as f:
+    f.write(new)
+PY
     local out rc=0
     out="$(bash "$WT/tools/website-check.sh" 2>&1)" || rc=$?
-    if [ "$rc" -ne 0 ] && grep -qF -- "$5" <<<"$out"; then
-        pass_case "$1: exit $rc, '$5'"
+    if [ "$rc" -ne 0 ] && grep -qF -- "$2" <<<"$out"; then
+        pass_case "$1: exit $rc, '$2'"
     else
-        fail_case "$1: exit $rc, expected '$5' in:"
+        fail_case "$1: exit $rc, expected '$2' in:"
         sed 's/^/    /' <<<"$out"
     fi
 }
@@ -84,15 +75,19 @@ else
     sed 's/^/    /' <<<"$out"
 fi
 
-expect_fail "glmark2.am62p commit changed" glmark2.am62p commit deadbeef \
-    "data.js: glmark2.am62p: commit deadbeef is not a commit in this repository"
-expect_fail "deqp2.imx8mp pass changed" deqp2.imx8mp value.pass 17317 \
-    "data.js: deqp2.imx8mp: result counts do not add up to total"
-expect_fail "glmark2.am62p source outside the repository" glmark2.am62p source ../x.md \
-    "data.js: glmark2.am62p: source '../x.md' is not a repository path"
+expect_fail "link to a missing file" "no file website/no-such-page.html" \
+    index.html 't.replace("href=\"status.html\"", "href=\"no-such-page.html\"", 1)'
+expect_fail "page without a meta description" "no meta description" \
+    status.html 're.sub(r"<meta name=\"description\"[^>]*>", "", t, count=1)'
+expect_fail "file without SPDX" "no SPDX-FileCopyrightText near the top" \
+    style.css 're.sub(r"SPDX-FileCopyrightText:", "SPDX-Copyright", t)'
+expect_fail "unresolved data-status hook" "is not a board" \
+    status.html 't.replace("data-status=\"pi4\"", "data-status=\"nosuchboard\"", 1)'
+expect_fail "data.js not strict JSON" "does not parse" \
+    data.js 't.replace("\"boards\"", "boards", 1)'
 
 if [ "$fails" -ne 0 ]; then
     echo "website_check_selftest: $fails case(s) failed"
     exit 1
 fi
-echo "website_check_selftest: ok (4 cases)"
+echo "website_check_selftest: ok"
