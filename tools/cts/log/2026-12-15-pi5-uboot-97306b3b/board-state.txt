@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Read over ssh on target:rpi5, 2026-12-15 04:02-04:06 JST (board clock), read-only except the removal in "after".
+# Addresses, host names of the farm and the console's path are left out.
+
+## before
+uptime: up 28 min (the boot of deqp14a's last run)
+bootloader_version: 2025/06/13 10:39:26, version 5855b10b2bd22b2a116dc91f6b5b1bc4b2ea849f (release)
+rpi-eeprom-config: [all] BOOT_UART=1 BOOT_ORDER=0xf461 NET_INSTALL_AT_POWER_ON=1 (no MAX_RESTARTS: the default, -1)
+/proc/device-tree/chosen/bootloader/tryboot: 00 00 00 00
+get_throttled: throttled=0x0
+partition table (sfdisk -d, dos label):
+  mmcblk0p1 : start=16384, size=1048576, type=c   (vfat bootfs, /boot/firmware)
+  mmcblk0p2 : start=1064960, size=28295168, type=83 (ext4 rootfs, /)
+  device size: 29360128 sectors; p2 ends at sector 29360128: no free space, no partition 3
+/boot/firmware/autoboot.txt: absent
+/boot/firmware/tryboot.txt: present, sha256 6dad36ddcc35315373c461cf8b209879a39ad98dc7ca26e0f6b1512fb827277a, left by pi5-standalone-board (2026-12-13):
+  # yakogl pi5-standalone-board: one-shot ramdisk boot of the repository-built boot partition (boot.img); config.txt stays the Linux default
+  [all]
+  boot_ramdisk=1
+/boot/firmware/boot.img: present, 67108864 bytes, sha256 0ceed58aad45951fe091d743858d75c39820537ddb2c9448226e4bb1178e0e99 (same session)
+/boot/firmware/config.txt: sha256 90a446821551a9df109ec1a77a79f6518fe974517d982d371c5e9efd6bbc98c3 (the stock file of 2026-10-06)
+
+## after (sudo rm -f /boot/firmware/tryboot.txt /boot/firmware/boot.img; sync)
+/boot/firmware/tryboot.txt: absent
+/boot/firmware/boot.img: absent
+/boot/firmware/tryboot.img: absent
+/boot/firmware/autoboot.txt: absent
+/boot/firmware/yakogl-*: none
+/boot/firmware/config.txt: sha256 90a446821551a9df109ec1a77a79f6518fe974517d982d371c5e9efd6bbc98c3 (unchanged)
+/proc/device-tree/chosen/bootloader/tryboot: 00 00 00 00
+get_throttled: throttled=0x0
