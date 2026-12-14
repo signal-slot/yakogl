@@ -79,6 +79,11 @@ const LOWERED: &[&str] = &[
     /* its constant float `if`-condition folds before the walks (issue
      * #11309, cfdead.rs through `nir::fold_f32`) */
     "k2_chain_cond_vs",
+    /* K5: `asin` and `acos` at fp32 (plan #435 fmavs-lower-trig, nir.rs
+     * `is_asin_term`) */
+    "k5_acos_highp_vec4_vs",
+    "k5_asin_mediump_vs",
+    "k5_random_allfeat51_vs",
 ];
 
 /// The references that compile with other words than Mesa's (none since
@@ -93,12 +98,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("k2_neglit_conv_fs", TEXT_OPERAND),
     ("k2_neglit_texture_fs", TEXT_ARITH),
     ("k2_neglit_trig_vs", TEXT_CONST),
-    ("k5_acos_highp_vec4_vs", TEXT_FMA),
-    ("k5_asin_mediump_vs", TEXT_FMA),
     ("k5_atan2_mediump_vs", TEXT_FMA),
     ("k5_atan_mediump_vec2_vs", TEXT_FMA),
-    ("k5_random_allfeat51_vs", TEXT_FMA),
-    ("k5_random_trig17_vs", TEXT_FMA),
+    /* its highp `atan` lowered (plan #435 fmavs-lower-trig): the next text */
+    ("k5_random_trig17_vs", TEXT_ARITH),
 ];
 
 const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
@@ -268,14 +271,12 @@ fn k4_refract_vec4_fs() {
 
 /// `shaders.operator.angle_and_trigonometry.acos.highp_vec4_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k5_acos_highp_vec4_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_acos_highp_vec4_vs");
 }
 
 /// `shaders.operator.angle_and_trigonometry.asin.mediump_float_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k5_asin_mediump_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_asin_mediump_vs");
 }
@@ -297,7 +298,6 @@ fn k5_atan_mediump_vec2_vs() {
 /// `shaders.random.all_features.vertex.51`: `sin`/`cos` and `acos` of
 /// attributes in one vertex shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k5_random_allfeat51_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_random_allfeat51_vs");
 }

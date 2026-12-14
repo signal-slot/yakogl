@@ -2984,6 +2984,140 @@ fn vs_smoothstep_tail(vs: &Nir<'_>, x: Val, y: Val) -> Option<Val> {
     (t == t2 && t == t3).then_some(t)
 }
 
+/// A front-end `ffma` is a step of `asin`'s or `acos`'s polynomial in
+/// `|x|` (builtin_call.rs `asin`, Mesa's `build_asin`): `ffma(|x|, c0,
+/// c1)`, `ffma(|x|, p, c2)`, `ffma(|x|, inner, c3)`, the constants Mesa's,
+/// or the Taylor term `ffma(x * 1/6, x, 1.0)` of `asin`. Mesa builds them
+/// at fp32 at every precision (deqp_fmavs_acos_highp_float: `FMA.f32 r0,
+/// r2.abs, u5.w1, r0^`; deqp_fmavs_asin_highp_vec4: `FMA.f32 r6, r6^, r1,
+/// 0x3F800000`).
+fn is_asin_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
+    const C1: u32 = 0x3d98_1627; /* 0.074261 */
+    const C2: u32 = 0xbe59_3484; /* -0.2121144 */
+    const C3: u32 = 0x3fc9_0da4; /* 1.5707288 */
+    const C0: u32 = 0xbc99_6e30; /* -0.0187293 */
+    const SIXTH: u32 = 0x3e2a_aaab; /* 1/6 */
+    let splat = |s: ir::Src, c: u32| match m.def(s.val) {
+        Some(IrOp::ConstF32(v)) => s.swizzle.iter().all(|&k| v[k as usize & 3] == c),
+        _ => false,
+    };
+    let def = |s: ir::Src| match m.def(s.val) {
+        Some(IrOp::Alu(o, x)) => Some((*o, *x)),
+        _ => None,
+    };
+    if let Some((AluOp::Fmul, [x, k, _])) = def(srcs[0]) {
+        return x == srcs[1] && splat(k, SIXTH) && splat(srcs[2], F32_ONE);
+    }
+    let Some((AluOp::Fabs, [x, ..])) = def(srcs[0]) else { return false };
+    let inner = |s: ir::Src| matches!(def(s), Some((AluOp::Ffma, [y, ..])) if matches!(def(y), Some((AluOp::Fabs, [z, ..])) if z == x));
+    (splat(srcs[1], C0) && splat(srcs[2], C1)) || (inner(srcs[1]) && (splat(srcs[2], C2) || splat(srcs[2], C3)))
+}
+
+/// A front-end `ffma` is a step of `atan`'s (builtin_call.rs `atan`, Mesa's
+/// `nir_atan`): the polynomial `ffma(res, u * u, c)` of its coefficients,
+/// the bias step `ffma(fabs(u), res, bcsel(..))`, or atan2's `ffma(b2f(flip),
+/// pi/2, atan)` (builtin_call.rs `atan2`).
+fn is_atan_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
+    /* ATAN_COEFFS[1..] of builtin_call.rs */
+    const COEFFS: [u32; 5] = [0x3d5b_e101, 0xbdf0_555d, 0x3e46_8bc1, 0xbeaa_5476, 0x3f7f_fea5];
+    let splat = |s: ir::Src, c: u32| match m.def(s.val) {
+        Some(IrOp::ConstF32(v)) => s.swizzle.iter().all(|&k| v[k as usize & 3] == c),
+        _ => false,
+    };
+    let def = |s: ir::Src| match m.def(s.val) {
+        Some(IrOp::Alu(o, x)) => Some((*o, *x)),
+        _ => None,
+    };
+    let square = matches!(def(srcs[1]), Some((AluOp::Fmul, [p, q, _])) if p == q);
+    let poly = square && COEFFS.iter().any(|&c| splat(srcs[2], c));
+    let bias = matches!(def(srcs[0]), Some((AluOp::Fabs, _)))
+        && matches!(def(srcs[1]), Some((AluOp::Ffma, _)))
+        && matches!(def(srcs[2]), Some((AluOp::Bcsel, _)));
+    let arc = matches!(def(srcs[0]), Some((AluOp::B2f, _))) && splat(srcs[1], core::f32::consts::FRAC_PI_2.to_bits());
+    poly || bias || arc
+}
+
+/// IR value `v` is one lane wide (the front end's lane table): `refract`
+/// of floats, whose steps are no splats of a dot product but the scalars
+/// themselves (deqp_fmavs_refract_highp_float_float).
+fn one_lane(m: &Module<'_>, v: ir::ValueId) -> bool {
+    m.lanes_of(v) == Some(1)
+}
+
+/// [`super::nir_fs::refract_ffma`], or its form of floats ([`one_lane`]
+/// steps): `ffma(fneg(fadd(fmul(eta, d), fsqrt(k))), N, fmul(eta, I))`.
+fn is_refract(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
+    if super::nir_fs::refract_ffma(m, srcs) {
+        return true;
+    }
+    let def = |s: ir::Src| match m.def(s.val) {
+        Some(IrOp::Alu(o, x)) => Some((*o, *x)),
+        _ => None,
+    };
+    let Some((AluOp::Fneg, [sum, ..])) = def(srcs[0]) else { return false };
+    let Some((AluOp::Fadd, [ed, sk, _])) = def(sum) else { return false };
+    one_lane(m, srcs[0].val)
+        && matches!(def(ed), Some((AluOp::Fmul, _)))
+        && matches!(def(sk), Some((AluOp::Fsqrt, _)))
+        && matches!(def(srcs[2]), Some((AluOp::Fmul, _)))
+}
+
+/// The front end's `refract` product `(eta * eta) * b` of a run-time `eta`
+/// (builtin_call.rs `refract`): `srcs[0]` the built-in's scalar step
+/// `fmul(eta, eta)` of one non-constant source. Some(`eta`).
+fn refract_eta_square(m: &Module<'_>, srcs: &[ir::Src; 3]) -> Option<ir::Src> {
+    let Some(IrOp::Alu(AluOp::Fmul, [p, q, _])) = m.def(srcs[0].val) else { return None };
+    let konst = |v: ir::ValueId| matches!(m.def(v), Some(IrOp::ConstF32(_)));
+    let om = matches!(m.def(srcs[1].val), Some(IrOp::Alu(AluOp::Fadd, _)));
+    let step = super::nir_fs::scalar_step(m, srcs[0].val, 0) || one_lane(m, srcs[0].val);
+    (p == q && !konst(p.val) && om && step).then_some(ir::Src {
+        val: p.val,
+        swizzle: core::array::from_fn(|k| p.swizzle[srcs[0].swizzle[k] as usize & 3]),
+    })
+}
+
+/// Lane `v` of the vertex walk is never negative nor -0.0, as the fragment
+/// walk's `Fs::not_negative` (nir_range_analysis.c's `fp_class`, for the
+/// shapes `atan2` makes): a constant without the sign bit, an `fabs`, a
+/// clamp from 0.0, a product or a select of two such values, a reciprocal
+/// of one.
+fn vs_not_negative(vs: &Nir<'_>, v: Val) -> bool {
+    match (v, vs_alu_of(vs, v)) {
+        (Val::Const(c), _) => c & 0x8000_0000 == 0 && f32::from_bits(c) >= 0.0,
+        (_, Some((Alu::Fabs | Alu::Fclamp(clamp::ZERO_ONE | clamp::ZERO_INF), ..))) => true,
+        (_, Some((Alu::Fmul, [p, q, _]))) => vs_not_negative(vs, p) && vs_not_negative(vs, q),
+        (_, Some((Alu::Bcsel, [_, p, q]))) => vs_not_negative(vs, p) && vs_not_negative(vs, q),
+        (_, Some((Alu::Frcp, [p, ..]))) => vs_not_negative(vs, p),
+        _ => false,
+    }
+}
+
+/// Lane `v` of the vertex walk is the last value of a highp `atan`,
+/// `atan(y, x)` or `refract`: `nir_copysign`'s `ior(iand(t, 0x7fffffff),
+/// iand(x, 0x80000000))`, atan2's `bcsel(c, fneg(arc), arc)` of an `arc`
+/// that is `ffma(b2f(flip), pi/2, atan)`, or refract's `bcsel(k < 0.0, 0.0,
+/// eta * I - t * N)`.
+fn vs_builtin_tail(vs: &Nir<'_>, v: Val) -> bool {
+    match vs_alu_of(vs, v) {
+        Some((Alu::Ior, [p, q, _])) => {
+            matches!(vs_alu_of(vs, p), Some((Alu::Iand, [_, Val::Const(0x7fff_ffff), _])))
+                && matches!(vs_alu_of(vs, q), Some((Alu::Iand, [_, Val::Const(0x8000_0000), _])))
+        }
+        /* `refract`'s `bcsel(k < 0.0, 0.0, eta * I - t * N)` */
+        Some((Alu::Bcsel, [c, Val::Const(F32_ZERO), r])) => {
+            matches!(vs_alu_of(vs, c), Some((Alu::Fcmp(Cmpf::Lt), [_, Val::Const(F32_ZERO), _])))
+                && matches!(vs_alu_of(vs, r), Some((Alu::Fadd, [_, np, _]))
+                    if matches!(vs_alu_of(vs, np), Some((Alu::Fneg, [p, ..])) if vs.is_alu(p, Alu::Fmul)))
+        }
+        Some((Alu::Bcsel, [_, n, arc])) => {
+            matches!(vs_alu_of(vs, n), Some((Alu::Fneg, [a, ..])) if a == arc)
+                && matches!(vs_alu_of(vs, arc), Some((Alu::Ffma, [_, Val::Const(k), _]))
+                    if k == core::f32::consts::FRAC_PI_2.to_bits())
+        }
+        _ => false,
+    }
+}
+
 /// A front-end `ffma` is GLSL's `cross(a, b)`: the front end writes it
 /// `ffma(a.yzx, b.zxy, fneg(fmul(a.zxy, b.yzx)))` (builtin_call.rs,
 /// "cross"), `srcs` the first three, the same `a` and `b` inside.
@@ -3726,6 +3860,11 @@ fn vs_stored_sum(vs: &Nir<'_>, m: &Module<'_>, s: ir::Src, v: Val) -> Result<boo
                  * r0, r1^.neg, r0^, r4^`, then `FADD.f32 r0.h0, r0^, 0x0.neg`
                  * read by the mediump `* 0.50 + 0.50` */
                 Alu::Ffma => vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0 && vs_is_reflect1(vs, v),
+                /* a highp `atan`'s copysign, `atan(y, x)`'s and `refract`'s
+                 * last select ([`vs_builtin_tail`]): deqp_fmavs2_trig_atan_highp_float's
+                 * `LSHIFT_OR.i32 r0, r0^, 0x0.b00, r1^`, then `FADD.f32
+                 * r0.h0, r0^, 0x0.neg` read by the mediump `* 0.50 + 0.50` */
+                Alu::Ior | Alu::Bcsel => vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0 && vs_builtin_tail(vs, v),
                 _ => kernel(v),
             }
         }
@@ -11698,6 +11837,53 @@ fn walk<'s>(
                             }
                         }
                     }
+                    /* highp `atan` and `atan(y, x)` (builtin_call.rs; Mesa's
+                     * `nir_atan`, `nir_atan2`, fp32): the `fabs` of a value
+                     * range analysis finds not negative is the value
+                     * (nir_opt_algebraic.py:2020, [`vs_not_negative`]);
+                     * atan2's `fneg(arc)` stands before its `fmin`, as
+                     * Mesa builds the select's arguments right to left
+                     * ([`super::nir_fs::atan2_fneg`]); atan's `fabs(t) *
+                     * fsign(x)` is `nir_copysign(t, x)`, the sign's mask
+                     * first ([`super::nir_fs::atan_sign`]). As the fragment
+                     * walk's (nir_fs.rs); deqp_fmavs2_trig_atan_highp_*,
+                     * atan2_highp_* */
+                    if !medium {
+                        if a == AluOp::Fabs && vs_not_negative(&vs, x(0)) {
+                            *o = x(0);
+                            continue;
+                        }
+                        if let Some((_, arc)) = super::nir_fs::atan2_fneg(m, a, id.0 as usize) {
+                            vs.alu(Alu::Fneg, lane(w, arc, l), Val::Undef, Val::Undef)?;
+                        }
+                        if let Some((t, sx)) = super::nir_fs::atan_sign(m, a, &s) {
+                            let through = |inner: ir::Src, outer: ir::Src| ir::Src {
+                                val: inner.val,
+                                swizzle: core::array::from_fn(|k| inner.swizzle[outer.swizzle[k] as usize & 3]),
+                            };
+                            let (xv, tv) = (lane(w, through(sx, s[1]), l), lane(w, through(t, s[0]), l));
+                            if !matches!(xv, Val::Const(_)) {
+                                let sign = vs.alu(Alu::Iand, xv, Val::Const(0x8000_0000), Val::Undef)?;
+                                let mag = vs.alu(Alu::Iand, tv, Val::Const(0x7fff_ffff), Val::Undef)?;
+                                *o = vs.alu(Alu::Ior, mag, sign, Val::Undef)?;
+                                continue;
+                            }
+                        }
+                    }
+                    /* highp `refract`'s `(eta * eta) * b` of a run-time
+                     * `eta` (builtin_call.rs) is Mesa's `eta * (eta * b)`
+                     * (builtin_functions.cpp `_refract`;
+                     * deqp_fmavs_refract_highp_float_float: `FMA.f32 r2,
+                     * r7, r2^, 0x0.neg`, then `FMA.f32 r2, r7.neg, r2^,
+                     * 0x3F800000`) */
+                    if a == AluOp::Fmul && !medium {
+                        if let Some(eta) = refract_eta_square(m, &s) {
+                            let e = lane(w, eta, l);
+                            let inner = vs.alu(Alu::Fmul, e, x(1), Val::Undef)?;
+                            *o = vs.alu(Alu::Fmul, e, inner, Val::Undef)?;
+                            continue;
+                        }
+                    }
                     /* a statement of a product of compare results */
                     if a == AluOp::Fmul && l == 0 && width <= 1 {
                         if let Some(v) = vs_chain_step(&mut vs, m, &mut mask_chains, id.0, &s, x(0), x(1))? {
@@ -11933,6 +12119,46 @@ fn walk<'s>(
                          * (deqp_constrnd_atan_zero_lanes_vs) */
                         AluOp::Ffma if (0..3).all(|i| matches!(x(i), Val::Const(_))) => {
                             vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                        }
+                        /* `asin`'s and `acos`'s polynomial and Taylor
+                         * term, fp32 at every precision as Mesa's
+                         * ([`is_asin_term`]) */
+                        AluOp::Ffma if is_asin_term(m, &s) => vs.alu(Alu::Ffma, x(0), x(1), x(2))?,
+                        /* highp `atan`'s polynomial in `u * u`, its bias
+                         * step and atan2's `b2f(flip) * pi/2` ([`is_atan_term`]),
+                         * fp32 as Mesa's (deqp_fmavs2_trig_atan_highp_*:
+                         * `FMA.f32 r7, u6.w1, r5, r7^`); the mediump ones
+                         * are fp16 in Mesa (T5 of the trig design), refused */
+                        AluOp::Ffma if !medium && is_atan_term(m, &s) => vs.alu(Alu::Ffma, x(0), x(1), x(2))?,
+                        /* highp `refract`'s `ffma(fneg(t), N, eta * I)`
+                         * (builtin_call.rs, [`is_refract`])
+                         * is Mesa's `eta * I - t * N`, every lane's product
+                         * first, then every lane's sum, the late fusion
+                         * taking `eta * I` (deqp_fmavs2_trig_refract_highp
+                         * _vec2_float: `FMA.f32 r1, r2, r1^, 0x0.neg`, `FMA.f32
+                         * r0, r2^, r0^, 0x0.neg`, then `FMA.f32 r1, r7, r5^,
+                         * r1^.neg`); the products made at lane 0 (`held`).
+                         * An invariant output's (T7 of the trig design: its
+                         * lane order is not this one) stays refused */
+                        AluOp::Ffma
+                            if !medium
+                                && !vs.exact_build
+                                && is_refract(m, &s)
+                                && matches!(vs_alu_of(&vs, x(0)), Some((Alu::Fneg, _))) =>
+                        {
+                            if l == 0 {
+                                for (i, h) in held.iter_mut().enumerate().take(width) {
+                                    let t = match vs_alu_of(&vs, xs[0][i]) {
+                                        Some((Alu::Fneg, [t, ..])) => t,
+                                        _ => return Err(MaliError::FusedMultiplyAdd),
+                                    };
+                                    if xs[1][i] != Val::Undef {
+                                        *h = vs.alu(Alu::Fmul, t, xs[1][i], Val::Undef)?;
+                                    }
+                                }
+                            }
+                            let np = vs.alu(Alu::Fneg, held[l], Val::Undef, Val::Undef)?;
+                            vs.alu(Alu::Fadd, x(2), np, Val::Undef)?
                         }
                         AluOp::Ffma => return Err(MaliError::FusedMultiplyAdd),
                         AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4 if l == 0 => {
