@@ -1,0 +1,230 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image TF2 at 84bc7a3e: the console of the run (README.md)
+18:50:13 [!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+18:50:13 Debian GNU/Linux 13 reterminal ttyS0
+18:50:13 
+18:50:13 My IP address is <addr> <addr6>
+18:50:13 
+18:50:53 reterminal login: [!p]104[?7h[6n[32766;32766H[6n[   32.652934] ------------[ cut here ]------------
+18:50:53 [   32.658597] WARNING: CPU: 3 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:50:53 [   32.670991] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc brcmfmac v3d brcmutil cfg80211 gpu_sched hci_uart btbcm drm_shmem_helper bluetooth raspberrypi_hwmon ecdh_generic ecc lis331dlh_i2c(O) rfkill libaes bcm2835_codec(C) rpi_hevc_dec bcm2835_isp(C) bcm2835_v4l2(C) bcm2835_mmal_vchiq(C) als_ltr30x(O) industrialio_triggered_buffer v4l2_mem2mem vc_sm_cma(C) kfifo_buf industrialio videobuf2_vmalloc videobuf2_dma_contig i2c_brcmstb videobuf2_memops raspberrypi_gpiomem videobuf2_v4l2 videodev snd_bcm2835(C) videobuf2_common mc gpio_keys nvmem_rmem joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec rtc_pcf8563 snd_soc_core mipi_dsi(O) gpio_pca953x pinctrl_mcp23s08_i2c pinctrl_mcp23s08 snd_compress
+18:50:53 [   32.671185]  regmap_i2c snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+18:50:53 [   32.794213] CPU: 3 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+18:50:53 [   32.808206] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+18:50:53 [   32.814532] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+18:50:53 [   32.822093] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+18:50:53 [   32.830184] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:50:53 [   32.836725] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+18:50:53 [   32.843160] sp : ffffffc08002b8b0
+18:50:53 [   32.847524] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff80453f9c00
+18:50:53 [   32.855779] x26: ffffffdaed994bb8 x25: 00000007989a94da x24: ffffff8041ae5000
+18:50:53 [   32.864021] x23: ffffff80431ad800 x22: 0000000000000001 x21: ffffff8044a8e508
+18:50:53 [   32.872264] x20: ffffff8043c20080 x19: 0000000000000001 x18: ffffffffffffffff
+18:50:53 [   32.880493] x17: ffffffa5c8597000 x16: ffffffdb31f3fff0 x15: 0000000000000000
+18:50:53 [   32.888711] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000096
+18:50:53 [   32.896927] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffdaed722124
+18:50:53 [   32.905132] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000799f8f200
+18:50:53 [   32.913334] x5 : 0000000000000079 x4 : 0000000000000000 x3 : 0000000040000000
+18:50:53 [   32.921533] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+18:50:53 [   32.929717] Call trace:
+18:50:53 [   32.933127]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:50:53 [   32.939218]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+18:50:53 [   32.944952]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+18:50:53 [   32.950502]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+18:50:53 [   32.956486]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+18:50:53 [   32.962942]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+18:50:53 [   32.971486]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+18:50:53 [   32.977463]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+18:50:53 [   32.983436]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+18:50:53 [   32.990637]  drm_atomic_commit+0xc0/0x110 [drm]
+18:50:53 [   32.996260]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+18:50:53 [   33.003898]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+18:50:53 [   33.011179]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+18:50:53 [   33.017310]  platform_shutdown+0x2c/0x48
+18:50:53 [   33.022179]  device_shutdown+0x150/0x278
+18:50:53 [   33.027034]  kernel_restart+0x48/0xc0
+18:50:53 [   33.031621]  __do_sys_reboot+0x1a8/0x240
+18:50:53 [   33.036474]  __arm64_sys_reboot+0x2c/0x40
+18:50:53 [   33.041406]  invoke_syscall+0x50/0x120
+18:50:53 [   33.046058]  el0_svc_common.constprop.0+0x48/0xf0
+18:50:53 [   33.051664]  do_el0_svc+0x24/0x38
+18:50:53 [   33.055846]  el0_svc+0x30/0xf8
+18:50:53 [   33.059756]  el0t_64_sync_handler+0x120/0x130
+18:50:53 [   33.064975]  el0t_64_sync+0x190/0x198
+18:50:53 [   33.069484] ---[ end trace 0000000000000000 ]---
+18:50:53 [   33.098294] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+18:50:53 [   33.106705] gpio-keys gpio_keys: failed to shutdown
+18:50:53 [   33.112524] reboot: Restarting system with command '0 tryboot'
+18:50:53  27.95 [sdcard] pieeprom.upd not found
+18:50:53  27.96 [sdcard] recover4.elf not found
+18:50:53  27.00 [sdcard] recovery.elf not found
+18:50:53  27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+18:50:53  27.47 Read fixup4.dat bytes     5496 hnd 0x257
+18:50:53  27.50 0x00c03140 0x00000000 0x00001fff
+18:50:53  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+18:50:53  27.09 Starting start4.elf @ 0xfec00200 partition 0
+18:50:53  27.32 PCI0 reset
+18:50:53  27.82 +
+18:50:53 
+18:50:53 MESS:00:00:28.083148:0: arasan: arasan_emmc_open
+18:50:53 MESS:00:00:28.084810:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:50:53 MESS:00:00:28.205056:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:50:53 MESS:00:00:28.217927:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+18:50:53 MESS:00:00:28.268750:0: boot-part: 0 fs-type: 0
+18:50:53 MESS:00:00:28.270163:0: boot-part: 0 fs-type: 3
+18:50:53 MESS:00:00:28.274541:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+18:50:53 MESS:00:00:28.441014:0: brfs: File read: /mfs/sd/tryboot.txt
+18:50:53 MESS:00:00:28.443852:0: brfs: File read: 164 bytes
+18:50:53 MESS:00:00:28.528716:0: HDMI1:EDID error reading EDID block 0 attempt 0
+18:50:53 MESS:00:00:28.533232:0: HDMI1:EDID giving up on reading EDID block 0
+18:50:53 MESS:00:00:28.539185:0: brfs: File read: /mfs/sd/tryboot.txt
+18:50:53 MESS:00:00:28.543937:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+18:50:53 MESS:00:00:28.550901:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:50:53 MESS:00:00:29.086429:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:50:53 MESS:00:00:29.092069:0: *** Restart logging
+18:50:53 MESS:00:00:29.094713:0: brfs: File read: 164 bytes
+18:50:53 MESS:00:00:29.165046:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:50:53 MESS:00:00:29.170070:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:50:53 MESS:00:00:29.188374:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:50:53 MESS:00:00:29.193453:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:50:53 MESS:00:00:29.199053:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+18:50:53 MESS:00:00:29.207811:0: HDMI0: hdmi_pixel_encoding: 300000000
+18:50:53 MESS:00:00:29.213314:0: HDMI1: hdmi_pixel_encoding: 300000000
+18:50:53 MESS:00:00:29.230310:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+18:50:53 MESS:00:00:29.244696:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+18:50:53 MESS:00:00:29.247992:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+18:50:53 MESS:00:00:29.288821:0: brfs: File read: 56810 bytes
+18:50:53 MESS:00:00:29.306737:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+18:50:53 MESS:00:00:29.372111:0: brfs: File read: 5887 bytes
+18:50:53 MESS:00:00:29.374711:0: brfs: File read: /mfs/sd/tryboot.txt
+18:50:53 MESS:00:00:29.424348:0: brfs: File read: 164 bytes
+18:50:53 MESS:00:00:29.428144:0: brfs: File read: /mfs/sd/cmdline.txt
+18:50:53 MESS:00:00:29.431523:0: Read command line from file 'cmdline.txt':
+18:50:53 MESS:00:00:29.437360:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+18:50:53 MESS:00:00:29.587158:0: brfs: File read: 195 bytes
+18:50:53 MESS:00:00:32.397837:0: brfs: File read: /mfs/sd/yakogl-TF2.bin
+18:50:53 MESS:00:00:32.400651:0: Loaded 'yakogl-TF2.bin' to 0x200000 size 0x101c290
+18:50:53 MESS:00:00:32.407264:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+18:50:53 MESS:00:00:32.416036:0: uart: Set PL011 baud rate to 103448.300000 Hz
+18:50:53 MESS:00:00:32.422564:0: uart: Baud rate change done...
+18:50:53 MESS:00:00:32.424587:0:board: watchdog armed
+18:50:53 *** Booting Zephyr OS build af17c0c8aa2a ***
+18:50:53 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+18:50:53 v3d_deqp: build 84bc7a3e3
+18:50:53 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+18:50:53 v3d_deqp: the record at 210 s after boot at the latest
+18:50:53 V3D clock 250000000 -> 500000000 Hz (0)
+18:50:53 deqp: case filter 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_float,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_int,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec2,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec3,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec4,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x3,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x4,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x2,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x4,dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat4'
+18:50:53 Writing test log into deqp.qpa
+18:50:53 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+18:50:53   target implementation = 'YakoGL-Zephyr'
+18:50:53 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+18:50:53 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+18:50:53 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:50:53 osal(v3d): UIFCFG 0x00000045
+18:50:53 osal(v3d): ready: carve-out 48 MiB at phys 0x33ac000, GPU VA 0x181000..0x3100000
+18:50:53 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+18:50:53 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+18:50:53 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+18:50:53 yakogl/v3d: clear program built: 400 bytes of code
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_float'..
+18:50:53 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+18:50:53 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x20107c ca 0x20107c ra 0x0 qba 0x201000 qea 0x20107c ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_float
+18:50:53 v3d_deqp: case #0 P 277ms k2/9 c20146/20167 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_float
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_int'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_int
+18:50:53 v3d_deqp: case #1 P 59ms k2/9 c20146/20167 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_int
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec2'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec2
+18:50:53 v3d_deqp: case #2 P 61ms k2/9 c20148/20170 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec2
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec3'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec3
+18:50:53 v3d_deqp: case #3 P 63ms k2/9 c20149/20176 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec3
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec4'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec4
+18:50:53 v3d_deqp: case #4 P 65ms k2/9 c20151/20183 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_ivec4
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2
+18:50:53 v3d_deqp: case #5 P 66ms k2/10 c20155/20187 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x3'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x3
+18:50:53 v3d_deqp: case #6 P 70ms k2/10 c20157/20198 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x3
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x4'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x4
+18:50:53 v3d_deqp: case #7 P 74ms k2/10 c20159/20209 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat2x4
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3
+18:50:53 v3d_deqp: case #8 P 77ms k2/10 c20164/20219 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x2'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x2
+18:50:53 v3d_deqp: case #9 P 71ms k2/10 c20164/20219 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x2
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x4'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x4
+18:50:53 v3d_deqp: case #10 P 84ms k2/10 c20166/20235 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat3x4
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 Test case 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat4'..
+18:50:53 deqp: Pass dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat4
+18:50:53 v3d_deqp: case #11 P 115ms k2/11 c20174/20261 r0 dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat4
+18:50:53   Pass (Pass)
+18:50:53 
+18:50:53 DONE!
+18:50:53 
+18:50:53 Test run totals:
+18:50:53   Passed:        12/12 (100.0%)
+18:50:53   Failed:        0/12 (0.0%)
+18:50:53   Not supported: 0/12 (0.0%)
+18:50:53   Warnings:      0/12 (0.0%)
+18:50:53   Waived:        0/12 (0.0%)
+18:50:53 deqp: done: 12 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+18:50:53 deqp: summary: 12 cases begun, 12 with a result, 0 without
+18:50:53 v3d_deqp DONE, all passed: build 84bc7a3e3, filter 'dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_float,dEQP-GLES3.functional...
+18:50:53   12 cases in 1082 ms, record at 1 s after boot, reset at ~250 s
+18:50:53   totals: P 12  (R: not passed, a draw was refused in it; passed with one refused: 0)
+18:50:53   done: 12 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+18:50:53   summary: 12 cases begun, 12 with a result, 0 without
+18:50:53   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 11; slowest #0 277 ms
+18:50:53   carve-out (KiB, of 48636): after #0 20146, last 20174, high-water 20261
+18:50:53   jobs: slow in 0 cases; no job hung or timed out
+18:50:53 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x20107c ca 0x20107c ra 0x0 qba 0x201000 qea 0x20107c ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+18:50:53 FIRST FAILURE: none (no timeout)
+18:50:53 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+18:50:53 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+18:50:53 binning by interrupt (IRQ 106): 240 interrupts, 0 overflow blocks fed by the ISR
+18:50:53 carve-out: 20130048 bytes used now, 20747776 at most, of 49803264; 0 frees held
+18:50:53 osal(v3d): pending frees: high-water 6/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+18:50:53 carve-out find: 205 calls, 11320 map reads (55 a call, at most 1153 in one); free runs 5, longest 29095936 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+18:50:53 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 240 jobs ended; emitted 6432, skipped 6528; groups compared 3672, mismatches 0
+18:50:53 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+18:50:53 UIFCFG 0x00000045 (read at init)
+18:50:53 log: 0 causes logged once, 0 repeats not printed
+18:50:53 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+18:50:53     0 PPPPPPPPPPPP
+18:50:53 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:50:53 driver: osal(v3d): UIFCFG 0x00000045
+18:50:53 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33ac000, GPU VA 0x181000..0x3100000
+18:50:53 driver: ... 6 more lines (UART)
+18:50:53 v3d_deqp: build 84bc7a3e3 DONE, all passed: 12 cases, P 12 F 0 R 0 N 0 other 0

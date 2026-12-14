@@ -1,0 +1,1151 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image TF1baaa at 84bc7a3e: the console of the run (README.md)
+18:38:42 filler 02500 ................................................................
+18:38:42 filler 02501 ................................................................
+18:38:42 filler 02502 ................................................................
+18:38:42 filler 02503 ................................................................
+18:38:42 filler 02504 ................................................................
+18:38:42 filler 02505 ................................................................
+18:38:42 filler 02506 ................................................................
+18:38:42 filler 02507 ................................................................
+18:38:42 filler 02508 ................................................................
+18:38:42 filler 02509 ................................................................
+18:38:42 filler 02510 ................................................................
+18:38:42 filler 02511 ................................................................
+18:38:42 filler 02512 ................................................................
+18:38:42 filler 02513 ................................................................
+18:38:42 filler 02514 ................................................................
+18:38:42 filler 02515 ................................................................
+18:38:42 filler 02516 ................................................................
+18:38:42 filler 02517 ................................................................
+18:38:42 filler 02518 ................................................................
+18:38:42 filler 02519 ................................................................
+18:38:42 filler 02520 ................................................................
+18:38:42 filler 02521 ................................................................
+18:38:42 filler 02522 ................................................................
+18:38:42 filler 02523 ................................................................
+18:38:42 filler 02524 ................................................................
+18:38:42 filler 02525 ................................................................
+18:38:42 filler 02526 ................................................................
+18:38:42 filler 02527 ................................................................
+18:38:42 filler 02528 ................................................................
+18:38:42 filler 02529 ................................................................
+18:38:42 filler 02530 ................................................................
+18:38:42 filler 02531 ................................................................
+18:38:42 filler 02532 ................................................................
+18:38:42 filler 02533 ................................................................
+18:38:42 filler 02534 ................................................................
+18:38:42 filler 02535 ................................................................
+18:38:42 filler 02536 ................................................................
+18:38:42 filler 02537 ................................................................
+18:38:42 filler 02538 ................................................................
+18:38:42 filler 02539 ................................................................
+18:38:42 filler 02540 ................................................................
+18:38:42 filler 02541 ................................................................
+18:38:42 filler 02542 ................................................................
+18:38:42 filler 02543 ................................................................
+18:38:42 filler 02544 ................................................................
+18:38:42 filler 02545 ................................................................
+18:38:42 filler 02546 ................................................................
+18:38:42 filler 02547 ................................................................
+18:38:42 filler 02548 ................................................................
+18:38:42 filler 02549 ................................................................
+18:38:42 filler 02550 ................................................................
+18:38:42 filler 02551 ................................................................
+18:38:42 filler 02552 ................................................................
+18:38:42 filler 02553 ................................................................
+18:38:42 filler 02554 ................................................................
+18:38:42 filler 02555 ................................................................
+18:38:42 filler 02556 ................................................................
+18:38:42 filler 02557 ................................................................
+18:38:42 filler 02558 ................................................................
+18:38:42 filler 02559 ................................................................
+18:38:42 filler 02560 ................................................................
+18:38:42 filler 02561 ................................................................
+18:38:42 filler 02562 ................................................................
+18:38:42 filler 02563 ................................................................
+18:38:42 filler 02564 ................................................................
+18:38:42 filler 02565 ................................................................
+18:38:42 filler 02566 ................................................................
+18:38:42 filler 02567 ................................................................
+18:38:42 filler 02568 ................................................................
+18:38:42 filler 02569 ................................................................
+18:38:42 filler 02570 ................................................................
+18:38:42 filler 02571 ................................................................
+18:38:42 filler 02572 ................................................................
+18:38:42 filler 02573 ................................................................
+18:38:42 filler 02574 ................................................................
+18:38:42 filler 02575 ................................................................
+18:38:42 filler 02576 ................................................................
+18:38:42 filler 02577 ................................................................
+18:38:42 filler 02578 ................................................................
+18:38:42 filler 02579 ................................................................
+18:38:42 filler 02580 ................................................................
+18:38:42 filler 02581 ................................................................
+18:38:42 filler 02582 ................................................................
+18:38:42 filler 02583 ................................................................
+18:38:42 filler 02584 ................................................................
+18:38:42 filler 02585 ................................................................
+18:38:42 filler 02586 ................................................................
+18:38:42 filler 02587 ................................................................
+18:38:42 filler 02588 ................................................................
+18:38:42 filler 02589 ................................................................
+18:38:42 filler 02590 ................................................................
+18:38:42 filler 02591 ................................................................
+18:38:42 filler 02592 ................................................................
+18:38:42 filler 02593 ................................................................
+18:38:42 filler 02594 ................................................................
+18:38:42 filler 02595 ................................................................
+18:38:42 filler 02596 ................................................................
+18:38:42 filler 02597 ................................................................
+18:38:42 filler 02598 ................................................................
+18:38:42 filler 02599 ................................................................
+18:38:42 [!p]104[?7h[6n[32766;32766H[6n[23761.174206] ------------[ cut here ]------------
+18:38:42 [23761.179884] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:38:42 [23761.192288] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc hci_uart bcm2835_codec(C) brcmfmac bcm2835_v4l2(C) bcm2835_isp(C) rpi_hevc_dec brcmutil btbcm v4l2_mem2mem v3d bcm2835_mmal_vchiq(C) bluetooth videobuf2_vmalloc cfg80211 vc_sm_cma(C) videobuf2_dma_contig videobuf2_memops gpu_sched videobuf2_v4l2 als_ltr30x(O) ecdh_generic ecc raspberrypi_hwmon drm_shmem_helper industrialio_triggered_buffer rfkill kfifo_buf videodev industrialio libaes i2c_brcmstb videobuf2_common lis331dlh_i2c(O) snd_bcm2835(C) mc raspberrypi_gpiomem gpio_keys joydev nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core snd_compress snd_pcm_dmaengine snd_pcm gpio_pca953x mipi_dsi(O) pinctrl_mcp23s08_i2c snd_timer
+18:38:42 [23761.192482]  pinctrl_mcp23s08 regmap_i2c rtc_pcf8563 snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+18:38:42 [23761.315791] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+18:38:42 [23761.329841] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+18:38:42 [23761.336203] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+18:38:42 [23761.343799] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+18:38:42 [23761.351928] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:38:42 [23761.358492] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+18:38:42 [23761.364964] sp : ffffffc08002b8b0
+18:38:42 [23761.369365] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8044aae000
+18:38:42 [23761.377647] x26: ffffffd183e29bb8 x25: 0000159c52b358da x24: ffffff8044440000
+18:38:42 [23761.385924] x23: ffffff8042df5c00 x22: 0000000000000001 x21: ffffff804527e508
+18:38:42 [23761.394200] x20: ffffff8044198080 x19: 0000000000000001 x18: ffffffffffffffff
+18:38:42 [23761.402464] x17: ffffffaf09155000 x16: ffffffd1f133fff0 x15: 0000000000000000
+18:38:42 [23761.410723] x14: 0000000000000000 x13: 00000002f4228e78 x12: 0000000000000114
+18:38:42 [23761.418974] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffd183bcd124
+18:38:42 [23761.427214] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000159c4386f700
+18:38:42 [23761.435450] x5 : 0000000000000009 x4 : 0000000000000000 x3 : 0000000040000000
+18:38:42 [23761.443688] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+18:38:42 [23761.451904] Call trace:
+18:38:42 [23761.455350]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:38:42 [23761.461477]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+18:38:42 [23761.467246]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+18:38:42 [23761.472831]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+18:38:42 [23761.478848]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+18:38:42 [23761.485336]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+18:38:42 [23761.493915]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+18:38:42 [23761.499930]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+18:38:42 [23761.505935]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+18:38:42 [23761.513176]  drm_atomic_commit+0xc0/0x110 [drm]
+18:38:42 [23761.518837]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+18:38:42 [23761.526512]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+18:38:42 [23761.533825]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+18:38:42 [23761.539987]  platform_shutdown+0x2c/0x48
+18:38:42 [23761.544883]  device_shutdown+0x150/0x278
+18:38:42 [23761.549769]  kernel_restart+0x48/0xc0
+18:38:42 [23761.554390]  __do_sys_reboot+0x1a8/0x240
+18:38:42 [23761.559272]  __arm64_sys_reboot+0x2c/0x40
+18:38:42 [23761.564234]  invoke_syscall+0x50/0x120
+18:38:42 [23761.568914]  el0_svc_common.constprop.0+0x48/0xf0
+18:38:42 [23761.574553]  do_el0_svc+0x24/0x38
+18:38:42 [23761.578765]  el0_svc+0x30/0xf8
+18:38:42 [23761.582703]  el0t_64_sync_handler+0x120/0x130
+18:38:42 [23761.587953]  el0t_64_sync+0x190/0x198
+18:38:42 [23761.592488] ---[ end trace 0000000000000000 ]---
+18:38:42 [23761.623564] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+18:38:42 [23761.632007] gpio-keys gpio_keys: failed to shutdown
+18:39:20 [23761.637859] reboot: Restarting system with command '0 tryboot'
+18:39:20  27.95 [sdcard] pieeprom.upd not found
+18:39:20  27.96 [sdcard] recover4.elf not found
+18:39:20  27.00 [sdcard] recovery.elf not found
+18:39:20  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+18:39:20  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+18:39:20  27.50 0x00c03140 0x00000000 0x00001fff
+18:39:20  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+18:39:20  27.09 Starting start4.elf @ 0xfec00200 partition 0
+18:39:20  27.33 PCI0 reset
+18:39:20  27.83 +
+18:39:20 
+18:39:20 MESS:00:00:28.083420:0: arasan: arasan_emmc_open
+18:39:20 MESS:00:00:28.085081:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:39:20 MESS:00:00:28.205325:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:39:20 MESS:00:00:28.218195:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+18:39:20 MESS:00:00:28.269019:0: boot-part: 0 fs-type: 0
+18:39:20 MESS:00:00:28.270431:0: boot-part: 0 fs-type: 3
+18:39:20 MESS:00:00:28.274809:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+18:39:20 MESS:00:00:28.441240:0: brfs: File read: /mfs/sd/tryboot.txt
+18:39:20 MESS:00:00:28.444084:0: brfs: File read: 172 bytes
+18:39:20 MESS:00:00:28.528814:0: HDMI1:EDID error reading EDID block 0 attempt 0
+18:39:20 MESS:00:00:28.533322:0: HDMI1:EDID giving up on reading EDID block 0
+18:39:20 MESS:00:00:28.539275:0: brfs: File read: /mfs/sd/tryboot.txt
+18:39:20 MESS:00:00:28.544028:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+18:39:20 MESS:00:00:28.550991:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:39:20 MESS:00:00:29.053600:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:39:20 MESS:00:00:29.059240:0: *** Restart logging
+18:39:20 MESS:00:00:29.061884:0: brfs: File read: 172 bytes
+18:39:20 MESS:00:00:29.132219:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:39:20 MESS:00:00:29.137243:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:39:20 MESS:00:00:29.149040:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:39:20 MESS:00:00:29.159022:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:39:20 MESS:00:00:29.163484:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+18:39:20 MESS:00:00:29.171593:0: HDMI0: hdmi_pixel_encoding: 300000000
+18:39:20 MESS:00:00:29.177081:0: HDMI1: hdmi_pixel_encoding: 300000000
+18:39:20 MESS:00:00:29.194098:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+18:39:20 MESS:00:00:29.209361:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+18:39:20 MESS:00:00:29.212658:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+18:39:20 MESS:00:00:29.253927:0: brfs: File read: 56810 bytes
+18:39:20 MESS:00:00:29.271672:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+18:39:20 MESS:00:00:29.337120:0: brfs: File read: 5887 bytes
+18:39:20 MESS:00:00:29.339698:0: brfs: File read: /mfs/sd/tryboot.txt
+18:39:20 MESS:00:00:29.389366:0: brfs: File read: 172 bytes
+18:39:20 MESS:00:00:29.393105:0: brfs: File read: /mfs/sd/cmdline.txt
+18:39:20 MESS:00:00:29.396542:0: Read command line from file 'cmdline.txt':
+18:39:20 MESS:00:00:29.402377:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+18:39:20 MESS:00:00:29.552147:0: brfs: File read: 195 bytes
+18:39:20 MESS:00:00:32.364215:0: brfs: File read: /mfs/sd/yakogl-TF1baaa.bin
+18:39:20 MESS:00:00:32.367376:0: Loaded 'yakogl-TF1baaa.bin' to 0x200000 size 0x101e290
+18:39:20 MESS:00:00:32.374336:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+18:39:20 MESS:00:00:32.383112:0: uart: Set PL011 baud rate to 103448.300000 Hz
+18:39:20 MESS:00:00:32.389636:0: uart: Baud rate change done...
+18:39:20 MESS:00:00:32.391658:0:board: watchdog armed
+18:39:20 *** Booting Zephyr OS build af17c0c8aa2a ***
+18:39:20 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+18:39:20 v3d_deqp: build 84bc7a3e3
+18:39:20 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+18:39:20 v3d_deqp: the record at 210 s after boot at the latest
+18:39:20 V3D clock 250000000 -> 500000000 Hz (0)
+18:39:20 deqp: case filter 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uint,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_float,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_int,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uint,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_float,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_int,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uint,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec4,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec2,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec3,dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec4,dEQP-GLES3.functional.transform_feedback.array.separate.points.*,dEQP-GLES3.functional.transform_feedback.array.separate.triangles.*'
+18:39:20 Writing test log into deqp.qpa
+18:39:20 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+18:39:20   target implementation = 'YakoGL-Zephyr'
+18:39:20 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+18:39:20 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+18:39:20 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:39:20 osal(v3d): UIFCFG 0x00000045
+18:39:20 osal(v3d): ready: carve-out 48 MiB at phys 0x33ae000, GPU VA 0x181000..0x3100000
+18:39:20 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+18:39:20 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+18:39:20 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+18:39:20 yakogl/v3d: clear program built: 400 bytes of code
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2'..
+18:39:20 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+18:39:20 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x20107c ca 0x20107c ra 0x0 qba 0x201000 qea 0x20107c ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2
+18:39:20 v3d_deqp: case #0 P 562ms k2/11 c20168/20237 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x3
+18:39:20 v3d_deqp: case #1 P 138ms k2/12 c20177/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uint
+18:39:20 v3d_deqp: case #2 P 59ms k2/12 c20177/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec2
+18:39:20 v3d_deqp: case #3 P 63ms k2/12 c20177/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec3
+18:39:20 v3d_deqp: case #4 P 65ms k2/12 c20177/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec4
+18:39:20 v3d_deqp: case #5 P 69ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec2
+18:39:20 v3d_deqp: case #6 P 62ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec3
+18:39:20 v3d_deqp: case #7 P 63ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec4
+18:39:20 v3d_deqp: case #8 P 67ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_float
+18:39:20 v3d_deqp: case #9 P 59ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_int
+18:39:20 v3d_deqp: case #10 P 59ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec2
+18:39:20 v3d_deqp: case #11 P 62ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec3
+18:39:20 v3d_deqp: case #12 P 65ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec4
+18:39:20 v3d_deqp: case #13 P 69ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2
+18:39:20 v3d_deqp: case #14 P 69ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x3
+18:39:20 v3d_deqp: case #15 P 75ms k2/12 c20180/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x4
+18:39:20 v3d_deqp: case #16 P 81ms k2/12 c20183/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3
+18:39:20 v3d_deqp: case #17 P 108ms k2/12 c20183/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x2
+18:39:20 v3d_deqp: case #18 P 79ms k2/12 c20183/20274 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x4
+18:39:20 v3d_deqp: case #19 P 135ms k2/12 c20186/20283 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4
+18:39:20 v3d_deqp: case #20 P 161ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x2
+18:39:20 v3d_deqp: case #21 P 87ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x3
+18:39:20 v3d_deqp: case #22 P 137ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uint
+18:39:20 v3d_deqp: case #23 P 59ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec2
+18:39:20 v3d_deqp: case #24 P 62ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec3
+18:39:20 v3d_deqp: case #25 P 65ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec4
+18:39:20 v3d_deqp: case #26 P 69ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec2
+18:39:20 v3d_deqp: case #27 P 61ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec3
+18:39:20 v3d_deqp: case #28 P 63ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec4
+18:39:20 v3d_deqp: case #29 P 66ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.lowp_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_float
+18:39:20 v3d_deqp: case #30 P 60ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_int
+18:39:20 v3d_deqp: case #31 P 60ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec2
+18:39:20 v3d_deqp: case #32 P 62ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec3
+18:39:20 v3d_deqp: case #33 P 66ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec4
+18:39:20 v3d_deqp: case #34 P 70ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2
+18:39:20 v3d_deqp: case #35 P 70ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x3
+18:39:20 v3d_deqp: case #36 P 75ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x4
+18:39:20 v3d_deqp: case #37 P 82ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3
+18:39:20 v3d_deqp: case #38 P 109ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x2
+18:39:20 v3d_deqp: case #39 P 79ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x4
+18:39:20 v3d_deqp: case #40 P 136ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4
+18:39:20 v3d_deqp: case #41 P 162ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x2
+18:39:20 v3d_deqp: case #42 P 87ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x3
+18:39:20 v3d_deqp: case #43 P 138ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uint
+18:39:20 v3d_deqp: case #44 P 60ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec2
+18:39:20 v3d_deqp: case #45 P 63ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec3
+18:39:20 v3d_deqp: case #46 P 66ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec4
+18:39:20 v3d_deqp: case #47 P 69ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec2
+18:39:20 v3d_deqp: case #48 P 62ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec3
+18:39:20 v3d_deqp: case #49 P 65ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec4
+18:39:20 v3d_deqp: case #50 P 66ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.lines.mediump_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_float
+18:39:20 v3d_deqp: case #51 P 61ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_int
+18:39:20 v3d_deqp: case #52 P 60ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec2
+18:39:20 v3d_deqp: case #53 P 63ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec3
+18:39:20 v3d_deqp: case #54 P 67ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec4
+18:39:20 v3d_deqp: case #55 P 69ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2
+18:39:20 v3d_deqp: case #56 P 70ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x3
+18:39:20 v3d_deqp: case #57 P 76ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x4
+18:39:20 v3d_deqp: case #58 P 82ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3
+18:39:20 v3d_deqp: case #59 P 109ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x2
+18:39:20 v3d_deqp: case #60 P 80ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x4
+18:39:20 v3d_deqp: case #61 P 136ms k2/12 c20189/20313 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4
+18:39:20 v3d_deqp: case #62 P 162ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x2
+18:39:20 v3d_deqp: case #63 P 87ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x3
+18:39:20 v3d_deqp: case #64 P 139ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uint
+18:39:20 v3d_deqp: case #65 P 60ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec2
+18:39:20 v3d_deqp: case #66 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec3
+18:39:20 v3d_deqp: case #67 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec4
+18:39:20 v3d_deqp: case #68 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec2
+18:39:20 v3d_deqp: case #69 P 62ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec3
+18:39:20 v3d_deqp: case #70 P 65ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec4
+18:39:20 v3d_deqp: case #71 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.highp_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_float
+18:39:20 v3d_deqp: case #72 P 60ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_int
+18:39:20 v3d_deqp: case #73 P 60ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec2
+18:39:20 v3d_deqp: case #74 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec3
+18:39:20 v3d_deqp: case #75 P 66ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec4
+18:39:20 v3d_deqp: case #76 P 69ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2
+18:39:20 v3d_deqp: case #77 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x3
+18:39:20 v3d_deqp: case #78 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x4
+18:39:20 v3d_deqp: case #79 P 82ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3
+18:39:20 v3d_deqp: case #80 P 108ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x2
+18:39:20 v3d_deqp: case #81 P 79ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x4
+18:39:20 v3d_deqp: case #82 P 136ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4
+18:39:20 v3d_deqp: case #83 P 161ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x2
+18:39:20 v3d_deqp: case #84 P 87ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x3
+18:39:20 v3d_deqp: case #85 P 138ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uint
+18:39:20 v3d_deqp: case #86 P 60ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec2
+18:39:20 v3d_deqp: case #87 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec3
+18:39:20 v3d_deqp: case #88 P 66ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec4
+18:39:20 v3d_deqp: case #89 P 69ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec2
+18:39:20 v3d_deqp: case #90 P 62ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec3
+18:39:20 v3d_deqp: case #91 P 65ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec4
+18:39:20 v3d_deqp: case #92 P 66ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.lowp_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_float
+18:39:20 v3d_deqp: case #93 P 61ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_int
+18:39:20 v3d_deqp: case #94 P 61ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec2
+18:39:20 v3d_deqp: case #95 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec3
+18:39:20 v3d_deqp: case #96 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec4
+18:39:20 v3d_deqp: case #97 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2
+18:39:20 v3d_deqp: case #98 P 71ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x3
+18:39:20 v3d_deqp: case #99 P 76ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x4
+18:39:20 v3d_deqp: case #100 P 82ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3
+18:39:20 v3d_deqp: case #101 P 110ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x2
+18:39:20 v3d_deqp: case #102 P 79ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x4
+18:39:20 v3d_deqp: case #103 P 137ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4
+18:39:20 v3d_deqp: case #104 P 163ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x2
+18:39:20 v3d_deqp: case #105 P 87ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x3
+18:39:20 v3d_deqp: case #106 P 139ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uint
+18:39:20 v3d_deqp: case #107 P 61ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec2
+18:39:20 v3d_deqp: case #108 P 64ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec3
+18:39:20 v3d_deqp: case #109 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec4
+18:39:20 v3d_deqp: case #110 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec2
+18:39:20 v3d_deqp: case #111 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec3
+18:39:20 v3d_deqp: case #112 P 65ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec4
+18:39:20 v3d_deqp: case #113 P 68ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.points.mediump_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_float
+18:39:20 v3d_deqp: case #114 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_int
+18:39:20 v3d_deqp: case #115 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec2
+18:39:20 v3d_deqp: case #116 P 66ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec3
+18:39:20 v3d_deqp: case #117 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec4
+18:39:20 v3d_deqp: case #118 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2
+18:39:20 v3d_deqp: case #119 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x3
+18:39:20 v3d_deqp: case #120 P 83ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x4
+18:39:20 v3d_deqp: case #121 P 91ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3
+18:39:20 v3d_deqp: case #122 P 120ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x2
+18:39:20 v3d_deqp: case #123 P 86ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x4
+18:39:20 v3d_deqp: case #124 P 147ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4
+18:39:20 v3d_deqp: case #125 P 177ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x2
+18:39:20 v3d_deqp: case #126 P 96ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x3
+18:39:20 v3d_deqp: case #127 P 151ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uint
+18:39:20 v3d_deqp: case #128 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec2
+18:39:20 v3d_deqp: case #129 P 66ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec3
+18:39:20 v3d_deqp: case #130 P 71ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec4
+18:39:20 v3d_deqp: case #131 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec2
+18:39:20 v3d_deqp: case #132 P 66ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec3
+18:39:20 v3d_deqp: case #133 P 69ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec4
+18:39:20 v3d_deqp: case #134 P 72ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.highp_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_float
+18:39:20 v3d_deqp: case #135 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_int
+18:39:20 v3d_deqp: case #136 P 62ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec2
+18:39:20 v3d_deqp: case #137 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec3
+18:39:20 v3d_deqp: case #138 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec4
+18:39:20 v3d_deqp: case #139 P 74ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2
+18:39:20 v3d_deqp: case #140 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x3
+18:39:20 v3d_deqp: case #141 P 83ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x4
+18:39:20 v3d_deqp: case #142 P 90ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3
+18:39:20 v3d_deqp: case #143 P 118ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x2
+18:39:20 v3d_deqp: case #144 P 86ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x4
+18:39:20 v3d_deqp: case #145 P 146ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4
+18:39:20 v3d_deqp: case #146 P 177ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x2
+18:39:20 v3d_deqp: case #147 P 95ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x3
+18:39:20 v3d_deqp: case #148 P 149ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uint
+18:39:20 v3d_deqp: case #149 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec2
+18:39:20 v3d_deqp: case #150 P 66ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec3
+18:39:20 v3d_deqp: case #151 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec4
+18:39:20 v3d_deqp: case #152 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec2
+18:39:20 v3d_deqp: case #153 P 65ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec3
+18:39:20 v3d_deqp: case #154 P 69ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec4
+18:39:20 v3d_deqp: case #155 P 71ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.lowp_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_float'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_float
+18:39:20 v3d_deqp: case #156 P 64ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_float
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_int'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_int
+18:39:20 v3d_deqp: case #157 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_int
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec2
+18:39:20 v3d_deqp: case #158 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec3
+18:39:20 v3d_deqp: case #159 P 70ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec4
+18:39:20 v3d_deqp: case #160 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_ivec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2
+18:39:20 v3d_deqp: case #161 P 76ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x3
+18:39:20 v3d_deqp: case #162 P 83ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x4
+18:39:20 v3d_deqp: case #163 P 91ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat2x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3
+18:39:20 v3d_deqp: case #164 P 120ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x2
+18:39:20 v3d_deqp: case #165 P 86ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x4
+18:39:20 v3d_deqp: case #166 P 149ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat3x4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4
+18:39:20 v3d_deqp: case #167 P 179ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x2
+18:39:20 v3d_deqp: case #168 P 96ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x3
+18:39:20 v3d_deqp: case #169 P 151ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_mat4x3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uint'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uint
+18:39:20 v3d_deqp: case #170 P 63ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uint
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec2
+18:39:20 v3d_deqp: case #171 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec3
+18:39:20 v3d_deqp: case #172 P 71ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec4
+18:39:20 v3d_deqp: case #173 P 75ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_uvec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec2'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec2
+18:39:20 v3d_deqp: case #174 P 67ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec2
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec3'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec3
+18:39:20 v3d_deqp: case #175 P 69ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec3
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 Test case 'dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec4'..
+18:39:20 deqp: Pass dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec4
+18:39:20 v3d_deqp: case #176 P 73ms k2/12 c20189/20314 r0 dEQP-GLES3.functional.transform_feedback.array.separate.triangles.mediump_vec4
+18:39:20   Pass (Pass)
+18:39:20 
+18:39:20 DONE!
+18:39:20 
+18:39:20 Test run totals:
+18:39:20   Passed:        177/177 (100.0%)
+18:39:20   Failed:        0/177 (0.0%)
+18:39:20   Not supported: 0/177 (0.0%)
+18:39:20   Warnings:      0/177 (0.0%)
+18:39:20   Waived:        0/177 (0.0%)
+18:39:20 deqp: done: 177 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+18:39:20 deqp: summary: 177 cases begun, 177 with a result, 0 without
+18:39:20 v3d_deqp DONE, all passed: build 84bc7a3e3, filter 'dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2,dEQP-GLES3.functional.transfo...
+18:39:20   177 cases in 15224 ms, record at 15 s after boot, reset at ~250 s
+18:39:20   totals: P 177  (R: not passed, a draw was refused in it; passed with one refused: 0)
+18:39:20   done: 177 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+18:39:20   summary: 177 cases begun, 177 with a result, 0 without
+18:39:20   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 12; slowest #0 562 ms
+18:39:20   carve-out (KiB, of 48636): after #0 20168, last 20189, high-water 20314
+18:39:20   jobs: slow in 0 cases; no job hung or timed out
+18:39:20 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x20107c ca 0x20107c ra 0x0 qba 0x201000 qea 0x20107c ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+18:39:20 FIRST FAILURE: none (no timeout)
+18:39:20 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+18:39:20 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+18:39:20 binning by interrupt (IRQ 106): 3540 interrupts, 0 overflow blocks fed by the ISR
+18:39:20 carve-out: 20145408 bytes used now, 20802048 at most, of 49803264; 0 frees held
+18:39:20 osal(v3d): pending frees: high-water 26/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+18:39:20 carve-out find: 2965 calls, 108841 map reads (36 a call, at most 1153 in one); free runs 8, longest 29092096 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+18:39:20 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 3540 jobs ended; emitted 94872, skipped 96288; groups compared 54162, mismatches 0
+18:39:20 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+18:39:20 UIFCFG 0x00000045 (read at init)
+18:39:20 log: 0 causes logged once, 0 repeats not printed
+18:39:20 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+18:39:20     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+18:39:20   128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+18:39:20 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:39:20 driver: osal(v3d): UIFCFG 0x00000045
+18:39:20 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33ae000, GPU VA 0x181000..0x3100000
+18:39:20 driver: ... 6 more lines (UART)
+18:39:20 v3d_deqp: build 84bc7a3e3 DONE, all passed: 177 cases, P 177 F 0 R 0 N 0 other 0
