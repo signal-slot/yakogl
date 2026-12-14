@@ -61,9 +61,9 @@ row: tools   ok3572-tree-selftest.sh (the OK3572-C tree runner on a fake board.s
 run: selftest_row tools/cts/ok3572-tree-selftest.sh
 reads: tools/board.sh tools/selftest_checks.sh tools/cts/ok3572-tree-selftest.sh tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-tree-slice.py tools/cts/ok3572_tree_row.py tools/cts/slices.py tools/cts/t6-*.py
 
-
 # The AM62P gl_test slice writer: a synthetic record (clean, a failing case,
 # another build, a missing case, an existing output) written as a slice that
 # slices.py check accepts.
 row: tools   selftest_am62p_gltest_slice.sh (an AM62P gl_test record becomes a slice directory)
 run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
+reads: tools/selftest_checks.sh tools/cts/selftest_am62p_gltest_slice.sh tools/cts/am62p-gltest-slice.py tools/cts/slices.py
