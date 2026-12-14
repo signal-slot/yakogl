@@ -2,7 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # pvr-etc2-srgb8-alpha8-alpha-msb: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# Fail. PowerVR: src/pvr/backend.rs: the ETC2_EAC sRGB8_ALPHA8 image word leaves
-# alpha_msb clear; Mesa sets it (docs/notes/pvr-etc2-eac.md). Under #313; open.
+# Fail. PowerVR: the ETC2_EAC sRGB8_ALPHA8 image word left alpha_msb clear;
+# Mesa sets it (docs/notes/pvr-etc2-eac.md). Fixed by 91fabf805 (pvr: ETC2 alpha
+# formats state alpha_msb as Mesa does): src/pvr/backend.rs:1344
+# (TEXF_ETC2_SRGB_RGBA, alpha_msb: true), used at src/pvr/backend.rs:7373; pinned by
+# tests/pvr_etc2_alpha_msb.rs. The rules stay: the cases ran before the fix and
+# a board rerun has not replaced them. Under #313.
 dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.*	^Image verification failed$
 dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_*	^Image comparison failed$
