@@ -34,6 +34,7 @@
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![allow(dead_code)]
+#![cfg(feature = "gpu-v3d")]
 
 /// The GL core's back-end types, as every test reaches them: glue71 reads
 /// `crate::backend`.
