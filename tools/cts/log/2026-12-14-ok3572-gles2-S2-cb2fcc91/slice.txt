@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-ok3572-gles2-S2-cb2fcc91: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=ok3572
+set=gles2
+commit=cb2fcc9128c485f53b1c795060ed1f915afce8e4
+date=2026-12-14
+result=cases
+scope=rows T6S2R01 T6S2R02 T6S2R03 T6S2R04 T6S2R05 T6S2R06 T6S2R07 T6S2R08 T6S2R09 T6S2R10 T6S2R11 T6S2R12 T6S2R13 T6S2R14 of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)
