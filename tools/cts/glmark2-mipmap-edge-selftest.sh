@@ -6,6 +6,7 @@
 # expected exit code and verdict.
 # gate-row: row: tools   glmark2-mipmap-edge-selftest.sh (glmark2-mipmap-edge.py on synthetic edges)
 # gate-row: run: selftest_row tools/cts/glmark2-mipmap-edge-selftest.sh
+# gate-row: reads: tools/cts/*
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/glmark2-mipmap-edge.py"

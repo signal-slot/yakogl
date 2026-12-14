@@ -14,6 +14,7 @@
 # Zephyr checks, and a pi4 run ignores the header.
 # gate-row: row: tools   common-images-fw-blob-selftest.sh (common-images.sh's AM62P firmware header step)
 # gate-row: run: selftest_row tools/cts/common-images-fw-blob-selftest.sh
+# gate-row: reads: tools/cts/*
 set -u
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at
