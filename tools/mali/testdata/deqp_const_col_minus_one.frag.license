@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The frag shader of the deqp_const_col_minus_one shape: modelled on dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_vec2_fragment (VK-GL-CTS 93bca01), a const highp mat2 with a -1.0 lane times a highp varying; it compiled before 59cea5ab7 and was refused as ColourForm after it.
