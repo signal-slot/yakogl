@@ -2882,9 +2882,12 @@ fn a_masked_integer_clear_fused_into_a_draw_is_the_quad_then_the_draw() {
 }
 
 /// An integer program that did not build refuses the integer quads by its
-/// own name and nothing else: an RGBA8 quad, the whole-target TLB clear of
-/// an integer target, and a depth-only quad on one (which writes no colour
-/// and keeps the float program) still draw.
+/// own name and nothing else: an RGBA8 quad and the whole-target TLB clear
+/// of an integer target still draw. A depth-only quad on an integer target
+/// is one of the integer quads: it writes no colour, but its TLB write is
+/// still issued and must be the RT's 32-bit one (`rt_writes_32b`; the float
+/// program's f16 pairs into an R32I or R32UI target broke the board,
+/// tests/es3_fbo_r32i_v3d.rs).
 #[test]
 fn a_failed_integer_clear_program_refuses_only_the_integer_quads() {
     let rig = Rig::new();
@@ -2902,14 +2905,13 @@ fn a_failed_integer_clear_program_refuses_only_the_integer_quads() {
     z.target_format = GLES_SURF_R32UI;
     (z.do_clear, z.clear_color_mask, z.clear_quad, z.do_clear_depth) = (false, 0, true, true);
     (z.scissor, z.scissor_rect) = (true, [0, 0, 8, 8]);
-    assert_eq!(draw(&z), 0, "{:?}", rig.gl.logs());
+    assert_eq!(draw(&z), -EINVAL, "the depth quad on the integer target needs the integer program");
     let mut f = clear_only(&rig);
     f.clear_color_mask = 0b0001;
     assert_eq!(draw(&f), 0, "the float quad still works");
     let draws = rig.draws();
-    assert_eq!(draws.len(), 2, "the depth quad and the RGBA8 quad");
-    assert_eq!(draws[0].fs_code, draws[1].fs_code, "both the float program");
-    assert_eq!(draws[0].st.colormask, 0, "the depth quad writes no colour");
+    assert_eq!(draws.len(), 1, "the RGBA8 quad alone");
+    assert_eq!(draws[0].st.colormask, 0b0001);
 }
 
 #[test]
