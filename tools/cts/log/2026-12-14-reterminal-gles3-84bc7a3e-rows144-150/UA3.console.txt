@@ -1,0 +1,2221 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image UA3 at 84bc7a3e: the console of the run (README.md)
+22:55:49 [!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+22:55:49 Debian GNU/Linux 13 reterminal ttyS0
+22:55:49 
+22:55:49 My IP address is <addr> <addr6>
+22:55:49 
+22:55:49 reterminal login: [!p]104[?7h[6n[32766;32766H[6n[   51.282055] ------------[ cut here ]------------
+22:55:49 [   51.287721] WARNING: CPU: 2 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+22:55:49 [   51.300121] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep brcmfmac_wcc binfmt_misc als_ltr30x(O) brcmfmac v3d hci_uart btbcm industrialio_triggered_buffer bluetooth brcmutil gpu_sched kfifo_buf rpi_hevc_dec drm_shmem_helper raspberrypi_hwmon industrialio bcm2835_codec(C) bcm2835_isp(C) cfg80211 ecdh_generic bcm2835_v4l2(C) ecc bcm2835_mmal_vchiq(C) videobuf2_vmalloc libaes v4l2_mem2mem vc_sm_cma(C) lis331dlh_i2c(O) rfkill videobuf2_dma_contig videobuf2_memops videobuf2_v4l2 videodev i2c_brcmstb videobuf2_common raspberrypi_gpiomem snd_bcm2835(C) mc gpio_keys nvmem_rmem joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper
+22:55:49 [   51.300316]  gpio_pca953x rtc_pcf8563 pinctrl_mcp23s08_i2c drm_kms_helper pinctrl_mcp23s08 mipi_dsi(O) regmap_i2c drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+22:55:49 [   51.423502] CPU: 2 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+22:55:49 [   51.437521] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+22:55:49 [   51.443867] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+22:55:49 [   51.451445] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+22:55:49 [   51.459556] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+22:55:49 [   51.466107] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+22:55:49 [   51.472554] sp : ffffffc08002b8b0
+22:55:49 [   51.476941] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8045474400
+22:55:49 [   51.485212] x26: ffffffdea7e68bb8 x25: 0000000bef2843a4 x24: ffffff8044664000
+22:55:49 [   51.493466] x23: ffffff8050184800 x22: 0000000000000001 x21: ffffff8041104508
+22:55:49 [   51.501731] x20: ffffff8042e90080 x19: 0000000000000001 x18: ffffffffffffffff
+22:55:49 [   51.509973] x17: ffffffa1e0576000 x16: ffffffdf19f3fff0 x15: 0000000000000000
+22:55:49 [   51.518210] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000055
+22:55:49 [   51.526442] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffdea7be5124
+22:55:49 [   51.534664] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000bf086b400
+22:55:49 [   51.542883] x5 : 000000000000005d x4 : 0000000000000000 x3 : 0000000040000000
+22:55:49 [   51.551100] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+22:55:49 [   51.559299] Call trace:
+22:55:49 [   51.562723]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+22:55:49 [   51.568829]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+22:55:49 [   51.574583]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+22:55:49 [   51.580152]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+22:55:49 [   51.586151]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+22:55:49 [   51.592623]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+22:55:49 [   51.601185]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+22:55:49 [   51.607191]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+22:55:49 [   51.613192]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+22:55:49 [   51.620420]  drm_atomic_commit+0xc0/0x110 [drm]
+22:55:49 [   51.626059]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+22:55:49 [   51.633725]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+22:55:49 [   51.641028]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+22:55:49 [   51.647187]  platform_shutdown+0x2c/0x48
+22:55:49 [   51.652075]  device_shutdown+0x150/0x278
+22:55:49 [   51.656955]  kernel_restart+0x48/0xc0
+22:55:49 [   51.661564]  __do_sys_reboot+0x1a8/0x240
+22:55:49 [   51.666427]  __arm64_sys_reboot+0x2c/0x40
+22:55:49 [   51.671363]  invoke_syscall+0x50/0x120
+22:55:49 [   51.676029]  el0_svc_common.constprop.0+0x48/0xf0
+22:55:49 [   51.681644]  do_el0_svc+0x24/0x38
+22:55:49 [   51.685837]  el0_svc+0x30/0xf8
+22:55:49 [   51.689754]  el0t_64_sync_handler+0x120/0x130
+22:55:49 [   51.694984]  el0t_64_sync+0x190/0x198
+22:55:49 [   51.699501] ---[ end trace 0000000000000000 ]---
+22:55:49 [   51.727426] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+22:55:49 [   51.735850] gpio-keys gpio_keys: failed to shutdown
+22:55:49 [   51.741670] reboot: Restarting system with command '0 tryboot'
+22:55:49  27.95 [sdcard] pieeprom.upd not found
+22:55:49  27.97 [sdcard] recover4.elf not found
+22:55:49  27.00 [sdcard] recovery.elf not found
+22:55:49  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+22:55:49  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+22:55:49  27.51 0x00c03140 0x00000000 0x00001fff
+22:55:49  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+22:55:49  27.09 Starting start4.elf @ 0xfec00200 partition 0
+22:55:49  27.33 PCI0 reset
+22:55:49  27.83 +
+22:55:49 
+22:55:49 MESS:00:00:28.083565:0: arasan: arasan_emmc_open
+22:55:49 MESS:00:00:28.085227:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+22:55:49 MESS:00:00:28.205465:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+22:55:49 MESS:00:00:28.218336:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+22:55:49 MESS:00:00:28.269166:0: boot-part: 0 fs-type: 0
+22:55:49 MESS:00:00:28.270578:0: boot-part: 0 fs-type: 3
+22:55:49 MESS:00:00:28.274956:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+22:55:49 MESS:00:00:28.441282:0: brfs: File read: /mfs/sd/tryboot.txt
+22:55:49 MESS:00:00:28.444107:0: brfs: File read: 164 bytes
+22:55:49 MESS:00:00:28.528990:0: HDMI1:EDID error reading EDID block 0 attempt 0
+22:55:49 MESS:00:00:28.533498:0: HDMI1:EDID giving up on reading EDID block 0
+22:55:49 MESS:00:00:28.539498:0: brfs: File read: /mfs/sd/tryboot.txt
+22:55:49 MESS:00:00:28.544202:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+22:55:49 MESS:00:00:28.551166:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+22:55:49 MESS:00:00:29.053063:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+22:55:49 MESS:00:00:29.058703:0: *** Restart logging
+22:55:49 MESS:00:00:29.061348:0: brfs: File read: 164 bytes
+22:55:49 MESS:00:00:29.131685:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+22:55:49 MESS:00:00:29.136710:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+22:55:49 MESS:00:00:29.149182:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+22:55:49 MESS:00:00:29.159127:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+22:55:49 MESS:00:00:29.162944:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+22:55:49 MESS:00:00:29.171700:0: HDMI0: hdmi_pixel_encoding: 300000000
+22:55:49 MESS:00:00:29.177190:0: HDMI1: hdmi_pixel_encoding: 300000000
+22:55:49 MESS:00:00:29.194197:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+22:55:49 MESS:00:00:29.208529:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+22:55:49 MESS:00:00:29.211825:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+22:55:49 MESS:00:00:29.252657:0: brfs: File read: 56810 bytes
+22:55:49 MESS:00:00:29.270485:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+22:55:49 MESS:00:00:29.335946:0: brfs: File read: 5887 bytes
+22:55:49 MESS:00:00:29.338631:0: brfs: File read: /mfs/sd/tryboot.txt
+22:55:49 MESS:00:00:29.388216:0: brfs: File read: 164 bytes
+22:55:49 MESS:00:00:29.391977:0: brfs: File read: /mfs/sd/cmdline.txt
+22:55:49 MESS:00:00:29.395391:0: Read command line from file 'cmdline.txt':
+22:55:49 MESS:00:00:29.401225:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+22:55:49 MESS:00:00:29.550561:0: brfs: File read: 195 bytes
+22:55:49 MESS:00:00:32.360139:0: brfs: File read: /mfs/sd/yakogl-UA3.bin
+22:55:49 MESS:00:00:32.362952:0: Loaded 'yakogl-UA3.bin' to 0x200000 size 0x101b290
+22:55:49 MESS:00:00:32.369565:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+22:55:49 MESS:00:00:32.378345:0: uart: Set PL011 baud rate to 103448.300000 Hz
+22:55:49 MESS:00:00:32.384865:0: uart: Baud rate change done...
+22:55:49 MESS:00:00:32.386889:0:board: watchdog armed
+22:55:49 *** Booting Zephyr OS build af17c0c8aa2a ***
+22:55:49 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+22:55:49 v3d_deqp: build 84bc7a3e3
+22:55:49 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+22:55:49 v3d_deqp: the record at 210 s after boot at the latest
+22:55:49 V3D clock 250000000 -> 500000000 Hz (0)
+22:55:49 deqp: case filter 'dEQP-GLES3.functional.uniform_api.value.initial.*'
+22:55:49 Writing test log into deqp.qpa
+22:55:49 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+22:55:49   target implementation = 'YakoGL-Zephyr'
+22:55:49 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+22:55:49 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+22:55:49 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+22:55:49 osal(v3d): UIFCFG 0x00000045
+22:55:49 osal(v3d): ready: carve-out 48 MiB at phys 0x33ab000, GPU VA 0x181000..0x3100000
+22:55:49 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+22:55:49 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+22:55:49 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+22:55:49 yakogl/v3d: clear program built: 400 bytes of code
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_both'..
+22:55:49 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_both
+22:55:49 v3d_deqp: case #0 P 237ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_fragment'..
+22:55:49 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #1 P 87ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #2 P 94ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_both
+22:55:49 v3d_deqp: case #3 P 83ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_fragment
+22:55:49 v3d_deqp: case #4 P 60ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_vertex
+22:55:49 v3d_deqp: case #5 P 65ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_both
+22:55:49 v3d_deqp: case #6 P 84ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_fragment
+22:55:49 v3d_deqp: case #7 P 60ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_vertex
+22:55:49 v3d_deqp: case #8 P 66ms k2/14 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_both
+22:55:49 v3d_deqp: case #9 P 258ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #10 P 137ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #11 P 162ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_both
+22:55:49 v3d_deqp: case #12 P 90ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_fragment
+22:55:49 v3d_deqp: case #13 P 65ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_vertex
+22:55:49 v3d_deqp: case #14 P 69ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_both
+22:55:49 v3d_deqp: case #15 P 86ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #16 P 60ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #17 P 66ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.array_in_struct.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_both
+22:55:49 v3d_deqp: case #18 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_fragment
+22:55:49 v3d_deqp: case #19 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_vertex
+22:55:49 v3d_deqp: case #20 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_both
+22:55:49 v3d_deqp: case #21 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_fragment
+22:55:49 v3d_deqp: case #22 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_vertex
+22:55:49 v3d_deqp: case #23 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_both
+22:55:49 v3d_deqp: case #24 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_fragment
+22:55:49 v3d_deqp: case #25 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_vertex
+22:55:49 v3d_deqp: case #26 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bool_api_uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_both
+22:55:49 v3d_deqp: case #27 P 43ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_fragment
+22:55:49 v3d_deqp: case #28 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_vertex
+22:55:49 v3d_deqp: case #29 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_both
+22:55:49 v3d_deqp: case #30 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_fragment
+22:55:49 v3d_deqp: case #31 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_vertex
+22:55:49 v3d_deqp: case #32 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_both
+22:55:49 v3d_deqp: case #33 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_fragment
+22:55:49 v3d_deqp: case #34 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_vertex
+22:55:49 v3d_deqp: case #35 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec2_api_uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_both
+22:55:49 v3d_deqp: case #36 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_fragment
+22:55:49 v3d_deqp: case #37 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_vertex
+22:55:49 v3d_deqp: case #38 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_both
+22:55:49 v3d_deqp: case #39 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_fragment
+22:55:49 v3d_deqp: case #40 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_vertex
+22:55:49 v3d_deqp: case #41 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_both
+22:55:49 v3d_deqp: case #42 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_fragment
+22:55:49 v3d_deqp: case #43 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_vertex
+22:55:49 v3d_deqp: case #44 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec3_api_uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_both
+22:55:49 v3d_deqp: case #45 P 49ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_fragment
+22:55:49 v3d_deqp: case #46 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_vertex
+22:55:49 v3d_deqp: case #47 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_both
+22:55:49 v3d_deqp: case #48 P 49ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_fragment
+22:55:49 v3d_deqp: case #49 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_vertex
+22:55:49 v3d_deqp: case #50 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_both
+22:55:49 v3d_deqp: case #51 P 48ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_fragment
+22:55:49 v3d_deqp: case #52 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_vertex
+22:55:49 v3d_deqp: case #53 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.bvec4_api_uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_both
+22:55:49 v3d_deqp: case #54 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_fragment
+22:55:49 v3d_deqp: case #55 P 36ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_vertex
+22:55:49 v3d_deqp: case #56 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_both
+22:55:49 v3d_deqp: case #57 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_fragment
+22:55:49 v3d_deqp: case #58 P 36ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_vertex
+22:55:49 v3d_deqp: case #59 P 36ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_both
+22:55:49 v3d_deqp: case #60 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_fragment
+22:55:49 v3d_deqp: case #61 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_vertex
+22:55:49 v3d_deqp: case #62 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_both
+22:55:49 v3d_deqp: case #63 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_fragment
+22:55:49 v3d_deqp: case #64 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_vertex
+22:55:49 v3d_deqp: case #65 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_both
+22:55:49 v3d_deqp: case #66 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_fragment
+22:55:49 v3d_deqp: case #67 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_vertex
+22:55:49 v3d_deqp: case #68 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_both
+22:55:49 v3d_deqp: case #69 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_fragment
+22:55:49 v3d_deqp: case #70 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_vertex
+22:55:49 v3d_deqp: case #71 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_both
+22:55:49 v3d_deqp: case #72 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_fragment
+22:55:49 v3d_deqp: case #73 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_vertex
+22:55:49 v3d_deqp: case #74 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_both
+22:55:49 v3d_deqp: case #75 P 48ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_fragment
+22:55:49 v3d_deqp: case #76 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_vertex
+22:55:49 v3d_deqp: case #77 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat2x4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_both
+22:55:49 v3d_deqp: case #78 P 49ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_fragment
+22:55:49 v3d_deqp: case #79 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_vertex
+22:55:49 v3d_deqp: case #80 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_both
+22:55:49 v3d_deqp: case #81 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_fragment
+22:55:49 v3d_deqp: case #82 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_vertex
+22:55:49 v3d_deqp: case #83 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_both
+22:55:49 v3d_deqp: case #84 P 57ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_fragment
+22:55:49 v3d_deqp: case #85 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_vertex
+22:55:49 v3d_deqp: case #86 P 48ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat3x4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_both
+22:55:49 v3d_deqp: case #87 P 68ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_fragment
+22:55:49 v3d_deqp: case #88 P 50ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_vertex
+22:55:49 v3d_deqp: case #89 P 53ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_both
+22:55:49 v3d_deqp: case #90 P 48ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_fragment
+22:55:49 v3d_deqp: case #91 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_vertex
+22:55:49 v3d_deqp: case #92 P 43ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_both
+22:55:49 v3d_deqp: case #93 P 56ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_fragment
+22:55:49 v3d_deqp: case #94 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_vertex
+22:55:49 v3d_deqp: case #95 P 48ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.mat4x3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_both
+22:55:49 v3d_deqp: case #96 P 43ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_fragment
+22:55:49 v3d_deqp: case #97 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_vertex
+22:55:49 v3d_deqp: case #98 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.sampler2D_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_both
+22:55:49 v3d_deqp: case #99 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_fragment
+22:55:49 v3d_deqp: case #100 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_vertex
+22:55:49 v3d_deqp: case #101 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.samplerCube_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_both
+22:55:49 v3d_deqp: case #102 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_fragment
+22:55:49 v3d_deqp: case #103 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_vertex
+22:55:49 v3d_deqp: case #104 P 36ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_both
+22:55:49 v3d_deqp: case #105 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_fragment
+22:55:49 v3d_deqp: case #106 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_vertex
+22:55:49 v3d_deqp: case #107 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_both
+22:55:49 v3d_deqp: case #108 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_fragment
+22:55:49 v3d_deqp: case #109 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_vertex
+22:55:49 v3d_deqp: case #110 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_both
+22:55:49 v3d_deqp: case #111 P 41ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_fragment
+22:55:49 v3d_deqp: case #112 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_vertex
+22:55:49 v3d_deqp: case #113 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_both
+22:55:49 v3d_deqp: case #114 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_fragment
+22:55:49 v3d_deqp: case #115 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_vertex
+22:55:49 v3d_deqp: case #116 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_both
+22:55:49 v3d_deqp: case #117 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_fragment
+22:55:49 v3d_deqp: case #118 P 37ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_vertex
+22:55:49 v3d_deqp: case #119 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_both
+22:55:49 v3d_deqp: case #120 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_fragment
+22:55:49 v3d_deqp: case #121 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_vertex
+22:55:49 v3d_deqp: case #122 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic.vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_both
+22:55:49 v3d_deqp: case #123 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_fragment
+22:55:49 v3d_deqp: case #124 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_vertex
+22:55:49 v3d_deqp: case #125 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_both
+22:55:49 v3d_deqp: case #126 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_fragment
+22:55:49 v3d_deqp: case #127 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_vertex
+22:55:49 v3d_deqp: case #128 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_both
+22:55:49 v3d_deqp: case #129 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_fragment
+22:55:49 v3d_deqp: case #130 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_vertex
+22:55:49 v3d_deqp: case #131 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bool_api_uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_both
+22:55:49 v3d_deqp: case #132 P 84ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_fragment
+22:55:49 v3d_deqp: case #133 P 55ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_vertex
+22:55:49 v3d_deqp: case #134 P 70ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_both
+22:55:49 v3d_deqp: case #135 P 85ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_fragment
+22:55:49 v3d_deqp: case #136 P 54ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_vertex
+22:55:49 v3d_deqp: case #137 P 70ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_both
+22:55:49 v3d_deqp: case #138 P 84ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_fragment
+22:55:49 v3d_deqp: case #139 P 55ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_vertex
+22:55:49 v3d_deqp: case #140 P 70ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.bvec4_api_uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_both
+22:55:49 v3d_deqp: case #141 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_fragment
+22:55:49 v3d_deqp: case #142 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_vertex
+22:55:49 v3d_deqp: case #143 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_both
+22:55:49 v3d_deqp: case #144 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_fragment
+22:55:49 v3d_deqp: case #145 P 38ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_vertex
+22:55:49 v3d_deqp: case #146 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_both
+22:55:49 v3d_deqp: case #147 P 59ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_fragment
+22:55:49 v3d_deqp: case #148 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_vertex
+22:55:49 v3d_deqp: case #149 P 51ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_both
+22:55:49 v3d_deqp: case #150 P 154ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_fragment
+22:55:49 v3d_deqp: case #151 P 92ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_vertex
+22:55:49 v3d_deqp: case #152 P 100ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.mat4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_both
+22:55:49 v3d_deqp: case #153 P 55ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_fragment
+22:55:49 v3d_deqp: case #154 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_vertex
+22:55:49 v3d_deqp: case #155 P 48ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.sampler2D_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_both
+22:55:49 v3d_deqp: case #156 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_fragment
+22:55:49 v3d_deqp: case #157 P 39ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_vertex
+22:55:49 v3d_deqp: case #158 P 40ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_both
+22:55:49 v3d_deqp: case #159 P 59ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_fragment
+22:55:49 v3d_deqp: case #160 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_vertex
+22:55:49 v3d_deqp: case #161 P 51ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_both
+22:55:49 v3d_deqp: case #162 P 58ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_fragment
+22:55:49 v3d_deqp: case #163 P 47ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_vertex
+22:55:49 v3d_deqp: case #164 P 49ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_array.vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_both
+22:55:49 v3d_deqp: case #165 P 52ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #166 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #167 P 49ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_both
+22:55:49 v3d_deqp: case #168 P 45ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_fragment
+22:55:49 v3d_deqp: case #169 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_vertex
+22:55:49 v3d_deqp: case #170 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_both
+22:55:49 v3d_deqp: case #171 P 46ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_fragment
+22:55:49 v3d_deqp: case #172 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_vertex
+22:55:49 v3d_deqp: case #173 P 43ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_both
+22:55:49 v3d_deqp: case #174 P 83ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #175 P 61ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #176 P 62ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_both
+22:55:49 v3d_deqp: case #177 P 55ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_fragment
+22:55:49 v3d_deqp: case #178 P 48ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_vertex
+22:55:49 v3d_deqp: case #179 P 51ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.sampler2D_samplerCube_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_both
+22:55:49 v3d_deqp: case #180 P 47ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #181 P 42ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #182 P 44ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.basic_struct.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.both
+22:55:49 v3d_deqp: case #183 P 85ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.fragment
+22:55:49 v3d_deqp: case #184 P 60ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.vertex
+22:55:49 v3d_deqp: case #185 P 62ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic.vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.both
+22:55:49 v3d_deqp: case #186 P 92ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.fragment
+22:55:49 v3d_deqp: case #187 P 64ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.vertex
+22:55:49 v3d_deqp: case #188 P 68ms k2/19 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_basic_array.vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.both
+22:55:49 v3d_deqp: case #189 P 245ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.fragment
+22:55:49 v3d_deqp: case #190 P 131ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.vertex
+22:55:49 v3d_deqp: case #191 P 158ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_both
+22:55:49 v3d_deqp: case #192 P 129ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #193 P 73ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #194 P 98ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_both
+22:55:49 v3d_deqp: case #195 P 88ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_fragment
+22:55:49 v3d_deqp: case #196 P 62ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_vertex
+22:55:49 v3d_deqp: case #197 P 68ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_both
+22:55:49 v3d_deqp: case #198 P 88ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_fragment
+22:55:49 v3d_deqp: case #199 P 62ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_vertex
+22:55:49 v3d_deqp: case #200 P 67ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_both
+22:55:49 v3d_deqp: case #201 P 283ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #202 P 159ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #203 P 166ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_both
+22:55:49 v3d_deqp: case #204 P 93ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_fragment
+22:55:49 v3d_deqp: case #205 P 69ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_vertex
+22:55:49 v3d_deqp: case #206 P 71ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.sampler2D_samplerCube_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_both
+22:55:49 v3d_deqp: case #207 P 89ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #208 P 63ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #209 P 66ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.nested_structs_arrays.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_both
+22:55:49 v3d_deqp: case #210 P 100ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #211 P 60ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #212 P 80ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_both
+22:55:49 v3d_deqp: case #213 P 69ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_fragment
+22:55:49 v3d_deqp: case #214 P 53ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_vertex
+22:55:49 v3d_deqp: case #215 P 57ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_both
+22:55:49 v3d_deqp: case #216 P 66ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_fragment
+22:55:49 v3d_deqp: case #217 P 52ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_vertex
+22:55:49 v3d_deqp: case #218 P 55ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_both
+22:55:49 v3d_deqp: case #219 P 199ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #220 P 112ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #221 P 128ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_both
+22:55:49 v3d_deqp: case #222 P 78ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_fragment
+22:55:49 v3d_deqp: case #223 P 59ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_vertex
+22:55:49 v3d_deqp: case #224 P 63ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.sampler2D_samplerCube_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_both
+22:55:49 v3d_deqp: case #225 P 68ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #226 P 52ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #227 P 55ms k2/29 c20140/20140 r0 dEQP-GLES3.functional.uniform_api.value.initial.get_uniform.struct_in_array.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_both
+22:55:49 v3d_deqp: case #228 P 123ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #229 P 69ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #230 P 92ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_both
+22:55:49 v3d_deqp: case #231 P 83ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_fragment
+22:55:49 v3d_deqp: case #232 P 58ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_vertex
+22:55:49 v3d_deqp: case #233 P 64ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_both
+22:55:49 v3d_deqp: case #234 P 84ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_fragment
+22:55:49 v3d_deqp: case #235 P 58ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_vertex
+22:55:49 v3d_deqp: case #236 P 65ms k2/29 c20141/20155 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_both
+22:55:49 v3d_deqp: case #237 P 257ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #238 P 137ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #239 P 161ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_both
+22:55:49 v3d_deqp: case #240 P 84ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #241 P 59ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #242 P 64ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.array_in_struct.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_both
+22:55:49 v3d_deqp: case #243 P 38ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_fragment
+22:55:49 v3d_deqp: case #244 P 35ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_vertex
+22:55:49 v3d_deqp: case #245 P 37ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bool_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_both
+22:55:49 v3d_deqp: case #246 P 40ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_fragment
+22:55:49 v3d_deqp: case #247 P 36ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_vertex
+22:55:49 v3d_deqp: case #248 P 39ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_both
+22:55:49 v3d_deqp: case #249 P 43ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_fragment
+22:55:49 v3d_deqp: case #250 P 37ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_vertex
+22:55:49 v3d_deqp: case #251 P 41ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_both
+22:55:49 v3d_deqp: case #252 P 45ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_fragment
+22:55:49 v3d_deqp: case #253 P 38ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_vertex
+22:55:49 v3d_deqp: case #254 P 43ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_both
+22:55:49 v3d_deqp: case #255 P 36ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_fragment
+22:55:49 v3d_deqp: case #256 P 36ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_vertex
+22:55:49 v3d_deqp: case #257 P 35ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_both
+22:55:49 v3d_deqp: case #258 P 36ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_fragment
+22:55:49 v3d_deqp: case #259 P 35ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_vertex
+22:55:49 v3d_deqp: case #260 P 35ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_both
+22:55:49 v3d_deqp: case #261 P 38ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_fragment
+22:55:49 v3d_deqp: case #262 P 36ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_vertex
+22:55:49 v3d_deqp: case #263 P 37ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_both
+22:55:49 v3d_deqp: case #264 P 39ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_fragment
+22:55:49 v3d_deqp: case #265 P 37ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_vertex
+22:55:49 v3d_deqp: case #266 P 38ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_both
+22:55:49 v3d_deqp: case #267 P 40ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_fragment
+22:55:49 v3d_deqp: case #268 P 37ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_vertex
+22:55:49 v3d_deqp: case #269 P 38ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_both
+22:55:49 v3d_deqp: case #270 P 40ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_fragment
+22:55:49 v3d_deqp: case #271 P 37ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_vertex
+22:55:49 v3d_deqp: case #272 P 39ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_both
+22:55:49 v3d_deqp: case #273 P 43ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_fragment
+22:55:49 v3d_deqp: case #274 P 39ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_vertex
+22:55:49 v3d_deqp: case #275 P 40ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_both
+22:55:49 v3d_deqp: case #276 P 47ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_fragment
+22:55:49 v3d_deqp: case #277 P 40ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_vertex
+22:55:49 v3d_deqp: case #278 P 43ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat2x4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_both
+22:55:49 v3d_deqp: case #279 P 48ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_fragment
+22:55:49 v3d_deqp: case #280 P 41ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_vertex
+22:55:49 v3d_deqp: case #281 P 43ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_both
+22:55:49 v3d_deqp: case #282 P 43ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_fragment
+22:55:49 v3d_deqp: case #283 P 38ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_vertex
+22:55:49 v3d_deqp: case #284 P 41ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_both
+22:55:49 v3d_deqp: case #285 P 56ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_fragment
+22:55:49 v3d_deqp: case #286 P 44ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_vertex
+22:55:49 v3d_deqp: case #287 P 48ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat3x4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_both
+22:55:49 v3d_deqp: case #288 P 66ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_fragment
+22:55:49 v3d_deqp: case #289 P 49ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_vertex
+22:55:49 v3d_deqp: case #290 P 53ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_both
+22:55:49 v3d_deqp: case #291 P 46ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_fragment
+22:55:49 v3d_deqp: case #292 P 40ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_vertex
+22:55:49 v3d_deqp: case #293 P 43ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_both
+22:55:49 v3d_deqp: case #294 P 55ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_fragment
+22:55:49 v3d_deqp: case #295 P 44ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_vertex
+22:55:49 v3d_deqp: case #296 P 47ms k2/29 c20141/20157 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.mat4x3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_both
+22:55:49 v3d_deqp: case #297 P 42ms k2/29 c20141/20167 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_fragment
+22:55:49 v3d_deqp: case #298 P 40ms k2/29 c20141/20167 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_vertex
+22:55:49 v3d_deqp: case #299 P 40ms k2/29 c20141/20167 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.sampler2D_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_both'..
+22:55:49   cube-bind: 0x152d000 unit 0 kick 301 (draw)
+22:55:49   cube(draw) @0x152d000 32x32 x6: fmt 0, cpu 0x1e62c000 - not dumped
+22:55:49   cube-bind: 0x152d000 unit 0 kick 301 (draw)
+22:55:49   cube(draw) @0x152d000 32x32 x6: fmt 0, cpu 0x1e62c000 - not dumped
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_both
+22:55:49 v3d_deqp: case #300 P 63ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_fragment'..
+22:55:49   cube-bind: 0x152d000 unit 0 kick 302 (draw)
+22:55:49   cube(draw) @0x152d000 32x32 x6: fmt 0, cpu 0x1e62c000 - not dumped
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_fragment
+22:55:49 v3d_deqp: case #301 P 50ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_vertex'..
+22:55:49   cube-bind: 0x152d000 unit 0 kick 303 (draw)
+22:55:49   cube(draw) @0x152d000 32x32 x6: fmt 0, cpu 0x1e62c000 - not dumped
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_vertex
+22:55:49 v3d_deqp: case #302 P 51ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.samplerCube_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_both
+22:55:49 v3d_deqp: case #303 P 36ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_fragment
+22:55:49 v3d_deqp: case #304 P 35ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_vertex
+22:55:49 v3d_deqp: case #305 P 36ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_both
+22:55:49 v3d_deqp: case #306 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_fragment
+22:55:49 v3d_deqp: case #307 P 36ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_vertex
+22:55:49 v3d_deqp: case #308 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_both
+22:55:49 v3d_deqp: case #309 P 39ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_fragment
+22:55:49 v3d_deqp: case #310 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_vertex
+22:55:49 v3d_deqp: case #311 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_both
+22:55:49 v3d_deqp: case #312 P 40ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_fragment
+22:55:49 v3d_deqp: case #313 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_vertex
+22:55:49 v3d_deqp: case #314 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_both
+22:55:49 v3d_deqp: case #315 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_fragment
+22:55:49 v3d_deqp: case #316 P 36ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_vertex
+22:55:49 v3d_deqp: case #317 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_both
+22:55:49 v3d_deqp: case #318 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_fragment
+22:55:49 v3d_deqp: case #319 P 36ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_vertex
+22:55:49 v3d_deqp: case #320 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec3_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_both
+22:55:49 v3d_deqp: case #321 P 39ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_fragment
+22:55:49 v3d_deqp: case #322 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_vertex
+22:55:49 v3d_deqp: case #323 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic.vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_both
+22:55:49 v3d_deqp: case #324 P 42ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_fragment
+22:55:49 v3d_deqp: case #325 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_vertex
+22:55:49 v3d_deqp: case #326 P 41ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bool_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_both
+22:55:49 v3d_deqp: case #327 P 81ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_fragment
+22:55:49 v3d_deqp: case #328 P 52ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_vertex
+22:55:49 v3d_deqp: case #329 P 66ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_both
+22:55:49 v3d_deqp: case #330 P 40ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_fragment
+22:55:49 v3d_deqp: case #331 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_vertex
+22:55:49 v3d_deqp: case #332 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.float_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_both
+22:55:49 v3d_deqp: case #333 P 40ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_fragment
+22:55:49 v3d_deqp: case #334 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_vertex
+22:55:49 v3d_deqp: case #335 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.int_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_both
+22:55:49 v3d_deqp: case #336 P 58ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_fragment
+22:55:49 v3d_deqp: case #337 P 45ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_vertex
+22:55:49 v3d_deqp: case #338 P 50ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_both
+22:55:49 v3d_deqp: case #339 P 153ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_fragment
+22:55:49 v3d_deqp: case #340 P 92ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_vertex
+22:55:49 v3d_deqp: case #341 P 98ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.mat4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_both
+22:55:49 v3d_deqp: case #342 P 54ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_fragment
+22:55:49 v3d_deqp: case #343 P 46ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_vertex
+22:55:49 v3d_deqp: case #344 P 47ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.sampler2D_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_both
+22:55:49 v3d_deqp: case #345 P 40ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_fragment
+22:55:49 v3d_deqp: case #346 P 37ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_vertex
+22:55:49 v3d_deqp: case #347 P 38ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uint_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_both
+22:55:49 v3d_deqp: case #348 P 58ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_fragment
+22:55:49 v3d_deqp: case #349 P 45ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_vertex
+22:55:49 v3d_deqp: case #350 P 50ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_both
+22:55:49 v3d_deqp: case #351 P 57ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_fragment
+22:55:49 v3d_deqp: case #352 P 46ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_vertex
+22:55:49 v3d_deqp: case #353 P 48ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_array.vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_both
+22:55:49 v3d_deqp: case #354 P 51ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #355 P 42ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #356 P 48ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_both
+22:55:49 v3d_deqp: case #357 P 45ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_fragment
+22:55:49 v3d_deqp: case #358 P 41ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_vertex
+22:55:49 v3d_deqp: case #359 P 42ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_both
+22:55:49 v3d_deqp: case #360 P 45ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_fragment
+22:55:49 v3d_deqp: case #361 P 41ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_vertex
+22:55:49 v3d_deqp: case #362 P 42ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_both
+22:55:49 v3d_deqp: case #363 P 82ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #364 P 59ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #365 P 62ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_both
+22:55:49 v3d_deqp: case #366 P 45ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #367 P 41ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #368 P 42ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.basic_struct.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.both
+22:55:49 v3d_deqp: case #369 P 84ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.fragment
+22:55:49 v3d_deqp: case #370 P 59ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.vertex
+22:55:49 v3d_deqp: case #371 P 61ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic.vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.both
+22:55:49 v3d_deqp: case #372 P 91ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.fragment
+22:55:49 v3d_deqp: case #373 P 62ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.vertex
+22:55:49 v3d_deqp: case #374 P 68ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_basic_array.vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.both
+22:55:49 v3d_deqp: case #375 P 244ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.fragment
+22:55:49 v3d_deqp: case #376 P 129ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.vertex
+22:55:49 v3d_deqp: case #377 P 156ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.multiple_nested_structs_arrays.vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_both
+22:55:49 v3d_deqp: case #378 P 128ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #379 P 72ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #380 P 97ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_both
+22:55:49 v3d_deqp: case #381 P 87ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_fragment
+22:55:49 v3d_deqp: case #382 P 61ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_vertex
+22:55:49 v3d_deqp: case #383 P 66ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_both
+22:55:49 v3d_deqp: case #384 P 87ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_fragment
+22:55:49 v3d_deqp: case #385 P 61ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_vertex
+22:55:49 v3d_deqp: case #386 P 65ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_both
+22:55:49 v3d_deqp: case #387 P 282ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #388 P 159ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #389 P 164ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_both
+22:55:49 v3d_deqp: case #390 P 86ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #391 P 62ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #392 P 65ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.nested_structs_arrays.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_both
+22:55:49 v3d_deqp: case #393 P 99ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_fragment
+22:55:49 v3d_deqp: case #394 P 59ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_vertex
+22:55:49 v3d_deqp: case #395 P 78ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.bool_bvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_both
+22:55:49 v3d_deqp: case #396 P 68ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_fragment
+22:55:49 v3d_deqp: case #397 P 52ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_vertex
+22:55:49 v3d_deqp: case #398 P 56ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.float_vec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_both
+22:55:49 v3d_deqp: case #399 P 65ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_fragment
+22:55:49 v3d_deqp: case #400 P 51ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_vertex
+22:55:49 v3d_deqp: case #401 P 54ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.int_ivec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_both
+22:55:49 v3d_deqp: case #402 P 198ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_fragment
+22:55:49 v3d_deqp: case #403 P 111ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_vertex
+22:55:49 v3d_deqp: case #404 P 126ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.mat4_mat2_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_both'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_both
+22:55:49 v3d_deqp: case #405 P 66ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_both
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_fragment'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_fragment
+22:55:49 v3d_deqp: case #406 P 51ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_fragment
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 Test case 'dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_vertex'..
+22:55:49 deqp: Pass dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_vertex
+22:55:49 v3d_deqp: case #407 P 54ms k2/29 c20141/20214 r0 dEQP-GLES3.functional.uniform_api.value.initial.render.struct_in_array.uint_uvec4_vertex
+22:55:49   Pass (Passed)
+22:55:49 
+22:55:49 DONE!
+22:55:49 
+22:55:49 Test run totals:
+22:55:49   Passed:        408/408 (100.0%)
+22:55:49   Failed:        0/408 (0.0%)
+22:55:49   Not supported: 0/408 (0.0%)
+22:55:49   Warnings:      0/408 (0.0%)
+22:55:49   Waived:        0/408 (0.0%)
+22:55:49 deqp: done: 408 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+22:55:49 deqp: summary: 408 cases begun, 408 with a result, 0 without
+22:55:49 v3d_deqp DONE, all passed: build 84bc7a3e3, filter 'dEQP-GLES3.functional.uniform_api.value.initial.*'
+22:55:49   408 cases in 24420 ms, record at 24 s after boot, reset at ~250 s
+22:55:49   totals: P 408  (R: not passed, a draw was refused in it; passed with one refused: 0)
+22:55:49   done: 408 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+22:55:49   summary: 408 cases begun, 408 with a result, 0 without
+22:55:49   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 29; slowest #201 283 ms
+22:55:49   carve-out (KiB, of 48636): after #0 20140, last 20141, high-water 20214
+22:55:49   jobs: slow in 0 cases; no job hung or timed out
+22:55:49 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+22:55:49 FIRST FAILURE: none (no timeout)
+22:55:49 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+22:55:49 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+22:55:49 binning by interrupt (IRQ 106): 408 interrupts, 0 overflow blocks fed by the ISR
+22:55:49 carve-out: 20096000 bytes used now, 20699136 at most, of 49803264; 0 frees held
+22:55:49 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+22:55:49 carve-out find: 398 calls, 19924 map reads (50 a call, at most 1153 in one); free runs 2, longest 29704704 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+22:55:49 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 408 jobs ended; emitted 3780, skipped 0; groups compared 0, mismatches 0
+22:55:49 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+22:55:49 UIFCFG 0x00000045 (read at init)
+22:55:49 log: 0 causes logged once, 0 repeats not printed
+22:55:49 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+22:55:49     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+22:55:49   128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+22:55:49   256 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+22:55:49   384 PPPPPPPPPPPPPPPPPPPPPPPP
+22:55:49 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+22:55:49 driver: osal(v3d): UIFCFG 0x00000045
+22:55:49 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33ab000, GPU VA 0x181000..0x3100000
+22:55:49 driver: ... 6 more lines (UART)
+22:55:49 v3d_deqp: build 84bc7a3e3 DONE, all passed: 408 cases, P 408 F 0 R 0 N 0 other 0
