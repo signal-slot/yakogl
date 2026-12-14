@@ -189,7 +189,11 @@
 #                the console file the agent fills from serial_read
 #                (tools/board.sh's "The am62p console file", README.md
 #                section 2e); no RESOURCE_AM62P_CONSOLE_HOST/PORT is needed
-#   BOARD_HDMI_TIMINGS  the Pi 4 panel's hdmi_timings (tools/board.sh)
+#                reterminal (cm4): RETERMINAL_CONSOLE_LOG=<path> (or BOARD_CONSOLE_LOG)
+#                is BOARD_UART=file:<path>, the console file route of a held
+#                reterminal-console lease; no retry loop
+#   BOARD_HDMI_TIMINGS  the Pi 4 panel's hdmi_timings (tools/board.sh); required
+#                for pi4 only, optional for the reterminal
 # The two Verdins boot by U-Boot from the eMMC (BOARD_BOOT=uboot-mmc), the
 # Pi 4 by the firmware's tryboot (board.sh's default). Everything the build
 # needs comes from tools/cts/deps-env.sh's layout; a missing entry is named and
@@ -339,7 +343,7 @@ dated_record() {
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 deqp | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 common|deqp | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -357,7 +361,7 @@ if [ "$board" = stm32mp257f-dk ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test image) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
 fi
 if [ "$board" = reterminal ]; then
-    case "$what" in deqp) ;; *) die "$what is not staged for the reterminal: only 'deqp' (tools/cts/pi4-full-tree.txt, built and run by tools/board.sh reterminal tree)" ;; esac
+    case "$what" in common | deqp) ;; *) die "$what is not staged for the reterminal: only 'common' (glmark2 and gl_test, tools/cts/cts-common.sh reterminal) and 'deqp' (tools/cts/pi4-full-tree.txt, built and run by tools/board.sh reterminal tree)" ;; esac
 fi
 case "$what" in common | deqp) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
@@ -573,7 +577,8 @@ if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     case "$board:$what" in
     *:common)
         echo "board-stage.sh\$ tools/cts/cts-common.sh $board build build/common/$board-$H8"
-        echo "board-stage.sh\$ tools/cts/cts-common.sh $board run build/common/$board-$H8 records/$board/common-$H8" ;;
+        echo "board-stage.sh\$ tools/cts/cts-common.sh $board run build/common/$board-$H8 records/$board/common-$H8"
+        [ "$board" != reterminal ] || echo "board-stage.sh: measured on the reTerminal (a CM4), not on the Pi 4; console from RETERMINAL_CONSOLE_LOG (BOARD_UART=file:), else the reterminal-console lease; BOARD_HDMI_TIMINGS optional" ;;
     am62p:deqp)
         echo "board-stage.sh\$ tools/cts/am62p-deqp-images.sh tools/cts/am62p-full-tree.txt build/deqp/am62p-$H8 $H8 > build/deqp/am62p-$H8/build.out"
         tools/cts/am62p-deqp-images.sh --dry-run tools/cts/am62p-full-tree.txt "build/deqp/am62p-$H8" "$H8" | sed 's/^/  /' || die "the image listing failed (above)"
@@ -629,11 +634,13 @@ else
         chost=RESOURCE_${key}_CONSOLE_HOST cport=RESOURCE_${key}_CONSOLE_PORT
         # the AM62P's console file mode: BOARD_CONSOLE_LOG wins, as in board.sh
         if [ "$board" = am62p ] && [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
+        # the reTerminal's: RETERMINAL_CONSOLE_LOG (or BOARD_CONSOLE_LOG) is the console file route; the leased console's MCP holds the one RFC 2217 client
+        if [ "$board" = reterminal ] && [ -z "${BOARD_UART:-}" ] && [ -n "${RETERMINAL_CONSOLE_LOG:-${BOARD_CONSOLE_LOG:-}}" ]; then BOARD_UART="file:${RETERMINAL_CONSOLE_LOG:-$BOARD_CONSOLE_LOG}"; fi
         if [ -z "${BOARD_UART:-}" ] && [ -n "${!chost:-}" ] && [ -n "${!cport:-}" ]; then
             BOARD_UART=${!chost}:${!cport}
         fi
         export BOARD_UART=${BOARD_UART:-}
-        [ -n "$BOARD_UART" ] || die "no console: set BOARD_UART, or lease target:$board-console ($chost, $cport)$([ "$board" = am62p ] && echo "; holding that lease yourself (its MCP holds the bridge), set BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path>, the console file mode (tools/cts/README.md section 2e)")"
+        [ -n "$BOARD_UART" ] || die "no console: set BOARD_UART, or lease target:$board-console ($chost, $cport)$([ "$board" = reterminal ] && echo "; holding that lease yourself (its MCP holds the one RFC 2217 client), set RETERMINAL_CONSOLE_LOG=<path> (BOARD_UART=file:<path>), the console file route")$([ "$board" = am62p ] && echo "; holding that lease yourself (its MCP holds the bridge), set BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path>, the console file mode (tools/cts/README.md section 2e)")"
     fi
     [ "$board" = pi4 ] || [ "$board" = reterminal ] || [ "$board" = pi5 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
     if [ "$board" = pi4 ] && [ -z "${BOARD_HDMI_TIMINGS:-}" ]; then
