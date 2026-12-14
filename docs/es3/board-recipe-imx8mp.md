@@ -1387,6 +1387,83 @@ README of an earlier X2 slice does. What the first X2 slice measured for the nex
   not counted. Naming many fails cheaply needs a host that can be `board.sh`'s `BOARD_UART`
   (`host:port` raw bridge) for a `NAMES=0` run with `tools/cts/deqp-uart-tally.py`.
 
+### Running on the Armadillo-X2: the one-commit campaign sessions (c00 onward)
+
+The Verdin i.MX8MP is away (off the farm since 2026-11-16, no return date), so every session of this campaign is
+measured on the Armadillo-X2 (same i.MX 8M Plus, GC7000UL), and each record and README says so. One campaign
+commit serves all sessions; the slices are `tools/cts/log/<date>-x2-gles3-<sha8>-rowsAA-BB` (one slice per
+session; the READMEs of `2026-12-1x-x2-gles3-5b091df8-rows01-13` and its successors quote what ran). Later
+sessions only add a slice; none re-measures an earlier one. This section is the procedure those sessions used; the
+05769bf2 section above is the older X2 run. Names only below: `BOARD_HOST` comes from the board resource's
+environment and `BOARD_UART` from the console resource's; never write their values into a file.
+
+1. **The deps environment, exported.** A fresh shell has none of the paths the scripts read. Export them, do not
+   only print them:
+   ```sh
+   set -a; eval "$(tools/cts/deps-env.sh --present imx8mp)"; set +a
+   tools/cts/deps-env.sh --check imx8mp          # what is still missing
+   ```
+   Without `set -a` the assignments stay shell variables and `imx8mp-deqp-build.sh`, the preflight and
+   `board.sh` do not see them.
+2. **Building on a fresh machine** (nothing of the toolchain, stage 1 or the loader is there; none is committed):
+   `tools/cts/deps-env.sh --build WEST_VENV` (and `--build ZEPHYR_SDK_INSTALL_DIR`; the west workspace is made
+   first because the venv entry requires it), the VK-GL-CTS clone at the pinned commit with
+   `external/fetch_sources.py`, then, in a worktree of the campaign commit:
+   ```sh
+   IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-stage1.sh gles3     # stage 1, shared, kept in the deps dir
+   export DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles3     # imx8mp-deqp-build.sh and the preflight read DEQP_STAGE1
+   IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh --gles3 es3-$HEAD8 'dEQP-GLES3.info.*' \
+     --table tools/cts/imx8mp-gles3-tree.txt
+   ```
+   `--gles3` sets `DEQP_STAGE1` from `DEQP_STAGE1_GLES3` (default `$IMX8MP_OUT/deqp-stage1-gles3`); without it the
+   script stops for a missing `DEQP_STAGE1`. Build paths are compiled in, so an image rebuilt from another
+   worktree path has another sha256: the README names the image it ran. The loader and the record tool are built
+   as in step 2 of "Running a GLES3 slice on the Armadillo-X2" (clang, `--target=aarch64-linux-gnu`; link with the
+   SDK's `aarch64-zephyr-elf-ld.bfd -m aarch64elf` when there is no lld). Then the artefacts and the preflight
+   (`preflight: all ok`) as in steps 3-4 there.
+3. **The run: `board.sh x2`.** One `tools/cts/imx8mp-gles3-board.sh --board x2 tree "$REC"` call per slice (or per
+   entry for a risk entry), `NAMES=0`, with `TREE_ROWS`, `TREE_IMAGE`, `BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt`,
+   `X2_PING=ssh` and `X2_KEEP_KEY=1` set, under a host `timeout` sized to the session's wall. It stages the image
+   in the board's tmpfs and jumps with `board.sh x2` (crash-route kexec); the image's own reset ends each entry.
+   `tally "$REC"` follows; `$REC` is `records/x2/<YYYYMMDD-HHMM>-es3-<sha8>-rowsAA-BB-<image sha8>` (gitignored).
+4. **ssh after the board reset.** On a lent task machine the lease's ssh key lives in a tmpfs and is gone after
+   the jump's reset, so a plain run ends rc 5 ("the board did not come back") on the first entry. Run the
+   session through `tools/cts/x2-common.sh` with `X2C_REKEY=1` (its header, "X2C_REKEY=1: the lease key across the
+   reset"): it reads the board's `authorized_keys` once over ssh before the run, and after every reset puts the
+   lease key back through the console, with nothing persisted. The console relay is `X2C_CONSOLE_CMD` (a command
+   that relays the console on stdin and stdout, as the console resource's tool) or, when that is unset, a relay of
+   `BOARD_UART`; `X2C_CONSOLE_USER`, `X2C_REKEY_TRIES` (failed dialogs in a row before it gives up) and the
+   wait are its other knobs. The shim holds the console itself and hands `board.sh` its capture as
+   `X2_CONSOLE_LOG` (no `BOARD_UART`: the bridge has one client). If it gives up, or ssh does not answer after
+   the run, the board needs a person: do not retry, stop the session, start no further slice. Where the console
+   resource's tool is the only client, capture the console as one continuous file and let
+   `tools/cts/x2-console-split.py` write each run's `console.txt` from it; `tools/cts/imx8mp-console-scan.py`
+   scans it. The SNVS record stays the authority; the console only names cases and recoveries.
+5. **The slice writer, then the checks** (no board):
+   ```sh
+   python3 -I tools/cts/imx8mp-gles3-redact.py --fix "$REC"            # the records name the board's address
+   python3 -I tools/cts/imx8mp-gles3-slice.py --campaign --commit "$COMMIT" --rows $AA-$BB \
+     --date <day, UTC> --run-date <day, UTC> --window <HH:MM/HH:MM> --lines "$REC.log" --lines "$REC.tally.txt" \
+     --records "$REC" --results "$REC/results.tsv" --artefacts $TMPDIR/artefacts.txt \
+     --preflight $TMPDIR/preflight.txt --out "$D"
+   cp "$REC/rows.md" "$D/"                          # the README names it; results.tsv is already tally-results.tsv
+   python3 -I tools/cts/slices.py check "$D"
+   python3 -I tools/cts/imx8mp-gles3-merge.py --check --partial tools/cts/log/*-x2-gles3-$HEAD8-rows*
+   python3 -I tools/cts/imx8mp-gles3-redact.py --check "$D"
+   ```
+   `--campaign` writes the slice in the format `slices.py` reads: `slice.txt` (set gles3, `result=cases`,
+   `listed=all`), `cases.tsv` (every case of the entry, its status from the entry's console line, NoResult for a
+   case without one), `tally-results.tsv` (the count table, renamed because a `listed=all` slice holds no
+   `results.tsv`) and the README, which says the slice was measured on the Armadillo-X2. It refuses a slice whose
+   consoles do not cover its entries: rerun the entry with the console, or leave it to a later slice. The slice is
+   committed under the name the earlier campaign slices carry (`<date>-x2-gles3-<sha8>-rowsAA-BB`, `board=x2` in
+   `slice.txt`); the writer's `--out` must end in the name it computes, so rename the directory and fix the name and
+   `board=` lines to what `slices.py check` accepts before the check. Add `verdicts.txt` (the `board.sh x2 e<NN>
+   rc=` lines) and the session's notes by hand, as the earlier READMEs do. The README holds no address, host name,
+   UART path or credential: `imx8mp-gles3-redact.py --check` and acceptance check c8 read every file of the slice.
+   A pull request with a result adds the slice directory and nothing else; no count, score or run commit goes
+   into a document.
+
 ## RGBA32 two-plane sampling run (one session)
 
 Once the flip (RGBA32F/UI/I in `GC_SAMPLED_TEXFMTS`, items gc-w128-flip and gc-w128-guard) is on `origin/main`, the
