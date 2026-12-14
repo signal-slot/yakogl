@@ -45,6 +45,18 @@ run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
 scope: mali gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
+# glmark2-es2 for the Forlinx OK3572-C (RK3572, Mali-G310; driver/samples/
+# zephyr/glmark2, boards/ok3572_c.conf, the board layer without a screen,
+# driver/zephyr/lib/board/ok3572_c/board_ok3572_c.c): built only, as the
+# Verdin iMX95's. The image's build makes the CSF firmware header as gl_test's
+# does, and needs a glmark2 checkout (GLMARK2_SRC; the row is a gap without).
+row: zephyr  ok3572_c glmark2 image (Mali-G310, no screen, built only), -Werror on our C files
+run: zephyr_werror_image ok3572_c glmark2 ok3572_c-glmark2 -DGLMARK2_SRC=$GLMARK2_SRC
+scope: mali drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+needs: $GLMARK2_SRC/src/default-benchmarks.h
+  no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
+
 # The AM62P second-stage loader's logic (zephyr/boot_stage2/loader, the
 # yakogl-boot-stage2 crate): lint and host tests (header, CRC-32, inflate),
 # and the layout pins of its C header. The target it ships for is a row of
