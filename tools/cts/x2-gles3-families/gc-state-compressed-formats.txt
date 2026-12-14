@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-state-compressed-formats: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2 (image 9bc82915).
+# Cause: GL_COMPRESSED_TEXTURE_FORMATS listed 3 formats on the GC7000UL at image 9bc82915 (ETC2/EAC not stored), dEQP wants the ES 3.0 list of 10 plus ETC1 (es3fIntegerStateQueryTests.cpp); the core lists 11 on the GC since 93bca01 (causes tsv etc2-eac-not-stored; docs/notes/etc2-eac.md). Fix landed; board rerun only.
+# issue: #24
+dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_*
