@@ -16,8 +16,8 @@
 # gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
 # gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
 # gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-# gate-row:   include/EGL/** include/GLES2/** include/GLES3/** rustfmt.toml src/* src/core/*
-# gate-row:   src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+# gate-row:   include/EGL/** include/GLES2/** include/GLES3/** rustfmt.toml src/* src/core/**
+# gate-row:   src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
 # gate-row:   src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
 # gate-row:   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
 # gate-row:   tests/reference/** third_party/mesa-26.2.1/src/imagination/csbgen/*

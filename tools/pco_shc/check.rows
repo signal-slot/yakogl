@@ -30,7 +30,7 @@ reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/** driver/ru
   driver/src/pvr/generated/** driver/tools/pvrlab/runner/Cargo.toml
   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
   examples/triangle-rust/Cargo.toml examples/triangle/** include/EGL/** include/GLES2/**
-  include/GLES3/** src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+  include/GLES3/** src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/**
   src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tests/reference/** third_party/mesa-26.2.1/src/imagination/csbgen/*
