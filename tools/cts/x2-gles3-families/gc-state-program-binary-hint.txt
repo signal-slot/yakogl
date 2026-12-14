@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-state-program-binary-hint: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2 (image 9bc82915).
+# Cause: GL_PROGRAM_BINARY_RETRIEVABLE_HINT not kept at image 9bc82915: glProgramParameteri dropped the hint and glGetProgramiv answered 0, so the read-back after GL_TRUE was GL_FALSE (es3fShaderStateQueryTests.cpp ProgramBinaryCase; GL core, not GPU-specific; causes tsv gl-program-binary-hint). The tip stores the hint and the host dEQP passes it (docs/es3-cts-failures.md G7). Fix landed; board rerun only.
+# issue: #24
+dEQP-GLES3.functional.state_query.shader.program_binary
