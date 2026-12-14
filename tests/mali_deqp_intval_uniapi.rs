@@ -13,7 +13,7 @@
 //! | `mixm16odd` | `random.74` | drm-shim | vertex shader lowered (below); the pair is refused in the fragment shader |
 //! | `mixm16` | `random.8` | drm-shim | refused, vertex shader |
 //! | `mixvec` | `random.41` | drm-shim | refused, vertex shader (`textureCube` in it) |
-//! | `texmixed` | `random.51` | drm-shim | refused, vertex shader (`textureCube` in it) |
+//! | `texmixed` | `random.51` | drm-shim | refused, fragment shader (the vertex shader's struct-member look-ups compile since intval-lower-i1b) |
 //!
 //! The refused ones are `#[ignore]`d and their whole refusal text is
 //! pinned ([`REFUSED`], `refusals_pinned`): the lowering that lifts one
@@ -49,7 +49,7 @@ const LOWERED: &[&str] = &["bool_initial_vs", "bool_vs"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] =
-    &[("mixm16", INT_VALUE), ("mixm16odd", FRAG_LANE), ("mixvec", INT_VALUE), ("texmixed", INT_VALUE)];
+    &[("mixm16", INT_VALUE), ("mixm16odd", FRAG_LANE), ("mixvec", INT_VALUE), ("texmixed", FRAG_LANE)];
 
 /// The drm-shim reference of `mixm16odd`'s shaders.
 const SHIM_TWIN: &str = "deqp_vsuniarr2_struct_nested";
@@ -90,9 +90,10 @@ fn mixvec() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused today in the fragment shader (see [`REFUSED`]); the lowering
+/// that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
 fn texmixed() {
     mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }
