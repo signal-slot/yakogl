@@ -163,7 +163,7 @@ def board_status(slices):
 
 def test_binary():
     """The lib test executable, built once."""
-    cmd = ["cargo", "test", "--no-default-features", "--features", FEATURES, "--lib", "--no-run",
+    cmd = ["cargo", "test", "-p", "yakogl-shaderc-mali", "--features", FEATURES, "--lib", "--no-run",
            "--message-format=json"]
     r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
     if r.returncode != 0:
