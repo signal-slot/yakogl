@@ -2031,7 +2031,7 @@ pub struct Fs<'s> {
     /// would count 9, stays a branch (deqp_res_runtime_index_vec2_dyn_fs).
     uni_vec16: bool,
     /// Each node's IR instruction (its place in NIR's order, [`keys`]).
-    origin: &'s mut [u16],
+    pub(super) origin: &'s mut [u16],
     /// Each node's pass of the unrolled loop that made it (0 outside a
     /// loop; the outer loop's for a nested one, [`walk_passes`]): the order
     /// of a loop's nodes, which share their [`Fs::origin`] ([`Fs::key`]).
