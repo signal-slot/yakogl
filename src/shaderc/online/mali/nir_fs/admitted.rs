@@ -98,6 +98,10 @@ pub const ADMITTED: u128 = {
         | prod(HalfSwapped, MulB)
         /* `-a2.yx` (fsneg_swapped, fstex_cubedir_negyx) */
         | prod(HalfSwapped, NegSrc)
+        /* a swapped pair as a colour word (fsopform FO5:
+         * deqp_fsopform_ho_attrloc_vec2's `IADD.v2u16 r1, r0.h10, 0x0`;
+         * deqp_fsopform_ho_rnd_expr89's swapped conversion) */
+        | prod(HalfSwapped, Output)
         | prod(Half, NegSrc)
         | prod(Op, NegSrc)
         | prod(Neg, AddB)
