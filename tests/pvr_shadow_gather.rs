@@ -373,25 +373,316 @@ fn draw_shadow_type(sampler: &str, expr: &str, type_: u8, mag: u8, min: u8, mip:
     gathers.len()
 }
 
+/* ---- the percentage-closer value of the cube and 2D-array draws ----------- */
+
+/* The cube arithmetic below is tests/es3_pvr_pcf_cube.rs's (`pcf_levels`,
+ * `cube_face`, `face_direction`, `lambda_of`, `level_taps` and `cube_model`,
+ * copied: that file is a test of its own and shares no module). */
+
+/// mix(a, b, t) as the program computes it: t * (b - a) + a.
+fn mix(a: f32, b: f32, t: f32) -> f32 {
+    t * (b + -a) + a
+}
+
+/// The level(s) at level of detail `lambda` under the sampler meta word
+/// `word` (src/pvr/backend.rs `shadow_filter_word`), the blend weight and
+/// whether the filter within the level is NEAREST.
+fn pcf_levels(word: u32, lambda: f32) -> ([f32; 2], f32, bool) {
+    let bit = |b: u32| word & b != 0;
+    let minified = 0.0 < lambda;
+    let nearest = if minified { bit(4) } else { bit(2) };
+    let top = ((word >> 8) & 15) as f32;
+    let clamped = lambda.max(0.0).min(top);
+    let first = clamped.floor();
+    let fraction = clamped + -first;
+    let second = (first + 1.0).min(top);
+    let q = -lambda + -0.5;
+    let ceil = -q.floor();
+    let nearest_level = (ceil + -1.0).max(0.0).min(top);
+    let blend = minified && bit(16);
+    let one = if bit(8) { nearest_level } else { 0.0 };
+    let pick = if bit(16) { first } else { one };
+    let d1 = if minified { pick } else { 0.0 };
+    let d2 = if blend { second } else { d1 };
+    ([d1, d2], if blend { fraction } else { 0.0 }, nearest)
+}
+
+/// The face (0..5) and (s, t) of direction `d`, with the gradients
+/// `[[ds/dx, dt/dx], [ds/dy, dt/dy]]` of `dd` (d/dx and d/dy of `d`).
+fn cube_face(d: [f32; 3], dd: Option<[[f32; 3]; 2]>) -> (f32, [f32; 2], Option<[[f32; 2]; 2]>) {
+    let a = d.map(f32::abs);
+    let x_major = a[1] <= a[0] && a[2] <= a[0];
+    let y_major = a[2] <= a[1];
+    let pos = d.map(|x| 0.0 < x);
+    let choose = |x: f32, y: f32, z: f32| {
+        if x_major {
+            x
+        } else if y_major {
+            y
+        } else {
+            z
+        }
+    };
+    let pick = |c: bool, x: f32, y: f32| if c { x } else { y };
+    let face = choose(pick(pos[0], 0.0, 1.0), pick(pos[1], 2.0, 3.0), pick(pos[2], 4.0, 5.0));
+    let sc = choose(pick(pos[0], -d[2], d[2]), d[0], pick(pos[2], d[0], -d[0]));
+    let tc = choose(-d[1], pick(pos[1], d[2], -d[2]), -d[1]);
+    let r = 1.0 / choose(a[0], a[1], a[2]);
+    let q = [sc * r, tc * r];
+    let st = q.map(|q| q * 0.5 + 0.5);
+    let grads = dd.map(|dd| {
+        let half_r = r * 0.5;
+        dd.map(|v| {
+            let dsc = choose(pick(pos[0], -v[2], v[2]), v[0], pick(pos[2], v[0], -v[0]));
+            let dtc = choose(-v[1], pick(pos[1], v[2], -v[2]), -v[1]);
+            let dm = choose(pick(pos[0], v[0], -v[0]), pick(pos[1], v[1], -v[1]), pick(pos[2], v[2], -v[2]));
+            [0, 1].map(|axis| (-q[axis] * dm + [dsc, dtc][axis]) * half_r)
+        })
+    });
+    (face, st, grads)
+}
+
+/// The direction of (sc, tc) on face `face`'s plane.
+fn face_direction(face: f32, sc: f32, tc: f32) -> [f32; 3] {
+    match face as u32 {
+        0 => [1.0, -tc, -sc],
+        1 => [-1.0, -tc, sc],
+        2 => [sc, 1.0, tc],
+        3 => [sc, -1.0, -tc],
+        4 => [sc, -tc, 1.0],
+        _ => [-sc, -tc, -1.0],
+    }
+}
+
+/// The level of detail of the face gradients `g`, level 0's face `n0` wide.
+fn lambda_of(g: [[f32; 2]; 2], n0: u32) -> f32 {
+    let nf = n0 as i32 as f32;
+    let len = |[du, dv]: [f32; 2]| {
+        let (a, b) = (du * nf, dv * nf);
+        b * b + a * a
+    };
+    len(g[0]).max(len(g[1])).log2() * 0.5
+}
+
+/// One tap a level's footprint reads: the face and the point a quarter
+/// texel past the texel's centre (in [0, 1] on that face), and whether the
+/// tap is past a corner of the look-up's face.
+#[derive(Clone, Copy, Debug)]
+struct Tap {
+    face: f32,
+    at: [f32; 2],
+    corner: bool,
+}
+
+/// The four taps at a level whose face is `n` texels wide, in footprint
+/// order (i0, j0), (i1, j0), (i0, j1), (i1, j1).
+fn level_taps(face: f32, st: [f32; 2], n: u32) -> [Tap; 4] {
+    let nf = n as i32 as f32;
+    let rn = 1.0 / nf;
+    let last = nf + -1.0;
+    let two_rn = rn + rn;
+    let centre0 = rn + -1.0;
+    let per_axis = |s: f32| {
+        let i0 = (s * nf + -0.5).floor();
+        [i0, i0 + 1.0].map(|i| (i < 0.0 || nf <= i, i * two_rn + centre0))
+    };
+    let (u, v) = (per_axis(st[0]), per_axis(st[1]));
+    [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(a, b)| {
+        let p = face_direction(face, u[a].1, v[b].1);
+        let (tap_face, tap_st, _) = cube_face(p, None);
+        let at = tap_st.map(|x| ((x * nf).floor().max(0.0).min(last) + 0.75) * rn);
+        Tap { face: tap_face, at, corner: u[a].0 && v[b].0 }
+    })
+}
+
+/// The bilinear weights of a footprint at (s, t) over a level `w x h`: NEAREST
+/// within the level takes the nearer texel alone.
+fn weights(st: [f32; 2], size: [u32; 2], nearest: bool) -> [f32; 2] {
+    let w = |x: f32, n: u32| {
+        let s = x * n as i32 as f32 + -0.5;
+        let fract = s + -s.floor();
+        match (nearest, 0.5 <= fract) {
+            (false, _) => fract,
+            (true, true) => 1.0,
+            (true, false) => 0.0,
+        }
+    };
+    [w(st[0], size[0]), w(st[1], size[1])]
+}
+
+/// What the program returns for a cube look-up at `face`/`st`: at the
+/// level(s) `word` reads at `lambda`, the taps' compares (`compared`), a
+/// corner tap the mean of the other three, weighted per `weights`, the two
+/// levels mixed.
+fn cube_model(
+    word: u32,
+    lambda: f32,
+    face: f32,
+    st: [f32; 2],
+    size: impl Fn(u32) -> u32,
+    compared: impl Fn(u32, &Tap) -> f32,
+) -> f32 {
+    let ([d1, d2], t, nearest) = pcf_levels(word, lambda);
+    let at = |d: f32| {
+        let n = size(d as u32);
+        let taps = level_taps(face, st, n);
+        let mut c = taps.map(|tap| compared(d as u32, &tap));
+        let sum = (c[0] + c[1]) + (c[2] + c[3]);
+        for (cj, tap) in c.iter_mut().zip(taps) {
+            if tap.corner {
+                *cj = (sum + -*cj) * (1.0 / 3.0);
+            }
+        }
+        let w = weights(st, [n, n], nearest);
+        mix(mix(c[0], c[1], w[0]), mix(c[2], c[3], w[0]), w[1])
+    };
+    mix(at(d1), at(d2), t)
+}
+
+/// The compare of a texel of depth `x` against `dref` under `op` (bits
+/// less / equal / greater, as the 2D test's `want`).
+fn compare(op: u8, dref: f32, x: f32) -> f32 {
+    let holds = (op & 1 != 0 && dref < x) || (op & 2 != 0 && dref == x) || (op & 4 != 0 && x < dref);
+    if holds {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// The texel-by-texel percentage-closer draw of `sampler` (`samplerCubeShadow`
+/// or `sampler2DArrayShadow`) as `texture(s, c)`: the byte model runs the
+/// program with the descriptor's own sampler words, a reference between the
+/// middle depths of the first level's footprint so some taps pass and some
+/// do not, and each pixel is compared with the host model of the
+/// percentage-closer value (the taps of every level the filter reads
+/// compared, weighted, the levels mixed), within one in 255 as the 2D test.
+/// Returns the pixels' model values.
+fn draw_shadow_pcf(sampler: &str, type_: u8, mag: u8, min: u8, mip: u8) -> Vec<f32> {
+    let cube = type_ == GLES_TEXTYPE_CUBE;
+    let op = 4u8;
+    let t = GlesTextureBind { type_, layers: 4, ..bind(mag, min, mip, op) };
+    let what = format!("{sampler} type {type_} mag {mag} min {min} mip {mip}");
+    let (image, gathers, uniforms) = compile_for(sampler, "o = vec4(texture(s, c));");
+    let desc = texture_descriptor(&t);
+    /* the sampler meta word 13: bit 0 is the compare per texel */
+    let word = desc[13];
+    let marker = usc_exec::named(7, "s", 99);
+    let state = usc_exec::tex_state(marker);
+    let size = |d: u32| usc_exec::tex_size_2d(state, d);
+    let (w0, h0) = (size(0)[0], size(0)[1]);
+    let quad = |x: f32, op: &str| f32::from_bits(usc_exec::alu(op, &[x.to_bits()]).unwrap());
+    /* the look-up: a cube direction inside a face, off its centre, and its
+     * level of detail from the quad's derivatives; an array's layer 1 */
+    let layer = 1u32.min(usc_exec::tex_depth(marker));
+    let (c3, st, lambda) = if cube {
+        let dir = [0.31f32, -0.42, 0.9];
+        let dd = [dir.map(|x| quad(x, "fdsx")), dir.map(|x| quad(x, "fdsy"))];
+        let (face, st, grads) = cube_face(dir, Some(dd));
+        (dir, (face, st), lambda_of(grads.unwrap(), w0))
+    } else {
+        let (u, v) = (0.3137f32, 0.7712f32);
+        let len = |op: &str| {
+            let (a, b) = (quad(u, op) * w0 as i32 as f32, quad(v, op) * h0 as i32 as f32);
+            b * b + a * a
+        };
+        ([u, v, layer as f32], (0.0, [u, v]), len("fdsx").max(len("fdsy")).log2() * 0.5)
+    };
+    let (face, st) = st;
+    /* the texel the gather reads at level `d` for a tap (a cube) or the
+     * look-up (an array) in the byte model */
+    let texel = |d: u32, tap: &Tap| -> f32 {
+        let level = d as f32;
+        let m = usc_exec::marker_at_level(marker, level.to_bits());
+        let (u, v) = {
+            let [sc, tc] = tap.at.map(|a| a * 2.0 + -1.0);
+            usc_exec::cube_uv(state, face_direction(tap.face, sc, tc).map(f32::to_bits), Some(level.to_bits()))
+        };
+        f32::from_bits(usc_exec::gather_model(m, u, v, [0, 0])[0])
+    };
+    let array_taps = |d: u32| -> [f32; 4] {
+        let m = usc_exec::marker_at_layer(usc_exec::marker_at_level(marker, (d as f32).to_bits()), layer);
+        usc_exec::gather_model(m, st[0].to_bits(), st[1].to_bits(), [0, 0]).map(f32::from_bits)
+    };
+    let ([d1, _], _, _) = pcf_levels(word, lambda);
+    let mut sorted = if cube {
+        level_taps(face, st, size(d1 as u32)[0]).map(|tap| texel(d1 as u32, &tap))
+    } else {
+        array_taps(d1 as u32)
+    };
+    sorted.sort_by(f32::total_cmp);
+    let dref = (sorted[1] + sorted[2]) * 0.5;
+    let mut inp = usc_exec::sentinel_inputs(1.0e30);
+    inp.shared[0..4].copy_from_slice(&usc_exec::tex_state(marker));
+    inp.shared[4..7].copy_from_slice(&usc_exec::tex_meta(marker));
+    inp.shared[8..12].copy_from_slice(&desc[8..12]);
+    inp.shared[12..14].copy_from_slice(&desc[12..14]);
+    inp.shared[16..20].copy_from_slice(&desc[16..20]);
+    usc_exec::set_smp_meta([desc[12], desc[13]]);
+    for g in &gathers {
+        let words = [inp.shared[g.state as usize], inp.shared[g.state as usize + 1]];
+        tpu_gather_sampler(&desc, words).unwrap_or_else(|e| panic!("{what}: shared register {}: {e}", g.state));
+    }
+    let lanes = [c3[0], c3[1], c3[2], dref];
+    for (name, off, dwords) in &uniforms {
+        for k in 0..u32::from(*dwords) {
+            inp.shared[20 + usize::from(*off) + k as usize] = match name.as_str() {
+                "c" => lanes[k as usize].to_bits(),
+                n if n.starts_with("pvr_layers_") => 4f32.to_bits(),
+                _ => 0,
+            };
+        }
+    }
+    let px = *usc_exec::run_binary(&image, &inp, true).unwrap_or_else(|e| panic!("{what}: {e}")).get(&0).unwrap();
+    if word & 1 == 0 {
+        /* the compare is the TPU's, not per texel: no host model */
+        return Vec::new();
+    }
+    let want = if cube {
+        cube_model(word, lambda, face, st, |d| size(d)[0], |d, tap| compare(op, dref, texel(d, tap)))
+    } else {
+        let ([d1, d2], t, nearest) = pcf_levels(word, lambda);
+        let at = |d: f32| {
+            let c = array_taps(d as u32).map(|x| compare(op, dref, x));
+            let w = weights(st, size(d as u32), nearest);
+            mix(mix(c[0], c[1], w[0]), mix(c[2], c[3], w[0]), w[1])
+        };
+        mix(at(d1), at(d2), t)
+    };
+    let w8 = (want.clamp(0.0, 1.0) * 255.0).round() as u32;
+    assert!(
+        (px & 0xff).abs_diff(w8) <= 1,
+        "{what} word {word:#x} lambda {lambda}: the pixel {}, the percentage-closer value {w8} ({want})",
+        px & 0xff
+    );
+    vec![want]
+}
+
 /// `samplerCubeShadow` through the gather sampler, NEAREST and the LINEAR
 /// and `*_MIPMAP_LINEAR` filters of the bind.
 #[test]
 fn a_cube_shadow_look_up_gathers_through_the_gather_sampler() {
     let mut runs = 0;
+    let mut fractions = Vec::new();
     for (mag, min, mip) in [(0u8, 0u8, 0u8), (0, 0, 2), (1, 1, 0), (1, 1, 2)] {
         draw_shadow_type("samplerCubeShadow", "texture(s, c)", GLES_TEXTYPE_CUBE, mag, min, mip);
+        fractions.extend(draw_shadow_pcf("samplerCubeShadow", GLES_TEXTYPE_CUBE, mag, min, mip));
         runs += 1;
     }
     assert_eq!(runs, 4);
+    assert!(fractions.iter().any(|f| 0.0 < *f && *f < 1.0), "no fractional percentage-closer value: {fractions:?}");
 }
 
 /// `sampler2DArrayShadow` through the gather sampler, as above.
 #[test]
 fn a_2d_array_shadow_look_up_gathers_through_the_gather_sampler() {
     let mut runs = 0;
+    let mut fractions = Vec::new();
     for (mag, min, mip) in [(0u8, 0u8, 0u8), (0, 0, 2), (1, 1, 0), (1, 1, 2)] {
         draw_shadow_type("sampler2DArrayShadow", "texture(s, c)", GLES_TEXTYPE_2D_ARRAY, mag, min, mip);
+        fractions.extend(draw_shadow_pcf("sampler2DArrayShadow", GLES_TEXTYPE_2D_ARRAY, mag, min, mip));
         runs += 1;
     }
     assert_eq!(runs, 4);
+    assert!(fractions.iter().any(|f| 0.0 < *f && *f < 1.0), "no fractional percentage-closer value: {fractions:?}");
 }
