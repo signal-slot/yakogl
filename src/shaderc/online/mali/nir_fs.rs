@@ -84,6 +84,10 @@ const LINK_VEC4: u8 = 6;
 const LINK_MAT2: u8 = 7;
 const LINK_MAT4: u8 = 8;
 const LINK_VEC2: u8 = 9;
+/// [`Fs::chain_leaf`]'s kind of an element of a plain `mat4` array checked
+/// against constants other than 0.0 (kind 4 is the same element against
+/// zeros): its columns' trees as kind 4's, each lane `fabs(fadd(u, -K))`.
+const LINK_ARR_MAT4: u8 = 10;
 /// The struct-member words [`member_words`] places.
 const MAX_PACKED: usize = 64;
 /// The masks and joins [`Fs::chain_tree`]'s model makes, the dead included.
@@ -581,8 +585,11 @@ pub fn order_keys(m: &Module<'_>, keys: &mut [u32]) {
 /// Measured: deqp_mixprec_cmpmat2, `compare_vec2(a[0], b[0]) *
 /// compare_vec2(a[1], b[1])`, column 0's `fmax` before column 1's `fadd`
 /// (the drm-shim's NIR); `compare_vec4`'s products of four calls in one
-/// return stay after every call (deqp_mixprec_cmpv4).
+/// return stay after every call (deqp_mixprec_cmpv4), and inside
+/// `compare_mat4` stand before the next column's calls
+/// (deqp_fclane3_uapi_mat_array, deqp_audit_f1_uniform_info_mat4_fs).
 fn call_returns(m: &Module<'_>, n: usize, keys: &mut [u32]) {
+    let mut moved = [false; MAX_VALUES];
     for i in 0..n {
         let ir::Op::Alu(a, srcs) = m.instrs[i] else { continue };
         let s = keys[i] >> 16;
@@ -598,11 +605,31 @@ fn call_returns(m: &Module<'_>, n: usize, keys: &mut [u32]) {
         if !operands {
             continue;
         }
-        let Some(t) = (i + 1..n).find(|&t| placed(keys[t]) && is_ternary(m, t)) else { continue };
-        let foreign = (i + 1..t)
-            .any(|j| matches!(m.instrs[j], ir::Op::StoreLocal { .. } | ir::Op::StoreOutput { .. }) && keys[j] < base);
-        if foreign {
+        /* a separate statement's store after it, then a further `?:` of
+         * `S`: the next call's (a product of more than two calls,
+         * `compare_vec4`'s within `compare_mat4`, moves link by link) */
+        let foreign = (i + 1..n)
+            .find(|&j| matches!(m.instrs[j], ir::Op::StoreLocal { .. } | ir::Op::StoreOutput { .. }) && keys[j] < base);
+        if foreign.is_some_and(|j| (j + 1..n).any(|t| placed(keys[t]) && is_ternary(m, t))) {
             keys[i] = base + i as u32;
+            moved[i] = true;
+        }
+    }
+    /* one return's product of more than two calls (`compare_vec4`'s
+     * `t0 * t1 * t2 * t3`) is one statement after its last call: each link
+     * stands where the last one does (deqp_fclane3_uapi_mat_array: a
+     * column's two `FADD_IMM.v2f16`, then its `FMAX`es) */
+    for i in (0..n).rev() {
+        if !moved[i] {
+            continue;
+        }
+        let link = (i + 1..n).find(|&u| {
+            moved[u]
+                && matches!(m.instrs[u], ir::Op::Alu(AluOp::Fmul, s)
+                    if s[0].val.0 as usize == i && is_ternary(m, s[1].val.0 as usize))
+        });
+        if let Some(u) = link {
+            keys[i] = keys[u];
         }
     }
 }
@@ -3598,7 +3625,9 @@ impl<'s> Fs<'s> {
     /// uniform array ([`Fs::chain_mask`]), and the element's kind: 0 a
     /// float whose `K` is 0.0 (`fabs(u)`), 1 a float's `fabs(fadd(u, -K))`,
     /// 2 a `vec4`'s tree of four such lanes ([`Fs::cmp_product`]'s
-    /// `fmax(fmax(w, z), fmax(x, y))`).
+    /// `fmax(fmax(w, z), fmax(x, y))`), 3 the same of a 2D look-up's
+    /// texels, 4 a `mat4`'s tree of four `vec4` trees whose `K` are 0.0,
+    /// [`LINK_ARR_MAT4`] the same with other `K`s.
     fn chain_leaf(&self, m: Val) -> Option<(Val, Val, u8)> {
         if !self.mask16(m) {
             return None;
@@ -3656,18 +3685,27 @@ impl<'s> Fs<'s> {
             (Alu::Fmax, [p, q, _]) => match vec4(x) {
                 Some(3) => 3,
                 Some(_) => 2,
-                /* a `mat4`'s tree of its four columns' ([`Fs::cmp_product`]),
-                 * every `K` 0.0: with other `K`s Mesa's words of one
-                 * such element alone are not the walk's (measured, note
-                 * 10.2), so that chain keeps its refusal */
+                /* a `mat4`'s tree of its four columns' ([`Fs::cmp_product`]):
+                 * every `K` 0.0 (4), or every `K` another ([`LINK_ARR_MAT4`],
+                 * deqp_fclane3_uapi_mat_array; a column of zeros beside
+                 * columns of other `K`s has no reference) */
                 None => {
+                    let mut zeros = 0;
                     for h in [p, q] {
                         let (Alu::Fmax, [a, b, _]) = self.alu_of(h)? else { return None };
-                        if vec4(a)? != 0 || vec4(b)? != 0 {
-                            return None;
+                        for c in [vec4(a)?, vec4(b)?] {
+                            match c {
+                                0 => zeros += 1,
+                                2 => {}
+                                _ => return None,
+                            }
                         }
                     }
-                    4
+                    match zeros {
+                        4 => 4,
+                        0 => LINK_ARR_MAT4,
+                        _ => return None,
+                    }
                 }
             },
             _ => return None,
@@ -22896,6 +22934,19 @@ pub fn member_chain(f: &Fs<'_>) -> bool {
     })
 }
 
+/// The colour of `f` selects by a chain of dEQP's checks of a plain `mat4`
+/// array's elements against constants ([`LINK_ARR_MAT4`]).
+fn mat4_chain(f: &Fs<'_>) -> bool {
+    f.colour.is_some_and(|c| {
+        c.iter().any(|&v| {
+            f.chain_of(v).is_some_and(|i| {
+                let (_, leaves, n) = f.sel_chain[i];
+                leaves[..n as usize].iter().all(|&m| f.chain_leaf(m).is_some_and(|(_, _, k)| k == LINK_ARR_MAT4))
+            })
+        })
+    })
+}
+
 /// The mediump shader `f` computes its colour from booleans: dEQP's
 /// shader-library result check, `vec4(RES, RES, RES, 1.0)` of an `isOk`
 /// chain, and the operator suite's `float(res)` / `vec3(bvec3)` of a
@@ -22927,7 +22978,7 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
              * ([`Fs::mix_product`]), or by a chain of struct members'
              * checks ([`member_chain`]) */
             NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, .. } => {
-                f.mix_select(v) || (member_chain(f) && f.chain_of(v).is_some())
+                f.mix_select(v) || ((member_chain(f) || mat4_chain(f)) && f.chain_of(v).is_some())
             }
             /* or the walk's `b2f(inot(m))` folded into the select, a
              * `bvec == false` of De Morgan's `inot(ior(..))`

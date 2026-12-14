@@ -46,13 +46,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal, without the `Valhall: ` prefix and the ` is not lowered yet`
-/// suffix.
-/// Where the int and bool array shapes stand once their rows are laid
-/// (plan #377 spike-uniform-rest3, select.rs `UboLayout::fs16`): the
-/// broadcast colour of tests/mali_deqp_fclane.rs.
-const COLOUR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-
 /// The references the compiler makes byte-equal: `highp_mat4_add_float`,
 /// a shader whose floats are all highp, since a matrix local is not
 /// grafted (plan #387 item fclane-lower-1, nir_fs.rs `grafted_locals`);
@@ -70,6 +63,7 @@ const COLOUR_LANE: &str = "a gl_FragColor lane other than the varying's own lane
 const MATCHED: &[&str] = &[
     "arr_bvec4",
     "arr_ivec4",
+    "arr_mat4",
     "highp_mat4_add_float",
     "mat2_mul_mat2",
     "mat4_add_float",
@@ -77,8 +71,9 @@ const MATCHED: &[&str] = &[
     "struct_int_ivec4",
 ];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("arr_mat4", COLOUR_LANE)];
+/// Every refused reference with its refusal (the refusal without the
+/// `Valhall: ` prefix and the ` is not lowered yet` suffix).
+const REFUSED: &[(&str, &str)] = &[];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -134,9 +129,9 @@ fn arr_ivec4() {
 /// 48 fp16 halves in 24 words, FAU u2..u13: an element is 8 words, a column
 /// two, each word one `FADD_IMM.v2f16` of its two constants, then
 /// `FMAX.v2f16` of the `.abs` halves and one `FCMP_OR.v2f16.lt` with 0.05
-/// (`0x2a66`, u14.w0).
+/// (`0x2a66`, u14.w0). The chain of the three elements' checks is
+/// `bool_colour`'s (plan #435 fclane-uapi-rest, nir_fs.rs `LINK_ARR_MAT4`).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a mat4 array; its rows are laid, unifmp U1)"]
 fn arr_mat4() {
     mali_ref::assert_matches("deqp_fsunif_arr_mat4");
 }

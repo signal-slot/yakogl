@@ -34,8 +34,12 @@
 //!
 //! The struct shapes (step A of the uniform_api lowering: a chain of
 //! checks of float struct members, nir_fs.rs `pair_members16`) are
-//! byte-equal and their tests run (`MATCHED`); `unused_mat4_mat2` compiles
-//! to other words (`DIFFERS`). The others are refused: each test is ignored
+//! byte-equal and their tests run (`MATCHED`), and so is `mat_array` (the
+//! next step: a chain of a plain `mat4` array's elements checked against
+//! constants, nir_fs.rs `LINK_ARR_MAT4` on `bool_colour`'s route, each
+//! `compare_vec4`'s product after its own calls, `call_returns`);
+//! `unused_mat4_mat2` compiles to other words (`DIFFERS`). The others are
+//! refused: each test is ignored
 //! with its refusal quoted, and `refusals_pinned` asserts each one's exact
 //! current refusal and names every one that moved. A
 //! lowering removes the `ignore` and moves the reference from `REFUSALS` to
@@ -58,8 +62,12 @@ fn assert_matches(name: &str) {
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
+/// 80 words: per element four columns, each two `FADD_IMM.v2f16` of a
+/// column's fp16 pairs and its constants then three `FMAX.v2f16` (the
+/// `.abs` halves, `fmax(fmax(w, z), fmax(x, y))`), the column joins
+/// `fmax(fmax(c3, c2), fmax(c0, c1))` after the fourth, the elements'
+/// `fmax(fmax(e2, e1), e0)` and one `FCMP_OR.v2f16.lt.f1` against 0.05.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn uapi_mat_array() {
     assert_matches("deqp_fclane3_uapi_mat_array");
 }
@@ -115,7 +123,6 @@ const COLOUR_FORM: &str =
 
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_fclane3_uapi_mat_array", COLOUR_FORM),
     ("deqp_fclane3_uapi_mixed_scalar_struct", COLOUR_FORM),
     ("deqp_fclane3_uapi_sampler_array_bvec", COLOUR_FORM),
     ("deqp_fclane3_uapi_mat_int_array_elems", COLOUR_FORM),
@@ -124,7 +131,8 @@ const REFUSALS: &[(&str, &str)] = &[
 ];
 
 /// The references that compile byte-equal to Mesa's (their tests run).
-const MATCHED: &[&str] = &["deqp_fclane3_uapi_mat_struct", "deqp_fclane3_uapi_unused_elems"];
+const MATCHED: &[&str] =
+    &["deqp_fclane3_uapi_mat_array", "deqp_fclane3_uapi_mat_struct", "deqp_fclane3_uapi_unused_elems"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &["deqp_fclane3_uapi_unused_mat4_mat2"];
