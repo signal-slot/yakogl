@@ -139,12 +139,18 @@ echo TREE-EXIT
 EOF
 chmod +x "$W/board.sh"
 export T6_BOARD_SH=$W/board.sh FAKE_LOG=$W/fake BOARD_HOST=root@t6-selftest.invalid
+export KEXEC_ZEPHYR=$W/kexec_zephyr MMIO_RD=$W/mmio_rd   # the helpers are given: nothing is built on the board
 R=$W/rec
 
 # 1. --help names the console and the unattended options
 h=$(run "$S" --help 2>&1)
 chk "--help names --run, --unattended, T6_HAND, T6_CONSOLE_CMD, BOARD_UART and the lease's console variables" \
 	'for w in "--run" "--unattended" "T6_UNATTENDED=1" "T6_HAND" "T6_CONSOLE_CMD" "BOARD_UART" "RESOURCE_NANOPC_T6_CONSOLE" "INCOMPLETE.txt"; do grep -qF -- "$w" <<<"$h" || exit 1; done'
+
+# 1b. no helpers given and no cross gcc: the board's own gcc builds them (a dry run says so)
+out=$(env -u KEXEC_ZEPHYR -u MMIO_RD CROSS_GCC=t6-selftest-no-such-gcc BOARD_UART=/dev/null "$S" --run --dry-run "$T" "$W/img" "$W/rec1b" 2>&1); rc=$?
+chk "no KEXEC_ZEPHYR/MMIO_RD and no cross gcc: the on-board build path is taken (rc $rc)" \
+	'[ $rc = 0 ] && grep -qF "would build kexec_zephyr and mmio_rd on the board" <<<"$out" && [ ! -e "$W/rec1b" ]'
 
 # 2. neither T6_HAND nor --unattended: unattended, the default (a dry run);
 # T6_UNATTENDED=0 without T6_HAND asks for a hand: exit 2
