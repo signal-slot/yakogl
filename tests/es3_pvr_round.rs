@@ -15,6 +15,7 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_round
 //! ```
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::eval::{f32x4, run, Inputs};

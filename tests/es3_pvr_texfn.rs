@@ -23,6 +23,7 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_texfn
 //! ```
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use core::ffi::{c_char, c_void, CStr};
 use std::ffi::CString;
