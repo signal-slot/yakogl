@@ -2917,6 +2917,33 @@ fn is_reflect(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     minus_two && dot && srcs[0].swizzle.iter().all(|&c| c == srcs[0].swizzle[0])
 }
 
+/// [`is_reflect`] of floats: the front end's one-lane dot product is the
+/// product `fmul(N, I)` (builtin_call.rs `dot_of`), so its `ffma` is
+/// `ffma(fmul(fmul(N, I), -2.0), N, I)`, every source one lane splat.
+/// Mesa's rules make GLSL's `I - 2.0 * (dot(N, I) * N)` of floats
+/// `ffma(-(N + N), I * N, I)` (deqp_fmavs_reflect_highp_float: `FADD.f32
+/// r1, r0, r0`, `FMA.f32 r0, r4, r0^, 0x0.neg`, `FMA.f32 r0, r1^.neg, r0^,
+/// r4^`).
+fn is_reflect1(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
+    let Some(IrOp::Alu(AluOp::Fmul, [d, k, _])) = m.def(srcs[0].val) else { return false };
+    if [srcs[1], srcs[2]].iter().any(|s| matches!(m.def(s.val), Some(IrOp::ConstF32(_)))) {
+        return false;
+    }
+    let minus_two = matches!(m.def(k.val), Some(IrOp::ConstF32(v)) if v[k.swizzle[0] as usize & 3] == F32_MINUS_TWO);
+    let dot = matches!(m.def(d.val), Some(IrOp::Alu(AluOp::Fmul, [n, i, _])) if *n == srcs[1] && *i == srcs[2]);
+    let splat = |s: &ir::Src| s.swizzle.iter().all(|&c| c == s.swizzle[0]);
+    minus_two && dot && srcs.iter().all(splat)
+}
+
+/// Lane `v` is the vertex walk's [`is_reflect1`] form, `ffma(-(N + N), I *
+/// N, I)`.
+fn vs_is_reflect1(vs: &Nir<'_>, v: Val) -> bool {
+    let Some((Alu::Ffma, [neg, p, i])) = vs_alu_of(vs, v) else { return false };
+    let Some((Alu::Fneg, [n2, ..])) = vs_alu_of(vs, neg) else { return false };
+    let Some((Alu::Fadd, [n, n_, _])) = vs_alu_of(vs, n2) else { return false };
+    n == n_ && matches!(vs_alu_of(vs, p), Some((Alu::Fmul, [a, b, _])) if (a, b) == (i, n) || (a, b) == (n, i))
+}
+
 /// `x * y` is `smoothstep`'s last product as the front end writes it
 /// (builtin_call.rs): `x` the product `t * t` and `y` `ffma(-2.0, t, 3.0)`
 /// of the same `t` ([`is_smoothstep_inner`]). Some(`t`).
@@ -3140,6 +3167,61 @@ fn is_attr_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     let splat = srcs[1].swizzle.iter().all(|&s| s == srcs[1].swizzle[0]);
     let acc = matches!(m.def(srcs[2].val), Some(IrOp::Alu(AluOp::Fmul | AluOp::Ffma, _)));
     col && splat && acc
+}
+
+/// A front-end `fmul` / `ffma` is a term of an attribute matrix's product
+/// with an attribute vector (`a_mat3 * a_coords`): the column a load of a
+/// matrix attribute's location, the scale a splat lane of another
+/// attribute's load, an `ffma`'s addend the product's earlier terms. Of
+/// mediump operands Mesa computes it at 16 bits, each attribute narrowed
+/// whole where the product reads it (deqp_fmavs_mat_dyn_lowp_mat3_vec3:
+/// `V2F32_TO_V2F16` and `FADD.f32 r.h0` per column, the front end's `fmul`
+/// of column 1, then `FMA.v2f16 r0, r0^, r6.h00, r2^` of column 0 and of
+/// column 2, x and y paired, z alone), [`vs_uniform16`]'s form.
+fn is_attr_vec_mat_term(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> bool {
+    let column = matches!(m.def(srcs[0].val), Some(IrOp::LoadInput { slot: IoSlot::Attrib(l), .. })
+        if m.inputs.iter().any(|d| d.kind == IoKind::Attribute
+            && matrix_cols(d.gl_type).is_some_and(|(cols, ..)| (u16::from(d.location)..u16::from(d.location) + cols).contains(&u16::from(*l)))));
+    let scale = matches!(m.def(srcs[1].val), Some(IrOp::LoadInput { slot: IoSlot::Attrib(_), .. }))
+        && srcs[1].swizzle.iter().all(|&s| s == srcs[1].swizzle[0]);
+    let acc = match a {
+        AluOp::Fmul => true,
+        AluOp::Ffma => matches!(m.def(srcs[2].val), Some(IrOp::Alu(AluOp::Fmul | AluOp::Ffma, _))),
+        _ => false,
+    };
+    column && scale && acc
+}
+
+/// The attributes of an [`is_attr_vec_mat_term`] product read at 16 bits as
+/// Mesa's NIR holds them: the matrix's columns loaded and narrowed whole in
+/// location order, then the vector, before the first term's product
+/// (deqp_fmavs_mat_dyn_lowp_mat3_vec3: `LD_ATTR_IMM.v3` of index 1, 2, 3, 4,
+/// each followed by its `V2F32_TO_V2F16` and `FADD.f32 r.h0`, then the
+/// `FMA.v2f16`s). The loads and narrowings are CSE'd ([`Nir::load`],
+/// [`vs_narrow_input`]), so a later term finds them.
+fn vs_mat16_inputs(vs: &mut Nir<'_>, m: &Module<'_>, srcs: &[ir::Src; 3]) -> Result<(), MaliError> {
+    let (
+        Some(IrOp::LoadInput { slot: IoSlot::Attrib(l), comps }),
+        Some(IrOp::LoadInput { slot: IoSlot::Attrib(vl), comps: vc }),
+    ) = (m.def(srcs[0].val), m.def(srcs[1].val))
+    else {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    };
+    let (l, comps, vl, vc) = (*l, *comps, *vl, *vc);
+    let Some((first, cols)) = m.inputs.iter().find_map(|d| {
+        let (cols, ..) = matrix_cols(d.gl_type)?;
+        (d.kind == IoKind::Attribute && (u16::from(d.location)..u16::from(d.location) + cols).contains(&u16::from(l)))
+            .then_some((d.location, cols as u8))
+    }) else {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    };
+    for k in 0..cols {
+        let n = vs.load(Kind::Input { loc: first + k, comps })?;
+        vs_narrow_input(vs, n, 0)?;
+    }
+    let n = vs.load(Kind::Input { loc: vl, comps: vc })?;
+    vs_narrow_input(vs, n, 0)?;
+    Ok(())
 }
 
 /// A matrix product's sum before its last term is one term over a
@@ -3575,6 +3657,11 @@ fn vs_stored_sum(vs: &Nir<'_>, m: &Module<'_>, s: ir::Src, v: Val) -> Result<boo
                         || kernel(src[1])
                         || (highp && ((input(src[0]) && konst(src[1])) || (konst(src[0]) && input(src[1]))))
                 }
+                /* a highp `reflect` of floats ([`is_reflect1`]):
+                 * deqp_fmavs_reflect_highp_float's `color.x = res`, `FMA.f32
+                 * r0, r1^.neg, r0^, r4^`, then `FADD.f32 r0.h0, r0^, 0x0.neg`
+                 * read by the mediump `* 0.50 + 0.50` */
+                Alu::Ffma => vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0 && vs_is_reflect1(vs, v),
                 _ => kernel(v),
             }
         }
@@ -4454,7 +4541,10 @@ fn vs_uniform16(
             }
         }
     }
-    Ok(wd > 0 && (uni || (half && any)))
+    /* an attribute matrix's product with an attribute vector: the
+     * attributes narrowed where the product reads them */
+    let attr_mat = any && is_attr_vec_mat_term(m, a, s);
+    Ok(wd > 0 && (uni || (half && any) || attr_mat))
 }
 
 /// The class of value `v` for a reader of precision (ir.rs `Prec`): a
@@ -11084,6 +11174,9 @@ fn walk<'s>(
             IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd | AluOp::Ffma | AluOp::Fneg), s)
                 if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_uniform16(&vs, m, w, a, &s, width)? =>
             {
+                if a == AluOp::Fmul && is_attr_vec_mat_term(m, a, &s) {
+                    vs_mat16_inputs(&mut vs, m, &s)?;
+                }
                 vs_alu16u(&mut vs, a, m, w, &s, width, &mut out)?;
             }
             /* a kept loop's head test of its fp16 counter ([`vs_kept_cmp16`]) */
@@ -11480,6 +11573,24 @@ fn walk<'s>(
                                 held[0] = vs.alu(Alu::Fneg, d2, Val::Undef, Val::Undef)?;
                             }
                             vs.alu(Alu::Ffma, held[0], x(1), x(2))?
+                        }
+                        /* `reflect(I, N)` of floats, fp32: `ffma(-(N + N),
+                         * I * N, I)` ([`is_reflect1`]), the front end's
+                         * product `fmul(N, I)` left to [`dce`]; made once
+                         * at lane 0 (`held`), every lane reads it */
+                        AluOp::Ffma if !medium && is_reflect1(m, &s) => {
+                            if l == 0 {
+                                let (n, i) = (x(1), x(2));
+                                let n2 = vs.alu(Alu::Fadd, n, n, Val::Undef)?;
+                                let neg = vs.alu(Alu::Fneg, n2, Val::Undef, Val::Undef)?;
+                                /* its own node: the front end's `fmul(N,
+                                 * I)` stands before the sum, and Mesa's
+                                 * `I * N` after it (the commutative CSE of
+                                 * [`Nir::alu`] would take the earlier one) */
+                                let p = Val::Lane(vs.push(Kind::Alu(Alu::Fmul), [i, n, Val::Undef])?, 0);
+                                held[0] = vs.alu(Alu::Ffma, neg, p, i)?;
+                            }
+                            held[0]
                         }
                         /* K6a, highp: a `const matN` column times an
                          * attribute's lane ([`is_const_mat_term`]). A zero
