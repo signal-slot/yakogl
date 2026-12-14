@@ -10,6 +10,7 @@
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_ident`
 
 #![allow(dead_code)]
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/ident71.rs"]
 mod ident71;
