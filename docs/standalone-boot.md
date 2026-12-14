@@ -576,7 +576,7 @@ linked at 0x200000 and loaded there by the firmware (measured, U6).
 |---|---|
 | Tryboot run of an `rpi_5` image from the SD card (`board.sh pi5 run`), end line read on the UART, Linux back | **done** (2026-11-19 `rpi5_wdog`, `rpi5_dtb`; gl_test 6 of 6 at `cf5b732e1`) |
 | Boot loader reads `kernel=` from `tryboot.txt`, loads at 0x200000, passes the DTB in x0 | **done** (measured above) |
-| Same `kernel=` line in `config.txt`, boot at power-on with no `tryboot` flag | **untested** (`board.sh pi5 default <image> forever` is meant to write it, with a person at the board; never run on the Pi 5) |
+| Same `kernel=` line in `config.txt`, boot at power-on (not allowed for the repository-built partition, see "Standalone boot: one-shot tryboot only") with no `tryboot` flag | **untested** (`board.sh pi5 default <image> forever` is meant to write it, with a person at the board; never run on the Pi 5) |
 | The image arms the BCM2712 `pm` watchdog first, so a hung image resets the SoC | **done** (`rpi5_wdog`: reset 30 s after boot, loader restarted within 10 s) |
 | What the reset boots when `config.txt` names our image: the same image again (a boot loop of one run per `RPI_WDOG_HOLD_S`) | **untested**; a product image needs a watchdog fed only while healthy, as on the Pi 4 ("Default: forever only, with a person") |
 | A reset that returns to Linux for recovery (the `tryboot` flag surviving the watchdog reset) | **todo**: no code, and whether the flag survives is unmeasured |
@@ -588,6 +588,74 @@ linked at 0x200000 and loaded there by the firmware (measured, U6).
 | HDMI via the NanoKVM (1920x1080 screenshots) | confirmation only, never proof: **untested**, and no current image draws a verdict on HDMI |
 | Restoring Linux (remove `yakogl-default.bin`, `nodefault` / put back `config-linux.txt`) | **untested** on the Pi 5; the Pi 4's flow is the model |
 | A card built from the repository (our `config.txt` and image on a clean boot partition, not a stock Pi OS card) | **untested**: `tools/rpi5/boot-partition.sh` writes a directory (and with `--fat` a FAT32 image file, never a device) holding `config.txt` (the lines `board.sh` writes, from `tools/rpi5/boot-config.sh`), the image as `kernel=`'s file and the pinned `bcm2712-rpi-5-b.dtb` (`tools/rpi5/firmware.pin`: raspberrypi/firmware commit and sha256); `boot-partition-selftest.sh` checks it offline. No board booted such a card |
+
+### Standalone boot: one-shot tryboot only
+
+A boot partition built by `tools/rpi5/boot-partition.sh` (the directory, or
+with `--fat` the FAT32 image file `boot.img`) is **never the board's default
+boot**. The rule, from the Raspberry Pi documentation of `autoboot.txt` and
+tryboot ("Fail-safe OS updates (tryboot)", `raspberrypi.com/documentation`):
+
+- The board's own boot partition (the normal OS) stays where it is and stays
+  the default. Its first FAT partition holds an `autoboot.txt` with
+  `tryboot_a_b=1` and `boot_partition=<normal partition>` under `[all]`, and
+  `boot_partition=<our partition>` under `[tryboot]`. Partition numbers are
+  the 1-based numbers of the MBR/GPT entries.
+- `boot.img` is written only to a partition **we** added for it (a spare
+  partition on the same card, or a second card the board does not boot by
+  default). It is never copied over the board's own boot partition, and never
+  over a second device that may be the board's boot device. `boot-partition.sh`
+  writes a file or a directory only, never a device; putting the file on the
+  partition is a separate, checked step by a person.
+- The partition is reached only by `sudo reboot '0 tryboot'`. The firmware
+  reads the `[tryboot]` section of `autoboot.txt` for that one boot and clears
+  the flag. A power-on, a plain `reboot` or a watchdog reset reads `[all]` and
+  boots the normal OS. Nothing else may make our partition the default (no
+  `boot_partition` line for it in `[all]`).
+- Never run `board.sh pi5 default ... forever` or any step that makes the
+  repository-built partition the power-on boot: a failed image would then
+  boot-loop and the board has no power control.
+- Before the reboot, read back `autoboot.txt` and the partition layout; stop
+  if the `[all]` partition is not the normal OS. In the one-shot boot
+  `/proc/device-tree/chosen/bootloader/tryboot` reads 1 and in the next 0.
+
+**A failed boot on the serial console** (`uart10`, 115200 8N1;
+`uart_2ndstage=1` makes the boot loader log there). A tryboot that started
+shows `TRYBOOT` in the boot loader log, then our image's own lines (its
+record and end line). A failure looks like one of:
+
+- the boot loader log stops, or repeats, with no line of ours (no kernel file
+  found, a wrong `kernel=` name, a bad DTB): no image text follows;
+- the image's first lines print and then nothing (a hang): the image arms the
+  BCM2712 `pm` watchdog first, so the SoC resets after the hold time and the
+  boot loader log starts again;
+- after that reset the log reads the normal partition's `config.txt` and ends
+  in the normal OS's boot messages and login prompt. That is the recovery
+  working, not a second failure.
+
+Whether the boot loader falls back by itself when the `[tryboot]` partition
+has no bootable files is **not measured**; a log that shows no loaded kernel
+and no reset is a hang, and nothing here waits for it to recover.
+
+**Back to the normal OS from the console, with no power control:**
+
+1. Watch the console. If the image hangs, its watchdog reset consumes the
+   tryboot flag and the next boot is the normal OS; wait out the hold time
+   plus the OS's boot time (about 3 min in the first sessions) and read the
+   login prompt.
+2. If the console shows the normal OS (login prompt or a shell), log in and
+   run a plain `sudo reboot` (no `0 tryboot`) for a clean normal boot, and
+   check that `/proc/device-tree/chosen/bootloader/tryboot` reads 0.
+3. If the normal OS is up but the board would still try our partition, put
+   `autoboot.txt` back to the stock content (the normal partition only, no
+   `tryboot_a_b` needed), read it back, then reboot plainly.
+4. If the console shows only the boot loader log looping, with no kernel and
+   no OS, do not retry the tryboot and stage nothing else. The console is for
+   observing: nothing typed there reaches a boot loader that has not started
+   a kernel. The board needs a person (a power cycle, or the card read on a
+   host to repair `autoboot.txt`). Record the log and stop.
+5. Never answer a failed boot by copying `boot.img` over the board's own
+   boot partition.
 
 How the result is read when there is no host: the images print their record
 and end line (`v3d_clear: PASS`/`FAIL`, the deqp and gl_test end lines, a
