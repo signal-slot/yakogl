@@ -32,29 +32,41 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fmares2_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* K9 and K10 at fp32 (plan #435 fmavs-lower-trig, nir.rs `is_asin_term`,
+     * `is_atan_term`, `vs_builtin_tail`) */
+    "k10_atan2_highp_vec4",
+    "k10_atan_highp_vec3",
+    "k12_random_trig19",
+    "k9_asin_mediump_vec3",
+    "k9_random_trig32",
+    "k9_random_trig77",
+];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* T1b of the trig design: Mesa makes both lanes' `FRSQ.f32` and then
+     * both `FRCP.f32`, ours lane by lane (the vertex `Fsqrt` arm) */
+    "k9_acos_mediump_vec2",
+];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("k10_atan2_highp_vec4", TEXT_FMA),
-    ("k10_atan_highp_vec3", TEXT_FMA),
-    ("k10_random_allfeat95", TEXT_FMA),
+    /* its highp `atan` lowered (plan #435 fmavs-lower-trig) */
+    ("k10_random_allfeat95", TEXT_POSLANE),
     ("k11_atan2_mediump_vec3", TEXT_FMA),
     ("k11_atan_mediump_vec4", TEXT_FMA),
     ("k11_random_trig94", TEXT_FMA),
-    ("k12_random_trig19", TEXT_FMA),
-    ("k12_random_trig4", TEXT_FMA),
-    ("k9_acos_mediump_vec2", TEXT_FMA),
-    ("k9_asin_mediump_vec3", TEXT_FMA),
-    ("k9_random_trig32", TEXT_FMA),
-    ("k9_random_trig77", TEXT_FMA),
+    /* its fp32 `asin` and `atan` lowered; the mediump division stops it */
+    ("k12_random_trig4", TEXT_ARITH),
 ];
 
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
+
+const TEXT_POSLANE: &str = "Valhall: a gl_Position lane left unwritten is not lowered yet";
+
+const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
 /// The words of each reference's `vs.varying` and `fs.fragment` regions
 /// (Mesa's varying program and fragment program, the tail and the blend
@@ -76,14 +88,12 @@ const WORDS: &[(&str, usize, usize)] = &[
 
 /// `atan(y, x)` of highp attribute `vec4`s (K10; Mesa: 44 `FMA.f32`, 8 `FRCP.f32`, the harness tail `FMA.v2f16`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k10_atan2_highp_vec4() {
     mali_ref::assert_matches("deqp_fmares2_k10_atan2_highp_vec4");
 }
 
 /// `atan(vec3)` of a highp attribute (K10; Mesa: 21 `FMA.f32`, 3 `FRCP.f32`, the harness tail `FMA.v2f16`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k10_atan_highp_vec3() {
     mali_ref::assert_matches("deqp_fmares2_k10_atan_highp_vec3");
 }
@@ -118,7 +128,6 @@ fn k11_random_trig94() {
 
 /// `random.trigonometric.vertex.19`: `asin` and `atan` in one shader, both fp32 (K12 = K9 + K10; Mesa: 44 `FMA.f32`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k12_random_trig19() {
     mali_ref::assert_matches("deqp_fmares2_k12_random_trig19");
 }
@@ -132,28 +141,25 @@ fn k12_random_trig4() {
 
 /// `acos(vec2)` of a mediump attribute (K9; Mesa: fp32 at mediump, 10 `FMA.f32`, `FRSQ.f32`+`FRCP.f32` per lane).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs: the square roots lane by lane (T1b); pinned by refusals_pinned"]
 fn k9_acos_mediump_vec2() {
     mali_ref::assert_matches("deqp_fmares2_k9_acos_mediump_vec2");
 }
 
 /// `asin(vec3)` of a mediump attribute (K9; Mesa: fp32 at mediump, 24 `FMA.f32`, the Taylor select per lane).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k9_asin_mediump_vec3() {
     mali_ref::assert_matches("deqp_fmares2_k9_asin_mediump_vec3");
 }
 
 /// `random.trigonometric.vertex.32`: two `asin` of one mediump float (K9; Mesa: 8 `FMA.f32`, one chain shared).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k9_random_trig32() {
     mali_ref::assert_matches("deqp_fmares2_k9_random_trig32");
 }
 
 /// `random.trigonometric.vertex.77`: `asin` and `acos` of vec4s (K9; Mesa: 64 `FMA.f32`, 8 `FRSQ.f32`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k9_random_trig77() {
     mali_ref::assert_matches("deqp_fmares2_k9_random_trig77");
 }

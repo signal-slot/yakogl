@@ -42,6 +42,9 @@ const LOWERED: &[&str] = &[
      * attributes narrowed whole in location order (plan #435
      * fmavs-lower-arith, nir.rs `is_attr_vec_mat_term`) */
     "k6_dyn_mediump_mat4_vec4",
+    /* the vertex trig built-ins at fp32 (plan #435 fmavs-lower-trig, nir.rs
+     * `is_asin_term`, `is_atan_term`, `is_refract`, `vs_builtin_tail`) */
+    "k7_refract_highp_vec3",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -58,7 +61,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("k7_inv_lowp_lowp", TEXT_FMA),
     ("k7_inv_mediump_mediump", TEXT_FMA),
     ("k7_reflect_mediump_float", TEXT_FMA),
-    ("k7_refract_highp_vec3", TEXT_FMA),
     ("k7_refract_mediump_vec4", TEXT_FMA),
 ];
 
@@ -172,7 +174,6 @@ fn k7_reflect_mediump_float() {
 
 /// `refract(vec3, vec3, float)` of highp attribute lanes (K7: the `refract` `ffma`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k7_refract_highp_vec3() {
     mali_ref::assert_matches("deqp_fmares_k7_refract_highp_vec3");
 }

@@ -63,21 +63,19 @@ fn fmaloc_fma_attrmat_unimat() {
 
 /// `asin(x)` of an attribute lane (`acos` is the same polynomial).
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
 fn fmaloc_fma_asin() {
     mali_ref::assert_matches("deqp_fmaloc_fma_asin");
 }
 
 /// `atan(x)` of an attribute lane.
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
 fn fmaloc_fma_atan() {
     mali_ref::assert_matches("deqp_fmaloc_fma_atan");
 }
 
 /// `atan(y, x)` of two attribute lanes.
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
+#[ignore = "differs: every word Mesa's but where the a_in0 load stands, before the x <= 0.0 compare (T2b of the trig design, plan #435 fmavs-lower-trig)"]
 fn fmaloc_fma_atan2() {
     mali_ref::assert_matches("deqp_fmaloc_fma_atan2");
 }
@@ -196,9 +194,6 @@ fn fmaloc_tk_rnd_bias() {
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fmaloc_fma_attrmat_vec", FMA),
-    ("deqp_fmaloc_fma_asin", FMA),
-    ("deqp_fmaloc_fma_atan", FMA),
-    ("deqp_fmaloc_fma_atan2", FMA),
     ("deqp_fmaloc_tc_2d_scalar", TEX_COORD),
     ("deqp_fmaloc_tk_rnd_bias", TEX_KIND),
 ];

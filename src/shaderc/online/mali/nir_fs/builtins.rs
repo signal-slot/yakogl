@@ -67,7 +67,7 @@ pub(in super::super) fn libm_call(
 
 /// The sources `t` and `x` of atan's `fabs(t) * fsign(x)`, `t` the
 /// `ffma(fabs(u), res, bcsel(..))` of builtin_call.rs `atan`.
-pub(super) fn atan_sign(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option<(ir::Src, ir::Src)> {
+pub(in super::super) fn atan_sign(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option<(ir::Src, ir::Src)> {
     let alu = |s: ir::Src| match m.def(s.val) {
         Some(ir::Op::Alu(op, ss)) => Some((*op, *ss)),
         _ => None,
@@ -108,7 +108,7 @@ pub(super) fn atan2_arc(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option
 /// The `fneg(arc)` (its value, and `arc`) of atan2's select whose test is
 /// `flt(fmin, 0.0)` of the `fmin` instruction `id` (builtin_call.rs
 /// `atan2`: the `fmin`, the `flt`, the `fneg`, the `bcsel`, in that order).
-pub(super) fn atan2_fneg(m: &Module<'_>, a: AluOp, id: usize) -> Option<(ir::ValueId, ir::Src)> {
+pub(in super::super) fn atan2_fneg(m: &Module<'_>, a: AluOp, id: usize) -> Option<(ir::ValueId, ir::Src)> {
     if a != AluOp::Fmin {
         return None;
     }
@@ -134,7 +134,7 @@ pub(super) fn atan2_fneg(m: &Module<'_>, a: AluOp, id: usize) -> Option<(ir::Val
 /// read, or such a step (`refract`'s `k = 1.0 - eta * eta * (1.0 - d * d)`
 /// of the splat `d = dot(N, I)`, builtin_call.rs). A matrix product's
 /// steps record 0 too, but read the columns lane by lane: they are not.
-pub(super) fn scalar_step(m: &Module<'_>, v: ir::ValueId, depth: u8) -> bool {
+pub(in super::super) fn scalar_step(m: &Module<'_>, v: ir::ValueId, depth: u8) -> bool {
     let i = v.0 as usize;
     if depth > 16 || m.lanes.len() != m.instrs.len() || m.lanes.get(i) != Some(&0) {
         return false;
@@ -162,7 +162,7 @@ pub(super) fn const_square_step(m: &Module<'_>, s: ir::Src) -> bool {
 /// `ffma(fneg(t), N, fmul(eta, I))` with `t` a built-in's scalar step
 /// ([`scalar_step`]): the front end's `refract` (builtin_call.rs), `eta * I
 /// - t * N`.
-pub(super) fn refract_ffma(m: &Module<'_>, s: &[ir::Src; 3]) -> bool {
+pub(in super::super) fn refract_ffma(m: &Module<'_>, s: &[ir::Src; 3]) -> bool {
     scalar_step(m, s[0].val, 0)
         && matches!(m.def(s[0].val), Some(ir::Op::Alu(AluOp::Fneg, _)))
         && matches!(m.def(s[2].val), Some(ir::Op::Alu(AluOp::Fmul, _)))
@@ -357,7 +357,12 @@ pub(super) fn const_col_chain(m: &Module<'_>, vals: &[[Val; 4]], id: usize) -> C
 /// The front end's float `reflect(I, N)` (builtin_call.rs: `ffma(fmul(
 /// fmul(N, I), -2.0), N, I)`, every value one lane and the products read
 /// once): the lanes of `N` and `I`.
-pub(super) fn float_reflect(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3], vals: &[[Val; 4]]) -> Option<(Val, Val)> {
+pub(in super::super) fn float_reflect(
+    m: &Module<'_>,
+    a: AluOp,
+    srcs: &[ir::Src; 3],
+    vals: &[[Val; 4]],
+) -> Option<(Val, Val)> {
     let lane = |s: ir::Src| vals.get(s.val.0 as usize).map(|v| v[s.swizzle[0] as usize & 3]);
     if a != AluOp::Ffma || width_of(m, srcs[0].val) != 1 || ir_uses(m, srcs[0].val) != 1 {
         return None;
@@ -375,7 +380,7 @@ pub(super) fn float_reflect(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3], vals:
 
 /// IR value `id` is one of the two products a [`float_reflect`] reads
 /// (`N * I` or its `* -2.0`): made there, in Mesa's order, not here.
-pub(super) fn reflect_inner(m: &Module<'_>, a: AluOp, id: usize, vals: &[[Val; 4]]) -> bool {
+pub(in super::super) fn reflect_inner(m: &Module<'_>, a: AluOp, id: usize, vals: &[[Val; 4]]) -> bool {
     let user = |v: usize| {
         m.instrs.iter().enumerate().find_map(|(u, op)| match op {
             ir::Op::Alu(b, s) if s[..b.arity()].iter().any(|x| x.val.0 as usize == v) => Some((u, *b, *s)),

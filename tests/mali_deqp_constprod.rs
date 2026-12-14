@@ -71,6 +71,11 @@ const LOWERED: &[&str] = &[
     /* `reflect` of highp floats, `ffma(-(N + N), I * N, I)` (plan #435
      * fmavs-lower-arith, nir.rs `is_reflect1`) */
     "fma_geom_reflect_vs",
+    /* the vertex trig built-ins at fp32 (plan #435 fmavs-lower-trig, nir.rs
+     * `is_asin_term`, `is_atan_term`, `is_refract`, `vs_builtin_tail`) */
+    "fma_geom_refract_vs",
+    "fma_random_trig_vs",
+    "fma_trig_acos_vs",
 ];
 
 /// The references that compile with other words than Mesa's: each has an
@@ -81,32 +86,20 @@ const DIFFERS: &[&str] = &[
      * array's lanes, which Mesa narrows to fp16 and ours keep at fp32: the
      * pair without the product compiles to the same words */
     "litfirst_array_vs",
+    /* scalar `atan(y, x)`: every word Mesa's but where the `a_in0` load
+     * stands (Mesa puts it after the `x <= 0.0` compare; T2b of the trig
+     * design, plan #435 fmavs-lower-trig) */
+    "fma_trig_atan2_vs",
 ];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    (
-        "fma_geom_refract_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
     (
         "fma_invariance_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
         "fma_matmul_dynamic_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
-        "fma_random_trig_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
-        "fma_trig_acos_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
-        "fma_trig_atan2_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
@@ -192,7 +185,6 @@ fn fma_geom_reflect_vs() {
 }
 
 #[test]
-#[ignore = "refused: operator.geometric.refract.highp_float_float_vertex (pinned by refusals_pinned)"]
 fn fma_geom_refract_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_geom_refract_vs");
 }
@@ -226,19 +218,17 @@ fn fma_mulassign_vs() {
 }
 
 #[test]
-#[ignore = "refused: random.trigonometric.vertex.22 (pinned by refusals_pinned)"]
 fn fma_random_trig_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_random_trig_vs");
 }
 
 #[test]
-#[ignore = "refused: operator.angle_and_trigonometry.acos.highp_float_vertex (pinned by refusals_pinned)"]
 fn fma_trig_acos_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_trig_acos_vs");
 }
 
 #[test]
-#[ignore = "refused: operator.angle_and_trigonometry.atan2.highp_float_vertex (pinned by refusals_pinned)"]
+#[ignore = "differs: the a_in0 load stands before the flip compare (DIFFERS)"]
 fn fma_trig_atan2_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_trig_atan2_vs");
 }

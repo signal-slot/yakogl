@@ -1380,7 +1380,6 @@ fn atan2<'a, E: Emit<'a>>(e: &mut E, y: Src, x: Src) -> R<'a, Src> {
     let one = e.constant([1.0; 4])?;
 
     let ax = alu(e, AluOp::Fabs, [x, x, x])?;
-    let ay = alu(e, AluOp::Fabs, [y, y, y])?;
 
     /* flip = x <= 0, the left half-plane. */
     let flip = alu(e, AluOp::Fle, [x, zero, zero])?;
@@ -1403,6 +1402,9 @@ fn atan2<'a, E: Emit<'a>>(e: &mut E, y: Src, x: Src) -> R<'a, Src> {
     let arcp = alu(e, AluOp::Fabs, [rcp_st, rcp_st, rcp_st])?;
     let q = alu(e, AluOp::Fmul, [ass, arcp, arcp])?;
 
+    /* `|y|` made just before its compare, as `nir_atan2` does (the
+     * vertex walk keeps the order of the front end's values) */
+    let ay = alu(e, AluOp::Fabs, [y, y, y])?;
     let eq = alu(e, AluOp::Feq, [ax, ay, ay])?;
     let tan = alu(e, AluOp::Bcsel, [eq, one, q])?;
 
@@ -1450,7 +1452,10 @@ fn asin<'a, E: Emit<'a>>(e: &mut E, x: Src, piecewise: bool) -> R<'a, Src> {
     let half_pi = e.constant([core::f32::consts::FRAC_PI_2; 4])?;
     let body = alu(e, AluOp::Fadd, [half_pi, nprod, nprod])?;
     let sign = alu(e, AluOp::Fsign, [x, x, x])?;
-    let result0 = alu(e, AluOp::Fmul, [body, sign, sign])?;
+    /* `fsign(x) * body`, the sign first, as `build_asin`'s `nir_fmul(b,
+     * nir_fsign(b, x), ..)` (the vertex walk keeps the operand order:
+     * deqp_fmavs_acos_highp_float) */
+    let result0 = alu(e, AluOp::Fmul, [sign, body, body])?;
 
     if !piecewise {
         return Ok(result0);
@@ -1458,9 +1463,12 @@ fn asin<'a, E: Emit<'a>>(e: &mut E, x: Src, piecewise: bool) -> R<'a, Src> {
 
     /* x * (1 + x^2/6), the Taylor series, where the polynomial's relative
      * error is worst. */
-    let x2 = alu(e, AluOp::Fmul, [x, x, x])?;
+    /* `ffma(x * 1/6, x, 1.0)`: Mesa's `x * x * (1/6) + 1.0` after its
+     * reassociation of the constant product and the late fusion
+     * (deqp_fmavs_asin_highp_vec4: `FMA.f32 r6, r6^, r1, 0x3F800000`) */
     let sixth = e.constant([1.0 / 6.0; 4])?;
-    let t = alu(e, AluOp::Ffma, [x2, sixth, one])?;
+    let xs = alu(e, AluOp::Fmul, [x, sixth, sixth])?;
+    let t = alu(e, AluOp::Ffma, [xs, x, one])?;
     let result1 = alu(e, AluOp::Fmul, [x, t, t])?;
 
     let cut = e.constant([0.215_022_45; 4])?;

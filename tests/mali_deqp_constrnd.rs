@@ -37,7 +37,8 @@
 //! constant condition taken inline, the explicit level's `f2i16` of a
 //! constant) makes `lod_const_vs` byte-equal, and `atan_zero_lanes_vs`
 //! with the unitype lowering of its mediump int uniform; `atan_const_vs`
-//! folds its constants and refuses later. `sqrt_zero_vs` folds its
+//! folds its constants and, its highp `atan` lowered (plan #435
+//! fmavs-lower-trig), refuses at a `gl_Position` lane left unwritten. `sqrt_zero_vs` folds its
 //! `log2(35.625)` as the front end's libm call (lower-vs-constfold-transc)
 //! and is byte-equal since the vertex walk rewrites `sqrt(exp2(a))` to
 //! `exp2(0.5 * a)` as Mesa does, the half folded into `exp`'s constant
@@ -105,7 +106,7 @@ fn constrnd_lod_const_vs() {
 }
 
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (its cos and log of an attribute are lowered, arith step 2; atan's polynomial of an attribute is next)"]
+#[ignore = "refused: a gl_Position lane left unwritten (its cos and log of an attribute are lowered, arith step 2, and its highp atan since plan #435 fmavs-lower-trig)"]
 fn constrnd_atan_const_vs() {
     mali_ref::assert_matches("deqp_constrnd_atan_const_vs");
 }
@@ -121,7 +122,7 @@ const REFUSED: &[(&str, &str)] = &[
         "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)",
     ),
     ("deqp_constrnd_int_bits_vs", "a shape Mesa's algebraic rules rewrite without a reference"),
-    ("deqp_constrnd_atan_const_vs", "a fused multiply-add other than a matrix product's (a built-in function's)"),
+    ("deqp_constrnd_atan_const_vs", "a gl_Position lane left unwritten"),
 ];
 
 #[test]
