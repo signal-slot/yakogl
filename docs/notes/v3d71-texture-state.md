@@ -258,9 +258,10 @@ seamless=yes 0 of 54 samples wrong` (4x4 cube LINEAR at face centres, edges and
 corners; `407f5906e:tools/cts/RESULTS.md:1069`), and `rpi5_cube_ours` PASS
 `v3d_cube71: PASS seamless=yes 0 of 3456 px wrong` through our job builder
 (`407f5906e:tools/cts/RESULTS.md:1070`). So U8 is answered yes: the 7.1.10 TMU filters
-across cube edges. What no board row covers is a cube map drawn through the
-GL core's table on the board; that is the gl_test cube case (115) after
-`board71`.
+across cube edges. What no board row covers yet is a cube map drawn through the
+GL core's table on the board: the gl_test cube case (115) was refused by
+`REF_ADDRESS` in the slice set board `pi5`, set `gltest` (`-tex`), before any
+job (section 9).
 
 ## 8. What is refused, by name, and where
 
@@ -289,11 +290,16 @@ core by `tests/v3d71_refusal_names.rs`.
 * A mipmapped cube through the GL core on the board (the TFU path is host-tested, section 6).
 * The per-revision host test (`texrev71`) and the parameter-2 test against
   Mesa's 7.1 CLIF (`tmucfg71`), sections 3 and 4.
-* The board: the six gl_test cases through the table (`board71`) and the
-  texture cases 2, 115 and 118 (`docs/notes/v3d71-refusals.md` section 9
-  lists the texture words that case 2 and 115 need). Until then the board
-  rows for P10 are the probes' (`c675a6e6c:tools/cts/RESULTS.md:1068-1070`). The host
-  evidence for the three cases is below.
+* The board, texture cases 2, 115 and 118 through the table: the slice set
+  board `pi5`, set `gltest`, the `-tex` slices, shows case 118 PASS (textured
+  draws and the `glGenerateMipmap` chain through the TFU with `IOC`, through
+  the GL core). Cases 2 and 115 are refused at their first draw by
+  `REF_ADDRESS` (`src/v3d/table71tex.rs`): the Zephyr OSAL
+  (`src/osal/zephyr_v3d71.c`) places a small tiled copy off a 4 KiB page, so
+  no job of those cases ran and the GL-path cube case (115) has no answer yet
+  (U8). That cause needs a fix and a re-run of the slice. The probes' rows
+  (`c675a6e6c:tools/cts/RESULTS.md:1068-1070`) remain the board answer for
+  seamless filtering. The host evidence for the three cases is below.
 * 2D arrays, 3D textures, compressed formats and the TFU on non-2D shapes are
   refused, not drawn.
 
