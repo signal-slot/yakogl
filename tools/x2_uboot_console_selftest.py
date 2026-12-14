@@ -72,11 +72,14 @@ class FakeX2:
     size      what `load` says it read
     hangup    the console closes right after the kernel's lines
     crc       what `crc32` prints
+    linger    seconds the console stays open after the kernel lines (0: it
+              closes at once, as a board whose bridge drops the line)
     """
 
     def __init__(self, **opt):
         self.opt = dict(stop="space", prompt=x2.PROMPT_TEXT, trigger=None, silent=False, busy=False,
-                        garble={}, hang=None, slow={}, size=1024, crc="1a2b3c4d", hangup=False)
+                        garble={}, hang=None, slow={}, size=1024, crc="1a2b3c4d", hangup=False,
+                        linger=30)
         self.opt.update(opt)
         self.garble = dict(self.opt["garble"])
         self.rx = b""               # every byte received
@@ -129,13 +132,14 @@ class FakeX2:
 
     def linux(self, c):
         """The kernel's lines; then, as a board does, the console stays open
-        until the client closes it. With hangup, the console closes (FIN) right
-        after the kernel's lines, as a bridge that drops the line."""
+        until the client closes it (at most `linger` s). With hangup, the
+        console closes (FIN) right after the kernel's lines, as a bridge that
+        drops the line."""
         self.out(c, KERNEL[:-1])
         c.sendall(KERNEL[-1].encode())
         if self.opt["hangup"]:
             c.shutdown(socket.SHUT_WR)
-        t_end = time.time() + 30
+        t_end = time.time() + self.opt["linger"]
         while time.time() < t_end:
             if self.read(c, 0.05) is None:
                 return
@@ -386,6 +390,12 @@ def test_sessions(tmp):
           not any(x2.PROMPT_TEXT.strip() in out or out.startswith(c) for c, _, out in sess.results), sess.results)
     check("ok: the verdict", "every command ran" in sess.verdict and "the kernel started" in sess.verdict, sess.verdict)
     check("ok: no address in the events", not any(LOOP in e or str(fake.port) in e for e in ev))
+
+    # the console closes after the kernel line, inside the tail: the kernel started all the same
+    fake = FakeX2(linger=0)
+    code, sess, ev = drive(fake, cmds[:1], tmp, wait=30, tail=5.0)
+    check("closed in the tail: exit 0", code == 0 and "the kernel started" in sess.verdict, (code, sess.verdict, ev[-3:]))
+    check("closed in the tail: events.log says so", any("closed during the tail" in e for e in ev), ev[-3:])
 
     fake = FakeX2(stop="ctrlc")
     code, sess, ev = drive(fake, cmds[:1], tmp, wait=30, tail=0.2)
