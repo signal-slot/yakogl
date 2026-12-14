@@ -243,9 +243,26 @@ int board_show(const struct board_window *win)
 #endif
 }
 
+/*
+ * The selector is not a GPU register. On the i.MX8MP the runner writes an
+ * index into SNVS LPGPR1 (w1 = 0x5345 << 16 | index, gc_result.c) and the
+ * image reads it back; the "GM PERF page" is the value
+ * YK_RECORD_PERF_SEL | page (0x1000 | page, yakogl_record.h) that
+ * glmark2's perf_read_selector() decodes into the page of its software
+ * frame-breakdown record (gm_perf_page.h; page 1 is the swap: the wait
+ * for the previous frame's job, which is gc_finish_previous, apart from
+ * the present). The page counts come from the driver's own counters and
+ * the board's clock, so the GCNANOULTRA31_VIP2 (profile.rs, the ST row)
+ * needs no counter page of its own.
+ *
+ * What the DK lacks is the channel: no SNVS, and the host is not writing
+ * anything into the image on the way in (a console board, board-stm32mp2.sh).
+ * So the image carries it: CONFIG_YAKOGL_STM32MP2_SELECTOR, -1 (none)
+ * unless the build asks, e.g. 4097 (0x1001) for page 1.
+ */
 int board_selector(void)
 {
-	return -1;
+	return CONFIG_YAKOGL_STM32MP2_SELECTOR;
 }
 
 void board_sink_store(const uint32_t w[4])
