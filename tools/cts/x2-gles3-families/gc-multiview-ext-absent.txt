@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-multiview-ext-absent: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
+# Cause: The cases end NotSupported with 'Multiview is not supported' (es3fMultiviewTests.cpp): the board's GL does not report the multiview extension.
+# issue: to be filed (proposed: 'multiview not exposed: fbo.multiview.samples_* NotSupported'); run: #24
+dEQP-GLES3.functional.fbo.multiview.*	Multiview is not supported
