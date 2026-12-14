@@ -41,6 +41,10 @@ mod mali_ref;
 /// highp varying kept whole beside one whose read lanes alone are kept,
 /// packed in one slot as Mesa's link does, nir_fs.rs `layout`).
 const LOWERED: &[&str] = &[
+    /* a varying's swapped pair as a colour word: plan #494
+     * attrloc-refusal, fsopform step FO5 (nir_fs.rs `conversion_order`'s
+     * swapped conversion) */
+    "ret_never",
     "interact17",
     "mp_vec3_postinc",
     "vary_array_vec2",
@@ -122,7 +126,6 @@ fn mp_vec3_postinc() {
 
 /// `shaders.return.conditional_return_never_fragment` (VR2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ret_never() {
     mali_ref::assert_matches("deqp_varyres_ret_never");
 }

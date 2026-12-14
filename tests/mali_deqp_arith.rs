@@ -32,6 +32,10 @@ mod mali_ref;
 /// The references the lowering made byte-equal, without the `deqp_arith_`
 /// prefix: each has a byte-compare test below.
 const LOWERED: &[&str] = &[
+    /* plan #494 attrloc-refusal, fsopform step FO5: a varying's swapped pair as a
+     * colour word (`attribute_location.bind.vec2`'s `vec4(a_0.xy, a_0.yx)`:
+     * `IADD.v2u16 r1, r0.h10, 0x0`, nir_fs.rs `select`'s output words) */
+    "other_storeoutput_fs_none",
     "matrix_div_fs_highp",
     /* arith step 1a: `1.0 / x` of a mediump varying or uniform lane
      * (`FRCP.f16`), `mod`'s floor of the quotient */
@@ -853,8 +857,8 @@ fn other_storeoutput_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_other_storeoutput_fs_mediump");
 }
 
+/// `attribute_location.bind.vec2` (plan #494 attrloc-refusal, fsopform step FO5).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn other_storeoutput_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_storeoutput_fs_none");
 }
