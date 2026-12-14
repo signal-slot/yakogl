@@ -210,9 +210,9 @@ run --main-ref "$GOOD"
 expect "c5: README.md changed by the branch alone" 1 PASS PASS FAIL "1 path(s) it must not: README.md"
 grep_text "$out" -qF -e "also differ" && bad "c5: a path --main-ref did not change is charged to it"
 fresh
-mkdir -p "$R/third_party/x" "$R/driver/src/v3d/generated" "$R/driver/src/fw" "$R/tools/cts"
+mkdir -p "$R/third_party/x" "$R/driver/src/v3d/generated" "$R/driver/src/fw" "$R/tools/cts" "$R/tools/board/selftest"
 for f in third_party/x/a.h driver/src/v3d/generated/a.rs driver/src/fw/pvr_fw_blob.h tools/board.sh \
-	tools/board_selftest.sh ROADMAP.md; do
+	tools/board/selftest/matrix_selftest.sh ROADMAP.md; do
 	echo x >"$R/$f"
 done
 g add -A -f

@@ -5,7 +5,7 @@
 #
 # gltest_rpi5: driver/samples/zephyr/gl_test/src/main_rpi5.c prints the lines
 # tools/board.sh pi5 reads. The end line of the record is matched against the
-# pi5 END_RE_DEFAULT taken from board.sh itself; the build line, the watchdog
+# pi5 END_RE_DEFAULT as board.sh gives it (board.sh pi5 facts); the build line, the watchdog
 # call, the verdict lines and the case names are checked in the source; and
 # the V3D71 branch of the sample's CMakeLists.txt is checked to build
 # main_rpi5.c and no rpi4 file the board layer already builds.
@@ -38,13 +38,11 @@ need() { # need <description> <fixed string in source>
   if grep -qF -- "$2" "$src"; then ok; else bad "$1 ($2 not in $src)"; fi
 }
 
-# END_RE_DEFAULT of the pi5 arm of board.sh: the first assignment after the
-# "pi5)" case label that mentions v3d_gl_test.
-re=$(awk '/^ *pi5\)/ {p=1} p && /END_RE_DEFAULT=.*v3d_gl_test RECORD end/ {print; exit}' "$bs" |
-  sed -e "s/^[^']*'//" -e "s/'.*$//")
-if [ -z "$re" ]; then
-  bad "no END_RE_DEFAULT with 'v3d_gl_test RECORD end' in the pi5 arm of $bs"
+# the pi5's END_RE_DEFAULT, as board.sh gives it
+if ! re=$(bash "$bs" pi5 facts END_RE_DEFAULT 2>&1) || [ -z "${re#END_RE_DEFAULT=}" ]; then
+  bad "bash $bs pi5 facts END_RE_DEFAULT: $re"
 else
+  re=${re#END_RE_DEFAULT=}
   ok
   # the line main_rpi5.c prints, with a build string filled in
   if grep -qE -- "$re" <<<'v3d_gl_test RECORD end, build abc1234'; then ok

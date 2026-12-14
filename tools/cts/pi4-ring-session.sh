@@ -69,11 +69,13 @@ DECODE=$REPO/tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py
 BOARD_SH=${PI4_RING_BOARD_SH:-$REPO/tools/board.sh}
 SSH=${PI4_RING_SSH:-ssh}
 SSH_WAIT=${PI4_RING_SSH_WAIT:-300}
-# tools/board.sh, case pi4: END_RE_DEFAULT (the self-test compares the two)
-END_RE='^(deqp: summary: |v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)|v3d_gl_test RECORD end)'
 
 usage() { sed -n '4,6p' "$0" | sed 's/^# \{0,3\}//' >&2; exit 2; }
 die() { echo "pi4-ring-session: $1" >&2; exit "${2:-3}"; }
+# the end line: the pi4's END_RE_DEFAULT, as tools/board.sh gives it (the
+# checkout's own, also when PI4_RING_BOARD_SH names another runner)
+END_RE=$(bash "$REPO/tools/board.sh" pi4 facts END_RE_DEFAULT) && END_RE=${END_RE#END_RE_DEFAULT=} && [ -n "$END_RE" ] ||
+    die "tools/board.sh pi4 facts END_RE_DEFAULT gave no end line" 2
 
 SHA= IMAGES= RECORDS=$REPO/records/pi4 TREE=$HERE/pi4-gles3-tree.txt
 while [ $# -gt 0 ]; do

@@ -330,7 +330,7 @@ Tested on the host (2026-09-29, branch am62p/netboot):
   phase. `capture` against a local replay of that log: raw bytes equal, 295 of
   295 lines stamped, including the unterminated `login:` line, both when the
   bridge closes and on SIGTERM. "busy" and an unreachable bridge exit 4.
-- `tools/board.sh --dry-run am62p` for every subcommand (tools/board_selftest.sh). `run` on an image without
+- `tools/board.sh --dry-run am62p` for every subcommand (tools/board/selftest/matrix_selftest.sh). `run` on an image without
   the marker is refused (rc 3). Dry runs create nothing.
 
 ## 6. Cycle time

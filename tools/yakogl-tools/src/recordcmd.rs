@@ -971,7 +971,7 @@ mod tests {
     fn a_gles3_name_check_decodes() {
         // the default list of CaseList::load() with DEQP_CASELIST unset,
         // built directly so an operator's DEQP_CASELIST cannot change it
-        // (load() itself is exercised end to end by tools/board_selftest.sh)
+        // (load() itself is exercised end to end by tools/board/selftest/verdict_selftest.sh)
         let mut text = py::read_text(&py::join(&repo_root(), "tools/cts/gles2-mustpass.txt")).unwrap();
         text.push_str(&py::read_text(&py::join(&repo_root(), "tools/cts/gles3-mustpass.txt")).unwrap());
         let cl = CaseList::from_text(&text);

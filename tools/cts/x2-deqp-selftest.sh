@@ -20,7 +20,7 @@
 #      real tools/cts/gles2-mustpass.txt and es2-accepted.txt (the defaults);
 #   4. no stage-1 block for an x2 GLES3 tree or the iMX8MP's GLES2 tree;
 #   5. tally pi4 of a 29-row tree prints the same verdict lines (pi4-full-tree.txt).
-# Needs cargo (yakogl-tools, built once as tools/board_selftest.sh does).
+# Needs cargo (yakogl-tools, built once as tools/board/selftest/lib.sh does).
 set -u
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)

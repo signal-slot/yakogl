@@ -470,7 +470,7 @@ def self_test():
     # build writes): one good per board plus the ms4 image, one bad per rule.
     # cts-selftest.sh --check deqp_config runs the same matrix through the command line;
     # this keeps it inside the script's own self-test, which
-    # tools/board_selftest.sh runs in the pre-landing gate.
+    # tools/board/selftest/tree_selftest.sh runs in the pre-landing gate.
     fixtures = os.path.join(HERE, 'testdata', 'deqp-config')
     for f, ms4 in (('am62p-sweep.config', False), ('am62p-ms4.config', True),
                    ('imx8mp-sweep.config', False), ('pi4-sweep.config', False)):

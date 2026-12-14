@@ -72,7 +72,7 @@ row: tools   scope readers checker on fixtures (check_scope_readers_selftest.py)
 run: python3 -I tools/check_scope_readers_selftest.py
 
 # The live dEQP image tables (tools/cts/baseline-tree.txt, am62p-full-tree.txt,
-# am62p-ms4-tree.txt, common-tree.txt): tools/board_selftest.sh dry-runs the
+# am62p-ms4-tree.txt, common-tree.txt): tools/board/selftest/tree_selftest.sh dry-runs the
 # image builders on copies of them (tools/testdata/board_selftest/), so these
 # rows run the builders themselves on the tables as they are. They are tools/cts
 # files, so the tools scope (the catch-all below) reaches them when one changes.

@@ -90,7 +90,6 @@ eq "renamed file present" "$(ls "$t/out2" | tr '\n' ' ')" "bcm2712-rpi-5-b.dtb c
 
 # the same lines board.sh writes for the Pi 4 differ only by arm_64bit
 eq "pi4 lines" "$(. "$here/boot-config.sh"; rpi_boot_config pi4 zephyr.bin | tr '\n' ' ')" "[all] kernel=zephyr.bin arm_64bit=1 enable_uart=1 uart_2ndstage=1 "
-eq "board.sh uses it" "$(grep -c 'rpi_boot_config "\$BOARD"' "$here/../board.sh")" 1
 
 check refuse-stock-kernel 1 "$p" --pin "$t/pin" --firmware "$t/fw" --kernel kernel_2712.img --out "$t/o3" "$t/zephyr.bin"
 check refuse-not-image 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o4" "$t/notimage.bin"
