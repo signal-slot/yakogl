@@ -22,6 +22,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_int_mask
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::shaderc::online::powervr::chain::compile_fragment_for;
 use yakogl::shaderc::online::powervr::decode::decode_group;

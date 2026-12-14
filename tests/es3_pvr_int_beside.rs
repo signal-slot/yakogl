@@ -50,6 +50,9 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_int_beside
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-powervr,shaderc-online,report-es2
 
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online"))]
 
