@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES3 image S03a6b at e75391c8: the console of the run (README.md)
+board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build e75391c83
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<1.4.6-2>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x33aa000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.scalar'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.scalar
+v3d_deqp: case #0 P 1677ms k2/9 c20807/20916 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.scalar
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec2'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec2
+v3d_deqp: case #1 P 1913ms k2/9 c20997/21869 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec3'..
+yakogl/v3d: a draw's client data outgrew the job's data arena (97536 bytes): staged in GPU memory of its own
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec3
+v3d_deqp: case #2 P 2736ms k2/9 c21188/21966 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec4'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec4
+v3d_deqp: case #3 P 6444ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.scalar'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.scalar
+v3d_deqp: case #4 P 1513ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.scalar
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec2'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec2
+v3d_deqp: case #5 P 1906ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec3'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec3
+v3d_deqp: case #6 P 2718ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec4'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec4
+v3d_deqp: case #7 P 6411ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_vertex.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.scalar'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.scalar
+v3d_deqp: case #8 P 1624ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.scalar
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec2'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec2
+v3d_deqp: case #9 P 2157ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec3'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec3
+v3d_deqp: case #10 P 3219ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec4'..
+deqp: Pass dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec4
+v3d_deqp: case #11 P 8269ms k2/9 c21378/22347 r0 dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.lowp_fragment.vec4
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        12/12 (100.0%)
+  Failed:        0/12 (0.0%)
+  Not supported: 0/12 (0.0%)
+  Warnings:      0/12 (0.0%)
+  Waived:        0/12 (0.0%)
+deqp: done: 12 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 12 cases begun, 12 with a result, 0 without
+v3d_deqp DONE, all passed: build e75391c83, filter 'dEQP-GLES3.functional.shaders.builtin_functions.precision.refract.highp_fragment.*,dEQP-GLES3.functional...
+  12 cases in 40587 ms, record at 40 s after boot, reset at ~250 s
+  totals: P 12  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 12 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 12 cases begun, 12 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 9; slowest #11 8269 ms
+  carve-out (KiB, of 48636): after #0 20807, last 21378, high-water 22347
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 30 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 21363456 bytes used now, 22883840 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 4/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 72 calls, 11083 map reads (153 a call, at most 1153 in one); free runs 5, longest 26704896 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 30 jobs ended; emitted 240, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33aa000, GPU VA 0x181000..0x3100000
+driver: ... 7 more lines (UART)
+v3d_deqp: build e75391c83 DONE, all passed: 12 cases, P 12 F 0 R 0 N 0 other 0
