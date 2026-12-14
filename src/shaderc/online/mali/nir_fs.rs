@@ -13122,8 +13122,10 @@ fn const_col_chain(m: &Module<'_>, vals: &[[Val; 4]], id: usize) -> ChainAt {
     };
     let konst = |col: ir::Src| {
         let w = width_of(m, col.val).min(4);
-        vals.get(col.val.0 as usize)
-            .is_some_and(|v| (0..w).all(|i| matches!(v[col.swizzle[i] as usize & 3], Val::Const(k) if nir::plain(k))))
+        vals.get(col.val.0 as usize).is_some_and(|v| {
+            (0..w)
+                .all(|i| matches!(v[col.swizzle[i] as usize & 3], Val::Const(k) if nir::plain(k) && k != F32_MINUS_ONE))
+        })
     };
     loop {
         has_id |= cur == id;
