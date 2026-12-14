@@ -352,6 +352,24 @@ pub fn allocate_from<'a>(
     const R5_SPAN: usize = 2;
     const R5_AFTER: usize = 4;
     let touches_r5 = |o: &VOp| matches!(o, VOp::Ldvary { .. }) || o.uses().contains(&Operand::R5);
+    /* Per operation, whether an ldvary's C term is still to be read from r5
+     * there: the next operation after it that touches r5 reads the C term
+     * (each ldvary's C term is read once, select.rs). A load there must not
+     * take r5, however far back the ldvary is: an order made before
+     * allocation (order.rs reorder_before, since 205bf675e) can put a
+     * uniform load between an ldvary and its C-term read more than R5_AFTER
+     * operations after the ldvary, and the C-term FADD then read the
+     * uniform (dEQP-GLES2 shaders.conversions mat2_to_mat4_fragment and
+     * bool_ivec2_to_ivec3_fragment, reTerminal slice
+     * tools/cts/log/2026-12-13-reterminal-gles2-fd155f8f/). */
+    let c_pending = a.alloc_filled(sel.ops.len(), false)?;
+    let mut next_reads_c = false;
+    for (k, o) in sel.ops.iter().enumerate().rev() {
+        c_pending[k] = next_reads_c;
+        if touches_r5(o) {
+            next_reads_c = o.uses().contains(&Operand::R5);
+        }
+    }
     /* The hoist-aware choice (below, `stop`) needs three facts, kept as the
      * scan goes. `barrier`: the last operation hoist never moves anything
      * over (sched.rs schedule's barrier: a thread switch, a branch or back
@@ -434,6 +452,7 @@ pub fn allocate_from<'a>(
             && (last[v] as usize) <= i + R5_SPAN
             && !sel.ops[i + 1..=(last[v] as usize).max(i)].iter().any(touches_r5)
             && !sel.ops[i.saturating_sub(R5_AFTER)..i].iter().any(touches_r5)
+            && !c_pending[i]
         {
             r5_busy = last[v];
             reg[v] = Reg::Acc(5);
