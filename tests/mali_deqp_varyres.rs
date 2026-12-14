@@ -39,6 +39,10 @@ mod mali_ref;
 /// highp varying kept whole beside one whose read lanes alone are kept,
 /// packed in one slot as Mesa's link does, nir_fs.rs `layout`).
 const LOWERED: &[&str] = &[
+    /* a varying's swapped pair as a colour word: plan #494
+     * attrloc-refusal, fsopform step FO5 (nir_fs.rs `conversion_order`'s
+     * swapped conversion) */
+    "ret_never",
     "interact17",
     "mp_vec3_postinc",
     "vary_array_vec2",
@@ -76,8 +80,6 @@ const DIFFERS: &[&str] = &["rnd_basic30", "rnd_cmp0", "rnd_cond75", "rnd_sconv42
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    /* its `if (false) return` is gone (cfdead.rs): the operand's form next */
-    ("ret_never", TEXT_OPERAND),
     /* past their varying loads since plan #402's lower-mixprec5 */
     ("st_mix_vec2", TEXT_MIX),
     ("st_mix_vec3", TEXT_OPERAND),
@@ -135,7 +137,6 @@ fn mp_vec3_postinc() {
 
 /// `shaders.return.conditional_return_never_fragment` (VR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn ret_never() {
     mali_ref::assert_matches("deqp_varyres_ret_never");
 }

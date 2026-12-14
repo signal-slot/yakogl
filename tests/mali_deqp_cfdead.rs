@@ -52,8 +52,6 @@ const COLOUR_FORM: &str =
 /// in the comment (section 2 of the note).
 const REFUSALS: &[(&str, &str, &str)] = &[
     /* cf-dead, fragment shaders */
-    // past its dead `if` (cfdead.rs): `Fs::operand`'s form (the note's "after folding")
-    ("fs_colour_stored_again", "shaders.random.conditionals.fragment.45", OPERAND_FORM),
     // past its dead `if` (cfdead.rs): `gl_FragColor = i.ragb`, step RL1
     ("fs_float_cond_dead", "shaders.random.conditionals.fragment.60", COLOUR_FORM),
     /* cf-dead, vertex shaders */
@@ -72,6 +70,10 @@ const REFUSALS: &[(&str, &str, &str)] = &[
 /// mali-train-4) removes their `if`s before the walks; `rl_add_vec4` is
 /// train 5a's (step FC-R2).
 const MATCHED: &[&str] = &[
+    // past its dead `if` (cfdead.rs), a varying's swapped pair as a colour
+    // word (plan #494 attrloc-refusal, fsopform step FO5, nir_fs.rs
+    // `conversion_order`)
+    "fs_colour_stored_again",
     // an ivec4 compare, the sides set locals only (CD-b)
     "fs_int_dead_local",
     // `int c = d; if (d >= c)`, true (CD-a)

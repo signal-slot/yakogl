@@ -381,6 +381,30 @@ pub(super) fn conversion_order(
                 out.swap[k] |= 1 << d;
             }
         }
+        /* a colour word that is a pair swapped ([`Leaf::Half`] with
+         * `.h10`), the colour's first read of the pair: the odd lane's
+         * `f2fmp` stands first at the store and `nir_opt_vectorize` keeps
+         * it low, so the swap is the conversion's operand order and the
+         * word is the conversion itself (step FO5 of docs/notes/mali
+         * -fsopform-lowering.md; deqp_fsopform_ho_rnd_expr89's `vec4(c, c,
+         * b, a)` of `a`, `b` packed as x, y: `V2F32_TO_V2F16 r0, r1^,
+         * r0^`, then `MOV.i32` of it). Only where no tree and no other
+         * leaf reads the pair's lanes: a pair read in order first keeps
+         * the even lane low (deqp_fsopform_ho_attrloc_vec2's `vec4(a.xy,
+         * a.yx)`), and one read in order after it has no reference */
+        for g in mesa[..nm].iter_mut() {
+            let (c, Some(d)) = (g.0, g.1) else { continue };
+            let swapped =
+                |x: &P| matches!(*x, P::Leaf(Leaf::Half { k: j, h, swz: Swz::H10 }) if j as usize == k && 2 * h == d);
+            let reads = |x: &P| lanes_of(x).into_iter().flatten().any(|(j, l)| j as usize == k && l & !1 == d);
+            let word = roots.iter().any(|&r| swapped(&pr.nodes[r as usize]));
+            let alone = pr.nodes[..pr.n].iter().all(|x| !reads(x) || swapped(x));
+            if c & 1 == 1 && d + 1 == c && word && alone && tree[k] >> d & 3 == 0 && ours[..no].contains(&(d, Some(c)))
+            {
+                *g = (d, Some(c));
+                out.swap[k] |= 1 << d;
+            }
+        }
         /* the same conversions; a tree's at the load, in Mesa's order */
         let same = nm == no && mesa[..nm].iter().all(|g| ours[..no].contains(g));
         if !same {

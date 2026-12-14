@@ -1389,7 +1389,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         /* 1e-6 is an fp16 subnormal */
         (FS, "precision mediump float; void main(){ gl_FragColor = vec4(1.0e-6, 0.0, 0.0, 1.0); }", MaliError::Fp16Inexact),
         (FS, "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v.xzyw; }", MaliError::ColourForm),
-        (FS, "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v.yxzw; }", MaliError::FsOperandForm),
+        /* a swapped pair as a colour word is Mesa's swapped conversion
+         * (`v.yxzw`, deqp_fsopform_ho_rnd_expr89); the pair read swapped,
+         * then in order, has no reference */
+        (FS, "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v.yxxy; }", MaliError::FsVaryingLoad),
         /* a constant then a lane as a word of a highp shader's colour
          * (`word_of`; a mediump one's is the `MKVEC`,
          * deqp_colourpair_ck_lane_highpcolour, and so is the pair as a
@@ -4947,7 +4950,13 @@ fn the_fragment_productions_are_the_references() {
     /* built for their vertex shaders' link constants and equal lanes: one
      * lane in both halves of an output word (gm2_arithconst_3's three
      * equal colour lanes) */
-    let linked = [(td!("gm2_arithconst_3.vert"), td!("gm2_arithconst_3.frag"))];
+    /* (and a pair swapped as an output word, `HalfSwapped` at `Output`:
+     * deqp_fsopform_ho_attrloc_vec2's `vec4(a_0.xy, a_0.yx)`, `IADD.v2u16
+     * r1, r0.h10, 0x0`; plan #494 attrloc-refusal, fsopform FO5) */
+    let linked = [
+        (td!("gm2_arithconst_3.vert"), td!("gm2_arithconst_3.frag")),
+        (td!("deqp_fsopform_ho_attrloc_vec2.vert"), td!("deqp_fsopform_ho_attrloc_vec2.frag")),
+    ];
     let mut seen = 0u128;
     for (vs, src) in fs.iter().map(|f| (None, *f)).chain(linked.iter().map(|(v, f)| (Some(*v), *f))) {
         let _k = store::test_keep();
