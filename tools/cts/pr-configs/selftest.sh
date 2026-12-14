@@ -26,9 +26,10 @@
 #      it print on a topic branch. A --leg line builds with a fragment file:
 #      the check keeps that it names exactly the pair's committed file.
 # The knob differs only between each -off/-on pair (every other setting equal).
-# Each gl_test-217-bgnd{0,A,B}-on.conf is gl_test-217-runC-on.conf plus one
-# CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT line (A = 1, B = 2), compared
-# against runC-on's pr-session.sh line.
+# Each gl_test-217-bgnd{0,A,B}-on.conf is gl_test-217-on.conf plus
+# FL_PROBE_NO_RESERVE=y and one CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
+# line (A = 1, B = 2), compared against its --leg dry run (a leg's cap comes
+# from the fragment: pr-session.sh passes no -D for it).
 # Also: README.md here has its SPDX header and names every fragment.
 #
 # Exit 0 when every check passes, 1 otherwise (each failure is one line).
@@ -115,7 +116,9 @@ for f in "${EXPECTED[@]}"; do
     gl_test-217-on.conf) image=gltest opts=(--leg 217-on) leg=217-on ;;
     gl_test-217-runC-off.conf) image=gltest opts=(--knob off --cap-pages 0 --cases 217) ;;
     gl_test-217-runC-on.conf) image=gltest opts=(--knob on --cap-pages 0 --cases 217) ;;
-    gl_test-217-bgnd[0AB]-on.conf) image=gltest opts=(--knob on --cap-pages 0 --cases 217) ;;
+    gl_test-217-bgnd0-on.conf) image=gltest opts=(--leg 217-bgnd0-on) leg=217-bgnd0-on ;;
+    gl_test-217-bgndA-on.conf) image=gltest opts=(--leg 217-bgndA-on) leg=217-bgndA-on ;;
+    gl_test-217-bgndB-on.conf) image=gltest opts=(--leg 217-bgndB-on) leg=217-bgndB-on ;;
     glmark2-d320c8a5-off.conf) image=glmark2 opts=(--knob off --glmark2 --one-in-flight) ;;
     glmark2-d320c8a5-on.conf) image=glmark2 opts=(--knob on --glmark2 --one-in-flight) ;;
     esac
@@ -136,7 +139,8 @@ for f in "${EXPECTED[@]}"; do
     # fragment, and are not compared here.
     board_arg() { case "$1" in YAKOGL_AM62P_RTI_SELF_ARM | SOC_AM62PX_A53_FEED_INHERITED_WDT) return 0 ;; esac; return 1; }
     # case 217's own settings, which pr-session.sh has no option for
-    extra_ok() { case "$f:$1" in gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
+    # (a leg's cap is its fragment's own: pr-session.sh passes no -D for it)
+    extra_ok() { case "$f:$1" in gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-off.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-bgnd[0AB]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
         gl_test-217-bgnd[0AB]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE | gl_test-217-bgnd[0AB]-on.conf:$PLACEMENT) return 0 ;; esac; return 1; }
     for sym in "${!frag[@]}"; do
         if [ -z "${want[$sym]+x}" ] && extra_ok "$sym"; then
@@ -188,17 +192,17 @@ for pair in gl_test-175 gl_test-217 gl_test-217-runC glmark2-d320c8a5; do
     fi
 done
 
-# the placement probes: run C's knob-on fragment plus the one placement line
+# the placement probes: the 217-on leg's fragment plus the no-reserve line and the one placement line
 for p in 0 A B; do
-    a=$HERE/gl_test-217-runC-on.conf
+    a=$HERE/gl_test-217-on.conf
     b=$HERE/gl_test-217-bgnd$p-on.conf
     [ -f "$a" ] && [ -f "$b" ] || continue
-    da=$(grep -vE '^[[:space:]]*(#|$)' "$a" | LC_ALL=C sort)
+    da=$( (grep -vE '^[[:space:]]*(#|$)' "$a"; echo CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=y) | LC_ALL=C sort)
     db=$(grep -vE '^[[:space:]]*(#|$)' "$b" | grep -v "^CONFIG_$PLACEMENT=" | LC_ALL=C sort)
     if [ "$da" = "$db" ] && [ "$(grep -c "^CONFIG_$PLACEMENT=" "$b")" = 1 ]; then
-        ok "gl_test-217-bgnd$p-on: gl_test-217-runC-on plus CONFIG_$PLACEMENT only"
+        ok "gl_test-217-bgnd$p-on: gl_test-217-on plus no-reserve and CONFIG_$PLACEMENT only"
     else
-        bad "gl_test-217-bgnd$p-on: differs from gl_test-217-runC-on in more than one CONFIG_$PLACEMENT line"
+        bad "gl_test-217-bgnd$p-on: differs from gl_test-217-on in more than the no-reserve and CONFIG_$PLACEMENT lines"
     fi
 done
 
