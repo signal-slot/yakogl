@@ -14,6 +14,7 @@
 # Host only. Every check line must run (tools/selftest_checks.sh).
 # gate-row: row: tools   mali-rerun-e2e-selftest.sh (the rerun table through mali-deqp-run.sh on the fake board)
 # gate-row: run: selftest_row tools/cts/mali-rerun-e2e-selftest.sh
+# gate-row: reads: driver/tools/kexec-zephyr/board_lock.sh tools/cts/* tools/cts/testdata/mali-deqp-run/** tools/cts/testdata/mali-rerun-e2e/** tools/mali/panthor/board-profile.sh tools/selftest_checks.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh

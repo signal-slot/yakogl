@@ -13,6 +13,7 @@
 # runs (tools/selftest_checks.sh).
 # gate-row: row: tools   mali-slice-readme-selftest.sh (mali-slice-readme.py writes and checks a slice's README.md)
 # gate-row: run: selftest_row tools/cts/mali-slice-readme-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/testdata/mali-slice-readme/** tools/selftest_checks.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

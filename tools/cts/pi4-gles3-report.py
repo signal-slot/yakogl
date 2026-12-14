@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-row: row: tools   pi4-gles3-report.py --self-test (the report drafts of synthetic session directories)
 # gate-row: run: no_board_env python3 -I tools/cts/pi4-gles3-report.py --self-test
+# gate-row: reads: tools/cts/* tools/cts/testdata/pi4-gles3-report/**
 """Draft the Pi 4 dEQP-GLES3 result from the session directories.
 
   pi4-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--commit SHA]

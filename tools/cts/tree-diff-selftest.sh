@@ -14,6 +14,7 @@
 # them.
 # gate-row: row: tools   tree-diff-selftest.sh (tree-diff.py on its fixtures)
 # gate-row: run: selftest_row tools/cts/tree-diff-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/testdata/tree-diff/**
 set -u
 
 HERE=$(dirname "$0")

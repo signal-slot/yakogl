@@ -6,6 +6,7 @@
 # sh tools/cts/imx8mp-gles3-sessions-selftest.sh   (host only, exit 0 when every check holds)
 # gate-row: row: tools   imx8mp-gles3-sessions-selftest.sh (i.MX8MP GLES3 case counts, board-second estimates and session ranges)
 # gate-row: run: selftest_row tools/cts/imx8mp-gles3-sessions-selftest.sh
+# gate-row: reads: tools/cts/**
 set -eu
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at
