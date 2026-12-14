@@ -5,6 +5,10 @@
 
     tools/cts/check-redaction.py [RANGE]          (default origin/main...HEAD)
     tools/cts/check-redaction.py --files F...     (every line of the files)
+    tools/cts/check-redaction.py DIR...           (every line of every regular
+                                                   file under each existing
+                                                   directory, sorted, symlinks
+                                                   not followed)
 
 It is tools/redact-diff-scan.py (imported, not copied: IPv4 outside the
 documentation ranges, tailnet 100.64/10 and *.ts.net, /dev/tty* and
@@ -201,12 +205,28 @@ def scan_files(paths):
     return 0
 
 
+def dir_files(d):
+    out = []
+    for root, dirs, names in os.walk(d, followlinks=False):
+        dirs.sort()
+        for n in sorted(names):
+            p = os.path.join(root, n)
+            if os.path.isfile(p) and not os.path.islink(p):
+                out.append(p)
+    return out
+
+
 def main(argv):
     if len(argv) >= 2 and argv[1] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
     if len(argv) >= 2 and argv[1] == "--files":
         return scan_files(argv[2:])
+    if len(argv) >= 2 and all(os.path.isdir(a) for a in argv[1:]):
+        files = []
+        for d in argv[1:]:
+            files.extend(dir_files(d))
+        return scan_files(files)
     if len(argv) > 2:
         print(__doc__.strip())
         return 2
