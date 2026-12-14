@@ -1,0 +1,5 @@
+uboot-s6 (plan #357), NanoPC-T6, lease console route, step 2.0 stream check before t6_fw on the session's third console connection, images at origin/main d23072f95. Measured on the NanoPC-T6 (RK3588).
+The devices were given back at 10:01 UTC and taken again at 10:03 UTC, about 90 s later. serial_status: RFC 2217 negotiated, 1500000 8N1, connected, current_offset 0.
+t6_fw.bin staged (stage.sh exit 0), dry run exit 0. Token line written to the board's console UART over ssh at 10:03:15 UTC: serial_expect since 0, 10 s: not matched, next_offset 0, output empty. A second token at 10:03:37 UTC, ttyS2 tx 264 -> 303 (the board sent all 39 bytes), rx 0, ttyS2 at 1500000, serial-getty active: not matched in 10 s, next_offset 0, output empty.
+Result: the third connection carried no byte from its start either, although it negotiated RFC 2217. The board is in Armbian and needs no person.
+Stop before the reboot (lease-route.md step 2.0): no reboot, no U-Boot command, no power cycle. stage.sh undo exit 0, /boot stock.
