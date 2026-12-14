@@ -76,6 +76,9 @@ const LOWERED: &[&str] = &[
      * `fold_group16`) */
     "c_cmp29_fs",
     "c_conv29_fs",
+    /* its constant float `if`-condition folds before the walks (issue
+     * #11309, cfdead.rs through `nir::fold_f32`) */
+    "k2_chain_cond_vs",
 ];
 
 /// The references that compile with other words than Mesa's (none since
@@ -87,8 +90,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* past the cycle (plan #402 fix-irindex), at the three-factor
      * product's operand form */
     ("c_conv74_fs", TEXT_OPERAND),
-    /* past K2's fold (plan #387 mali-train-4): the next text */
-    ("k2_chain_cond_vs", TEXT_ARITH),
     ("k2_neglit_conv_fs", TEXT_OPERAND),
     ("k2_neglit_texture_fs", TEXT_ARITH),
     ("k2_neglit_trig_vs", TEXT_CONST),
@@ -172,7 +173,6 @@ fn c_expr58_fs() {
 
 /// `shaders.random.conditionals.vertex.12`: `float(0) * float(-1) * -0.5`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k2_chain_cond_vs() {
     mali_ref::assert_matches("deqp_kfold_k2_chain_cond_vs");
 }

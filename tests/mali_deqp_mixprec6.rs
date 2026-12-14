@@ -28,7 +28,8 @@
 //! ```
 //!
 //! `mat3_mat3`, `mat4_vec4`, `mix_float` and `reflect_float` are byte-equal
-//! (`lower-mixprec6`). Every other reference is refused at the tip (MIX), so
+//! (`lower-mixprec6`), and `rnd_cond84` (issue #11309's constant float
+//! `if`-conditions). Every other reference is refused at the tip (MIX), so
 //! its test is `#[ignore]`d
 //! and [`refusals_pinned`] (running) holds its refusal and checks that every
 //! `deqp_mixprec6_*` reference on disk is listed. The lowering that lifts one
@@ -52,11 +53,12 @@ const MIX: &str =
 /// a highp vector, `const_col_chain`), `mix_float` (`mix`'s one `ffma` at
 /// fp32, `mix_ffma`) and `reflect_float` (a float `reflect` in Mesa's
 /// rebalanced order, `float_reflect`), lowered by `lower-mixprec6` in
-/// `nir_fs.rs`.
-const MATCHED: &[&str] = &["mat3_mat3", "mat4_vec4", "mix_float", "reflect_float"];
+/// `nir_fs.rs`. `rnd_cond84` since its constant float `if`-conditions
+/// fold before the walks (issue #11309, cfdead.rs through `nir::fold_f32`).
+const MATCHED: &[&str] = &["mat3_mat3", "mat4_vec4", "mix_float", "reflect_float", "rnd_cond84"];
 
 /// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[("mix_vec2", MIX), ("rnd_cond84", MIX), ("rnd_tex116", MIX), ("rnd_tex137", MIX)];
+const REFUSED: &[(&str, &str)] = &[("mix_vec2", MIX), ("rnd_tex116", MIX), ("rnd_tex137", MIX)];
 
 #[test]
 fn refusals_pinned() {
@@ -107,7 +109,6 @@ fn reflect_float() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
 fn rnd_cond84() {
     mali_ref::assert_matches("deqp_mixprec6_rnd_cond84");
 }

@@ -41,9 +41,13 @@ const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a p
 /// What the site gave before the fix.
 const DEFECT: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 
-/// Every `deqp_defects_irindex_*` reference on disk, each refused with
-/// [`FS_OPERAND`].
-const REFUSED: &[&str] = &["basic77", "cmp19"];
+/// The `deqp_defects_irindex_*` references refused with [`FS_OPERAND`].
+const REFUSED: &[&str] = &["cmp19"];
+
+/// The references byte-equal now: `basic77` since its constant float
+/// `if`-conditions fold before the walks (issue #11309, cfdead.rs through
+/// `nir::fold_f32`).
+const MATCHED: &[&str] = &["basic77"];
 
 /// The fragment shader of `shaders.random.scalar_conversion.fragment.19`
 /// and `.combined.19` as dEQP-GLES2 (VK-GL-CTS 93bca01) writes it, verbatim
@@ -103,13 +107,13 @@ fn irindex_cmp19() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader operand of a form no reference draws (an int uniform's float in a lone product, Mesa's FMA.f32; was Defect(IrIndex)); pinned by refusals_pinned"]
 fn irindex_basic77() {
     mali_ref::assert_matches("deqp_defects_irindex_basic77");
 }
 
-/// Each reference is refused with exactly [`FS_OPERAND`], and [`REFUSED`]
-/// names every `deqp_defects_irindex_*` reference on disk. A lowering flips
+/// Each of [`REFUSED`] is refused with exactly [`FS_OPERAND`], and
+/// [`REFUSED`] with [`MATCHED`] names every `deqp_defects_irindex_*`
+/// reference on disk. A lowering flips
 /// this test: the reference that compiles is named.
 #[test]
 fn refusals_pinned() {
@@ -119,7 +123,7 @@ fn refusals_pinned() {
         .filter_map(|n| n.strip_prefix("deqp_defects_irindex_")?.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut listed = REFUSED.to_vec();
+    let mut listed: Vec<&str> = REFUSED.iter().chain(MATCHED).copied().collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_defects_irindex_* reference has no test here");
     let mut changed = Vec::new();
