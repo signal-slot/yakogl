@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/cts/deqp-tree-images.sh tools/cts/t6-deqp-images.sh
-# gate-reads: tools/cts/testdata/t6-deqp-images/tree.txt
+# gate-reads: tools/cts/testdata/t6-deqp-images/tree.txt driver/tools/kexec-zephyr/t6-uart-rfc2217.py
+# gate-reads: driver/tools/uboot-t6/console-check.sh driver/tools/uboot-t6/preflight.sh
+# gate-reads: driver/tools/uboot-t6/prompt-go.py
 #
 # Self-test of tools/cts/t6-deqp-images.sh --plan: every row of the
 # fixture table (testdata/t6-deqp-images/tree.txt, rows of mali-gles2-tree.txt) resolves, the environment is checked

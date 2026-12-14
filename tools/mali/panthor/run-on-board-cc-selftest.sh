@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/selftest_checks.sh
+# gate-reads: tools/cts/deps-env.sh tools/cts/deps.toml tools/cts/deps_env.py tools/mali/panthor/board-profile.sh
+# gate-reads: tools/mali/panthor/run-on-board.sh tools/selftest_checks.sh tools/vivante/mesa-etna-build.sh
 #
 # Self-test of run-on-board.sh's cross compiler selection (panthor_cross_cc):
 #   1. an aarch64-linux-gnu-gcc on PATH wins, PATH stays as it was;
