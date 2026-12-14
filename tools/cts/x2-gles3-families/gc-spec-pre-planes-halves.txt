@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-spec-pre-planes-halves: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2.
+# Cause: the same as gc-sized32-pre-planes-halves, seen through texture.specification (teximage/texsubimage 2D/3D, their _pbo and _unpack_params variants, texstorage): at image 05769bf2 the GC mask (backend::GC_SAMPLED_TEXFMTS) had no RGBA32F class, so the GL core stored GL_RG32F, GL_RGB32F (src/gl/es3_formats.rs F32_ST fallback) and GL_RGBA32F (src/gl/texture.rs sized_format) as RGBA16F halves; the specification cases fill the texture with 32-bit floats beyond the half maximum 65504 and compare the drawn result ("Image comparison failed"). Fixed on main after the image by 8f019daec and 681b728b8 (RGBA32F joins the mask, sampled as two G32R32F planes, docs/notes/gc-128bit-texture-sampling.md). Host (HOST-ONLY): the host library reproduces the Fail (basic_teximage2d.rg32f_2d, rgba32f_2d), but the host harness reads black, so that verdict says nothing; no upload or compile refusal is seen. Unmeasured on the board after the fix.
+# issue: #24
+dEQP-GLES3.functional.texture.specification.*.rg32f_*
+dEQP-GLES3.functional.texture.specification.*.rgb32f_*
+dEQP-GLES3.functional.texture.specification.*.rgba32f_*
