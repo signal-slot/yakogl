@@ -499,6 +499,11 @@ Armadillo-X2 (same i.MX 8M Plus SoC and GC7000UL GPU), so board rows are
 measured on the Armadillo-X2 in place of the Verdin iMX8MP and each record
 says so. The results are slice directories,
 `tools/cts/log/<date>-x2-glmark2-<sha8>/`; no figure of a run is kept here.
+The before and after readings of shadow, refract and terrain, measured on the
+Armadillo-X2 in place of the Verdin iMX8MP, are the slices
+`tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (before) and
+`tools/cts/log/2026-12-14-x2-glmark2-0eaeba2e/` (after, with the mode 4
+depth-sample default).
 
 ### What each session records
 
