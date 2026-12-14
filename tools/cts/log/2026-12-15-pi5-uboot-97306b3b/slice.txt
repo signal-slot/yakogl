@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-pi5-uboot-97306b3b: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=uboot
+commit=97306b3bafdab4ffd845bd0290680ba8a55490a0
+date=2026-12-15
+result=none
+scope=standalone boot of the tools/rpi5 one-shot partition (docs/standalone-boot.md, "Standalone boot: one-shot tryboot only"): not booted, precondition missing

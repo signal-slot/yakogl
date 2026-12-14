@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rpi5-console (uart10), read through the farm's console lease, 2026-12-15 04:05 JST.
+# The lease's buffer started empty (offset 0); one CR was sent to get a prompt. Nothing else was typed.
+# No tryboot was armed in this session, so there is no boot-loader log of the test partition.
+
+rpi5 login:
