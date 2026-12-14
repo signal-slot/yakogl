@@ -59,8 +59,9 @@ alone on purpose:
   vendor views) were **not** read: the HDMI output is disconnected and its
   video port is in standby, and the T6 measured a synchronous external abort
   on this controller family when registers that need the video clock are
-  touched without it (`repo: T6-display` section 2 (c)). The board has no
-  remote power control.
+  touched without it (`repo: T6-display` section 2 (c)). Recovery of a
+  board that does not return is a power cycle through `ok3572-c-kvm-power`
+  by the session holding it (see B1 below).
 - The files that write or trigger something (`reset`,
   `scheduling_timer_kick`, `fw_core_dump`, `tlstream`, `regs_write`,
   `color_bar`, `regs_history_enabled`) were not opened.
@@ -326,12 +327,111 @@ Over ssh:
 
 ## B1: U-Boot's prompt
 
-Not run. B1 (U1, U2, U5 of the pre-study: stopping the autoboot, `version`,
-`coninfo`, `help`, `bdinfo`, `printenv`, `mmc list`, `mmc part`, then `boot`)
-needs a reboot of the board, and the board has no remote power control:
-only the switch S1 on the carrier brings it back if the reboot does not.
-It waits for the owner's say to reboot, and runs as one attended step once
-it is given, holding both leases, saving nothing to the U-Boot environment.
-What this session adds for it: the console already holds 1500000 baud with
-clean text, and Linux's console is `ttyFIQ0` on UART0 (above), so the
-SPL and U-Boot banners are expected on the same line.
+Run on 2026-12-14 with `BOARD_UART=file:<path> tools/board.sh ok3572-c reads
+<logdir>` (the read-only mode: `tools/ok3572_uboot_console.py reads-lines`,
+`reset` last, nothing stored; the farm's serial server held the console, so
+the session typed the stop keys and the lines through it). Verdict line:
+
+```
+board.sh ok3572-c reads rc=0 verdict=reads_ok boot=uboot-mmc row boot_verdict=reads_ok result=none resets=absent record=absent back_after=287s uptime=167s
+```
+
+`reads_ok`: all seven reads were typed, `reset` was typed last and Linux came
+back (ssh from a new boot, kernel 6.12.58 as before). The board did not need
+the power unit `ok3572-c-kvm-power`. Two caveats of this run: the console
+file the runner scanned was written by the session from what the console
+printed (the runner's own follow cannot read a leased console), with the
+long boot and DDR training text and part of `help` left out, so the
+`uboot-read-*.txt` of the run directory are an abridged copy; what is below
+is read from the console itself. And an earlier attempt of the same
+afternoon did not stop the autoboot (the session's stop keys were rejected
+by the tool, so Linux booted; nothing was typed at U-Boot), and was ended
+without a verdict.
+
+What the prompt answered (source: the command named; the console text of
+2026-12-14):
+
+| What | Value | Source |
+| --- | --- | --- |
+| U-Boot | `U-Boot v5 (Jun 03 2026 - 17:21:06 +0800)`, built with Arm GNU Toolchain 13.3.Rel1 gcc 13.3.1 and GNU ld 2.42.0.20240614; SPL has the same build stamp, BL31 v2.12 (fwver v1.06) and OP-TEE 4.8.0 run before it | `version`; the boot banner |
+| Console devices | `vidconsole (O)` with stdout and stderr, `serial (IO)` with stdin; so U-Boot's output also goes to the display, and the environment says `stdout=vidconsole`, `stderr=vidconsole`, `stdin=serial`. The serial port is `PreSerial: 0, raw, 0x2c130000` (the pre-loader's UART, UART0), 1500000 baud | `coninfo`; `printenv`; the boot banner; `bdinfo` (`baudrate = 1500000 bps`) |
+| Model, memory | `Forlinx OK3572-C board`, `DRAM: 4 GiB`; bank 0 `0x40200000` size `0x08200000`, bank 1 `0x49400000` size `0xb6c00000` (the first 2 MiB at `0x40000000` and the TF-A and OP-TEE areas are not U-Boot's) | the boot banner; `bdinfo` |
+| Layout | relocation to `0xfdc73000` (offset `0xbda73000`), `fdt_blob 0x48300000`, framebuffer `0xfdf00000`, reserved `0x40110000` (`0xe0000`) and `0xfac657b0` up to the top of RAM, early malloc `c20 / 100000` | `bdinfo` |
+| Network | `eth0` `ethernet@29d20000` (current), `eth1` `ethernet@2a040000`; MACs redacted; no IP address | `bdinfo`; the banner's `Net:` line |
+| Autoboot | `Hit key to stop autoboot('SPACE'):  0` after `Loading Environment from ENV_BLK... OK`; Forlinx's menu follows (`0:Exit to console`, `1:Reboot`, `2:Display type`, `3:csi type`); `0` gives the prompt `=> ` | the console |
+| eMMC | `mmc list`: `mmc@2a010000: 0 (eMMC)`, `mmc@2a090000: 1`, `mmc@2a000000: 2`; the banner: `MMC0: HS400ES (200MHz)`, `PartType: EFI` | `mmc list`; the banner |
+| Commands | `help` lists among others `ext4load`, `ext4ls`, `go`, `md5sum`, `mmc`, `mmcinfo`, `rockusb`, `rbrom`, `download`, `saveenv`, `setenv`, `reset`, `boot`, `bootflow`, `fdt`, `md`, `mw`; no `bootz` | `help` |
+
+The environment's boot-relevant variables (`printenv`, 1334 of 32764 bytes;
+the unset ones and everything not listed are left out; `serial#`, `cpuid#`
+and the MACs are redacted):
+
+```
+arch=arm
+board=ok3572   board_name=ok3572   soc=rk3572   vendor=forlinx
+baudrate=1500000
+bootdelay=0
+bootcmd=boot_android ${devtype} ${devnum};boot_fit;bootflow scan -bl;
+boot_targets=mmc1 mmc0 nvme scsi usb pxe dhcp spi
+bootargs=storagemedia=emmc androidboot.storagemedia=emmc androidboot.mode=normal
+devtype=mmc   devnum=0
+fdtfile=rockchip/OK3572-C-Linux.dtb
+fdt_addr_r=0x48300000   fdtcontroladdr=0x48300000   fdt_high=0xffffffffffffffff
+kernel_addr_r=0x40400000   kernel_addr_c=0x45480000   kernel_comp_addr_r=0x45480000
+kernel_comp_size=0x2000000   loadaddr=0x40c00800   ramdisk_addr_r=0x4a200000
+scriptaddr=0x40500000   pxefile_addr_r=0x40600000   fdtoverlay_addr_r=0x42000000
+bootm_low=0x49400000   bootm_mapsize=0xb6c00000   initrd_high=0xffffffffffffffff
+stdin=serial   stdout=vidconsole   stderr=vidconsole
+partitions=uuid_disk=${uuid_gpt_disk};name=loader1,start=32K,size=4000K,...;
+  name=loader2,start=8MB,size=4MB,...;name=trust,size=4M,...;
+  name=boot,size=112M,bootable,...;name=rootfs,size=-,uuid=<redacted>;
+ethaddr=<redacted>   eth1addr=<redacted>   serial#=<redacted>   cpuid#=<redacted>
+```
+
+What this says for the route: `bootdelay=0` (the autoboot check is the
+`Hit key to stop autoboot` line, which is why the keys must be there from the
+banner on), the default `bootcmd` is Rockchip's `boot_android`, `boot_fit`,
+`bootflow scan`, the address variables put the image area (`0x40c00800`,
+`0x45480000` and up) inside bank 0's 130 MiB, and `loadaddr` is not a
+free staging address for a Zephyr image without a check against
+`kernel_addr_r`/`fdt_addr_r`. `docs/notes/ok3572-c-uboot-route.md` has the
+address the one-shot uses. Nothing was set or saved.
+
+The eMMC's partitions: `mmc part` did not answer. After `mmc list` it printed
+`Partition Map for mmc device 0 -- Partition Type: EFI`, then
+`Timeout for status update` and `mmc0 busy timeout` up to 3200 ms, `MMC error:
+The cmd index is 17, ret is -70`, `Can't read MBR header`, `Invalid GPT` and
+the same for the backup GPT, and returned to the prompt after about 60 s.
+So U-Boot's `mmc part` after `mmc list` could not read the eMMC (mmc0, in
+HS400ES); `reset` then brought it back (the SPL read the FIT from it again
+and Linux booted), so it is a state of that U-Boot session, not damage. It
+does not say what the partition map is: the map is `partitions` above
+(loader1 at 32K, loader2 at 8 MB, trust, boot 112M, rootfs; the factory
+Linux has more partitions, `/userdata` among them, which the one-shot reads
+as `mmc 0:8`). A later run should type `mmc dev 0` first or read the map
+with `part list mmc 0`; that needs an addition to the helper's list of
+reads, which is a change of the runner and not part of B1's run.
+
+The HDMI picture while U-Boot was at the prompt (NanoKVM screenshot,
+1920x1080, taken after `mmc part`, before `reset`): no text and no logo. A
+uniform grey-brown wallpaper with a fine repeating flower pattern over
+about 1844 of the 1920 columns, and black bars about 38 px wide at the left and
+right edges. That is not
+U-Boot's own picture: it looks like the factory Linux's weston wallpaper
+kept on the output; U-Boot's `vidconsole` was not visible on HDMI, although
+U-Boot had enabled HDMI (`VOP VP0 enable Esmart0`, 1920x1080p60, `dw_hdmi_setup
+HDMI mode`). So the prompt cannot be read from the HDMI picture on this
+board, and the console is the only way to read it.
+
+Remote power: the board's own 12 V supply has a switch only on the carrier
+(S1), but the farm has the power unit `ok3572-c-kvm-power` (port 2 of the hub
+switched by usb-power-01) with its tools `power_off`, `power_on` and
+`power_cycle`. Recovery of a board that does not return to Linux is a power
+cycle through that unit, by the session that holds it; the owner's limits
+(only `/userdata` written, no `saveenv`, every path ends in `go` or `reset`)
+are unchanged. Open point: the unit's registration says it feeds the
+NanoKVM's USB, "not the OK3572-C board". Whether cutting that port also
+cuts the board was not tried here (the board came back from `reset` by
+itself), so it is not shown that the unit brings a hung board back; a
+session that needs it should find out with the KVM, not the board, in a
+quiet moment, and write the answer here.

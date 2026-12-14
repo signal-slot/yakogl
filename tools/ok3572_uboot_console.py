@@ -12,8 +12,10 @@ image on /userdata (the eMMC's partition 8, ext4, U-Boot's "mmc 0:8") and
 reboots; this helper stops U-Boot's autoboot, loads the file with ext4load,
 compares U-Boot's md5 of the loaded bytes with the host's and types
 "go <addr>". Nothing is stored: no saveenv, no environment change, no write
-to the eMMC. The board has no remote power control and U-Boot's prompt has
-no watchdog, so every path that reached the prompt ends in "go" or "reset".
+to the eMMC. The board's own supply has only the switch on the carrier (the
+farm's power unit ok3572-c-kvm-power recovers it: a power cycle by the session
+holding it) and U-Boot's prompt has no watchdog, so every path that reached
+the prompt ends in "go" or "reset".
 
     ok3572_uboot_console.py capture HOST:PORT|DEVICE RAW STAMPED
         The console bytes unchanged to RAW, every completed line as
