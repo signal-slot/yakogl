@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-spec-random-cube-7: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2.
+# Cause: not traced. random_teximage2d.cube_7 (random cube map specification with random formats and sizes) fails at image 05769bf2 ("Image comparison failed"), the other random_teximage2d cases pass; docs/es3/gc-formats.md section 5 already lists it as the one upload refusal of the host run of 2026-10-22 that was never traced. Host (HOST-ONLY): fails on the host library with "Image comparison failed: max difference = (0.741176, 0.6, 0.803922, 0.776471)"; the harness reads black, so the verdict is not evidence; the refusing format needs a read of the .qpa log of a run with a readback-capable OSAL.
+# issue: #24
+dEQP-GLES3.functional.texture.specification.random_teximage2d.cube_7
