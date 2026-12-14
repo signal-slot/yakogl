@@ -6,6 +6,7 @@
 # sets and the exit status, without the repository or a build.
 # gate-row: row: tools   api_coverage.py self-test
 # gate-row: run: python3 tools/api_coverage.py --self-test
+# gate-row: reads: tools/api_coverage.py
 """api_coverage.py - the public headers vs what the library exports vs what
 eglGetProcAddress answers (adversarial review R-23: "nothing checks the
 public headers against what the library exports and what eglGetProcAddress

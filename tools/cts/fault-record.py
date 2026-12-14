@@ -8,6 +8,7 @@
 # at all, so its self-test is a row (six pages).
 # gate-row: row: tools   fault-record decoder self-test
 # gate-row: run: python3 tools/cts/fault-record.py --self-test
+# gate-row: reads: tools/cts/fault-record.py
 #
 # The self-test only proves the decoder agrees with itself. This row reads
 # gc_sample.c and checks every word it writes against what the decoder

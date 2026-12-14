@@ -4,6 +4,7 @@
 #
 # gate-row: row: tools   ok3572_uboot_console.py: typed one-shot and phase scan
 # gate-row: run: python3 -I tools/ok3572_uboot_console.py --self-test
+# gate-row: reads: tools/ok3572_uboot_console.py
 """Console side of the Forlinx OK3572-C typed U-Boot one-shot from /userdata.
 
 The route (docs/notes/pre-study-ok3572-c.md, section 2.4): Linux stages the

@@ -8,6 +8,7 @@
 # by itself, the only file it reads.
 # gate-row: row: tools   am62p netboot TFTP server
 # gate-row: run: python3 tools/tftp_oneshot.py --self-test
+# gate-row: reads: tools/tftp_oneshot.py
 # gate-row: rowkey: key_python_row tools/tftp_oneshot.py
 """Read-only TFTP server that serves each file ONCE (the AM62P netboot).
 

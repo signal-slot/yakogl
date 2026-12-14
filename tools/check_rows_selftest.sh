@@ -474,10 +474,10 @@ hdr_write() {
 hdr=$tmp/hdr
 mkdir -p "$hdr/t/y" || exit 1
 printf 'paths: y/*\nscope: two\n\nscope: one\n\nrow: tools   c row\nrun: true\nreads: t/check.rows\n' > "$hdr/t/check.rows"
-hdr_write "$hdr/t/a.sh" '#!/bin/sh\n# SPDX-License-Identifier: Apache-2.0\n#\n# what the rows check\nGR: row: tools   a self-test\nGR: run: no_board_env bash t/a.sh\nGR:   --self-test\nGR: # a comment inside the block\nGR: uses: w:lane\n#\nGR: row: tools   a second row\nGR: run: t/a.sh --check\nGR: scope: local\n\n# the header goes on past a blank line\nset -u\n'
-hdr_write "$hdr/t/y/b.py" '#!/usr/bin/env python3\nGR: row: gen     b == its table\nGR: run: python3 -I t/y/b.py --check\n"""b"""\n'
-hdr_write "$hdr/t/y/c.sh" '#!/bin/sh\nGR:row: tools   no blank after the prefix, still a line\nGR:run: t/y/c.sh\n#\n#   # gate-row: row: tools   not at the start of the line, no row\n'
-hdr_write "$hdr/t/y/d.sh" '#!/bin/sh\nGR: row: gen     d, a gap unless its probe passes, not in --quick\nGR: run: t/y/d.sh\nGR: gap-unless: t/y/d.sh --probe\nGR: quick: no\n'
+hdr_write "$hdr/t/a.sh" '#!/bin/sh\n# SPDX-License-Identifier: Apache-2.0\n#\n# what the rows check\nGR: row: tools   a self-test\nGR: run: no_board_env bash t/a.sh\nGR:   --self-test\nGR: # a comment inside the block\nGR: uses: w:lane\nGR: reads: t/a.sh\n#\nGR: row: tools   a second row\nGR: run: t/a.sh --check\nGR: reads: t/a.sh\nGR: scope: local\n\n# the header goes on past a blank line\nset -u\n'
+hdr_write "$hdr/t/y/b.py" '#!/usr/bin/env python3\nGR: row: gen     b == its table\nGR: run: python3 -I t/y/b.py --check\nGR: reads: t/y/b.py\n"""b"""\n'
+hdr_write "$hdr/t/y/c.sh" '#!/bin/sh\nGR:row: tools   no blank after the prefix, still a line\nGR:run: t/y/c.sh\nGR:reads: t/y/c.sh\n#\n#   # gate-row: row: tools   not at the start of the line, no row\n'
+hdr_write "$hdr/t/y/d.sh" '#!/bin/sh\nGR: row: gen     d, a gap unless its probe passes, not in --quick\nGR: run: t/y/d.sh\nGR: reads: t/y/d.sh\nGR: gap-unless: t/y/d.sh --probe\nGR: quick: no\n'
 git -C "$hdr" init -q && git -C "$hdr" add t || exit 1
 want="row${us}t/a.sh${us}tools   a self-test${us}${us}w:lane${us}${us}${us}${us}${us}${us}${us}${us}${us}t/a.sh${us}no_board_env${us}bash${us}t/a.sh${us}--self-test
 row${us}t/a.sh${us}tools   a second row${us}local${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}t/a.sh${us}t/a.sh${us}--check
@@ -531,6 +531,8 @@ header_refused "a header: a claim" '#!/bin/sh\nGR: paths: x\nGR: scope: one\n' \
   "t/r.sh:2: a script's header declares rows"
 header_refused "a header: a command that does not run the script" 'GR: row: tools   r\nGR: run: t/a.sh\n' \
   't/r.sh:2: the command does not run t/r.sh'
+header_refused "a header: a row of a script kind without reads (nothing is assumed, not even its script)" \
+  'GR: row: tools   r\nGR: run: t/r.sh\n' "t/r.sh:1: a row of the tools kind without 'reads:'"
 header_refused "a header: a scope on a row of a script kind" 'GR: row: tools   r\nGR: run: t/r.sh\nGR: scope: one\n' \
   "t/r.sh:3: a row of the tools kind has no scope but local: a change reaches it by its 'reads:'"
 header_refused "a header: a scope its script's change would not reach" 'GR: row: check   r\nGR: run: t/r.sh\nGR: scope: two\n' \
@@ -553,13 +555,13 @@ header_refused "a header: a gap-unless program that is not tracked" 'GR: row: to
 header_refused "a header: a line below the header" '#!/bin/sh\nset -u\nGR: row: tools   r\nGR: run: t/r.sh\n' \
   "t/r.sh:3: a '# gate-row:' line below the file's header declares no row"
 header_refused "a header: rows-from without {} in its label" \
-  'GR: row: tools   r\nGR: run: t/r.sh {}\nGR: rows-from: t/r.sh --list\n' "t/r.sh:1: a rows-from row has '{}' in its label"
+  'GR: row: tools   r\nGR: run: t/r.sh {}\nGR: rows-from: t/r.sh --list\nGR: reads: t/r.sh\n' "t/r.sh:1: a rows-from row has '{}' in its label"
 header_refused "a header: rows-from without {} in its command" \
-  'GR: row: tools   r {}\nGR: run: t/r.sh\nGR: rows-from: t/r.sh --list\n' "t/r.sh:1: a rows-from row has '{}' in its label and in its command"
+  'GR: row: tools   r {}\nGR: run: t/r.sh\nGR: rows-from: t/r.sh --list\nGR: reads: t/r.sh\n' "t/r.sh:1: a rows-from row has '{}' in its label and in its command"
 header_refused "a header: a rows-from command that does not run the script" \
-  'GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/a.sh --list\n' 't/r.sh:3: the rows-from command does not run t/r.sh'
+  'GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/a.sh --list\nGR: reads: t/r.sh\n' 't/r.sh:3: the rows-from command does not run t/r.sh'
 header_refused "a header: a rows-from word with a blank" \
-  "GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/r.sh 'a b'\n" 't/r.sh:3: a rows-from command is words without blanks or quotes'
+  "GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/r.sh 'a b'\nGR: reads: t/r.sh\n" 't/r.sh:3: a rows-from command is words without blanks or quotes'
 block_refused "plan-if with quotes" 'row: run     z\nrun: true\nplan-if: sh -c "true"\n' \
   "t/z/check.rows:3: a plan-if command is words without blanks or quotes"
 block_refused "rows-from in a check.rows file" 'row: tools   z {}\nrun: true {}\nrows-from: true\n' \
@@ -570,7 +572,7 @@ block_refused "rows-from in a check.rows file" 'row: tools   z {}\nrun: true {}\
 # arguments; no word at all, or a word twice, is refused
 rf=$tmp/rowsfrom
 rm -rf "$rf" && mkdir -p "$rf/t" && cp -a "$hdr/t/check.rows" "$rf/t/" || exit 1
-hdr_write "$rf/t/g.sh" 'GR: row: tools   g check {}\nGR: run: no_board_env sh t/g.sh --check {}\nGR: rows-from: sh t/g.sh --list\nGR: uses: w:lane\n'
+hdr_write "$rf/t/g.sh" 'GR: row: tools   g check {}\nGR: run: no_board_env sh t/g.sh --check {}\nGR: rows-from: sh t/g.sh --list\nGR: uses: w:lane\nGR: reads: t/g.sh\n'
 cat >> "$rf/t/g.sh" <<'EOF'
 [ "${1-}" = --list ] || exit 0
 : > t/ran
@@ -617,7 +619,7 @@ rm "$rf/t/twice"
 # a rows-from block's reads: a glob written <word>,...=<glob> is the reads
 # of those words' rows alone; a word the command does not print is refused
 cp "$rf/t/g.sh" "$tmp/g.sh" || exit 1
-sed -i 's|^\(# gate-row: uses: w:lane\)$|\1\n# gate-row: reads: t/common/** a=t/only-a a,c=t/a-c|' "$rf/t/g.sh"
+sed -i 's|^# gate-row: reads: t/g.sh$|# gate-row: reads: t/common/** a=t/only-a a,c=t/a-c|' "$rf/t/g.sh"
 got=$(cd "$rf" && python3 -I "$tool" --blocks 2> "$tmp/err" | cut -d"$us" -f3,14)
 [ "$got" = "tools   c row${us}t/check.rows
 tools   g check a${us}t/common/** t/only-a t/a-c t/g.sh

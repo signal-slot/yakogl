@@ -77,6 +77,23 @@ else
   cat "$tmp/err"
 fi
 
+# --blocks refuses a listed self-test that declares no `# gate-reads:` line
+# (nothing is assumed, not even that it reads only itself), naming it
+if (cd "$tree" && python3 -I "$tool" --blocks > "$tmp/out" 2> "$tmp/err"); then
+  bad "--blocks: a self-test without a gate-reads line is accepted"
+elif grep -qx '  tools/plain_selftest.sh' "$tmp/err" && ! grep -q 'b/selftest.sh' "$tmp/err" && [ ! -s "$tmp/out" ]; then
+  ok "--blocks: a self-test without a gate-reads line is refused, by name"
+else
+  bad "--blocks: a self-test without a gate-reads line, refused without its name"
+  cat "$tmp/err"
+fi
+# each listed self-test now reads itself, said so
+for f in $want; do
+  if [ "$f" != b/selftest.sh ]; then
+    { printf '# gate-reads: %s\n' "$f"; cat "$tree/$f"; } > "$tmp/hdr" && mv "$tmp/hdr" "$tree/$f"
+  fi
+done
+
 # --blocks: a row for each, as tools/check_rows.py --blocks prints one: the
 # label is the path, no scope, the reads are the
 # self-test and its header's `# gate-reads:` globs, check.sh's selftest_row
