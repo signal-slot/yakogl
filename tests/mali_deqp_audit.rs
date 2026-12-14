@@ -81,6 +81,10 @@ const LOWERED: &[&str] = &[
      * slot converted as one pair (`V2F32_TO_V2F16`) and compared as one
      * (nir_fs.rs `convert_inputs16`) */
     "d1_conv_bool_bool_to_ivec2_fs",
+    /* plan #435 fclane-uapi-rest: `compare_vec4`'s return product stands
+     * after its own calls and before the next column's (nir_fs.rs
+     * `call_returns`) */
+    "f1_uniform_info_mat4_fs",
 ];
 
 /// The references the compiler refuses, with the text of the refusal: a
@@ -102,7 +106,6 @@ const DIFFERS: &[&str] = &[
     "f1_swz_mediump_vec3_sp_fs",
     "f1_swz_mediump_vec3_x_fs",
     "f1_swz_mediump_vec4_wwwy_fs",
-    "f1_uniform_info_mat4_fs",
     "l1_op_greaterthan_mediump_ivec2_fs",
     "o_fragdata_valid_dynamic_index",
     "r1_idx_vec2_static_loop_write_component_read_fs",
@@ -291,7 +294,6 @@ fn f1_conv_float_to_mat3_fs() {
 /// `dEQP-GLES2.functional.uniform_api.info_query.basic.mat4_fragment` (cause F1): the same missing rule, a mat4 uniform compare.
 /// Rebuilt from es2fUniformApiTests.cpp `generateVertexSource`/`generateFragmentSource` (the uniform's value is a fixed literal, see the header).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn f1_uniform_info_mat4_fs() {
     mali_ref::assert_matches("deqp_audit_f1_uniform_info_mat4_fs");
 }
