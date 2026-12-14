@@ -613,6 +613,28 @@ check "ab-slice single arm: README names the X2" "Armadillo-X2" "$(cat "$P/READM
 [ "$(grep -c '^glmark2 ' "$P/cases.tsv")" = 3 ] && ok "ab-slice single arm: a row a scene" || bad "ab-slice single arm: rows"
 absent "ab-slice single arm: no variant" "variant=" "$(cat "$P/slice.txt")"
 if python3 -I "$HERE/slices.py" check "$P" > "$T/sl.out" 2>&1; then ok "ab-slice single arm: slices.py check passes"; else bad "ab-slice single arm: check: $(cat "$T/sl.out")"; fi
+# a console whose LCDIF error lines sit between a scene's FPS line and its tag
+LC=$T/lcdif-console.txt
+cat > "$LC" <<'EOF'
+[terrain] <default>:glmark2: the window is double-buffered by EGL
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+ FPS: 4 FrameTime: 267.839 ms
+glmark2-frame: [terrain] <default>: 38 frames; us per frame: gl 244805, swap 22032, show 146, other 2, frame 266985; gpu job times: absent
+[shadow] <default>:E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+ FPS: 2 FrameTime: 859.117 ms
+glmark2-frame: [shadow] <default>: 12 frames; us per frame: gl 837116, swap 21130, show 0, other 1, frame 858247; gpu job times: absent
+[refract] <default>:E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+ FPS: 2 FrameTime: 894.308 ms
+glmark2-frame: [refract] <default>: 12 frames; us per frame: gl 864327, swap 27545, show 0, other 1, frame 891873; gpu job times: absent
+EOF
+abc --ab-slice "$LC" --commit "$FULL" --date 2026-12-09 --suffix lcdif --out "$SL/2026-12-09-x2-glmark2-$F8-lcdif"
+rc_is "ab-slice lcdif split: exit 0" 0 "$rc"
+LD=$SL/2026-12-09-x2-glmark2-$F8-lcdif
+check "ab-slice lcdif split: refract row" "glmark2 refract	Pass	891.873	arm=none; console: 12 frames, FPS 2" "$(cat "$LD/cases.tsv")"
+check "ab-slice lcdif split: shadow row" "glmark2 shadow	Pass	858.247	arm=none; console: 12 frames, FPS 2" "$(cat "$LD/cases.tsv")"
+check "ab-slice lcdif split: terrain row" "glmark2 terrain	Pass	266.985	arm=none; console: 38 frames, FPS 4" "$(cat "$LD/cases.tsv")"
 # bad input
 abc --ab-slice "$AB" --commit "$F8" --date 2026-12-09 --out "$SL/x"
 rc_is "ab-slice: short commit refused" 2 "$rc"
