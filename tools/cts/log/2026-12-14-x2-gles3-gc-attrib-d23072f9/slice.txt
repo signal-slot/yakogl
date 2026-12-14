@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-x2-gles3-gc-attrib-d23072f9: dEQP-GLES3 entries 2 and 3 (default_vertex_attrib, draw) at d23072f9, measured on the Armadillo-X2 standing in for the Verdin i.MX8MP (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3-gc
+commit=d23072f95642e69763ede8de94b9b55cbd15325b
+date=2026-12-14
+result=cases
+listed=all
+scope=rows 3-4 of tools/cts/imx8mp-gles3-tree.txt (entries 2 and 3: clipping, color_clear, default_vertex_array_object, default_vertex_attrib, depth_stencil_clear, dither, draw, draw_buffers_indexed), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) standing in for the Verdin i.MX8MP, commit d23072f95642e69763ede8de94b9b55cbd15325b
