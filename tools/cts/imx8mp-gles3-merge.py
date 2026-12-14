@@ -47,10 +47,16 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            resets=unread is never 0: board.sh x2 prints it when no console covered the run (the X2's records
            carry no reset field, so its GC7000UL recoveries are counted from the console only); the entry
            fails --check ('resets unread') until a run with its console counts them.
+           verdict=done_with_resets (rc=4) is accepted only for a GPU recovery that is read and listed: the
+           count is a number read from the console, every case of the entry has a result (none = 0) and
+           --causes (imx8mp-gles3-causes.tsv) has a row that maps the entry to a cause id (an id with a
+           'hang', 'wdog1' or 'recover' word whose glob and one of the entry's globs match one another). The
+           FAIL line names what is missing. --totals and --notpass print `# eNN: GPU recovered N times ...`
+           for every such entry, so the figure stays honest.
            A row whose fields are all '-' (board.sh tally's row for an entry a TREE_ROWS slice did not run)
            claims nothing when another input has a real row; with none it is a no-record entry.
 """
-import argparse, bisect, contextlib, io, os, re, shutil, sys, tempfile
+import argparse, bisect, contextlib, fnmatch, io, os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -294,8 +300,10 @@ def read_rows(path, problems=None):
 
 
 class Merge:
-    def __init__(self, table, per, dirs):
+    def __init__(self, table, per, dirs, causes=()):
         self.table, self.per = table, per
+        self.causes = list(causes)   # (cause id, glob) of the event ids of the cause map
+        self.recoveries = {}   # entry -> (resets, cause ids, rc) of a done_with_resets entry with a counted reset
         self.problems = []
         self.commits = []      # (dir, commit)
         self.rec = {}          # entry -> dict
@@ -403,8 +411,47 @@ class Merge:
                 self.problems.append('e%d: verdict=%s resets=unread rc=%s: resets unread (no console read), '
                                      'not a measured 0 (%s)' % (i, verdict, rc, d))
                 continue
+            if verdict == 'done_with_resets':
+                self.check_recovery(i, verdict, resets, rc, d)
+                continue
             if verdict != 'done' or resets not in ('absent', '0') or rc != '0':
                 self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done (%s)' % (i, verdict, resets, rc, d))
+
+    def entry_causes(self, i):
+        """The event cause ids of the map (a hang, wdog1 or recover word in the id) that fit entry i."""
+        out = []
+        for cid, glob in self.causes:
+            if not set(cid.split('-')) & EVENT_WORDS or cid in out:
+                continue
+            if any(fnmatch.fnmatchcase(glob, g) or fnmatch.fnmatchcase(g, glob) for g in self.table[i].split(',') if g):
+                out.append(cid)
+        return out
+
+    def check_recovery(self, i, verdict, resets, rc, d):
+        """A done_with_resets entry passes only with a read count, rc=4, every case with a result and a listed cause."""
+        missing = []
+        n = int(resets) if resets.isdigit() else None
+        if n is None:
+            missing.append('the reset count is not a number read from the console')
+        if rc != DONE_WITH_RESETS_RC:
+            missing.append('rc is not %s' % DONE_WITH_RESETS_RC)
+        c = self.counts(i)
+        if c is None or c[6] != 0:
+            missing.append('not every case has a result (none=%s)' % ('?' if c is None else c[6]))
+        ids = self.entry_causes(i)
+        if not ids:
+            missing.append('no row of the cause map names a cause id for e%d' % i)
+        if n is not None:
+            self.recoveries[i] = (n, ids, rc)
+        if missing:
+            self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done and not an accepted recovery: %s (%s)'
+                                 % (i, verdict, resets, rc, '; '.join(missing), d))
+
+    def recovery_notes(self, out):
+        for i in sorted(self.recoveries):
+            n, ids, rc = self.recoveries[i]
+            out.write('# e%d: GPU recovered %d times during the run (verdict done_with_resets rc=%s), cause %s\n'
+                      % (i, n, rc, ', '.join(ids) if ids else 'not listed'))
 
     def counts(self, i):
         """(mustpass, begun, pass, fail, ns, other, none) of an entry, or None without a record."""
@@ -437,6 +484,21 @@ class Merge:
             if c is not None and isinstance(c[1], int) and c[1] > c[0]:
                 out.append((i, c[1] - c[0], self.rec[i]['outnames']))
         return out
+
+
+EVENT_WORDS = {'hang', 'wdog1', 'recover'}   # words of a cause id that mark an event (a GPU recovery, a reset)
+DONE_WITH_RESETS_RC = '4'                    # board.sh's rc for verdict=done_with_resets
+
+
+def load_causes(path):
+    """[(cause id, glob)] of an imx8mp-gles3-causes.tsv ('id<TAB>glob<TAB>title'); [] when the file is absent."""
+    out = []
+    if path and os.path.isfile(path):
+        for l in open(path, encoding='utf-8', errors='replace'):
+            f = l.rstrip('\n').split('\t')
+            if len(f) >= 2 and f[0] and f[1] and not l.startswith('#'):
+                out.append((f[0], f[1]))
+    return out
 
 
 STATUSES = ('Pass', 'Fail', 'NotSupported', 'QualityWarning', 'CompatibilityWarning', 'ResourceError',
@@ -573,6 +635,8 @@ def run(argv, out=None):
     g.add_argument('--notpass', action='store_true')
     g.add_argument('--totals', action='store_true')
     g.add_argument('--check', action='store_true')
+    ap.add_argument('--causes', default=os.path.join(HERE, 'imx8mp-gles3-causes.tsv'),
+                    help='--check: the cause map that lists the cause of a done_with_resets entry')
     ap.add_argument('--skip-noresult', action='store_true',
                     help='--notpass: leave out the e<i>:NoResult rows of entries without a usable record (interim views)')
     ap.add_argument('--partial', action='store_true', help='--check: allow entries no input has a record for')
@@ -587,7 +651,7 @@ def run(argv, out=None):
         return 2
     for l in msgs:
         print(l, file=sys.stderr)
-    m = Merge(table, entry_cases(table, a.mustpass), a.dirs)
+    m = Merge(table, entry_cases(table, a.mustpass), a.dirs, load_causes(a.causes))
     shortfalls = []
     for i in range(len(table)):
         c = m.counts(i)
@@ -603,6 +667,7 @@ def run(argv, out=None):
         label = board_label([d for d, _ in m.commits], m.rec)
         if label:
             print(label)
+        m.recovery_notes(sys.stdout)
         print('checked %d inputs, %d entries with a record: %s' % (len(a.dirs), len(m.rec), 'FAILED' if m.problems else 'OK'))
         for i, n, names in m.extras():
             print('info: e%d began %d case(s) above its %d mustpass (filter-only, counted complete, outside the '
@@ -618,6 +683,7 @@ def run(argv, out=None):
         do_notpass(m, out, a.skip_noresult)
     else:
         do_totals(m, out)
+    m.recovery_notes(out)
     return 0
 
 

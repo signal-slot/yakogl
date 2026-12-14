@@ -88,5 +88,31 @@ case $nx in *'# measured on the Armadillo-X2'*) expect "(c) x2 --notpass carries
 case $nv in *'Armadillo'*) expect "(c) Verdin --notpass carries no X2 label" 1 ;; *) expect "(c) Verdin --notpass carries no X2 label" 0 ;; esac
 case $nx in *'e1:Fail dEQP-GLES3.b.1'*) expect "(c) the output names the failing case" 0 ;; *) expect "(c) the output names the failing case" 1 ;; esac
 
+# (d) done_with_resets: accepted only with a read count, rc=4, every case with a result and a cause row.
+# slice() writes verdict=done, resets=0 lines; a recovery slice is the same record with its entry-1 line replaced.
+FX="$HERE/testdata/imx8mp-gles3-merge"
+mkdir -p "$L/rec"
+rslice() {   # NAME RESETS RC
+    slice "$L/rec/$1" "$COMMIT" x2 0 1 2
+    sed -i "s/^\(board.sh x2 e01 \)rc=0 verdict=done \(.*\) resets=0 /\1rc=$3 verdict=done_with_resets \2 resets=$2 /" "$L/rec/$1/README.md"
+}
+rslice ok 23 4; rslice unread unread 4; rslice badrc 23 1
+out=$(merge --causes "$FX/causes.tsv" --check "$L/rec/ok"); rc=$?
+expect "(d) done_with_resets with a read count and a cause: --check exits 0" $rc
+case $out in *'e1: GPU recovered 23 times'*'gc-gpu-hang-fixture'*) expect "(d) --check prints the resets and the cause" 0 ;; *) expect "(d) --check prints the resets and the cause" 1; echo "$out" ;; esac
+out=$(merge --causes "$FX/causes-none.tsv" --check "$L/rec/ok"); rc=$?
+expect "(d) done_with_resets without a cause row: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'e1: verdict=done_with_resets resets=23'*'no row of the cause map names a cause id for e1'*) expect "(d) the FAIL line names the missing cause" 0 ;; *) expect "(d) the FAIL line names the missing cause" 1; echo "$out" ;; esac
+out=$(merge --causes "$FX/causes.tsv" --check "$L/rec/unread"); rc=$?
+expect "(d) done_with_resets with resets=unread: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'resets=unread'*'resets unread'*) expect "(d) resets=unread stays a failure, named" 0 ;; *) expect "(d) resets=unread stays a failure, named" 1; echo "$out" ;; esac
+out=$(merge --causes "$FX/causes.tsv" --check "$L/rec/badrc"); rc=$?
+expect "(d) done_with_resets with another rc: --check exits 1" $((rc == 1 ? 0 : 1))
+case $out in *'rc is not 4'*) expect "(d) the FAIL line names the rc" 0 ;; *) expect "(d) the FAIL line names the rc" 1; echo "$out" ;; esac
+out=$(merge --causes "$FX/causes.tsv" --totals "$L/rec/ok" 2>&1)
+case $out in *'# e1: GPU recovered 23 times'*) expect "(d) --totals prints the resets" 0 ;; *) expect "(d) --totals prints the resets" 1 ;; esac
+out=$(merge --causes "$FX/causes.tsv" --notpass "$L/rec/ok" 2>&1)
+case $out in *'# e1: GPU recovered 23 times'*) expect "(d) --notpass prints the resets" 0 ;; *) expect "(d) --notpass prints the resets" 1 ;; esac
+
 echo "merge-selftest x2 names: $([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]
