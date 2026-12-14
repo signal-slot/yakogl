@@ -2945,8 +2945,12 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     let j = &mut g.j;
     job_open_to_osal(true);
     /* the alpha a format without one reads (ES 2.0 4.3.1): 1, loaded as 1
-     * and never written (state.rs masks it), so it is stored as 1 */
-    j.clear.force_alpha_1 = no_alpha;
+     * and never written (state.rs masks it), so it is stored as 1. Not on
+     * an integer target: Mesa forces alpha only for a four-channel format
+     * whose alpha is X (`util_format_has_alpha1`, v3dx_rcl.c:99), which no
+     * integer format is; an R32I or R32UI tile buffer pixel has no alpha
+     * word to force. */
+    j.clear.force_alpha_1 = no_alpha && !gles_surf_is_integer(target.format);
     /* an XRGB8888 target's bytes are B,G,R,X: the TLB swaps at load and store */
     j.clear.r_b_swap = bgr;
     (j.z_valid, j.s_valid) = (true, true);
@@ -6435,6 +6439,22 @@ fn clear_class(surf: u8) -> ClearClass {
     }
 }
 
+/// Does a fragment shader write render target `surf` with the 32-bit TLB
+/// write (`select.rs` `tlb_config_32b`, TLB_TYPE_F32_COLOR) rather than f16
+/// pairs? Every integer surface (Mesa sets `f32_color_rb` for each pure
+/// integer format, v3d_program.c:700-704), and a 32-bit float one where its
+/// writes are 32-bit (`F32_RT_WRITES`, :683-686). Mesa compiles every
+/// fragment shader for the formats it draws into, so a clear quad that
+/// writes no colour still issues the write of its RT's type. Ours used the
+/// float clear program for such a quad (a scissored stencil clear): f16
+/// pairs under the TLB's default config into an R32I or R32UI target,
+/// which broke that draw and every later one on the board (dEQP-GLES3
+/// `fbo.render.recreate_color.rbo_r32i_*`, reTerminal slices
+/// `2026-12-14-reterminal-gles3-d23072f9-fboorder1`..`7`).
+fn rt_writes_32b(surf: u8) -> bool {
+    gles_surf_is_integer(surf) || (F32_RT_WRITES && clear_class(surf).is_integer())
+}
+
 /// The class pattern of `d`'s colour clear over `target`'s render targets:
 /// the RTs `clear_target_mask` names (every one for a glClear, whose mask is
 /// 0; glClearBuffer names one), each in its own format's class. A GL_NONE
@@ -6498,13 +6518,11 @@ fn draw_clear_quad(g: &mut V3dState, target: Target, d: &GlesDraw, b: state::Qua
         /* an integer RT 0 takes the integer program's four raw words, and
          * so does a 32-bit float one where its writes are 32-bit
          * (`F32_RT_WRITES`): the float's own bits as the words, as on
-         * several attachments (`clear_class`); a quad that writes no colour
-         * keeps the float one (its mask is 0) */
-        None => match clear_program(
-            g,
-            b.colour
-                && (gles_surf_is_integer(target.format) || (F32_RT_WRITES && clear_class(target.format).is_integer())),
-        ) {
+         * several attachments (`clear_class`). A quad that writes no colour
+         * (a scissored depth or stencil clear, its mask 0) takes the same
+         * program: its TLB write is still issued, and its type must be
+         * the RT's (`rt_writes_32b`) */
+        None => match clear_program(g, rt_writes_32b(target.format)) {
             Ok(p) => p,
             Err(why) => return refuse(g, why),
         },
