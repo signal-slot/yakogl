@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-mipmap-cube-seamless: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 (measured on the Armadillo-X2).
+# Cause: the same as gc-cube-filter-not-seamless: image 05769bf2 never set SEAMLESS_CUBE_MAP on a cube descriptor, so the cube mipmap cases that filter linearly inside a level (basic and max_level with a linear min filter, glGenerateMipmap's chains drawn with linear filtering) took their 2x2 footprint at a face edge from the same face. Fixed on main by b7f131b85 and 00968d2e1; awaits an X2 rerun. The existing rule file is left unchanged: its globs name texture.filtering.cube only.
+# Fixed: b7f131b85 on origin/main (host test gc_es2ctx_cube_seamless); awaits an X2 rerun
+# issue: #24
+dEQP-GLES3.functional.texture.mipmap.cube.basic.linear_*
+dEQP-GLES3.functional.texture.mipmap.cube.generate.*
+dEQP-GLES3.functional.texture.mipmap.cube.max_level.linear_linear
