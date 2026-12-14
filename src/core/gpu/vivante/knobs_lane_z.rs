@@ -58,11 +58,27 @@
 //!   context init), not when a shader compiles. Every other row, the
 //!   i.MX8MP's GC7000UL included, writes the words of mode 0. Pinned in
 //!   tests/vivante_dual16_knob.rs.
+//! - [`LANE_Z_PS_MSAA_CONFIG_INIT`] (6): the shaders compile as under mode
+//!   0, and the frame's context init writes one more state word before its
+//!   `PS_MSAA_CONFIG` = 0xffff6fff: Mesa's context-init `PS_MSAA_CONFIG` =
+//!   0x6706f67f (etnaviv_context.c, `etna_reset_gpu_state`, written when
+//!   `MSAA_FRAGMENT_OPERATION` is set, as it is on both the ST and the NXP
+//!   row). Its write masks are clear, so it writes the sample mask (0xf),
+//!   the sample-mask enable (0) and the sample-coverage fields (invert 0,
+//!   value 16, coverage 0), which yakogl's word leaves at their power-on
+//!   values. Plan #443's dual16-study, hypothesis H1 (its arm A1): those
+//!   fields are the one sample-mask state yakogl leaves unwritten where
+//!   Mesa writes it, and the DK's lane-z excess is a 4-bit pattern that
+//!   changes per power-on. Every row writes the word under this mode (Mesa
+//!   writes it on both), so the i.MX8MP / X2 run can be a control. A
+//!   diagnostic A/B mode; no board run has checked it. The mode is read
+//!   when the context init is written (the frame's open), not when a
+//!   shader compiles. Pinned in tests/vivante_dual16_h1_knob.rs.
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
 //! integer immediates are left as they are. Modes 0-3 leave every `mul` and
 //! `mad` where it was. Modes 0-4 write the draw state as it was before the
-//! knob.
+//! knob, and every mode but 6 writes the context init as it was before it.
 //!
 //! The knob's name and how a board session selects it: the C setter
 //! `gc_debug_set_lane_z_literals(mode)` (returns the previous mode) exists
@@ -101,6 +117,24 @@ pub const LANE_Z_FS_ZW_SPLIT: i32 = 4;
 /// bits of `SH_CONFIG` and `PS_INPUT_COUNT` (dual16-study H2). Never a
 /// profile's state: a test mode only.
 pub const LANE_Z_DUAL16_SH_CONFIG: i32 = 5;
+/// The compile of [`LANE_Z_LITERALS_PROFILE`], and Mesa's context-init
+/// `PS_MSAA_CONFIG` word written before yakogl's (dual16-study H1), on
+/// every row. Never a profile's state: a test mode only.
+pub const LANE_Z_PS_MSAA_CONFIG_INIT: i32 = 6;
+
+/// Whether the context init writes Mesa's `PS_MSAA_CONFIG` word before
+/// yakogl's under `mode`: true only for [`LANE_Z_PS_MSAA_CONFIG_INIT`], on
+/// every row.
+pub const fn ps_msaa_config_init_for(mode: i32) -> bool {
+    mode == LANE_Z_PS_MSAA_CONFIG_INIT
+}
+
+/// Whether the context init written now writes Mesa's `PS_MSAA_CONFIG`
+/// word first: the knob as it stands. What `vivante::backend`'s
+/// `emit_context_init` asks.
+pub fn ps_msaa_config_init() -> bool {
+    ps_msaa_config_init_for(mode())
+}
 
 /// Whether a float literal may be an f20 immediate under `mode`: the
 /// profile's answer for [`LANE_Z_LITERALS_PROFILE`] and any unknown value.
@@ -202,7 +236,9 @@ pub fn set_mode(mode: i32) -> i32 {
 /// from now on (0 the profile's, 1 f20 immediates, 2 the constant file, 3
 /// the constant file for the wide-mask integer literals too, 4 mode 3 with
 /// every fragment-shader `mul` and `mad` kept out of lanes z and w, 5 the
-/// dual16 `SH_CONFIG` and `PS_INPUT_COUNT` bits on the ST row); returns the previous mode, so a caller can put it back. A test knob: it
+/// dual16 `SH_CONFIG` and `PS_INPUT_COUNT` bits on the ST row, 6 Mesa's
+/// context-init `PS_MSAA_CONFIG` word before yakogl's); returns the
+/// previous mode, so a caller can put it back. A test knob: it
 /// exists only with the `test-knobs` feature. In the host-test build it sets
 /// the calling thread's mode, as [`set_mode`].
 #[cfg(feature = "test-knobs")]
