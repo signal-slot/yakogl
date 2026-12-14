@@ -176,6 +176,7 @@ const REFUSALS: &[(&str, &str)] = &[
 /// `do_while` ones and the `tricky_dataflow` ones stay refused.
 const COMPILED: &[(&str, bool)] = &[
     ("fs_disc_texture", false),
+    ("fs_do_con_101_iterations", true),
     ("fs_do_con_select_iteration_count", true),
     ("fs_do_dyn_101_iterations", true),
     ("fs_do_uni_101_iterations", true),
