@@ -390,4 +390,27 @@ rc=0; runlog --x2 --x2-commit 9bc82915 > "$tmp/dl.out" 2> "$tmp/dl.err" || rc=$?
 ! grep -q 'campaign commits' "$tmp/dl.err" || fail "--x2 still reads the other commit's slices: $(cat "$tmp/dl.err")"
 grep -q '05769bf2' "$tmp/dl.out" && fail "--x2 plan names the other commit's slices"
 grep -q 'imx8mp-gles3-\*9bc82915-rows\*' "$tmp/dl.out" || fail "--x2 header lacks the narrowed glob: $(head -3 "$tmp/dl.out")"
+# one-commit X2 campaign slices (imx8mp-gles3-slice.py --campaign): no verdicts.txt, no results.tsv; the verdict
+# lines are in README.md, the counts in tally-results.tsv; both the '<date>-x2-gles3-<sha8>-rows..' name and the
+# renamed '<date>-imx8mp-gles3-x2-<sha8>-rows..' name, with and without a '-MM' end row
+for nm in 2026-12-13-x2-gles3-aaaaaaaa-rows01-03 2026-12-13-imx8mp-gles3-x2-aaaaaaaa-rows01-03; do
+  rm -rf "$tmp/camp"
+  mkdir -p "$tmp/camp/$nm" "$tmp/camp/2026-12-14-x2-gles3-aaaaaaaa-rows05"
+  cat > "$tmp/camp/$nm/README.md" <<EOF
+# synthetic campaign slice
+board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV resets=absent back_after=44s (kexec-dev)
+board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV resets=absent back_after=33s (kexec-dev)
+EOF
+  printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tnames\n0\tx\t-\t3\t1\t0\t0\t-\tn\n' > "$tmp/camp/$nm/tally-results.tsv"
+  cat > "$tmp/camp/2026-12-14-x2-gles3-aaaaaaaa-rows05/README.md" <<EOF
+board.sh x2 e01 rc=0 verdict=done boot=kexec-dev DEV resets=absent back_after=22s (kexec-dev)
+EOF
+  runc() { python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
+           --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/camp/*" "$@"; }
+  runc > "$tmp/outc.tsv" 2> "$tmp/errc.txt" || fail "campaign slice run ($nm): $(cat "$tmp/errc.txt")"
+  [ -z "$(grep '^# note: skipped' "$tmp/outc.tsv")" ] || fail "campaign name skipped ($nm)"
+  [ "$(awk -F'\t' '$1 == 0 {print $3, $4}' "$tmp/outc.tsv")" = "44.0 x2:rows01-03" ] || fail "campaign e00 ($nm): $(awk -F'\t' '$1 == 0' "$tmp/outc.tsv")"
+  [ "$(awk -F'\t' '$1 == 1 {print $3, $4}' "$tmp/outc.tsv")" = "22.0 x2:rows05" ] || fail "campaign single-row e01 ($nm): $(awk -F'\t' '$1 == 1' "$tmp/outc.tsv")"
+  runc --pages --page-seconds 90 | awk -F'\t' '$1 == 0 {print $3}' | grep -qx 134.0 || fail "campaign --pages ($nm): tally-results.tsv fraction"
+done
 echo "imx8mp-gles3-sessions-selftest: ok"
