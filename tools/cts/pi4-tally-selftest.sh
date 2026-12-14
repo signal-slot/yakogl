@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: src/core/** src/shaderc/online/mali/Cargo.toml
 # gate-reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/** driver/rust/Cargo.toml
 # gate-reads: driver/rust/src/* driver/rust/src/board/*
 # gate-reads: driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
