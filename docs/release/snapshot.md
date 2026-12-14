@@ -87,8 +87,11 @@ leaves the public tree. Each is a question for the owner. Counts are at
    `README.md`). `docs/README.md` ("Removed records") records the 2026-10-16
    removal of the directory's old per-session logs, and files committed
    there again since `e839242b` (2026-10-27): the slices, which its
-   `README.md` defines as the board results (the `RESULTS.md` rows that cited
-   them were removed in #25294). Part 2 T3/T5 list lab names in files there under "owner decision"
+   `README.md` defines as the board results. A board result exists only as
+   its slice (owner's rule of 2026-12-06, #25294); `python3 -I
+   tools/cts/slices.py state --board <b>` prints a board's state (`<b>` is
+   the `board=` line of a slice's `slice.txt`, for example `am62p`, `imx8mp`,
+   `pi4`). Part 2 T3/T5 list lab names in files there under "owner decision"
    or "rename and mask with the owner's other log moves". Keep, exclude
    whole, or keep only the slices the public tables cite?
 2. **Farm and lab-description docs.** Part 2 T5 asks, for
