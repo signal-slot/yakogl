@@ -193,6 +193,16 @@ probe runs printed the same words:
 - `gl_test` (the T6's back end on the board's power-on) ended
   `gl_test: OK (rc=0)` 5.6 s after the go, no restart and no tiler OOM
   (record: slice `tools/cts/log/2026-12-12-ok3572-gltest-1d68a006/`).
+- `gl_test` built from main at `a7e36f79c` (`-DYAKOGL_WERROR=ON`, no RK3572
+  or OK3572-C change needed) ran on the board on 2026-12-14 through
+  `tools/board.sh ok3572-c run` and passed: no case failed,
+  `gl_test: OK (rc=0)`, the PSCI reset 5.7 s after the go, no
+  restart and no tiler OOM, the power-on's words as in the table above but
+  `ACK` `0x000a000c` at the hand-over (raw run record
+  `20261214-0850-gl_test-a7e36f79-4281b97e` under `records/ok3572-c/` on
+  the host, not in the tree). The image brings no display up: HDMI, seen
+  through the KVM, shows U-Boot's logo at the prompt and a grey pattern
+  after the go, until Linux is back.
 
 Not read: the GPU_GRF and `gpu_pvtpll` words, and the GPU at any rate other
 than 300 MHz.
