@@ -78,6 +78,11 @@ RC14-fragout-random-draw-buffers	dEQP-GLES3.functional.fragment_out.random.*	omp
 v3d-fragout-random-image	dEQP-GLES3.functional.fragment_out.random.*		f137d383a
 #
 # ---- fbo ----
+# R32I/R32UI colour targets: the 32-bit integer TLB write was wrong and left state behind that broke later draws
+# (the order dependency of the depth-stencil family below); fixed by b59d466df, HOST-ONLY, board verdict pending.
+v3d-fbo-r32i-int-target	dEQP-GLES3.functional.fbo.render.*.rbo_r32i_*,dEQP-GLES3.functional.fbo.render.*.rbo_r32ui_*		b59d466df
+# Order-dependent: these cases pass alone on the reTerminal and fail after earlier cases in the image; the
+# order cause is the R32I/R32UI state fixed by b59d466df (family above), board verdict pending.
 v3d-fbo-render-depth-stencil	dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.*,dEQP-GLES3.functional.fbo.render.shared_depth_stencil.*,dEQP-GLES3.functional.fbo.render.stencil_clear.*
 v3d-fbo-render-color	dEQP-GLES3.functional.fbo.render.*		d3c73be59
 v3d-fbo-color-image	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.blit.*		f24b0b6ff
