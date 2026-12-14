@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-state-rgba32-texstorage: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2 (image 9bc82915).
+# Cause: glTexStorage2D(GL_RGBA32I / GL_RGBA32UI) answered GL_INVALID_OPERATION at image 9bc82915: the RGBA32 integer storage class was not in GC_SAMPLED_TEXFMTS (es3fFboStateQueryTests.cpp:547-557; causes tsv rc2-sized-formats; docs/notes/gc-128bit-texture-sampling.md). Fixed by 8f019dae; the attachment query itself does not err. Board rerun only.
+# issue: #24
+dEQP-GLES3.functional.state_query.fbo.framebuffer_attachment_component_type
