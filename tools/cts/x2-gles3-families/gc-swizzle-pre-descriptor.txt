@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-swizzle-pre-descriptor: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the i.MX8MP slice 2026-11-imx8mp-gles3-9bc82915-rows95-107 (its scope line says it was measured on the Armadillo-X2).
+# Cause: image 9bc82915 predates 840ea7ec0 (vivante: texture swizzle and wrap R reach the descriptor and the sampler): src/vivante built the four CONFIG1 swizzle fields from the format alone and ignored GL_TEXTURE_SWIZZLE_{R,G,B,A}, so every swizzle case (multi_channel, single_channel, all formats) drew the unswizzled channels. The record is stale: the X2 slice 2026-12-11-x2-gles3-05769bf2-rows104-110 (image 05769bf2, after 840ea7ec0) ran entry 104 (texture.swizzle.* and texture.units.2_units.*) with 6 fails, all texture.units.2_units, none in texture.swizzle. The families command still lists them because no newer slice names a swizzle case (a passing case is not listed). Host: not reproducible as a render fail (the host reads black); host test es3_tex_swizzle_gc pins the descriptor words.
+# Fixed: fixed by 840ea7ec0 on origin/main; confirmed by the X2 image 05769bf2 rows104-110
+# issue: #24
+dEQP-GLES3.functional.texture.swizzle.multi_channel.*
+dEQP-GLES3.functional.texture.swizzle.single_channel.*
