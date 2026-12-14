@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-reterminal-gles3-d23072f9-fboorder1: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=d23072f95642e69763ede8de94b9b55cbd15325b
+date=2026-12-14
+result=cases
+listed=all
+scope=fboorder1: filtered image O1 of item rt-fbo-order-bisect, dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32i_depth_stencil_rbo_depth24_stencil8 alone (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4
