@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# compressed-formats: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# NotSupported "No suitable compressed formats found": dEQP's own platform
+# answer (es2fNegativeTextureApiTests.cpp); the build exposes no compressed
+# texture format (pi5-family-refusals.txt compressed-formats). Image NS, 9 cases.
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_*	^No suitable compressed formats found

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# line-interpolation-window-space: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# QualityWarning "Interpolation was calculated using projected coordinateds"
+# (dEQP's spelling), image H, 3 cases (rasterization.interpolation.basic.lines,
+# projected.lines, projected.lines_wide): dEQP accepts the picture and notes
+# that line varyings were interpolated in window space, not perspective-
+# correct. A quality verdict, not a refusal; pi5-family-refusals.txt leaves it
+# out on purpose. No fix is planned here.
+dEQP-GLES2.functional.rasterization.interpolation.*lines*	^Interpolation was calculated using projected coordinateds
