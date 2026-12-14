@@ -38,8 +38,9 @@
 //!   skipping the GL dwords of an unused uniform between them.
 //! - `struct { mat4 m; float f; } s[N]`: rows `s[k].m` at 17k (16 words) and
 //!   `s[k].f` at 17k + 16.
-//! - rows past 32 are refused by `StageMeta::of`, not by the frame builder
-//!   (doubt: `the_row_limit_is_stage_metas_not_the_frames`).
+//! - up to 256 rows (the compiler's layout's limit) are kept by
+//!   `StageMeta::of` and uploaded
+//!   (`a_vertex_block_of_67_rows_is_kept_and_uploaded_in_full`).
 //!
 //! Feature set: host-test,gpu-mali,shaderc-online,no-shader-table.
 
@@ -178,9 +179,13 @@ fn le(words: &[u32]) -> Vec<u8> {
 /// the first at storage dword `dword` and block word `word`: fp16, each
 /// element `ceil(comps / 2)` words.
 fn fp16_rows(n: usize, comps: usize, dword: usize, word: usize) -> Vec<UboRow> {
-    (0..n)
-        .map(|e| UboRow { dword: dword + e * comps, word: word + e * comps.div_ceil(2), comps, halves: true })
-        .collect()
+    (0..n).map(|e| row(dword + e * comps, word + e * comps.div_ceil(2), comps, true)).collect()
+}
+
+/// A block row from `usize` positions (the row keeps the compiler's `u16`).
+fn row(dword: usize, word: usize, comps: usize, halves: bool) -> UboRow {
+    let w = |v: usize| u16::try_from(v).expect("a block position");
+    UboRow { dword: w(dword), word: w(word), comps: w(comps), halves }
 }
 
 /// The fp16 words Mesa holds for `n` elements of `comps` components valued
@@ -334,7 +339,7 @@ fn rows_past_the_storage_are_refused() {
 /// A vertex-layout row: whole fp32 words, `comps` dwords from storage
 /// `dword`, at block word `word` (the vertex `vs` layout never uses halves).
 fn vrow(dword: usize, word: usize, comps: usize) -> UboRow {
-    UboRow { dword, word, comps, halves: false }
+    row(dword, word, comps, false)
 }
 
 /// A VS block from `rows` over GL storage `gl`, as the backend hands it:
@@ -444,54 +449,84 @@ fn an_array_of_structs_with_a_mat_member_is_17_words_an_element() {
     assert_eq!(u32::from_le_bytes(got[132..136].try_into().unwrap()), bits(34));
 }
 
-/// The 32-row limit (`MAX_UBO_ROWS`, upload-audit-vs Issue 3): the frame
-/// builder itself has no row limit (a 33-row block builds), the limit is
-/// `StageMeta::of`'s: a record of more than 32 rows is `INVALID_RECORD`, 32
-/// rows are kept. The vertex layout makes one row a uniform, so a `vec4
-/// a[40]` is one row and fits; the limit bites a program of many uniforms or
-/// of an array of structs (two leaf rows an element: 17 elements).
-///
-/// DOUBT (pinned, not changed): a program of 33 leaf rows that the VS reads
-/// from memory is refused when its draw is set up (`StageMeta::of`), not at
-/// link time, and the compiler's layout holds up to `MAX_LAYOUT_ROWS` (256)
-/// rows, so `lower-vsuniarr` must keep an array of structs under 32 rows or
-/// raise `MAX_UBO_ROWS` (`StageMeta.ubo` is a fixed `[UboRow; 32]`).
-#[test]
-fn the_row_limit_is_stage_metas_not_the_frames() {
-    let gl = array_storage(33, 1);
-    let rows: Vec<UboRow> = (0..33).map(|i| vrow(i, i, 1)).collect();
-    assert_eq!(block_of(ShaderStage::VERTEX, &rows, &gl).unwrap(), le(&gl), "the frame builds 33 rows");
-
-    use crate::shaderc::online::mali::{select::UboRow as SelRow, MaliShader, MALI_RECORD_MAGIC};
-    let sel: Vec<SelRow> = (0..33).map(|i| SelRow { dword: i, word: i, comps: 1, halves: false }).collect();
-    let record = |ubo: &[SelRow]| -> Result<(), FrameError> {
-        let r = MaliShader {
-            magic: MALI_RECORD_MAGIC,
-            stage: crate::shaderc::SHC_STAGE_VERTEX,
-            preload: 0,
-            work_reg_count: 0,
-            secondary: None,
-            no_psiz_offset: None,
-            fau: &[],
-            attributes: &[],
-            varyings: &[],
-            colour_f16: false,
-            colour_outputs: 0,
-            compacted: false,
-            moved: &[],
-            sampler: None,
-            samplers: &[],
-            cube_samplers: 0,
-            cube_layers: 0,
-            helper_threads: false,
-            can_discard: false,
-            ubo,
-            undef_inputs: false,
-            program: 0,
-            awaits_program: None,
-        };
-        super::program::StageMeta::of(&r).map(|_| ())
+/// The meta `StageMeta::of` makes of a vertex record whose block is `ubo`
+/// (the compiler's rows), or its refusal.
+fn vs_meta(ubo: &[crate::shaderc::online::mali::select::UboRow]) -> Result<super::program::StageMeta, FrameError> {
+    use crate::shaderc::online::mali::{MaliShader, MALI_RECORD_MAGIC};
+    let r = MaliShader {
+        magic: MALI_RECORD_MAGIC,
+        stage: crate::shaderc::SHC_STAGE_VERTEX,
+        preload: 0,
+        work_reg_count: 0,
+        secondary: None,
+        no_psiz_offset: None,
+        fau: &[],
+        attributes: &[],
+        varyings: &[],
+        colour_f16: false,
+        colour_outputs: 0,
+        compacted: false,
+        moved: &[],
+        sampler: None,
+        samplers: &[],
+        cube_samplers: 0,
+        cube_layers: 0,
+        helper_threads: false,
+        can_discard: false,
+        ubo,
+        undef_inputs: false,
+        program: 0,
+        awaits_program: None,
     };
-    assert!(record(&sel[..32]).is_ok(), "32 rows are kept");
-    assert!(matches!(record(&sel), Err(FrameError::Invalid(_))), "33 rows are an invalid record");
+    super::program::StageMeta::of(&r)
+}
+
+/// The row limit (`MAX_UBO_ROWS`, upload-audit-vs Issue 3) is the
+/// compiler's layout's, 256 rows (select.rs `MAX_LAYOUT_ROWS`): the vertex
+/// layout makes one row a struct member, so an array of structs takes many
+/// (dEQP-GLES2 light_amount.16dir about 67 rows, 10omni about 43; once
+/// refused by a 32-row `StageMeta`). A 67-row vertex block of 16 lights of
+/// `{ vec3 colour; vec3 direction; float a; float b; }` after three single
+/// uniforms is kept by `StageMeta::of` and uploaded in full: each row's
+/// dwords of the GL storage (a vec3 padded to 4 dwords there) at its packed
+/// block word. 256 rows are kept, 257 are an invalid record.
+#[test]
+fn a_vertex_block_of_67_rows_is_kept_and_uploaded_in_full() {
+    use crate::shaderc::online::mali::select::UboRow as SelRow;
+    let mut sel: Vec<SelRow> = Vec::new();
+    let (mut dword, mut word) = (0u16, 0u16);
+    let mut leaf = |stride: u16, comps: u16| {
+        sel.push(SelRow { dword, word, comps, halves: false });
+        dword += stride;
+        word += comps;
+    };
+    for _ in 0..3 {
+        leaf(1, 1);
+    }
+    for _ in 0..16 {
+        leaf(4, 3);
+        leaf(4, 3);
+        leaf(1, 1);
+        leaf(1, 1);
+    }
+    assert_eq!((sel.len(), word), (67, 131));
+    let gl: Vec<u32> = (0..u32::from(dword)).map(|i| bits(1 + i)).collect();
+
+    let meta = vs_meta(&sel).expect("a 67-row block is kept");
+    let rows = meta.meta().ubo;
+    assert_eq!(rows.len(), 67, "every row reaches the frame");
+    let got = block_of(ShaderStage::VERTEX, rows, &gl).unwrap();
+    let want: Vec<u32> = sel
+        .iter()
+        .flat_map(|r| (0..usize::from(r.comps)).map(move |c| usize::from(r.dword) + c))
+        .map(|d| gl[d])
+        .collect();
+    assert_eq!(want.len(), 131);
+    assert_eq!(got, le(&want), "the block is every row's words, in order");
+    /* the last light's `b`, the block's last word, is the storage's last dword */
+    assert_eq!(u32::from_le_bytes(got[4 * 130..].try_into().unwrap()), *gl.last().unwrap());
+
+    let many: Vec<SelRow> = (0..257).map(|i| SelRow { dword: i, word: i, comps: 1, halves: false }).collect();
+    assert!(vs_meta(&many[..256]).is_ok(), "256 rows are kept");
+    assert!(matches!(vs_meta(&many), Err(FrameError::Invalid(_))), "257 rows are an invalid record");
 }

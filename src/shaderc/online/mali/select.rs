@@ -353,8 +353,12 @@ pub const MAX_LAYOUT_ROWS: usize = 256;
 
 /// The rows of a block the program loads from memory, which the record
 /// keeps for the frame to upload (mod.rs `MaliShader::ubo`, src/mali
-/// `StageMeta`); a layout that is only pushed is not kept.
-pub const MAX_UBO_ROWS: usize = 32;
+/// `StageMeta`); a layout that is only pushed is not kept. Every row the
+/// layout holds: a vertex block makes one row a struct member (dEQP-GLES2
+/// light_amount's light arrays, about 67 rows for 16dir), and a block past
+/// [`MAX_LAYOUT_ROWS`] is already [`MaliError::UboRowsFull`] at its
+/// layout.
+pub const MAX_UBO_ROWS: usize = MAX_LAYOUT_ROWS;
 
 impl UboLayout {
     pub const NONE: UboLayout = UboLayout {
