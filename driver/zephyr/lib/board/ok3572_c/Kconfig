@@ -72,3 +72,15 @@ config YAKOGL_OK3572_C_PSTORE_SIZE
 	depends on YAKOGL_OK3572_C_PSTORE_CONSOLE
 
 endif # YAKOGL_OK3572_C
+
+config YAKOGL_BOARD_OK3572_C
+	def_bool YAKOGL_BOARD && YAKOGL_OK3572_C
+	depends on YAKOGL_GPU_MALI
+	help
+	  The board layer (yakogl_board.h) on the OK3572-C (board_ok3572_c.c),
+	  without a screen: the windows are the Mali carve-out's window memory
+	  (YAKOGL_MALI_WINDOW_BYTES, the windows from its start, up to
+	  YAKOGL_BOARD_WINDOW_MAX_KB), board_show() refuses (-ENOTSUP);
+	  record: the UART line; watchdog: WDT0 (YAKOGL_OK3572_C), fed up to
+	  YAKOGL_OK3572_C_LIFETIME_S; reset: ok3572_c_reset(). Built for
+	  glmark2, not run on the board yet.
