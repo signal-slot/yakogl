@@ -202,5 +202,27 @@ for f in "$here/check-redaction.py" "$here/check-redaction-selftest.sh"; do
     || { bad "flags its own file: rc=$rc"; echo "$out"; }
 done
 
+# 7. A directory argument is scanned file by file, recursively.
+mkdir -p "$T/dclean/a/b" "$T/ddirty/a/b" "$T/dempty"
+echo "clean line" > "$T/dclean/a/b/x.txt"
+echo "clean line" > "$T/ddirty/top.txt"
+printf 'ok\ntail %s\n' "100.64.${E}1.2" > "$T/ddirty/a/b/y.log"
+set +e; out=$(python3 "$S" "$T/dclean" 2>&1); rc=$?; set -e
+[ "$rc" = 0 ] && [ -z "$out" ] && ok "clean directory: exit 0" || { bad "clean dir: rc=$rc"; echo "$out"; }
+set +e; out=$(python3 "$S" "$T/dempty" 2>&1); rc=$?; set -e
+[ "$rc" = 0 ] && ok "empty directory: exit 0" || bad "empty dir: rc=$rc"
+set +e; out=$(python3 "$S" "$T/dclean" "$T/ddirty" 2>&1); rc=$?; set -e
+[ "$rc" = 1 ] && grep -q "^$T/ddirty/a/b/y.log:2: " <<<"$out" \
+  && ok "dirty nested file: exit 1 with path:line" || { bad "dirty dir: rc=$rc"; echo "$out"; }
+echo "x $(printf '/dev/tty%s' "USB${E}0")" > "$T/ddirty/a/z.txt"
+set +e; out=$(python3 "$S" "$T/ddirty" 2>&1); rc=$?; set -e
+[ "$rc" = 1 ] && grep -q "^$T/ddirty/a/z.txt:1: " <<<"$out" \
+  && ok "tty path in a directory: exit 1 with path:line" || { bad "tty dir: rc=$rc"; echo "$out"; }
+ln -s "$T/ddirty" "$T/dclean/link"
+set +e; python3 "$S" "$T/dclean" >/dev/null 2>&1; rc=$?; set -e
+[ "$rc" = 0 ] && ok "symlinks are not followed" || bad "symlink followed: rc=$rc"
+set +e; python3 "$S" "$T/no-such-dir" >/dev/null 2>&1; rc=$?; set -e
+[ "$rc" = 2 ] && ok "missing path stays a bad range: exit 2" || bad "missing path: rc=$rc"
+
 if [ "$fail" = 0 ]; then echo "check-redaction selftest: all ok"; else echo "check-redaction selftest: FAILED"; fi
 exit "$fail"
