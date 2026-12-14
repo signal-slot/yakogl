@@ -12,6 +12,7 @@
 # network, nothing outside the scratch directory is written.
 # gate-row: row: tools   deps-selftest.sh (deps.toml and deps-env.sh --check / --build)
 # gate-row: run: selftest_row tools/cts/deps-selftest.sh
+# gate-row: reads: driver/** tools/cts/* tools/selftest_checks.sh tools/vivante/mesa-etna-build.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
