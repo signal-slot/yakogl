@@ -301,6 +301,9 @@ pub(super) fn walk_if16(
     if !f.mask_lane(cond) && !cmp16 && !int32 {
         return Err(MaliError::ControlFlow);
     }
+    if let Some(flow) = kept_nested_discard(f, m, cond, then_, else_, vals, locals, prec, join)? {
+        return Ok(flow);
+    }
     let (saved_locals, saved_colour) = (f.push_locals(locals)?, f.colour);
     let (looks, discards) = (f.nlook, f.discards);
     let then_start = f.nir.n;
@@ -639,6 +642,87 @@ fn consts16(f: &Fs<'_>, v: Val, depth: u8) -> bool {
     depth < 8
         && f.is_f16(v)
         && (s.iter().all(|x| matches!(x, Val::Const(_))) || s.iter().any(|&x| consts16(f, x, depth + 1)))
+}
+
+/// `if (a) { ..; if (b) discard; }` with no else in a mediump shader's
+/// kept loop (dEQP `shaders.discard.dynamic_loop_{uniform,dynamic}`,
+/// deqp_discard_dynloop_*): the inner `if` is one `demote_if(b)`, and the
+/// GL front end's third `nir_opt_peephole_select` (`discard_ok`,
+/// gl_nir_linker.c:107-111) flattens the outer one into the loop's block,
+/// one `demote_if(iand(a, b))` (`rewrite_intrinsic_conds`,
+/// nir_opt_peephole_select.c:350-376). The algebraic rules then make two
+/// `0 < x` compares one of the minimum (`iand(ilt(a, b), ilt(a, c))` is
+/// `ilt(a, imin(b, c))`, nir_opt_algebraic.py; deqp_loops2_fs_disc_dyn's
+/// `CSEL.s32.lt r1, r0, u2.w0, r0, u2.w0`), and a 16-bit float compare
+/// is widened for the 32-bit `iand` ([`Fs::mask_op`]; deqp_loops2_fs_disc_
+/// dynamic's `S16_TO_S32`, `LSHIFT_AND.i32`). `None` for any other `if`:
+/// the side before the inner `if` holds ALU work and loads alone.
+#[allow(clippy::too_many_arguments)]
+fn kept_nested_discard(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    cond: Val,
+    then_: &[Node],
+    else_: &[Node],
+    vals: &mut [[Val; 4]],
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    prec: FsPrecision,
+    join: usize,
+) -> Result<Option<Flow>, MaliError> {
+    if f.kept.is_none() || f.loops > 0 || prec.highp || !else_.is_empty() || !f.mask_lane(cond) {
+        return Ok(None);
+    }
+    let Some((Node::If { cond: inner, then_: t, else_: e }, head)) = then_.split_last() else {
+        return Ok(None);
+    };
+    let at = match m.nodes_of(*t) {
+        [Node::Instr(id)] if e.is_empty() && matches!(m.instr(*id), Some(ir::Op::Discard)) => id.0 as usize,
+        _ => return Ok(None),
+    };
+    /* ALU work and loads alone: a look-up keeps its branch
+     * (`nir_opt_peephole_select` takes no texture instruction,
+     * deqp_loops2_fs_disc_texture's `BRANCHZ` around its `TEX_SINGLE`) */
+    let plain = |n: &Node| {
+        matches!(n, Node::Instr(id) if matches!(
+            m.instr(*id),
+            Some(
+                ir::Op::ConstF32(_)
+                    | ir::Op::ConstI32(_)
+                    | ir::Op::ConstBool(_)
+                    | ir::Op::Alu(..)
+                    | ir::Op::LoadUniform { .. }
+                    | ir::Op::LoadInput { .. }
+                    | ir::Op::LoadLocal { .. }
+            )
+        ))
+    };
+    if !head.iter().all(plain) {
+        return Ok(None);
+    }
+    if walk_nodes(f, m, head, vals, locals, prec, false, join, None)? != Flow::Next {
+        return Err(MaliError::DiscardForm);
+    }
+    let b = vals.get(inner.val.0 as usize).map_or(Val::Undef, |v| v[inner.swizzle[0] as usize & 3]);
+    let u = Val::Undef;
+    let bits32 = |f: &Fs<'_>, v: Val| matches!(v, Val::Lane(n, _) if f.nir.nodes[n as usize].bits == 32);
+    let lt0 = |f: &Fs<'_>, v: Val| match f.alu_of(v) {
+        Some((Alu::Icmp(Cmpf::Lt), [Val::Const(0), x, _])) if bits32(f, v) => Some(x),
+        _ => None,
+    };
+    let c = match b {
+        Val::Const(0) => return Ok(Some(Flow::Next)),
+        Val::Const(u32::MAX) => cond,
+        _ => match (lt0(f, cond), lt0(f, b)) {
+            (Some(x), Some(y)) => {
+                let min = f.int32(Alu::Imin, [x, y, u], at)?;
+                f.int32(Alu::Icmp(Cmpf::Lt), [Val::Const(0), min, u], at)?
+            }
+            _ if f.mask16(b) && bits32(f, cond) => f.mask_op(Alu::Iand, cond, b, at)?,
+            _ => return Err(MaliError::DiscardForm),
+        },
+    };
+    f.discard(c, at)?;
+    Ok(Some(Flow::Next))
 }
 
 /// What the sides of an `if` may end in ([`walk_if`]).

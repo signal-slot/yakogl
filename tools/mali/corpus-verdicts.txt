@@ -22,6 +22,7 @@ tools/shaders/es100/databreak.frag: ok
 tools/shaders/es100/deadloop.frag: ok
 tools/shaders/es100/deriv.frag: ok
 tools/shaders/es100/deriv.vert: ok
+tools/shaders/es100/discard_dynloop.frag: ok
 tools/shaders/es100/discard_dynloop.vert: ok
 tools/shaders/es100/dynidx.vert: ok
 tools/shaders/es100/equirect.frag: ok

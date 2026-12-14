@@ -595,7 +595,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                     /* `demote` and an integer compare's discard are drawn
                      * on the fp16 pairs' route alone ([`select`];
                      * deqp_ctrlflow_disc_basic_{always,uniform}) */
-                    if !matches!(f.alu_of(nd.src[0]), Some((Alu::Fcmp(_), _))) {
+                    if !matches!(f.alu_of(nd.src[0]), Some((Alu::Fcmp(_), _))) && !kept_icmp(f, nd.src[0]) {
                         return Err(MaliError::DiscardForm);
                     }
                     let s = src32(f, &lv, val, nd.src[0])?;
@@ -1053,6 +1053,19 @@ pub fn select32(f: &Fs<'_>) -> bool {
         ))
     };
     c.iter().any(|&v| sel32(v))
+}
+
+/// A discard's condition that is an integer compare's 32-bit mask in a
+/// mediump shader's kept loop (`if (i > 0) discard;`, [`Fs::discard`]):
+/// `DISCARD.b32` of the mask, which opt.rs lowers unfused to
+/// `DISCARD.f32.ne mask, 0x0` (deqp_discard_dynloop_always).
+fn kept_icmp(f: &Fs<'_>, c: Val) -> bool {
+    f.nir.nloops > 0
+        && !f.prec.highp
+        && matches!(c, Val::Lane(n, _) if matches!(
+            f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::Icmp(_) | Alu::Iand), bits: 32, width: 1, .. }
+        ))
 }
 
 /// The outputs past location 0 the shader stores ([`Fs::targets`]), as
