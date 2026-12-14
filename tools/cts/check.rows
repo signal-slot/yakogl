@@ -61,7 +61,7 @@ reads: tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt
 # functions) on consoles the self-test makes.
 row: tools   ok3572-tree-selftest.sh (the OK3572-C tree runner on a fake board.sh, and its slice writer)
 run: selftest_row tools/cts/ok3572-tree-selftest.sh
-reads: tools/board.sh tools/selftest_checks.sh tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-tree-slice.py tools/cts/ok3572_tree_row.py tools/cts/slices.py tools/cts/t6-*.py
+reads: tools/board.sh tools/selftest_checks.sh tools/cts/ok3572-tree-selftest.sh tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-tree-slice.py tools/cts/ok3572_tree_row.py tools/cts/slices.py tools/cts/t6-*.py
 
 # The AM62P gl_test slice writer: a synthetic record (clean, a failing case,
 # another build, a missing case, an existing output) written as a slice that
