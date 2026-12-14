@@ -74,6 +74,10 @@ name: gate
 on:
   pull_request:
     branches: [main]
+  # GitHub's merge queue: a queue entry's commit (the change merged onto the
+  # base branch and the entries ahead of it) is checked here, and the required
+  # check `check` reports on it. The run is the pull request's run for the
+  # same change (see "merge queue" in the header of the steps below).
   merge_group:
     types: [checks_requested]
   schedule:
@@ -85,11 +89,16 @@ permissions:
   actions: read # the first step reads this workflow's earlier runs
   pull-requests: read # and whether a pull request is still open
 
-# A pull request's run is replaced by the next push to it. The nightly and a
-# dispatched run are one per commit and never cancelled; a merge group's run
-# is one per group (its head ref), never cancelled by another group's.
+# A pull request's run is replaced by the next push to it. The nightly, a
+# dispatched run and a merge-queue run are one per commit and never cancelled.
+# A merge-queue run has a group of its own per queue commit (`gate-mq-<sha>`):
+# it never joins a pull request's group (`gate-<number>`), so a push to a
+# queued pull request cannot cancel it and it cannot cancel a pull request's
+# run; and not the nightly's `gate-<sha>`, because the queue fast-forwards main
+# to the commit it checked, so the nightly of that same sha would wait behind
+# it. Queue commits of different groups differ in sha and never meet.
 concurrency:
-  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.sha }}
+  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'merge_group' && format('mq-{0}', github.sha) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -118,11 +127,10 @@ jobs:
           echo "This check stays red on purpose: nothing checked this pull request."
           exit 1
   check:
-    # Only the schedule, a dispatch, a merge group and a pull request from a
-    # branch of this repository (header, "Pull requests from a fork"). A
-    # merge group's entries are pull requests a maintainer queued, of this
-    # repository (a fork's never gets a green `check` to be queued with). A
-    # fork's pull request
+    # Only the schedule, a dispatch, a merge-queue commit (it holds only what
+    # a same-repository pull request carried into the queue, which `outside`
+    # keeps fork pull requests from) and a pull request from a branch of this
+    # repository (header, "Pull requests from a fork"). A fork's pull request
     # gets `outside` above; its head.repo is null when the fork is gone, and
     # null is not this repository either.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -189,6 +197,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           run=true
+          # a merge-queue commit always runs: nothing else has checked it
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             state=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$PR" |
@@ -236,6 +245,19 @@ jobs:
       # workflow file itself is still the one of the run's creation; only
       # the tree is current. A head that no longer merges cleanly fails here,
       # saying so.
+      # A merge-queue run needs no such merge: the queue's commit is already
+      # the change merged onto the base branch and the entries ahead of it,
+      # and the checkout is of that commit (GITHUB_SHA). Its base is the
+      # event's base_sha, fetched here by name in case the clone lacks it.
+      - name: the merge-queue commit's base is here
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'merge_group'
+        env:
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          [ "$(git rev-parse HEAD)" = "$MG_HEAD_SHA" ] || { echo "::error::checked out $(git rev-parse HEAD), the queue's commit is $MG_HEAD_SHA"; exit 1; }
+          git cat-file -e "$MG_BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$MG_BASE_SHA"
+          git merge-base --is-ancestor "$MG_BASE_SHA" HEAD || { echo "::error::base $MG_BASE_SHA is not an ancestor of the queue's commit"; exit 1; }
       - name: the pull request merged onto the base branch as it is now
         if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
         env:
@@ -346,18 +368,27 @@ jobs:
       # and an added path it cannot answer for (a cargo target, a manifest)
       # reach by their scopes, as without a record. No record found: every
       # row by its scopes.
-      - name: tools/check.sh --no-clippy --changed <merge base> (a pull request, the rows its diff reaches, clippy left to the nightly)
-        if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
+      # A merge-queue run selects the same way, from the queue's base_sha: the
+      # rows that diff reaches (the change and the entries ahead of it), no
+      # clippy row.
+      - name: tools/check.sh --no-clippy --changed <merge base> (a pull request or a merge-queue commit, the rows its diff reaches, clippy left to the nightly)
+        if: steps.seen.outputs.run == 'true' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         env:
           BASE_REF: ${{ github.base_ref }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/reads-main
           if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
             export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
           fi
-          base=$(git merge-base "origin/$BASE_REF" HEAD) || { echo "no merge base with origin/$BASE_REF"; exit 1; }
-          echo "merge base with origin/$BASE_REF: $base"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            base=$(git merge-base "$MG_BASE_SHA" HEAD) || { echo "no merge base with $MG_BASE_SHA"; exit 1; }
+            echo "merge-queue base $MG_BASE_SHA, merge base: $base"
+          else
+            base=$(git merge-base "origin/$BASE_REF" HEAD) || { echo "no merge base with origin/$BASE_REF"; exit 1; }
+            echo "merge base with origin/$BASE_REF: $base"
+          fi
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh --no-clippy --changed "$base" 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
       # A test row uses cargo-nextest when the runner has it (~/.cargo/bin,
@@ -434,13 +465,13 @@ jobs:
       # the nightly of 2026-12-07 was cut at the job's limit and its steps
       # after this point did not finish.
       - name: the reads record of the rows that ended, when check.sh did not merge them (main)
-        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.ref == 'refs/heads/main'
         run: |
           if [ ! -s build/reads/record.json ] && [ -d build/reads/rows ]; then
             python3 -I tools/check_reads.py merge build/reads/rows "$(git rev-parse HEAD)" build/reads/record.json || true
           fi
       - name: the reads record (main)
-        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: gate-reads
@@ -511,7 +542,8 @@ jobs:
   # prepared, whatever the rows of `check` do. It runs beside `check` on
   # the nightly and on a dispatch, never on a pull request.
   image:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # A merge-queue run's ref is refs/heads/gh-readonly-queue/..., never main.
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, yakogl-gate, "connected-run-${{ github.run_id }}"]
     timeout-minutes: 90
     env:
@@ -538,7 +570,7 @@ jobs:
 
   red-main:
     needs: check
-    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: failure() && github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

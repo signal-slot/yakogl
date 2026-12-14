@@ -764,6 +764,39 @@ reaches the tools rows (the self-test's row among them, through
 The nightly full run on main stays the proof of the whole; it is also the
 run that writes the caches, so the next day's pull requests start from it.
 
+### 3.4a The merge queue (2026-12-14)
+
+`gate.yml` also runs on `merge_group` (`checks_requested`), so the required
+check `check` reports on a merge queue's commits (the owner, 2026-12-14). What
+a queue run is:
+
+- **Commit.** GITHUB_SHA is the queue's commit: the pull request merged onto
+  the base branch and the entries ahead of it. It is checked out as it is; the
+  "merged onto the base branch as it is now" step is a pull request's and does
+  not run (the queue made that merge).
+- **Rows.** The same selection as a pull request: `tools/check.sh
+  --no-clippy --changed <merge base>`, the merge base being the event's
+  `merge_group.base_sha` (so the diff holds the change and the queued entries
+  ahead of it), with the nightly's reads record. No clippy row; the nightly on
+  main stays clippy's gate. A step first checks that the checkout is the
+  event's head_sha and that base_sha is an ancestor of it.
+- **Always runs.** Step `seen` has no skip for it (the pull request's "is it
+  still open" check is meaningless for a queue commit).
+- **Concurrency.** Group `gate-mq-<sha>`, not cancelled: it is not the
+  pull request's group (`gate-<number>`), so neither cancels the other, and
+  not the nightly's (`gate-<sha>`), because the queue fast-forwards main to the
+  commit it checked.
+- **Not run.** The `outside` job (pull requests only; a fork's pull request
+  fails there and cannot enter the queue), the full-set step, the reads record
+  uploads, `image` and `red-main` (all require `github.ref == main`; a queue
+  ref is `gh-readonly-queue/...`). `gate-env` hands the first parent's
+  `deps.toml` to the warm check as it does for a pull request.
+- **`main-watch.yml`** needs nothing: it is a schedule, and its skip
+  (`tools/ci/main_watch.py`) counts only runs with head_branch `main` by
+  schedule or dispatch, so a queue run never stands for a full run.
+- Branch protection and the ruleset (require a merge queue, the required
+  check `check`) are set by the owner in GitHub, not by a file here.
+
 ### 3.5 A pull request from a fork gets no runner (2026-11-16)
 
 The runners are lab machines: they share their hosts with the farm's agents

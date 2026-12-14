@@ -44,6 +44,11 @@ on each merge, as the workflow's header says. How to read its log:
 - Exit 2 before any row: the gate could not start (cargo, rustfmt or clippy
   missing from the toolchain). That is the runner, not the code.
 
+A merge-queue commit (`merge_group`, `checks_requested`) gets the same run
+as a pull request: `--no-clippy --changed <merge_group.base_sha>` on the
+queue's commit as it is (docs/ci.md, 3.4a). The queue is switched on in
+GitHub's settings, not in a file.
+
 A pull request's CI gate runs `--no-clippy --changed <merge base>`: no
 clippy row (owner, 2026-11-13). The clippy rows run in the nightly gate on
 main, which is clippy's gate. Run clippy yourself on the crates you touched
