@@ -13,7 +13,15 @@ This note gives the register words of the fourth target, the gl_test case that
 draws four targets, the opt-in knob that lets a board image ask for four
 targets while a product library stays at three, the board procedure and its
 verdict lines, and what must hold before the flip. **No code change comes with
-it, and nothing here was run on a board.**
+this note; it carries no run result (a result is its slice directory).**
+
+*Update, plan #497 (item gc-mrt4-note).* The knobs this note designed now
+have names: the library setter `gc_debug_set_draw_targets(int)` (change
+gc-knob-lib, open), the gl_test image knob `CONFIG_GC_GL_TEST_MRT4` and the
+dEQP image knob `CONFIG_GC_DEQP_MRT4`. The Verdin i.MX8MP is away, so the
+Armadillo-X2 (targets `x2`, `x2-console`; same SoC and GPU) stands in for it;
+section 4 is the X2 procedure and every record says it was measured on the
+X2.
 
 Sources: Mesa 26.2.1, tag `mesa-26.2.1` (`third_party/mesa-26.2.1/UPSTREAM`);
 as in `gc-texture-swizzle-wrap.md` section 1 the etnaviv driver is not in
@@ -220,8 +228,8 @@ Two layers, each with an existing precedent:
   read. It must be set **before context creation**: a program bakes
   `gl_MaxDrawBuffers` at compile time (`src/shaderc/online/lower.rs:12869`),
   so a mid-run change speaks only to programs compiled after it.
-* **Image knob** `CONFIG_GC_GL_TEST_MRT4` (bool, `depends on
-  YAKOGL_TEST_KNOBS`, default n), a new symbol in the i.MX8M Plus menu of
+* **Image knobs.** `CONFIG_GC_GL_TEST_MRT4` (bool, `select
+  YAKOGL_TEST_KNOBS`, default n; in the tree), a symbol in the i.MX8M Plus menu of
   `driver/samples/zephyr/gl_test/Kconfig` (the `GC_GL_TEST_MSAA` block at
   `:335-345` is the model: a startup knob whose help names the measurement and
   says products leave it off). `main_imx8mp.c` calls
@@ -230,6 +238,12 @@ Two layers, each with an existing precedent:
   `gl_test_run`. The same `main_imx8mp.c` is the Armadillo-X2's (its conf is
   added after the i.MX8MP's, `driver/samples/zephyr/gl_test/CMakeLists.txt:24-36`),
   so the case is one build per board, not two sources.
+  The dEQP twin is `CONFIG_GC_DEQP_MRT4` (`driver/samples/zephyr/deqp/Kconfig`,
+  `depends on YAKOGL_GPU_VIVANTE && DEQP_TEST_KNOBS`, default n): the deqp
+  `main.cpp` calls `gc_debug_set_draw_targets(4)` before the first context and
+  prints the previous count, for the dEQP-GLES3 draw-buffer rows
+  (`docs/notes/mrt4-deqp-cases.md`). Both image knobs link only against a
+  library that has the setter (`KNOB_DRAW_TARGETS`, `src/core/backend.rs`).
 
 Where these join once the knob lands (its own item; this note edits none of it):
 
@@ -238,13 +252,11 @@ Where these join once the knob lands (its own item; this note edits none of it):
   list. No new crate feature is needed, and one is better not added: a feature
   that flipped the `DRAW_TARGETS` const would duplicate the knob machinery and
   put a test branch into the product build's one read of that const.
-* `tools/check.sh`: the C symbol names join `KNOB_VIVANTE_SYMBOLS`
-  (`tools/check.sh:2730-2732`), which the "no test knob in the artefact" row
-  requires absent from a product build (`tools/check.sh:3073`); and the
-  knob's unit test joins the `KNOBS_TESTS` list by name
-  (`tools/check.sh:1373-1384`), the row that runs `KNOBS_CONFIG =
-  host-test,gpu-vivante,shaderc-online,test-knobs` and fails if a listed knob
-  test stops compiling. The gltest `cc -fsyntax-only` arms
+* Gate declarations (as the repository declares them now, not in
+  `tools/check.sh`): the C symbol name joins the knob-symbol list that
+  `tools/gate/artefact.sh` keeps for the "no test knob in the artefact" row,
+  and the knob's host test declares its own row in a `//! gate:` header. The
+  gltest `cc -fsyntax-only` arms
   (`tools/check.sh:2345-2348`) need no change: the case body compiles in all
   of them and skips at run time without the knob.
 * `driver/samples/zephyr/gl_test/Kconfig` + `boards/*.conf`: nothing in the
@@ -265,11 +277,27 @@ board address, IP or console path belongs in this note — the runner
 the boot notes (`docs/notes/imx8mp-direct-boot.md`,
 `docs/notes/imx8mp-netboot.md`) hold the environment.
 
-1. Build, for the Verdin i.MX8MP (and, as the second data point, the
-   Armadillo-X2 — same SoC family, `armadillo_x2/mimx8ml8/a53`):
-   `west build -b verdin_imx8mp/mimx8ml8/a53 <gl_test> -- -DCONFIG_GC_GL_TEST_MRT4=y
-   -DCONFIG_GC_GL_TEST_CASE=245` with the ES 3.0 shader set (the default; not
-   `-DGL_TEST_ES100=ON`). A scratch tree with `DRAW_TARGETS = 4` in
+1. Build for the Armadillo-X2 (`IMX8MP_BOARD=x2`, `armadillo_x2/mimx8ml8/a53`;
+   same SoC and GPU as the Verdin, which is away). Two images, one origin/main
+   commit, each named after its commit:
+   * gl_test: `tools/cts/imx8mp-gltest-build.sh <name> 245
+     -DCONFIG_GC_GL_TEST_MRT4=y` in its single-case ES 3.0 form (the script's
+     default sweep image is the ES 1.00 shader set; the ES 3.0 option is item
+     x2-gltest-es3-image's, read its header), so that case 245 is the image's
+     first case, run with `SEL=0` (`tools/board.sh x2 run`: selector =
+     case - first) and case 245 `mrt4` runs alone, ending with its CASE record.
+   * dEQP: `DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-build.sh <name> <filter>
+     <fragment>` (or `--gles3`), the fragment holding `CONFIG_GC_DEQP_MRT4=y`
+     and `CONFIG_DEQP_TEST_KNOBS=y` (the knob's dependency), with the case
+     table `tools/cts/x2-mrt4-tree.txt` (open change x2-mrt4-table; the rows
+     are the draw-buffer groups: `fragment_out.random`, the `state_query`
+     draw-buffer limits, `implementation_limits`, the
+     `shaders.builtin_functions` matrix cases; run it with
+     `tools/board.sh x2 tree`). The stage-1 build is `imx8mp-deqp-stage1.sh
+     gles3`.
+
+   The same two images without the knob are the post-flip runs of section 5.
+   A scratch tree with `DRAW_TARGETS = 4` in
    `src/core/backend.rs` needs neither knob for the library and must *not* be the
    tree that gets merged: the product library stays at 3 and only the image
    asks for 4.
@@ -314,19 +342,25 @@ the boot notes (`docs/notes/imx8mp-direct-boot.md`,
    * everything wrong in part 1 only: the clear quad does not reach
      `RT_COUNT(3)` — case 105-territory, the clear programs RT0's mask/
      overwrite from `clear_components` (`backend.rs:482-492`).
-5. Record: the result is the run's record (`records/` on the host, committed
-   as a slice under `tools/cts/log/`); comment the result
-   with its commit on the board issue #2 and on the new mrt4-board-check
-   issue, and hand the board's RC14 dEQP groups
+5. Record: the result is the run's record (`records/` on the host), landed
+   as its own slice directory `tools/cts/log/<date>-x2-<set>-<sha8>-mrt4knob/`
+   and nothing else (`<set>` for each of the two images; after the flip the
+   slices end `-mrt4flip` instead). The slice's text says it was measured on
+   the Armadillo-X2. No count, score or commit of the run goes into this note
+   or any document; the issue comment carries them. Comment the result on the
+   board issue and the mrt4-board-check issue, and hand the board's RC14 dEQP groups
    (`implementation_limits.max_draw_buffers` / `max_color_attachments`,
    `draw_buffers_indexed`, `fragment_out`: `docs/es3-cts-failures.md:274-286`)
    to #316's next run.
 
+After the flip (`DRAW_TARGETS` 4 on `gpu-vivante`, 3 under `report-es2`) the
+same rows run again on the X2 *without* the knobs, as new slices ending
+`-mrt4flip`.
+
 ## 5. (e) What must hold before DRAW_TARGETS goes to 4 on gpu-vivante
 
-1. **A board drew four.** Case 245 PASS on the i.MX8MP, recorded (the
-   run's slice under `tools/cts/log/` and the issue comments above); the X2 run is a
-   second data point of the same part, not a prerequisite. The flip is the
+1. **A board drew four.** Case 245 PASS on the Armadillo-X2 (standing in for
+   the i.MX8MP), recorded as its `-mrt4knob` slice under `tools/cts/log/`. The flip is the
    `gpu-vivante` arm of `DRAW_TARGETS` alone (`src/core/backend.rs:794-797`); the
    V3D and PowerVR arms keep 3 until their own halves land
    (`src/core/backend.rs:798-805`).
@@ -341,8 +375,8 @@ the boot notes (`docs/notes/imx8mp-direct-boot.md`,
    vivante words through the GL API, `backend_tests.rs:3715` keeps its four
    pins. No table struct gains a field, so the `YakoglBackend {` literal sweep
    of CLAUDE.md has nothing to recheck; nothing generated moves.
-4. **The knob is decided**: keep `gc_debug_draw_targets` (its test then stays
-   in `KNOBS_TESTS`, its names in `KNOB_VIVANTE_SYMBOLS`) or retire it in the
+4. **The knob is decided**: keep `gc_debug_set_draw_targets` (its test then
+   keeps its `//! gate:` row, its name stays in the artefact row's knob list) or retire it in the
    flip's commit; either way the "no test knob in the artefact" row is green.
    Case 245 keeps its own `maxdb < 4` skip, so it runs against a product
    library as a SKIP and against the flipped one for real.
