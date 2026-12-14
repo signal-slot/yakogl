@@ -8681,6 +8681,15 @@ fn vs_join(
         let (a, b) = match (t.varyings[loc], e.varyings[loc]) {
             (Some(a), Some(b)) => (a, b),
             (None, None) => continue,
+            /* a varying one side sets and nothing set before: the other
+             * side's value is an undef, and nir_opt_remove_phis drops an
+             * undef source, so the join is the one side's value, with no
+             * phi (linkage.varying_7's `if (u_false) var = 1.0;`, whose
+             * 1.0 the link folds into the fragment shader) */
+            (Some(a), None) | (None, Some(a)) if pre.varyings[loc].is_none() => {
+                e.varyings[loc] = Some(a);
+                continue;
+            }
             _ => return Err(MaliError::ControlFlow),
         };
         let mut out = [Val::Undef; 4];
