@@ -1,0 +1,435 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image TF2caa at 84bc7a3e: the console of the run (README.md)
+20:02:42 [!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+20:02:42 Debian GNU/Linux 13 reterminal ttyS0
+20:02:42 
+20:02:42 My IP address is <addr> <addr6>
+20:02:42 
+20:02:42 reterminal login: [!p]104[?7h[6n[32766;32766H[6n[   42.760944] ------------[ cut here ]------------
+20:02:42 [   42.766613] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+20:02:42 [   42.779021] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep brcmfmac_wcc hci_uart btbcm bluetooth binfmt_misc brcmfmac brcmutil ecdh_generic v3d ecc gpu_sched cfg80211 libaes drm_shmem_helper raspberrypi_hwmon bcm2835_isp(C) bcm2835_codec(C) bcm2835_v4l2(C) rfkill als_ltr30x(O) bcm2835_mmal_vchiq(C) lis331dlh_i2c(O) industrialio_triggered_buffer rpi_hevc_dec vc_sm_cma(C) v4l2_mem2mem videobuf2_dma_contig videobuf2_vmalloc i2c_brcmstb kfifo_buf industrialio videobuf2_memops videobuf2_v4l2 videodev snd_bcm2835(C) raspberrypi_gpiomem joydev videobuf2_common mc gpio_keys nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core gpio_pca953x snd_compress pinctrl_mcp23s08_i2c pinctrl_mcp23s08 snd_pcm_dmaengine snd_pcm
+20:02:42 [   42.779216]  mipi_dsi(O) regmap_i2c rtc_pcf8563 snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+20:02:42 [   42.902315] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+20:02:42 [   42.916310] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+20:02:42 [   42.922638] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+20:02:42 [   42.930208] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+20:02:42 [   42.938305] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+20:02:42 [   42.944844] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+20:02:42 [   42.951278] sp : ffffffc08002b8b0
+20:02:42 [   42.955649] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff80456a3c00
+20:02:42 [   42.963909] x26: ffffffd28f968bb8 x25: 00000009f3166984 x24: ffffff8042e02000
+20:02:42 [   42.972153] x23: ffffff8040c1fc80 x22: 0000000000000001 x21: ffffff80413d8508
+20:02:42 [   42.980395] x20: ffffff8042e18080 x19: 0000000000000001 x18: 000000000b5a3783
+20:02:42 [   42.988636] x17: ffffffc080993be0 x16: ffffffd29f93fff0 x15: 000000007f6556af
+20:02:42 [   42.996862] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000357
+20:02:42 [   43.005081] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffd28f6dd124
+20:02:42 [   43.013298] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 00000009f474c900
+20:02:42 [   43.021501] x5 : 0000000000000053 x4 : 0000000000000000 x3 : 0000000040000000
+20:02:42 [   43.029706] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+20:02:42 [   43.037898] Call trace:
+20:02:42 [   43.041322]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+20:02:42 [   43.047422]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+20:02:42 [   43.053163]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+20:02:42 [   43.058716]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+20:02:42 [   43.064701]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+20:02:42 [   43.071161]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+20:02:42 [   43.079714]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+20:02:42 [   43.085693]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+20:02:42 [   43.091673]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+20:02:42 [   43.098881]  drm_atomic_commit+0xc0/0x110 [drm]
+20:02:42 [   43.104512]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+20:02:42 [   43.112153]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+20:02:42 [   43.119435]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+20:02:42 [   43.125576]  platform_shutdown+0x2c/0x48
+20:02:42 [   43.130453]  device_shutdown+0x150/0x278
+20:02:42 [   43.135321]  kernel_restart+0x48/0xc0
+20:02:42 [   43.139911]  __do_sys_reboot+0x1a8/0x240
+20:02:42 [   43.144765]  __arm64_sys_reboot+0x2c/0x40
+20:02:42 [   43.149702]  invoke_syscall+0x50/0x120
+20:02:42 [   43.154365]  el0_svc_common.constprop.0+0x48/0xf0
+20:02:42 [   43.159971]  do_el0_svc+0x24/0x38
+20:02:42 [   43.164160]  el0_svc+0x30/0xf8
+20:02:42 [   43.168068]  el0t_64_sync_handler+0x120/0x130
+20:02:42 [   43.173293]  el0t_64_sync+0x190/0x198
+20:02:42 [   43.177805] ---[ end trace 0000000000000000 ]---
+20:02:42 [   43.206288] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+20:02:42 [   43.214706] gpio-keys gpio_keys: failed to shutdown
+20:02:42 [   43.220531] reboot: Restarting system with command '0 tryboot'
+20:02:42  27.95 [sdcard] pieeprom.upd not found
+20:02:42  27.96 [sdcard] recover4.elf not found
+20:02:42  27.00 [sdcard] recovery.elf not found
+20:02:42  27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+20:02:42  27.47 Read fixup4.dat bytes     5496 hnd 0x257
+20:02:42  27.50 0x00c03140 0x00000000 0x00001fff
+20:02:42  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+20:02:42  27.09 Starting start4.elf @ 0xfec00200 partition 0
+20:02:42  27.32 PCI0 reset
+20:02:42  27.83 +
+20:02:42 
+20:02:42 MESS:00:00:28.083172:0: arasan: arasan_emmc_open
+20:02:42 MESS:00:00:28.084833:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+20:02:42 MESS:00:00:28.205071:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+20:02:42 MESS:00:00:28.217941:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+20:02:42 MESS:00:00:28.268765:0: boot-part: 0 fs-type: 0
+20:02:42 MESS:00:00:28.270177:0: boot-part: 0 fs-type: 3
+20:02:42 MESS:00:00:28.274555:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+20:02:42 MESS:00:00:28.440897:0: brfs: File read: /mfs/sd/tryboot.txt
+20:02:42 MESS:00:00:28.443730:0: brfs: File read: 170 bytes
+20:02:42 MESS:00:00:28.528602:0: HDMI1:EDID error reading EDID block 0 attempt 0
+20:02:42 MESS:00:00:28.533110:0: HDMI1:EDID giving up on reading EDID block 0
+20:02:42 MESS:00:00:28.539056:0: brfs: File read: /mfs/sd/tryboot.txt
+20:02:42 MESS:00:00:28.543817:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+20:02:42 MESS:00:00:28.550778:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+20:02:42 MESS:00:00:29.053356:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+20:02:42 MESS:00:00:29.058996:0: *** Restart logging
+20:02:42 MESS:00:00:29.061640:0: brfs: File read: 170 bytes
+20:02:42 MESS:00:00:29.131972:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+20:02:42 MESS:00:00:29.136996:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+20:02:42 MESS:00:00:29.148787:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+20:02:42 MESS:00:00:29.158769:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+20:02:42 MESS:00:00:29.163234:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+20:02:42 MESS:00:00:29.171339:0: HDMI0: hdmi_pixel_encoding: 300000000
+20:02:42 MESS:00:00:29.176827:0: HDMI1: hdmi_pixel_encoding: 300000000
+20:02:42 MESS:00:00:29.193844:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+20:02:42 MESS:00:00:29.208178:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+20:02:42 MESS:00:00:29.211474:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+20:02:42 MESS:00:00:29.252314:0: brfs: File read: 56810 bytes
+20:02:42 MESS:00:00:29.270122:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+20:02:42 MESS:00:00:29.335588:0: brfs: File read: 5887 bytes
+20:02:42 MESS:00:00:29.338166:0: brfs: File read: /mfs/sd/tryboot.txt
+20:02:42 MESS:00:00:29.387863:0: brfs: File read: 170 bytes
+20:02:42 MESS:00:00:29.391560:0: brfs: File read: /mfs/sd/cmdline.txt
+20:02:42 MESS:00:00:29.395038:0: Read command line from file 'cmdline.txt':
+20:02:42 MESS:00:00:29.400873:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+20:02:42 MESS:00:00:29.550354:0: brfs: File read: 195 bytes
+20:02:42 MESS:00:00:32.376383:0: brfs: File read: /mfs/sd/yakogl-TF2caa.bin
+20:02:42 MESS:00:00:32.379458:0: Loaded 'yakogl-TF2caa.bin' to 0x200000 size 0x101b290
+20:02:42 MESS:00:00:32.386331:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+20:02:42 MESS:00:00:32.395110:0: uart: Set PL011 baud rate to 103448.300000 Hz
+20:02:42 MESS:00:00:32.401633:0: uart: Baud rate change done...
+20:02:42 MESS:00:00:32.403656:0:board: watchdog armed
+20:02:42 *** Booting Zephyr OS build af17c0c8aa2a ***
+20:02:42 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+20:02:42 v3d_deqp: build 84bc7a3e3
+20:02:42 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+20:02:42 v3d_deqp: the record at 210 s after boot at the latest
+20:02:42 V3D clock 250000000 -> 500000000 Hz (0)
+20:02:42 deqp: case filter 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.8,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.*,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.*,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.*'
+20:02:42 Writing test log into deqp.qpa
+20:02:42 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+20:02:42   target implementation = 'YakoGL-Zephyr'
+20:02:42 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+20:02:42 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+20:02:42 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+20:02:42 osal(v3d): UIFCFG 0x00000045
+20:02:42 osal(v3d): ready: carve-out 48 MiB at phys 0x33ab000, GPU VA 0x181000..0x3100000
+20:02:42 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+20:02:42 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+20:02:42 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+20:02:42 yakogl/v3d: clear program built: 400 bytes of code
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7'..
+20:02:42 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+20:02:42 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201080 ca 0x201080 ra 0x0 qba 0x201000 qea 0x201080 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7
+20:02:42 v3d_deqp: case #0 P 237ms k2/9 c20146/20173 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.8'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.8
+20:02:42 v3d_deqp: case #1 P 61ms k2/9 c20149/20173 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.8
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9
+20:02:42 v3d_deqp: case #2 P 129ms k2/12 c20176/20272 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.1'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.1
+20:02:42 v3d_deqp: case #3 P 160ms k2/12 c20188/20308 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.1
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.10'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.10
+20:02:42 v3d_deqp: case #4 P 64ms k2/12 c20188/20308 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.10
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.2'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.2
+20:02:42 v3d_deqp: case #5 P 116ms k2/12 c20190/20308 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.2
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3
+20:02:42 v3d_deqp: case #6 P 181ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.4'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.4
+20:02:42 v3d_deqp: case #7 P 127ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.4
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.5'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.5
+20:02:42 v3d_deqp: case #8 P 160ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.5
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.6'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.6
+20:02:42 v3d_deqp: case #9 P 65ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.6
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.7'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.7
+20:02:42 v3d_deqp: case #10 P 69ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.7
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.8'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.8
+20:02:42 v3d_deqp: case #11 P 83ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.8
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.9'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.9
+20:02:42 v3d_deqp: case #12 P 81ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.9
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.1'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.1
+20:02:42 v3d_deqp: case #13 P 178ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.1
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.10'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.10
+20:02:42 v3d_deqp: case #14 P 90ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.10
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.2'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.2
+20:02:42 v3d_deqp: case #15 P 83ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.2
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.3'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.3
+20:02:42 v3d_deqp: case #16 P 137ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.3
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.4'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.4
+20:02:42 v3d_deqp: case #17 P 91ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.4
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.5'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.5
+20:02:42 v3d_deqp: case #18 P 174ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.5
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.6'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.6
+20:02:42 v3d_deqp: case #19 P 65ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.6
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.7'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.7
+20:02:42 v3d_deqp: case #20 P 175ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.7
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.8'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.8
+20:02:42 v3d_deqp: case #21 P 165ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.8
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.9'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.9
+20:02:42 v3d_deqp: case #22 P 184ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.triangles.9
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.1'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.1
+20:02:42 v3d_deqp: case #23 P 69ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.1
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.10'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.10
+20:02:42 v3d_deqp: case #24 P 63ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.10
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.2'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.2
+20:02:42 v3d_deqp: case #25 P 88ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.2
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.3'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.3
+20:02:42 v3d_deqp: case #26 P 67ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.3
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.4'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.4
+20:02:42 v3d_deqp: case #27 P 90ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.4
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.5'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.5
+20:02:42 v3d_deqp: case #28 P 60ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.5
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.6'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.6
+20:02:42 v3d_deqp: case #29 P 90ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.6
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.7'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.7
+20:02:42 v3d_deqp: case #30 P 117ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.7
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.8'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.8
+20:02:42 v3d_deqp: case #31 P 121ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.8
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.9'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.9
+20:02:42 v3d_deqp: case #32 P 87ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.lines.9
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.1'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.1
+20:02:42 v3d_deqp: case #33 P 88ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.1
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.10'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.10
+20:02:42 v3d_deqp: case #34 P 121ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.10
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.2'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.2
+20:02:42 v3d_deqp: case #35 P 69ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.2
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.3'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.3
+20:02:42 v3d_deqp: case #36 P 84ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.3
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.4'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.4
+20:02:42 v3d_deqp: case #37 P 88ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.4
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.5'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.5
+20:02:42 v3d_deqp: case #38 P 116ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.5
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.6'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.6
+20:02:42 v3d_deqp: case #39 P 93ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.6
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.7'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.7
+20:02:42 v3d_deqp: case #40 P 127ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.7
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.8'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.8
+20:02:42 v3d_deqp: case #41 P 68ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.8
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.9'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.9
+20:02:42 v3d_deqp: case #42 P 164ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.points.9
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.1'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.1
+20:02:42 v3d_deqp: case #43 P 126ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.1
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.10'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.10
+20:02:42 v3d_deqp: case #44 P 86ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.10
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.2'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.2
+20:02:42 v3d_deqp: case #45 P 63ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.2
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.3'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.3
+20:02:42 v3d_deqp: case #46 P 81ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.3
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.4'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.4
+20:02:42 v3d_deqp: case #47 P 95ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.4
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.5'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.5
+20:02:42 v3d_deqp: case #48 P 98ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.5
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.6'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.6
+20:02:42 v3d_deqp: case #49 P 87ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.6
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.7'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.7
+20:02:42 v3d_deqp: case #50 P 133ms k2/13 c20196/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.7
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8
+20:02:42 v3d_deqp: case #51 P 146ms k2/13 c20199/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.9'..
+20:02:42 deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.9
+20:02:42 v3d_deqp: case #52 P 105ms k2/13 c20199/20331 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.9
+20:02:42   Pass (Pass)
+20:02:42 
+20:02:42 DONE!
+20:02:42 
+20:02:42 Test run totals:
+20:02:42   Passed:        53/53 (100.0%)
+20:02:42   Failed:        0/53 (0.0%)
+20:02:42   Not supported: 0/53 (0.0%)
+20:02:42   Warnings:      0/53 (0.0%)
+20:02:42   Waived:        0/53 (0.0%)
+20:02:42 deqp: done: 53 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+20:02:42 deqp: summary: 53 cases begun, 53 with a result, 0 without
+20:02:42 v3d_deqp DONE, all passed: build 84bc7a3e3, filter 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7,dEQP-GLES3.functi...
+20:02:42   53 cases in 5765 ms, record at 5 s after boot, reset at ~250 s
+20:02:42   totals: P 53  (R: not passed, a draw was refused in it; passed with one refused: 0)
+20:02:42   done: 53 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+20:02:42   summary: 53 cases begun, 53 with a result, 0 without
+20:02:42   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 13; slowest #0 237 ms
+20:02:42   carve-out (KiB, of 48636): after #0 20146, last 20199, high-water 20331
+20:02:42   jobs: slow in 0 cases; no job hung or timed out
+20:02:42 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201080 ca 0x201080 ra 0x0 qba 0x201000 qea 0x201080 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+20:02:42 FIRST FAILURE: none (no timeout)
+20:02:42 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+20:02:42 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+20:02:42 binning by interrupt (IRQ 106): 1060 interrupts, 0 overflow blocks fed by the ISR
+20:02:42 carve-out: 20155904 bytes used now, 20819200 at most, of 49803264; 0 frees held
+20:02:42 osal(v3d): pending frees: high-water 26/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+20:02:42 carve-out find: 1220 calls, 48834 map reads (40 a call, at most 1153 in one); free runs 8, longest 29086464 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+20:02:42 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 1060 jobs ended; emitted 28848, skipped 29580; groups compared 16218, mismatches 0
+20:02:42 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+20:02:42 UIFCFG 0x00000045 (read at init)
+20:02:42 log: 0 causes logged once, 0 repeats not printed
+20:02:42 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+20:02:42     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+20:02:42 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+20:02:42 driver: osal(v3d): UIFCFG 0x00000045
+20:02:42 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33ab000, GPU VA 0x181000..0x3100000
+20:02:42 driver: ... 6 more lines (UART)
+20:02:42 v3d_deqp: build 84bc7a3e3 DONE, all passed: 53 cases, P 53 F 0 R 0 N 0 other 0
