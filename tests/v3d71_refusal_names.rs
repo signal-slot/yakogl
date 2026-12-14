@@ -253,12 +253,8 @@ fn the_limits_are_the_cause() {
 fn the_unreachable_table_is_complete() {
     use yakogl::v3d::texglue71::Refusal;
     use yakogl::v3d::{backend71, table71tex};
-    let unreachable = [
-        backend71::REF_INDEX_TYPE,
-        backend71::REF_STREAM_POOL,
-        backend71::REF_LENT_DRAWS,
-        table71::REF_CLEAR_PROGRAM,
-    ];
+    let unreachable =
+        [backend71::REF_INDEX_TYPE, backend71::REF_STREAM_POOL, backend71::REF_LENT_DRAWS, table71::REF_CLEAR_PROGRAM];
     let reachable = [table71::REF_POOLS];
     for why in unreachable.iter().chain(&table71tex::TABLE71TEX_REFUSALS).chain(&reachable) {
         assert!(!why.is_empty());
