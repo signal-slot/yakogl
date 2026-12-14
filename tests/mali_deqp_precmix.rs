@@ -18,8 +18,9 @@
 //! ```
 //!
 //! No varying-load case (the 50 board refusals) is first-refused by that
-//! text on the host any more. The reference is refused at the tip (MIX), so its
-//! test is `#[ignore]`d and [`refusals_pinned`] (running) pins its refusal and
+//! text on the host any more. The reference is refused at the tip (since its
+//! constant float `if`-conditions fold before the walks, issue #11309, past
+//! MIX at [`FS_UNIFORM`]), so its test is `#[ignore]`d and [`refusals_pinned`] (running) pins its refusal and
 //! checks that every `deqp_precmix_*` reference on disk is listed. The
 //! lowering that lifts it removes the `ignore` and moves it from [`REFUSED`]
 //! to [`MATCHED`] in the same commit.
@@ -32,14 +33,16 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const MIX: &str =
-    "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+/// `rnd_cond97`'s refusal since its `if (d)` and `if (bvec3(j, i,
+/// h).xyz.p)` fold (cfdead.rs through `nir::fold_f32`; it was the
+/// mixed-precision text).
+const FS_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
 /// The references byte-equal now: none yet.
 const MATCHED: &[&str] = &[];
 
 /// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[("rnd_cond97", MIX)];
+const REFUSED: &[(&str, &str)] = &[("rnd_cond97", FS_UNIFORM)];
 
 #[test]
 fn refusals_pinned() {
@@ -64,7 +67,7 @@ fn refusals_pinned() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
+#[ignore = "refused: a mediump fragment shader uniform of a form no reference draws; pinned by refusals_pinned"]
 fn rnd_cond97() {
     mali_ref::assert_matches("deqp_precmix_rnd_cond97");
 }

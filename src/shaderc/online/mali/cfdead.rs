@@ -8,7 +8,8 @@
 //!
 //! * **CD-a**: an `if` whose condition is a constant is its taken side. The
 //!   constant is the vertex walk's own ([`nir::ir_const_lane`], through
-//!   [`nir::fold_int`]: no second folder), with the integer identities of
+//!   [`nir::fold_int`] and the fp32 `fadd` / `fmul` / `fneg` of
+//!   `nir::fold_f32`: no second folder), with the integer identities of
 //!   nir_opt_algebraic.py:1704-1707 on one value compared with itself
 //!   (`ieq a, a` and `ige a, a` true, `ilt a, a` and `ine a, a` false;
 //!   deqp_cfdead_fs_self_compare's `int c = d; if (d >= c)`), and `flt a, a`

@@ -58,7 +58,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("kb_rnd_all13", TEXT_ARITH),
     ("ke_rnd_all31", TEXT_ARITH),
     ("kh_const_sin_vec2", TEXT_ARITH),
-    ("kn_inter_76", TEXT_ARITH),
+    /* its `!=` of two constants folds since issue #11309's fp32 fold
+     * (nir.rs `fold_f32`, `fne`), and so does its first `if`: the second
+     * `if`, on a varying and a uniform, is next */
+    ("kn_inter_76", TEXT_CF),
     ("kr_rnd_all6", TEXT_ARITH),
     ("ks_rnd_all2", TEXT_ARITH),
     ("r_rgb_to_hsl", TEXT_ARITH),
@@ -72,6 +75,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("xv_vec2_direct_dyn", TEXT_ARITH),
 ];
 
+const TEXT_CF: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -238,7 +242,7 @@ fn kh_const_sin_vec2() {
 /// folded compare); the rest is `trunc`, a 16-bit compare and `CSEL.u32`.
 /// Cluster KN, step FX2 (`nir_fs.rs:9720`).
 #[test]
-#[ignore = "refused (Arithmetic: float `!=` of two constants); pinned by refusals_pinned"]
+#[ignore = "refused (control flow: an `if` on a varying and a uniform); pinned by refusals_pinned"]
 fn kn_inter_76() {
     assert_matches("kn_inter_76");
 }

@@ -67,13 +67,17 @@ const LOWERED: &[&str] = &[
 /// Mesa's `-1.25 * e` beside `d` is one `FMA.v2f16` by `(-1.0, 1.0)`, and
 /// its `c.xy - (8.0, 5.5) + (2.5, -8.0)` one `FADD_IMM.v2f16`; its `vec2`
 /// of `-1.25 * e` and `d` is Mesa's word ([`rnd_cmp0_reads_d_high`]).
-const DIFFERS: &[&str] = &["rnd_basic30", "rnd_cmp0", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
+/// `rnd_cond75` since its constant float `if`-condition folds before the
+/// link (issue #11309, cfdead.rs through `nir::fold_f32`): it links, and
+/// its fragment program holds the colour's two FAU constant pairs in the
+/// other order than Mesa's (words 1-4, `V2F32_TO_V2F16` and two
+/// `MKVEC.v2i16`).
+const DIFFERS: &[&str] = &["rnd_basic30", "rnd_cmp0", "rnd_cond75", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     /* its `if (false) return` is gone (cfdead.rs): the operand's form next */
     ("ret_never", TEXT_OPERAND),
-    ("rnd_cond75", TEXT_OFFSETS_A),
     /* past their varying loads since plan #402's lower-mixprec5 */
     ("st_mix_vec2", TEXT_MIX),
     ("st_mix_vec3", TEXT_OPERAND),
@@ -84,11 +88,6 @@ const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a
 const TEXT_MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 const TEXT_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-
-/// The link's refusal after the fragment shader compiles (plan #402's
-/// lower-mixprec3), naming the varying (`rnd_cond75`).
-const TEXT_OFFSETS_A: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('a')";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -196,9 +195,11 @@ fn rnd_cmp6() {
     mali_ref::assert_matches("deqp_varyres_rnd_cmp6");
 }
 
-/// `shaders.random.conditionals.fragment.75` (varyload-lower-1, then the link-offsets refusal).
+/// `shaders.random.conditionals.fragment.75` (varyload-lower-1; links since
+/// its constant `if` folds, issue #11309): compiles with other words than
+/// Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_cond75() {
     mali_ref::assert_matches("deqp_varyres_rnd_cond75");
 }
