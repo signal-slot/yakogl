@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# the verdict lines tools/board.sh x2 printed for entry 29 on the Armadillo-X2 (one pass, NAMES=0, the console captured by board.sh; resets= is the console's GPU recovery count, x2_resets)
+board.sh x2 e29 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0850,01380390,00000000 back_after=77s (kexec-dev: a development run, never a row)
