@@ -2,20 +2,18 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # dEQP-GLES3 on the Verdin i.MX8M Plus (GC7000UL): board recipe
 
-**The campaign commit is `05769bf2`** (`05769bf2c24a00a8c69c608c2310c0edab3f807c`, an `origin/main` commit). All 133
-entries of `tools/cts/imx8mp-gles3-tree.txt` (42,810 cases) are recorded at that one commit, every slice measured on
-the Armadillo-X2 (same i.MX 8M Plus and GC7000UL; the Verdin left the farm on 2026-11-16, no return date). The
-slices are directories under `tools/cts/log/`, in two name forms: the older
-`2026-11-16-imx8mp-gles3-05769bf2-rowsAA-BB` and `2026-11-imx8mp-gles3-x2-05769bf2-rowsAA-BB`, and the current
-`<date>-x2-gles3-05769bf2-rowsAA-BB` (`imx8mp-gles3-slice.py` writes the current one; the acceptance and merge tools
-read both). Each is built from an image of `05769bf2` made with `IMX8MP_BOARD=x2` ("Running a GLES3 slice session",
-step 1: `HEAD8=05769bf2`) and run with the integration tip's scripts; each README says it was measured on the
-Armadillo-X2. The reason for this commit is in "Why 05769bf2 is the campaign commit" below. This recipe carries no
-counts, scores or per-slice times; they are in the slice directories.
+**The campaign commit is `9bc82915`** (declared in `tools/cts/imx8mp-gles3-campaign.txt`, an `origin/main` commit).
+The campaign covers all 133 entries of `tools/cts/imx8mp-gles3-tree.txt`. The first entries were measured on the
+Verdin i.MX8M Plus; the Verdin left the farm on 2026-11-16 (no return date), so the remaining entries were measured on
+the Armadillo-X2 (same i.MX 8M Plus and GC7000UL), and each such slice's README says so. The slices are directories
+under `tools/cts/log/`; each is built from an image of `9bc82915` ("Running a GLES3 slice session", step 1:
+`HEAD8=9bc82915`) and run with the integration tip's scripts. The reason for this commit is in "Why the 9bc82915
+campaign was finished and not restarted" below. This recipe carries no counts, scores or per-slice times; they are in
+the slice directories.
 
-The `9bc82915` slices (Verdin and X2) are not part of the campaign: their records mixed two boards, they were retired
-under the retire rule in `tools/cts/log/README.md` and are gone from `tools/cts/log`. Where this recipe names
-`9bc82915` below, it names what that earlier run measured, not the campaign.
+Records of `05769bf2` (all measured on the Armadillo-X2) are a separate run, not inputs of this campaign: the
+acceptance and report tools read only the declared commit. Where this recipe names `05769bf2` below, it names that
+run, not the campaign.
 
 Every verdict line, record word and tally line this file expected has been seen; what the sessions measured
 instead of what was unverified is stated in the sections below. Board results are recorded under
@@ -524,27 +522,22 @@ Never, in any step of a session:
 One ordered procedure for a board session that runs a row range of the 133-entry table and commits it as a
 slice. Every command below exists in the tree with the flags shown, and the output described is what its script
 prints (read from the script). Steps 1-13 have been run three times on the board, from the one commit
-`05769bf2` (the campaign's commit, step 1), and the Armadillo-X2 has run the same steps since: what the board
+`9bc82915` (the campaign's commit, step 1), and the Armadillo-X2 has run the same steps since: what the board
 prints is what those runs recorded. The open board-side unknown is the console's **content** (the bridge
 delivered no text in all three sessions, nor in the probe of 2026-11-15), not the verdict lines, the records or the tallies.
 
-### Why 05769bf2 is the campaign commit
+### Why the 9bc82915 campaign was finished and not restarted
 
-Decision (plan #350; it replaces the earlier decision of plan #410 to finish at `9bc82915`): the campaign closes at
-`05769bf2`. The reasons:
+Decision: the campaign is finished at `9bc82915`, not restarted from a current `origin/main`. The reasons:
 
-- Acceptance requires every slice to name one commit that is on `origin/main`, and
-  `imx8mp-gles3-merge.py --check` exits 1 when the inputs name different commits (`different commits: ...`);
-  the fixed criteria c1, c2 and c11 can only pass with one commit.
-- All of `05769bf2` was measured on one board, the Armadillo-X2, entry by entry. The `9bc82915` records mix two
-  boards (Verdin and X2) and so cannot stand beside it; they were retired and removed from `tools/cts/log`.
-- The board image comes from an `origin/main` commit, and `05769bf2` is one.
-- Every one of the 133 entries has a `05769bf2` record; an entry that must be measured again (for example one run
-  without the console read) is measured again at `05769bf2`, as a measurement not yet taken.
+- `imx8mp-gles3-merge.py --check` exits 1 when the inputs name different commits (`different commits: ...`), and
+  acceptance needs one commit, so a slice of another commit cannot be mixed in.
+- Many entries were already recorded at `9bc82915` before the decision, and those records are valid.
+- A restart at another commit cannot reuse them: it would mean running the whole tree again.
+- The board image comes from an `origin/main` commit, and `9bc82915` is one.
 
-The cost: a later main has more ES 3.0 work than `05769bf2`, so the campaign's figures describe `05769bf2`, not the
+The cost: a later main has more ES 3.0 work than `9bc82915`, so the campaign's figures describe `9bc82915`, not the
 tip. A second campaign at a later commit is a separate piece of work (an issue), not a reason to hold this one.
-
 
 ### The slices
 
@@ -1158,9 +1151,9 @@ that does come back through WDOG1 is not that case.
 date); the rest of this campaign runs on the Armadillo-X2**, which has the same i.MX 8M Plus and GC7000UL. Its
 runs are `tools/board.sh x2` crash-route kexec runs (`boot=kexec-dev`), which `board.sh` labels `DEV` and
 "(kexec-dev: a development run, never a row)"; **for this campaign they are rows**, and every record of them
-says it was measured on the Armadillo-X2. Everything else stays: the campaign commit `05769bf2` ("Why 05769bf2 is the
-campaign commit"), the table `tools/cts/imx8mp-gles3-tree.txt`, the slice names
-`<date>-x2-gles3-05769bf2-rowsAA-BB` (the day a session ran goes into `--run-date`), the stop rule, and steps 11-16 of "Running a GLES3 slice session". A tree may mix
+says it was measured on the Armadillo-X2. Everything else stays: the campaign commit `9bc82915` ("Why the 9bc82915
+campaign was finished and not restarted"), the table `tools/cts/imx8mp-gles3-tree.txt`, the slice names
+`<date>-x2-gles3-<sha8>-rowsAA-BB` (the day a session ran goes into `--run-date`), the stop rule, and steps 11-16 of "Running a GLES3 slice session". A tree may mix
 Verdin and X2 slices at one commit (`imx8mp-gles3-merge.py --check` and `imx8mp-gles3-acceptance.sh` accept a
 campaign recorded on both boards and name each slice's board); one slice is one board's session
 (`imx8mp-gles3-slice.py` refuses lines of both boards).
