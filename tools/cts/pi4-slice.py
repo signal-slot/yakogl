@@ -7,6 +7,8 @@ tools/cts/log/ (tools/cts/log/README.md, "The slice format").
   tools/cts/pi4-slice.py --set gles3|gles2 [--out DIR] SESSION_DIR
   tools/cts/pi4-slice.py --set gltest --commit SHA40 [--date YYYY-MM-DD]
                          [--suffix WORD] [--out DIR] RECORD_DIR...
+  tools/cts/pi4-slice.py --set glmark2 --commit SHA40 [--date YYYY-MM-DD]
+                         [--suffix WORD] [--out DIR] RECORD_DIR
 
 gles3, gles2: SESSION_DIR is a reTerminal session directory
 `<YYYY-MM-DD>-reterminal-pi4-<set>-<sha8>[-<suffix>]` (`rowsAA-BB`), as
@@ -22,6 +24,14 @@ commit, so --commit gives it; the slice is
 `<date>-reterminal-gltest-<sha8>[-<suffix>]`, the date the earliest record's
 day unless --date gives it. Each record's console becomes
 `<name>.console.txt` and its verdict line goes into the README.
+
+glmark2: RECORD_DIR is the GM row's run record of `board-stage.sh reterminal
+common` (records/reterminal/common-<sha8>/<YYYYMMDD-HHMM>-GM-<image sha8>/),
+one record. The glmark2 image's console names no yakogl commit, so --commit
+gives it (the commit the stage was built at) and the tool cannot check it
+against the console. The slice is `<date>-reterminal-glmark2-<sha8>[-<suffix>]`
+with `GM.console.txt`, `value=ms` in slice.txt and cases.tsv, written by
+`slices.py cases` from the glmark2 console (one case per scene plus the score).
 
 The slice holds a README.md whose title line says it was measured on the
 reTerminal (CM4) and which has the `commit:` line, slice.txt (board=reterminal,
@@ -60,7 +70,8 @@ COMMIT_LINE = re.compile(r"^commit: ([0-9a-f]{40})\s*$", re.M)
 BUILD = {"gles3": re.compile(r"v3d_deqp: build ([0-9a-f]{6,40})\b"),
          "gles2": re.compile(r"v3d_deqp: build ([0-9a-f]{6,40})\b"),
          "gltest": re.compile(r"v3d_gl_test:? (?:RECORD(?: end)?, )?build ([0-9a-f]{6,40})\b")}
-CASE_PREFIX = {"gles3": "dEQP-GLES3.", "gles2": "dEQP-GLES2.", "gltest": "gl_test."}
+# the glmark2 image's console names no yakogl commit: --commit is taken as given
+CASE_PREFIX = {"gles3": "dEQP-GLES3.", "gles2": "dEQP-GLES2.", "gltest": "gl_test.", "glmark2": "glmark2 "}
 TREE = {"gles3": "tools/cts/pi4-gles3-tree.txt", "gles2": "tools/cts/pi4-full-tree.txt"}
 WORD = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -189,7 +200,8 @@ def meta(path):
     return out
 
 
-def from_records(srcs, sha, date, suffix):
+def from_records(srcs, sha, date, suffix, set_="gltest"):
+    what = {"gltest": "gl_test", "glmark2": "glmark2-es2"}[set_]
     files, rows, days = {}, [], []
     for src in srcs:
         base = os.path.basename(os.path.normpath(src))
@@ -208,9 +220,10 @@ def from_records(srcs, sha, date, suffix):
         if not os.path.isfile(cp):
             raise Refuse("%s: no console.txt" % base)
         t = read(cp)
-        check_builds(t, base + "/console.txt", "gltest", sha)
+        if set_ in BUILD:
+            check_builds(t, base + "/console.txt", set_, sha)
         files[name + ".console.txt"] = with_header(
-            t, "reTerminal (CM4) gl_test image %s at %s: the console of the run (README.md)" % (name, sha[:8]))
+            t, "reTerminal (CM4) %s image %s at %s: the console of the run (README.md)" % (what, name, sha[:8]))
         verdict = ""
         ip = os.path.join(src, "INDEX.txt")
         if os.path.isfile(ip):
@@ -220,14 +233,17 @@ def from_records(srcs, sha, date, suffix):
         d = m.group("day")
         days.append("%s-%s-%s" % (d[:4], d[4:6], d[6:]))
     date = date or min(days)
-    name = "%s-reterminal-gltest-%s%s" % (date, sha[:8], "-" + suffix if suffix else "")
+    name = "%s-reterminal-%s-%s%s" % (date, set_, sha[:8], "-" + suffix if suffix else "")
     images = " ".join(r[0] for r in rows)
-    keys = {"board": "reterminal", "set": "gltest", "commit": sha, "date": date,
-            "result": "cases", "listed": "all", "scope": "gl_test images %s" % images}
+    keys = {"board": "reterminal", "set": set_, "commit": sha, "date": date, "result": "cases"}
+    if set_ == "gltest":
+        keys.update(listed="all", scope="gl_test images %s" % images)
+    else:
+        keys["value"] = "ms"
     out = list(MD_LICENCE) + [
-        "# %s: gl_test images %s at %s, %s" % (name, images, sha[:8], MEASURED), "",
+        "# %s: %s images %s at %s, %s" % (name, what, images, sha[:8], MEASURED), "",
         "commit: %s" % sha, "", BOARD_LINE, "",
-        "Records of `tools/board.sh reterminal run` (records/reterminal/, gitignored) "
+        "Records of `tools/board.sh reterminal` (records/reterminal/, gitignored) "
         "made into a slice by tools/cts/pi4-slice.py: each image's console is "
         "`<name>.console.txt`; `cases.tsv` is read from them by `tools/cts/slices.py cases`.", ""]
     for name_, base, isha, ibuild, measured, verdict in rows:
@@ -243,7 +259,7 @@ def from_records(srcs, sha, date, suffix):
 # ------------------------------------------------------------ the slice itself
 
 def slice_txt(name, keys):
-    order = ("board", "set", "commit", "date", "result", "listed", "scope")
+    order = ("board", "set", "commit", "date", "result", "value", "listed", "scope")
     lines = list(LICENCE) + ["# %s: what ran, against which commit, when (tools/cts/log/README.md, "
                              "\"The slice format\"); %s" % (name, MEASURED)]
     lines += ["%s=%s" % (k, keys[k]) for k in order if keys.get(k)]
@@ -298,26 +314,28 @@ class Failed(Exception):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--set", required=True, choices=("gles3", "gles2", "gltest"))
+    ap.add_argument("--set", required=True, choices=("gles3", "gles2", "gltest", "glmark2"))
     ap.add_argument("--out", default=os.path.join(HERE, "log"),
                     help="where the slice directory is made (default tools/cts/log)")
-    ap.add_argument("--commit", help="gltest: the full sha the images were built from")
-    ap.add_argument("--date", help="gltest: the run day YYYY-MM-DD (default: the earliest record's)")
-    ap.add_argument("--suffix", help="gltest: a word that tells slices of one commit apart")
+    ap.add_argument("--commit", help="gltest, glmark2: the full sha the images were built from")
+    ap.add_argument("--date", help="gltest, glmark2: the run day YYYY-MM-DD (default: the earliest record's)")
+    ap.add_argument("--suffix", help="gltest, glmark2: a word that tells slices of one commit apart")
     ap.add_argument("src", nargs="+")
     a = ap.parse_args(argv)
     try:
-        if a.set == "gltest":
+        if a.set in ("gltest", "glmark2"):
             if not a.commit or not re.fullmatch(r"[0-9a-f]{40}", a.commit):
-                raise Refuse("--set gltest needs --commit <full 40-hex sha> (a record names no full commit)")
+                raise Refuse("--set %s needs --commit <full 40-hex sha> (a record names no full commit)" % a.set)
             if a.date and not re.fullmatch(r"\d{4}-\d\d-\d\d", a.date):
                 raise Refuse("--date: YYYY-MM-DD")
             if a.suffix and not WORD.match(a.suffix):
                 raise Refuse("--suffix: lower case letters, digits and '-'")
-            got = from_records(a.src, a.commit, a.date, a.suffix)
+            if a.set == "glmark2" and len(a.src) != 1:
+                raise Refuse("--set glmark2 takes one GM run record")
+            got = from_records(a.src, a.commit, a.date, a.suffix, a.set)
         else:
             if a.commit or a.date or a.suffix:
-                raise Refuse("--commit, --date and --suffix are for --set gltest: a session names its own")
+                raise Refuse("--commit, --date and --suffix are for --set gltest or glmark2: a session names its own")
             if len(a.src) != 1:
                 raise Refuse("--set %s takes one session directory" % a.set)
             if not os.path.isdir(a.src[0]):

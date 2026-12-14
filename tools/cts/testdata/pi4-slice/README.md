@@ -12,3 +12,5 @@ board ran them and they hold no serial, MAC or address. The commit
   dEQP-GLES2 session (AL, D).
 - `records/20261208-1010-GT-89abcdef/`: a `tools/board.sh reterminal run`
   record of a gl_test image (meta.txt, console.txt, INDEX.txt).
+- `records/20261208-1020-GM-89abcdef/`: the same for a glmark2-es2 image
+  (the GM row of a common run; a short scene list and a score line).

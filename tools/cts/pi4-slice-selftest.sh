@@ -9,7 +9,7 @@
 #
 # Host-only check of tools/cts/pi4-slice.py on the synthetic reTerminal (CM4)
 # runs of tools/cts/testdata/pi4-slice/ (no board data: a two-image GLES3
-# session, a two-image GLES2 session, one gl_test record). Each makes a slice
+# session, a two-image GLES2 session, one gl_test record, one glmark2 GM record). Each makes a slice
 # under $TMPDIR that `slices.py check` and `check-redaction.py --files`
 # accept, with board=reterminal and the README's title naming the reTerminal
 # (CM4). Then the refusals, each of which must leave no slice behind: a README
@@ -26,6 +26,7 @@ SHA=0123456789abcdef0123456789abcdef01234567
 G3=2026-12-08-reterminal-pi4-gles3-01234567-rows01-02
 G2=2026-12-08-reterminal-pi4-gles2-01234567-rows01-02
 REC=records/20261208-1010-GT-89abcdef
+GM=records/20261208-1020-GM-89abcdef
 T=$(mktemp -d "${TMPDIR:-.}/pi4-slice.XXXXXX") || exit 2
 if [ -n "${SELFTEST_KEEP:-}" ]; then echo "fixture: $T" >&2; else trap 'rm -rf "$T"' EXIT; fi
 fails=0
@@ -98,6 +99,14 @@ refused() {
         ok "$what: refused, nothing written"
     fi
 }
+
+# glmark2: the GM row's record of a common run (value=ms, the score a case)
+good glmark2 2026-12-08-reterminal-glmark2-01234567 --commit "$SHA" "$FX/$GM"
+D=$T/log-glmark2/2026-12-08-reterminal-glmark2-01234567
+grep -qx 'value=ms' "$D/slice.txt" && grep -q '^glmark2 \[jellyfish\] <default>	Pass	50' "$D/cases.tsv" \
+    && ok "glmark2: value=ms and a scene line" || bad "glmark2: slice.txt value / cases.tsv"
+refused "glmark2 without --commit" "needs --commit" --set glmark2 "$FX/$GM"
+refused "glmark2 of two records" "takes one GM run record" --set glmark2 --commit "$SHA" "$FX/$GM" "$FX/$GM"
 
 # a copy of the GLES3 session to break, under the name NAME
 copy() { rm -rf "$T/src"; mkdir -p "$T/src"; cp -r "$FX/$G3" "$T/src/${1:-$G3}"; S=$T/src/${1:-$G3}; }
