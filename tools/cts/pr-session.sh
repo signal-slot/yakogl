@@ -32,8 +32,8 @@
 #                (must reproduce the stop, cause 2 or 4); 217-on is knob on,
 #                same, gl_test-217-on.conf, judged `--expect pr` (PASS, partial
 #                renders >= 1, pixel read-back). --leg sets knob, cap and cases;
-#                --knob, if given, must agree; --cap-pages must be 512 if
-#                given; --cases/--glmark2/--one-in-flight are refused. The
+#                --knob, if given, must agree; --cap-pages must equal the
+#                fragment's cap (512) if given; --cases/--glmark2/--one-in-flight are refused. The
 #                fragment is refused with a clear message when missing (a dry
 #                run only warns). The watchdog arguments are the ordinary
 #                legs'. The exit status is pr-verdict's. PR_CONFIGS_DIR
@@ -44,9 +44,10 @@
 #                control, fragment gl_test-217-bgnd0-on.conf), 217-bgndA-on (fragment
 #                gl_test-217-bgndA-on.conf, PR_BGND_PLACEMENT=1) and
 #                217-bgndB-on (placement B = 2). The probes' fragments carry
-#                run C's settings (cap 0, no reserve); this script's -D cap
-#                512 wins, and the image's .config is checked for the cap and
-#                the placement. Give each leg its own <name> (the log
+#                case 217's settings (cap 512, no reserve); a leg's cap and
+#                no-reserve come from its fragment alone (the script passes
+#                no -D for them), and the image's .config is checked for the
+#                fragment's cap, no-reserve and the placement. Give each leg its own <name> (the log
 #                directory is tools/cts/log/<date>-pr-<name>/, as
 #                pr-c2-check.sh scans).
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
@@ -130,11 +131,21 @@ if [ -n "$LEG" ]; then
     FLEG=$LEG
     [ "$LEG" != 217-control ] || FLEG=217-on
     [ -z "$KNOB" ] || [ "$KNOB" = "$LKNOB" ] || die "--leg $LEG is knob $LKNOB; --knob $KNOB disagrees"
-    [ -z "$CAP" ] || [ "$CAP" = 512 ] || die "--leg $LEG uses the 512-page cap; --cap-pages $CAP disagrees"
     [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case 217 only; drop --cases"
     [ "$GLM" = 0 ] && [ "$ONE" = 0 ] || die "--leg $LEG is a gl_test leg; drop --glmark2/--one-in-flight"
-    KNOB=$LKNOB CAP=512 CASES=217
+    KNOB=$LKNOB CASES=217
     FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$FLEG.conf
+    # the fragment is the only source of the leg's cap and no-reserve (an
+    # absent line is Kconfig's default: cap 0, reserve on)
+    FRAGCAP=0 FRAGNORES=n
+    if [ -f "$FRAG" ]; then
+        v=$(sed -n 's/^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=\([0-9]*\)$/\1/p' "$FRAG" | tail -1)
+        FRAGCAP=${v:-0}
+        v=$(sed -n 's/^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=\([yn]\)$/\1/p' "$FRAG" | tail -1)
+        FRAGNORES=${v:-n}
+    fi
+    [ -z "$CAP" ] || [ "$CAP" = "$FRAGCAP" ] || die "--leg $LEG's fragment caps the list at $FRAGCAP pages; --cap-pages $CAP disagrees"
+    CAP=$FRAGCAP
     if [ ! -f "$FRAG" ]; then
         MSG="Kconfig fragment tools/cts/pr-configs/gl_test-$FLEG.conf is missing; nothing was built"
         [ "$DRY" = 1 ] || die "$MSG"
@@ -173,7 +184,11 @@ if [ -n "$LEG" ]; then CMD="pr-session.sh $NAME --leg $LEG"; fi
 [ "$LOCAL" = 0 ] || CMD+=" --allow-local"
 
 # the Kconfig overlay, one -D per option (the knob and the cap are for both images)
-OVERLAY=("-DCONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "-DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
+# (a leg's cap comes from its fragment alone; only a session without a leg
+# passes --cap-pages as a -D)
+OVERLAY=("-DCONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG")
+CAPSYM=CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES
+[ -n "$LEG" ] || OVERLAY+=("-D$CAPSYM=$CAP")
 # common-images.sh's am62p arguments
 ZBOARD=verdin_am62p/am62p54/a53
 ARM=(-DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n)
@@ -264,6 +279,7 @@ for i in "${!LABELS[@]}"; do
         die "$l build failed ($BUILD/$l.log)" 1
     # the knob and cap in the image's .config, not only on the command line
     CHK=("CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
+    [ -z "$LEG" ] || CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=$FRAGNORES")
     [ -z "$PLACE" ] || CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=$PLACE")
     for kv in "${CHK[@]}"; do
         want=$kv
@@ -309,7 +325,7 @@ fi
     echo
     echo "- commit: $H8 ($ONMAIN)"
     echo "- command: \`tools/cts/$CMD\`"
-    echo "- Kconfig overlay: \`${OVERLAY[0]#-D}\`, \`${OVERLAY[1]#-D}\`"
+    echo "- Kconfig overlay: \`${OVERLAY[*]//-D/}\`${FRAG:+, fragment \`${FRAG#"$REPO"/}\` (cap $CAP)}"
     [ "$ONE" = 0 ] || echo "  - glmark2 image also \`CONFIG_GLMARK2_PVR_ONE_KICK_IN_FLIGHT=y\`"
     echo "- cases: $CASES"
     echo "- serial logs: ${LABELS[*]/%/.log}"
