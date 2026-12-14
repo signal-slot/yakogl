@@ -1,0 +1,5 @@
+lease route: typed through the lease console tools, no typed.log
+[2KHit any key to stop autoboot: 1[2KHit any key to stop autoboot: 0
+=> ext4size mmc 0:1 /boot/yakogl/t6_submit.bin
+=> <INTERRUPT>
+=> reset

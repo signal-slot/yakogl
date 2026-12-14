@@ -1,0 +1,5 @@
+uboot-s7 (plan #357), NanoPC-T6, lease console route (driver/tools/uboot-t6/lease-route.md), images built at origin/main 65de418ad. Measured on the NanoPC-T6 (RK3588), T6_CONSOLE=lease, T6_HAND=none (no power-cycle resource leased). Step 2.0 stream check on the session's first console connection, before any build or staging.
+serial_status: RFC 2217 negotiated, 1500000 8N1, connected, current_offset 0. The board in Armbian, up 10 h 51 min since session 6, /boot/yakogl absent.
+Token line written to the board's console UART over ssh at 20:50:31 UTC (ttyS2 tx 342 -> 381, all 39 bytes sent): serial_expect since 0, 10 s: not matched, next_offset 0, output empty.
+The other direction: one ctrl-u (0x15, the route's harmless key) written through the lease (written 1); the board's ttyS2 rx counter stayed 3 two seconds later. The connection carried nothing either way, with the adapter answering RFC 2217.
+Result: silent from its start after more than 10 hours idle (issue #11874, lease or adapter side). Stopped before any reboot; nothing staged. The devices were given back and taken again for a second connection.
