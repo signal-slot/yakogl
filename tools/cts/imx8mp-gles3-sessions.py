@@ -49,7 +49,9 @@ slices (--board-slices, default log/*-imx8mp-gles3-*-rows*, slices of any campai
 'back_after=Ns' of an entry's 'board.sh imx8mp eNN ... verdict=done' line (the Verdin i.MX8MP) or 'board.sh x2
 eNN ...' line (the Armadillo-X2, same i.MX 8M Plus and GC7000UL) in the slice's verdicts.txt (the first line of
 each entry; the e<NN>-p<page> lines are not entries), divided over the entry's mustpass cases. A slice directory
-is named '<date>-imx8mp-gles3-[x2-]<hex8>-rows<AA>-<BB>' (date YYYY-MM or YYYY-MM-DD; the name carries the
+is named '<date>-imx8mp-gles3-[x2-]<hex8>-rows<AA>[-<BB>]' or '<date>-x2-gles3-<hex8>-rows<AA>[-<BB>]' (a one-commit X2
+campaign slice: no verdicts.txt and no results.tsv; the same verbatim 'board.sh x2 eNN' lines are read from its README.md
+and the counts from tally-results.tsv; verdicts.txt and results.tsv win when present) (date YYYY-MM or YYYY-MM-DD; the name carries the
 campaign commit; 'x2-' is the form imx8mp-gles3-slice.py gives an Armadillo-X2 slice) and the rate source names
 the board each entry was measured on: 'imx8mp:rows<AA>-<BB>' or 'x2:rows<AA>-<BB>' (a group pooled from both
 boards names the board per slice). Slices naming more than one commit are refused with exit 2 and a message,
@@ -93,7 +95,19 @@ PI4_FIRST_ROW = 9
 # board slice directory name '<date>-imx8mp-gles3-[x2-]<hex8>-rows<AA>-<BB>' (date YYYY-MM or YYYY-MM-DD;
 # the optional 'x2-' is the name imx8mp-gles3-slice.py gives an Armadillo-X2 slice)
 # groups: 1 date, 2 board tag 'x2-' (empty for the Verdin), 3 campaign commit (8 hex), 4 'AA-BB'
-SLICE_NAME = re.compile(r'(\d{4}-\d{2}(?:-\d{2})?)-imx8mp-gles3-(x2-)?([0-9a-f]{8})-rows(\d+-\d+)$')
+# The one-commit X2 campaign slices (imx8mp-gles3-slice.py --campaign) are '<date>-x2-gles3-<hex8>-rows<NN>[-<MM>]' and,
+# once renamed, '<date>-imx8mp-gles3-x2-<hex8>-rows<NN>[-<MM>]'; a single-row slice has no '-<MM>'.
+SLICE_NAME = re.compile(r'(\d{4}-\d{2}(?:-\d{2})?)-(?:imx8mp-gles3-(x2-)?|x2-gles3-)([0-9a-f]{8})-rows(\d+(?:-\d+)?)$')
+
+
+def slice_file(d, *names):
+    """the first of names that exists in slice directory d (verdicts.txt, else the campaign writer's README.md
+    whose verbatim 'board.sh x2 eNN ...' lines carry back_after; results.tsv, else tally-results.tsv), or None"""
+    for n in names:
+        p = os.path.join(d, n)
+        if os.path.exists(p):
+            return p
+    return None
 
 # an entry's verdict line: 'board.sh imx8mp e<NN> ... verdict=done ... back_after=<n>s' (the Verdin i.MX8MP) or
 # 'board.sh x2 e<NN> ...' (the Armadillo-X2; board.sh's X2 targets are x2, x2-console, x2-display, as in
@@ -257,8 +271,7 @@ def board_rates(glob_pat, entry_groups):
     notes = []
     dirs, commits = [], {}   # (dir, 'rowsAA-BB'); commit -> [slice names]
     for d in sorted(glob.glob(glob_pat)):
-        v = os.path.join(d, 'verdicts.txt')
-        if not os.path.exists(v):
+        if not slice_file(d, 'verdicts.txt', 'README.md'):
             continue
         m = SLICE_NAME.search(os.path.basename(d))
         if not m:
@@ -273,7 +286,7 @@ def board_rates(glob_pat, entry_groups):
                             '; '.join('%s: %s' % (c, ' '.join(ds)) for c, ds in sorted(commits.items()))))
     for d, sl in dirs:
         mine = set()
-        v = os.path.join(d, 'verdicts.txt')
+        v = slice_file(d, 'verdicts.txt', 'README.md')
         refused = set()
         for l in open(v):
             m = VERDICT_LINE.match(l)
@@ -296,8 +309,8 @@ def board_rates(glob_pat, entry_groups):
         for i in sorted(refused - mine):
             notes.append('%s: e%02d refused (verdict=refused, the board was not rebooted): no measured rate'
                          % (os.path.basename(d), i))
-        r = os.path.join(d, 'results.tsv')
-        if os.path.exists(r):
+        r = slice_file(d, 'results.tsv', 'tally-results.tsv')
+        if r:
             for l in open(r):
                 f = l.rstrip('\n').split('\t')
                 if len(f) >= 8 and f[0].isdigit() and int(f[0]) in mine:
@@ -308,7 +321,7 @@ def board_rates(glob_pat, entry_groups):
                     if begun:   # an all-'-' row (nothing recorded) has no fraction to pool
                         fail[int(f[0])] = ((vals[2] or 0) + (vals[5] or 0), begun)
     if not sec:
-        return {}, {}, notes + ['no board slice with verdicts.txt under %s: no measured rates' % glob_pat], {}
+        return {}, {}, notes + ['no board slice with verdicts.txt or a README.md of verdict lines under %s: no measured rates' % glob_pat], {}
     pool, fpool = {}, {}
     for i, (t, sl, bd) in sec.items():
         g = entry_groups.get(i, {})
