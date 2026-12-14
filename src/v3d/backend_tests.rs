@@ -8558,13 +8558,15 @@ fn recreate_stencil_jobs(depth: bool, rebind: bool, split: bool) -> Vec<ZsSeen> 
 }
 
 /// FB2: recreate_stencilbuffer.no_rebind_*_depth_component16_stencil_index8
-/// (7 image failures). Binding the deleted stencil name again detaches it
-/// from the fbo (the GL core's orphan rule, framebuffer.rs), so the id
-/// drops from (depth << 16) | stencil to (depth << 16). In one buffer per
-/// id (the default) that is a new buffer and the depth the first quad wrote
-/// is lost: pinned as the wrong picture until switched. Apart, the depth
-/// already lived under (depth << 16), and the last job loads it. rebind
-/// keeps the id and loads either way.
+/// (7 image failures). Binding the deleted stencil name again makes a new
+/// object under the name; the orphan the fbo still holds moves to a free
+/// name and the fbo follows it (the GL core's orphan rule, framebuffer.rs),
+/// so the id changes from (depth << 16) | stencil to (depth << 16) | moved.
+/// In one buffer per id `zs_buf` finds the buffer by its owners (the same
+/// two objects) under the new id, and the last job loads the depth the
+/// first quad wrote; before D-a's fix (plan #447) the id alone was matched,
+/// the fbo got a new buffer and the depth was lost. Apart, the depth always
+/// lived under (depth << 16). rebind keeps the id and loads either way.
 #[test]
 #[cfg(feature = "report-es2")] // ES 3.0 4.4.4.2: separate depth and stencil images are unsupported
 fn a_recreated_stencil_renderbuffer_keeps_the_fbos_depth() {
@@ -8574,10 +8576,10 @@ fn a_recreated_stencil_renderbuffer_keeps_the_fbos_depth() {
         assert!(first.2 && last.1 && last.0 == first.0, "rebind, split {split}: depth loaded ({jobs:x?})");
     }
     let jobs = recreate_stencil_jobs(true, false, false);
+    let (first, last) = (jobs[0], jobs[jobs.len() - 1]);
     assert!(
-        jobs[0].2 && jobs[1..].iter().all(|j| j.0 != jobs[0].0),
-        "no_rebind in one buffer per id: no later job reads the depth the first stored (the FB2 symptom, \
-         until switched) ({jobs:x?})"
+        first.2 && last.1 && last.0 == first.0,
+        "no_rebind in one buffer per id: the last job loads the depth the first stored ({jobs:x?})"
     );
     let jobs = recreate_stencil_jobs(true, false, true);
     let (first, last) = (jobs[0], jobs[jobs.len() - 1]);
