@@ -28,6 +28,7 @@
 //! generators are not this test's to edit.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
+#![cfg(feature = "gpu-v3d")]
 
 use std::collections::HashSet;
 use std::fs;
