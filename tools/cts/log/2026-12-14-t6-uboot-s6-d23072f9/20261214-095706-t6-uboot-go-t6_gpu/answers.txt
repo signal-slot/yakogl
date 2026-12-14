@@ -1,0 +1,10 @@
+## ext4size mmc 0:1 /boot/yakogl/t6_gpu.bin
+## printenv filesize
+filesize=150d0
+## ext4load mmc 0:1 0x10000000 /boot/yakogl/t6_gpu.bin
+86224 bytes read in 21 ms (3.9 MiB/s)
+## md.l 0x10000038 1
+10000038: 644d5241                             ARMd
+## crc32 0x10000000 150d0
+crc32 for 10000000 ... 100150cf ==> 0540ebf8
+## go 0x10000000

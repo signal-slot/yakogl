@@ -1,0 +1,52 @@
+NanoPC-T6 U-Boot hand-over, measured
+records: prompt reads 20261214-095706-t6-uboot-go-t6_gpu; go 20261214-095706-t6-uboot-go-t6_gpu
+
+Prompt reads (U-Boot's state before go)
+  PMU PWR_GATE           0xfd8d814c: not read
+  PMU BUS_IDLE_REQ       0xfd8d810c: not read
+  PMU BUS_IDLE_ACK       0xfd8d8118: not read
+  PMU BUS_IDLE_ST        0xfd8d8120: not read
+  PMU REPAIR_STATUS      0xfd8d8290: not read
+  PD_GPU at the prompt: not read (PWR_GATE bit 0 clear and REPAIR_STATUS bit 1 set = on)
+  GPU QoS words: not read (read only when PD_GPU reads on)
+  CLKSEL_CON(158)        0xfd7c0578: not read
+  CLKSEL_CON(159)        0xfd7c057c: not read
+  CLKGATE_CON(66)        0xfd7c0908: not read
+  MODE_CON0              0xfd7c0280: not read
+  CPLL PLL_CON(0..6)     0xfd7c01a0: not read
+  GPLL PLL_CON(0..6)     0xfd7c01c0: not read
+  CLKGATE_CON(15)        0xfd7c083c: not read
+  WDT0 gates (PCLK_WDT0 bit 0, TCLK_WDT0 bit 1): not read
+  GLB_RST_ST             0xfd7c0c04: not read
+  GLB_RST_CON            0xfd7c0c10: not read
+  WDT0 WDT_CR / WDT_TORR: not read (gates not read: WDT0 is not read)
+  WDT0 COMP_PARAM_1 / COMP_VERSION / COMP_TYPE: not read
+
+Hand-over as the image found and set it (go record)
+gpu_clock_set:
+  gpu_clock_set took: move: CLKSEL_CON(158) written, both words read back
+  CPLL 1500000000 Hz; words written: CLKSEL_CON(158) 0x40ff0024, (159) 0x00000000; read back: 0x00001f24 0x00000000; clk_gpu_src 300000000 Hz
+  GPU PLL: PLL_CON6 0x00000000 at hand-over, was on 1, waited 0 us, PLL_CON6 0x00009c00 after
+GPU supply:
+  RK806 at hand-over: POWER_EN0 0x0f POWER_SLP_EN0 0xe0 BUCK1_CONFIG 0x64 BUCK1_ON_VSEL 0x28: vdd_gpu_s0 on, 750000 uV
+  vdd_gpu_s0 enable: not sent; POWER_EN0 0x00 BUCK1_ON_VSEL 0x00 after, waited 0 us
+PD_GPU:
+  PD_GPU at hand-over: PWR_GATE 0x0000fff9 STATUS 0x0011fff9 BUS_IDLE_REQ 0x00000000 ACK 0x00021fff ST 0x00021fff REPAIR_STATUS 0xfff70001: off or idle
+  PD_GPU on step: gates opened 0x0, was on 0, waited 5/0/0 us
+  PD_GPU after: PWR_GATE 0x0000fff8 STATUS 0x0011fff8 BUS_IDLE_REQ 0x00000000 ACK 0x00021ffe ST 0x00021ffe REPAIR_STATUS 0xfff70003: on
+CRU at hand-over: CLKSEL_CON(158) 0x00001f80 (159) 0x00000000 CLKGATE_CON(66) 0x00000004 MODE_CON0 0x00000545 PLL_CON 0x00000000 0x00000000 0x00000000: clk_gpu_src 0 Hz
+WDT0 in the image:
+  image's WDT0 arm (T6:A3): rc 0, CR 0x00000009, period 22369 ms
+  image's WDT0 line: CR 0x00000008 -> 0x00000009 (was stopped), TORR 0x00000000 -> 0x0000000d, CCVR 0x1ffffff4, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x0, period 22369 ms (TOP 13)
+image stop: none printed
+verdict: VERDICT t6_gpu PASS
+
+UART2 at the prompt (prompt reads)
+  UART2 at the prompt: not read (no 'UART2' lines in answers.txt)
+CNTFRQ_EL0 at entry (image)
+  cntfrq: 24000000 at entry
+GIC redistributor wake and active reset (image)
+  GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+  a redistributor matched and was woken or found awake
+WDT0 feeder (image)
+  first feed: absent (no 'yakogl-wdt: nanopc_t6 first feed' line: the feeder timer never ticked)
