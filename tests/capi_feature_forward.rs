@@ -26,10 +26,14 @@
 //! EXTRA_FEATURES), whose names are the caller's and exist only at configure
 //! time.
 //!
-//! Run: `cargo test --test capi_feature_forward --features gpu-vivante,shaderc-online`
-//! (the test itself needs no feature, but the crate needs one GPU feature and
-//! one shader back end; without them the library does not compile. Any
-//! feature set of tools/check.sh's test rows does.)
+//! Run: `cargo test --no-default-features --features
+//! host-test,gpu-mali,shaderc-online,no-shader-table --test capi_feature_forward`
+//!
+//! The test reads no feature, so one GPU's builds run it: the Mali's, as the
+//! Mali's glmark2 build is one of the files it reads, and the Mali's rows are
+//! the ones a change of that file reaches (tools/hostharness/glmark2/
+//! check.rows).
+#![cfg(feature = "gpu-mali")]
 
 use std::collections::{BTreeMap, BTreeSet};
 
