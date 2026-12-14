@@ -17,7 +17,7 @@
 #   2. one case Fail: Fail 1 with its name, stage1: FAIL, exit 1;
 #   3. one case without a result line: NoResult 1, stage1: FAIL, exit 1;
 #   4. one extra NotSupported: NotSupported 35, the unaccepted name, exit 1.
-# Needs cargo (yakogl-tools, built once as tools/board_selftest.sh does).
+# Needs cargo (yakogl-tools, built once as tools/board/selftest/lib.sh does).
 set -u
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)

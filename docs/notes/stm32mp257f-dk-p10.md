@@ -209,13 +209,13 @@ one); an open gap is a change to a file that this note does not make.
 | G5 | The counted default has no `run`-like verb: `default <image> N` reboots nothing and reads nothing; the reboot, the N-boot console scan and the come-back check are `tools/mp2s_session.sh`, `tools/mp2s_console_watch.py`, `tools/mp2s_record_check.py` and `tools/mp2s_comeback.sh`, none called from board.sh. Its proof is one session, not a row | `tools/board.sh`, `tools/board-stm32mp2-standalone.sh` | open; the P10 session's |
 | G6 | `not_back` left the board to a person, and the runner's NEEDS A PERSON line did not say what comes next | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a`: the line names `resource:stm32mp257f-dk-reset`, a single power-cycle, `disarm`, `status`, BL2's `Reset reason:` (`:1470`) |
 | G7 | The runners' headers disagreed on the card's device name; a comment only, the code goes by `device/type` | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a` (`:164-172`, `:887-903`), together with a print-only restore |
-| G8 | `tools/board_selftest.sh` covers the DK's dispatch with stubs (`:847-1000`) but no P10 row | `tools/board_selftest.sh` | open for what G4 and G5 move; the uboot-sd, sd-default and refusal cases moved with `18d061ecd` (`:923-996`) |
-| G9 | A `watchdog_reset` run (the hang trial) was not a board.sh flag | `tools/board.sh` | **closed for `uboot-sd`** by `18d061ecd`: `--expect-watchdog` reaches the runner and sets the lease's hold (`:4309`; the self-test pins it, `tools/board_selftest.sh:953`). On the typed route it is still "call the runner directly" (`:4190-4192`); the plan item p10-watchdog-flag is about this and had not landed when this note was refreshed. No board run has used the flag through board.sh |
+| G8 | `tools/board/selftest/stm32mp257f-dk_selftest.sh` covers the DK's dispatch with stubs (`:847-1000`) but no P10 row | `tools/board/selftest/stm32mp257f-dk_selftest.sh` | open for what G4 and G5 move; the uboot-sd, sd-default and refusal cases moved with `18d061ecd` (`:923-996`) |
+| G9 | A `watchdog_reset` run (the hang trial) was not a board.sh flag | `tools/board.sh` | **closed for `uboot-sd`** by `18d061ecd`: `--expect-watchdog` reaches the runner and sets the lease's hold (`:4309`; the self-test pins it, `tools/board/selftest/stm32mp257f-dk_selftest.sh`). On the typed route it is still "call the runner directly" (`:4190-4192`); the plan item p10-watchdog-flag is about this and had not landed when this note was refreshed. No board run has used the flag through board.sh |
 | G10 | The env-armed route held no board lease before `18d061ecd`: the runner took its own host lock only, so two hosts could drive the DK. `mp2_oneshot` (`tools/board.sh:4287-4337`) takes the lease, gives it back on return and on the EXIT trap; a SIGKILL leaves it until its expiry | `tools/board.sh` | **closed** by `18d061ecd`; the lease's place is the open question in section 7 |
 | G11 | `tools/board-stm32mp2.sh` had no console-from-file mode (`BOARD_UART=file:<path>`, `BOARD_CONSOLE_LOG`), so on the farm, where the DK's console is a leased serial resource and not a bridge on the host, every DK run was blind (`MP2_NO_CONSOLE=1`) and never a row | `tools/board-stm32mp2.sh` | **closed** by `af8ff04d5` (`:628-700`); a fatal-error reset is also no clean end there. Not yet run on the board |
 
 What is still open is in files outside this note (G4, G8 and the typed route's
-flag of G9, in `tools/board.sh` and `tools/board_selftest.sh`) and G5, which is
+flag of G9, in `tools/board.sh` and `tools/board/selftest/stm32mp257f-dk_selftest.sh`) and G5, which is
 the P10 session's.
 
 ## 6. The order of the board sessions
@@ -262,7 +262,7 @@ once through the reset resource; run `disarm` and `status`; read BL2's
   `docs/notes/stm32mp257f-dk-p9.md` section 6), the counted default once
   (`docs/notes/stm32mp257f-dk-standalone.md`, "Board run", 2026-11-23). None of
   them has run *through* `tools/board.sh` on the DK: only the dispatch is tested,
-  with stubs (`tools/board_selftest.sh:847-1000`).
+  with stubs (`tools/board/selftest/stm32mp257f-dk_selftest.sh`).
 - **The decision `uboot-sd` / `sd-default`** (made by `18d061ecd`, not by the
   owner): the env-armed one-shot is the backend `uboot-sd` and board.sh's
   default for the DK; the counted default is `BOARD_BOOT=sd-default` for

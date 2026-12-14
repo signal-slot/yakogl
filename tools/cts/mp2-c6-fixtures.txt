@@ -50,7 +50,7 @@ outside-redaction-fixture	tools/cts/glmark2-*	.*
 outside-redaction-fixture	tools/cts/imx8mp-glmark2-*	.*
 outside-redaction-fixture	tools/cts/t6-*	.*
 outside-redaction-fixture	tools/cts/mali-*	.*
-outside-redaction-fixture	tools/board_selftest.sh	.*
+outside-redaction-fixture	tools/board/selftest/*_selftest.sh	.*
 outside-redaction-fixture	driver/tools/*	.*
 # outside-testnet-doc-addr: the same RFC 5737 addresses in other boards' logs
 # (192.0.2.0 stands where a BVNC was redacted as an address).

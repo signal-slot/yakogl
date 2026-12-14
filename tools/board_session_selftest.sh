@@ -17,7 +17,7 @@
 # (192.0.2.0/24, 198.51.100.0/24, 2001:db8::/32) and made-up names appear.
 #
 # Prints "board_session_selftest: N checks, F failed"; exit 0 only when F is
-# 0 and every check written in this file ran (as tools/board_selftest.sh: each
+# 0 and every check written in this file ran (as tools/board/selftest/lib.sh: each
 # "check" call notes its line, and every line that starts with one must be
 # among them). An end before the last line fails too.
 set -uo pipefail

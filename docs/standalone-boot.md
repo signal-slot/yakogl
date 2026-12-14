@@ -18,7 +18,7 @@ its bring-up records are
 
 State: the code is in `tools/board.sh` (backend `uboot-mmc`, verbs `default`
 and `nodefault`) and in `tools/uboot-netboot-lib.sh`, and
-`tools/board_selftest.sh` checks it without a board. The steps ran on the
+`tools/board/selftest/` checks it without a board. The steps ran on the
 boards on 2026-10-05; the records are
 `records/am62p/standalone-2026-10-05/` and `records/imx8mp/standalone-2026-10-05/`
 (main checkout, not in git). What they prove:
@@ -975,7 +975,7 @@ writes them only on request).
   the console line's, DENIED and a store cut off half way);
   `tools/imx95_bbm_record_selftest.sh` runs the reader against a fake SM (the
   header words the Rust test pins, `read` and `clear` under `sh`, dash and
-  busybox); `tools/board_selftest.sh` runs `board.sh imx95` dry and replays
+  busybox); `tools/board/selftest/imx95_selftest.sh` runs `board.sh imx95` dry and replays
   its verdicts from `bbm.txt` and from the console.
 - **For the board** (B1, B3): whether the board's kernel has the raw
   interface (`board.sh imx95 status` runs `probe`); whether GPR4..7 outlive
