@@ -14,6 +14,7 @@
 # the slices carry a cases.tsv and the rows must name NotSupported/QualityWarning/Crash/Timeout.)
 # gate-row: row: tools   imx8mp-gles3-pipeline-selftest.sh (i.MX8MP GLES3 slice records into --check, --notpass and --totals)
 # gate-row: run: selftest_row tools/cts/imx8mp-gles3-pipeline-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/testdata/imx8mp-gles3-e2e/**
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 MERGE=$HERE/imx8mp-gles3-merge.py

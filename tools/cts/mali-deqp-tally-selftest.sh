@@ -21,6 +21,7 @@
 # Nothing here is a real run.
 # gate-row: row: tools   mali-deqp-tally-selftest.sh (NanoPC-T6 slices covered and tallied)
 # gate-row: run: selftest_row tools/cts/mali-deqp-tally-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/testdata/mali-deqp/** tools/selftest_checks.py
 set -u
 
 # The self-test exits non-zero when a check fails or a check line of it did

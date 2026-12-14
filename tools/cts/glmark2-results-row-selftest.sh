@@ -32,6 +32,7 @@
 # input file.
 # gate-row: row: tools   glmark2-results-row-selftest.sh (glmark2-results-row.py on synthetic cells)
 # gate-row: run: selftest_row tools/cts/glmark2-results-row-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/testdata/glmark2-results-row/**
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/glmark2-results-row.py"
