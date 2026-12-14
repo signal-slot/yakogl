@@ -2921,13 +2921,16 @@ const PIN_POPULATION: (usize, usize, usize) = (4, 0, 12);
 /// shadow2d_proj 18 -> 16; none longer) and 2026-11-30 (order.rs
 /// `reorder_before`, plan #419 noise-fix2: every coordinate shader 20 ->
 /// 19, shadowarr_grad 31 -> 28, grad2d 32 -> 29, grad3d_offset 38 -> 34;
-/// none longer). The vertex and coordinate shaders
+/// none longer) and 2026-12-14 (alloc.rs: no uniform load in r5 while an
+/// ldvary's C term is still to be read, v3d-es2-conv-fix: shadowarr_grad
+/// 28 -> 27, grad2d 29 -> 28, grad3d_offset 34 -> 33; none longer). The
+/// vertex and coordinate shaders
 /// of the quad pairs are the same program (20 / 21 and 19 / 18: ours loads
 /// the attributes at the top, Mesa's layout). The fragment shaders: a shadow
 /// look-up is Mesa's sequence plus our f16 pack of the one result and the
 /// `v_xy * 0.5 + 0.5` kept as two ops (+4); the gradient forms compute the
 /// level from the size words with one LOG where Mesa uses a LOG and the
-/// RSQRT/RECIP pairs (2D: 29 / 31, 3D with the offset: 34 / 39); the cube
+/// RSQRT/RECIP pairs (2D: 28 / 31, 3D with the offset: 33 / 39); the cube
 /// gradient forms pay for the per-lane major-axis select of the face
 /// (84 / 71, 83 / 71); vol_offset's two look-ups are serialised by the
 /// output FIFO rule where Mesa queues them (29 / 21).
@@ -2939,10 +2942,10 @@ const PIN_WORDS: [(&str, [usize; 3], [usize; 3]); 16] = [
     ("quad.vert + shadowcube.frag", [21, 20, 19], [17, 22, 18]),
     ("quad.vert + shadowcube_grad.frag", [83, 20, 19], [71, 22, 18]),
     ("quad.vert + shadowarr.frag", [15, 20, 19], [11, 21, 18]),
-    ("quad.vert + shadowarr_grad.frag", [28, 20, 19], [31, 21, 18]),
-    ("quad.vert + grad2d.frag", [29, 20, 19], [31, 21, 18]),
+    ("quad.vert + shadowarr_grad.frag", [27, 20, 19], [31, 21, 18]),
+    ("quad.vert + grad2d.frag", [28, 20, 19], [31, 21, 18]),
     ("quad.vert + gradcube.frag", [84, 20, 19], [71, 22, 18]),
-    ("quad.vert + grad3d_offset.frag", [34, 20, 19], [39, 21, 18]),
+    ("quad.vert + grad3d_offset.frag", [33, 20, 19], [39, 21, 18]),
     ("quad.vert + vol_offset.frag", [29, 20, 19], [21, 21, 18]),
     ("vsret32.vert + passcol.frag", [9, 28, 19], [8, 23, 18]),
     ("vsret32v4.vert + passcol.frag", [9, 29, 19], [9, 27, 18]),
