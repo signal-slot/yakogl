@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# cause map fixture of imx8mp-gles3-merge-selftest.sh: one event id for entry 1 (dEQP-GLES3.b.*), none for entry 0 or 2
+gc-gpu-hang-fixture	dEQP-GLES3.b.*	fixture hang with recovery
+gc-plain-fixture	dEQP-GLES3.c.*	not an event id
