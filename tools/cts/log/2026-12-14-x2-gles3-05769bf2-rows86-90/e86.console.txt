@@ -1,0 +1,586 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# i.MX8MP dEQP-GLES3 at 05769bf2, 2026-12-14, entry e86 (row 87), measured on the Armadillo-X2: UART2 console of the run from the kernel's jump line to the image's own reset line (README.md), as tools/board.sh x2 captured it; the HH:MM:SS stamps are when board.sh read each line
+19:56:17 [   96.202538] sysrq: Trigger a crash
+19:56:17 [   96.205971] Kernel panic - not syncing: sysrq triggered crash
+19:56:17 [   96.211732] CPU: 0 UID: 0 PID: 1901 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+19:56:17 [   96.221231] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+19:56:17 [   96.227248] Call trace:
+19:56:17 [   96.229701]  dump_backtrace.part.0+0xcc/0xe0
+19:56:17 [   96.233988]  show_stack+0x18/0x30
+19:56:17 [   96.237316]  dump_stack_lvl+0x60/0x80
+19:56:17 [   96.240994]  dump_stack+0x18/0x24
+19:56:17 [   96.244319]  panic+0x154/0x34c
+19:56:17 [   96.247388]  sysrq_reset_seq_param_set+0x0/0x9c
+19:56:17 [   96.251935]  __handle_sysrq+0xac/0x1dc
+19:56:17 [   96.255697]  write_sysrq_trigger+0xb0/0xe0
+19:56:17 [   96.259808]  proc_reg_write+0x88/0xe4
+19:56:17 [   96.263481]  vfs_write+0xd0/0x414
+19:56:17 [   96.266808]  ksys_write+0x68/0x104
+19:56:17 [   96.270221]  __arm64_sys_write+0x18/0x24
+19:56:17 [   96.274156]  invoke_syscall.constprop.0+0x40/0xe0
+19:56:17 [   96.278875]  el0_svc_common.constprop.0+0x38/0xe0
+19:56:17 [   96.283592]  do_el0_svc+0x1c/0x28
+19:56:17 [   96.286918]  el0_svc+0x24/0x68
+19:56:17 [   96.289984]  el0t_64_sync_handler+0xc8/0xdc
+19:56:18 [   96.294181]  el0t_64_sync+0x174/0x178
+19:56:18 [   96.298127] Starting crashdump kernel...
+19:56:18 [   96.302061] Bye!
+19:56:18 sample: build tree=05769bf2c table=6c5b8a70
+19:56:18 I: GPC: gpu-share-logic on
+19:56:18 I: GPC: gpu-3d on
+19:56:18 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+19:56:18 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+19:56:18 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+19:56:18 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+19:56:18 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+19:56:18 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+19:56:18 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+19:56:18 *** Booting Zephyr OS build af17c0c8aa2a ***
+19:56:18 yk-record: 594b0502 000000a1 00000037 00000002
+19:56:18 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+19:56:18 Secondary CPU core 1 (MPID:0x1) is up
+19:56:18 Secondary CPU core 2 (MPID:0x2) is up
+19:56:18 Secondary CPU core 3 (MPID:0x3) is up
+19:56:18 deqp: selector 86
+19:56:18 deqp: case filter 'dEQP-GLES3.functional.texture.shadow.2d.nearest.*,dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.*,dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.*'
+19:56:18 Writing test log into deqp.qpa
+19:56:18 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+19:56:18   target implementation = 'YakoGL-Zephyr'
+19:56:18 yk-record: 594b0503 00000101 0000007c 00000003
+19:56:18 yk-record: 594b0504 00000101 00000080 00000004
+19:56:18 yk-record: 594b0505 00000102 00000084 00000005
+19:56:18 I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+19:56:18 yk-record: 594b0506 00000103 0000008d 00000006
+19:56:18 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+19:56:18 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+19:56:18 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+19:56:18 yk-record: 594b0507 00000104 000000ad 00000007
+19:56:18 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+19:56:18 yk-record: 594b0508 00000105 000000bd 00000008
+19:56:18 I: irq 35 connected
+19:56:18 yk-record: 594b0509 00000106 000000c3 00000009
+19:56:18 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+19:56:18 yk-record: 594b050a 00000107 000000ce 0000000a
+19:56:18 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+19:56:18 yk-record: 594b050b 00000108 000000d8 0000000b
+19:56:18 I: render service up: 30 events, pool 130688 KiB free
+19:56:18 I: osal(gc): ready
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth24_stencil8'..
+19:56:18 yk-record: 594b0901 00000000 00000000 ffff00ff
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth24_stencil8
+19:56:18 yk-record: 594b0901 00000002 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth_component16'..
+19:56:18 yk-record: 594b0902 00000002 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth_component16
+19:56:18 yk-record: 594b0902 0000000a 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth_component32f'..
+19:56:18 yk-record: 594b0903 0000000a 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.always_depth_component32f
+19:56:18 yk-record: 594b0903 0000002a 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth24_stencil8'..
+19:56:18 yk-record: 594b0904 0000002a 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth24_stencil8
+19:56:18 yk-record: 594b0904 000000aa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth_component16'..
+19:56:18 yk-record: 594b0905 000000aa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth_component16
+19:56:18 yk-record: 594b0905 000002aa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth_component32f'..
+19:56:18 yk-record: 594b0906 000002aa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.equal_depth_component32f
+19:56:18 yk-record: 594b0906 00000aaa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth24_stencil8'..
+19:56:18 yk-record: 594b0907 00000aaa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth24_stencil8
+19:56:18 yk-record: 594b0907 00002aaa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth_component16'..
+19:56:18 yk-record: 594b0908 00002aaa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth_component16
+19:56:18 yk-record: 594b0908 0000aaaa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth_component32f'..
+19:56:18 yk-record: 594b0909 0000aaaa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_depth_component32f
+19:56:18 yk-record: 594b0909 0002aaaa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth24_stencil8'..
+19:56:18 yk-record: 594b090a 0002aaaa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth24_stencil8
+19:56:18 yk-record: 594b090a 000aaaaa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth_component16'..
+19:56:18 yk-record: 594b090b 000aaaaa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth_component16
+19:56:18 yk-record: 594b090b 002aaaaa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth_component32f'..
+19:56:18 yk-record: 594b090c 002aaaaa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:18 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.greater_or_equal_depth_component32f
+19:56:18 yk-record: 594b090c 00aaaaaa 00000000 7b230000
+19:56:18   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:18
+19:56:18 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth24_stencil8'..
+19:56:18 yk-record: 594b090d 00aaaaaa 00000000 7b230000
+19:56:18 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth24_stencil8
+19:56:19 yk-record: 594b090d 02aaaaaa 00000000 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth_component16'..
+19:56:19 yk-record: 594b090e 02aaaaaa 00000000 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth_component16
+19:56:19 yk-record: 594b090e 0aaaaaaa 00000000 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth_component32f'..
+19:56:19 yk-record: 594b090f 0aaaaaaa 00000000 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.less_depth_component32f
+19:56:19 yk-record: 594b090f 2aaaaaaa 00000000 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth24_stencil8'..
+19:56:19 yk-record: 594b0910 2aaaaaaa 00000000 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth24_stencil8
+19:56:19 yk-record: 594b0910 aaaaaaaa 00000000 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth_component16'..
+19:56:19 yk-record: 594b0911 aaaaaaaa 00000000 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth_component16
+19:56:19 yk-record: 594b0911 aaaaaaaa 00000002 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth_component32f'..
+19:56:19 yk-record: 594b0912 aaaaaaaa 00000002 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.less_or_equal_depth_component32f
+19:56:19 yk-record: 594b0912 aaaaaaaa 0000000a 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth24_stencil8'..
+19:56:19 yk-record: 594b0913 aaaaaaaa 0000000a 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth24_stencil8
+19:56:19 yk-record: 594b0913 aaaaaaaa 0000002a 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth_component16'..
+19:56:19 yk-record: 594b0914 aaaaaaaa 0000002a 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth_component16
+19:56:19 yk-record: 594b0914 aaaaaaaa 000000aa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth_component32f'..
+19:56:19 yk-record: 594b0915 aaaaaaaa 000000aa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.never_depth_component32f
+19:56:19 yk-record: 594b0915 aaaaaaaa 000002aa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth24_stencil8'..
+19:56:19 yk-record: 594b0916 aaaaaaaa 000002aa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth24_stencil8
+19:56:19 yk-record: 594b0916 aaaaaaaa 00000aaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth_component16'..
+19:56:19 yk-record: 594b0917 aaaaaaaa 00000aaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth_component16
+19:56:19 yk-record: 594b0917 aaaaaaaa 00002aaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth_component32f'..
+19:56:19 yk-record: 594b0918 aaaaaaaa 00002aaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest.not_equal_depth_component32f
+19:56:19 yk-record: 594b0918 aaaaaaaa 0000aaaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth24_stencil8'..
+19:56:19 yk-record: 594b0919 aaaaaaaa 0000aaaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth24_stencil8
+19:56:19 yk-record: 594b0919 aaaaaaaa 0002aaaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth_component16'..
+19:56:19 yk-record: 594b091a aaaaaaaa 0002aaaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth_component16
+19:56:19 yk-record: 594b091a aaaaaaaa 000aaaaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth_component32f'..
+19:56:19 yk-record: 594b091b aaaaaaaa 000aaaaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.always_depth_component32f
+19:56:19 yk-record: 594b091b aaaaaaaa 002aaaaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth24_stencil8'..
+19:56:19 yk-record: 594b091c aaaaaaaa 002aaaaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth24_stencil8
+19:56:19 yk-record: 594b091c aaaaaaaa 00aaaaaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth_component16'..
+19:56:19 yk-record: 594b091d aaaaaaaa 00aaaaaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth_component16
+19:56:19 yk-record: 594b091d aaaaaaaa 02aaaaaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth_component32f'..
+19:56:19 yk-record: 594b091e aaaaaaaa 02aaaaaa 7b230000
+19:56:19 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:19 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.equal_depth_component32f
+19:56:19 yk-record: 594b091e aaaaaaaa 0aaaaaaa 7b230000
+19:56:19   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:19
+19:56:19 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth24_stencil8'..
+19:56:19 yk-record: 594b091f aaaaaaaa 0aaaaaaa 7b230000
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth24_stencil8
+19:56:20 yk-record: 594b091f aaaaaaaa 2aaaaaaa 7b230000
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth_component16'..
+19:56:20 yk-record: 594b0920 aaaaaaaa 2aaaaaaa 7b230000
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth_component16
+19:56:20 yk-record: 594b0920 aaaaaaaa aaaaaaaa 7b230000
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth_component32f'..
+19:56:20 yk-record: 594b0801 00200000 00000000 7b230021
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_depth_component32f
+19:56:20 yk-record: 594b0802 00210000 00000000 7b230021
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth24_stencil8'..
+19:56:20 yk-record: 594b0803 00210000 00000000 7b230022
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth24_stencil8
+19:56:20 yk-record: 594b0804 00220000 00000000 7b230022
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth_component16'..
+19:56:20 yk-record: 594b0805 00220000 00000000 7b230023
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth_component16
+19:56:20 yk-record: 594b0806 00230000 00000000 7b230023
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth_component32f'..
+19:56:20 yk-record: 594b0807 00230000 00000000 7b230024
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth_component32f
+19:56:20 yk-record: 594b0808 00240000 00000000 7b230024
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth24_stencil8'..
+19:56:20 yk-record: 594b0809 00240000 00000000 7b230025
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth24_stencil8
+19:56:20 yk-record: 594b080a 00250000 00000000 7b230025
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth_component16'..
+19:56:20 yk-record: 594b080b 00250000 00000000 7b230026
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth_component16
+19:56:20 yk-record: 594b080c 00260000 00000000 7b230026
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth_component32f'..
+19:56:20 yk-record: 594b080d 00260000 00000000 7b230027
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_depth_component32f
+19:56:20 yk-record: 594b080e 00270000 00000000 7b230027
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth24_stencil8'..
+19:56:20 yk-record: 594b080f 00270000 00000000 7b230028
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth24_stencil8
+19:56:20 yk-record: 594b0810 00280000 00000000 7b230028
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth_component16'..
+19:56:20 yk-record: 594b0811 00280000 00000000 7b230029
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth_component16
+19:56:20 yk-record: 594b0812 00290000 00000000 7b230029
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth_component32f'..
+19:56:20 yk-record: 594b0813 00290000 00000000 7b23002a
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.less_or_equal_depth_component32f
+19:56:20 yk-record: 594b0814 002a0000 00000000 7b23002a
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth24_stencil8'..
+19:56:20 yk-record: 594b0815 002a0000 00000000 7b23002b
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth24_stencil8
+19:56:20 yk-record: 594b0816 002b0000 00000000 7b23002b
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth_component16'..
+19:56:20 yk-record: 594b0817 002b0000 00000000 7b23002c
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth_component16
+19:56:20 yk-record: 594b0818 002c0000 00000000 7b23002c
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth_component32f'..
+19:56:20 yk-record: 594b0819 002c0000 00000000 7b23002d
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.never_depth_component32f
+19:56:20 yk-record: 594b081a 002d0000 00000000 7b23002d
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth24_stencil8'..
+19:56:20 yk-record: 594b081b 002d0000 00000000 7b23002e
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth24_stencil8
+19:56:20 yk-record: 594b081c 002e0000 00000000 7b23002e
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth_component16'..
+19:56:20 yk-record: 594b081d 002e0000 00000000 7b23002f
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth_component16
+19:56:20 yk-record: 594b081e 002f0000 00000000 7b23002f
+19:56:20   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:20
+19:56:20 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth_component32f'..
+19:56:20 yk-record: 594b081f 002f0000 00000000 7b230030
+19:56:20 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:20 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.not_equal_depth_component32f
+19:56:20 yk-record: 594b0820 00300000 00000000 7b230030
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth24_stencil8'..
+19:56:21 yk-record: 594b0821 00300000 00000000 7b230031
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth24_stencil8
+19:56:21 yk-record: 594b0822 00310000 00000000 7b230031
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth_component16'..
+19:56:21 yk-record: 594b0823 00310000 00000000 7b230032
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth_component16
+19:56:21 yk-record: 594b0824 00320000 00000000 7b230032
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth_component32f'..
+19:56:21 yk-record: 594b0825 00320000 00000000 7b230033
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.always_depth_component32f
+19:56:21 yk-record: 594b0826 00330000 00000000 7b230033
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth24_stencil8'..
+19:56:21 yk-record: 594b0827 00330000 00000000 7b230034
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth24_stencil8
+19:56:21 yk-record: 594b0828 00340000 00000000 7b230034
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth_component16'..
+19:56:21 yk-record: 594b0829 00340000 00000000 7b230035
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth_component16
+19:56:21 yk-record: 594b082a 00350000 00000000 7b230035
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth_component32f'..
+19:56:21 yk-record: 594b082b 00350000 00000000 7b230036
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.equal_depth_component32f
+19:56:21 yk-record: 594b082c 00360000 00000000 7b230036
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth24_stencil8'..
+19:56:21 yk-record: 594b082d 00360000 00000000 7b230037
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth24_stencil8
+19:56:21 yk-record: 594b082e 00370000 00000000 7b230037
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth_component16'..
+19:56:21 yk-record: 594b082f 00370000 00000000 7b230038
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth_component16
+19:56:21 yk-record: 594b0830 00380000 00000000 7b230038
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth_component32f'..
+19:56:21 yk-record: 594b0831 00380000 00000000 7b230039
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_depth_component32f
+19:56:21 yk-record: 594b0832 00390000 00000000 7b230039
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8'..
+19:56:21 yk-record: 594b0833 00390000 00000000 7b23003a
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8
+19:56:21 yk-record: 594b0834 003a0000 00000000 7b23003a
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth_component16'..
+19:56:21 yk-record: 594b0835 003a0000 00000000 7b23003b
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth_component16
+19:56:21 yk-record: 594b0836 003b0000 00000000 7b23003b
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth_component32f'..
+19:56:21 yk-record: 594b0837 003b0000 00000000 7b23003c
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.greater_or_equal_depth_component32f
+19:56:21 yk-record: 594b0838 003c0000 00000000 7b23003c
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth24_stencil8'..
+19:56:21 yk-record: 594b0839 003c0000 00000000 7b23003d
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth24_stencil8
+19:56:21 yk-record: 594b083a 003d0000 00000000 7b23003d
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth_component16'..
+19:56:21 yk-record: 594b083b 003d0000 00000000 7b23003e
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth_component16
+19:56:21 yk-record: 594b083c 003e0000 00000000 7b23003e
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth_component32f'..
+19:56:21 yk-record: 594b083d 003e0000 00000000 7b23003f
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_depth_component32f
+19:56:21 yk-record: 594b083e 003f0000 00000000 7b23003f
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth24_stencil8'..
+19:56:21 yk-record: 594b083f 003f0000 00000000 7b230040
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth24_stencil8
+19:56:21 yk-record: 594b0840 00400000 00000000 7b230040
+19:56:21   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:21
+19:56:21 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth_component16'..
+19:56:21 yk-record: 594b0841 00400000 00000000 7b230041
+19:56:21 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:21 osal(gc): a free refused, memory kept (the first; the rest are counted): pending frees: high-water 128/128, waits 0 (opt-in 0), refused 1 (1 unsubmitted, 0 no wait, 16 KiB kept), held peak 2032 KiB
+19:56:22 I: osal: a free of 16256 bytes was refused (-16); the memory is kept, later refusals are only counted
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth_component16
+19:56:22 yk-record: 594b0842 00410000 00000000 7b230041
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth_component32f'..
+19:56:22 yk-record: 594b0843 00410000 00000000 7b230042
+19:56:22 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.less_or_equal_depth_component32f
+19:56:22 yk-record: 594b0844 00420000 00000000 7b230042
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth24_stencil8'..
+19:56:22 yk-record: 594b0845 00420000 00000000 7b230043
+19:56:22 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth24_stencil8
+19:56:22 yk-record: 594b0846 00430000 00000000 7b230043
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth_component16'..
+19:56:22 yk-record: 594b0847 00430000 00000000 7b230044
+19:56:22 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth_component16
+19:56:22 yk-record: 594b0848 00440000 00000000 7b230044
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth_component32f'..
+19:56:22 yk-record: 594b0849 00440000 00000000 7b230045
+19:56:22 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.never_depth_component32f
+19:56:22 yk-record: 594b084a 00450000 00000000 7b230045
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth24_stencil8'..
+19:56:22 yk-record: 594b084b 00450000 00000000 7b230046
+19:56:22 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth24_stencil8
+19:56:22 yk-record: 594b084c 00460000 00000000 7b230046
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth_component16'..
+19:56:22 yk-record: 594b084d 00460000 00000000 7b230047
+19:56:22 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth_component16
+19:56:22 yk-record: 594b084e 00470000 00000000 7b230047
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 Test case 'dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth_component32f'..
+19:56:22 yk-record: 594b084f 00470000 00000000 7b230048
+19:56:22 I: glCompileShader(5): online shaderc: the code generator refused this fragment shader: Select(Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet")) [fragment stage, 395 by
+19:56:22 deqp: Fail dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth_component32f
+19:56:22 yk-record: 594b0850 00480000 00000000 7b230048
+19:56:22   Fail (Failed to compile shader program at glsTextureTestUtil.cpp:411)
+19:56:22
+19:56:22 DONE!
+19:56:22
+19:56:22 Test run totals:
+19:56:22   Passed:        0/72 (0.0%)
+19:56:22   Failed:        72/72 (100.0%)
+19:56:22   Not supported: 0/72 (0.0%)
+19:56:22   Warnings:      0/72 (0.0%)
+19:56:22   Waived:        0/72 (0.0%)
+19:56:22 deqp: done: 0 passed, 72 failed, 0 not supported, 0 warnings, complete=1
+19:56:22 deqp: summary: 72 cases begun, 72 with a result, 0 without
+19:56:27 I: sample done (-1): resetting the SoC
