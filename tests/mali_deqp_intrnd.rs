@@ -48,7 +48,11 @@ mod mali_ref;
 const LOWERED: &[&str] = &["dead_ivec_uniform_fs"];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+/// `bool_varying_lane_fs` since its constant float `if`-condition folds
+/// before the link (issue #11309, cfdead.rs through `nir::fold_f32`): its
+/// last colour pair is a `MOV` of `0x38000000` (+0.0, 0.5) where Mesa's
+/// reads the FAU word `0x38008000` (-0.0, 0.5), the sign of `-1 * 0.0`.
+const DIFFERS: &[&str] = &["bool_varying_lane_fs"];
 
 const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 /// The later refusals of the `dead_*` references, their dead int and bool
@@ -62,12 +66,6 @@ const FRAGCOLOR: &str =
 /// infinity): the last store's fragment `atan`.
 const ARITH: &str =
     "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-/// `bool_varying_lane_fs` past its `b2f` by a constant (plan #402 item
-/// lower-fsint): the fragment program compiles, and the link refuses the
-/// two stages' offsets of `c`.
-const LINK_OFFSETS: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('c')";
-
 /// Past the `&&` / `-1` the intval-rest steps lowered (report-draft-2):
 /// `bool_uniform_select_comb`'s `if` (and `trunc_lane_fs`'s lane,
 /// [`FRAGCOLOR`]).
@@ -76,7 +74,6 @@ const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before t
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("bool_uniform_select_comb", CONTROL_FLOW),
-    ("bool_varying_lane_fs", LINK_OFFSETS),
     /* the pair of a computed lane then a constant asked for again
      * (mali-deqp-defects.md fix C) was a straddling constant pair's split
      * lanes; kept one pair since plan #387 mali-train-3c (mixprec2 M2-1,
@@ -118,9 +115,10 @@ fn bool_uniform_select_comb() {
 /// `shaders.random.conditionals.fragment.37`: `vec4(bool(c), ...)` of a
 /// varying is `FCMP_OR.v2f16.ne.f1` (a 1.0/0.0 lane), then `U16_TO_U32` and
 /// one `FMA.v2f16` with the constant pair; the int globals and the `if` on
-/// `bool(int(e))` fold.
+/// `bool(int(e))` fold. Compiles and links with other words than Mesa's
+/// ([`DIFFERS`]).
 #[test]
-#[ignore = "refused: a Mali link whose stages place a varying at different offsets; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn bool_varying_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_bool_varying_lane_fs");
 }

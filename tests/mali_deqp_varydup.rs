@@ -28,7 +28,9 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal (or that were byte-equal when
 /// drawn), without the `deqp_varydup_` prefix.
-const LOWERED: &[&str] = &[];
+/// `const_cf` since its constant float `if`-conditions fold before the
+/// walks (issue #11309, cfdead.rs through `nir::fold_f32`).
+const LOWERED: &[&str] = &["const_cf"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -39,11 +41,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("attrnum_dead_global", TEXT_ATTRNUM),
     ("attrnum_dead_output", TEXT_ATTRNUM),
     ("attrnum_uniform_zero", TEXT_ATTRNUM),
-    ("const_cf", TEXT_DUP),
 ];
 
 const TEXT_ATTRNUM: &str = "Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations, of a form the walk does not model, is not lowered yet";
-const TEXT_DUP: &str = "Valhall: two varying lanes of equal value (Mesa's link merges them) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -82,7 +82,6 @@ fn attrnum_uniform_zero() {
 /// varying `j = vec4(1.0, 0.0, 1.0, 0.0)` (equal constant lanes); Mesa's link
 /// propagates it into the fragment shader, which has no varying load.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn const_cf() {
     mali_ref::assert_matches("deqp_varydup_const_cf");
 }

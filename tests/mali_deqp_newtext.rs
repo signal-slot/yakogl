@@ -81,10 +81,13 @@ const LOWERED: &[&str] = &[
      * Mesa's packed words and each vector's checks one operation of two
      * lanes (nir_fs.rs `pair_members16`) */
     "ftl_struct_in_array_fs",
+    /* its constant float `if`-condition folds before the walks (issue
+     * #11309, cfdead.rs through `nir::fold_f32`) */
+    "link_cond47",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["link_cond47"];
+const DIFFERS: &[&str] = &[];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
@@ -266,7 +269,6 @@ fn link_cond41() {
 
 /// `shaders.random.conditionals.fragment.47`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_cond47() {
     assert_matches("link_cond47");
 }

@@ -8129,9 +8129,11 @@ fn vs_const_cond(m: &Module<'_>, cond: ir::Src) -> Option<bool> {
     ir_const_lane(m, cond.val, usize::from(cond.swizzle[0] & 3), 0).map(|c| c != 0)
 }
 
-/// Lane `l` of IR value `v` when it is a constant expression of ints and
-/// bools: a constant, or an operation [`fold_int`] folds on constant
-/// lanes (deqp_constrnd_int_bits_vs's `const bool l = int(1) * 1 ==
+/// Lane `l` of IR value `v` when it is a constant expression of ints,
+/// bools and fp32 sums and products: a constant, a `ball` / `bany` of
+/// constant lanes, or an operation [`fold_f32`] or [`fold_int`] folds on
+/// constant lanes
+/// (deqp_constrnd_int_bits_vs's `const bool l = int(1) * 1 ==
 /// int(int(1.0))`, which Mesa's GLSL front end makes a constant). `None`
 /// for anything else.
 pub(super) fn ir_const_lane(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32) -> Option<u32> {
@@ -8139,11 +8141,15 @@ pub(super) fn ir_const_lane(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32
         IrOp::ConstF32(c) => c.get(l).copied(),
         IrOp::ConstI32(c) => c.get(l).map(|&x| x as u32),
         IrOp::ConstBool(c) => c.get(l).map(|&b| if b { u32::MAX } else { 0 }),
-        /* a local stored once in the stage (a global `const`, which the
-         * front end stores at the top of `main`): the stored lane */
+        /* a local whose lane is stored once in the stage (a global
+         * `const`, which the front end stores at the top of `main`, and a
+         * constructor's temporary, one store per lane: .37's `vec2(3.0,
+         * l)`): the stored lane */
         &IrOp::LoadLocal { local, index: None, .. } if depth < 16 => {
             let mut stores = m.instrs.iter().filter_map(|op| match op {
-                IrOp::StoreLocal { local: s, index, src, write_mask } if *s == local => {
+                IrOp::StoreLocal { local: s, index, src, write_mask }
+                    if *s == local && (index.is_some() || write_mask & (1 << l) != 0) =>
+                {
                     Some((*index, *src, *write_mask))
                 }
                 _ => None,
@@ -8155,6 +8161,19 @@ pub(super) fn ir_const_lane(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32
                 _ => None,
             }
         }
+        /* GLSL's vector `==` / `!=` and `all` / `any`: the reduction of
+         * all four lanes of its source, the spare ones repeating the last
+         * real lane (lower.rs `compare_vector`); conditionals.fragment.37's
+         * `const bool e = vec3(..).zx == vec2(3.0, l) - vec2(-0.75, 6)` */
+        &IrOp::Alu(a @ (AluOp::Ball | AluOp::Bany), s) if depth < 16 => {
+            let all = a == AluOp::Ball;
+            let mut acc = all;
+            for k in 0..4 {
+                let b = ir_const_lane(m, s[0].val, usize::from(s[0].swizzle[k] & 3), depth + 1)? != 0;
+                acc = if all { acc && b } else { acc || b };
+            }
+            Some(if acc { u32::MAX } else { 0 })
+        }
         &IrOp::Alu(a, s) if depth < 16 => {
             let n = super::nir_fs::ir_arity(a);
             if n > 2 {
@@ -8165,12 +8184,82 @@ pub(super) fn ir_const_lane(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32
                 let lane = usize::from(s[i].swizzle[l] & 3);
                 *xi = Val::Const(ir_const_lane(m, s[i].val, lane, depth + 1)?);
             }
+            /* GLSL folds an expression whose operands are whole constants
+             * (`ir_constant_expression.cpp`), not a lane of a vector that
+             * is not one: route_if_condition's `(vec4(w.x, 2.0, 1.0, 1.0)
+             * * vec4(2.0, 3.0, 1.0, 1.0)).y > 6.5` stays an `if` at Mesa's
+             * link, `w` stored */
+            if matches!(a, AluOp::Fadd | AluOp::Fmul | AluOp::Fneg | AluOp::Fne) {
+                return if ir_const_whole(m, v, depth) { fold_f32(a, x[0], x[1]) } else { None };
+            }
             match fold_int(a, x[0], x[1])? {
                 Val::Const(c) => Some(c),
                 _ => None,
             }
         }
         _ => None,
+    }
+}
+
+/// The fp32 `fadd`, `fmul`, `fneg` and `fne` of the constant lanes `x` and `y`
+/// (the IR has no `fsub`: GLSL's `a - b` is `fadd(a, fneg(b))`), rounded to
+/// nearest even as IEEE 754 single precision. GLSL's front end folds a
+/// constant expression so (`ir_constant_expression.cpp`, C `float`
+/// arithmetic, whatever the declared precision), before NIR and before the
+/// link: conditionals.fragment.37's and .75's `const bool i =
+/// float(-1.25) * float(-1.75) <= float(-1) - float(-3) + 0.001` is the
+/// constant `false`, its `if (i)` is gone and the varyings only its side
+/// reads are dead (issue #11309). Only of whole constants
+/// ([`ir_const_whole`]). `None` for any other operation or operand.
+fn fold_f32(a: AluOp, x: Val, y: Val) -> Option<u32> {
+    let (Val::Const(p), q) = (x, y) else { return None };
+    let f = f32::from_bits;
+    match (a, q) {
+        (AluOp::Fneg, _) => Some(p ^ 0x8000_0000),
+        (AluOp::Fadd, Val::Const(q)) => Some((f(p) + f(q)).to_bits()),
+        (AluOp::Fmul, Val::Const(q)) => Some((f(p) * f(q)).to_bits()),
+        /* the compare `fold_int` leaves out (`Flt`, `Fle` and `Feq` are
+         * its own) */
+        (AluOp::Fne, Val::Const(q)) => Some(if f(p) != f(q) { u32::MAX } else { 0 }),
+        _ => None,
+    }
+}
+
+/// Whether every lane of IR value `v` is a constant GLSL's front end makes
+/// (`ir_constant_expression.cpp`): a constant, an operation of such
+/// values, or a local each of whose read lanes is stored once, by such a
+/// value (a `const` global, a constructor's temporary). The gate of
+/// [`fold_f32`] in [`ir_const_lane`].
+fn ir_const_whole(m: &Module<'_>, v: ir::ValueId, depth: u32) -> bool {
+    if depth >= 16 {
+        return false;
+    }
+    match m.def(v) {
+        Some(IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_)) => true,
+        Some(&IrOp::LoadLocal { local, index: None, comps }) => {
+            let want = (1u8 << comps.min(4)) - 1;
+            let mut seen = 0u8;
+            for op in m.instrs {
+                if let &IrOp::StoreLocal { local: s, index, src, write_mask } = op {
+                    if s != local {
+                        continue;
+                    }
+                    if index.is_some() || write_mask & seen & want != 0 {
+                        return false;
+                    }
+                    if write_mask & want != 0 && !ir_const_whole(m, src.val, depth + 1) {
+                        return false;
+                    }
+                    seen |= write_mask;
+                }
+            }
+            seen & want == want
+        }
+        Some(&IrOp::Alu(a, s)) => {
+            let n = super::nir_fs::ir_arity(a);
+            n <= 3 && s[..n].iter().all(|x| ir_const_whole(m, x.val, depth + 1))
+        }
+        _ => false,
     }
 }
 

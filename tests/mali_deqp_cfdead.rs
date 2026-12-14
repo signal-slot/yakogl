@@ -38,8 +38,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::ControlFlow`.
-const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
+/// `MaliError::Arithmetic`.
+const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 /// `MaliError::FsOperandForm`.
 const OPERAND_FORM: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 /// `MaliError::ColourForm`.
@@ -59,8 +59,9 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     /* cf-dead, vertex shaders */
     // past its constant-condition `if`s (cfdead.rs): the fragment shader's `j.bgra`, step RL1
     ("vs_const_nested", "shaders.random.conditionals.combined.22", COLOUR_FORM),
-    // nir.rs:5253: a side past the peephole limit that sets dead values
-    ("vs_dead_local", "shaders.random.conditionals.combined.34", CONTROL_FLOW),
+    // its `if`s fold since issue #11309's fp32 fold (nir.rs `fold_f32`):
+    // the arithmetic is next
+    ("vs_dead_local", "shaders.random.conditionals.combined.34", ARITH),
     /* reordered gl_FragColor lanes: nir_fs.rs:11390 `vectorise` */
     // `-v_in0.yzwx`
     ("rl_minus_vec4", "shaders.operator.unary_operator.minus.mediump_vec4_fragment", COLOUR_FORM),
