@@ -516,6 +516,17 @@ config GC_GL_TEST_MSAA
 	  has measured it (RESULTS.md at 275bb1519, "GC7000 4x MSAA via the
 	  resolve engine").
 
+config GC_GL_TEST_MRT4
+	bool "Answer 4 draw buffers and colour attachments (a measurement, off in products)"
+	select YAKOGL_TEST_KNOBS
+	default n
+	help
+	  The image calls gc_debug_set_draw_targets(4) at startup, before
+	  the first context, so GL_MAX_DRAW_BUFFERS and GL_MAX_COLOR_ATTACHMENTS
+	  answer 4 instead of 3. A measurement: products leave it off.
+	  (docs/notes/gc-mrt4-board-check.md). Test case 245 (mrt4) then runs
+	  instead of printing SKIP.
+
 config GC_GL_TEST_MSAA_BITS
 	int "gc_debug_msaa value case 16 runs with (1 = the 4x resolve)"
 	depends on GC_GL_TEST_MSAA
