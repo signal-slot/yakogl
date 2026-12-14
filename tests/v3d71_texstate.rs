@@ -9,6 +9,7 @@
 //! driver/src/v3d/v3d_tex71.h by text, and hand-derived anchors.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/texstate71.rs"]
 mod texstate71;
