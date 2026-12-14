@@ -37,7 +37,9 @@ scope: v3d v3d71 gltest drivers samples
 # (driver/zephyr/lib/board/ok3572_c/ok3572_c_mali.c). The image's build makes
 # the CSF firmware header from the pinned file (MALI_CSFFW or the dependency
 # layout's; driver/zephyr/lib/board/CMakeLists.txt) and stops, naming it,
-# when there is none. Built, not run on the board.
+# when there is none. It ran on the board through `tools/board.sh ok3572-c run`:
+# record tools/cts/log/2026-12-12-ok3572-gltest-1d68a006/, described in
+# docs/notes/rk3572-gpu-power.md.
 row: zephyr  ok3572_c gl_test image (Mali), -Werror on our C files
 run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
 scope: mali gltest drivers samples
