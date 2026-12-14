@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# x2 dEQP-GLES2 whole tree at 08a5b215: the prediction, written before the first jump
+written=2026-12-14T11:27Z (before the image was built; the first jump of the session is later)
+commit=08a5b215ebf458a88fef04fd9ff5b201b1883cc7
+against=tools/cts/log/2026-12-09-x2-gles2-6b7e19ee/table.txt (x2-tree-4, the last whole X2 tree)
+
+Predicted: every one of the 29 entries of tools/cts/imx8mp-full-tree.txt gives
+x2-tree-4's counts (begun, passed, failed, notsup, other), except entry 21
+(fbo.*): the three Fail of x2-tree-4,
+  dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component24
+  dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component24
+  dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component24
+now Pass (a7afdca48: a DEPTH_COMPONENT24 texture image is accepted on the
+ES 2.0 surface when GL_OES_depth24 is listed). Entry 21: 711 passed, 0 failed.
+Whole tree: begun 17371, passed 17318, failed 0, notsup 34, other 19,
+noresult 0, crashes 0. The 19 others are the same warnings (14
+texture.mipmap.cube.generate.* in e14, 5 rasterization.interpolation.* in
+e27). The 34 NotSupported are the names of tools/cts/es2-accepted.txt (9 in
+e22, 25 in e28). No reset other than each image's own end-of-run reset.
+
+Read for it: git log 6b7e19ee..08a5b215 -- src/gl src/vivante (30 commits).
+What can reach a GC7000UL report-es2 build:
+- a7afdca48 (depth24 texture): the three cases above, Fail -> Pass.
+- 876a2b10f (flush a pending clear before an attachment is replaced or
+  glDrawBuffers changes): ES 2.0 fbo.* cases that clear then re-attach could
+  see it; it makes the cleared bytes land where the clear was asked, so no
+  case is predicted to change (entry 21, fbo.render.* in e21 stay Pass).
+- 6dca34b86 (shaderc: uniform array length 16 bits): ES 1.00 arrays are far
+  below the old limit; no compile/link outcome predicted to change (e02-e09).
+- 7bde40960 (VAO pool in heap chunks): the default VAO and the ES 2.0 path
+  do not reach the overflow; no change.
+- 77c45021f (GL_RENDERER names the ChipProfile): info.renderer is an info
+  case (Pass whatever the string); no change in e00.
+- 0934e3230 (int_plus_one lint rewrite), 4b97800b1 (share-group program
+  binaries), 876a2b10f's neighbours: no ES 2.0 answer change predicted.
+- ES 3.0-only commits (1471e6034 64-bit colour targets, 69fdd88c5
+  SRGB8_ALPHA8, 972105823 VertexAttribIPointer, a68542698 uniform block
+  size, a3fc1fae6 layout(location), 15794b7f6 invalidate, 8b2fa331d
+  shadow look-up opcodes, 03b1d7ae2 lane-z knob off by default): no ES 2.0
+  case reaches them.
+- workspace / crate moves (1768b89a6, e79fafb78, f55a0c43b, e9d4df8e1,
+  1fdf70a51, f489b0c6e, a99b3b365, a0ec5a6ce, d31703288, 296a027c3,
+  9e5ae9511): code moves without a behaviour change; risk is in the image
+  build only (the board-stage build must still link), not in an answer.
+- the rest (b0123822c pvr, f8538df3d v3d71, a321502bf t6): other back ends.
