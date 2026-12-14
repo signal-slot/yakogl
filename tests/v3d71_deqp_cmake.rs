@@ -18,6 +18,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 
 const CMAKE: &str = include_str!("../driver/samples/zephyr/deqp/CMakeLists.txt");
 

@@ -36,6 +36,7 @@
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_stencilops`
 
 #![allow(dead_code)]
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/draw71.rs"]
 mod draw71;

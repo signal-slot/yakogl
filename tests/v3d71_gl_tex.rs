@@ -19,6 +19,7 @@
 //! expected is a hand-copied word. The last tests check the named refusals.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/format71.rs"]
 #[allow(dead_code)]

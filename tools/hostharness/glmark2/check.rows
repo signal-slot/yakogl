@@ -13,3 +13,9 @@ run: bash tools/hostharness/glmark2/compare-selftest.sh
 # GLMARK2_SRC exits 3 naming it). Needs no Mesa tree. Host only.
 row: tools   glmark2 ref71-selftest.sh (Mesa 7.1 counts script, its refusals)
 run: no_board_env bash tools/hostharness/glmark2/ref71-selftest.sh
+
+# The Mali's glmark2 build: its CMakeLists.txt names the yakogl-capi
+# features the build passes, which tests/capi_feature_forward.rs checks in
+# the Mali's test rows.
+paths: mali/*
+scope: tools mali
