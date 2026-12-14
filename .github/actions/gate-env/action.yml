@@ -26,7 +26,7 @@ runs:
     - name: the machine is warm (its image prepared the dependency layout)
       shell: bash
       run: |
-        if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+        if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
           tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml"
         else

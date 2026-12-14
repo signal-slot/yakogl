@@ -764,39 +764,6 @@ reaches the tools rows (the self-test's row among them, through
 The nightly full run on main stays the proof of the whole; it is also the
 run that writes the caches, so the next day's pull requests start from it.
 
-### 3.4a The merge queue (2026-12-14)
-
-`gate.yml` also runs on `merge_group` (`checks_requested`), so the required
-check `check` reports on a merge queue's commits (the owner, 2026-12-14). What
-a queue run is:
-
-- **Commit.** GITHUB_SHA is the queue's commit: the pull request merged onto
-  the base branch and the entries ahead of it. It is checked out as it is; the
-  "merged onto the base branch as it is now" step is a pull request's and does
-  not run (the queue made that merge).
-- **Rows.** The same selection as a pull request: `tools/check.sh
-  --no-clippy --changed <merge base>`, the merge base being the event's
-  `merge_group.base_sha` (so the diff holds the change and the queued entries
-  ahead of it), with the nightly's reads record. No clippy row; the nightly on
-  main stays clippy's gate. A step first checks that the checkout is the
-  event's head_sha and that base_sha is an ancestor of it.
-- **Always runs.** Step `seen` has no skip for it (the pull request's "is it
-  still open" check is meaningless for a queue commit).
-- **Concurrency.** Group `gate-mq-<sha>`, not cancelled: it is not the
-  pull request's group (`gate-<number>`), so neither cancels the other, and
-  not the nightly's (`gate-<sha>`), because the queue fast-forwards main to the
-  commit it checked.
-- **Not run.** The `outside` job (pull requests only; a fork's pull request
-  fails there and cannot enter the queue), the full-set step, the reads record
-  uploads, `image` and `red-main` (all require `github.ref == main`; a queue
-  ref is `gh-readonly-queue/...`). `gate-env` hands the first parent's
-  `deps.toml` to the warm check as it does for a pull request.
-- **`main-watch.yml`** needs nothing: it is a schedule, and its skip
-  (`tools/ci/main_watch.py`) counts only runs with head_branch `main` by
-  schedule or dispatch, so a queue run never stands for a full run.
-- Branch protection and the ruleset (require a merge queue, the required
-  check `check`) are set by the owner in GitHub, not by a file here.
-
 ### 3.5 A pull request from a fork gets no runner (2026-11-16)
 
 The runners are lab machines: they share their hosts with the farm's agents
@@ -1126,59 +1093,6 @@ a step of gate.yml that watches `build/check/tests-*/rows/*.verdict` for
 `fail` and marks the pull request's status red (or cancels the run) while
 the rest continues; check.sh needs no change for that. Not done: it is a
 policy choice (cancelling would lose the other rows' results).
-
-### 3.10 The merge queue: the rows two changes reach together
-
-A pull request lands through GitHub's merge queue on main; the queue waits
-for the check `check` of `gate.yml` on each merge group (event
-`merge_group`). What the queue's run is for: a pull request's own run
-checks its change against main as it was when that run started. Two pull
-requests that are each green that way and do not conflict as text can
-still break main together, for example when one renames the fields of a
-type and the other adds a use with the old names. The queue builds each
-entry on main plus the entries ahead of it, and only on that tree is the
-pair compiled together.
-
-What it runs (`tools/gate/queue_rows.sh`, its self-test
-`tools/gate/queue_rows_selftest.sh`):
-
-- X, the paths the entry changes (from the commit it stands on to the
-  group's head);
-- Z, the paths changed from the CI base to the commit the entry stands on:
-  what main gained after the pull request's green run merged it, and the
-  entries ahead of it in the group. The CI base is the main commit that run
-  merged the head onto (a pull request's run tests the head merged onto
-  main as it is when the job starts); the run keeps it as its artifact
-  `gate-ci-base`, and the queue's run reads it from the newest green
-  `pull_request` run of the same head (`tools/ci/fetch_ci_base.py`). With
-  no such run, or a recorded commit the entry does not stand on, Z starts
-  at the pull request's merge base instead and the log says so; that only
-  adds rows (what the run already saw);
-- the rows `tools/check.sh --no-clippy --changed <where Z starts>` plans
-  for X and for Z (`YAKOGL_CHECK_PATHS`, `YAKOGL_CHECK_PLAN=1`, the reads
-  record of main as a pull request's run uses it), and runs only the rows
-  in both. The base is Z's start because check.sh reads it beside the
-  paths: the rows whose definition changed from it run in every plan, and
-  the reads record answers only for rows main's change since the record
-  does not reach. From the CI base both are what the pull request's own
-  run had; from an old merge base every row main redefined since would be
-  in both plans. It runs them
-  with `--only` and an ERE that matches exactly their labels. No row in
-  both: the run passes at once and says so.
-
-A row that only X reaches ran in the pull request's own run; one that only
-Z reaches is not touched by this change and is the nightly's. Running every
-row X reaches again would double the runners' load, the bottleneck (the
-header of `gate.yml`), and outlast the queue's check timeout (60 minutes,
-which is also the job's limit for a merge group).
-
-The commit an entry stands on is the merge group's parent commit, the
-event's `merge_group.base_sha` ("the SHA of the merge group's parent
-commit" in GitHub's webhook schema): main's tip for the first entry, the
-head of the entry ahead for the others. X is the change from it to the
-group's head, the pull request's change as the queue applied it, whatever
-the merge method; a pull request whose change main already has makes a
-group head equal to its parent, X is empty and nothing runs.
 
 ## 5. Steps, in order
 
