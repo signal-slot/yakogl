@@ -3870,7 +3870,11 @@ fn vs_pairs16(vs: &Nir<'_>, m: &Module<'_>, w: &Walk<'_>, s: &[ir::Src; 3], widt
 /// `FMA.v2f16 r0, r0^, 0x2E660000.h11, 0x38000000.h11` once [`fuse`] joins
 /// the two, the pair z, w the constants 0.5 and 0x38cd). The constant side
 /// is one fp16 in both halves; two different constants against a pair have
-/// no reference. The late `fadd(fmul(a, b), c)` fusion is [`fuse`]'s.
+/// no reference. The late `fadd(fmul(a, b), c)` fusion is [`fuse`]'s; a
+/// product's pair that `nir_lower_alu_width` cuts and nothing joins again
+/// before it ([`vs_crossed_pair`]) is two one-lane products, which it
+/// does not fuse. `at` is the instruction's IR index.
+#[allow(clippy::too_many_arguments)]
 fn vs_alu16(
     vs: &mut Nir<'_>,
     a: AluOp,
@@ -3878,6 +3882,7 @@ fn vs_alu16(
     w: &Walk<'_>,
     s: &[ir::Src; 3],
     width: usize,
+    at: usize,
     out: &mut [Val; 4],
 ) -> Result<(), MaliError> {
     let u = Val::Undef;
@@ -3942,6 +3947,7 @@ fn vs_alu16(
     for k in (0..width).step_by(2) {
         let (p, q) = (x[0][k], x[0][k + 1]);
         let (c, d) = (x[1][k], x[1][k + 1]);
+        let crossed = op == Alu::Fmul && vs_crossed_pair(m, s, &x, k, at);
         match (p, q, c, d) {
             (Val::Const(p), Val::Const(q), Val::Const(c), Val::Const(d)) => {
                 out[k] = Val::Const(fold16(a, p, c)?);
@@ -3957,6 +3963,25 @@ fn vs_alu16(
                 out[k] = p;
                 out[k + 1] = q;
                 vs.note_user(Prod::Identity);
+            }
+            /* a pair `nir_lower_alu_width` cuts into its lanes and
+             * nothing joins again before the late fusion
+             * ([`vs_crossed_pair`]): a one-lane product a lane, in the
+             * source's operand order, which the sum reading the pair
+             * reads as a `vec2` and so stays an `fadd` (fmafuse_vs_q's
+             * `FMA.v2f16 r0, 0x40000000.neg.h11, r0^.h00, 0x0.neg`, `FMA.v2f16
+             * r1, u5.w1, r1^.h00, 0x0.neg`, `MKVEC.v2i16 r0, r0^.h0,
+             * r1^.h0`, then `FADD_IMM.v2f16 r0, r0^, #0x38003800`) */
+            _ if crossed => {
+                for i in [k, k + 1] {
+                    let mut src = [x[0][i], x[1][i], u];
+                    for v in &mut src[..2] {
+                        if let Val::Const(c) = *v {
+                            *v = Val::Const(half(c)?);
+                        }
+                    }
+                    out[i] = Val::Lane(vs_node16w(vs, op, src, 1)?, 0);
+                }
             }
             _ => {
                 let v = vs_vec16(vs, p, q)?;
@@ -3978,6 +4003,116 @@ fn vs_alu16(
         }
     }
     Ok(())
+}
+
+/// The aligned lane pair `k` of a mediump vertex product ([`vs_alu16`])
+/// is cut into its lanes and stays cut through the late fusion
+/// (nir_opt_algebraic.py:3816-3820), as conditionals.fragment.2's is in
+/// the fragment walk (nir_fs.rs `Fs::unfused`). GLSL packs a vector
+/// constructor's constant arguments into one `ir_constant` in lane order
+/// (ast_function.cpp `emit_inline_vector_constructor`), so `vec4(z, c0,
+/// c1, c2)` of `const` floats is `vec4(z, k.x, k.y, k.z)`; after
+/// `nir_opt_copy_prop` the z,w pair reads `k.yz`, a swizzle across two
+/// 16-bit pairs, and `nir_lower_alu_width` cuts the product into two
+/// one-lane products (`alu_is_swizzled_in_bounds`, nir_lower_alu_width.c:
+/// 72-86), each folded with its constant. `nir_opt_vectorize` joins two
+/// such lanes only when the other operand's lanes are one value's (a
+/// texture result, measured on the shim but not pinned, as that shader
+/// differs from Mesa elsewhere: `vec4(c0, t.x, c1, c2) * t + 0.5` keeps
+/// `FMA.v2f16 r0, u6.w1, r1^, 0x38000000.h11`, `(-2.0, 9.0)` one word,
+/// and the walk's fusion stands for it); two values'
+/// lanes, as two narrowed sums are, stay apart, and the sum that reads
+/// them is `fadd(vec2(fmul, fmul), c)`, which the fusion does not match.
+/// Traced pass by pass on Mesa 26.2.1's drm-shim (`NIR_DEBUG=print_vs`):
+/// `fmul %8 (-2.0), %5` and `fmul %9 (9.0), %6` up to the end
+/// (fmafuse_vs_q, _r, _s). True when one side's two lanes are constants
+/// of such a constructor that its packing puts in two 16-bit pairs and the
+/// other side's two lanes are lanes of two values.
+fn vs_crossed_pair(m: &Module<'_>, s: &[ir::Src; 3], x: &[[Val; 4]; 2], k: usize, at: usize) -> bool {
+    (0..2).any(|j| {
+        if !(matches!(x[j][k], Val::Const(_)) && matches!(x[j][k + 1], Val::Const(_))) {
+            return false;
+        }
+        if !matches!((x[1 - j][k], x[1 - j][k + 1]), (Val::Lane(a, _), Val::Lane(b, _)) if a != b) {
+            return false;
+        }
+        let src = s[j];
+        /* a constructor: the front end's unnamed temporary */
+        let Some(&IrOp::LoadLocal { local, index: None, .. }) = m.def(src.val) else { return false };
+        if !m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) {
+            return false;
+        }
+        let comps = (m.comps_of(src.val) as usize).min(4);
+        let mut konst = [None; 4];
+        for (l, kc) in konst.iter_mut().enumerate().take(comps) {
+            *kc = vs_glsl_constant(m, src.val, l, at, 0);
+        }
+        /* with no computed lane the constant is the constructor itself,
+         * its pairs in bounds */
+        if !konst[..comps].contains(&Some(false)) {
+            return false;
+        }
+        let (a, b) = (src.swizzle[k] as usize & 3, src.swizzle[k + 1] as usize & 3);
+        if a >= comps || b >= comps || konst[a] != Some(true) || konst[b] != Some(true) {
+            return false;
+        }
+        /* each lane's place in the packed constant: the constant lanes
+         * before it */
+        let place = |l: usize| konst[..l].iter().try_fold(0usize, |n, c| c.map(|t| n + usize::from(t)));
+        matches!((place(a), place(b)), (Some(pa), Some(pb)) if pa / 2 != pb / 2)
+    })
+}
+
+/// Lane `lane` of IR value `v`, read before instruction `at`, is a constant
+/// expression of GLSL (a literal, a `const` variable, an operation on
+/// those), which a vector constructor packs with its other constant
+/// arguments ([`vs_crossed_pair`]): `Some(true)`; `Some(false)` for any
+/// other value, `None` where the IR does not tell. The vertex walk's
+/// reading of nir_fs.rs `glsl_constant`: the IR keeps no `const`
+/// qualifier, and the front end stores a `const` that folds at full width
+/// ([`Prec::High`], precision.rs). In a mediump product, the only caller's
+/// case, a highp float variable read is such a `const`: any other highp
+/// operand would make the product highp. A mediump float variable is no
+/// constant expression.
+fn vs_glsl_constant(m: &Module<'_>, v: ValueId, lane: usize, at: usize, depth: u8) -> Option<bool> {
+    if depth > 8 {
+        return None;
+    }
+    match *m.def(v)? {
+        IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_) => Some(true),
+        IrOp::Alu(op, s) => {
+            let mut all = Some(true);
+            for x in &s[..super::nir_fs::ir_arity(op)] {
+                match vs_glsl_constant(m, x.val, x.swizzle[lane] as usize & 3, at, depth + 1) {
+                    Some(true) => {}
+                    Some(false) => return Some(false),
+                    None => all = None,
+                }
+            }
+            all
+        }
+        IrOp::LoadLocal { local, index: None, .. } => {
+            let decl = m.locals.get(local.0 as usize)?;
+            if decl.name.is_empty() {
+                /* a constructor's temporary: the store of this lane */
+                for o in m.instrs[..at.min(v.0 as usize)].iter().rev() {
+                    if let IrOp::StoreLocal { local: l, index: None, src, write_mask } = *o {
+                        if l == local && write_mask >> lane & 1 != 0 {
+                            return vs_glsl_constant(m, src.val, src.swizzle[lane] as usize & 3, at, depth + 1);
+                        }
+                    }
+                }
+                return None;
+            }
+            match (decl.ty.scalar, m.local_prec_of(local)) {
+                (ir::ScalarType::F32, Prec::Medium) => Some(false),
+                (ir::ScalarType::F32, Prec::High) => Some(true),
+                _ => None,
+            }
+        }
+        IrOp::LoadLocal { .. } => None,
+        _ => Some(false),
+    }
 }
 
 /// [`vs_alu16`] of a vec3 or vec4 whose lanes are the halves of carried
@@ -11091,7 +11226,7 @@ fn walk<'s>(
             IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
                 if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_pairs16(&vs, m, w, &s, width)? =>
             {
-                vs_alu16(&mut vs, a, m, w, &s, width, &mut out)?;
+                vs_alu16(&mut vs, a, m, w, &s, width, id.0 as usize, &mut out)?;
             }
             /* a scalar mediump product or sum of a shader that halves a
              * mediump local again and again: fp16, its constant chains
