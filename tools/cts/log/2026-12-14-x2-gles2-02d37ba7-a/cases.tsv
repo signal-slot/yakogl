@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-x2-gles2-02d37ba7-a: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_nicest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_nicest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_nicest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_nicest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_nicest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_fastest	QualityWarning	-	
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_nicest	QualityWarning	-	

@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Results of the Armadillo-X2 dEQP-GLES2 tree entries 1-15 (selectors 0-14) at 02d37ba7, booted by U-Boot from the eMMC (uboot-mmc), written by tools/board.sh x2 tally.
