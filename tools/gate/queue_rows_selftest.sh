@@ -24,7 +24,7 @@
 #             both: the ERE runs a.b alone (an unescaped `.` would run aXb)
 # gate-row: row: tools   gate merge-queue rows: X and Z plans, squash and rebase counts (queue_rows_selftest.sh)
 # gate-row: run: tools/gate/queue_rows_selftest.sh
-# gate-row: scope: tools
+# gate-row: reads: tools/gate/queue_rows.sh tools/gate/queue_rows_selftest.sh tools/selftest_checks.sh
 set -u
 QR=$(realpath -- "$(dirname "$0")/queue_rows.sh")
 T=$(mktemp -d "${TMPDIR:-/tmp}/queue_rows.XXXXXX") || exit 2
