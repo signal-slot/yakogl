@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES3 image UB3 (measured on the reTerminal (CM4)): deqp-uart-tally.py --mustpass tools/cts/gles3-mustpass.txt UB3.console.txt
+UB3.console.txt: MISSING: no summary line
+mustpass cases with a result: 631 (of 631 seen)
+group                                       pass   fail    n/s  other
+ubo                                          631      0      0      0
+TOTAL                                        631      0      0      0
+(the pass / fail counts above are the result lines seen; the image's own counters:)
+  UB3: no counters; 631 result lines seen

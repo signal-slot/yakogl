@@ -1,0 +1,1186 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image VA1 at 84bc7a3e: the console of the run (README.md)
+23:01:43 [!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+23:01:43 Debian GNU/Linux 13 reterminal ttyS0
+23:01:43 
+23:01:43 My IP address is <addr> <addr6>
+23:01:43 
+23:01:43 reterminal login: [!p]104[?7h[6n[32766;32766H[6n[   44.168440] ------------[ cut here ]------------
+23:01:43 [   44.174119] WARNING: CPU: 2 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+23:01:43 [   44.186540] Modules linked in: xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 snd_seq_dummy snd_hrtimer snd_seq snd_seq_device tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc v3d gpu_sched hci_uart raspberrypi_hwmon drm_shmem_helper btbcm brcmfmac bluetooth als_ltr30x(O) brcmutil bcm2835_codec(C) bcm2835_isp(C) bcm2835_v4l2(C) cfg80211 industrialio_triggered_buffer bcm2835_mmal_vchiq(C) kfifo_buf ecdh_generic rpi_hevc_dec ecc videobuf2_vmalloc industrialio v4l2_mem2mem vc_sm_cma(C) rfkill videobuf2_dma_contig lis331dlh_i2c(O) videobuf2_memops i2c_brcmstb libaes videobuf2_v4l2 videodev videobuf2_common snd_bcm2835(C) raspberrypi_gpiomem mc nvmem_rmem gpio_keys joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 gpio_pca953x pinctrl_mcp23s08_i2c mipi_dsi(O) rtc_pcf8563 pinctrl_mcp23s08 regmap_i2c snd_soc_hdmi_codec snd_soc_core
+23:01:43 [   44.186732]  snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm drm_panel_orientation_quirks backlight i2c_bcm2835 cec uio_pdrv_genirq uio
+23:01:43 [   44.310268] CPU: 2 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+23:01:43 [   44.324351] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+23:01:43 [   44.330726] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+23:01:43 [   44.338341] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+23:01:43 [   44.346480] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+23:01:43 [   44.353062] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+23:01:43 [   44.359543] sp : ffffffc08002b8b0
+23:01:43 [   44.363956] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8045ed6800
+23:01:43 [   44.372263] x26: ffffffd3410a9bb8 x25: 0000000a4702cc55 x24: ffffff8046f67000
+23:01:43 [   44.380551] x23: ffffff8040c5d780 x22: 0000000000000001 x21: ffffff8041e38508
+23:01:43 [   44.388842] x20: ffffff8043c70080 x19: 0000000000000001 x18: ffffffffffffffff
+23:01:43 [   44.397117] x17: 656e2f74656e7265 x16: ffffffd3a413fff0 x15: 0000000000000000
+23:01:43 [   44.405384] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000266
+23:01:43 [   44.413649] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffd340e5c124
+23:01:43 [   44.421901] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000a48612900
+23:01:43 [   44.430149] x5 : 000000000000004c x4 : 0000000000000000 x3 : 0000000040000000
+23:01:43 [   44.438398] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+23:01:43 [   44.446631] Call trace:
+23:01:43 [   44.450083]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+23:01:43 [   44.456219]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+23:01:43 [   44.461998]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+23:01:43 [   44.467596]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+23:01:43 [   44.473624]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+23:01:43 [   44.480127]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+23:01:43 [   44.488722]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+23:01:43 [   44.494745]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+23:01:43 [   44.500762]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+23:01:43 [   44.508010]  drm_atomic_commit+0xc0/0x110 [drm]
+23:01:43 [   44.513684]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+23:01:43 [   44.521373]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+23:01:43 [   44.528696]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+23:01:43 [   44.534874]  platform_shutdown+0x2c/0x48
+23:01:43 [   44.539783]  device_shutdown+0x150/0x278
+23:01:43 [   44.544681]  kernel_restart+0x48/0xc0
+23:01:43 [   44.549307]  __do_sys_reboot+0x1a8/0x240
+23:01:43 [   44.554192]  __arm64_sys_reboot+0x2c/0x40
+23:01:43 [   44.559158]  invoke_syscall+0x50/0x120
+23:01:43 [   44.563847]  el0_svc_common.constprop.0+0x48/0xf0
+23:01:43 [   44.569486]  do_el0_svc+0x24/0x38
+23:01:43 [   44.573701]  el0_svc+0x30/0xf8
+23:01:43 [   44.577640]  el0t_64_sync_handler+0x120/0x130
+23:01:43 [   44.582896]  el0t_64_sync+0x190/0x198
+23:01:43 [   44.587438] ---[ end trace 0000000000000000 ]---
+23:01:43 [   44.617786] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+23:01:43 [   44.626230] gpio-keys gpio_keys: failed to shutdown
+23:01:43 [   44.632090] reboot: Restarting system with command '0 tryboot'
+23:01:43  27.95 [sdcard] pieeprom.upd not found
+23:01:43  27.96 [sdcard] recover4.elf not found
+23:01:43  27.00 [sdcard] recovery.elf not found
+23:01:43  27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+23:01:43  27.47 Read fixup4.dat bytes     5496 hnd 0x257
+23:01:43  27.50 0x00c03140 0x00000000 0x00001fff
+23:01:43  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+23:01:43  27.09 Starting start4.elf @ 0xfec00200 partition 0
+23:01:43  27.32 PCI0 reset
+23:01:43  27.82 +
+23:01:43 
+23:01:43 MESS:00:00:28.083156:0: arasan: arasan_emmc_open
+23:01:43 MESS:00:00:28.084817:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+23:01:43 MESS:00:00:28.205057:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+23:01:43 MESS:00:00:28.217928:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+23:01:43 MESS:00:00:28.268751:0: boot-part: 0 fs-type: 0
+23:01:43 MESS:00:00:28.270164:0: boot-part: 0 fs-type: 3
+23:01:43 MESS:00:00:28.274542:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+23:01:43 MESS:00:00:28.440906:0: brfs: File read: /mfs/sd/tryboot.txt
+23:01:43 MESS:00:00:28.443743:0: brfs: File read: 164 bytes
+23:01:43 MESS:00:00:28.528615:0: HDMI1:EDID error reading EDID block 0 attempt 0
+23:01:43 MESS:00:00:28.533122:0: HDMI1:EDID giving up on reading EDID block 0
+23:01:43 MESS:00:00:28.539068:0: brfs: File read: /mfs/sd/tryboot.txt
+23:01:43 MESS:00:00:28.543826:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+23:01:43 MESS:00:00:28.550790:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+23:01:43 MESS:00:00:29.052695:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+23:01:43 MESS:00:00:29.058334:0: *** Restart logging
+23:01:43 MESS:00:00:29.060978:0: brfs: File read: 164 bytes
+23:01:43 MESS:00:00:29.131313:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+23:01:43 MESS:00:00:29.136337:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+23:01:43 MESS:00:00:29.148777:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+23:01:43 MESS:00:00:29.158757:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+23:01:43 MESS:00:00:29.162572:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+23:01:43 MESS:00:00:29.171327:0: HDMI0: hdmi_pixel_encoding: 300000000
+23:01:43 MESS:00:00:29.176818:0: HDMI1: hdmi_pixel_encoding: 300000000
+23:01:43 MESS:00:00:29.193820:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+23:01:43 MESS:00:00:29.208161:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+23:01:43 MESS:00:00:29.211457:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+23:01:43 MESS:00:00:29.252287:0: brfs: File read: 56810 bytes
+23:01:43 MESS:00:00:29.270090:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+23:01:43 MESS:00:00:29.335553:0: brfs: File read: 5887 bytes
+23:01:43 MESS:00:00:29.338131:0: brfs: File read: /mfs/sd/tryboot.txt
+23:01:43 MESS:00:00:29.387827:0: brfs: File read: 164 bytes
+23:01:43 MESS:00:00:29.391528:0: brfs: File read: /mfs/sd/cmdline.txt
+23:01:43 MESS:00:00:29.395003:0: Read command line from file 'cmdline.txt':
+23:01:43 MESS:00:00:29.400837:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+23:01:43 MESS:00:00:29.550315:0: brfs: File read: 195 bytes
+23:01:43 MESS:00:00:32.360840:0: brfs: File read: /mfs/sd/yakogl-VA1.bin
+23:01:43 MESS:00:00:32.363654:0: Loaded 'yakogl-VA1.bin' to 0x200000 size 0x101b290
+23:01:43 MESS:00:00:32.370266:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+23:01:43 MESS:00:00:32.379045:0: uart: Set PL011 baud rate to 103448.300000 Hz
+23:01:43 MESS:00:00:32.385566:0: uart: Baud rate change done...
+23:01:43 MESS:00:00:32.387589:0:board: watchdog armed
+23:01:43 *** Booting Zephyr OS build af17c0c8aa2a ***
+23:01:43 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+23:01:43 v3d_deqp: build 84bc7a3e3
+23:01:43 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+23:01:43 v3d_deqp: the record at 210 s after boot at the latest
+23:01:43 V3D clock 250000000 -> 500000000 Hz (0)
+23:01:43 deqp: case filter 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.*'
+23:01:43 Writing test log into deqp.qpa
+23:01:43 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+23:01:43   target implementation = 'YakoGL-Zephyr'
+23:01:43 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+23:01:43 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+23:01:43 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+23:01:43 osal(v3d): UIFCFG 0x00000045
+23:01:43 osal(v3d): ready: carve-out 48 MiB at phys 0x33ab000, GPU VA 0x181000..0x3100000
+23:01:43 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+23:01:43 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+23:01:43 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+23:01:43 yakogl/v3d: clear program built: 400 bytes of code
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.2'..
+23:01:43 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x20107c ca 0x20107c ra 0x0 qba 0x201000 qea 0x20107c ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+23:01:43 yakogl/v3d: binner pool after job 2: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.2
+23:01:43 v3d_deqp: case #0 P 256ms k2/9 c20164/20177 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.3'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.3
+23:01:43 v3d_deqp: case #1 P 128ms k2/9 c20176/20189 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.3
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.4'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.4
+23:01:43 v3d_deqp: case #2 P 129ms k2/9 c20188/20201 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.4
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.5'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.5
+23:01:43 v3d_deqp: case #3 P 130ms k2/9 c20200/20213 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.5
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.6'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.6
+23:01:43 v3d_deqp: case #4 P 129ms k2/9 c20212/20225 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.6
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.7'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.7
+23:01:43 v3d_deqp: case #5 P 132ms k2/9 c20224/20237 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.7
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.8
+23:01:43 v3d_deqp: case #6 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #7 P 128ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #8 P 130ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #9 P 130ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #10 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #11 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #12 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #13 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #14 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #15 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #16 P 133ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #17 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #18 P 130ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #19 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #20 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #21 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #22 P 133ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #23 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #24 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #25 P 134ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #26 P 135ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #27 P 133ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #28 P 133ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #29 P 133ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #30 P 135ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #31 P 135ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_byte2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #32 P 73ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #33 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #34 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #35 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #36 P 75ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #37 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #38 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #39 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #40 P 73ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #41 P 74ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #42 P 73ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #43 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #44 P 72ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #45 P 73ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #46 P 74ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #47 P 74ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #48 P 74ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #49 P 74ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #50 P 75ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #51 P 76ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #52 P 75ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #53 P 75ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #54 P 74ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #55 P 75ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #56 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_fixed2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #57 P 128ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #58 P 127ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #59 P 127ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #60 P 128ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #61 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #62 P 127ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #63 P 127ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #64 P 128ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #65 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #66 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #67 P 127ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #68 P 127ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #69 P 127ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #70 P 128ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #71 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #72 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #73 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #74 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #75 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #76 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #77 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #78 P 130ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #79 P 129ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #80 P 131ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #81 P 132ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_short2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #82 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #83 P 76ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #84 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #85 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #86 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #87 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #88 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #89 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #90 P 78ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #91 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #92 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #93 P 77ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #94 P 76ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #95 P 78ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #96 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #97 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #98 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #99 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #100 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #101 P 81ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #102 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #103 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #104 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #105 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #106 P 82ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_byte2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #107 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #108 P 78ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #109 P 78ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #110 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #111 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #112 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #113 P 78ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #114 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #115 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #116 P 81ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_fixed2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #117 P 78ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #118 P 78ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #119 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #120 P 79ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #121 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #122 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #123 P 81ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #124 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #125 P 82ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #126 P 83ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_byte2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43 v3d_deqp: case #127 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_fixed2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43 v3d_deqp: case #128 P 81ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_fixed2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43 v3d_deqp: case #129 P 80ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43 v3d_deqp: case #130 P 82ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_unsigned_byte2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_unsigned_short2_vec2'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43 v3d_deqp: case #131 P 83ms k2/9 c20236/20249 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.input_types.3_unsigned_short2_vec2_unsigned_short2_vec2_unsigned_short2_vec2
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_buffer_buffer'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_buffer_buffer
+23:01:43 v3d_deqp: case #132 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_buffer_buffer
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_buffer_user_ptr'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_buffer_user_ptr
+23:01:43 v3d_deqp: case #133 P 127ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_buffer_user_ptr
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_user_ptr_buffer'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_user_ptr_buffer
+23:01:43 v3d_deqp: case #134 P 127ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_user_ptr_buffer
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_user_ptr_user_ptr'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_user_ptr_user_ptr
+23:01:43 v3d_deqp: case #135 P 128ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_buffer_user_ptr_user_ptr
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_buffer_buffer'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_buffer_buffer
+23:01:43 v3d_deqp: case #136 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_buffer_buffer
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_buffer_user_ptr'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_buffer_user_ptr
+23:01:43 v3d_deqp: case #137 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_buffer_user_ptr
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_user_ptr_buffer'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_user_ptr_buffer
+23:01:43 v3d_deqp: case #138 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.storage.3_user_ptr_user_ptr_buffer
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_0
+23:01:43 v3d_deqp: case #139 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_17
+23:01:43 v3d_deqp: case #140 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_32
+23:01:43 v3d_deqp: case #141 P 133ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_8
+23:01:43 v3d_deqp: case #142 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_0_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_0
+23:01:43 v3d_deqp: case #143 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_17
+23:01:43 v3d_deqp: case #144 P 133ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_32
+23:01:43 v3d_deqp: case #145 P 133ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_8
+23:01:43 v3d_deqp: case #146 P 131ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_17_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_0
+23:01:43 v3d_deqp: case #147 P 133ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_17
+23:01:43 v3d_deqp: case #148 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_32
+23:01:43 v3d_deqp: case #149 P 133ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_8
+23:01:43 v3d_deqp: case #150 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_32_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_0
+23:01:43 v3d_deqp: case #151 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_17
+23:01:43 v3d_deqp: case #152 P 132ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_32
+23:01:43 v3d_deqp: case #153 P 133ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_8
+23:01:43 v3d_deqp: case #154 P 133ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_0_float2_8_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_0
+23:01:43 v3d_deqp: case #155 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_17
+23:01:43 v3d_deqp: case #156 P 123ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_32
+23:01:43 v3d_deqp: case #157 P 123ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_8
+23:01:43 v3d_deqp: case #158 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_0_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_0
+23:01:43 v3d_deqp: case #159 P 123ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_17
+23:01:43 v3d_deqp: case #160 P 126ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_32
+23:01:43 v3d_deqp: case #161 P 123ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_8
+23:01:43 v3d_deqp: case #162 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_17_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_0
+23:01:43 v3d_deqp: case #163 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_17
+23:01:43 v3d_deqp: case #164 P 125ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_32
+23:01:43 v3d_deqp: case #165 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_8
+23:01:43 v3d_deqp: case #166 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_32_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_0
+23:01:43 v3d_deqp: case #167 P 123ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_17
+23:01:43 v3d_deqp: case #168 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_32
+23:01:43 v3d_deqp: case #169 P 123ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_8
+23:01:43 v3d_deqp: case #170 P 124ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_17_float2_8_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_0
+23:01:43 v3d_deqp: case #171 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_17
+23:01:43 v3d_deqp: case #172 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_32
+23:01:43 v3d_deqp: case #173 P 119ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_8
+23:01:43 v3d_deqp: case #174 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_0_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_0
+23:01:43 v3d_deqp: case #175 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_17
+23:01:43 v3d_deqp: case #176 P 119ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_32
+23:01:43 v3d_deqp: case #177 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_8
+23:01:43 v3d_deqp: case #178 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_17_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_0
+23:01:43 v3d_deqp: case #179 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_17
+23:01:43 v3d_deqp: case #180 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_32
+23:01:43 v3d_deqp: case #181 P 119ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_8
+23:01:43 v3d_deqp: case #182 P 119ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_32_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_0
+23:01:43 v3d_deqp: case #183 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_17
+23:01:43 v3d_deqp: case #184 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_32
+23:01:43 v3d_deqp: case #185 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_8
+23:01:43 v3d_deqp: case #186 P 118ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_32_float2_8_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_0
+23:01:43 v3d_deqp: case #187 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_17
+23:01:43 v3d_deqp: case #188 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_32
+23:01:43 v3d_deqp: case #189 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_8
+23:01:43 v3d_deqp: case #190 P 131ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_0_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_0
+23:01:43 v3d_deqp: case #191 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_17
+23:01:43 v3d_deqp: case #192 P 131ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_32
+23:01:43 v3d_deqp: case #193 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_8
+23:01:43 v3d_deqp: case #194 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_17_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_0
+23:01:43 v3d_deqp: case #195 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_17
+23:01:43 v3d_deqp: case #196 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_32
+23:01:43 v3d_deqp: case #197 P 131ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_8
+23:01:43 v3d_deqp: case #198 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_32_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_0'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_0
+23:01:43 v3d_deqp: case #199 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_0
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_17'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_17
+23:01:43 v3d_deqp: case #200 P 130ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_17
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_32'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_32
+23:01:43 v3d_deqp: case #201 P 131ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_32
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 Test case 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_8'..
+23:01:43 deqp: Pass dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_8
+23:01:43 v3d_deqp: case #202 P 131ms k2/9 c20236/20285 r0 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.stride.3_float2_8_float2_8_float2_8
+23:01:43   Pass (Pass)
+23:01:43 
+23:01:43 DONE!
+23:01:43 
+23:01:43 Test run totals:
+23:01:43   Passed:        203/203 (100.0%)
+23:01:43   Failed:        0/203 (0.0%)
+23:01:43   Not supported: 0/203 (0.0%)
+23:01:43   Warnings:      0/203 (0.0%)
+23:01:43   Waived:        0/203 (0.0%)
+23:01:43 deqp: done: 203 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+23:01:43 deqp: summary: 203 cases begun, 203 with a result, 0 without
+23:01:43 v3d_deqp DONE, all passed: build 84bc7a3e3, filter 'dEQP-GLES3.functional.vertex_arrays.multiple_attributes.*'
+23:01:43   203 cases in 22338 ms, record at 22 s after boot, reset at ~250 s
+23:01:43   totals: P 203  (R: not passed, a draw was refused in it; passed with one refused: 0)
+23:01:43   done: 203 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+23:01:43   summary: 203 cases begun, 203 with a result, 0 without
+23:01:43   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 9; slowest #0 256 ms
+23:01:43   carve-out (KiB, of 48636): after #0 20164, last 20236, high-water 20285
+23:01:43   jobs: slow in 0 cases; no job hung or timed out
+23:01:43 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x20107c ca 0x20107c ra 0x0 qba 0x201000 qea 0x20107c ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+23:01:43 FIRST FAILURE: none (no timeout)
+23:01:43 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+23:01:43 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+23:01:43 binning by interrupt (IRQ 106): 406 interrupts, 0 overflow blocks fed by the ISR
+23:01:43 carve-out: 20193792 bytes used now, 20772096 at most, of 49803264; 0 frees held
+23:01:43 osal(v3d): pending frees: high-water 2/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+23:01:43 carve-out find: 444 calls, 14542 map reads (32 a call, at most 1153 in one); free runs 3, longest 29061120 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+23:01:43 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 406 jobs ended; emitted 4060, skipped 0; groups compared 0, mismatches 0
+23:01:43 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+23:01:43 UIFCFG 0x00000045 (read at init)
+23:01:43 log: 0 causes logged once, 0 repeats not printed
+23:01:43 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+23:01:43     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+23:01:43   128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+23:01:43 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+23:01:43 driver: osal(v3d): UIFCFG 0x00000045
+23:01:43 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33ab000, GPU VA 0x181000..0x3100000
+23:01:43 driver: ... 6 more lines (UART)
+23:01:43 v3d_deqp: build 84bc7a3e3 DONE, all passed: 203 cases, P 203 F 0 R 0 N 0 other 0
