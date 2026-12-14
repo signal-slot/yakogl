@@ -61,9 +61,10 @@
 # deps-env.sh --check is what every host and image is judged by. --build is
 # for hosts and images, run on purpose; the gate builds only the entries
 # marked job_built (today one pinned file, one small program, one QEMU binary
-# and one source tarball from pinned sources, two corpora and one harvest at
-# pinned commits). The marks are the one list of them: the gate's build step
-# and its warm check both read it from the tree being tested.
+# and one source tarball from pinned sources, one compiler target of the
+# pinned Mesa tarball, two corpora and one harvest at pinned commits). The
+# marks are the one list of them: the gate's build step and its warm check
+# both read it from the tree being tested.
 #
 # A new board-less entry the gate needs is marked job_built, unless the
 # image already carries it. The gate image is captured only from a green job
@@ -222,6 +223,48 @@ packages.portage = [
   "sys-devel/bison", "sys-devel/flex", "llvm-core/clang", "llvm-core/llvm", "dev-util/spirv-llvm-translator",
   "dev-util/spirv-tools", "dev-util/spirv-headers", "dev-build/meson", "dev-build/ninja", "dev-python/mako",
   "dev-python/packaging", "x11-libs/libdrm", "app-arch/zstd",
+]
+
+[[dep.inputs]]
+url = "https://archive.mesa3d.org/mesa-26.2.1.tar.xz"
+sha256_from = "third_party/mesa-26.2.1/UPSTREAM:tarball-sha256"
+
+[[dep]]
+name = "V3D_SHC"
+job_built = true
+path = "mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc"
+marker = "mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc"
+note = "Mesa 26.2.1's v3d_shc (tools/v3d/v3d_shc.c), the V3D 4.2/7.1 shader tool of the 7.1 reference rows (tools/v3d/README.md, 'Set up once'; gltest_mesa71, v3d71_mesa_corpus, v3d71_verify_corpus); without it they are a gap, never a pass. The binary stays in its build tree, which gltest_mesa71.sh reads beside it (libbroadcom_v3d.a, compile_commands.json), so the tree is built in place: meson writes absolute paths, a renamed tree would break them. The binary is the marker, linked last and removed again when it does not run. The same tree carries libbroadcom_cle.a, so it is also a MESA_V3D_TREE (tools/v3d/README.md), which this entry does not set. Only the v3d_shc target is built (a few minutes), so the gate job builds it on a machine that lacks it"
+build = '''
+work="$DEPS/mesa-v3d"
+src="$work/mesa-26.2.1"
+rm -rf "$work"
+mkdir -p "$work"
+tar -C "$work" -xf "$DEPS/downloads/mesa-26.2.1.tar.xz"
+cp tools/v3d/v3d_shc.c "$src/src/broadcom/v3d_shc.c"
+patch -d "$src" -p1 < tools/v3d/mesa-v3d_shc.patch
+meson setup "$src/build-v3d" "$src" -Dgallium-drivers=v3d -Dvulkan-drivers= -Dplatforms= \
+  -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dllvm=disabled -Dtools=
+ninja -C "$src/build-v3d" src/broadcom/v3d_shc src/broadcom/cle/libbroadcom_cle.a
+shc="$src/build-v3d/src/broadcom/v3d_shc"
+# It must run: without its two SPIR-V files it prints its usage and exits 2.
+rc=0
+"$shc" > "$work/v3d_shc-usage.txt" 2>&1 || rc=$?
+if [ "$rc" -ne 2 ] || ! grep -q '^usage: v3d_shc ' "$work/v3d_shc-usage.txt"; then
+  cat "$work/v3d_shc-usage.txt"
+  rm -f "$shc"
+  echo "V3D_SHC: $shc does not run (exit $rc, no usage line)" >&2
+  exit 1
+fi
+'''
+packages.apt = [
+  "gcc", "g++", "pkg-config", "bison", "flex", "meson", "ninja-build", "python3-mako", "python3-yaml", "python3-packaging",
+  "libdrm-dev", "libexpat1-dev", "zlib1g-dev", "libzstd-dev", "patch", "xz-utils",
+]
+packages.portage = [
+  "sys-devel/gcc", "virtual/pkgconfig", "sys-devel/bison", "sys-devel/flex", "dev-build/meson", "dev-build/ninja",
+  "dev-python/mako", "dev-python/pyyaml", "dev-python/packaging", "x11-libs/libdrm", "dev-libs/expat", "sys-libs/zlib",
+  "app-arch/zstd", "sys-devel/patch", "app-arch/xz-utils",
 ]
 
 [[dep.inputs]]
