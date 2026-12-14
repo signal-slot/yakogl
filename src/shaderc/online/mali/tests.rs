@@ -1363,7 +1363,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         /* a texel pair neither in order nor swapped (`.yx` is lowered:
          * gm2_texswz_3) */
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v).xzyw; }", MaliError::TexLanes),
-        (FS, "precision mediump float; uniform highp sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v); }", MaliError::TexHighp),
+        /* a highp sampler's texels an operation of a mediump shader reads:
+         * Mesa's `.32` look-up and fp32 arithmetic (stored as they are,
+         * they are its 16-bit look-up: deqp_texhighp_uniform_value_sampler) */
+        (FS, "precision mediump float; uniform highp sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v) * 0.5; }", MaliError::TexHighp),
         /* the discard forms no reference draws: a highp shader's
          * unconditional one (a mediump shader's is lowered:
          * deqp_ctrlflow_disc_basic_always); in a block with another

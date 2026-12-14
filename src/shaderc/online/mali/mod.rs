@@ -1410,8 +1410,15 @@ fn compile_stage<'s>(
                 .uniforms
                 .iter()
                 .find(|u| u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK && u.binding == t.sampler);
-            /* a highp shader's look-up takes it at 32 bits */
-            let taken = fs.highp;
+            /* a highp shader's look-up takes it at 32 bits; a mediump
+             * shader's whose texels no operation reads, only the mediump
+             * colour's store, is Mesa's 16-bit look-up:
+             * `nir_opt_16bit_tex_image` folds the store's `f2fmp` into it
+             * (deqp_texhighp_uniform_value_sampler's `TEX_SINGLE ... .16`).
+             * Texels an operation reads stay fp32 in Mesa, a `.32` look-up
+             * and fp32 arithmetic: no reference */
+            let read = |v: &nir::Val| matches!(*v, nir::Val::Lane(n, _) | nir::Val::Pair(n, _) if n == t.node);
+            let taken = fs.highp || !f.nir.nodes[..f.nir.n].iter().any(|d| d.src.iter().any(read));
             if !taken && decl.is_some_and(|u| matches!(prec(u.name), Some(Precision::High))) {
                 return Err(MaliError::TexHighp);
             }
