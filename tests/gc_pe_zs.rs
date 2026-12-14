@@ -4,6 +4,7 @@
 //! (`DISABLE_ZS`), against Mesa 26.2.1 etnaviv and against today's inline
 //! code in backend.rs `emit_pe_state` for every target with a depth or
 //! stencil attachment.
+#![cfg(feature = "gpu-vivante")]
 
 #[path = "../src/vivante/pe_zs.rs"]
 mod pe_zs;
