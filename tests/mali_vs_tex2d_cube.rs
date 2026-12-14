@@ -30,9 +30,10 @@
 //! the vertex stage's sampler and texture descriptors and the resource
 //! table they sit in), and what the compiler does with each text at the tip:
 //! the plain-uniform text is byte-equal (since plan #387's mali-train-5h-v),
-//! dEQP's own compiles with other words than Mesa's and the same two handle
-//! words. A change of either moves its
-//! pin in the same commit.
+//! and so is dEQP's own against the same reference, with the same two
+//! handle words (since plan #435's intval-lower-i1b: the struct members'
+//! look-ups are fp16, nir.rs `vs_tex_to_medium_local`). A change of either
+//! moves its pin in the same commit.
 //!
 //! gl_ref.py's textures are not dEQP's: a 2x2 RGBA8 texture and a 16x16
 //! RGBA8 cube of five levels under `GL_NEAREST_MIPMAP_NEAREST`, where dEQP
@@ -195,8 +196,8 @@ fn vs_tex2d_cube() {
 }
 
 /// At the tip the plain-uniform text is byte-equal (`vs_tex2d_cube`), and
-/// dEQP's own text compiles with other words than Mesa's (the struct's
-/// members read as fp32) around the same two handle words.
+/// so is dEQP's own text (the struct's members, whose look-ups read as fp16
+/// since intval-lower-i1b), with the same two handle words.
 #[test]
 #[cfg_attr(
     feature = "report-es2",
@@ -216,8 +217,9 @@ fn compiler_pinned() {
                     changed.push(format!("dEQP's text: the {what} handle {word:08x} is not one FAU word"));
                 }
             }
-            if mali_ref::differences(&r, &pair).is_empty() {
-                changed.push("dEQP's text: now byte-equal to Mesa's; pin it with a byte-compare".into());
+            let d = mali_ref::differences(&r, &pair);
+            if !d.is_empty() {
+                changed.push(format!("dEQP's text: differs from Mesa's:\n{}", d.join("\n")));
             }
         }
         Err(e) => changed.push(format!("dEQP's text: no longer compiles: {e}")),

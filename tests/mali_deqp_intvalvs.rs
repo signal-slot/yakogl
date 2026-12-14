@@ -52,7 +52,20 @@ const LOWERED: &[&str] = &[
      * of a `mat3` compare and a `bvec4` mask (nir_fs.rs
      * `Fs::mix_product`, two masks). */
     "rnd90",
+    /* plan #435 intval-lower-i1b: the struct-member samplers' fp16
+     * look-ups and Mesa's order of their descriptors (nir.rs
+     * `vs_tex_to_medium_local`, `vs_sampler_key`; the same pairs as
+     * tests/mali_deqp_intval_i1.rs `structinarr`, `arrinstruct`, `nested`) */
+    "tex_ais8",
+    "tex_nsa9",
+    "tex_sia6",
 ];
+
+/// The [`LOWERED`] references whose vertex shader reads a cube: a build
+/// that reports ES 2.0 reads it as the 2D array of its faces
+/// (`cube_noseam`), other words than the reference's, so their tests are
+/// ignored there and the ES 3.0 rows pin them.
+const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -60,17 +73,16 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
 /// the vertex shader compiles ([`TEXT_LANE`]).
-const REFUSED: &[(&str, &str)] = &[
-    ("rnd71", TEXT_LANE),
-    ("rnd75", TEXT_LANE),
-    ("rnd82", TEXT_INT),
-    ("rnd94", TEXT_INT),
-    ("tex_ais8", TEXT_INT),
-    ("tex_nsa9", TEXT_INT),
-    ("tex_sia6", TEXT_INT),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("rnd71", TEXT_LANE), ("rnd75", TEXT_LANE), ("rnd82", TEXT_CUBE_ELEMENT), ("rnd94", TEXT_INT)];
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
+
+/// rnd82's vertex shader compiles since plan #435 intval-lower-i1b (its
+/// struct's look-up is fp16, tests/mali_deqp_intval_i1.rs); the pair stops
+/// at the fragment shader's cube look-up through `u_var3.m0[2]`.
+const TEXT_CUBE_ELEMENT: &str =
+    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
 
 /// (rnd90's fragment chain is lowered since F2C-5, [`LOWERED`].)
 /// The vertex shader compiles (rnd75 since IVS1, rnd71 and rnd90 since
@@ -239,7 +251,10 @@ fn rnd94() {
 /// struct of samplers and sampler arrays: eight `compare_vec4` of look-ups
 /// (NP). Drawn as `tex_sia6`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn tex_ais8() {
     mali_ref::assert_matches("deqp_intvalvs_tex_ais8");
 }
@@ -249,7 +264,10 @@ fn tex_ais8() {
 /// the nested structs with sampler leaves: nine `compare_vec4` of look-ups
 /// (NP). Drawn as `tex_sia6`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn tex_nsa9() {
     mali_ref::assert_matches("deqp_intvalvs_tex_nsa9");
 }
@@ -259,7 +277,10 @@ fn tex_nsa9() {
 /// vertex texture look-ups, products only (NP). Drawn with struct-member
 /// samplers bound (the note, section 6).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn tex_sia6() {
     mali_ref::assert_matches("deqp_intvalvs_tex_sia6");
 }
@@ -370,7 +391,11 @@ fn refusals_pinned() {
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {
                 let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
+                /* (a build that reports ES 2.0 reads a vertex cube as the
+                 * 2D array of its faces: other words than Mesa's ES 3.0
+                 * ones, which the ES 3.0 rows pin) */
+                let es2_cube = cfg!(feature = "report-es2") && VS_CUBE.contains(name);
+                if !d.is_empty() && !es2_cube {
                     changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
                 }
             }
