@@ -72,7 +72,7 @@
 use super::nir::{self, Alu, Kind, Nir, Val};
 use super::nir_fs::{Fs, TexCoord, FRAG_Z, POINT_COORD};
 use super::{Defect, MaliError};
-use crate::shaderc::online::ir::{IoKind, Module, INTERP_FLAT};
+use crate::shaderc::online::ir::{IoKind, Module, ValueId, INTERP_FLAT};
 
 /// The moved expressions one program may carry.
 pub const MAX_MOVED: usize = 4;
@@ -412,6 +412,14 @@ fn flag(f: &Fs<'_>, m: &Module<'_>, v: Val, depth: u8) -> Flag {
          * 1.0, 1.0) + v_b` stays whole in the fragment shader, its varying
          * program the plain copies */
         Kind::Alu(_) if f.is_vector_node(n) => Flag::Unmovable,
+        /* the same of a lane whose IR operation is wider than one lane,
+         * when the other lanes folded to constants here and left one node:
+         * scalar_conversion.combined.36's `vec4(-0.75, e, -0.75, d) *
+         * vec4(c, b, 0, a)` with the link's `d = -0.75` is one vec4 `fmul`
+         * to the linker, and its lane w stays in the fragment shader
+         * (deqp_linkvs_scalar36: `FMA.f32 r0, u2.w0, r0, 0x0.neg` there,
+         * the vertex shader's `a = v * 2.0` the plain `FADD.f32 r0, r0, r0`) */
+        Kind::Alu(_) if m.lanes_of(ValueId(u32::from(f.origin[n as usize]))).is_some_and(|w| w > 1) => Flag::Unmovable,
         /* an operation inside an `if`: no reference moves one (every
          * femtovg chain the link moves stands before the scissor `if`) */
         Kind::Alu(_) if nir.block[n as usize] != 0 => Flag::Unmovable,
