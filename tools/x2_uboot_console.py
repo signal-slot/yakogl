@@ -82,7 +82,8 @@ board may sit at a prompt this tool cannot read: Ctrl-C and `boot` are typed
 blind then as well (at a Linux login that is a wrong user name, no more).
 After every `boot`, blind or not, the tool reads the console until the kernel
 line comes (or KERNEL_BOUND, for a board that does not answer): the session
-never ends with the board's answer to its last line unread.
+never ends with the board's answer to its last line unread. A console that
+closes after the kernel line only ends the --tail capture early.
 The tool never sends a CR of its own: at U-Boot's prompt an empty line
 repeats the last command.
 
@@ -548,16 +549,17 @@ class Session:
 
     def watch_kernel(self, bound):
         """After `boot` or `go`: read the console until the kernel line, then
-        the tail. True when the kernel line came within `bound` s. A console
-        that closes after the kernel line ends the tail: what was read stays
-        the result."""
+        the tail. True when the kernel line came within `bound` s. The tail
+        is what the board printed after it: a console that closes during the
+        tail ends the tail; what was read stays the result, the kernel had
+        started."""
         try:
             back = self.until(lambda: KERNEL_RX.search(self.since), bound)
             if back:
                 try:
                     self.until(lambda: False, self.tail)
                 except _Closed:
-                    self.ev("the console closed after the kernel line")
+                    self.ev("the console closed during the tail, after the kernel line")
         except _Stop:
             back = None
         return bool(back)
