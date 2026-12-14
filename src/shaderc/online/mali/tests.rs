@@ -13059,3 +13059,23 @@ fn a_varying_read_only_by_a_moved_expression_loses_its_store_and_one_with_anothe
         "v_in1 is not stored"
     );
 }
+
+/// A float varying set from a folded vector swizzle, then set again on one
+/// side of an `if` from a folded `float(q)` of an int constant (dEQP
+/// conditionals.combined.37's `g`): the swizzle's constant fills every lane
+/// of the source and the conversion's only the first, so with every source
+/// lane stored, lane y joins 2.0 with an undef (a `sel` the link's constant
+/// pass refuses with `ControlFlow`). The store holds the declared lane
+/// alone and `vs_constants` returns it. Revert check: without nir.rs's trim
+/// of a varying's store to its declared components this test fails with
+/// `ControlFlow` (`g = 2.0` on the `if` side does not: a literal fills
+/// every lane, as the swizzle does).
+#[test]
+fn a_float_varying_set_on_one_side_of_an_if_keeps_its_lane() {
+    let vs = "attribute vec4 p;\nattribute float r;\nconst int q = 2;\nvarying mediump float g;\n\
+              void main()\n{\n\tgl_Position = p;\n\tg = vec4(2.0, 1.0, 3.0, 4.0).yx.t;\n\
+              \tif (r > 0.0)\n\t\tg = float(q);\n}\n";
+    let v = store::with_scratch(|s| super::vs_constants(vs.as_bytes(), s)).expect("free");
+    let v = v.unwrap_or_else(|e| panic!("vs_constants refused: {e:?}"));
+    assert_eq!(v.get(0, 0), Some(2.0f32.to_bits()), "{v:?}");
+}
