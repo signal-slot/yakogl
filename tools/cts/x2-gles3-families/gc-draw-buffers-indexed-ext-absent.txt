@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-draw-buffers-indexed-ext-absent: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
+# Cause: The cases end NotSupported because the board's GL does not report GL_EXT_draw_buffers_indexed (and GL_KHR_blend_equation_advanced for the advanced_blend_eq cases): the console message of each case says so (es3fDrawBuffersIndexedTests.cpp, es3fNegativeFragmentApiTests.cpp). Whether to add the extension is not decided.
+# issue: to be filed (proposed: 'GL_EXT_draw_buffers_indexed not exposed: draw_buffers_indexed and negative_api.fragment *i cases NotSupported'); run: #24
+dEQP-GLES3.functional.draw_buffers_indexed.*	not supported
+dEQP-GLES3.functional.negative_api.fragment.*i	GL_EXT_draw_buffers_indexed is not supported
