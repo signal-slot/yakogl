@@ -26,11 +26,12 @@
 # main together (one renames what the other starts to use). The queue
 # builds each entry on main plus the entries ahead of it, and its run checks
 # that tree for the rows reached both by the pull request's change and by
-# what its own run did not see (main's moves since its fork, the entries
-# ahead): tools/gate/queue_rows.sh, docs/ci.md section 3.10. Every row the
-# change reaches again would double the runners' load and outlast the
-# queue's check timeout; a row reached by one side only is the pull
-# request's run's or the nightly's. No row in both: the run passes at once.
+# what its own run did not see (main's moves since the main commit its green
+# run merged it onto, the entries ahead): tools/gate/queue_rows.sh,
+# docs/ci.md section 3.10. Every row the change reaches again would double
+# the runners' load and outlast the queue's check timeout; a row reached by
+# one side only is the pull request's run's or the nightly's. No row in
+# both: the run passes at once.
 #
 # It needs what GitHub's hosted runners do not have: the PowerVR firmware
 # blob, Mesa's pco_shc, a west workspace with the Zephyr SDK, hal_nxp, a
@@ -82,7 +83,7 @@ on:
 
 permissions:
   contents: read
-  actions: read # the first step reads this workflow's earlier runs
+  actions: read # the first step reads this workflow's earlier runs, a merge group a pull request run's artifact
   pull-requests: read # and whether a pull request is still open
 
 # A pull request's run is replaced by the next push to it. The nightly and a
@@ -250,6 +251,20 @@ jobs:
             exit 1
           fi
           echo "testing $HEAD_SHA merged onto $BASE_REF at $(git rev-parse --short HEAD^1) (the run was created against $(git rev-parse --short "$GITHUB_SHA^1"))"
+          mkdir -p build/ci-base
+          git rev-parse HEAD^1 > build/ci-base/base
+          echo "$HEAD_SHA" > build/ci-base/head
+      # The main commit this run merged the head onto (its CI base). When the
+      # run is green, a merge-queue entry of the same head reads it
+      # (tools/ci/fetch_ci_base.py) and checks only what main gained after
+      # it (tools/gate/queue_rows.sh --ci-base).
+      - name: the main commit the head was merged onto (the CI base, for the merge queue)
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-ci-base
+          path: build/ci-base/
+          retention-days: 30
       - name: the distro packages deps.toml names, when the runner lacks one
         if: steps.seen.outputs.run == 'true'
         # A package that joins tools/cts/deps.toml (or the gate's own list in
@@ -369,7 +384,11 @@ jobs:
       # reads the record, so it reuses only passes of what is on main.
       # A merge group: the rows reached both by the pull request queued last
       # in the group and by what its own run did not see (header, "The merge
-      # queue"; tools/gate/queue_rows.sh). The group's head ref is
+      # queue"; tools/gate/queue_rows.sh): what main gained after the CI
+      # base its newest green run recorded (artifact gate-ci-base), or after
+      # its merge base when no such run is found. The entry stands on the
+      # group's parent commit (merge_group.base_sha: main's tip, or the head
+      # of the entry ahead). The group's head ref is
       # gh-readonly-queue/<base>/pr-<N>-<sha>; the pull request's head comes
       # from refs/pull/<N>/head, which the queue keeps fixed while it is
       # queued (a push removes it from the queue).
@@ -378,6 +397,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           pr=$(sed -nE 's,^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]+$,\2,p' <<<"$QUEUE_REF")
           [ -n "$pr" ] || { echo "::error::no pull request number in the merge group ref $QUEUE_REF"; exit 1; }
@@ -386,7 +406,8 @@ jobs:
           if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
             export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
           fi
-          "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/gate/queue_rows.sh origin/queued-pr HEAD 2>&1 | tee build/gate-ci.log
+          cibase=$(python3 -I tools/ci/fetch_ci_base.py "$(git rev-parse origin/queued-pr)") || cibase=
+          "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/gate/queue_rows.sh --ci-base "$cibase" origin/queued-pr "$QUEUE_BASE" HEAD 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
       - name: tools/check.sh (every row, main, nightly or by hand)
         if: steps.seen.outputs.run == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
