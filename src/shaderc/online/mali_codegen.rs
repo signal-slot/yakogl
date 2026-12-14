@@ -153,9 +153,8 @@ pub enum MaliError {
     UboFallback,
     /// A uniform block of more rows (uniforms and mediump array elements)
     /// than the layout's table (select.rs `MAX_LAYOUT_ROWS`) or of a load
-    /// past the push's 512-word table (fau.rs `push_ubo`), or a block the
-    /// program loads of more rows than the record keeps for the frame
-    /// (`MAX_UBO_ROWS`).
+    /// past the push's 512-word table (fau.rs `push_ubo`); the record keeps
+    /// every row of a block the program loads (`MAX_UBO_ROWS`).
     UboRowsFull,
     /// A constant product in a shape Mesa's algebraic rules move or fold:
     /// a constant times a product with a constant (GLSL IR's
@@ -457,7 +456,7 @@ impl MaliError {
                 "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet"
             }
             MaliError::UboRowsFull => {
-                "Valhall: a uniform block of more than 256 rows (uniforms and array elements) or 512 words, or a loaded one of more than 32 rows, is not lowered yet"
+                "Valhall: a uniform block of more than 256 rows (uniforms and array elements) or 512 words is not lowered yet"
             }
             MaliError::NegZeroShared => {
                 "Valhall: a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet"

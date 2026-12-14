@@ -10500,9 +10500,8 @@ fn unitype_166c_is_byte_equal_to_mesa_26_2_1() {
 
 /// The layout's rows: one per element of a mediump vec4 array (64 and 70
 /// for case 166's arms, the element's two fp16 words at `2e`), up to
-/// select.rs `MAX_LAYOUT_ROWS`; past it, or a loaded block past the
-/// record's `MAX_UBO_ROWS`, is the table's own refusal, not the FAU's
-/// `UboFallback` (which sel_u_fau130 keeps).
+/// select.rs `MAX_LAYOUT_ROWS`; past it is the table's own refusal, not
+/// the FAU's `UboFallback` (which sel_u_fau130 keeps).
 #[test]
 fn a_mediump_array_takes_one_layout_row_an_element_up_to_the_table() {
     let rows = |src: &str| {
@@ -10527,10 +10526,38 @@ fn a_mediump_array_takes_one_layout_row_an_element_up_to_the_table() {
                void main(){ gl_FragColor = a[199] + b[99]; }";
     assert_eq!(rows(two).err(), Some(MaliError::UboRowsFull));
     assert_eq!(gap(SHC_STAGE_FRAGMENT, two), MaliError::UboRowsFull);
-    /* a block the program loads keeps at most 32 rows for the frame */
+    /* a block the program loads keeps every row of its layout for the
+     * frame (once 32: `loaded_blocks_of_more_than_32_rows_are_kept`) */
     let loaded = "precision mediump float; uniform vec4 c[40]; uniform int i; void main(){ gl_FragColor = c[i]; }";
-    assert_eq!(gap(SHC_STAGE_FRAGMENT, loaded), MaliError::UboRowsFull);
+    assert_eq!(compile_alone(SHC_STAGE_FRAGMENT, loaded).expect("compiles").info.ubo.len(), 41);
     assert_eq!(gap(SHC_STAGE_VERTEX, SEL_U_FAU130), MaliError::UboFallback);
+}
+
+/// A block the program loads from a run-time array index keeps every row of
+/// its layout for the frame (select.rs `MAX_UBO_ROWS`, once 32 and then
+/// `UboRowsFull`): a mediump `vec4 c[40]` read at `c[i]` (41 rows, one an
+/// element and `i`), and a vertex shader of 40 float uniforms beside a
+/// `float w[4]` read at `w[i]` (42 rows: the vertex layout makes one row a
+/// uniform, or a struct member as dEQP-GLES2 light_amount's lights).
+#[test]
+fn loaded_blocks_of_more_than_32_rows_are_kept() {
+    let fs = "precision mediump float; uniform vec4 c[40]; uniform int i; void main(){ gl_FragColor = c[i]; }";
+    let f = compile_alone(SHC_STAGE_FRAGMENT, fs).expect("compiles");
+    assert_eq!(f.info.ubo.len(), 41);
+    let decls: String = (0..40).map(|k| format!("uniform float u{k}; ")).collect();
+    let sum: String = (0..40).map(|k| format!(" + u{k}")).collect();
+    let vs = format!(
+        "{decls}uniform float w[4]; uniform int i; attribute vec4 p; void main(){{ gl_Position = p * (w[i]{sum}); }}"
+    );
+    let v = compile_alone(SHC_STAGE_VERTEX, &vs).expect("compiles");
+    assert_eq!(v.info.ubo.len(), 42);
+    /* one block from word 0 up, as the frame takes it (frame.rs check_draw) */
+    let mut next = 0;
+    for r in v.info.ubo {
+        assert_eq!(r.word, next);
+        next += r.words();
+    }
+    assert_eq!(next, 45);
 }
 
 /* ---- 2D array textures (#33) ---------------------------------------- */

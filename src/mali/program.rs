@@ -49,7 +49,8 @@ pub struct StageMeta {
     npush: usize,
     sysvals: [Sysval; 3],
     nsysvals: usize,
-    /// The uniform block the shader loads ([`MaliShader::ubo`]).
+    /// The uniform block the shader loads ([`MaliShader::ubo`]): up to
+    /// every row of the compiler's layout (select.rs `MAX_UBO_ROWS`).
     ubo: [UboRow; MAX_UBO_ROWS],
     nubo: usize,
     varyings: u32,
@@ -76,12 +77,7 @@ impl StageMeta {
         }
         let mut ubo = [UboRow { dword: 0, word: 0, comps: 0, halves: false }; MAX_UBO_ROWS];
         for (i, r) in record.ubo.iter().enumerate() {
-            ubo[i] = UboRow {
-                dword: usize::from(r.dword),
-                word: usize::from(r.word),
-                comps: usize::from(r.comps),
-                halves: r.halves,
-            };
+            ubo[i] = UboRow { dword: r.dword, word: r.word, comps: r.comps, halves: r.halves };
         }
         let kind = |w: &FauWord| match *w {
             FauWord::BlendConstant(_) => Some(Sysval::BlendConstants),

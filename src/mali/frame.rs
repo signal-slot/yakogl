@@ -580,28 +580,47 @@ pub enum PushWord {
 /// bytes are the last row's end ([`ubo_block_bytes`]: the exact `Size` of
 /// the Buffer descriptor, 36 for case 122's `vec4 fcols[4]` and `int fidx`,
 /// 0dce654a8:tools/mali/board-ref/2026-10-20-mesa-refs/mesa/mesa-uniidxi.pandecode:261).
+/// Its fields are the compiler's (`u16`, select.rs `UboRow`), so a stage's
+/// meta holds a block of up to 256 rows (src/mali/program.rs `StageMeta`,
+/// on the draw's stack) in 2 KiB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UboRow {
-    pub dword: usize,
-    pub word: usize,
-    pub comps: usize,
+    pub dword: u16,
+    pub word: u16,
+    pub comps: u16,
     pub halves: bool,
 }
 
 impl UboRow {
     /// The 32-bit words the row takes.
     pub const fn words(&self) -> usize {
+        let comps = self.comps as usize;
         if self.halves {
-            self.comps.div_ceil(2)
+            comps.div_ceil(2)
         } else {
-            self.comps
+            comps
         }
+    }
+
+    /// Its first dword in the stage's GL uniform storage.
+    pub const fn dword(&self) -> usize {
+        self.dword as usize
+    }
+
+    /// Its first word in the block.
+    pub const fn word(&self) -> usize {
+        self.word as usize
+    }
+
+    /// Its components.
+    pub const fn comps(&self) -> usize {
+        self.comps as usize
     }
 }
 
 /// The bytes of a uniform block ([`UboRow`]): through its last row.
 pub fn ubo_block_bytes(rows: &[UboRow]) -> usize {
-    rows.iter().map(|r| 4 * (r.word + r.words())).max().unwrap_or(0)
+    rows.iter().map(|r| 4 * (r.word() + r.words())).max().unwrap_or(0)
 }
 
 /// `_mesa_float_to_half` (yakogl-core's, as above).
@@ -2908,7 +2927,7 @@ fn check_draw(
          * block from word 0 up (`emit_stage_uniforms` writes it so) */
         let mut next = 0;
         for r in m.ubo {
-            require(r.comps > 0 && r.dword + r.comps <= uniforms.len() && r.word == next, NOT_BUILT_UBO_BLOCK)?;
+            require(r.comps > 0 && r.dword() + r.comps() <= uniforms.len() && r.word() == next, NOT_BUILT_UBO_BLOCK)?;
             next += r.words();
         }
     }
@@ -3459,12 +3478,12 @@ fn emit_stage_uniforms(
             for k in 0..r.words() {
                 let value = if r.halves {
                     /* a half past the row (a float, a vec3's last word) is zero */
-                    let h = |c: usize| if c < r.comps { f32_to_f16(uniforms[r.dword + c]) as u32 } else { 0 };
+                    let h = |c: usize| if c < r.comps() { f32_to_f16(uniforms[r.dword() + c]) as u32 } else { 0 };
                     h(2 * k) | h(2 * k + 1) << 16
                 } else {
-                    uniforms[r.dword + k]
+                    uniforms[r.dword() + k]
                 };
-                desc.write(b, 4 * (r.word + k), &value.to_le_bytes())?;
+                desc.write(b, 4 * (r.word() + k), &value.to_le_bytes())?;
             }
         }
         Some(b)
