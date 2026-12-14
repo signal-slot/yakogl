@@ -8919,6 +8919,21 @@ fn kept_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[Val; 4]; MA
         return false;
     }
     let Some(head) = nodes.iter().find(|n| !matches!(n, Node::Instr(_))) else { return false };
+    /* a mediump `do .. while` whose body opens with its one inner loop,
+     * instructions alone around it, the tail test `if (c) {} else break;`
+     * on a run-time value: kept, the inner loop nested in it
+     * (deqp_cflow2_dw_tricky1: two kept do-whiles, the outer tail test
+     * `BRANCHZ +1` then `BRANCHZ -16`; [`walk_kept_loop`]'s `nested`) */
+    if let (false, Node::Loop { .. }, Some(&Node::If { cond: tc, then_: tt, else_: te })) =
+        (f.prec.highp, *head, nodes.iter().rev().find(|n| !matches!(n, Node::Instr(_))))
+    {
+        if tt.len == 0 && m.nodes_of(te) == [Node::Break] {
+            let k = nodes.len() - 1 - nodes.iter().rev().position(|n| !matches!(n, Node::Instr(_))).unwrap_or(0);
+            let one_loop = nodes[..k].iter().filter(|n| matches!(n, Node::Loop { .. })).count() == 1;
+            let plain = nodes[..k].iter().all(|n| matches!(n, Node::Instr(_) | Node::Loop { .. }));
+            return one_loop && plain && !ir_folds(m, tc.val, locals, 0);
+        }
+    }
     let Node::If { cond, then_, else_ } = *head else { return false };
     /* a mediump `do .. while` whose body opens with a plain `if`: its
      * test `if (c) {} else break;` is the body's last control node and its
@@ -8935,6 +8950,12 @@ fn kept_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[Val; 4]; MA
         if opens_plain && tt.len == 0 && m.nodes_of(te) == [Node::Break] {
             let k = nodes.len() - 1 - nodes.iter().rev().position(|n| !matches!(n, Node::Instr(_))).unwrap_or(0);
             return nodes[..k].iter().all(plain) && !ir_folds(m, tc.val, locals, 0);
+        }
+        /* or `do { ..; if (c1) break; ..; } while (c2);`: the two exits one
+         * terminator ([`break_before_tail`]) */
+        if let Some((kb, _)) = break_before_tail(m, body) {
+            let Node::If { cond: c1, .. } = nodes[kb] else { return false };
+            return !ir_folds(m, tc.val, locals, 0) && !ir_folds(m, c1.val, locals, 0);
         }
     }
     /* or `for (;;) { ..; if (c) break; .. }`, that `if` its one control
@@ -9188,6 +9209,125 @@ fn stored_lanes(m: &Module<'_>, body: ir::Range, masks: &mut [u8; MAX_LOCALS]) -
     Ok(colour)
 }
 
+/// A `do .. while` body `instrs; if (c1) break; instrs; if (c2) {} else
+/// break;` (the front end's tail test, `Lower::break_unless`), nothing else
+/// in it: the indices of the two `if`s. Mesa's `opt_loop_merge_terminators`
+/// (nir_opt_loop.c:554-602, 648-712) makes them one terminator
+/// `ior(inot(c2), c1)` at the tail, the instructions between them run
+/// before either exit (deqp_cflow2_ubreak_dw: `ICMP_OR.u32.eq`, the step's
+/// `IADD_IMM`, `ICMP_OR.s32.ge`, `LSHIFT_OR.i32`, one `BRANCHZ`). Taken
+/// only where no local those instructions store is read outside the loop,
+/// so that the exit sees no value the merge changed.
+fn break_before_tail(m: &Module<'_>, body: ir::Range) -> Option<(usize, usize)> {
+    let nodes = m.nodes_of(body);
+    let mut ifs = nodes.iter().enumerate().filter(|(_, n)| !matches!(n, Node::Instr(_)));
+    let (kb, &Node::If { then_: bt, else_: be, .. }) = ifs.next()? else { return None };
+    let (kt, &Node::If { then_: tt, else_: te, .. }) = ifs.next()? else { return None };
+    if ifs.next().is_some()
+        || m.nodes_of(bt) != [Node::Break]
+        || be.len != 0
+        || tt.len != 0
+        || m.nodes_of(te) != [Node::Break]
+    {
+        return None;
+    }
+    let loads = |l: ir::LocalId, nodes: &[Node]| {
+        nodes
+            .iter()
+            .filter(|n| matches!(**n, Node::Instr(id) if matches!(m.instr(id), Some(&ir::Op::LoadLocal { local, .. }) if local == l)))
+            .count()
+    };
+    for n in &nodes[kb + 1..kt] {
+        let Node::Instr(id) = *n else { return None };
+        match m.instr(id) {
+            Some(&ir::Op::StoreLocal { local, .. }) => {
+                let all = m
+                    .instrs
+                    .iter()
+                    .filter(|op| matches!(**op, ir::Op::LoadLocal { local: x, .. } if x == local))
+                    .count();
+                if all != loads(local, nodes) {
+                    return None;
+                }
+            }
+            Some(ir::Op::StoreOutput { .. } | ir::Op::Discard) => return None,
+            _ => {}
+        }
+    }
+    Some((kb, kt))
+}
+
+/// The outer body `nodes` of two nested mediump kept loops stores a float
+/// local itself, outside its inner loop: Mesa's words then differ in the
+/// copies around the inner loop (deqp_loops2_fs_*_nested_tricky_dataflow_*:
+/// `U16_TO_U32` of the pair, `coords = res` carried by the outer loop), no
+/// lowering here.
+fn stores_float(m: &Module<'_>, nodes: &[Node]) -> bool {
+    nodes.iter().any(|n| match *n {
+        Node::Instr(id) => matches!(m.instr(id), Some(&ir::Op::StoreLocal { local, .. })
+            if m.locals.get(local.0 as usize).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32)),
+        Node::If { then_, else_, .. } => stores_float(m, m.nodes_of(then_)) || stores_float(m, m.nodes_of(else_)),
+        _ => false,
+    })
+}
+
+/// Every float local the inner body `nodes` of two nested mediump kept
+/// loops stores is a `vec4` stored whole: its lanes two pair phis
+/// ([`Fs::pair16`]), the one form the references draw nested
+/// (deqp_cflow2_kept_for_nested's `res`). Lone fp16 phis of scalars
+/// (deqp_idxloc_fs_struct_uni_nested_array's `r`, `g`, `b`, `a`) Mesa pairs
+/// across locals, no lowering here.
+fn floats_whole(m: &Module<'_>, nodes: &[Node]) -> bool {
+    nodes.iter().all(|n| match *n {
+        Node::Instr(id) => match m.instr(id) {
+            Some(&ir::Op::StoreLocal { local, write_mask, index, .. }) => {
+                m.locals.get(local.0 as usize).is_none_or(|d| d.ty.scalar != ir::ScalarType::F32)
+                    || (index.is_none() && m.locals[local.0 as usize].ty.comps == 4 && write_mask == 0xf)
+            }
+            _ => true,
+        },
+        Node::If { then_, else_, .. } => floats_whole(m, m.nodes_of(then_)) && floats_whole(m, m.nodes_of(else_)),
+        _ => true,
+    })
+}
+
+/// A loop stands in a side of one of the `if`s of run `nodes`.
+fn loops_under_ifs(m: &Module<'_>, nodes: &[Node]) -> bool {
+    nodes.iter().any(|n| match *n {
+        Node::If { then_, else_, .. } => holds_loop(m, m.nodes_of(then_)) || holds_loop(m, m.nodes_of(else_)),
+        _ => false,
+    })
+}
+
+/// Run `nodes` holds a loop, itself or in a side of an `if`.
+fn holds_loop(m: &Module<'_>, nodes: &[Node]) -> bool {
+    nodes.iter().any(|n| matches!(n, Node::Loop { .. })) || loops_under_ifs(m, nodes)
+}
+
+/// In a kept loop's body `nodes` (one [`break_before_tail`] takes), whose
+/// node `k` is the `if (c1) break;`: the index of the tail test.
+fn tail_after_break(m: &Module<'_>, nodes: &[Node], k: usize) -> Option<usize> {
+    let j = k + 1 + nodes[k + 1..].iter().position(|n| !matches!(n, Node::Instr(_)))?;
+    let Node::If { then_, else_, .. } = nodes[j] else { return None };
+    let rest_plain = nodes[j + 1..].iter().all(|n| matches!(n, Node::Instr(_)));
+    (then_.len == 0 && m.nodes_of(else_) == [Node::Break] && rest_plain).then_some(j)
+}
+
+/// A kept loop's body up to a `continue` of the body itself, not one behind
+/// an `if`: what follows it never runs. The front end ends a `do .. while`
+/// body's `continue` with a copy of the test (`Lower::lower_continue`) and
+/// still puts the test after the body, so `do { ..; continue; } while (c);`
+/// is the body, the test, `continue`, then the dead test. Mesa's NIR has
+/// the test once, the `continue` gone (deqp_cflow2_dw_uncont: one kept
+/// do-while, the words of fs_dowhile_uni;
+/// docs/notes/mali-cflow2-lowering.md, step A).
+fn live_body(nodes: &[Node]) -> &[Node] {
+    match nodes.iter().position(|n| *n == Node::Continue) {
+        Some(p) => &nodes[..p],
+        None => nodes,
+    }
+}
+
 /// The passes kept loop `body` may run before its hidden counter ends it,
 /// the rule of the other back ends (select.rs `loop_convert`): a constant
 /// `for`'s own count of head entries (`loop_count::constant_loop_entries`,
@@ -9242,14 +9382,47 @@ fn walk_kept_loop(
     /* a mediump shader's kept loop: Mesa carries its fp16 lanes across the
      * back edge as 16-bit vectors, and the mediump selection has no blocks
      * (intloop_loop_nested; docs/notes/mali-loop-break.md, Part 2) */
-    let nodes = m.nodes_of(body);
+    let nodes = live_body(m.nodes_of(body));
     /* one kept loop of a mediump shader, its pairs carried as two `vec2`
-     * phis ([`Fs::pair16`]); a nested or sequenced one (an outer loop's
-     * phis around the inner's, step S6 of docs/notes/mali-deqp-loops.md
-     * section 9.5) is not lowered, nor one reading a local array by its
-     * counter (Mesa unrolls it by the array's length with guards on the
-     * bound, [`guessed_trips`]; deqp_loops2_fs_idx_tmp_float_dldl) */
-    let nested = f.kept.is_some() || nodes.iter().any(|n| matches!(n, Node::Loop { .. })) || f.nir.nloops > 0;
+     * phis ([`Fs::pair16`]), or one such loop nested in another, each the
+     * only loop of the other (deqp_cflow2_kept_for_nested,
+     * _kept_while_nested: the outer header's phis around the inner loop,
+     * the inner counter's start in the outer header, the `MOV.i32` copies
+     * of the pair in and out; docs/notes/mali-cflow2-lowering.md, step H).
+     * Loops in sequence, or nested deeper (step S6 of
+     * docs/notes/mali-deqp-loops.md section 9.5), are not lowered, nor one
+     * reading a local array by its counter (Mesa unrolls it by the array's
+     * length with guards on the bound, [`guessed_trips`];
+     * deqp_loops2_fs_idx_tmp_float_dldl) */
+    let loops_in = |nodes: &[Node]| nodes.iter().filter(|n| matches!(n, Node::Loop { .. })).count();
+    let nested = match f.kept {
+        /* the outer loop: its one inner loop, at the body's level, holds
+         * none */
+        None => {
+            f.nir.nloops > 0
+                || loops_under_ifs(m, nodes)
+                || match nodes.iter().find_map(|n| match *n {
+                    Node::Loop { body, .. } => Some(body),
+                    _ => None,
+                }) {
+                    None => false,
+                    Some(inner) => {
+                        /* a float stored before the inner loop only
+                         * where the body opens with it (a do-while's,
+                         * dw_tricky1's `res = coords`) */
+                        let k = nodes.iter().position(|n| !matches!(n, Node::Instr(_))).unwrap_or(0);
+                        let opens = matches!(nodes[k], Node::Loop { .. });
+                        loops_in(nodes) > 1
+                            || holds_loop(m, m.nodes_of(inner))
+                            || stores_float(m, if opens { &nodes[k..] } else { nodes })
+                            || !floats_whole(m, m.nodes_of(inner))
+                    }
+                }
+        }
+        /* the inner loop: the first loop since the outer one, at the outer
+         * body's level, and holding none */
+        Some(outer) => f.nir.nloops != usize::from(outer) + 1 || f.loops > 0 || loops_in(nodes) > 0,
+    };
     if !prec.highp && (nested || array_read_by_counter(m, nodes)) {
         return Err(MaliError::LoopMediump);
     }
@@ -9661,6 +9834,46 @@ fn walk_nodes(
                         let rest = &nodes[k + 1..];
                         return walk_if(f, m, c, t, rest, IfExit::Continue, vals, locals, prec, after);
                     }
+                }
+                /* a mediump kept do-while's `if (c1) break;` before its tail
+                 * test ([`break_before_tail`]): one terminator at the tail,
+                 * `ior(inot(c2), c1)` (the later condition first, as
+                 * `opt_loop_merge_terminators` builds it), the hidden
+                 * counter OR-ed into `c1`'s compare (its third source; the
+                 * condition's form the selection takes is `ior(compare, x)`) */
+                let whole = f.kept_body == (nodes.as_ptr() as usize, nodes.len());
+                let merge = match (f.kept.is_some() && f.loops == 0 && whole && !prec.highp, f.cap) {
+                    (true, Some(cap)) if cap.next == Val::Undef && t == [Node::Break] && e.is_empty() => {
+                        tail_after_break(m, nodes, k)
+                    }
+                    _ => None,
+                };
+                if let (Some(j), Some(cap)) = (merge, f.cap) {
+                    if walk_nodes(f, m, &nodes[k + 1..j], vals, locals, prec, false, after, None)? != Flow::Next {
+                        return Err(MaliError::LoopForm);
+                    }
+                    let Node::If { cond: c2, .. } = nodes[j] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                    let c2v = vals.get(c2.val.0 as usize).map_or(Val::Undef, |v| v[c2.swizzle[0] as usize & 3]);
+                    let nc2 = f.inverse_compare(c2v)?;
+                    let at = c2.val.0 as usize;
+                    let next = f.op32(Alu::Iadd, [Val::Lane(cap.phi, 0), Val::Const(u32::MAX), Val::Undef], at)?;
+                    let stop = f.op32(Alu::Icmp(Cmpf::Lt), [next, Val::Const(0), Val::Undef], at)?;
+                    let c1 = f.op32(Alu::Ior, [c, stop, Val::Undef], at)?;
+                    f.cap = Some(LoopCap { next, ..cap });
+                    for v in [Val::Lane(cap.phi, 0), next, stop] {
+                        if let (Val::Lane(n, _), Some(slot)) = (v, f.cap_nodes.get_mut(usize::from(f.ncap))) {
+                            *slot = n;
+                            f.ncap += 1;
+                        }
+                    }
+                    let both = f.op32(Alu::Ior, [nc2, c1, Val::Undef], at)?;
+                    let join = match nodes.get(j + 1) {
+                        Some(Node::Instr(id)) => id.0 as usize,
+                        _ => after,
+                    };
+                    walk_if(f, m, both, &[Node::Break], &[], IfExit::Plain, vals, locals, prec, join)?;
+                    skip = j + 1;
+                    continue;
                 }
                 /* `if (c) {} else break;` (the front end's test of a loop,
                  * `Lower::break_unless`) in a loop Mesa keeps:
