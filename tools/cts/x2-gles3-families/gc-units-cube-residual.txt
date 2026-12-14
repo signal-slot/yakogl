@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-units-cube-residual: two texture.units cube cases that neither the 32-bit-wide rule nor the 3D rule explains: 2_units.only_cube.3 (R8_SNORM and RGB32F cube maps; 4_units.only_cube.3 draws RGB32F as well and passes, so the format alone is not the cause) and all_units.only_cube.0 (fourteen cube maps in one draw, 14 units of 128-wide cube faces with RG16UI, RGBA16F, RGB9_E5 and others). Not reproduced and not explained: the host cannot show pixels. Candidates to check: RGB32F as a cube (three-channel 32-bit float is not one of the gc-sized32 classes), and the per-draw unit count with cube maps (texture memory, as on the V3D, docs/notes/v3d-refusals.md T14a).
+# issue: #24
+dEQP-GLES3.functional.texture.units.2_units.only_cube.3
+dEQP-GLES3.functional.texture.units.all_units.only_cube.0
