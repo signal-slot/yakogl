@@ -10,8 +10,8 @@
 # gate-row: row: tools   am62p netboot UART phases
 # gate-row: run: python3 tools/am62p_netboot_uart.py --self-test
 # gate-row: rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c
-# gate-row:   :(glob)tools/testdata/am62p-netboot-*
-# gate-row: reads: driver/zephyr/lib/board/am62p/** tools/board.sh
+# gate-row:   tools/testdata/am62p-netboot-*
+# gate-row: reads: driver/zephyr/lib/board/am62p/** tools/board.sh tools/testdata/am62p-netboot-*
 # gate-row:   tools/testdata/am62p-netboot-probe-20261003.uart.ts
 # gate-row:   tools/testdata/am62p-netboot-rtiproof-20261003.uart.ts
 # gate-row:   tools/testdata/am62p-netboot-selfarm-20261003.uart.ts

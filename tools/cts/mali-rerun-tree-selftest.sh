@@ -13,6 +13,7 @@
 # (tools/selftest_checks.sh).
 # gate-row: row: tools   mali-rerun-tree-selftest.sh (the rerun table of the Lost cases of synthetic slices)
 # gate-row: run: selftest_row tools/cts/mali-rerun-tree-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/testdata/mali-rerun-tree/** tools/mali/panthor/board-profile.sh tools/selftest_checks.sh
 #
 #   tools/cts/mali-rerun-tree-selftest.sh   prints "mali-rerun-tree-selftest: N checks passed"
 #

@@ -10,6 +10,7 @@
 # Host only; writes under ${TMPDIR:-$PWD}.
 # gate-row: row: tools   imx8mp-gles3-wrap-selftest.sh (the i.MX8MP GLES3 board wrapper on a stub board.sh, the tree check on broken copies)
 # gate-row: run: selftest_row tools/cts/imx8mp-gles3-wrap-selftest.sh
+# gate-row: reads: tools/cts/**
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-$PWD}/gles3-wrap-selftest.XXXXXX")

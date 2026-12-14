@@ -6,6 +6,7 @@
 # Host only: no board, no toolchain, no environment.
 # gate-row: row: tools   pr-session-selftest.sh (pr-session.sh --dry-run output and refusals)
 # gate-row: run: selftest_row tools/cts/pr-session-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/pr-configs/*
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$HERE/pr-session.sh

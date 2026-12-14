@@ -25,6 +25,7 @@
 #   --update   rewrite the expected files from the output (review the diff)
 # gate-row: row: tools   common-tally-selftest.sh (common-tally.py on its fixtures)
 # gate-row: run: selftest_row tools/cts/common-tally-selftest.sh
+# gate-row: reads: * capi/Cargo.toml driver/** examples/** include/** src/** tests/reference/* third_party/** tools/* tools/cts/* tools/cts/testdata/common-tally/** tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml tools/precompile/src/list.rs tools/rpi5/boot-config.sh tools/shaders/internal/es/fbload.frag tools/yakogl-tools/Cargo.toml tools/yakogl-tools/src/*
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT=$HERE/common-tally.py

@@ -23,6 +23,7 @@
 # "glmark2-log-check-selftest: N checks passed".
 # gate-row: row: tools   glmark2-log-check-selftest.sh (the glmark2 log directory checker, synthetic logs)
 # gate-row: run: selftest_row tools/cts/glmark2-log-check-selftest.sh
+# gate-row: reads: tools/cts/* tools/selftest_checks.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

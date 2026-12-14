@@ -26,6 +26,7 @@
 # (tools/selftest_checks.sh). No network, no board, about 15 s.
 # gate-row: row: tools   t6-console-row-selftest.sh (the T6 unattended run's console parse: pass, reset, timeout)
 # gate-row: run: selftest_row tools/cts/t6-console-row-selftest.sh
+# gate-row: reads: tools/cts/* tools/selftest_checks.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh

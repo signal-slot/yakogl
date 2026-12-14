@@ -7,6 +7,7 @@
 # Exit 0 when every check passes.
 # gate-row: row: tools   mip3-ab-verdict-selftest.sh (arm A / arm E confirmation lines and refusals)
 # gate-row: run: selftest_row tools/cts/mip3-ab-verdict-selftest.sh
+# gate-row: reads: tools/cts/* tools/cts/testdata/mip3-ab/**
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/mip3-ab-verdict.py
