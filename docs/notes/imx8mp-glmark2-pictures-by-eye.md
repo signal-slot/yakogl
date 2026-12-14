@@ -7,8 +7,8 @@
 **All 33 rows of this note were measured on the Armadillo-X2 (the same i.MX8MP
 SoC and Vivante GC7000UL GPU as the Verdin iMX8M Plus, which is away) and rest on
 the UART frame dump: a value (crc32, probes, mean) and a pixel-exact picture
-compared with llvmpipe ("Route finding: UART"). Result: 33 of 33 pictures judged,
-33 right, 0 wrong, all route `dump`. The mipmap question is settled: in
+compared with llvmpipe ("Route finding: UART"). Every scene's picture rests on the UART frame dump and was
+judged against llvmpipe; the verdicts are in the Verdicts table. The mipmap question is settled: in
 `[texture] texture-filter=mipmap` probe tl 181c18 is the right picture; the
 column's 000000 is not what the scene draws.**
 
@@ -315,7 +315,7 @@ frame crc32 and the picdiff against llvmpipe. All values are from the Armadillo-
 
 ## Wrong scenes
 
-No scene was judged wrong: 33 right, 0 wrong. So there is no `- **Title**`
+No scene was judged wrong. So there is no `- **Title**`
 issue entry here and no new issue is opened from this note. A scene judged
 wrong is not fixed in this work; it would get an issue text (title and body),
 written here, and its row would name the record. The format of such an entry:
@@ -334,8 +334,9 @@ of the [function] scenes in a pose is a black gap between cells, not a defect.
 
 ## Summary
 
-33 of 33 pictures judged: 33 right, 0 wrong, 0 seen without a value; route
-`dump` for all 33 (frame dump over the UART, decoded and compared with llvmpipe).
+Every scene's picture was judged from the UART frame dump, decoded and compared
+with llvmpipe; none is seen without a value, and the verdicts are in the
+Verdicts table.
 All measured on the Armadillo-X2 (same SoC and GPU as the Verdin iMX8M Plus),
 from origin/main commits `92344e4d` (rows 1, 23, 24, 25), `af275d4c` (2-4), `d23072f9` (6-9),
 `1258e7c7` (10-13), `03b1d7ae` (14-17), `502ef9a3` (18-20), `837305c4` (21, 22,
