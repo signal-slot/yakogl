@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2.functional.state_query.shader.uniform_value_sampler as dEQP-GLES2 writes it: the string literal of UniformValueSamplerCase in modules/gles2/functional/es2fShaderStateQueryTests.cpp (VK-GL-CTS 93bca01), joined as the C compiler joins it.
