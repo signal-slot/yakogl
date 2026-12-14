@@ -16,6 +16,7 @@
 //! Run (check.sh's V3D_CONFIG, the V3D 4.2 set `gpu-v3d` (S42); the test uses
 //! no crate feature, but the default set does not build the library):
 //! `cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_pi5_tree`
+#![cfg(feature = "gpu-v3d")]
 
 use std::collections::{BTreeMap, BTreeSet};
 

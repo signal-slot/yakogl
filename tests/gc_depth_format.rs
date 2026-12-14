@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! `src/vivante/depth_format.rs`: the depth format, sizes and clear words,
 //! against Mesa's etnaviv values for terrain's 800x600 depth16 renderbuffer.
+#![cfg(feature = "gpu-vivante")]
 
 #[path = "../src/vivante/depth_format.rs"]
 mod depth_format;
