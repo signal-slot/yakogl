@@ -1,0 +1,709 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-reterminal-gles3-84bc7a3e-rows112-127: one line per case, read from dEQP consoles (16) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc1.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.rgba8.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.lowp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.mediump_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.lowp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.points.mediump_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.highp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.lowp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.triangles.mediump_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4	Pass	-	
