@@ -63,11 +63,6 @@ const LOWERED: &[&str] = &[
     "tex_sia6",
 ];
 
-/// The [`LOWERED`] references whose vertex shader reads a cube: a build
-/// that reports ES 2.0 reads it as the 2D array of its faces
-/// (`cube_noseam`), other words than the reference's, so their tests are
-/// ignored there and the ES 3.0 rows pin them.
-const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
