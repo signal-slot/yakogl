@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: build/selftest/tools_cts_am62p-gles3-e2e-selftest.sh.VdwzLo/am62p-e2e.3U795L/tree47.txt/**
+# gate-reads: build/selftest/** tools/cts/am62p-gles3-preflight.sh
 # gate-reads: tools/cts/*.py tools/cts/am62p-gles3-acceptance.sh tools/cts/am62p-gles3-tree.txt
 # gate-reads: tools/cts/gles3-mustpass.txt tools/cts/testdata/am62p-gles3-e2e/console-abort.txt
 # gate-reads: tools/cts/testdata/am62p-gles3-e2e/console-gltest.txt

@@ -9,7 +9,8 @@
 #   TMPDIR=<dir> tools/cts/imx8mp-gles3-preflight-selftest.sh
 # gate-row: row: tools   imx8mp-gles3-preflight-selftest.sh (the i.MX8MP GLES3 session preflight on a fake layout)
 # gate-row: run: selftest_row tools/cts/imx8mp-gles3-preflight-selftest.sh
-# gate-row: reads: tools/cts/*
+# gate-row: reads: tools/board-session-lib.sh tools/board.sh tools/cts/* tools/rpi5/boot-config.sh
+# gate-row:   tools/uboot-netboot-lib.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${TMPDIR:?set TMPDIR to a directory}"

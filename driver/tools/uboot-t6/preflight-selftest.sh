@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: driver/tools/kexec-zephyr/t6-uart-rfc2217.py driver/tools/uboot-t6/preflight.sh
-# gate-reads: driver/tools/uboot-t6/prompt-go.py
+# gate-reads: driver/tools/uboot-t6/console-check.sh driver/tools/uboot-t6/prompt-go.py
 # preflight-selftest.sh - preflight.sh on fake image directories (the single
 # layout and tools/cts/t6-deqp-images.sh's row layout) and a fake repository
 # under $TMPDIR. No board, no network.
