@@ -47,8 +47,12 @@ the old measurement log in `tools/cts/RESULTS.md`). `tools/cts/log/` has
 held files again since e839242b (2026-10-27): the slices, as
 `tools/cts/log/README.md` defines them. `tools/cts/RESULTS.md` and
 `tools/cts/STATUS.md`, the hand-kept copies of the board results, were
-removed in #25294; comments that cite them write
-`RESULTS.md at 275bb1519` (`git show 275bb1519:tools/cts/RESULTS.md`). Comments that still name one write it as
+removed in #25294. A board result exists only as its slice directory
+under `tools/cts/log/` (`python3 -I tools/cts/slices.py state --board <b>`).
+A note names a cause or a design and, where it rests on a run, the slice
+directory; it copies no count, score or run commit. A measured value that
+explains a design may stay without a run id. Comments that still name
+a removed older record write it as
 `ab43a20c5:<path>`. The Mali board captures (`tools/mali/board-ref/`) and
 the last two session records were removed on 2026-10-26; comments name
 them as `0dce654a8:<path>`. The excerpts the tests read are kept in
