@@ -203,5 +203,25 @@ class Main(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(out, "summary.md")))
 
 
+class TestBinary(unittest.TestCase):
+    def test_cargo_command_line(self):
+        seen = []
+
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            out = '{"reason":"compiler-artifact","executable":"/x/exe"}\n'
+            return subprocess.CompletedProcess(cmd, 0, out, "")
+
+        with mock.patch.object(s.subprocess, "run", fake_run):
+            self.assertEqual(s.test_binary(), "/x/exe")
+        cmd = seen[0]
+        self.assertEqual(cmd[:2], ["cargo", "test"])
+        self.assertEqual(cmd[cmd.index("-p") + 1], "yakogl-shaderc-mali")
+        self.assertEqual(cmd[cmd.index("--features") + 1], s.FEATURES)
+        self.assertNotIn("--no-default-features", cmd)
+        for flag in ("--lib", "--no-run", "--message-format=json"):
+            self.assertIn(flag, cmd)
+
+
 if __name__ == "__main__":
     unittest.main()
