@@ -99,6 +99,8 @@ Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). `
 
 Measured from U-Boot (session 4): `gpu_clock_set` keep, move or refuse still did not run: t6_cold brings up the display only and does not call `gpu_up`; t6_gpu, which does, was not started (the lease stream was lost after t6_cold). `CLKSEL_CON(158)` and the CPLL were not read. See "Session 4" at the end of section 4 (d).
 
+Measured from U-Boot (session 6, on the NanoPC-T6): `gpu_clock_set` took **move**. t6_gpu read `CLKSEL_CON(158)` 0x00001f80 and `CLKSEL_CON(159)` 0x00000000 at hand-over (`clk_gpu_src` 0 Hz), `CLKGATE_CON(66)` 0x00000004, `MODE_CON0` 0x00000545. It wrote `CLKSEL_CON(158)` 0x40ff0024 and (159) 0x00000000 and read back 0x00001f24 and 0x00000000: `clk_gpu_src` 300000000 Hz from a CPLL of 1500000000 Hz (the rate the code requires, so no `ClockSetRefused` or `ClockReadBack` stop). The image printed `kept 0`: keep did not apply, refuse did not. GPU PLL step: `PLL_CON6` 0x00000000 at hand-over, reported was-on 1, waited 0 us, 0x00009c00 after. Record: `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu/` (`image.log`, `handover-summary.txt`). It is the image's own read of the word the 2026-11-12 prompt read gave (0x00001f80, the SPLL).
+
 ## 2. The GPU power-on from U-Boot's state
 
 Code (under driver/rust/src): `gpu_up` (driver/rust/src/board/nanopc_t6_gpu.rs:240) and
@@ -183,6 +185,13 @@ state U-Boot did not show.
 Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). The PMU words of `PD_GPU` read as on 2026-11-12 in s3a (`PWR_GATE` 0x0000fff9: PD_GPU off). The supply read (`POWER_EN0`) and `gpu_up` did not run from U-Boot.
 
 Measured from U-Boot (session 4): the supply read, PD_GPU before `gpu_up` and `gpu_up` did not run (t6_gpu was not started). What t6_cold did read is PD_VOP, not PD_GPU: `PWR 0x00000011 STATUS 0x0011fff9 IDLE_REQ 0 IDLE_ACK 0x00021fff IDLE_ST 0x00021fff REPAIR 0xfff70001` (`t6 display: before`), and PD_VOP and PD_VO1 both reported powered and usable. Record: `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100300-t6-uboot-go-t6_cold/` (`image.log`).
+
+Measured from U-Boot (session 6, on the NanoPC-T6; `gpu_up` ran from U-Boot's state for the first time, record `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu/`):
+
+- Supply: the RK806 read over SPI2 at hand-over gave `POWER_EN0` 0x0f, `POWER_SLP_EN0` 0xe0, `BUCK1_CONFIG` 0x64, `BUCK1_ON_VSEL` 0x28: vdd_gpu_s0 **already on, at 750000 uV**. No enable was sent (`vdd_gpu_s0 enable: not sent`, waited 0 us), so stops 3, 11, 12 and 13 did not apply and the DCDC1 ramp time is still unmeasured. (After Linux's kexec the supply reads 675 mV; U-Boot's is higher.)
+- PD_GPU at hand-over: `PWR_GATE` 0x0000fff9, `STATUS` 0x0011fff9, `BUS_IDLE_REQ` 0, `ACK` 0x00021fff, `ST` 0x00021fff, `REPAIR_STATUS` 0xfff70001: off, as the 2026-11-12 prompt read. After `pd_gpu_on` (gates opened 0x0, was on 0, waited 5/0/0 us): `PWR_GATE` 0x0000fff8, `STATUS` 0x0011fff8, `ACK` and `ST` 0x00021ffe, `REPAIR_STATUS` 0xfff70003: on.
+- SPI2 gates `CLKGATE_CON(14)` read 0x00000000 (nothing to open). SPI2 as found: `CTRLR0` 0x00002401, `BAUDR` 0xc8, `SR` 0x0000004c, `VERSION` 0x00110002.
+- Then `GPU_ID` 0xa8670005, `SHADER_PRESENT` 0x0000000000050005, the soft reset completed, the L2 came up, `t6_gpu: PASS`; the image returned by PSCI `SYSTEM_RESET`.
 
 ## 3. The U-Boot prompt read procedure
 
@@ -361,6 +370,8 @@ Records (t6-uboot-go). The directories a measured value would rest on, all
 the ones the tree names:
 
 - `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100300-t6-uboot-go-t6_cold` (t6_cold, uboot-s4 2026-12-13, main fd155f8f): in the tree, `T6_CONSOLE=lease`, verdict PASS, PSCI `SYSTEM_RESET`.
+
+- `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu` (t6_gpu, uboot-s6 2026-12-14, main d23072f9): in the tree, `T6_CONSOLE=lease`, verdict PASS, PSCI `SYSTEM_RESET`; slice `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9` (`t6-uboot`).
 
 - `records/nanopc-t6/20261124-103406-t6-uboot-go` (t6_hello),
   `-103839-` (t6_gpu), `-104043-` (t6_mmu), `-104930-` (t6_fw),
@@ -566,6 +577,12 @@ Not measured from U-Boot after s4: `CLKGATE_CON(15)`, `GLB_RST_CON`,
 `gpu_up`; the QoS words (section 7); t6_gpu, t6_fw, t6_submit, gl_test and
 triangle from U-Boot. The next session needs a new console connection (one
 run per connection after a loss); t6_gpu is its first run.
+
+Session 6 (uboot-s6 2026-12-14, images at main d23072f9, measured on the NanoPC-T6 through the lease console route; log slice `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/`, name `t6-uboot`). The slice's go record is `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu/` (`t6-uboot-go`, `t6_gpu`: `record.txt`, `image.log`, `verdict.txt`, `handover-summary.txt`), and three stream checks `20261214-100011-t6-uboot-streamcheck`, `20261214-100315-t6-uboot-streamcheck`, `20261214-101920-t6-uboot-streamcheck`. Run 1, t6_gpu, first console connection: the stream check passed, autoboot stopped on the first round, the five load commands answered as expected, `go 0x10000000` started the image. It is the first `gpu_up` from U-Boot's state. What it measured is in sections 1, 2, 6 and 7 above: `gpu_clock_set` **move** (`CLKSEL_CON(158)` 0x00001f80 -> 0x00001f24, 300 MHz from CPLL 1500 MHz), vdd_gpu_s0 already on at 750 mV (enable not sent), PD_GPU off at hand-over and on after 5 us, `GPU_ID` 0xa8670005, soft reset and L2 ok, `LinuxZero` QoS applied, WDT0 armed (`CR` 0x8 -> 0x9, period 22369 ms), return by PSCI `SYSTEM_RESET` at 652 ms with Armbian back (new boot_id). Verdict `VERDICT t6_gpu PASS`; `prompt-go.py judge` stopped with exit 10 only because the saved transcript holds no Linux login (the stream died first), and the route counted it as passed with the new boot_id.
+
+Not measured from U-Boot after s6: `CLKGATE_CON(15)`, `GLB_RST_CON`, `GLB_RST_ST` and the UART2 words at the prompt (no prompt reads in s6); the DCDC1 ramp; the WDT0 reset proof (a return by WDT0); the QoS words before the write; t6_fw, t6_submit, gl_test, triangle and any dEQP row from U-Boot (not started).
+
+Why the session stopped (issue #11874, lease side, same as s4): after run 1 the stream's last byte was at offset 20692, inside Linux's boot output (s4: 20711). Three new console connections, taken about 1, 4 and 20 minutes later, carried no byte from their start (the step 2.0 token, written over ssh to the board's console UART, was sent in full by `ttyS2`, tx advanced, and never arrived); two of the three negotiated RFC 2217 at 1500000 and one stayed raw. Idle time alone did not revive the adapter. The board stayed in Armbian with `/boot` stock after each `stage.sh undo`; no reboot, no U-Boot command, no power cycle after run 1. Both s4 and s6 lost the stream near the same byte position, which fits a buffer in the adapter side rather than a time, but one more run at another position is needed to say so.
 
 ## 5. The proposed ext4load route
 
@@ -885,6 +902,8 @@ Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). T
 
 Measured from U-Boot (session 4): the gate words were still not read at the prompt. t6_cold's own arm line (record `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100300-t6-uboot-go-t6_cold/`) shows WDT0 answering: `CR` 0x00000008 -> 0x00000009 (was stopped), `TORR` 0x0 -> 0xd, `COMP_PARAM_1` 0x10000ac0, `COMP_VERSION` 0x3131302a, period 22369 ms (TOP 13), first feed 1113 ms, fed throughout. The image returned by PSCI `SYSTEM_RESET` at 31743 ms, not by WDT0, so "WDT0 timeout resets the SoC from U-Boot's state" remains unproven and `GLB_RST_CON` after a WDT0 return is still unread.
 
+Measured from U-Boot (session 6, on the NanoPC-T6): the gate words were again not read at the prompt: `CLKGATE_CON(15)`, `GLB_RST_CON`, `GLB_RST_ST`, the WDT0 gate bits and the UART2 words are still unread from U-Boot (session 6 ran no prompt reads; it went from the stream check to t6_gpu, and the lease stream was lost after it). t6_gpu's arm line (record `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu/`) repeats session 4's: `CR` 0x00000008 -> 0x00000009 (was stopped), `TORR` 0x0 -> 0xd, `CCVR` 0x1ffffff4, `COMP_PARAM_1` 0x10000ac0, `COMP_VERSION` 0x3131302a, period 22369 ms (TOP 13); `T6:A3` rc 0. The image reads `CLKGATE_CON(14)` (SPI2) and `(66)`, not `(15)`, so WDT0 answered at arm but whether U-Boot left `CLKGATE_CON(15)`'s gates open is still unmeasured. The image returned by PSCI `SYSTEM_RESET` at 652 ms, before the feeder's first feed (no first-feed line), so neither the feeder nor the WDT0 reset proof was exercised. Both stay open.
+
 ## 7. QoS
 
 Measured from U-Boot (session 4): the QoS words were not read and `qos_apply` did not run; it follows `pd_gpu_on` inside `gpu_up`, and no image that calls `gpu_up` was started (t6_gpu was not).
@@ -916,3 +935,5 @@ Code (under driver/rust/src):
   the constant).
 
 Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). The QoS words were not read or written from U-Boot; no image ran in session 3.
+
+Measured from U-Boot (session 6, on the NanoPC-T6): `gpu_up` applied `QosPolicy::LinuxZero` (`t6_gpu: qos policy 2 (1 reset, 2 linux-zero)`; `qos_gpu_m0` `MODE`, `BANDWIDTH` and `SATURATION` read 0x00000000 after the write). The five words printed per block after the write were the same in all four blocks, `qos_gpu_m0` to `qos_gpu_m3`: 0x80000000 0x00000000 0x00000000 0x00000000 0x00000000. The QoS words before the write were not read (no prompt reads, and the image prints only the words after). Record `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu/`. What a policy does to a real frame is still open.
