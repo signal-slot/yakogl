@@ -697,6 +697,17 @@ int main(void)
 			CONFIG_GC_GL_TEST_MSAA_BITS);
 	}
 #endif
+#if defined(CONFIG_GC_GL_TEST_MRT4)
+	{
+		extern int gc_debug_set_draw_targets(int n);
+
+		/* before the first context: GL_MAX_DRAW_BUFFERS answers 4 for case 245 */
+		int prev = gc_debug_set_draw_targets(4);
+
+		LOG_INF("gc_gl_test: gc_debug_set_draw_targets(4) -> %d (CONFIG_GC_GL_TEST_MRT4=y)",
+			prev);
+	}
+#endif
 #ifdef CONFIG_GC_GL_TEST_UNIIDX_NO_CLAMP
 	{
 		extern void shc_debug_set_uniidx(int bits);
