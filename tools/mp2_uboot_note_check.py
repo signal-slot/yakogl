@@ -6,6 +6,7 @@
 # named *selftest.*, so it has no automatic row.
 # gate-row: row: tools   mp2_uboot_note_check.py --self-test (the note's Board run section)
 # gate-row: run: python3 -I tools/mp2_uboot_note_check.py --self-test
+# gate-row: reads: tools/mp2_uboot_note_check.py
 """Check the DK note's "## Board run" section for acceptance c5's evidence.
 
     python3 -I tools/mp2_uboot_note_check.py [NOTE.md]

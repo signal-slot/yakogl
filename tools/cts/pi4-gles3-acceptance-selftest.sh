@@ -22,6 +22,9 @@
 # read-only.
 # gate-row: row: tools   pi4-gles3-acceptance-selftest.sh (the Pi 4 GLES3 acceptance on synthetic records)
 # gate-row: run: selftest_row tools/cts/pi4-gles3-acceptance-selftest.sh
+# gate-row: reads: tools/cts/check-gles3-tree.py tools/cts/check-pi4-gles3-log.py
+# gate-row:   tools/cts/deqp-uart-tally.py tools/cts/gles3-mustpass.txt tools/cts/pi4-gles3-acceptance.sh
+# gate-row:   tools/cts/pi4-session-tally.sh tools/release/redaction-scan.allow tools/release/redaction-scan.py
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ACC="$HERE/pi4-gles3-acceptance.sh"

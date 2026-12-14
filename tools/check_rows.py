@@ -137,10 +137,13 @@ in the check.rows file of the directory of what it checks:
   `:(glob)` pathspecs (`*` and `?` stop at `/`, `**` crosses it, `**`
   alone is the whole tree), blank-separated, on as many
   continued lines as it takes. Every row of the kinds tools, gen, run and
-  zephyr (SCRIPT_KINDS) in a check.rows file has it; a script's header row
-  reads the script without saying so, and nothing else unless it says so. check.sh traces each such row as it runs and fails
-  it when it read a file no glob matches (tools/check_reads.py
-  check-row). A row that walks a directory (the record slices, a board
+  zephyr (SCRIPT_KINDS) has it, in a check.rows file and in a script's
+  header alike: nothing is assumed, so a row that reads only its own
+  script names the script (a header row's reads always hold its script).
+  check.sh traces each such row as it runs and fails it when it read a
+  file no glob matches (tools/check_reads.py check-row); a child the trace
+  cannot follow (one started with `env -i`, which drops the shim) is
+  declared from what the script runs. A row that walks a directory (the record slices, a board
   list) declares a glob that matches a new entry there, not the entries
   of today. In a `rows-from:` block, a glob written `<word>,...=<glob>`
   is the reads of the rows of those words alone.
@@ -836,8 +839,6 @@ def row_blocks(files, claims, bad, expand=False):
                 # a script's header row reads the script
                 if path in SCRIPTS and path not in reads:
                     reads.append(path)
-            elif path in SCRIPTS and m and m.group(1) in SCRIPT_KINDS:
-                reads = [path]
             elif m and m.group(1) in SCRIPT_KINDS:
                 bad.append("%s: a row of the %s kind without 'reads:' (the files its command reads)" % (where, m.group(1)))
                 continue

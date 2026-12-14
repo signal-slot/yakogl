@@ -6,6 +6,7 @@
 # or an image the bridge lost is named, never read as a picture.
 # gate-row: row: tools   qpa-from-uart rebuild verdicts
 # gate-row: run: python3 tools/cts/qpa-from-uart.py --self-test
+# gate-row: reads: tools/cts/qpa-from-uart.py
 """Rebuild dEQP's .qpa log from a console capture of a deqp image built with
 CONFIG_DEQP_ECHO_QPA (driver/samples/zephyr/deqp).
 

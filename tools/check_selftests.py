@@ -23,7 +23,10 @@ commit that adds it: --blocks prints those rows as tools/check_rows.py
 --blocks prints a declared row (the same fields), each labelled `tools
 <path>`, run by check.sh's selftest_row (no argument, a TMPDIR of its own),
 with no scope: it reads what the `# gate-reads:` lines of its header name
-and itself (reads_of), and a change reaches it by those. One that needs an argument, a lane or a host input
+and itself (reads_of), and a change reaches it by those. Every such
+self-test has at least one `# gate-reads:` line (one that reads only
+itself names itself): nothing is assumed, and --blocks refuses one
+without, naming it. One that needs an argument, a lane or a host input
 has a row of its own, which names it. A self-test that runs others and is not in RUNNERS costs
 a second run of those; it never leaves one out.
 """
@@ -167,18 +170,29 @@ def reads_of(path):
     neither empty nor starts with `#`), and the self-test itself. check.sh
     traces the row and fails it on a read no glob matches
     (tools/check_reads.py check-row)."""
+    globs = header_reads(path)
+    return globs + ([path] if path not in globs else [])
+
+
+def header_reads(path):
+    """The globs of the `# gate-reads:` lines of a self-test's header."""
     globs = []
     for line in Path(path).read_text(errors="replace").splitlines():
         if line.strip() and not line.startswith("#"):
             break
         if line.startswith(READS):
             globs += line[len(READS):].split()
-    return globs + ([path] if path not in globs else [])
+    return globs
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--blocks"]:
-        print("\n".join(blocks(unnamed())))
+        paths = unnamed()
+        missing = [p for p in paths if not header_reads(p)]
+        if missing:
+            sys.exit("check_selftests.py: a self-test no row names declares no `# gate-reads:` line"
+                     " (the files it reads, itself included):\n" + "\n".join("  " + p for p in missing))
+        print("\n".join(blocks(paths)))
     elif len(sys.argv) != 1:
         sys.exit(__doc__)
     else:

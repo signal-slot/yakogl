@@ -6,6 +6,7 @@
 # missing/rc=1/other-commit/dirty/unknown images, a wrong directory name or row directory, RUN_BOUND and
 # RETURN_BOUND, each env variable unset, rows past the end, the gl_test directory; the native-3D and native-array arms from the
 # directory name; .log files beside the images; usage errors (exit 2); that no env value appears in the output and that nothing is written.
+# gate-reads: tools/cts/am62p-gles3-preflight-selftest.sh tools/cts/am62p-gles3-preflight.sh
 # The worker's own env is replaced (env -i). The generator and table checks are injected (PREFLIGHT_GEN,
 # PREFLIGHT_CHECK), so no mustpass list is read.
 #   TMPDIR=<dir> bash tools/cts/am62p-gles3-preflight-selftest.sh
