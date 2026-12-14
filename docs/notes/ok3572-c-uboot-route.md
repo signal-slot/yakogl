@@ -12,8 +12,11 @@ what brings the board back to Linux. Board issue #27010; the pre-study is
 
 ## What must hold
 
-The board has no remote power control (one switch on the carrier), and
-U-Boot's prompt has no watchdog. So:
+The board's own supply has one switch, on the carrier, and U-Boot's prompt
+has no watchdog. Recovery of a board that does not return to Linux is a
+power cycle through the farm's power unit `ok3572-c-kvm-power` by the session
+holding it (its registration says it feeds the NanoKVM, not the board: see
+`ok3572-c-board-reads.md`, B1, for what is not yet shown), or the switch. So:
 
 - every path of the runner that reached the prompt ends in `go` or `reset`;
 - the image arms WDT0 before any init hook and ends in PSCI `SYSTEM_RESET`;
