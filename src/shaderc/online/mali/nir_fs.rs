@@ -9007,8 +9007,11 @@ fn rotated_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[Val; 4];
     }
     /* Mesa peels the first test only where [`peels_initial_break`] says
      * so; a loop it leaves with its test at the top, or one whose steps
-     * before the test store a local, is not this route's */
-    (peels_initial_break(m, &nodes[..k], &nodes[k + 1..]) == Some(true)).then_some(k)
+     * before the test store a local, is not this route's. A do-while's
+     * test is the body's last node: no step follows it, `peels_initial_break`
+     * has nothing to peel and says `Some(false)`, yet the rotation is the
+     * identity (b7b649fcd refused those; the vertex walk guards the same case) */
+    (k + 1 == nodes.len() || peels_initial_break(m, &nodes[..k], &nodes[k + 1..]) == Some(true)).then_some(k)
 }
 
 /// Whether Mesa's `opt_loop_peel_initial_break` (nir_opt_loop.c:413-490)
