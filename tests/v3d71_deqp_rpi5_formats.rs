@@ -3,8 +3,11 @@
 //! The rpi_5 deqp image's build line and end formats, checked from source:
 //! `src/v3d71_board.c` (the v3d71 board file) emits `v3d_deqp: build <id>`,
 //! includes `src/v3d_board.c` whose end lines carry the state words DONE,
-//! INCOMPLETE and STOPPED, and `tools/board.sh`'s pi5 verdict code matches
-//! exactly those words. The watchdog announcement and the UART record path
+//! INCOMPLETE and STOPPED, and the end pattern of each board that runs the
+//! image (`tools/board.sh <board> facts END_RE_DEFAULT`) ends on each of
+//! them. Which of them board.sh judges done (DONE) and failed (INCOMPLETE,
+//! STOPPED) is its own self-test's (tools/board/selftest/tryboot_selftest.sh
+//! 3i2, verdict_selftest.sh 3i2b). The watchdog announcement and the UART record path
 //! are present too. Acceptance c3 can then be checked without a built ELF.
 //!
 //! std only; the sources are read with `include_str!`.
@@ -18,7 +21,9 @@
 
 const BOARD71: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d71_board.c");
 const BOARD: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d_board.c");
-const BOARD_SH: &str = include_str!("../tools/board.sh");
+#[path = "common/board_fact.rs"]
+mod board_fact;
+use board_fact::{board_fact, ere_matches};
 
 const STATES: [&str; 3] = ["DONE", "INCOMPLETE", "STOPPED"];
 
@@ -42,18 +47,13 @@ fn end_line_formats_are_emitted() {
 
 #[test]
 fn board_sh_pi5_matches_the_state_words() {
-    let end_re = BOARD_SH
-        .lines()
-        .filter(|l| l.contains("END_RE_DEFAULT='") && l.contains("v3d_deqp: build"))
-        .map(str::trim)
-        .collect::<Vec<_>>();
-    assert!(!end_re.is_empty());
-    for l in &end_re {
-        assert!(l.contains("v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)"), "{l}");
+    for board in ["pi4", "reterminal", "pi5"] {
+        let end_re = board_fact(board, "END_RE_DEFAULT");
+        for s in STATES {
+            let line = format!("v3d_deqp: build abc1234 {s}: 1 cases, P 1 F 0 R 0 N 0 other 0");
+            assert!(ere_matches(&end_re, &line), "{board} END_RE_DEFAULT {end_re:?} does not end on {line:?}");
+        }
     }
-    // the verdict code: the state word after the build id, and the failing ones
-    assert!(BOARD_SH.contains("s/^v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)[: ].*/\\1/p"));
-    assert!(BOARD_SH.contains("v3d_deqp_INCOMPLETE | v3d_deqp_STOPPED) verdict=failed"));
     for s in STATES {
         assert!(BOARD.contains(&format!("\"{s}")), "{s} is not an ending of v3d_board.c");
     }

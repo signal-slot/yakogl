@@ -43,7 +43,7 @@ gap() {
 
 # no_board_env <command...>: the command without the board and image
 # variables an operator's or a farm host's shell exports. The board and CTS
-# self-tests (tools/board_selftest.sh, tools/cts/cts-selftest.sh with
+# self-tests (tools/board/selftest/, tools/cts/cts-selftest.sh with
 # images-selftest.sh) drive tools/board.sh and the image builders
 # (tools/cts/*.sh), which read them: BOARD and BOARD_* (BOARD_UART,
 # BOARD_HOST, BOARD_BOOT, BOARD_MUSTPASS, ...), TREE_* (TREE_IMAGE,
@@ -52,9 +52,9 @@ gap() {
 # UART_REAL, RUN_BOUND, RETURN_BOUND, LOCK, LOCK_WAIT, HOLD_MAX, LEASE_HELD,
 # GM_ROWS, MMC_STAGED, REBOOTED, NO_CONSOLE_WHY, WDOG_SELF_ARM, ZEPHYR_* and
 # WEST_* (the output directories derive from them), YAKOGL_DIR,
-# YAKOGL_TOOLS (board_selftest builds its own), GLMARK2_SRC, HAL_NXP_DIR,
-# X2SC_*, RESOURCE_*. Junk values of these exported on a host failed 12 of
-# board_selftest's 341 checks (2026-11-10). The self-tests unset most of these themselves;
+# YAKOGL_TOOLS (board.sh's self-test builds its own), GLMARK2_SRC, HAL_NXP_DIR,
+# X2SC_*, RESOURCE_*. Junk values of these exported on a host fail checks of
+# board.sh's self-test. The self-tests unset most of these themselves;
 # this keeps a variable a later board.sh change reads from reaching them
 # first. PATH, HOME, TMPDIR, CTS (cts-selftest's VK-GL-CTS checkout) and the
 # toolchain's (CARGO_*, RUSTUP_*, RUSTFLAGS) stay.

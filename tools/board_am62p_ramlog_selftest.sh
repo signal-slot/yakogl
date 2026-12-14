@@ -5,7 +5,7 @@
 # Selftest of tools/board.sh am62p's ring console (AM62P_IMAGE_CONSOLE=ramlog,
 # AM62P_RAMLOG_ADDR, AM62P_RAMLOG_SIZE: the image's console from its RAM ring,
 # read through /dev/mem over ssh after the image's reset, with no serial
-# console; board.sh, "The am62p ring console", and tools/cts/README.md section
+# console; tools/board/am62p.sh, "The am62p ring console", and tools/cts/README.md section
 # 2e). No board, no network:
 #   1. --dry-run of run and tree with BOARD_BOOT=uboot-mmc and no BOARD_UART,
 #      ssh, scp, curl, ping, fuser, flock, stty, sudo and kexec stubbed (none
@@ -16,7 +16,8 @@
 #      ring over the load window, BOARD_BOOT=uboot-tftp, probe, an unknown
 #      AM62P_IMAGE_CONSOLE, an image whose .config has no ring, and one whose
 #      ring is at another address;
-#   3. board.sh's own ring functions (cut out of the file and run here) against
+#   3. board.sh's own ring functions (cut out of tools/board/am62p.sh and
+#      board.sh and run here) against
 #      a fake ssh that serves boot_ids and a ring dump: a whole ring from a new
 #      boot (pass), a ring with a bad magic, one with a bad version, a wrapped
 #      ring, and a boot_id that never changes; then board.sh am62p tally of each
@@ -25,6 +26,7 @@
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 B="$here/board.sh"
+BOARD_AM62P="$here/board/am62p.sh"
 work=$(mktemp -d "${TMPDIR:-/tmp}/board-am62p-ring.XXXXXX") || exit 2
 trap 'rm -rf "$work"' EXIT
 . "$here/selftest_checks.sh"
@@ -112,16 +114,16 @@ check "without ring mode and without BOARD_UART a real run still needs a console
 rm -f "$work/touched"
 
 echo "== 3. the ring read against a fake board, then the tally"
-fn() { # NAME...: board.sh's functions, cut out by name
+fn() { # NAME...: board.sh's functions (its own file or am62p.sh), cut out by name
     local n
     for n in "$@"; do
         awk -v n="$n" '
             !p && index($0, n "() {") == 1 { p = 1; print; if ($0 ~ /}$/) exit; next }
-            p { print; if ($0 == "}") exit }' "$B"
+            p { print; if ($0 == "}") exit }' "$B" "$BOARD_AM62P"
     done
 }
 {
-    sed -n '/^AM62P_RING_DECODE=/,/^'"'"'$/p' "$B"
+    sed -n '/^AM62P_RING_DECODE=/,/^'"'"'$/p' "$BOARD_AM62P"
     fn meta am62p_ring_hex am62p_ring_py am62p_ring_prep am62p_ring_wait am62p_ring_read
 } > "$work/fns.sh"
 check "board.sh's ring functions and reader found" \

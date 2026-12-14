@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # board-x2-selftest.sh: tools/board.sh's x2 paths are bounded and logged, without
-# a board. The x2 block of board.sh (b, act, x2_timed, the step log) and its
-# kexec_wait_back run with a stub ssh, scp and ping on PATH: once hanging, once
+# a board. The x2 step of board.sh (hook_x2_lib in tools/board/x2.sh: b, act,
+# x2_timed, the step log) and its kexec_wait_back run with a stub ssh, scp and ping on PATH: once hanging, once
 # succeeding. Each step must write "<UTC ISO time> board.sh step=<name>
 # start|ok|fail rc=<n>" to stderr and to BOARD_STEP_LOG, and a hanging command
 # must end within its limit with the step named. A hanging stub ignores TERM
@@ -20,11 +20,12 @@ fail=0
 ok() { echo "ok: $1"; }
 bad() { echo "FAIL: $1"; fail=1; }
 
-# the x2 block of board.sh, from its header comment to its closing fi, and
-# kexec_wait_back, to its closing brace
-sed -n '/^# ---- x2: every blocking command/,/^fi$/p' "$HERE/board.sh" > "$T/x2block.sh"
+# board.sh's x2 file (tools/board/x2.sh) with its step after the library
+# (hook_x2_lib: b, act, x2_timed, the step log), as board.sh runs it, and
+# kexec_wait_back (tools/board/lib/kexec.sh), to its closing brace
+{ cat "$HERE/board/x2.sh"; echo hook_x2_lib; } > "$T/x2block.sh"
 grep -q '^    b() {' "$T/x2block.sh" || { echo "FAIL: the x2 block of board.sh was not found"; exit 1; }
-sed -n '/^kexec_wait_back() {/,/^}$/p' "$HERE/board.sh" > "$T/waitback.sh"
+sed -n '/^kexec_wait_back() {/,/^}$/p' "$HERE/board/lib/kexec.sh" > "$T/waitback.sh"
 [ -s "$T/waitback.sh" ] || { echo "FAIL: kexec_wait_back was not found in board.sh"; exit 1; }
 
 # stubs: an argument containing "hang" (or STUB_HANG=hang) hangs, TERM ignored,

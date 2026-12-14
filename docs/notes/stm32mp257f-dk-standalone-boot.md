@@ -387,7 +387,7 @@ In this order; none exists, none is started by this note.
    item 2 needs (`BOARD_PERSON_PRESENT=1` in `docs/standalone-boot.md`).
 5. **`tools/board.sh`**: the `stm32mp257f-dk` board's `default`/`nodefault`
    verbs (after plan #349's items that touch `tools/board.sh`,
-   `board_selftest.sh` and `README.md`).
+   `tools/board/selftest/stm32mp257f-dk_selftest.sh` and `README.md`).
 6. **`docs/standalone-boot.md`** gets a DK section naming this mechanism and
    its approvals, after the board reads are in. It is plan #341's file; this
    note did not edit it. `docs/README.md` gets this note's index line after

@@ -197,7 +197,7 @@ mkdir -p "$W/stub"
 for c in ssh scp curl ping fuser flock stty sudo kexec; do
 	printf '#!/bin/sh\necho "%s $*" >> "%s/touched"\nexit 99\n' "$c" "$W" > "$W/stub/$c"; chmod +x "$W/stub/$c"
 done
-mkimg() { # mkimg FILE: an AArch64 Image header (4 MiB footprint) and the watchdog marker (board_selftest.sh's form)
+mkimg() { # mkimg FILE: an AArch64 Image header (4 MiB footprint) and the watchdog marker (lib.sh's form)
 	{ head -c 16 /dev/zero; printf '\x00\x00\x40\x00\x00\x00\x00\x00'; head -c 32 /dev/zero; printf 'ARMd'
 	  head -c 1000 /dev/zero; printf 'gc_wdog_arm: armed\0'; } > "$1"
 }

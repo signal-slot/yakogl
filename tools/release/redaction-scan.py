@@ -878,7 +878,7 @@ def self_test():
         # is dropped; the same value elsewhere and another value in the same
         # path stay findings.  Every value is assembled from parts.
         other = "tools/y.sh"
-        board = "tools/board_selftest.sh"
+        board = "tools/board/selftest/verdict_selftest.sh"
         readme = "tools/cts/mali-slice-readme-selftest.sh"
         triage = "tools/cts/mali-fail-triage.py"
         c_txt = ("tools/cts/testdata/mali-fail-triage/slices/"

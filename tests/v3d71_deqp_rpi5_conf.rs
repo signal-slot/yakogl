@@ -28,7 +28,9 @@ const KCONFIG: &str = include_str!("../driver/samples/zephyr/deqp/Kconfig");
 const CMAKE: &str = include_str!("../driver/samples/zephyr/deqp/CMakeLists.txt");
 const BOARD_C: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d71_board.c");
 const V3D_BOARD_C: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d_board.c");
-const BOARD_SH: &str = include_str!("../tools/board.sh");
+#[path = "common/board_fact.rs"]
+mod board_fact;
+use board_fact::{board_fact, ere_matches};
 const TALLY_PY: &str = include_str!("../tools/cts/deqp-uart-tally.py");
 
 /// The active `CONFIG_X=value` lines of the conf (comments dropped).
@@ -97,7 +99,11 @@ fn board_prints_build_line_and_end_format() {
         assert!(V3D_BOARD_C.contains(word), "ending {word}");
     }
     // the consumers
-    assert!(BOARD_SH.contains("v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)"));
+    let end_re = board_fact("pi5", "END_RE_DEFAULT");
+    for word in ["DONE", "INCOMPLETE", "STOPPED"] {
+        let line = format!("v3d_deqp: build abc1234 {word}: 1 cases, P 1 F 0 R 0 N 0 other 0");
+        assert!(ere_matches(&end_re, &line), "pi5 END_RE_DEFAULT {end_re:?} does not end on {line:?}");
+    }
     assert!(
         TALLY_PY.contains(r"^v3d_deqp: build \S+ DONE[^:]*: (\d+) cases, P (\d+) F (\d+) R (\d+) N (\d+) other (\d+)")
     );

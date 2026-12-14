@@ -30,7 +30,7 @@ Without --json: stdin is the escaped text itself, the "output" string as it
   text carries its \\r\\n, and a heredoc adds a final newline).
 
 Exit codes: 0 written; 2 usage or unreadable input; 3 a gap between replies.
-Its checks: section 7 of tools/board_selftest.sh.
+Its checks: section 7 of tools/board/selftest/tryboot_selftest.sh.
 """
 import json
 import re
