@@ -34,8 +34,8 @@ main commit and run on the GPU, reads 0 Fail, 0 crashes and 0 cases without a
 result. NotSupported is only the agreed set (34 cases, the same on every
 board: `clip_control`, `compressedtexsubimage2d`, multisample at the 1x
 config, `multisampled_render_to_texture.readpixels`; section C of
-`docs/es2-cts-failures.md`). The `README.md` dEQP-GLES2 table shows those
-numbers for every board, with the commit and the record they come from.
+`docs/es2-cts-failures.md`). The records are the slices under
+`tools/cts/log/`; no document copies their numbers.
 
 **State.** Met (issue #870). The three boards ran the whole tree from one
 main commit with 0 Fail, and the newer runs of each board read 0 Fail. The
@@ -53,8 +53,11 @@ the 4x image, whose latest run is in its slice.
 **Criterion.** On each board, booted from its own storage with no host:
 glmark2-es2 at 800x600 runs all 33 scenes with no failed scene, no GL error
 and no scene that runs out of GPU memory, every scene's picture has been
-checked, and a frame rate is recorded for each scene. The `README.md` glmark2
-table holds one score per board from one main commit under those conditions.
+checked, and a frame rate is recorded for each scene. The criterion is met by
+glmark2 slices under `tools/cts/log/`, one per board, all from one main commit
+and under those conditions; records are the slices under `tools/cts/log/`;
+`python3 -I tools/cts/slices.py state --board <b>` prints each board's state.
+No document copies a score.
 The demos (the Slint sample, `examples/slint/`) are kept working
 on every board, but they are not tests or benchmarks: no criterion of this
 roadmap is measured with them.
