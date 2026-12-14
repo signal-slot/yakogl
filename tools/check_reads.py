@@ -598,7 +598,13 @@ def undeclared(r, globs, tracked):
         if n != f and not declared(n, globs):
             d = "/".join(f.split("/")[:n.split("/").index(NEW)])
             out.append((f, "read in walking %s: a new entry of %s is not declared" % (d, d)))
-    for s in sorted(set(r.get("ls_names", [])) | set(r.get("ls_contents", []))):
+    specs = sorted(set(r.get("ls_names", [])) | set(r.get("ls_contents", [])))
+    # a pathspec .gitignore ignores (a self-test's scratch under build/) names
+    # no tracked file, as the probes of a row are left out of its record
+    skip = ignored([s for s in specs if s]) if specs else set()
+    for s in specs:
+        if s in skip:
+            continue
         n = WILD.sub(NEW, s)
         if not declared(n if n != s or s in tracked else s + "/" + NEW, globs):
             out.append((s, "a git pathspec"))

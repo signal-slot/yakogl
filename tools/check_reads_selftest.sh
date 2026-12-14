@@ -87,6 +87,8 @@ printf 'P 1.1\ng %s\x1fls-files\x1f:!docs\n' "$root" > "$tr/130.5"
 # check.sh); row Q: git grep at a revision, which is not the work tree
 printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1f-I\x1f-E\x1f^gate:\x1f--\x1f*.rs\n' "$root" > "$tr/140.5"
 printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1fx\x1fHEAD\x1f--\x1f*.rs\n' "$root" > "$tr/150.5"
+# row R: ls-files of a path under build/ (ignored scratch, a fresh name each run)
+printf 'P 1.1\ng %s\x1fls-files\x1f--error-unmatch\x1f--\x1fbuild/selftest/x.AbC123/tree.txt\n' "$root" > "$tr/160.5"
 mkdir "$tmp/deps" || exit 1
 printf 'target/x.d: tools/c.py\n\ntools/c.py:\n' > "$tmp/x.d"
 printf 'cargo:rerun-if-changed=%s/docs\n' "$root" > "$tmp/output"
@@ -110,6 +112,7 @@ printf 'd %s\n' "$tmp/t.d" > "$tmp/deps/K"
   printf 'N\tok\t130.5\t-\tls_files\n'
   printf 'O\tok\t140.5\t-\tgit_grep_spec\n'
   printf 'Q\tok\t150.5\t-\tgit_grep_rev\n'
+  printf 'R\tok\t160.5\t-\tls_ignored\n'
 } > "$tmp/rows.tsv"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce "$tr" "$tmp/rows.tsv" "$commit" "$tmp/record.json")
 check "reduce: the record is made" $?
@@ -175,6 +178,8 @@ has "check-row: a directory's name is not a glob of its files (git's :(glob))" \
   "reads data/one.txt, which its reads: lines do not declare (read)" "$out"
 out=$(check_row A 'tools/*.sh **/*.md data/**' 10.5 11.6 12.7)
 has "check-row: * stops at /, ** crosses it" "status 0" "$out"
+out=$(check_row R 'tools/a.sh' 160.5)
+has "check-row: a pathspec naming an ignored path (build scratch) names no tracked file" "status 0" "$out"
 out=$(check_row B 'tools/b.sh' 20.5)
 has "check-row: a row the trace did not see run is not judged, and why" \
   "its reads are not checked: the trace did not see the row's own program read" "$out"
