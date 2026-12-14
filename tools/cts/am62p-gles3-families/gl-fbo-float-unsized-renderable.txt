@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-fbo-float-unsized-renderable: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail 'Framebuffer checked as complete, expected incomplete'. Shared: src/gl/framebuffer.rs
+# took an unsized GL_RED/GL_RG texture of type GL_FLOAT as colour-renderable without
+# GL_EXT_color_buffer_float. Fixed by 738257e5e (gl: unsized red/rg float textures are
+# colour-renderable only with EXT_color_buffer_float). The family stays until a board slice
+# built at or after 738257e5e shows these cases passing.
+# Evidence: slice 2026-12-05-am62p-gles3-637c0dd5-rows01-10.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.red_float
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg_float
