@@ -13,6 +13,7 @@
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_clear_cases`
 
 #![allow(dead_code)]
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/clearplan71.rs"]
 mod clearplan71;

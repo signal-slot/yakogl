@@ -45,6 +45,7 @@
 // this file's to edit.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/attr71.rs"]
 #[allow(dead_code, clippy::if_same_then_else)]
 mod attr71;

@@ -8,6 +8,7 @@
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_sampler`
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/sampler71.rs"]
 mod sampler71;
