@@ -3,6 +3,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/cts/common-row.py tools/cts/common-tally.py tools/cts/common-tree.txt
 # gate-reads: tools/cts/console-redact.py tools/cts/glmark2-pictures.txt tools/cts/x2-common.sh
+# gate-reads: * capi/Cargo.toml driver/** examples/** include/** src/** tests/reference/* third_party/**
+# gate-reads: tools/* tools/cts/* tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml tools/precompile/src/list.rs
+# gate-reads: tools/rpi5/boot-config.sh tools/shaders/internal/es/fbload.frag tools/yakogl-tools/Cargo.toml
+# gate-reads: tools/cts/testdata/glmark2-pictures-column/glmark2-pictures.txt tools/yakogl-tools/src/*
 #
 #   tools/cts/x2-common-selftest.sh
 #
