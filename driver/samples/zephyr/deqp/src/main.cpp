@@ -234,6 +234,10 @@ extern "C" int pvr_debug_set_draw_targets(int n);
 #if defined(CONFIG_GC_DEQP_MRT4)
 extern "C" int gc_debug_set_draw_targets(int n);
 #endif
+#if defined(CONFIG_DEQP_MP2_LANE_Z_MODE) && CONFIG_DEQP_MP2_LANE_Z_MODE != 0
+/* the lane-z literal knob (src/core/gpu/vivante/knobs_lane_z.rs), a test knob */
+extern "C" int gc_debug_set_lane_z_literals(int mode);
+#endif
 
 extern "C" int main(void)
 {
@@ -293,6 +297,11 @@ extern "C" int main(void)
      * setter returns the previous count */
     printk("deqp: v3d_debug_set_draw_targets(4) -> %d (CONFIG_V3D_DEQP_MRT4=y)\n",
            v3d_debug_set_draw_targets(4));
+#endif
+#if defined(CONFIG_DEQP_MP2_LANE_Z_MODE) && CONFIG_DEQP_MP2_LANE_Z_MODE != 0
+    /* the mode before the first context; one line names it in the run's log */
+    gc_debug_set_lane_z_literals(CONFIG_DEQP_MP2_LANE_Z_MODE);
+    printk("deqp: lane-z mode %d\n", CONFIG_DEQP_MP2_LANE_Z_MODE);
 #endif
 #if defined(CONFIG_PVR_DEQP_MRT4)
     printk("deqp: pvr_debug_set_draw_targets(4) -> %d (CONFIG_PVR_DEQP_MRT4=y)\n",

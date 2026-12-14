@@ -224,6 +224,20 @@ config GC_DEQP_MRT4
 	  A test knob for a board session: a product never sets it.
 	  The V3D and PowerVR twins are CONFIG_V3D_DEQP_MRT4 and
 	  CONFIG_PVR_DEQP_MRT4.
+
+config DEQP_MP2_LANE_Z_MODE
+	int "Vivante: the lane-z literal knob mode for the whole image (0 = not set, 1-3 a mode)"
+	depends on YAKOGL_TEST_KNOBS
+	range 0 3
+	default 0
+	help
+	  Non-zero: main.cpp calls gc_debug_set_lane_z_literals(mode) once
+	  before the first context and prints "deqp: lane-z mode <N>" before
+	  the case output, so the run's log names its mode
+	  (src/core/gpu/vivante/knobs_lane_z.rs, docs/notes/stm32mp257f-dk-p9.md).
+	  0 (the default) calls nothing and prints nothing: the profile's
+	  placement stays. One image per mode is the A/B of a case list.
+	  A test knob for a board session: a product never sets it.
 endmenu
 menu "deqp on the Raspberry Pi 4 (V3D)"
 	depends on YAKOGL_GPU_V3D
