@@ -74,8 +74,9 @@ host Linux 7.2.8 x86-64, rustc 1.98.0-nightly (2026-07-01):
 - Until `9c736975`, `baremetal.mk:73` defaulted `DRVSRC` to `../src`, the
   old two-repository layout, and README told the reader to pass
   `DRVSRC=driver/src`; since `9c736975` the default is `driver/src`
-  (`baremetal.mk:73`) and README no longer passes it. The README glmark2
-  table is #1196.
+  (`baremetal.mk:73`) and README no longer passes it. The glmark2 scores
+  are #1196, a slice-only item (records are the slices under `tools/cts/log/`;
+  `python3 -I tools/cts/slices.py state --board <b>` prints each board's state).
 
 ### Line 3: re-run (2026-11)
 
@@ -152,7 +153,7 @@ times are wall seconds of the whole command.
 - Steps 17 and 18: the `es3_shaderc_corpus` test `corpus` panics with
   "DEQP_GLES3_TEST_DIR is readable: ... No such file or directory": a stale
   `DEQP_GLES3_TEST_DIR` fails the test (unset, it skips). With the layout
-  exported both pass (steps 31 and 32: 3515 and 3408 passed, 0 failed).
+  exported both pass (steps 31 and 32, 0 failed).
 - Steps 7 and 8 fail on the host's tool names, which README's own comments
   name: no `aarch64-none-elf-gcc` on `PATH`, and LLVM installed only as
   `llvm-ar-21` and the like. With this host's names both build (7', 8').
@@ -342,7 +343,7 @@ neither is given here; this table is read at base `7ae09845`):
 | D1 | Licence of each component: YakoGL's own code (Apache-2.0 today, `LICENSE`); the Mesa-derived parts (MIT); the Imagination DDK material (MIT with the GPLv2 alternative); the NXP `hal_nxp` part (BSD-3-Clause); the Slint parts (GPL-3.0 / Slint Royalty-free 2.0 / Slint Software 3.0, which one applies to the samples); the Zephyr PR snapshot; and whatever line 7 finds. One licence per directory, stated in `LICENSE`/`NOTICE`: library (`src/`, `capi/`), kernel driver (`driver/`; `LICENSES/GPL-2.0-only.txt` exists), `third_party/`, `tools/`, `website/`, `zephyr/` | A legal choice; the audit only reports, and line 7 can only check files against that choice | before line 7 can reach zero |
 | D2 | Data files without an SPDX line: decided on 2026-10-20 (#1265): own source gets a header, generated output, captures, test data and images go into `tools/license_audit.allow` by path or kind. The 580 `undecided` files (Qt and femtovg shaders, patches, images) once open are now 0 (line 7: each has a row, sidecar or header naming its source, or left the tree); whether `undecided` becomes a `--fail-on` class is the owner's decision (issue draft, not yet filed) | Upstream-derived or unknown-origin files get no licence guessed | line 7 reached "no open finding" (2026-10-26) |
 | D3 | History: publish the existing history, a rewritten one (filter out what line 8 finds), or a fresh single-commit history | Rewriting changes every hash quoted in the docs; a fresh history loses provenance | after line 8 |
-| D4 | What the README conformance table claims (`README.md` lines 37-66: per-board dEQP-GLES2 results, "17,165-case mustpass list"): per-board whole-tree counts from one commit each (as line 13 asks), the newest reading per row, or the failures listed explicitly; and whether a board with a known open regression may be published as "close to complete" | It is the public claim of the project | before lines 2, 5 and 9 close |
+| D4 | **settled** by #25294 (2026-12-06): README holds no copy of a board result, so there is no conformance table to word. The current question is only whether a board with a known open regression may be described as complete anywhere public. Records are the slices under `tools/cts/log/`; `python3 -I tools/cts/slices.py state --board <b>` prints each board's state | It is the public claim of the project | before lines 2, 5 and 9 close |
 | D5 | Security contact address, response times and supported versions in SECURITY.md | They become public | **decided** 2026-10-20 (#1266): GitHub private vulnerability reporting, no committed response time, `main` only |
 | D6 | Merge or rebase rule for contributors (walk finding N4: CONTRIBUTING.md and the project settings disagree) | A project policy | **decided** 2026-10-20 (#1267): rebase onto origin/main, `--force-with-lease` on one's own topic branch |
 | D7 | Promote the branch to publish to `main` and make the repository public | Irreversible: copies and caches cannot be recalled | after every line above is met |
