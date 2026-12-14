@@ -97,6 +97,7 @@ reads: tools/cts/common-images.sh tools/cts/common-tree.txt
 # capture's own functions on a fake console file, then the tally. No board.
 row: tools   board.sh am62p console file mode (BOARD_UART=file:, BOARD_CONSOLE_LOG; fake console)
 run: bash tools/board_am62p_console_file_selftest.sh
+reads: tools/* tools/*/deqp-uart-tally.py tools/*/boot-config.sh
 
 # Everything else: the tools, their self-tests, fixtures and documents. A
 # new tool or self-test needs no line here. A change of one reaches the
