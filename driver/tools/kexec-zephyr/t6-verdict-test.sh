@@ -1026,6 +1026,9 @@ fi
 # after the firmware's WDT0 line, before its image line)
 check t6_fw-uboot-fixture-pass 0 'VERDICT t6_fw PASS' "$FW 0 0" t6_fw "$D/t6_fw-uboot-pass.uart" T6_ROUTE=uboot
 check t6_fw-uboot-fixture-hang-pre-fw 1 "VERDICT t6_fw FAIL (19 of $FW)" "$((FW - 19)) 19 0" t6_fw "$D/t6_fw-uboot-hang-pre-fw.uart" T6_ROUTE=uboot
+# the real U-Boot-route image console of session uboot-s7 (2026-12-14, tools/cts/log/2026-12-14-t6-uboot-s7-65de418a/,
+# 20261214-210428-t6-uboot-go-t6_fw/image.log): t6_fw with the GPU supply off at hand-over, PASS
+check t6_fw-uboot-real 0 'VERDICT t6_fw PASS' "$FW 0 0" t6_fw "$D/t6_fw-uboot-real.uart" T6_ROUTE=uboot
 
 if [ "$fails" -eq 0 ]; then
 	echo "t6-verdict-test: $runs ok"
