@@ -10,8 +10,8 @@
 //! The files are read with `include_str!`, so the compiler reads them and
 //! tools/check.sh's TEST_TREE_PATHS needs no entry. The price: a change that
 //! reaches only those files (driver/samples/zephyr/gl_test, driver/zephyr/
-//! lib/board/Kconfig, zephyr/Kconfig, tools/board.sh) does not select this
-//! test's row in a `--changed` run; the nightly run does.
+//! lib/board/Kconfig, zephyr/Kconfig) does not select this test's row in a
+//! `--changed` run; the nightly run does.
 //!
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_gltest_rpi5_conf
 //!
@@ -24,7 +24,9 @@ static OVERLAY: &str = include_str!("../driver/samples/zephyr/gl_test/boards/rpi
 static GL_KCONFIG: &str = include_str!("../driver/samples/zephyr/gl_test/Kconfig");
 static BOARD_KCONFIG: &str = include_str!("../driver/zephyr/lib/board/Kconfig");
 static ZEPHYR_KCONFIG: &str = include_str!("../zephyr/Kconfig");
-static BOARD_SH: &str = include_str!("../tools/board.sh");
+#[path = "common/board_fact.rs"]
+mod board_fact;
+use board_fact::{board_fact, ere_matches};
 
 /// The body of `config <name>` entries: from the entry's line to the next
 /// line that is neither indented nor a comment nor empty (the next `config`,
@@ -159,8 +161,8 @@ fn console_is_the_board_defconfigs_uart() {
     assert_eq!(conf("LOG_MODE_MINIMAL"), Some("y"));
     assert_eq!(conf("FPU_SHARING"), Some("y"));
     // tools/board.sh pi5 ends the run on the record's end line
-    let end = BOARD_SH.lines().find(|l| l.trim_start().starts_with("END_RE_DEFAULT=")).expect("END_RE_DEFAULT");
-    assert!(end.contains("v3d_gl_test RECORD end"), "{end}");
+    let end = board_fact("pi5", "END_RE_DEFAULT");
+    assert!(ere_matches(&end, "v3d_gl_test RECORD end, build abc1234"), "{end}");
 }
 
 #[test]

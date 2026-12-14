@@ -5,7 +5,7 @@
 # the script each runs (`# gate-row:` lines, tools/check_rows.py --blocks).
 
 # The live dEQP image tables (tools/cts/baseline-tree.txt, am62p-full-tree.txt,
-# am62p-ms4-tree.txt, common-tree.txt): tools/board_selftest.sh dry-runs the
+# am62p-ms4-tree.txt, common-tree.txt): tools/board/selftest/tree_selftest.sh dry-runs the
 # image builders on copies of them (tools/testdata/board_selftest/), so these
 # rows run the builders themselves on the tables as they are.
 row: tools   am62p-deqp-images.sh --dry-run reads the live baseline, am62p-full and am62p-ms4 tables

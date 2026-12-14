@@ -356,7 +356,7 @@ On the board:
   record=absent back_after=369s`. Record
   `records/rpi5/20261204-0458-gltest-279e34a5-30d0f2d5` (gitignored,
   redacted). Its console copy lacks the px and check lines, so
-  `tools/board_selftest.sh` row N8 keeps the 2026-12-02 run's testdata
+  `tools/board/selftest/tryboot_selftest.sh` row N8 keeps the 2026-12-02 run's testdata
   (`49dea89a`, record `20261202-2103-gltest-49dea89a-17dcff80`, commit
   `cf5b732e1`).
 - 2026-11-27, `d2dbaa7e`, image `85afd0cf`: all six cases FAIL for one named

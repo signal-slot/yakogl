@@ -10,8 +10,9 @@
 # board.sh's own functions (console_file_wait, console_file_whole,
 # console_from_file, end_seen, plain) and its pi5 expressions (END_RE_DEFAULT,
 # the glmark2 score line run_tryboot adds, PI5_FILE_EARLY_RE,
-# PI5_FILE_LAST_RE) out of the file, and runs the wait on a console file a
-# background writer appends in steps, the way a session agent appends one
+# PI5_FILE_LAST_RE) out of its files (tools/board.sh, tools/board/pi5.sh,
+# tools/board/lib/), and runs the wait on a console file a background writer
+# appends in steps, the way a session agent appends one
 # serial_read reply at a time.
 #
 # What it holds board.sh to:
@@ -30,7 +31,9 @@
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-B=$HERE/../board.sh
+# board.sh and the files it sources: the pi5's facts and the shared
+# concerns (tools/board/pi5.sh, tools/board/lib/)
+B=("$HERE/../board.sh" "$HERE/../board/pi5.sh" "$HERE"/../board/lib/*.sh)
 D=$(mktemp -d "${TMPDIR:-.}/board-pi5-capture.XXXXXX") || exit 2
 D=$(cd "$D" && pwd)
 trap 'rm -rf "$D"' EXIT
@@ -44,27 +47,27 @@ check() { # check WHAT COMMAND...
 }
 
 # ---- board.sh's own code -----------------------------------------------------
-fn() { sed -n "/^$1() {/,/^}/p" "$B"; }
+fn() { sed -n "/^$1() {/,/^}/p" "${B[@]}"; }
 for f in console_file_wait console_file_whole console_from_file end_seen; do
     if [ -z "$(fn "$f")" ]; then
-        bad "tools/board.sh has no function $f (the pi5 console file wait)"
+        bad "board.sh's files have no function $f (the pi5 console file wait)"
         echo "board-pi5-capture-selftest: $fail failed"
         exit 1
     fi
     eval "$(fn "$f")"
 done
-eval "$(sed -n '/^plain() {.*}$/p' "$B")"
-eval "$(sed -n '/^uart_file() {.*}$/p' "$B")"
+eval "$(sed -n '/^plain() {.*}$/p' "${B[@]}")"
+eval "$(sed -n '/^uart_file() {.*}$/p' "${B[@]}")"
 # the pi5 arm's expressions, and the score line run_tryboot adds for a glmark2 image
-eval "$(sed -n "s/^    \(END_RE_DEFAULT='.*'\)\$/\1/p" "$B" | grep -F 'rpi5_hello')"
-eval "$(sed -n "s/^    \(PI5_FILE_[A-Z]*_RE='.*'\)\$/\1/p" "$B")"
-GM_END=$(sed -n 's/.*|| \(END_RE="\${END_RE%)}|glmark2: score .*)"\)$/\1/p' "$B")
+eval "$(sed -n "s/^    \(END_RE_DEFAULT='.*'\)\$/\1/p" "${B[@]}" | grep -F 'rpi5_hello')"
+eval "$(sed -n "s/^    \(PI5_FILE_[A-Z]*_RE='.*'\)\$/\1/p" "${B[@]}")"
+GM_END=$(sed -n 's/.*|| \(END_RE="\${END_RE%)}|glmark2: score .*)"\)$/\1/p' "${B[@]}")
 if [ -z "${END_RE_DEFAULT:-}" ] || [ -z "${PI5_FILE_EARLY_RE:-}" ] || [ -z "${PI5_FILE_LAST_RE:-}" ] || [ -z "$GM_END" ]; then
-    bad "tools/board.sh: the pi5 end expressions were not found (END_RE_DEFAULT, PI5_FILE_EARLY_RE, PI5_FILE_LAST_RE, the glmark2 score line)"
+    bad "board.sh's files: the pi5 end expressions were not found (END_RE_DEFAULT, PI5_FILE_EARLY_RE, PI5_FILE_LAST_RE, the glmark2 score line)"
     echo "board-pi5-capture-selftest: $fail failed"
     exit 1
 fi
-type plain > /dev/null 2>&1 && type uart_file > /dev/null 2>&1 || { bad "tools/board.sh: plain or uart_file not found"; exit 1; }
+type plain > /dev/null 2>&1 && type uart_file > /dev/null 2>&1 || { bad "board.sh's files: plain or uart_file not found"; exit 1; }
 
 # what the functions read of board.sh's state
 BOARD=pi5

@@ -42,13 +42,14 @@ start() { # MODE: sets $port, $recv
     port=$(cat "$work/port")
 }
 
-# board.sh's own functions, cut out by name
+# board.sh's own functions (board.sh and the files it sources from
+# tools/board/), cut out by name
 fn() { # NAME...
     local n
     for n in "$@"; do
         awk -v n="$n" '
             !p && index($0, n "() {") == 1 { p = 1; print; if ($0 ~ /}$/) exit; next }
-            p { print; if ($0 == "}") exit }' "$board_sh"
+            p { print; if ($0 == "}") exit }' "$board_sh" "$here"/board/*.sh "$here"/board/lib/*.sh
     done
 }
 fn uart_is_rfc2217 uart_rfc2217_hp uart_is_bridge uart_cli_set uart_shown scrub note \

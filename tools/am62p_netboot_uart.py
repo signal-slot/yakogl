@@ -9,7 +9,7 @@
 # gate-row: row: tools   am62p netboot UART phases
 # gate-row: run: python3 tools/am62p_netboot_uart.py --self-test
 # gate-row: rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c
-# gate-row:   :(glob)tools/testdata/am62p-netboot-*
+# gate-row:   :(glob)tools/board/*.sh :(glob)tools/testdata/am62p-netboot-*
 """UART capture and phase scan for the AM62P U-Boot one-shot boot (TFTP or eMMC).
 
     am62p_netboot_uart.py capture HOST:PORT RAW STAMPED
@@ -781,13 +781,13 @@ def rti_format_self_test(check):
         line = re.sub(r"%(?:0?x|llu|u|s)", "7", fmts[0])
         check(RTI_ARMED.search(line) is not None,
               "RTI_ARMED matches what the format string prints: %r" % line)
-    # the runner's refusal literal: tools/board.sh's am62p case's MARKER
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "board.sh")) as fh:
-        text = fh.read()
-    am = text[text.find("\nam62p)"):text.find("\nimx8mp)")]
-    m = re.search(r"^\s*MARKER='([^']*)'", am, re.M)
-    check(m is not None and RTI_ARMED.search(m.group(1)) is not None,
-          "tools/board.sh's am62p MARKER is matched by RTI_ARMED")
+    # the runner's refusal literal: the am62p's MARKER, as board.sh gives it
+    import subprocess
+    p = subprocess.run(["bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "board.sh"),
+                        "am62p", "facts", "MARKER"], capture_output=True, text=True)
+    marker = p.stdout[len("MARKER="):].rstrip("\n") if p.stdout.startswith("MARKER=") else None
+    check(p.returncode == 0 and marker and RTI_ARMED.search(marker) is not None,
+          "tools/board.sh's am62p MARKER (board.sh am62p facts MARKER: %r) is matched by RTI_ARMED" % marker)
 
 
 def capture_self_test(check):

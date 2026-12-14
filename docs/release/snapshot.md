@@ -109,7 +109,7 @@ leaves the public tree. Each is a question for the owner. Counts are at
    is a code change, not an exclusion; listed so it is not mistaken for one.
 4. **Internal process files.** `.github/workflows/gate.yml` (self-hosted
    runner label), `tools/board.sh`, `tools/cts/board-stage.sh`,
-   `tools/board_selftest.sh` and the `docs/notes/` board bring-up notes
+   `tools/board/selftest/` and the `docs/notes/` board bring-up notes
    describe the lab's process. No decision names any of them; the scan finds
    0 H/M in them.
 5. **`CLAUDE.md`** (tracked). Part 1 M2 lists it as "keep it, if the owner

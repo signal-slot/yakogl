@@ -411,7 +411,7 @@ and after the last row of a whole-tree run the tally's
 (rows count from 0 in table order). The commands above were checked against
 `tools/board.sh` and `pi4-deqp-images.sh` at `eb911ac`, again at `c3f4820`
 and again at `e4f9c78f` (dry runs, `check-gles3-tree.py` on the table,
-`tools/board_selftest.sh`, `cts-selftest.sh`); the console, tally and time
+`tools/board/selftest/tryboot_selftest.sh`, `cts-selftest.sh`); the console, tally and time
 lines quoted in sections 3-6 are from board runs since.
 
 The three earlier records and the `b1b5b845` sessions of rows 16-90 ran

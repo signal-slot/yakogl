@@ -466,7 +466,7 @@ active copy had changed.
   command U-Boot cannot run, on a board without remote power. `board.sh x2`
   now runs every board command that names `fw_printenv` with a board-side
   `fw_printenv` that drops that first line and keeps the exit status;
-  `tools/board_selftest.sh` runs `uninstall` against a fake board that
+  `tools/board/selftest/x2_selftest.sh` runs `uninstall` against a fake board that
   prints the line.
 - **busybox `df` has no `--output`.** The free-space read of the staging
   directory is `df -P -B1 <dir> | awk 'NR == 2 { print $4 }'` on every

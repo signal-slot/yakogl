@@ -443,7 +443,7 @@ check_gm_pages() {
 # The i.MX8MP has no console: `tools/board.sh imx8mp gm-lines <outdir>` decodes the page records
 # into <outdir>/glmark2-pages.txt (driver/docs/glmark2.md, "Per scene without a console").
 # testdata/imx8mp-pages/glmark2-pages.txt is that decoder's output on the 18 synthetic page runs of
-# driver/rust/tests/gm-record/runs (tools/board_selftest.sh and the record tests pin it); the
+# driver/rust/tests/gm-record/runs (tools/board/selftest/tree_selftest.sh and the record tests pin it); the
 # GM run directory beside it is a synthetic record. Checked: the GM row's speed and picture
 # verdicts, what the record drops shown as "not in record" (no failure), and the table, diff
 # and picture modes taking the file.

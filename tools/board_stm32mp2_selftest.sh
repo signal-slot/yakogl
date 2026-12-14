@@ -207,7 +207,7 @@ unset BOARD_HOST BOARD_UART MP2_NO_CONSOLE MP2_NO_WATCHDOG MP2_SUDO MP2_ENV_OFFS
 BOARD_BUILD_ID=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
 export BOARD_BUILD_ID
 echo "board_stm32mp2_selftest: build $BOARD_BUILD_ID"
-# the record decoder the runner calls for a yk-record line (as tools/board_selftest.sh builds it)
+# the record decoder the runner calls for a yk-record line (as tools/board/selftest/lib.sh builds it)
 if [ -z "${YAKOGL_TOOLS:-}" ]; then
     (cd "$REPO" && cargo build -q -p yakogl-tools) || { echo "board_stm32mp2_selftest: cannot build yakogl-tools"; exit 1; }
     YAKOGL_TOOLS=$(cd "$REPO" && cargo metadata --no-deps --format-version 1 | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')/debug/yakogl-tools
