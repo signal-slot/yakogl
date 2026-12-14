@@ -38,14 +38,15 @@ config, `multisampled_render_to_texture.readpixels`; section C of
 numbers for every board, with the commit and the record they come from.
 
 **State.** Met (issue #870). The three boards ran the whole tree from one
-main commit, `e9901869a` (2026-10-15/16), with 0 Fail, and the newer runs
-of each board read 0 Fail. Those runs and their counts are listed in
-`tools/cts/RESULTS.md` at 275bb1519 ("ES 2.0"), which names their records;
-`python3 -I tools/cts/slices.py state --set gles2 --mustpass
-tools/cts/gles2-mustpass.txt` prints the runs that are slices. The
-NotSupported cases are the agreed set (`docs/es2-cts-failures.md`). The
-AM62P runs its `multisample.*` cases on the 4x image, which was not run
-again after `e9901869a`.
+main commit with 0 Fail, and the newer runs of each board read 0 Fail. The
+records are the slices `tools/cts/log/*-<board>-gles2-*`; `python3 -I
+tools/cts/slices.py state --board am62p` (likewise `--board imx8mp`,
+`--board pi4`) and `python3 -I tools/cts/slices.py state --set gles2
+--mustpass tools/cts/gles2-mustpass.txt` print the current result of each
+board. The i.MX8MP runs after 2026-11-16 were measured on the Armadillo-X2
+(`--board x2`). The NotSupported cases are the agreed set
+(`docs/es2-cts-failures.md`). The AM62P runs its `multisample.*` cases on
+the 4x image, whose latest run is in its slice.
 
 ## 2. Benchmarks on the three boards
 
@@ -59,10 +60,11 @@ on every board, but they are not tests or benchmarks: no criterion of this
 roadmap is measured with them.
 
 **State.** glmark2-es2 runs all 33 scenes on every board with no failed
-scene and no GL error (`tools/cts/RESULTS.md` at 275bb1519, "Common set").
-The scores and the frame time of each scene are in the runs' records
-(`python3 -I tools/cts/slices.py state --set glmark2` for the runs that are
-slices). A picture value is recorded for every scene on every board
+scene and no GL error. The scores and the frame time of each scene are in
+the runs' records, the slices `tools/cts/log/*-<board>-glmark2-*`
+(`python3 -I tools/cts/slices.py state --set glmark2`, or `--board
+am62p`, `--board imx8mp` (measured on the Armadillo-X2 since 2026-11-16),
+`--board pi4`). A picture value is recorded for every scene on every board
 (`tools/cts/glmark2-pictures.txt`), and no scene is black.
 
 Left for the criterion:
@@ -75,8 +77,9 @@ Left for the criterion:
   `imx8mp` column of `tools/cts/glmark2-pictures.txt` is a regression baseline;
   its by-eye verdicts are kept in `docs/notes/imx8mp-glmark2-pictures-by-eye.md`, measured on
   the Armadillo-X2 (#17), and are still coming in.
-- One main commit for the three scores again, with terrain and refract
-  checked (#1196).
+- One main commit for the three glmark2 records again, with terrain and
+  refract checked (#1196). The records are slices only; no document copies
+  their scores.
 
 Slow scenes, which the criterion does not judge: on the AM62P terrain,
 shadow and refract are slow, mostly GL-call time on the CPU (#1199, #1006,
@@ -111,51 +114,31 @@ pushed, and the accidental `before` gitlink that had blocked the tool is
 out of the tree (`da11eb6b`). The state of each checklist line is in
 `docs/release/checklist.md`. Still open:
 
-- The licence audit is clean with 0 findings (checklist line 7), and
-  `undecided` is now a `--fail-on` class of the `tools   licence audit`
-  row of `tools/check.sh`; the rehearsal's audit on the snapshot of
-  `da11eb6b` exits 0 with it: 15250 files, 5867 with an SPDX line, 7830
-  allowlisted, 0 in every fail-on class, findings 0
-  (`docs/release/snapshot.md`, 2026-11-23).
-- The redaction scan (line 8), `tools/release/redaction-scan.py`, was
-  re-run on 2026-11-23 at `937161af5beb` (`eb83cbd5`), 15086 files.
-  The public run exits 3 with "0 H/M finding(s), 3 class(es) not run, 115
-  informational, 145 look-alike(s) dropped: NOT COMPLETE (private classes
-  not run)" — exit 3 is not a pass; the scan's self-test prints
-  "self-test passed" and `tests/redaction_scan.rs` passes 4. The private
-  run, with a partial value set held in one process's memory only (never
-  in a file, a log or a commit), exits 0 with 0 H/M findings: clean.
-  Nothing needed rewording: the `lab-host` findings of the earlier private
-  runs are gone from the tree (the X2 slow-scene notes no longer name the
-  lab's machines, `49f3a112`). The rehearsal's scan on the snapshot commit
-  of `da11eb6b` reads the same — public exit 3 with 0 H/M findings,
-  private exit 0 with a partial set; a broader private set holding the
-  public product and tool names read exit 1 with 165 H/M, all of them
-  those public names, and whether any of them must leave the tree is the
-  owner's call. Still open for line 8: the owner's run with
-  `YAKOGL_REDACTION_PRIVATE_FILE` (the full value set) on the real
-  snapshot commit, exit 0, and the history decisions D7/D8 (#1606 step 8).
-- The website (line 9): `bash tools/website-check.sh` exits 0 at this tip:
-  "website-check: ok (5 pages, 168 links and sources, 19 figures)".
-  `website/data.js` is checked against `026bf85d` (2026-11-25, `1b1fdd44`):
-  its dEQP tables and the Mali and Pi 5 lines, and the NanoPC-T6 status
-  line of `status.html`, follow `tools/cts/RESULTS.md` (at 275bb1519),
-  which the check verifies against at each figure's record commit. The glmark2 figures wait for #1196.
-- The README glmark2 table from one commit (#1196): it still mixes the
-  2026-10-20 run with the AM62P's `86d0b482` (2026-10-28).
+- The licence audit is clean (checklist line 7); `undecided` is a
+  `--fail-on` class of the `tools   licence audit` row. Its rehearsal on the
+  snapshot commit is in `docs/release/snapshot.md`.
+- The redaction scan (line 8), `tools/release/redaction-scan.py`: the public
+  run exits 3 ("private classes not run"), which is not a pass; the private
+  run with a partial value set exits 0. Still open for line 8: the owner's
+  private run with `YAKOGL_REDACTION_PRIVATE_FILE` (the full value set) on
+  the real snapshot commit, exit 0, and the history decisions D7/D8
+  (#1606 step 8).
+- The website (line 9) shows board lines that say what each board is and
+  point to its record, the slices under `tools/cts/log/` and `python3 -I
+  tools/cts/slices.py state --board <board>`, with no figures; the website
+  pull requests of plan #496 do this. `bash tools/website-check.sh` checks
+  its links, metadata and pages.
+- The glmark2 records from one commit (#1196): the slices of the three
+  boards come from different runs. This is slice-only work; no README or
+  website table copies the scores.
 - The `CONTRIBUTING.md` walk (line 3) and the README walkthrough (line 6):
   met. A fresh clone of `origin/main`, README and then CONTRIBUTING followed
   as written, ends in a `tools/check.sh --quick` with nothing failed and no
   gap; the record is `docs/release/readme-walkthrough.md`.
 - A green full `tools/check.sh` on the snapshot (line 12; its re-run is
-  #344's): line 12 was met at `c66bea9f` (2026-11-11, full gate 222 ok, 0
-  failed, 0 gap(s), recorded in `4946e879`), which holds for that commit
-  only. The nightly `rust_eh_personality` link failure is fixed
-  (`fce3e6aa`, `2e949ed5`). Since `760aad3d` (2026-11-14, `cde1db8d`) the
-  line is partial: the full run failed 9 rows on `tests/redaction_scan.rs`
-  (fixture values of `tools/mp2_uboot_record_check.py`, fixed in
-  `31608f8e`) and was cut by a full disk, so the gate is re-run on the
-  snapshot.
+  #344's): not met for the snapshot yet. An earlier full run was green, which
+  holds for that commit only; the gate is re-run on the snapshot commit.
+  Then the public repository and the first tag (#1606 step 8).
 
 ## 4. OpenGL ES 3.0
 
@@ -216,7 +199,8 @@ slices `tools/cts/log/*-t6-*` (`python3 -I tools/cts/slices.py state
 
 Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10; issue #7): the bring-up under
 Zephyr, booted by the Pi firmware's tryboot through `tools/board.sh pi5`
-(`tools/cts/RESULTS.md` at 275bb1519, "V3D 7.1: Raspberry Pi 5 on Zephyr").
+(the slices `tools/cts/log/*-pi5-*`; `python3 -I tools/cts/slices.py
+state --board pi5`).
 The start state, the V3D identity and the first clear (M1 to M4) have run on
 the board (`tools/v3d/pi5/`). The first triangle (M5), `gl_test`,
 dEQP-GLES2, the display and the benchmarks have not run on the board.
