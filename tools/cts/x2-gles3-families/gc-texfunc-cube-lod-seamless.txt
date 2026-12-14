@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-texfunc-cube-lod-seamless: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 and 9bc82915 (tools/cts/log/*-x2-gles3-05769bf2-*, 2026-11-imx8mp-gles3-9bc82915-rows52-57, measured on the Armadillo-X2).
+# Cause: texturelod on a fixed-point (RGBA8) samplerCube. The shader compiles on the board image 05769bf2 (no refusal in the console) and the float and integer cube cases of the same group pass; only the fixed-point case, which filters with GL_LINEAR, fails. It is the gc-cube-filter-not-seamless cause (SEAMLESS_CUBE_MAP never set on the cube descriptor, fixed by b7f131b85) seen through textureLod. Host-reproduced at 3e0c2f9cc with `GPU=vivante MODULE=gles3 tools/cts/host-deqp-run.sh dEQP-GLES3.functional.shaders.texture_functions` (HOST-ONLY; compile outcomes are real), bucketed by tools/cts/cts-refusals.py: both cases compile and link on current main (render verdicts meaningless); the cause is not host-reproducible by a refusal.
+# Fixed on main by b7f131b85; awaits an X2 rerun.
+# issue: #24
+dEQP-GLES3.functional.shaders.texture_functions.texturelod.samplercube_fixed_fragment
+dEQP-GLES3.functional.shaders.texture_functions.texturelod.samplercube_fixed_vertex
