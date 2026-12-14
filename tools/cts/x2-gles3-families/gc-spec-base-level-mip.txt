@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-spec-base-level-mip: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2.
+# Cause: not traced. texstorage2d.base_level with an odd, non-power-of-two RGBA8 size and a high GL_TEXTURE_BASE_LEVEL (257x257 level 3, 511x511 level 3, 1023x1023 level 5) fails at image 05769bf2, while the other sizes of the group (1537x3, 2047x1, 2047x3, ...) pass; the same cases pass on the Pi 4. Suspects: the base-level bind of a texture whose level is not a multiple of the tile size (GlesTextureBind::base_level, src/gl/draw.rs bind_base_level, docs/es3-cts-failures.md) or the GC mip-chain layout in src/vivante/texture.rs. Host (HOST-ONLY): the same three cases Pass on the host library, so the host does not reproduce them (the harness reads black; unverified either way).
+# issue: #24
+dEQP-GLES3.functional.texture.specification.texstorage2d.base_level.rgba8_1023x1023_level_5
+dEQP-GLES3.functional.texture.specification.texstorage2d.base_level.rgba8_257x257_level_3
+dEQP-GLES3.functional.texture.specification.texstorage2d.base_level.rgba8_511x511_level_3
