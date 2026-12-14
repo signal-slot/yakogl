@@ -88,11 +88,14 @@
 # leaves Forlinx's menu with "0", and types "ext4load", "md5sum" and, when
 # U-Boot's md5 of the loaded bytes is the host's, "go 0x60000000" (the
 # image's zephyr,sram); else "reset". Nothing is stored in U-Boot's
-# environment and no other partition is written. The board has no remote
-# power control and U-Boot's prompt has no watchdog: every path of the
-# helper that reached the prompt ends in "go" or "reset", the image arms
-# WDT0 at boot, and a run whose Linux does not come back says NEEDS-PERSON
-# (the carrier's power switch) and is rc 5. The verdict is the helper's scan
+# environment and no other partition is written. The board's own supply has
+# only the switch on the carrier, and U-Boot's prompt has no watchdog: every
+# path of the helper that reached the prompt ends in "go" or "reset", the
+# image arms WDT0 at boot, and a run whose Linux does not come back says
+# NEEDS-PERSON and is rc 5 (recovery is a power cycle through the farm's
+# power unit ok3572-c-kvm-power by the session holding it, or the carrier's
+# switch; the owner's limits are unchanged: only /userdata written, no
+# saveenv, every path ends in go or reset). The verdict is the helper's scan
 # of the console; OK3572_EXPECT=watchdog turns it round for an image that
 # must end by WDT0's reset (ok3572_hello's wdt_proof.conf). run, probe (the
 # cycle with no file staged: the load fails, "reset" is typed), reads and
@@ -3340,9 +3343,10 @@ run_imx95_typed() {
 # Bounds: RUN_BOUND is the image's own (its marker's lifetime_s, after which
 # nothing feeds WDT0, plus 90 s for WDT0's longest period), OK3572_BOOT_ALLOW
 # is added for Linux's shutdown, the boot chain and the load, counted from the
-# reboot, then RETURN_BOUND for ssh. A board that is not back by then needs a
-# person at the carrier's power switch: NEEDS-PERSON, rc 5, and nothing more
-# is sent.
+# reboot, then RETURN_BOUND for ssh. A board that is not back by then is
+# NEEDS-PERSON, rc 5, and nothing more is sent; it is brought back by a power
+# cycle through ok3572-c-kvm-power (the session holding it) or at the carrier's
+# power switch.
 # reads (OK3572_READS=1) is the same cycle with the helper's "reads" mode
 # instead of the one-shot: nothing staged, /userdata not touched, the reads'
 # answers saved into the run directory (in the file mode cut from the
@@ -3558,7 +3562,7 @@ run_ok3572_typed() {
         fi
         [ "$reads" = 0 ] || echo "DRY host\$ verdict reads_ok: <rundir>/uboot-reads.txt says every read answered and reset typed, and Linux came back"
         echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts${er:+ --end-re '$er'}   # the boot verdict (OK3572_EXPECT=${OK3572_EXPECT:-end})"
-        echo "DRY host\$   # no ssh within the bounds: NEEDS-PERSON (the carrier's power switch; the board has no remote power control), rc 5, nothing more is sent"
+        echo "DRY host\$   # no ssh within the bounds: NEEDS-PERSON (a power cycle through ok3572-c-kvm-power by the session holding it, or the carrier's power switch), rc 5, nothing more is sent"
         exit 0
     fi
 
@@ -3581,8 +3585,8 @@ run_ok3572_typed() {
         # the same boot still answering is a reboot that never happened
         [ -z "$boot1" ] || meta up "$(b 'cut -d. -f1 /proc/uptime' 2>/dev/null)"
         meta rc_cycle 5
-        meta needs_person "Linux did not answer from a new boot within $((cyc + RETURN_BOUND)) s of the reboot; the board has no remote power control"
-        note "NEEDS-PERSON: Linux did not answer from a new boot within $((cyc + RETURN_BOUND)) s of the reboot, and the OK3572-C has no remote power control: a person must switch it at the carrier's power switch. Nothing more is sent. Do not retry." >&2
+        meta needs_person "Linux did not answer from a new boot within $((cyc + RETURN_BOUND)) s of the reboot; the board needs a power cycle"
+        note "NEEDS-PERSON: Linux did not answer from a new boot within $((cyc + RETURN_BOUND)) s of the reboot: the OK3572-C needs a power cycle, through ok3572-c-kvm-power by the session that holds it, or at the carrier's power switch. Nothing more is sent. Do not retry." >&2
     else
         meta back 1
         up=$(b 'cut -d. -f1 /proc/uptime' 2>/dev/null); [ -n "$up" ] && meta up "$up"
