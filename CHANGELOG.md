@@ -16,10 +16,11 @@ the project was developed in.
 ### Results
 
 The board results are their run records: the slices under
-`tools/cts/log/` (`tools/cts/log/README.md`). This file repeats no figure
-of them (#25294). The hand-kept results list that stood here, and the
-results file it quoted, are read at 275bb1519
-(`git show 275bb1519:CHANGELOG.md`, `git show 275bb1519:tools/cts/RESULTS.md`).
+`tools/cts/log/` (`tools/cts/log/README.md`).
+`python3 -I tools/cts/slices.py state --board <b>` prints a board's current
+state (boards: `am62p`, `imx8mp`, `pi4`, `pi5`, `t6`, `x2`, `reterminal`,
+`imx95`, `mp2`, `ok3572`). This file, the README, DESIGN.md and the website
+no longer copy board results, counts or scores (#25294).
 
 ### Added
 
@@ -307,7 +308,7 @@ results file it quoted, are read at 275bb1519
   the ISP's depth buffer (X8U24, Mesa's design), not resolved into R32F
   texels on the CPU first (`docs/notes/pvr-depth-sample.md`, #40). glmark2
   shadow on the AM62P goes from 353 to 10.6 ms a frame and refract from
-  376 to 37.0 ms (score 461 to 467); gl_test case 215 `shadowmap` is the
+  376 to 37.0 ms; gl_test case 215 `shadowmap` is the
   reproducer (355 to 27.8 ms a frame for its 1600x1200 shadow map).
 - PowerVR: a render of a size whose two HWRT datasets are both in flight
   takes a second pair, up to four, instead of waiting for the first kick
@@ -370,25 +371,13 @@ Zephyr or bare metal. It is a `no_std` Rust crate with a C ABI.
 
 ### Results
 
-The board results were then kept in `tools/cts/RESULTS.md` (removed in
-#25294; read it at 275bb1519); this list is the state on 2026-10-26.
-
-- dEQP-GLES2, the 17,165-case mustpass list, from one main commit,
-  `e9901869a` (2026-10-15/16), reads 0 failures on the three boards:
-  AM62P 17,140 pass, 18 not supported, 7 warnings (the 1x images with the
-  16 `multisample.*` cases of the 4x image); i.MX8MP 17,318 pass,
-  34 not supported, 19 quality warnings; Raspberry Pi 4 17,126 pass,
-  34 not supported, 5 warnings. Later runs read the same counts: the AM62P
-  1x images at `25cce714`, the i.MX8MP at `d0c5dc48`, the Pi 4 at `46f93767`.
-  The accepted not-supported cases are listed in `docs/es2-cts-failures.md`,
-  section C.
-- glmark2-es2 at 800x600 runs all 33 scenes on every board, with 0 failed
-  scenes and 0 GL errors. Scores from main `445c5653` (2026-10-20): AM62P
-  461, Raspberry Pi 4 193, i.MX8MP 42. The Pi 4 read 195 at `c4af4917`
-  (2026-10-22). A new table from one main commit is issue #1196.
-- dEQP-GLES3 (OpenGL ES 3.0) is partial: the AM62P's whole tree read
-  36,552 of 42,810 pass (2026-10-14), the Pi 4 ran 9 of its 91 images, the
-  i.MX8MP has not run it (`ROADMAP.md`, stage 4).
+At this release dEQP-GLES2 ran through on the AM62P, the i.MX8MP and the
+Raspberry Pi 4 with no failures, the accepted not-supported cases listed in
+`docs/es2-cts-failures.md`, section C; glmark2-es2 at 800x600 ran every
+scene on those boards without a failed scene or a GL error; dEQP-GLES3 (OpenGL
+ES 3.0) was partial (`ROADMAP.md`, stage 4). The figures are in the records:
+the slices under `tools/cts/log/`, and
+`python3 -I tools/cts/slices.py state --board <b>` for each board's state.
 
 ### Added
 

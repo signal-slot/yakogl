@@ -52,7 +52,8 @@ records that reach the repository are under
 (`gles2`, `gles3`, `glmark2`, `gltest`, ...), and the `origin/main` commit the
 board images were built from. Each holds the redacted console or tally files
 the numbers are read from and a README with the run's verdict lines
-(`tools/cts/log/README.md`). The newest directory of a board and test is its
+(`tools/cts/log/README.md`). `python3 -I tools/cts/slices.py state --board <b>`
+prints a board's current state from them. The newest directory of a board and test is its
 current result.
 
 What the failures are, by cause: `docs/es2-cts-failures.md` and
