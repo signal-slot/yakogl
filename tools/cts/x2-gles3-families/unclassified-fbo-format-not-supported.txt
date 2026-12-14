@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# unclassified-fbo-format-not-supported: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
+# Cause: NOT YET KNOWN. dEQP ends the cases NotSupported with 'Format not supported' (fbo.blit.conversion, fbo.color.*, fbo.invalidate.format) and fragment_out cases with 'Unsupported attachment format'; the slices do not name which formats or which missing capability.
+# issue: to be filed (proposed: 'GC7000UL: fbo.color/blit.conversion/invalidate.format/fragment_out cases NotSupported on a format'); run: #24
+dEQP-GLES3.functional.fbo.blit.conversion.*	Format not supported
+dEQP-GLES3.functional.fbo.color.*	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.*	Format not supported
+dEQP-GLES3.functional.fragment_out.array.float.*	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.*	Unsupported attachment format

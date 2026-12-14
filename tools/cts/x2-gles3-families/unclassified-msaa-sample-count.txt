@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# unclassified-msaa-sample-count: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
+# Cause: NOT YET KNOWN. NotSupported 'Unsupported number of samples' (fbo.completeness.samples) and 'Test requires Nx msaa rbo' (rasterization.fbo.rbo_multisample_4): the board's GL offers no 4x multisample renderbuffer. It may be the same cause as rc8-blit-msaa (GL_MAX_SAMPLES 1) but the slices do not show it.
+# issue: to be filed (proposed: 'GC7000UL: 4x multisample renderbuffer not offered: fbo.completeness.samples, rasterization.fbo.rbo_multisample_4 NotSupported'); run: #24
+dEQP-GLES3.functional.fbo.completeness.samples.*	Unsupported number of samples
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.*	msaa rbo
