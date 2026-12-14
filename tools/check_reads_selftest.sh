@@ -175,6 +175,22 @@ has "check-row: a directory's name is not a glob of its files (git's :(glob))" \
   "reads data/one.txt, which its reads: lines do not declare (read)" "$out"
 out=$(check_row A 'tools/*.sh **/*.md data/**' 10.5 11.6 12.7)
 has "check-row: * stops at /, ** crosses it" "status 0" "$out"
+# git's wildmatch: ** crosses / only as a whole component (`**/`, `/**`, the
+# whole glob); inside a name it is `*`
+out=$(cd "$top" && python3 -I -c '
+import sys
+sys.path.insert(0, "tools")
+import check_reads as c
+for path, g in (("docs/n/x.md", "docs/**.md"), ("docs/x.md", "docs/**.md"), ("a/b/c.py", "**.py"), ("a/b/c.py", "a/**"),
+                ("a/c", "a/**/c"), ("a/b/c", "a/**/c"), ("a/xb", "a/**b"), ("a/x/b", "a/**b")):
+    print(path, g, c.declared(path, [g]))')
+has "glob: ** inside a name does not cross /" "docs/n/x.md docs/**.md False" "$out"
+has "glob: ** inside a name is * (docs/x.md)" "docs/x.md docs/**.md True" "$out"
+has "glob: **.py is not the whole tree" "a/b/c.py **.py False" "$out"
+has "glob: /** at the end crosses /" "a/b/c.py a/** True" "$out"
+has "glob: /**/ matches no directory and several" "a/c a/**/c True" "$out"
+has "glob: a/**/c several directories" "a/b/c a/**/c True" "$out"
+has "glob: a/**b is a/*b" "a/x/b a/**b False" "$out"
 out=$(check_row B 'tools/b.sh' 20.5)
 has "check-row: a row the trace did not see run is not judged, and why" \
   "its reads are not checked: the trace did not see the row's own program read" "$out"

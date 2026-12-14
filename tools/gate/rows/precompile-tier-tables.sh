@@ -21,7 +21,7 @@
 # gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
 # gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
 # gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-# gate-row:   src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+# gate-row:   src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/**
 # gate-row:   src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
 # gate-row:   src/shaderc/online/powervr/** src/shaderc/online/select/**
 # gate-row:   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/fixtures/*.txt

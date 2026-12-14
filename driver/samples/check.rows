@@ -43,7 +43,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/rpi5/** driver/zephyr/lib/board/stm32mp2/Kconfig
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
-  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
   src/shaderc/online/v3d/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   third_party/mesa-26.2.1/include/** third_party/mesa-26.2.1/src/broadcom/**
@@ -77,7 +77,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/ok3572_c/** driver/zephyr/lib/board/stm32mp2/Kconfig
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
-  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
@@ -124,7 +124,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
-  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
   third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/**
@@ -153,7 +153,7 @@ reads: **/*.rs .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo
   driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
-  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
   src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tests/fixtures/precompile_refused_powervr.txt tests/reference/** third_party/mesa-26.2.1/include/*
@@ -178,7 +178,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
-  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
   src/shaderc/online/select/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
@@ -205,7 +205,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
   examples/triangle-rust/Cargo.toml examples/triangle/** examples/zephyr.cmake include/*
-  include/EGL/** include/GLES3/** include/KHR/* src/* src/core/* src/gl/** src/mali/** src/msaa_hw/*
+  include/EGL/** include/GLES3/** include/KHR/* src/* src/core/** src/gl/** src/mali/**
   src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
   src/shaderc/online/powervr/** src/shaderc/online/select/** src/shaderc/online/vivante/**
   src/v3d/** src/vivante/** tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
@@ -226,8 +226,8 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/*
-  src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/**
+  src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
   src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/select/**
   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
@@ -249,7 +249,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
-  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
   src/shaderc/online/select/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
@@ -272,8 +272,8 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/*
-  src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/**
+  src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
   src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/select/**
   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
@@ -294,8 +294,8 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/*
-  src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  examples/zephyr.cmake include/* include/EGL/** include/GLES3/** include/KHR/* src/* src/core/**
+  src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
   src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/select/**
   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
@@ -317,8 +317,8 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/rpi4/**
   driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
-  examples/triangle-rust/Cargo.toml examples/triangle/** include/** src/* src/core/* src/gl/**
-  src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  examples/triangle-rust/Cargo.toml examples/triangle/** include/** src/* src/core/** src/gl/**
+  src/mali/** src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
   src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/** src/shaderc/online/v3d/**
   src/shaderc/online/vivante/** src/v3d/** src/vivante/** third_party/mesa-26.2.1/include/**
   third_party/mesa-26.2.1/src/broadcom/** third_party/mesa-26.2.1/src/util/**
@@ -345,7 +345,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/**
   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
   examples/triangle-rust/Cargo.toml examples/triangle/** examples/zephyr.cmake include/** src/*
-  src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
   src/shaderc/online/select/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tests/reference/** third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/**
@@ -378,7 +378,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
-  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
@@ -403,8 +403,8 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
   driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/**
   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
-  examples/triangle-rust/Cargo.toml examples/triangle/** include/** src/* src/core/* src/gl/**
-  src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+  examples/triangle-rust/Cargo.toml examples/triangle/** include/** src/* src/core/** src/gl/**
+  src/mali/** src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
   src/shaderc/online/mali/* src/shaderc/online/mali/isa/** src/shaderc/online/powervr/**
   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
   tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
@@ -434,7 +434,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/**
   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
   examples/triangle-rust/Cargo.toml examples/triangle/** include/* include/EGL/** include/GLES3/**
-  include/KHR/* src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+  include/KHR/* src/* src/core/** src/gl/** src/mali/** src/osal/** src/pvr/**
   src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
   tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
