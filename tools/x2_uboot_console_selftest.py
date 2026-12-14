@@ -70,12 +70,13 @@ class FakeX2:
     hang      a line after which no prompt comes until Ctrl-C
     slow      {line: seconds} before its output
     size      what `load` says it read
+    hangup    the console closes right after the kernel's lines
     crc       what `crc32` prints
     """
 
     def __init__(self, **opt):
         self.opt = dict(stop="space", prompt=x2.PROMPT_TEXT, trigger=None, silent=False, busy=False,
-                        garble={}, hang=None, slow={}, size=1024, crc="1a2b3c4d")
+                        garble={}, hang=None, slow={}, size=1024, crc="1a2b3c4d", hangup=False)
         self.opt.update(opt)
         self.garble = dict(self.opt["garble"])
         self.rx = b""               # every byte received
@@ -127,9 +128,14 @@ class FakeX2:
         return got
 
     def linux(self, c):
+        """The kernel's lines; then, as a board does, the console stays open
+        until the client closes it. With hangup, the console closes (FIN) right
+        after the kernel's lines, as a bridge that drops the line."""
         self.out(c, KERNEL[:-1])
         c.sendall(KERNEL[-1].encode())
-        t_end = time.time() + 0.6
+        if self.opt["hangup"]:
+            c.shutdown(socket.SHUT_WR)
+        t_end = time.time() + 30
         while time.time() < t_end:
             if self.read(c, 0.05) is None:
                 return
@@ -430,6 +436,17 @@ def test_sessions(tmp):
     # was a RST that could reach the fake (or a bridge) before it ran the line.
     check("a prompt it cannot read: the kernel line was read before the session ended",
           b"Starting kernel" in sess.since and sess.verdict.endswith("the kernel started"), sess.verdict)
+
+    fake = FakeX2(prompt="# ", hangup=True)
+    code, sess, ev = drive(fake, cmds, tmp, wait=30, tail=0.2)
+    check("a console that closes after the kernel line: the kernel started, exit 7",
+          code == 7 and fake.lines == ["boot"] and sess.verdict.endswith("the kernel started"), (code, sess.verdict))
+
+    fake = FakeX2(hangup=True)
+    code, sess, ev = drive(fake, cmds, tmp, wait=30, tail=0.2)
+    check("a console that closes after the kernel line: every command ran, exit 0",
+          code == 0 and fake.lines == cmds + ["boot"] and sess.verdict.endswith("the kernel started"),
+          (code, sess.verdict))
 
     fake = FakeX2(prompt="Armadillo => ")
     code, sess, ev = drive(fake, cmds[:2], tmp, wait=30, tail=0.2)

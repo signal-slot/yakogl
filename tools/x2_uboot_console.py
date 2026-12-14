@@ -548,11 +548,16 @@ class Session:
 
     def watch_kernel(self, bound):
         """After `boot` or `go`: read the console until the kernel line, then
-        the tail. True when the kernel line came within `bound` s."""
+        the tail. True when the kernel line came within `bound` s. A console
+        that closes after the kernel line ends the tail: what was read stays
+        the result."""
         try:
             back = self.until(lambda: KERNEL_RX.search(self.since), bound)
             if back:
-                self.until(lambda: False, self.tail)
+                try:
+                    self.until(lambda: False, self.tail)
+                except _Closed:
+                    self.ev("the console closed after the kernel line")
         except _Stop:
             back = None
         return bool(back)
