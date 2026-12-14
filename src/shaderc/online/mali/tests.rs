@@ -329,7 +329,7 @@ fn assert_words(name: &str, ours: &[u64], theirs: &[u64]) {
 /// compares against the reference, and the facts (work registers, preload,
 /// FAU) are the reference's.
 #[derive(Clone, Copy, Debug)]
-enum CapEdit {
+pub(super) enum CapEdit {
     /// A word of the cap, inserted at this position: the pre-header's
     /// `IADD_IMM.i32.reconverge rc, 0x0, #0x1000` (LOOP_CAP, or a counted
     /// loop's own count of head entries: `#0x66` for 101 passes), the header's
@@ -9980,7 +9980,7 @@ fn deqp_loops2_vs_for_uni_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
 /// fp32 bits, a `bool`'s GL word (`~0` where its component is even, gl_ref.py
 /// `uniform_components`) (docs/notes/mali-deqp-loops.md section 7,
 /// "Comparing").
-fn check_deqp_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
+pub(super) fn check_deqp_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
     let (v, f) = compile_linked(vs, fs);
     let names = uniform_names(vs, fs);
     let ints = typed_uniform_names(vs, fs, &["int", "ivec"]);

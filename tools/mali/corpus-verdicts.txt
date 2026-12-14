@@ -63,7 +63,7 @@ tools/shaders/es100/light_amount.frag: ok
 tools/shaders/es100/light_amount_0_16.vert: Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet
 tools/shaders/es100/light_amount_2_2.vert: ok
 tools/shaders/es100/loop_full.frag: Valhall: a break or continue behind a run-time condition in a loop a mediump fragment shader unrolls (Mesa's ladder of fp16 selects) is not lowered yet
-tools/shaders/es100/loop_nested.dowhile.frag: Valhall: control flow (if, a loop, a return before the end) is not lowered yet
+tools/shaders/es100/loop_nested.dowhile.frag: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet
 tools/shaders/es100/loop_nested.frag: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet
 tools/shaders/es100/loop_nested.vert: Valhall: a loop in a vertex shader is not lowered yet
 tools/shaders/es100/loop_nested.while.frag: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet

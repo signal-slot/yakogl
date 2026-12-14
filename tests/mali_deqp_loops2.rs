@@ -72,17 +72,11 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_disc_dyn", "a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"),
     ("fs_disc_dynamic", "a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"),
     ("fs_do_dyn_basic_highp_float", MIXED),
-    ("fs_do_dyn_conditional_break", GUARD_MEDIUMP),
-    ("fs_do_dyn_nested", "control flow (if, a loop, a return before the end)"),
     ("fs_do_dyn_select_iteration_count", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_do_uni_basic_highp_float", MIXED),
-    ("fs_do_uni_conditional_break", GUARD_MEDIUMP),
     ("fs_do_uni_conditional_continue", GUARD_MEDIUMP),
-    ("fs_do_uni_nested", "control flow (if, a loop, a return before the end)"),
-    ("fs_for_dyn_nested", LOOP_MEDIUMP),
     ("fs_for_dyn_select_iteration_count", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_for_uni_basic_highp_float", MIXED),
-    ("fs_for_uni_nested", LOOP_MEDIUMP),
     ("fs_for_uni_nested_sequence", LOOP_MEDIUMP),
     ("fs_for_uni_nested_tricky_dataflow_1", LOOP_MEDIUMP),
     ("fs_for_uni_nested_tricky_dataflow_2", LOOP_MEDIUMP),
@@ -101,8 +95,6 @@ const REFUSALS: &[(&str, &str)] = &[
      * route for; its rotation dropped the first pass's `i++` (issue #25309) */
     ("fs_wh_con_101_iterations", LOOP_FORM),
     ("fs_wh_dyn_basic_highp_float", MIXED),
-    ("fs_wh_dyn_nested", LOOP_MEDIUMP),
-    ("fs_wh_uni_nested", LOOP_MEDIUMP),
     ("vs_do_dyn_conditional_break", LOOP_VERTEX),
     ("vs_do_dyn_nested_sequence", LOOP_VERTEX),
     ("vs_do_uni_conditional_break", LOOP_VERTEX),
@@ -210,6 +202,28 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_wh_uni_conditional_break", true),
     ("fs_wh_uni_conditional_continue", false),
     ("fs_wh_uni_double_continue", false),
+    /* plan #435 cflow2-lower (docs/notes/mali-cflow2-lowering.md): Mesa's
+     * words with the cap's, compared with `CapEdit` in
+     * src/shaderc/online/mali/cflow2_tests.rs. LP1's `unconditional_continue`
+     * (the dead nodes after a body-level `continue` dropped), the
+     * `conditional_break` do-whiles (the break and the tail test one
+     * terminator), the plain `nested` ones (one mediump kept loop in
+     * another) and the `do_while` nests that open with the inner loop */
+    ("fs_do_dyn_conditional_break", true),
+    ("fs_do_dyn_nested", true),
+    ("fs_do_dyn_unconditional_continue", true),
+    ("fs_do_uni_conditional_break", true),
+    ("fs_do_uni_nested", true),
+    ("fs_do_uni_nested_tricky_dataflow_1", true),
+    ("fs_do_uni_unconditional_continue", true),
+    ("fs_for_dyn_nested", true),
+    ("fs_for_dyn_unconditional_continue", true),
+    ("fs_for_uni_nested", true),
+    ("fs_for_uni_unconditional_continue", true),
+    ("fs_wh_dyn_nested", true),
+    ("fs_wh_dyn_unconditional_continue", true),
+    ("fs_wh_uni_nested", true),
+    ("fs_wh_uni_unconditional_continue", true),
     ("vs_do_con_101_iterations", true),
     ("vs_do_dyn_basic_highp_float", false),
     ("vs_do_dyn_sequence", true),
@@ -407,8 +421,7 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// The references of `docs/notes/mali-loops2-lowering.md` (without the
 /// `deqp_loops2_` prefix), each with its step there and the first refusal of
 /// its pair at the tip, without the "Valhall: " prefix and the " is not
-/// lowered yet" suffix. Mesa keeps a loop in the `LP1`
-/// `*_unconditional_continue`, `LP2`, `LP3`, `LP6`, `LP7`, `LP8` and
+/// lowered yet" suffix. Mesa keeps a loop in the `LP2`, `LP3`, `LP6`, `LP7`, `LP8` and
 /// `vs_idx_vec3_dynsubw_dlr` references (compare those with `CapEdit`); the
 /// `LP1` `*_only_continue` and other `IDX` ones have no loop in Mesa's words
 /// (plain `mali_ref::assert_matches`). Steps LP4 and LP5 (vertex loops with
@@ -419,12 +432,6 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// with `lower-vsloop-seq`, `vs_for_dyn_nested_sequence` with
 /// `lower-vsloop-old`.
 const OPEN_STEPS: &[(&str, &str, &str)] = &[
-    ("fs_for_uni_unconditional_continue", "LP1", CONTROL_FLOW),
-    ("fs_for_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
-    ("fs_wh_uni_unconditional_continue", "LP1", CONTROL_FLOW),
-    ("fs_wh_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
-    ("fs_do_uni_unconditional_continue", "LP1", CONTROL_FLOW),
-    ("fs_do_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_do_dyn_conditional_continue", "LP2", GUARD_MEDIUMP),
     ("fs_do_dyn_double_continue", "LP2", GUARD_MEDIUMP),
     ("fs_do_uni_double_continue", "LP2", GUARD_MEDIUMP),
@@ -442,9 +449,8 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_for_dyn_nested_tricky_dataflow_1", "LP3", LOOP_MEDIUMP),
     ("fs_wh_uni_nested_tricky_dataflow_1", "LP3", LOOP_MEDIUMP),
     ("fs_wh_uni_nested_tricky_dataflow_2", "LP3", LOOP_MEDIUMP),
-    ("fs_do_uni_nested_tricky_dataflow_1", "LP3", CONTROL_FLOW),
-    ("fs_do_uni_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
-    ("fs_do_dyn_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
+    ("fs_do_uni_nested_tricky_dataflow_2", "LP3", LOOP_MEDIUMP),
+    ("fs_do_dyn_nested_tricky_dataflow_2", "LP3", LOOP_MEDIUMP),
     ("vs_wh_uni_nested_sequence", "LP7", LOOP_VERTEX),
     ("vs_wh_dyn_nested", "LP7", LOOP_VERTEX),
     ("vs_do_dyn_nested", "LP7", LOOP_VERTEX),
@@ -476,7 +482,7 @@ fn open_steps_refused() {
 /// (`--ignored`). Each fails at the tip with its refusal; a loop Mesa keeps
 /// also needs `CapEdit` (see [`OPEN_STEPS`]).
 #[test]
-#[ignore = "refused: steps LP1 (`unconditional_continue`), LP2, LP3, LP6-LP8 and IDX of docs/notes/mali-loops2-lowering.md"]
+#[ignore = "refused: steps LP2, LP3, LP6-LP8 and IDX of docs/notes/mali-loops2-lowering.md"]
 fn open_steps_compares() {
     for (name, _, _) in OPEN_STEPS {
         mali_ref::assert_matches(&format!("deqp_loops2_{name}"));

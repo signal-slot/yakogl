@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//!
+//! The CONTROL_FLOW shapes of the T6 GLES2 host refusals against their Mesa
+//! 26.2.1 references `tools/mali/testdata/deqp_cflow2_*` (plan #435, items
+//! cflow2-refs and cflow2-lower; the design is
+//! `docs/notes/mali-cflow2-lowering.md`). Each reference is one dEQP-GLES2
+//! case's pair drawn on Mesa's drm-shim with `--uniform-values`; the letters
+//! are the design's.
+//!
+//! - [`KEPT`]: the lowered shapes. Each is a loop Mesa keeps, so our words
+//!   carry the kept-loop pass counter (nir_fs.rs `loop_cap_limit`, a
+//!   DELIBERATE deviation from Mesa). Their fragment words are compared word
+//!   by word with the cap's edits (`CapEdit`) in
+//!   `src/shaderc/online/mali/cflow2_tests.rs`, the expect.json's
+//!   `fs.fragment` words and text. Here, through the GL entry points, each
+//!   pair compiles and its one difference from the reference is the
+//!   fragment program's word count, ours by the cap's words longer: the
+//!   vertex regions, the FAU words and the facts are Mesa's.
+//! - [`REFUSALS`]: the shapes still refused, each with its exact first
+//!   refusal; [`compares`] holds their byte compares, `#[ignore]`d until a
+//!   lowering lifts them. The lowering that lifts one moves it in the same
+//!   commit.
+//!
+//! ```text
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cflow2
+//! cargo test -p yakogl-shaderc-mali --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --lib cflow2_tests
+//! ```
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
+mod mali_ref;
+
+/// The lowered kept-loop shapes (without the `deqp_cflow2_` prefix), each
+/// with its fragment program's word counts, ours and Mesa's: Mesa's words
+/// plus the cap's (three per loop: the pre-header's limit, the header's step
+/// and compare; one more `LSHIFT_OR` where the stop joins an OR-ed exit).
+const KEPT: &[(&str, usize, usize)] = &[
+    /* A: the body's `continue` and the dead test after it dropped */
+    ("dw_uncont", 26, 23),
+    /* B: `if (c1) break;` and the tail test one terminator */
+    ("ubreak_dw", 30, 26),
+    /* H, I: one kept loop in another */
+    ("kept_for_nested", 36, 30),
+    ("kept_while_nested", 36, 30),
+    /* K: a do-while opening with its inner do-while */
+    ("dw_tricky1", 37, 31),
+];
+
+/// The walk's `if` refusal (`MaliError::ControlFlow`).
+const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
+/// `MaliError::LoopMediump`.
+const LOOP_MEDIUMP: &str =
+    "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)";
+
+/// The shapes still refused (without the `deqp_cflow2_` prefix), with the
+/// first refusal of their pair, without the "Valhall: " prefix and the " is
+/// not lowered yet" suffix.
+const REFUSALS: &[(&str, &str)] = &[
+    /* C, D, E, F: fp32 selects at the join, narrowed at the colour store
+     * (the design's step 3, not lowered) */
+    ("struct_condassign", CONTROL_FLOW),
+    ("fo_basic10", CONTROL_FLOW),
+    ("rnd_cond79", CONTROL_FLOW),
+    ("rnd_cond12", CONTROL_FLOW),
+    /* G: a struct local's lanes carried as 32-bit phis (step 4) */
+    ("kept_idx_struct", LOOP_MEDIUMP),
+    /* J: two inner loops in sequence in the outer do-while (step 5) */
+    ("kept_dw_seq", LOOP_MEDIUMP),
+    /* L: Mesa keeps the array in scratch memory, which neither the
+     * compiler nor the frame builder has (blocked) */
+    ("kept_idx_tmparr", LOOP_MEDIUMP),
+];
+
+#[test]
+fn kept_shapes_differ_by_the_cap_alone() {
+    let mut moved = Vec::new();
+    for &(name, ours, mesa) in KEPT {
+        let full = format!("deqp_cflow2_{name}");
+        let r = mali_ref::Reference::load(&full);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(p) => {
+                let d = mali_ref::differences(&r, &p);
+                let want = format!("fs.fragment: {ours} words ours, {mesa} reference");
+                if d.len() != 1 || !d[0].starts_with(&want) {
+                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                }
+            }
+            Err(e) => moved.push(format!("{full}: refused again: {e}")),
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
+}
+
+#[test]
+fn refusals_pinned() {
+    let mut moved = Vec::new();
+    for (name, text) in REFUSALS {
+        let r = mali_ref::Reference::load(&format!("deqp_cflow2_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(_) => moved.push(format!("{name} now compiles: add its byte compare and move it out of REFUSALS")),
+            Err(e) => {
+                if e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet")) != Some(*text) {
+                    moved.push(format!("{name}: the refusal moved: {e}"));
+                }
+            }
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
+}
+
+/// The byte compares that become the gate once a lowering lifts a refusal
+/// (`--ignored`): C to F with no loop compare here as they are; G, J and L
+/// keep a loop, so need `CapEdit` in `cflow2_tests.rs`.
+#[test]
+#[ignore = "refused: steps C-G, J and L of docs/notes/mali-cflow2-lowering.md"]
+fn compares() {
+    for (name, _) in REFUSALS {
+        mali_ref::assert_matches(&format!("deqp_cflow2_{name}"));
+    }
+}
+
+/// Every `deqp_cflow2_*` reference is in one table.
+#[test]
+fn references_listed() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            n.strip_prefix("deqp_cflow2_").and_then(|n| n.strip_suffix(".expect.json")).map(str::to_string)
+        })
+        .collect();
+    on_disk.sort();
+    let mut listed: Vec<String> =
+        KEPT.iter().map(|k| k.0.to_string()).chain(REFUSALS.iter().map(|r| r.0.to_string())).collect();
+    listed.sort();
+    assert_eq!(on_disk, listed, "a deqp_cflow2_* reference is in no table, or the other way round");
+}
