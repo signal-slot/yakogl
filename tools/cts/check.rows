@@ -68,3 +68,4 @@ reads: tools/board.sh tools/selftest_checks.sh tools/cts/ok3572-tree-selftest.sh
 # slices.py check accepts.
 row: tools   selftest_am62p_gltest_slice.sh (an AM62P gl_test record becomes a slice directory)
 run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
+reads: tools/selftest_checks.sh tools/cts/selftest_am62p_gltest_slice.sh tools/cts/am62p-gltest-slice.py tools/cts/slices.py

@@ -55,6 +55,7 @@ reads: tools/mali/test_snir_deqp.py
 # hangs on one program (no cargo).
 row: tools   mali route.sh watchdog self-test (a hang is recorded, the share goes on)
 run: tools/mali/route-selftest.sh
+reads: tools/selftest_checks.sh tools/mali/route-selftest.sh tools/mali/route.sh
 
 # tools/mali/selftest-host-rsg-fma.sh: the host's dEQP random shader
 # generator, built alone with tools/cts/host-fma-flags.sh's flags (the
@@ -64,5 +65,6 @@ run: tools/mali/route-selftest.sh
 # with the reason. `tools`: a change of host-fma-flags.sh reaches it.
 row: tools   host dEQP random shader generator makes the boards' text (FMA contraction, conditionals.vertex.41)
 run: tools/mali/selftest-host-rsg-fma.sh
+reads: tools/mali/selftest-host-rsg-fma.sh tools/cts/host-fma-flags.sh
 scope: mali tools
 weight: 2
