@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# msrtt: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# NotSupported "EXT_multisampled_render_to_texture is not supported": dEQP's
+# own platform answer (es2fMultisampledRenderToTextureTests.cpp:77); the build
+# does not expose the extension (pi5-family-refusals.txt msrtt). Image XT, 1 case.
+dEQP-GLES2.functional.multisampled_render_to_texture.*	^EXT_multisampled_render_to_texture is not supported
