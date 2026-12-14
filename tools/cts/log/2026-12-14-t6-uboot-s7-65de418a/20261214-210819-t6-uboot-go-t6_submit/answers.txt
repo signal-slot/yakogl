@@ -1,0 +1,1 @@
+## ext4size mmc 0:1 /boot/yakogl/t6_submit.bin

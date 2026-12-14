@@ -1,0 +1,6 @@
+uboot-s7 (plan #357), NanoPC-T6, lease console route (driver/tools/uboot-t6/lease-route.md), images built at origin/main 65de418ad. Measured on the NanoPC-T6 (RK3588), T6_CONSOLE=lease, T6_HAND=none (no power-cycle resource leased). Step 2.0 stream checks on the session's second console connection.
+The devices were given back and taken again about 30 s after the first connection's check. serial_status: RFC 2217 negotiated, 1500000 8N1, connected, current_offset 0.
+Token line written over ssh at 20:51:28 UTC (ttyS2 tx 381 -> 420): the token matched at stream offset 20 (next_offset 36). The connection carried bytes.
+The lease was then held, unused, while the four images were built (about 12 minutes); t6_fw.bin staged (stage.sh exit 0), dry run exit 0 (ends by 143 s after go).
+Second token at 21:03:27 UTC (ttyS2 tx 420 -> 459, all 39 bytes sent): serial_expect since 36, 10 s: not matched; only the first token line's last 3 bytes were there (next_offset 39); a 10 s read after it brought nothing. serial_status still said connected.
+Result: a connection that carried bytes went silent while idle for 12 minutes, with no reboot and no large output in between. Stopped before the reboot (step 2.0): stage.sh undo exit 0, /boot stock. The devices were given back and taken again for a third connection.
