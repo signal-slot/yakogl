@@ -150,7 +150,7 @@ FBT="$FBT,$P.fbo.render.shared_colorbuffer_clear.tex2d_*,$P.fbo.render.shared_de
 FBT="$FBT,$P.fbo.render.stencil_clear.*,$P.fbo.render.texsubimage.*"
 {
   cat "$HERE/pi5-family-refusals.txt"
-  printf 'no-texture\tREF_NO_TEXTURES\tv3d71\tthe table samples no texture in this build\tD=5:%s.shaders.discard.*_texture;FB2:%s;T1:*\n' "$P" "$FBT"
+  printf 'no-texture\tREF_NO_TEXTURES\tv3d71\tthe table samples no texture in this build\tD=5:%s.shaders.discard.*_texture;E:%s.shaders.struct.uniform.sampler_*;FB2:%s;T1:*\n' "$P" "$P" "$FBT"
 } > "$tmp/fam-nt.txt"
 console() { # console <refusal line or -> <status> <case>...: one case per name
   local line=$1 status=$2 first=1; shift 2
@@ -182,6 +182,14 @@ printf 'a\tC\tdeqp\tsame words\tSMALL:*\nb\tC\tdeqp\tthe same words here\tFF:*\n
 python3 -I "$TOOL" --check --families "$tmp/shadow.txt" > "$tmp/chk3.txt" 2>&1
 check "--check names a family whose text an earlier family's text takes first" \
   bash -c '[ $1 -eq 1 ] && grep -q "^pi5-refusals: b: its text holds a.s text .same words., which takes every case first$" "$2"' _ $? "$tmp/chk3.txt"
+
+# image E: the struct.uniform.sampler_* cases sample a texture too, the same
+# family with E's scope
+mapfile -t esm < <(grep -E "^$P\.shaders\.struct\.uniform\.sampler_" "$MP")
+console "$NT" Fail "${esm[@]}" > "$tmp/e.txt"
+python3 -I "$TOOL" --families "$tmp/fam-nt.txt" E="$tmp/e.txt" > "$tmp/oute.txt" 2>&1
+check "image E: the sampler_* cases are the no-texture family, expected, not outside a scope" \
+  bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2" && ! grep -q "outside its scope" "$2"' _ $? "$tmp/oute.txt"
 
 # (b) image XT: multisampled_render_to_texture is dEQP's own NotSupported for
 # the missing extension, a family of its own beside clip_control's
