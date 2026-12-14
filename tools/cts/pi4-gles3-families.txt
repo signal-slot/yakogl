@@ -53,7 +53,7 @@ ns-allowed-float-render-target	dEQP-GLES3.*	Format not supported|Unsupported att
 #
 # ---- fbo completeness: R32F / RG32F reported complete without GL_EXT_color_buffer_float ----
 # (docs/notes/es3-float-targets.md, docs/es3-cts-failures.md 'Float targets': plan #360 / #325)
-RC2-fbo-completeness-float-renderable	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.red_float,dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg_float	checked as complete, expected incomplete
+RC2-fbo-completeness-float-renderable	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.red_float,dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg_float	checked as complete, expected incomplete	738257e5e
 #
 # ---- QualityWarning ----
 qw-line-interp-projected	dEQP-GLES3.functional.rasterization.*	projected coordinat
