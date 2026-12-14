@@ -63,7 +63,6 @@ const LOWERED: &[&str] = &[
     "tex_sia6",
 ];
 
-
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
