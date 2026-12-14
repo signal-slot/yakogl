@@ -11,10 +11,12 @@
 # gate-row: row: tools   pi4-gles3-tree.txt selects every gles3-mustpass.txt case once (check-gles3-tree.py)
 # gate-row: run: python3 -I tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-tree.txt
 # gate-row: rowkey: key_python_row tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-tree.txt tools/cts/gles3-mustpass.txt
+# gate-row: reads: tools/cts/pi4-gles3-tree.txt tools/cts/gles3-mustpass.txt
 #
 # gate-row: row: tools   mali-gles2-tree.txt selects every gles2-mustpass.txt case once, at most 400 an image (check-gles3-tree.py)
 # gate-row: run: python3 -I tools/cts/check-gles3-tree.py --mustpass tools/cts/gles2-mustpass.txt --max 400 tools/cts/mali-gles2-tree.txt
 # gate-row: rowkey: key_python_row tools/cts/check-gles3-tree.py tools/cts/mali-gles2-tree.txt tools/cts/gles2-mustpass.txt
+# gate-row: reads: tools/cts/mali-gles2-tree.txt tools/cts/gles2-mustpass.txt
 """Does a dEQP tree table select every mustpass case exactly once?
 
   tools/cts/check-gles3-tree.py [--mustpass FILE] [--max N] TABLE...
