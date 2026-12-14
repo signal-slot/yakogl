@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# clip-control: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# NotSupported "Required extension EXT_clip_control is not supported": dEQP's
+# own platform answer (es2fClipControlTests.cpp); the build does not expose
+# the extension (pi5-family-refusals.txt clip-control). Image XT, 8 cases.
+dEQP-GLES2.functional.clip_control.*	^Required extension EXT_clip_control is not supported

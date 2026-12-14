@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# no-texture-texture-tests: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# Fail, every case of T1, TV, T2, T3, T4, T5 (texture.*), slice
+# 2026-12-12-pi5-gles2-686abdc8-PO-T1-TV-T2-T3-T4-T5. Cause REF_NO_TEXTURES
+# (pi5-family-refusals.txt no-texture): the product table samples no texture,
+# the textured draw is not recorded and dEQP sees GL_INVALID_OPERATION or a
+# picture without the texture; the message depends on where dEQP checks the
+# error, not on another cause. Fix: P10 texture wiring, plan #384.
+dEQP-GLES2.functional.texture.*	^(Set vertex attributes|Draw|Set texturing state|glReadPixels\(\)): glGetError\(\) returned GL_INVALID_OPERATION
+dEQP-GLES2.functional.texture.*	^Image comparison failed

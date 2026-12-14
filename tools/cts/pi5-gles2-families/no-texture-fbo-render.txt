@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# no-texture-fbo-render: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# Fail, 299 cases of FB2 (fbo.render.*, slice 2026-12-12-pi5-gles2-686abdc8-
+# F1-VA-DR-H-FB1-FB2-NS-XT). Cause REF_NO_TEXTURES: every case draws a textured
+# quad; the draw is refused, dEQP sees "Got unexpected error", or, in the 14
+# shared_colorbuffer.*_stencil_index8 cases, the same pending error at the
+# next glCreateProgram. The cases that only clear renderbuffers pass. Fix: P10
+# texture wiring, plan #384.
+dEQP-GLES2.functional.fbo.render.*	^(Got unexpected error|glCreateProgram\(\): glGetError\(\) returned GL_INVALID_OPERATION)
