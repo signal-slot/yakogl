@@ -44,38 +44,36 @@
 <h1>What runs today</h1>
 <p class="lead">OpenGL ES 2.0 runs on three boards under Zephyr.
 Five more boards are in progress.</p>
-<noscript><p class="note">The tables require JavaScript. The same results are available in
+<noscript><p class="note">The table requires JavaScript. The same information is in
 <a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">the board run records</a>,
-and their structured values are in <a href="data.js">data.js</a>.</p></noscript>
+and the board list is in <a href="data.js">data.js</a>.</p></noscript>
 
-<h2 id="supported">Supported boards</h2>
+<h2 id="supported">Boards</h2>
 <div class="scroll"><table class="summary-table">
-<thead><tr><th scope="col">Board</th><th scope="col">GPU</th><th scope="col">OpenGL ES 2.0 tests</th><th scope="col" class="num">glmark2-es2 score</th><th scope="col">Boots from</th></tr></thead>
+<thead><tr><th scope="col">Board</th><th scope="col">SoC</th><th scope="col">GPU</th><th scope="col">Boots from</th><th scope="col">Support</th><th scope="col">Record</th></tr></thead>
 <tbody data-summary="boards"></tbody>
 </table></div>
-<p class="muted">The tests are the Khronos dEQP-GLES2 suite, run by us on each board.
+<p class="muted">A board's results are its run records under
+<a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">tools/cts/log/</a>; this page
+copies none of them. The command shown with each board prints its current state.
+The tests are the Khronos dEQP suites, run by us on each board.
 YakoGL has not been through the Khronos Adopters Program and is not a certified
-conformant implementation. The cases outside the pass count are not-supported cases
-and warnings; the <a href="#records">records</a> list them.</p>
+conformant implementation.</p>
 
 <h2 id="development">In progress</h2>
 <div class="scroll"><table class="summary-table">
 <thead><tr><th scope="col">Board</th><th scope="col">GPU</th><th scope="col">Where it is</th></tr></thead>
 <tbody>
 <tr id="imx95"><th scope="row"><a href="https://www.toradex.com/computer-on-modules/verdin-arm-family/nxp-imx95">Toradex Verdin iMX95</a></th><td>Arm Mali-G310</td>
-<td>On Zephyr, started by the module's own U-Boot from the eMMC: all 50 <code>gl_test</code> cases pass
-with its LVDS panel lit, and a triangle shows on the panel. Of the 17,165 dEQP-GLES2 cases, 12,545 pass and 4,172 fail;
-glmark2-es2 scores 46 over 32 of its 33 scenes (2026-11-28). The module is not started by <code>tools/board.sh</code> yet.
-<a href="https://github.com/signal-slot/yakogl/blob/275bb15199bad84f8db0eb2bd56fd0abce343909/tools/cts/RESULTS.md#mali-verdin-imx95-on-zephyr-started-by-u-boot">Details</a></td></tr>
+<td>On Zephyr, started by the module's own U-Boot from the eMMC, with its LVDS panel lit and a triangle on the panel.
+It runs the <code>gl_test</code> regression set, the dEQP-GLES2 tree and glmark2-es2; it does not meet the support gate yet.
+The module is not started by <code>tools/board.sh</code> yet. The record is under <code>tools/cts/log/</code>.</td></tr>
 <tr id="mali"><th scope="row"><a href="https://wiki.friendlyelec.com/wiki/index.php/NanoPC-T6">FriendlyElec NanoPC-T6</a></th><td>Arm Mali-G610</td>
-<td>On the board's Linux, 165 of 256 <code>gl_test</code> cases pass (2026-11-12) and
-dEQP-GLES2 reads 10,950 passes of 17,165 cases (2026-11-24).
-On Zephyr, the regression set of <code>gl_test</code> passes 50 of 50 cases, drawn off-screen
-(2026-11-16, started from the board's Linux by kexec), and dEQP-GLES2 reads 6,644 passes,
-9,545 failures and 973 not-supported cases of 17,165, all 76 images finished (2026-11-17).
-Our own display path now shows pictures on HDMI (2026-11-23): the triangle example passes with every pixel read back,
-two glmark2 scenes run with 0 failed and 0 unsupported, and the Slint cluster passes its check.
+<td>The dEQP-GLES2 tree and the <code>gl_test</code> regression set run on the board's Linux and on Zephyr
+(drawn off-screen, started from the board's Linux by kexec).
+Our own display path now shows pictures on HDMI: the triangle example, two glmark2 scenes and the Slint cluster run.
 It is a development result: the image is still started from the board's Linux, and booting from the board's own storage has not run.
+The record is under <code>tools/cts/log/</code>.
 <a href="https://github.com/signal-slot/yakogl/blob/main/driver/docs/nanopc-t6-mali.md">Details</a></td></tr>
 <tr id="x2"><th scope="row"><a href="https://armadillo.atmark-techno.com/armadillo-x2">Atmark Techno Armadillo-X2</a></th><td>Vivante GC7000UL</td>
 <td>The same SoC and GPU as the Verdin iMX8M Plus. Zephyr starts from the board's
@@ -86,8 +84,8 @@ Linux for development. Booting from the board's own loader has not run yet.
 No image has run on the board yet.
 <a href="https://github.com/signal-slot/yakogl/blob/main/docs/notes/pre-study-stm32mp257f-dk.md">Details</a></td></tr>
 <tr id="pi5"><th scope="row"><a href="https://www.raspberrypi.com/products/raspberry-pi-5/">Raspberry Pi 5</a></th><td>Broadcom V3D 7.1</td>
-<td>The frame path runs against a simulator on the host. Probe images have run on the board
-(2026-11-19 to 2026-11-22): the GPU identity words, a first clear, a triangle (Mesa's shaders
+<td>The frame path runs against a simulator on the host. Probe images have run on the board:
+the GPU identity words, a first clear, a triangle (Mesa's shaders
 and ours) and a texture-unit mip-chain job pass, the firmware's property mailbox answers, and the firmware's display plane is adopted
 and its pixel valve, clock and HDMI registers are read (no register written).
 There is no dEQP result and no display of our own yet.
@@ -101,7 +99,7 @@ whole dEQP-GLES2 suite with 0 failures, and has its benchmarks recorded the same
 <h2 id="not-yet">Not yet</h2>
 <ul>
 <li id="es3"><strong>OpenGL ES 3.0.</strong> In development. Product builds report ES 2.0 by default.
-<a href="https://github.com/signal-slot/yakogl/blob/275bb15199bad84f8db0eb2bd56fd0abce343909/tools/cts/RESULTS.md#es-30-deqp-gles3-stage-4">ES 3.0 record</a>.</li>
+The ES 3.0 records are under <a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">tools/cts/log/</a>.</li>
 <li><strong>Speed in heavy scenes.</strong> Heavy benchmark scenes are slow, and the
 i.MX8MP's panel synchronization limits many lighter scenes. Measure your own UI.</li>
 <li><strong>Visual review.</strong> Every benchmark picture has recorded values. The AM62P's pictures
@@ -113,46 +111,26 @@ failures in two regression cases. The latest run passes; the record does not sho
 </ul>
 
 <h2 id="records">Records</h2>
-<p>Every figure, with its build, its date and a link to the public record.</p>
-<p class="prov js-only">Records checked at <span data-meta="checked"></span>.</p>
+<p>Each supported board's run records are slice directories under
+<code>tools/cts/log/</code>. The command prints the board's current state.</p>
 
 <h3 id="am62p"><a href="https://www.toradex.com/computer-on-modules/verdin-arm-family/ti-am62p">Toradex Verdin AM62P</a> <span class="muted">· PowerVR BXS-4-64</span></h3>
 <div class="scroll"><table class="status-table">
-<thead><tr><th scope="col">Measurement</th><th scope="col">Result</th><th scope="col">Build, date and public record</th></tr></thead>
 <tbody data-status="am62p"></tbody>
 </table></div>
 
 <h3 id="imx8mp"><a href="https://www.toradex.com/computer-on-modules/verdin-arm-family/nxp-imx-8m-plus">Toradex Verdin iMX8M Plus</a> <span class="muted">· Vivante GC7000UL</span></h3>
 <div class="scroll"><table class="status-table">
-<thead><tr><th scope="col">Measurement</th><th scope="col">Result</th><th scope="col">Build, date and public record</th></tr></thead>
 <tbody data-status="imx8mp"></tbody>
 </table></div>
 
 <h3 id="pi4"><a href="https://www.raspberrypi.com/products/raspberry-pi-4-model-b/">Raspberry Pi 4</a> <span class="muted">· Broadcom V3D 4.2</span></h3>
 <div class="scroll"><table class="status-table">
-<thead><tr><th scope="col">Measurement</th><th scope="col">Result</th><th scope="col">Build, date and public record</th></tr></thead>
 <tbody data-status="pi4"></tbody>
 </table></div>
 
-<h3 id="terms">Reading the records</h3>
-<ul>
-<li><strong>dEQP-GLES2:</strong> the ES 2.0 mustpass list contains 17,165 cases.
-The i.MX8MP row counts 206 further cases outside that list.
-Not supported includes optional features and multisample cases a 1x surface cannot run.
-The AM62P row combines its 1x run with the 16 multisample cases from the older 4x image.</li>
-<li><strong>gl_test:</strong> YakoGL's regression cases read their results back from the GPU.
-The set differs by board. A passing run does not erase intermittent failures noted in the record.</li>
-<li><strong>glmark2-es2:</strong> 800×600, on-screen, all 33 scenes. Scores are benchmark
-results, not a promised application frame rate. The public Linux reference rows use different
-configurations; they are context rather than a controlled driver comparison.</li>
-<li><strong>Boot:</strong> the recorded tests load Zephyr from the board's own storage.
-Permanent-default boot modes and measured power-on latency are separate questions;
-see the <a href="https://github.com/signal-slot/yakogl/blob/main/docs/standalone-boot.md">boot record</a>.</li>
-<li><strong>Builds:</strong> each result names its measurement date and build. The latest runs use
-different builds. A <em>pre-publication build</em> belongs to the earlier development
-repository; its hash is an identifier, and the public record is linked directly.
-A missing build commit is marked unverified.</li>
-</ul>
+<p class="muted">The Verdin iMX8M Plus's later records were measured on the Armadillo-X2, which has the same SoC and GPU.
+The dEQP and glmark2 results are described in the records, not copied here.</p>
 
 <p>The <a href="https://github.com/signal-slot/yakogl/blob/main/ROADMAP.md">roadmap</a>
 sets the project direction. The
@@ -167,7 +145,7 @@ contain the measurement details and qualifications.</p>
 <footer class="site-footer">
   <div class="wrap">
     <p>YakoGL is Apache-2.0. Copyright 2026 Signal Slot, Inc.</p>
-    <p><a href="data.js">Structured results</a> ·
+    <p><a href="data.js">Board list</a> ·
     <a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">Board run records</a> ·
     <a href="https://github.com/signal-slot/yakogl/blob/main/docs/es2-cts-failures.md">ES 2.0 test notes</a></p>
   </div>

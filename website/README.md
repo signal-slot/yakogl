@@ -7,16 +7,17 @@ external scripts. The canonical public origin is `https://yako.gl`.
 
 - `index.html`: what runs, board selection and the next step.
 - `how-it-works.html`: architecture and shader compilation choices.
-- `status.html`: measured results, sources and current limitations.
+- `status.html`: the boards, where each record is, and current limitations.
 - `try-it.html`, `try-it.js`: the real-hardware board guide; `?board=am62p`,
   `?board=imx8mp` or `?board=pi4` selects a target. Without JavaScript all
   instructions remain available. Host-side development tests stay in the repository
   documentation rather than being presented as a YakoGL demo.
 - `404.html`: the not-found page.
-- `data.js`: measurement values and their provenance, rendered by `site.js`.
-  Its header describes the schema. Pre-publication builds retain their
-  identifiers and link to the record in the first public snapshot; they do
-  not link to unavailable development commits or issue numbers.
+- `data.js`: the boards the pages show (name, SoC, GPU, boot medium,
+  support state, and for each board `record` = `tools/cts/log/` and the
+  `slices.py state --board <id>` command), rendered by `site.js`. It holds
+  no run result: no count, score or commit of a run is written on the site;
+  a board result is its slice under `tools/cts/log/`.
 - `style.css`: the shared stylesheet, responsive in light and dark schemes.
 - `og-image.png`: written by `tools/website-og-image.py`.
 
@@ -24,8 +25,7 @@ The home page uses a labelled stack diagram. It does not present browser
 WebGL or an illustrative UI as a capture of YakoGL running on a board.
 The older `hero.js` and `home.js` effects are not loaded by the pages.
 
-Check with `tools/website-check.sh` (links, metadata and measurement
-provenance); that is the whole local check for a website change. The pull
+Check with `tools/website-check.sh` (links, metadata and data hooks); that is the whole local check for a website change. The pull
 request's CI gate is the check (`CONTRIBUTING.md`); do not run
 `tools/check.sh` locally. Preview with `python3 -m http.server -d website`.
 
