@@ -72,10 +72,10 @@ imx8mp | [shading] shading=gouraud | 800x600; probes c 0000c9ff, tl 000000ff, tr
 imx8mp | [shading] shading=blinn-phong-inf | 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191923ff, br 19198dff; crc16 7447, crc16q 7602; mean 5 5 18; black no | d23072f9 | records/imx8mp/20261214-0938-gm07-shading-6b435bc9
 imx8mp | [shading] shading=phong | 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050584ff, br 0505beff; crc16 8955, crc16q 309d; mean 1 1 28; black no | d23072f9 | records/imx8mp/20261214-0938-gm08-shading-6b435bc9
 imx8mp | [shading] shading=cel | 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 e661, crc16q e872; mean 0 25 0; black no | d23072f9 | records/imx8mp/20261214-0938-gm09-shading-6b435bc9
-imx8mp | [bump] bump-render=high-poly | 800x600; probes c a0a0a000, tl 00000000, tr 00000000, bl 00000000, br 00000000; crc16 0be0, crc16q 9870; mean 15 15 15; black no
-imx8mp | [bump] bump-render=normals | 800x600; probes c a8a8a800, tl 00000000, tr 00000000, bl 00000000, br 00000000; crc16 f536, crc16q 26a2; mean 15 15 15; black no
-imx8mp | [bump] bump-render=height | 800x600; probes c 98989800, tl 00000000, tr 00000000, bl 00000000, br 00000000; crc16 852a, crc16q feb3; mean 15 15 15; black no
-imx8mp | [effect2d] kernel=0,1,0;1,-4,1;0,1,0; | 800x600; probes c 00000000, tl 00000000, tr 00000000, bl 00000000, br 00000000; crc16 00e6, crc16q e900; mean 0 0 1; black no
+imx8mp | [bump] bump-render=high-poly | 800x600; probes c a3a3a3ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 c9c6, crc16q f626; mean 15 15 15; black no | 36d6ffc0 | records/imx8mp/20261214-1907-gm10-bump-ec2c53f5
+imx8mp | [bump] bump-render=normals | 800x600; probes c a5a5a5ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7574, crc16q 84d0; mean 15 15 15; black no | 36d6ffc0 | records/imx8mp/20261214-1907-gm11-bump-ec2c53f5
+imx8mp | [bump] bump-render=height | 800x600; probes c 979797ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 4097, crc16q 1542; mean 15 15 15; black no | 36d6ffc0 | records/imx8mp/20261214-1907-gm12-bump-ec2c53f5
+imx8mp | [effect2d] kernel=0,1,0;1,-4,1;0,1,0; | 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 00e6, crc16q e900; mean 0 0 1; black no | 36d6ffc0 | records/imx8mp/20261214-1907-gm13-effect2d-ec2c53f5
 imx8mp | [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; | 800x600; probes c f8fcf800, tl f8fcf800, tr f8fcf800, bl f8fcf800, br f8fcf800; crc16 4311, crc16q c3f1; mean 231 233 221; black no
 imx8mp | [pulsar] light=false:quads=5:texture=false | 800x600; probes c 70007000, tl 58041000, tr 00000000, bl 00000000, br 78184800; crc16 17e3, crc16q 0598; mean 47 31 44; black no
 imx8mp | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4 | 800x600; probes c f8fcf800, tl 90909000, tr f8fcf800, bl f8fcf800, br f8fcf800; crc16 a3bc, crc16q db7b; mean 204 210 189; black no
