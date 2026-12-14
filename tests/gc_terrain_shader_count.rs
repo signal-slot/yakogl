@@ -19,7 +19,11 @@
 //! #370 item gc-noise-fix-1) and `x - a*b` as one `mad` through the negating
 //! copy between (`select.rs` `fuse_mul_add`, item gc-noise-fix-2) and
 //! `alloc.rs` `sink_definitions` stopping before a value live across its stop
-//! point (item gc-temps-fix).
+//! point (item gc-temps-fix) and a read of a slot whose earlier stores were
+//! constants, a sum's zero start among them, read as that constant
+//! (`select.rs` `fold_constants`, item gc-frag-vert-fix) and an if-join's
+//! false operand read as the constant the slot held before the `if`
+//! (`select.rs` `slot_constant_before`, the same item).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -92,7 +96,7 @@ fn blur(file: &str, radius: i32, sigma: f64, horizontal: bool, step: f64, tilt: 
 /// (name, stage, ours: instructions and temps); etna_shc's in the comment
 const GLMARK2: [(&str, u32, u32, u32); 10] = [
     ("terrain.vert", SHC_STAGE_VERTEX, 40, 9),     // etna 39, 9
-    ("terrain.frag", SHC_STAGE_FRAGMENT, 75, 11),  // etna 72, 11
+    ("terrain.frag", SHC_STAGE_FRAGMENT, 68, 11),  // etna 72, 11
     ("tilt_h.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("tilt_v.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("bloom_h.frag", SHC_STAGE_FRAGMENT, 16, 5),   // etna 24, 5
@@ -106,7 +110,7 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// The noise height map, `terrain-noise.frag` (4 calls of `snoise`; glmark2's
 /// hash `terrain-1637be2eef2e8a5e`), as `ShaderSource` hands it over: instructions
 /// and temporaries. etna_shc 414, 12.
-const NOISE: (u32, u32) = (455, 13);
+const NOISE: (u32, u32) = (446, 13);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
