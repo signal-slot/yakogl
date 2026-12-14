@@ -517,6 +517,53 @@ out=$(BOARD_UART=bridge.invalid:1 dry ok3572-c reads "$S/logs" setenv 2>&1)
 rc=$?
 check "ok3572-c reads with a word after the log directory: rc 2 (no command from the caller), nothing done" \
     eval '[ "$rc" = 2 ] && ! hs "$out" | grep -q "^DRY"'
+# ok3572-c chain: the rows of a tree chained at U-Boot's prompt (one Linux
+# boot: every image staged and read back, one reboot, the rows typed one
+# after the other, the stage removed at the end)
+mkimg "$S/img/ok3572-c-2.bin" 4194304 "$OKM two"
+mkimg "$S/img/ok3572-c-3.bin" 4194304 "$OKM three"
+out=$(BOARD_UART=bridge.invalid:1 dry ok3572-c chain "$S/logs" "$S/img/ok3572-c.bin" C1 "$S/img/ok3572-c-2.bin" C2 "$S/img/ok3572-c-3.bin" C3 2>&1)
+rc=$?
+check "ok3572-c chain: rc 0, three images staged and read back under /userdata/yakogl, after the leftover check, before the one reboot" \
+    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | grep -c "cat > /userdata/yakogl/once-C[123]-")" = 3 ] && [ "$(hs "$out" | grep -c "sha256sum /userdata/yakogl/once-C[123]-")" = 3 ] &&
+          [ "$(hs "$out" | grep -c "sync; reboot")" = 1 ] && [ "$(okl "ls /userdata/yakogl/once-")" -lt "$(okl "cat > /userdata/yakogl/once-C1-")" ] &&
+          [ "$(okl "sha256sum /userdata/yakogl/once-C3-")" -lt "$(okl "sync; reboot")" ]'
+check "ok3572-c chain: each row typed ext4load of its own file, md5sum, go and reset, rows in order, nothing else typed" \
+    eval '[ "$(hs "$out" | sed -n "s/^    typed: //p" | sed -E "s#/yakogl/once-(C[123])-[^ ]*#\1#; s/^(md5sum 0x60000000) 0x[0-9a-f]+$/\1/" | tr "\n" "|")" = "ext4load mmc 0:8 0x60000000 C1|md5sum 0x60000000|go 0x60000000|reset|ext4load mmc 0:8 0x60000000 C2|md5sum 0x60000000|go 0x60000000|reset|ext4load mmc 0:8 0x60000000 C3|md5sum 0x60000000|go 0x60000000|reset|" ]'
+check "ok3572-c chain: row 1's helper before the reboot, rows 2 and 3 after it, the three files removed and read back after the last row" \
+    eval '[ "$(okl "row 1 of 3")" -lt "$(okl "sync; reboot")" ] && [ "$(okl "sync; reboot")" -lt "$(okl "row 2 of 3")" ] && [ "$(okl "row 3 of 3")" -lt "$(okl "rm -f /userdata/yakogl/once-C1-")" ] &&
+          hs "$out" | grep -q "rm -f /userdata/yakogl/once-C1-[^ ]* /userdata/yakogl/once-C2-[^ ]* /userdata/yakogl/once-C3-[^ ]* && ! ls /userdata/yakogl/once-\*.bin"'
+check "ok3572-c chain: no saveenv, setenv, env, mmc write or download command, no sudo; board writes under /userdata/yakogl and the lease only; nothing on the host" \
+    eval '! hs "$out" | grep -qE "saveenv|env save|setenv|fw_setenv|fw_printenv|mmc write|mmc dev|rockusb|fastboot|ums |sudo" &&
+          ! hs "$out" | grep "^DRY board" | grep -E "(>|mkdir|rm -f|mv|tee) " | grep -vE "/userdata/yakogl|yakogl-board.lease|drop_caches" | grep -q . && [ ! -e "$S/logs" ] && untouched'
+out=$(BOARD_UART=bridge.invalid:1 dry ok3572-c chain "$S/logs" "$S/img/ok3572-c.bin" C1 "$S/img/ok3572-c-2.bin" C1 2>&1)
+rc=$?
+check "ok3572-c chain naming a row twice: rc 2, nothing done" eval '[ "$rc" = 2 ] && ! hs "$out" | grep -q "^DRY"'
+out=$(OK3572_EXPECT=watchdog BOARD_UART=bridge.invalid:1 dry ok3572-c chain "$S/logs" "$S/img/ok3572-c.bin" C1 2>&1)
+rc=$?
+check "ok3572-c chain with OK3572_EXPECT=watchdog (run's alone): rc 2, nothing done" eval '[ "$rc" = 2 ] && ! hs "$out" | grep -q "^DRY"'
+out=$(BOARD_UART=bridge.invalid:1 dry x2 chain "$S/logs" "$S/img/x2.bin" C1 2>&1)
+rc=$?
+check "chain on another board: rc 2, the OK3572-C's verb named" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "OK3572-C.s verb"'
+# a chained row's record: its capture ends at its own end line (the next
+# cycle is the next row's): done with chained=1, hang without
+mkok "$S/ok3572/chained" 0 end '' "$OKA" "$OKB" '=> go 0x60000000' "$OKG" 'OK3572:A1 EL1, MMU off: arming WDT0' "$OKM" "$OKE"
+echo chained=1 >> "$S/ok3572/chained/meta.txt"
+out=$("$B" ok3572-c tally "$S/ok3572/chained" 2>&1)
+rc=$?
+check "ok3572-c replay, a chained row (chained=1): go, the marker and the end line read done, rc 0" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=console:image_end"'
+mkok "$S/ok3572/unchained" 0 end '' "$OKA" "$OKB" '=> go 0x60000000' "$OKG" 'OK3572:A1 EL1, MMU off: arming WDT0' "$OKM" "$OKE"
+out=$("$B" ok3572-c tally "$S/ok3572/unchained" 2>&1)
+check "ok3572-c replay, the same console of a run's row (no chained=1): hang, rc 4" \
+    eval 'hs "$out" | grep -q "verdict=hang "'
+BO=1 # ok3572_chain_space is board.sh's (bash)
+evalb "$(sed -n '/^ok3572_chain_space() {/,/^}/p' "$B")"
+STAGE_DIR=/userdata/yakogl
+check "ok3572_chain_space: the images and one copy of the largest fit: 0; one byte short: 1, the bytes and --batch named" \
+    eval 'ok3572_chain_space 3000 2000 1000 > /dev/null && ! ok3572_chain_space 2999 2000 1000 > /dev/null &&
+          { why=$(ok3572_chain_space 2999 2000 1000); hs "$why"; } | grep -q "2999 bytes free, less than the chain.s images (2000 bytes) and the copy of the largest (1000): 3000; .*--batch N"'
+BO=0
 for board in pi5 x2 imx95 nanopc-t6; do
     out=$(BOARD_UART=bridge.invalid:1 dry "$board" reads "$S/logs" 2>&1)
     rc=$?

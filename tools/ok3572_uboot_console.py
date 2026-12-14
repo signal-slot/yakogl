@@ -67,6 +67,11 @@ the prompt ends in "go" or "reset".
         Prints nothing. Exit 0 once the cycle is over: Linux started in a
         boot cycle after the go or the typed reset, or in a cycle in which
         U-Boot was not stopped.
+    ok3572_uboot_console.py scan LOG --chained [--end-re RE]
+        A row of tools/board.sh's chain (ok3572-c chain): its capture ends
+        at the image's own end line, because the next cycle is the next
+        row's (stopped at the prompt, not Linux). The end line after the go
+        is the row's end then: done without Linux after it.
     ok3572_uboot_console.py reads HOST:PORT|DEVICE RAW STAMPED OUTDIR
         B1's read-only prompt session (docs/notes/ok3572-c-board-reads.md):
         "capture", the stop of "oneshot"'s step 1, then the fixed read
@@ -886,13 +891,15 @@ def read_lines(path):
     return out
 
 
-def scan(lines, end_re=None, image=None):
+def scan(lines, end_re=None, image=None, chained=False):
     """{'phases': [...], 'verdict': str, 'back': bool, 'cycles': int}
 
     image: the image's console as the board's Linux kept it in pstore
     (--image), given only after ssh answered from a new boot: its lines
     stand for everything after LOG's go line, and the cycle after them
-    is the one in which Linux came back."""
+    is the one in which Linux came back.
+    chained: a row of a chain (the next cycle is the next row's): the
+    image's end line is the row's end; no Linux needs to follow it."""
     end_rx = re.compile(end_re) if end_re else None
     via_ssh = False
     if image is not None:
@@ -945,7 +952,7 @@ def scan(lines, end_re=None, image=None):
         nxt = first(cyc_phase, go)
         armed = first("armed", go)
         if end is not None and (nxt is None or end < nxt):
-            if not back:
+            if not back and not chained:
                 verdict = "hang"
             elif armed is None or armed > end:
                 verdict = "not_armed"
@@ -973,6 +980,7 @@ def image_lines(path):
 
 def scan_main(args):
     back = "--back" in args
+    chained = "--chained" in args
     end_re = image = None
     if "--end-re" in args:
         i = args.index("--end-re")
@@ -982,16 +990,16 @@ def scan_main(args):
         i = args.index("--image")
         image = args[i + 1]
         args = args[:i] + args[i + 2:]
-    args = [a for a in args if a != "--back"]
+    args = [a for a in args if a not in ("--back", "--chained")]
     if len(args) != 1:
-        _stderr("usage: scan LOG [--end-re RE] [--image FILE] [--back]")
+        _stderr("usage: scan LOG [--end-re RE] [--image FILE] [--back | --chained]")
         return 2
     try:
         img = image_lines(image) if image else None
         if image and img is None:
             _stderr("scan: %s is not the image's console (its first line is not %r): left out"
                     % (image, IMAGE_FIRST))
-        res = scan(read_lines(args[0]), end_re, img)
+        res = scan(read_lines(args[0]), end_re, img, chained)
     except (OSError, re.error) as e:
         _stderr("scan: %s" % e)
         return 2
@@ -1433,6 +1441,11 @@ def self_test():
     check("scan: go, end, no new cycle yet: hang, not back",
           sc(run + "\n" + END_LINE)["verdict"] == "hang" and not sc(run + "\n" + END_LINE)["back"])
     check("scan: done", sc(run + "\n" + END_LINE + tail)["verdict"] == "done")
+    check("scan --chained: go, the marker, the end line and nothing after it: done",
+          scan([(None, t) for t in (run + "\n" + END_LINE).split("\n")], chained=True)["verdict"] == "done")
+    check("scan --chained: go and no end line: hang; a new cycle without one: watchdog_reset",
+          scan([(None, t) for t in run.split("\n")], chained=True)["verdict"] == "hang" and
+          scan([(None, t) for t in (run + "\n" + head).split("\n")], chained=True)["verdict"] == "watchdog_reset")
     check("scan: --end-re absent: no_result; present: done",
           sc(run + "\n" + END_LINE + tail, "^nothing: ")["verdict"] == "no_result" and
           sc(run + "\n" + END_LINE + tail, "^ok3572_hello: PASS")["verdict"] == "done")
