@@ -21,6 +21,7 @@
 //! 4.3, level 3).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-mali")]
 
 #[path = "../src/shaderc/online/fmath.rs"]
 mod fmath;

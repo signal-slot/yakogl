@@ -24,6 +24,7 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/record71.rs"]
 mod record71;
