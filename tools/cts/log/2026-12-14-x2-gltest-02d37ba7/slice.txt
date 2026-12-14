@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-x2-gltest-02d37ba7: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=02d37ba7ae21055072534117c9e2a5e0a520c7da
+date=2026-12-14
+result=cases
+scope=gl_test, the default case list (49 cases), booted by U-Boot from the eMMC (uboot-mmc), measured on the Armadillo-X2
