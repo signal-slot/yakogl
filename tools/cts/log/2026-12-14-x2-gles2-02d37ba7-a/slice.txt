@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-x2-gles2-02d37ba7-a: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles2
+commit=02d37ba7ae21055072534117c9e2a5e0a520c7da
+date=2026-12-14
+result=cases
+listed=notpass
+scope=entries 1-15 (selectors 0-14) of tools/cts/imx8mp-full-tree.txt, booted by U-Boot from the eMMC (uboot-mmc), measured on the Armadillo-X2
