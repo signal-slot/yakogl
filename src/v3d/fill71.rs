@@ -995,16 +995,15 @@ fn per_rt(
     colormask: u32,
 ) -> Option<(u8, [ffi71::V3dJob71BlendCfg; ffi71::V3D_JOB71_MAX_RTS], u8, u32)> {
     let eff = |i: usize| if st.independent_blend { st.targets[i] } else { st.targets[0] };
-    let mut write_masks = 0u32;
-    for i in 0..ffi71::V3D_JOB71_MAX_RTS {
+    let write_masks = (0..ffi71::V3D_JOB71_MAX_RTS).fold(0u32, |w, i| {
         let m = match fr.rows().get(i) {
             Some((_, row)) if fb.colors[i].address != 0 => {
                 u32::from(eff(i).color_mask) & if row.has_alpha { 0xf } else { 0x7 }
             }
             _ => colormask & 0xf,
         };
-        write_masks |= (!m & 0xf) << (4 * i);
-    }
+        w | ((!m & 0xf) << (4 * i))
+    });
     let one = (0..ffi71::V3D_JOB71_MAX_RTS).fold(0u32, |w, i| w | ((!colormask & 0xf) << (4 * i)));
     let cfgs = pk.blend_cfg.iter().take(pk.blend_cfg_count).flatten();
     let differ = cfgs.clone().any(|b| {
