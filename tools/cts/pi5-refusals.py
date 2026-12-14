@@ -52,6 +52,7 @@ USAGE = ("usage: pi5-refusals.py [--families FILE] LABEL=RECORD...\n"
 
 NOT_REFUSALS = ("Pass", "QualityWarning", "CompatibilityWarning")
 BEGIN = re.compile(r"^Test case '(dEQP-[^']+)'")
+TIME_PREFIX = re.compile(r"^\d\d:\d\d:\d\d ")
 RESULT = re.compile(r"^(?:\d\d:\d\d:\d\d )?deqp: (\w+) (dEQP-\S+)\s*$")
 DETAIL = re.compile(r"^\s+(\w+) \((.*)\)\s*$")
 DRAW = re.compile(r"draw refused: (.+?)\s*$")
@@ -105,7 +106,8 @@ def parse_record(path):
     """[(case, status, [refusal text])] of the non-passes of one record, and the
     number of timing-verdict cases. A refusals file gives each line's case
     once, status 'Fail'."""
-    lines = read_lines(path)
+    # board.sh's console.txt starts every line with 'HH:MM:SS ' (one space)
+    lines = [TIME_PREFIX.sub("", ln) for ln in read_lines(path)]
     tsv = [ln.split("\t", 1) for ln in lines if ln.startswith("dEQP-") and "\t" in ln]
     if tsv:
         got = {}

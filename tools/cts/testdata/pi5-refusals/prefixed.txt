@@ -1,0 +1,14 @@
+10:00:01 Test case 'dEQP-GLES2.functional.a.one'..
+10:00:01 deqp: NotSupported dEQP-GLES2.functional.a.one
+10:00:01   NotSupported (no such thing)
+10:00:02 Test case 'dEQP-GLES2.functional.a.two'..
+10:00:02 deqp: NotSupported dEQP-GLES2.functional.a.two
+10:00:02   NotSupported (no such thing)
+10:00:03 Test case 'dEQP-GLES2.functional.b.q'..
+10:00:03 yakogl/v3d71: draw refused: draw broke here
+10:00:03 deqp: Fail dEQP-GLES2.functional.b.q
+10:00:04 Test case 'dEQP-GLES2.functional.z.new'..
+10:00:04 yakogl/v3d71: draw refused: something unheard of
+10:00:04 deqp: Fail dEQP-GLES2.functional.z.new
+10:00:05 Test case 'dEQP-GLES2.functional.p.ok'..
+10:00:05 deqp: Pass dEQP-GLES2.functional.p.ok
