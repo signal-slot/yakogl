@@ -39,7 +39,8 @@
  *   PRE_KERNEL_1 99 (after the console): the marker and what the arming
  *     found and left; if it refused, why, and the SoC reset through PSCI at
  *     once: an image without its watchdog must not run.
- *   POST_KERNEL 0: WDT0 mapped, and a 1 s timer feeds it until
+ *   POST_KERNEL 0: WDT0 mapped and fed once (the first-feed line, printed
+ *     here, before any application thread), and a 1 s timer feeds it until
  *     CONFIG_YAKOGL_OK3572_C_LIFETIME_S of uptime. After that WDT0 resets
  *     the SoC within one period, also when the image hangs or a fatal error
  *     halts it (the timer stops with it).
@@ -434,29 +435,52 @@ static int ok3572_c_wdt_report(void)
 }
 SYS_INIT(ok3572_c_wdt_report, PRE_KERNEL_1, 99);
 
+/* The feeder's timer expires in the timer interrupt, and printk writes a
+ * line one character at a time with no lock shared with a thread's printk
+ * (CONFIG_PRINTK_SYNC is off on this one-CPU board): a line printed there
+ * lands inside whatever line the running thread is writing. Its first-feed
+ * line, printed at the first expiry (1000 ms of uptime), split dEQP result
+ * lines on two rows at 02d37ba7 (tools/cts/log/
+ * 2026-12-14-ok3572-gles2-S1a-02d37ba7, T6S1R10 and T6S1R12), which lost
+ * their cases. So the feed path prints nothing: the first feed is made and
+ * reported by ok3572_c_wdt_feed_start below, in the init thread before any
+ * application thread or main() runs, and the timer only counts its feeds.
+ * Its one line, when the feeding stops, is printed by feeding_stopped():
+ * the run is over then (a release, or the lifetime's end, after which
+ * WDT0 resets the SoC), so the line it may split is the last one.
+ * check_early_hooks.cmake fails the link if feed_tick calls or jumps to a
+ * console writer. */
+static __noinline void feeding_stopped(int64_t now)
+{
+	printk("ok3572_c: feeding stopped at %lld ms after %u feeds (%s): WDT0 resets the SoC "
+	       "within %u ms\n",
+	       (long long)now, s_feeds, s_released ? "released" : "lifetime over",
+	       s_arm.period_ms);
+}
+
 static void feed_tick(struct k_timer *t)
 {
 	int64_t now = k_uptime_get();
 
 	if (s_released || now >= (int64_t)ok3572_c_watchdog_deadline_ms()) {
 		k_timer_stop(t);
-		printk("ok3572_c: feeding stopped at %lld ms after %u feeds (%s): WDT0 resets the SoC "
-		       "within %u ms\n",
-		       (long long)now, s_feeds, s_released ? "released" : "lifetime over",
-		       s_arm.period_ms);
+		feeding_stopped(now);
 		return;
 	}
 	sys_write32(CRR_RESTART_KEY, s_wdt + WDT_CRR);
-	if (s_feeds == 0u) {
-		printk("yakogl-wdt: ok3572_c first feed at %lld ms\n", (long long)now);
-	}
 	s_feeds++;
 }
 static K_TIMER_DEFINE(s_feeder, feed_tick, NULL);
 
 static int ok3572_c_wdt_feed_start(void)
 {
+	int64_t now;
+
 	device_map(&s_wdt, WDT0_PHYS, WDT0_MAP, K_MEM_CACHE_NONE);
+	now = k_uptime_get();
+	sys_write32(CRR_RESTART_KEY, s_wdt + WDT_CRR);
+	s_feeds = 1u;
+	printk("yakogl-wdt: ok3572_c first feed at %lld ms\n", (long long)now);
 	k_timer_start(&s_feeder, K_SECONDS(1), K_SECONDS(1));
 	return 0;
 }

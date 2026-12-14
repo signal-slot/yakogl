@@ -17,6 +17,8 @@
 # after the turn-off) and may call only its own platform hook, at its end.
 # And the image's first word must be the branch to __start: the runner
 # types `go` with the load address, not the ELF's entry.
+# And the WDT0 feeder's timer function (run in the timer interrupt) must not
+# write to the console: its line split dEQP's result lines.
 #   cmake -DNM=<nm> -DOBJDUMP=<objdump> -DELF=<zephyr.elf> -P check_early_hooks.cmake
 execute_process(COMMAND "${NM}" "${ELF}" OUTPUT_VARIABLE syms RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
@@ -103,6 +105,27 @@ if(NOT h MATCHES "\n +[0-9a-f]+:\tb\t${start} <[^>]+>\n")
     "`b ${start}` (__start): `go 0x${load}` would not start the image:\n${h}")
 endif()
 
+# The WDT0 feeder's timer function, feed_tick, runs in the timer interrupt,
+# where a printed line lands inside the line a thread is writing (ok3572_c.c,
+# above feeding_stopped): it must not call or jump to a console writer. Its
+# one line, at the end of the feeding, is feeding_stopped's.
+set(tick feed_tick)
+execute_process(COMMAND "${OBJDUMP}" -d --no-show-raw-insn "--disassemble=${tick}" "${ELF}"
+                OUTPUT_VARIABLE f RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0 OR NOT f MATCHES "\n[0-9a-f]+ <${tick}>:\n")
+  message(FATAL_ERROR "ok3572_c: ${ELF} has no function ${tick} (the WDT0 feeder) to disassemble")
+endif()
+string(REGEX MATCH
+  "[^\n]*\t(b|bl)\t[0-9a-f]+ <[^>]*(printk|printf|puts|putc|cbprintf|cbvprintf|k_str_out|z_log|log_|uart_poll_out|console)[^>]*>[^\n]*"
+  tick_print "${f}")
+if(tick_print)
+  message(FATAL_ERROR "ok3572_c: ${ELF}: ${tick}, the WDT0 feeder run in the timer interrupt, "
+    "writes to the console, inside the line a thread may be writing:\n${tick_print}")
+endif()
+if(NOT f MATCHES "\t(b|bl)\t[0-9a-f]+ <feeding_stopped>")
+  message(FATAL_ERROR "ok3572_c: ${ELF}: ${tick} does not end the feeding through feeding_stopped")
+endif()
+
 # The marker the glue prints at boot (ok3572_c.c, s_marker): a runner reads
 # it from the image before it starts one, and from the console after.
 file(STRINGS "${ELF}" marker REGEX "^yakogl-wdt: ok3572_c WDT0 armed at boot; top [0-9]+; ")
@@ -114,4 +137,5 @@ endif()
 string(REPLACE "\\;" ";" shown "${marker}")
 message(STATUS "ok3572_c: z_arm64_el1_plat_init is the board glue's and calls nothing "
   "(${n} instructions, run with the MMU off); ${el2} touches memory only for its frame; "
-  "the word at the load address 0x${load} is `b ${start}` (__start); marker: ${shown}")
+  "the word at the load address 0x${load} is `b ${start}` (__start); ${tick} prints nothing; "
+  "marker: ${shown}")
