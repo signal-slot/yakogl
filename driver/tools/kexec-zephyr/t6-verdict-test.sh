@@ -984,6 +984,9 @@ fi
 # (t6_cold is a display probe: it never calls gpu_up and prints none of
 # these lines, so the move is judged on t6_gpu, the probe that prints it.)
 check t6_gpu-uboot-clock-move 0 'VERDICT t6_gpu PASS' "$UG 0 0" t6_gpu "$D/t6_gpu-uboot-move-pass.uart" T6_ROUTE=uboot
+# the real U-Boot-route image console of session uboot-s6 (2026-12-14, tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/,
+# 20261214-095706-t6-uboot-go-t6_gpu/image.log from the T6:A line): the "move" clock outcome with the supply already on
+check t6_gpu-uboot-real 0 'VERDICT t6_gpu PASS' "$UG 0 0" t6_gpu "$D/t6_gpu-uboot-real.uart" T6_ROUTE=uboot
 # with the first-feed line and a nonzero GICR_ISACTIVER0 (synthetic): the same verdict
 check t6_gpu-uboot-clock-move-newlines 0 'VERDICT t6_gpu PASS' "$UG 0 0" t6_gpu "$D/t6_gpu-uboot-move-pass-newlines.uart" T6_ROUTE=uboot
 # the move that reads back the SPLL again is not a PASS line the run can reach:
