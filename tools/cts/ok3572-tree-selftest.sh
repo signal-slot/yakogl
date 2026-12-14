@@ -25,6 +25,17 @@
 # --rerun-lost-of cut the rows, the environment's refusals, --merge, and the
 # slice: the best capture per row, the image's part of the cycle only, the
 # stamps off, redacted, slice.txt's keys, slices.py check, and its refusals.
+# The chained mode (--run --chain [--batch N]): the fake board.sh's chain verb
+# runs its rows as the run verb does and ends the chain at the first row that
+# is not done (as board.sh's chain: Linux boots after it), or refuses when
+# FAKE_FREE bytes do not hold the chain's images. Checks: the dry run hands
+# the rows left to one chain (--batch cuts them), the run makes a new chain
+# from the first row without a record after a chain that ended early and
+# stops at rc 5 with INCOMPLETE.txt (resume with --chain), the resume after
+# the stop, the same console-row statuses as the per-row run, the space
+# refusal (rc 2, nothing run), and the real tools/board.sh's dry run of a
+# 3-row chain: the staging, read back and removal on /userdata/yakogl, one
+# reboot, each row's typed lines ending in go and reset, nothing written.
 # Every check line must run (tools/selftest_checks.sh). No network, no board.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -88,6 +99,23 @@ cat > "$W/board.sh" <<'EOF'
 # fake `board.sh [--dry-run] ok3572-c run <image> <out> <label>`
 dry=0
 [ "$1" = --dry-run ] && { dry=1; shift; }
+# fake `board.sh [--dry-run] ok3572-c chain <out> <image> <label>...`: one
+# line "chain <dry> <labels>" in FAKE_CHAIN_LOG; the rows as run's below, in
+# one process, the chain ended by the first row that is not done (rc 4) or
+# not back (rc 5); FAKE_FREE bytes must hold the images
+if [ "$1 $2" = "ok3572-c chain" ]; then
+	out=$3; shift 3
+	imgs=() labs=() tot=0
+	while [ $# -ge 2 ]; do imgs+=("$1"); labs+=("$2"); tot=$((tot + $(stat -c %s "$1"))); shift 2; done
+	echo "chain $dry ${labs[*]}" >> "$FAKE_CHAIN_LOG"
+	if [ "$tot" -gt "${FAKE_FREE:-999999999}" ]; then echo "fake board.sh: /userdata/yakogl has ${FAKE_FREE} bytes free, less than the chain's images ($tot bytes)" >&2; exit 2; fi
+	[ "$dry" = 0 ] || { echo "DRY host\$ chain ${labs[*]}"; exit 0; }
+	for i in "${!labs[@]}"; do
+		bash "$0" ok3572-c run "${imgs[i]}" "$out" "${labs[i]}"; rc=$?
+		[ "$rc" = 0 ] || exit "$rc"
+	done
+	exit 0
+fi
 [ "$1 $2" = "ok3572-c run" ] && [ $# = 5 ] || { echo "fake board.sh: bad args $*" >&2; exit 2; }
 img=$3 out=$4 lab=$5
 printf '%s %s BOARD_HOST=%s BOARD_UART=%s\n' "$dry" "$lab" "${BOARD_HOST:+set}" "${BOARD_UART:+set}" >> "$FAKE_LOG"
@@ -105,7 +133,7 @@ echo "board.sh ok3572-c $lab rc=$rc verdict=x"
 exit $rc
 EOF
 chmod +x "$W/board.sh"
-export OK3572_BOARD_SH=$W/board.sh FAKE_LOG=$W/calls.log FAKE_CON=$W/con
+export OK3572_BOARD_SH=$W/board.sh FAKE_LOG=$W/calls.log FAKE_CON=$W/con FAKE_CHAIN_LOG=$W/chains.log
 
 # 1. --help names --run, the console and the rerun options
 h=$(bash "$S" --help)
@@ -197,6 +225,70 @@ sd2=$W/log2/2026-12-13-ok3572-gles2-S1y-${C:0:8}
 python3 -I "$SL" --part S1y --commit "$C" --date 2026-12-13 --out "$sd2" --rows R1,R2 "$out" > /dev/null 2> "$W/s2.err"; rc=$?
 chk "without the rerun R2 has no result line: named, exit 1, no file" \
 	'[ $rc = 1 ] && grep -q "R2: no usable capture" "$W/s2.err" && [ ! -e "$sd2/R2.console.txt" ] && [ -f "$sd2/R1.console.txt" ]'
+
+# 9. --run --chain: the rows left in one chain at a time (the fake's chain verb)
+rm -rf "$W/img/R5"
+unset FAKE_SUFFIX
+: > "$FAKE_LOG"; : > "$FAKE_CHAIN_LOG"
+outc=$W/recc
+e=$(BOARD_UART=h:1 bash "$S" --run --batch 2 "$T" "$W/img" "$outc" 2>&1); rc=$?
+chk "--batch without --chain: exit 2" '[ $rc = 2 ] && grep -q "is --chain" <<<"$e"'
+e=$(BOARD_UART=h:1 bash "$S" --run --chain --batch 0 "$T" "$W/img" "$outc" 2>&1); rc=$?
+chk "--batch 0: exit 2" '[ $rc = 2 ]'
+d=$(BOARD_UART=h:1 bash "$S" --run --chain --dry-run "$T" "$W/img" "$outc" 2>&1); rc=$?
+chk "--chain dry run: one chain of the built rows R1-R4, R5 left, nothing written" \
+	'[ $rc = 0 ] && [ "$(cat "$FAKE_CHAIN_LOG")" = "chain 1 R1 R2 R3 R4" ] && grep -q "R5: no image" <<<"$d" && [ ! -e "$outc" ]'
+: > "$FAKE_CHAIN_LOG"
+d=$(BOARD_UART=h:1 bash "$S" --run --chain --batch 3 --dry-run "$T" "$W/img" "$outc" 2>&1); rc=$?
+chk "--chain --batch 3 dry run: chains R1 R2 R3, then R4" '[ $rc = 0 ] && [ "$(tr "\n" "|" < "$FAKE_CHAIN_LOG")" = "chain 1 R1 R2 R3|chain 1 R4|" ]'
+: > "$FAKE_CHAIN_LOG"
+r=$(FAKE_FREE=10 BOARD_UART=h:1 bash "$S" --run --chain "$T" "$W/img" "$outc" 2>&1); rc=$?
+chk "--chain, /userdata too small for the chain: rc 2, no row run, INCOMPLETE.txt names --batch and the resume" \
+	'[ $rc = 2 ] && [ ! -s "$FAKE_LOG" ] && grep -q "free space" "$outc/INCOMPLETE.txt" && grep -q "^resume: .*--run --chain " "$outc/INCOMPLETE.txt" && grep -q "bytes free" <<<"$r"'
+rm -rf "$outc"; : > "$FAKE_CHAIN_LOG"
+r=$(BOARD_UART=h:1 bash "$S" --run --chain "$T" "$W/img" "$outc" 2>&1); rc=$?
+chk "--chain: a chain ended early is followed from the first row without a record, rc 5 stops the tree" \
+	'[ $rc = 5 ] && [ "$(tr "\n" "|" < "$FAKE_CHAIN_LOG")" = "chain 0 R1 R2 R3 R4|chain 0 R3 R4|chain 0 R4|" ]'
+chk "--chain: INCOMPLETE.txt stopped at R4, NEEDS-PERSON, R4 incomplete, R5 left, resume with --chain" \
+	'grep -q "stopped: rc 5 at R4" "$outc/INCOMPLETE.txt" && grep -q NEEDS-PERSON "$outc/INCOMPLETE.txt" && grep -q "^  R4 " "$outc/INCOMPLETE.txt" && grep -q "left (no finished run): 1: R5" "$outc/INCOMPLETE.txt" && grep -q "^resume: .*--run --chain " "$outc/INCOMPLETE.txt"'
+stc() { sed -n 2p "$(ls -d "$outc"/*-"$1"-*/)console-row.txt" | cut -f2; }
+chk "--chain: the console-row statuses are the per-row run's (done, console-lost, reset, hang)" \
+	'[ "$(stc R1) $(stc R2) $(stc R3) $(stc R4)" = "done console-lost reset hang" ] && [ "$(tail -n +2 "$outc/console-rows.tsv" | cut -f1,2 | tr "\t\n" ": ")" = "R1:done R2:console-lost R3:reset R4:hang " ]'
+mkdir -p "$W/img/R5/zephyr"; printf 'image R5\n' > "$W/img/R5/zephyr/zephyr.bin"
+: > "$FAKE_CHAIN_LOG"
+r=$(BOARD_UART=h:1 bash "$S" --run --chain "$T" "$W/img" "$outc" 2>&1); rc=$?
+chk "--chain resume after the stop: a chain of R5 alone, exit 1 (R4 incomplete)" \
+	'[ $rc = 1 ] && [ "$(cat "$FAKE_CHAIN_LOG")" = "chain 0 R5" ] && grep -q "R4: has its record (incomplete)" <<<"$r"'
+sd3=$W/log3/2026-12-13-ok3572-gles2-S1z-${C:0:8}
+python3 -I "$SL" --part S1z --commit "$C" --date 2026-12-13 --out "$sd3" --rows R1,R3 "$outc" > /dev/null 2>&1; rc=$?
+chk "the slice writer takes the chained records unchanged" '[ $rc = 0 ] && cmp -s <(grep -v "^#" "$sd3/R1.console.txt") <(grep -v "^#" "$sd/R1.console.txt")'
+
+# 10. the real tools/board.sh's dry run of a 3-row chain through --run --chain
+mkok() { # mkok FILE MARKER: an image board.sh's checks take (AArch64 header, image_size 4 MiB, WDT0's marker)
+	{ head -c 16 /dev/zero; printf '\000\000\100\000\000\000\000\000'; head -c 32 /dev/zero; printf 'ARMd'; head -c 1000 /dev/zero
+	  printf '%s\0' "$2"; } > "$1"
+}
+T3=$W/tree3.txt
+for l in C1 C2 C3; do printf '# image %s:\ndEQP-GLES2.functional.%s.*\n' "$l" "${l,,}"; done > "$T3"
+for l in C1 C2 C3; do mkdir -p "$W/img3/$l/zephyr"; mkok "$W/img3/$l/zephyr/zephyr.bin" "yakogl-wdt: ok3572_c WDT0 armed at boot; top 13; lifetime_s 60 $l"; done
+d=$(OK3572_BOARD_SH="$HERE/../board.sh" BOARD_UART=h.invalid:1 bash "$S" --run --chain --dry-run "$T3" "$W/img3" "$W/rec5" 2>&1); rc=$?
+dl() { grep -n -F -- "$1" <<<"$d" | head -1 | cut -d: -f1; }
+chk "board.sh chain dry run: exit 0, the three images staged and read back on /userdata/yakogl before the one reboot" \
+	'[ $rc = 0 ] && [ "$(grep -c "cat > /userdata/yakogl/once-C[123]-" <<<"$d")" = 3 ] && [ "$(grep -c "sha256sum /userdata/yakogl/once-C[123]-" <<<"$d")" = 3 ] &&
+	 [ "$(grep -c "sync; reboot" <<<"$d")" = 1 ] && [ "$(dl "sha256sum /userdata/yakogl/once-C3-")" -lt "$(dl "sync; reboot")" ] && [ "$(dl "/proc/mounts")" -lt "$(dl "cat > /userdata/yakogl/once-C1-")" ]'
+chk "board.sh chain dry run: each row typed ext4load, md5sum, go and reset, in row order, the row's own file, nothing else typed" \
+	'[ "$(sed -n "s/^    typed: //p" <<<"$d" | sed -E "s#/yakogl/once-(C[123])-[^ ]*#/yakogl/\1#; s/0x[0-9a-f]+$/X/" | tr "\n" "|")" = "ext4load mmc 0:8 0x60000000 /yakogl/C1|md5sum 0x60000000 X|go X|reset|ext4load mmc 0:8 0x60000000 /yakogl/C2|md5sum 0x60000000 X|go X|reset|ext4load mmc 0:8 0x60000000 /yakogl/C3|md5sum 0x60000000 X|go X|reset|" ]'
+chk "board.sh chain dry run: every row's typed path ends in go then reset, reset last with nothing after it" \
+	'awk "/^    typed: /{t=t \$2 \" \"} END{print t}" <<<"$d" | grep -qx "ext4load md5sum go reset ext4load md5sum go reset ext4load md5sum go reset "'
+chk "board.sh chain dry run: row 1's helper before the reboot, rows 2 and 3 after it, the stage removed after the last row" \
+	'[ "$(dl "oneshot h.invalid:1")" -lt "$(dl "sync; reboot")" ] && [ "$(dl "sync; reboot")" -lt "$(dl "row 2 of 3")" ] && [ "$(dl "row 3 of 3")" -lt "$(dl "rm -f /userdata/yakogl/once-C1-")" ] &&
+	 grep -q "rm -f /userdata/yakogl/once-C1-[^ ]* /userdata/yakogl/once-C2-[^ ]* /userdata/yakogl/once-C3-[^ ]* && ! ls /userdata/yakogl/once-\*.bin" <<<"$d"'
+chk "board.sh chain dry run: no saveenv, setenv, env or mmc write; every board write under /userdata/yakogl or the lease" \
+	'! grep -qE "saveenv|setenv|env save|fw_setenv|mmc write|fastboot|rockusb|ums " <<<"$d" && ! grep "^DRY board" <<<"$d" | grep -E "(>|mkdir|rm -f|mv|tee) " | grep -vE "/userdata/yakogl|yakogl-board.lease|drop_caches" | grep -q .'
+chk "board.sh chain dry run: nothing written on the host" '[ ! -e "$W/rec5" ]'
+d=$(OK3572_BOARD_SH="$HERE/../board.sh" BOARD_UART="file:$W/con.file" bash "$S" --run --chain --dry-run "$T3" "$W/img3" "$W/rec5" 2>&1); rc=$?
+chk "board.sh chain dry run, file mode: one follower for the chain, the agent types each row's typed-lines.txt, no helper types" \
+	'[ $rc = 0 ] && [ "$(grep -c "ok3572_uboot_console.py follow <BOARD_UART> <chaindir>" <<<"$d")" = 1 ] && [ "$(grep -c "types <rundir>/typed-lines.txt" <<<"$d")" = 3 ] && ! grep -q "oneshot" <<<"$d" && ! grep -qF "$W/con.file" <<<"$d"'
 
 checks_end || fail=1
 echo "ok3572-tree-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"

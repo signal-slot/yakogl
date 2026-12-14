@@ -185,6 +185,78 @@ reset, `ok3572_hello`, verdict done).
   `watchdog_reset`, and the last `Test case` line of `image-console.txt` is
   the case begun).
 
+## Many rows in one Linux session: the chain
+
+`tools/board.sh ok3572-c run` reboots Linux for every image: Linux stages
+the file, reboots, the image runs and resets, U-Boot boots Linux again, and
+the next row starts over. In the first dEQP sessions on the board nearly
+all of a row's board time went to Linux going down and coming up, not to
+the tests. `tools/board.sh ok3572-c chain <logdir> <image> <label>...`
+(behind `tools/cts/ok3572-deqp-images.sh --run --chain [--batch N]`)
+keeps Linux out of the way between rows:
+
+1. In one Linux session every row's image is staged under
+   `/userdata/yakogl` (`once-<token>.bin` each) and read back by sha256.
+   The free space is read first: the images and one more copy of the
+   largest must fit, else the chain is refused (rc 2, nothing written;
+   `--batch N` chains fewer rows). A leftover `once-*.bin` refuses it, as
+   it refuses `run`.
+2. Linux reboots once. Row 1 is `run`'s one-shot: the stop, `ext4load`,
+   `md5sum`, `go`, and `reset` on a wrong answer.
+3. The image ends in its PSCI `SYSTEM_RESET`, and the board starts again
+   from the boot ROM into U-Boot. As soon as the row's end line is in its
+   console, the next row's helper is on the console and does that row's
+   one-shot in the new cycle (with the bridge, the row's own helper is
+   stopped first, since the bridge takes one client; the next one connects
+   while the boot ROM, the DDR init and the SPL run).
+4. After the last row's end line, or after a row that did not end by its end
+   line (a `reset` typed, U-Boot not stopped, WDT0, a helper that ended),
+   nothing is typed: U-Boot boots Linux as after every run, ssh must answer
+   from a new boot, and every staged file is removed and the directory
+   read back. The rows not reached are staged again by the next chain,
+   which the tree script starts from the first row without a record.
+
+Every limit of `run` holds: only `/userdata/yakogl` is written, nothing is
+stored in U-Boot (no `saveenv`, no `setenv`), and every path that reaches
+the prompt ends in `go` or `reset` (each row's lines are `run`'s four). A
+board that does not come back is `NEEDS-PERSON`, rc 5, as for `run`; the
+stage is then left on `/userdata`, named in the record, and the next run
+or chain refuses until it is looked at.
+
+Each row keeps `run`'s run directory `<YYYYMMDD-HHMM>-<label>-<sha8>`, made
+when its cycle starts, with its own `meta.txt`, console, verdict line and
+`INDEX.txt`; so `console-row.txt`, `console-rows.tsv`, the resume and
+`tools/cts/ok3572-tree-slice.py` read a chained row as a per-row one. A row
+whose next cycle was the next row's has `chained=1`: its capture ends at its
+end line, and the verdict is the helper's `scan --chained` (the end line
+after `go` and the marker is done without Linux after it). `back_after` of a
+chained row counts from the previous row's end line. The chain's own
+directory `<logdir>/chain-<YYYYMMDD-HHMMSS>/` holds `meta.txt` (the
+staging and the cleanup), `chain.txt` (each row's outcome) and
+`typed-lines-<nn>-<label>.txt` (each row's lines in typed order, `reset`
+last).
+
+With the console from a file (`BOARD_UART=file:<path>`) one follower
+captures the whole chain into the chain's directory, and each row's
+`console.ts` is cut from it at the end lines, so a chunk of the file that
+holds one row's end and the next cycle's banner loses neither. The session
+agent stops the autoboot in every cycle, as above, and types the lines of
+the row's `<rundir>/typed-lines.txt` once board.sh has named that row's
+directory (the previous row's end line is in the file by then); after the
+last row it types nothing and appends the console until Linux has started.
+
+With the bridge, a row whose helper connects after the next cycle's banner
+lacks the banner in its capture. If a chained row reads `not_started` with
+the image's lines in its console, that gap is why; say so in the session's
+report.
+
+The image's console through pstore (`OK3572_IMAGE_CONSOLE=pstore`) is
+`run`'s only: no Linux boots between chained rows to read it, so `chain`
+refuses it (rc 2).
+
+The per-row `run` stays the default and the fallback: `--run` without
+`--chain` is unchanged, and either resumes a tree the other began.
+
 ## The way back
 
 - The image ends with `ok3572_c: <why>: PSCI SYSTEM_RESET at <n> ms`; the

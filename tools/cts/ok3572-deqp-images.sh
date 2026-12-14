@@ -11,7 +11,7 @@
 # `tools/cts/deps-env.sh --build DEQP_WORK --board ok3572_c`.
 #
 #   tools/cts/ok3572-deqp-images.sh [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
-#   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
+#   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--chain [--batch N]] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
 #   tools/cts/ok3572-deqp-images.sh --merge <out.tsv> <records-dir>...
 #   tools/cts/ok3572-deqp-images.sh --help
 #
@@ -21,7 +21,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
 # ---- --run: the tree on the board, one U-Boot cycle per row -------------------
 #
-#   tools/cts/ok3572-deqp-images.sh --run [--dry-run] <table> <img-dir> [<out-dir>]
+#   tools/cts/ok3572-deqp-images.sh --run [--dry-run] [--chain [--batch N]] <table> <img-dir> [<out-dir>]
 #
 # --run runs the images of <img-dir> (built by this script from <table>:
 # <img-dir>/<LABEL>/zephyr/zephyr.bin) on the OK3572-C, one row after the
@@ -96,6 +96,31 @@ BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
 #                          DIR/console-rows.tsv (an earlier records
 #                          directory); none: exit 2.
 #
+# Chaining the rows (--chain): one Linux boot for many rows instead of one per
+# row. Each row of the per-row --run reboots Linux before and after its image,
+# and in the first dEQP sessions on the board nearly all of a row's board
+# time went to Linux going down and coming up, not to the tests (the
+# records of those sessions, board.sh's back_after). --chain hands the rows
+# still to run (no record yet; built) to `tools/board.sh ok3572-c chain
+# <out-dir> <image> <label>...` (board.sh's header and "ok3572-c chain" above cmd_chain): every
+# image staged on /userdata and read back in one Linux session, one reboot,
+# the rows typed one after the other at U-Boot's prompt (each image's PSCI
+# reset brings the prompt back for the next row), Linux once at the end and
+# the stage removed. The limits are the per-row route's: only /userdata
+# written, nothing stored in U-Boot, every typed path ends in go or reset.
+# --batch N chains at most N rows at a time (default: all the rows left);
+# board.sh refuses a chain whose images do not fit /userdata's free space
+# (rc 2: a smaller --batch). Each row keeps the per-row run directory, so
+# console-row.txt, console-rows.tsv, INCOMPLETE.txt, the resume and
+# tools/cts/ok3572-tree-slice.py are the same. A chain that ends before its
+# last row (a row not ended by its own end line: Linux boots, rc 0 or 4) is
+# followed by the next chain from the first row without a record; rc 5, 3 or
+# 2 stops the tree as for a row. In the file mode the session agent types
+# each row's <run-dir>/typed-lines.txt as board.sh names the row's directory
+# (one row after the other, in one console session). The per-row --run
+# stays the default and the fallback; the same command with or without
+# --chain resumes either.
+#
 # Merging a rerun into the earlier run's per-case results:
 #   tools/cts/ok3572-deqp-images.sh --merge <out.tsv> <earlier-records-dir> <rerun-dir>...
 # is t6-console-row.py's --merge through ok3572_tree_row.py (the OK3572-C's
@@ -103,15 +128,17 @@ BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
 OK_TAG="ok3572-deqp-images: --run:"
 
 ok_run() {
-	local dry=0 a pos=() table img out repo p log rc=0 rowsf= lostof= want=() prev= labels=() lab im st rd n
+	local dry=0 a pos=() table img out repo p log rc=0 rowsf= lostof= want=() prev= labels=() lab im st rd n chain=0 batch=
 	for a in "$@"; do
 		case "$prev" in
 		--rows) rowsf=$a; prev=; continue ;;
 		--rerun-lost-of) lostof=$a; prev=; continue ;;
+		--batch) batch=$a; prev=; continue ;;
 		esac
 		case "$a" in
 		--dry-run) dry=1 ;;
-		--rows | --rerun-lost-of) prev=$a ;;
+		--chain) chain=1 ;;
+		--rows | --rerun-lost-of | --batch) prev=$a ;;
 		-*) echo "$OK_TAG unknown option $a" >&2; return 2 ;;
 		*) pos+=("$a") ;;
 		esac
@@ -119,12 +146,14 @@ ok_run() {
 	rdie() { echo "$OK_TAG $*" >&2; exit 2; }
 	[ -z "$prev" ] || rdie "$prev needs an argument"
 	[ -z "$rowsf" ] || [ -z "$lostof" ] || rdie "--rows and --rerun-lost-of are two ways to name the rows: give one"
+	[ -z "$batch" ] || [ "$chain" = 1 ] || rdie "--batch is --chain's (the rows chained at a time)"
+	[ -z "$batch" ] || [[ $batch =~ ^[1-9][0-9]*$ ]] || rdie "--batch needs a number of rows (1 or more)"
 	repo=$(cd "$HERE/../.." && pwd)
 	if [ ${#pos[@]} = 2 ]; then
 		p=${pos[0]##*/}
 		pos+=("${OK3572_RECORDS:-$repo/records/ok3572-c/${p%.txt}}")
 	fi
-	[ ${#pos[@]} = 3 ] || rdie "usage: $0 --run [--dry-run] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]"
+	[ ${#pos[@]} = 3 ] || rdie "usage: $0 --run [--dry-run] [--chain [--batch N]] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]"
 	table=${pos[0]} img=${pos[1]} out=${pos[2]}
 	[ -f "$table" ] || rdie "no table $table"
 	[ -d "$img" ] || rdie "no image directory $img (build it first: $0 $table $img)"
@@ -172,7 +201,13 @@ ok_run() {
 	*) echo "$OK_TAG console: BOARD_UART (the helper types the route itself; value not shown)" ;;
 	esac
 	local bsh=${OK3572_BOARD_SH:-$repo/tools/board.sh}
-	local resume="$0 --run${rowsf:+ --rows $rowsf}${lostof:+ --rerun-lost-of $lostof} $table $img $out"
+	local cf=
+	[ "$chain" = 0 ] || cf=" --chain${batch:+ --batch $batch}"
+	local resume="$0 --run$cf${rowsf:+ --rows $rowsf}${lostof:+ --rerun-lost-of $lostof} $table $img $out"
+	if [ "$chain" = 1 ]; then
+		ok_chain "$dry" "$bsh" "$table" "$img" "$out" "$filemode" "$resume" "${labels[@]}"
+		return $?
+	fi
 	if [ "$dry" = 1 ]; then
 		for lab in "${labels[@]}"; do
 			im=$img/$lab/zephyr/zephyr.bin
@@ -212,6 +247,98 @@ ok_run() {
 	done
 	ok_console_rows "$out"
 	ok_stop_report "$rc" "$out" "$log" "$resume"
+}
+
+# ok_chain DRY BOARD_SH TABLE IMG OUT FILEMODE RESUME LABEL...: --run --chain.
+# The rows left (built, no record) go to board.sh's ok3572-c chain, --batch
+# at a time; a chain that ended with rows left (rc 0 or 4) is followed by the
+# next from the first row without a record; any other rc stops the tree.
+ok_chain() {
+	local dry=$1 bsh=$2 table=$3 img=$4 out=$5 filemode=$6 resume=$7 lab im st rc=0 todo=() args=() log n before after last
+	shift 7
+	local labels=("$@") tag=$OK_TAG
+	[ "$dry" = 0 ] || tag="$OK_TAG dry run:"
+	# ok_chain_todo: todo = the rows left now, built, at most --batch of them
+	ok_chain_todo() {
+		todo=()
+		for lab in "${labels[@]}"; do
+			im=$img/$lab/zephyr/zephyr.bin
+			[ -s "$im" ] || continue
+			st=$(ok_row_state "$out" "$lab" "$im")
+			[ "$st" = left ] || continue
+			todo+=("$lab")
+			[ -z "$batch" ] || [ ${#todo[@]} -lt "$batch" ] || break
+		done
+	}
+	for lab in "${labels[@]}"; do
+		im=$img/$lab/zephyr/zephyr.bin
+		if [ ! -s "$im" ]; then echo "$tag $lab: no image $im (not built): left"; continue; fi
+		st=$(ok_row_state "$out" "$lab" "$im")
+		case "$st" in
+		done | incomplete*) echo "$tag $lab: has its record (${st%% *}): skipped" ;;
+		esac
+	done
+	if [ "$dry" = 1 ]; then
+		# the chains as they would start; no row has a record after a dry run,
+		# so each next batch is the next rows of the table
+		local nb=$batch i=0
+		batch=
+		ok_chain_todo
+		local all=("${todo[@]}")
+		batch=${nb:-${#all[@]}}
+		[ ${#all[@]} != 0 ] || { echo "$OK_TAG dry run: no row left to chain"; return 0; }
+		while [ "$i" -lt ${#all[@]} ]; do
+			args=()
+			for lab in "${all[@]:i:batch}"; do args+=("$img/$lab/zephyr/zephyr.bin" "$lab"); done
+			echo "$OK_TAG dry run: chain of ${all[*]:i:batch}: bash $bsh --dry-run ok3572-c chain $out <image> <label>..."
+			bash "$bsh" --dry-run ok3572-c chain "$out" "${args[@]}" || return $?
+			i=$((i + batch))
+		done
+		return 0
+	fi
+	mkdir -p "$out" || { echo "$OK_TAG cannot create $out" >&2; return 2; }
+	log=$out/run-$(date +%Y%m%d-%H%M%S).log
+	: > "$log" || { echo "$OK_TAG cannot write $log" >&2; return 2; }
+	for lab in "${labels[@]}"; do printf '%s\t%s\n' "$lab" "$img/$lab/zephyr/zephyr.bin"; done > "$out/tree.txt"
+	echo "$OK_TAG tree of $table (${#labels[@]} rows), images $img, record $out, chained at U-Boot's prompt${batch:+ $batch rows at a time} (board.sh's lines also in $log)"
+	while :; do
+		ok_chain_todo
+		[ ${#todo[@]} != 0 ] || break
+		args=()
+		for lab in "${todo[@]}"; do args+=("$img/$lab/zephyr/zephyr.bin" "$lab"); done
+		before=$(ok_chain_count)
+		echo "=== chain ${todo[*]} $(date '+%F %T')" | tee -a "$log"
+		[ "$filemode" = 0 ] || echo "$OK_TAG chain: file mode: type each row's typed-lines.txt in its run directory as board.sh names it, one row after the other"
+		bash "$bsh" ok3572-c chain "$out" "${args[@]}" < /dev/null 2>&1 | tee -a "$log"
+		rc=${PIPESTATUS[0]}
+		# the row the chain stopped at: the last of it with a run directory
+		last=${todo[0]}
+		for lab in "${todo[@]}"; do
+			rd=$(ok_row_dir "$out" "$lab") || continue
+			ok_row_classify "$rd" "$lab"
+			last=$lab
+		done
+		echo "=== $last rc=$rc $(date '+%F %T')" | tee -a "$log"
+		case "$rc" in 0 | 4) rc=0 ;; *) break ;; esac
+		after=$(ok_chain_count)
+		# a chain that recorded no row would be made again as it was: stop
+		if [ "$after" = "$before" ]; then
+			echo "$OK_TAG chain of ${todo[*]} recorded no row: stopped (see $log)"
+			rc=4
+			break
+		fi
+	done
+	ok_console_rows "$out"
+	ok_stop_report "$rc" "$out" "$log" "$resume"
+}
+
+# ok_chain_count: the rows of OUT/tree.txt with a record (done or incomplete)
+ok_chain_count() {
+	local lab im c=0
+	while IFS=$'\t' read -r lab im; do
+		[ "$(ok_row_state "$out" "$lab" "$im")" = left ] || c=$((c + 1))
+	done < "$out/tree.txt"
+	echo "$c"
 }
 
 # ok_row_dir OUT LABEL: the newest run directory of LABEL in OUT, if any
@@ -305,7 +432,7 @@ ok_stop_report() {
 	0) why="the tree ended, with rows left (no image) or recorded incomplete" ;;
 	5) why="NEEDS-PERSON: Linux did not come back from a new boot after the row (board.sh rc 5); nothing more was sent to the board; it needs its power switched (a person at the carrier's switch, or the farm's power unit for the board) and ssh answering before resuming" ;;
 	3) why="a row was refused before its reboot (nothing staged or changed on the board for it): the console busy (its bridge takes one client) or the board not answering; see the row's lines in $log" ;;
-	2) why="board.sh refused the row (rc 2: usage, the image, or a leftover stage on /userdata); see $log" ;;
+	2) why="board.sh refused the row (rc 2: usage, the image, or a leftover stage on /userdata; with --chain also /userdata's free space short of the chain's images: a smaller --batch); see $log" ;;
 	*) why="board.sh ended with rc $rc (see $log)" ;;
 	esac
 	{
