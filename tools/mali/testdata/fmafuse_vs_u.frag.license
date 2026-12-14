@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #336 item fuse-vs-cross (fma-fuse-audit), not a dEQP file: a mediump vertex product of a constructor whose constants GLSL packs across two 16-bit pairs, plus a constant; tests/mali_deqp_fmafuse_vs.rs.
