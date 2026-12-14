@@ -59,3 +59,9 @@ run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-c
 # functions) on consoles the self-test makes.
 row: tools   ok3572-tree-selftest.sh (the OK3572-C tree runner on a fake board.sh, and its slice writer)
 run: selftest_row tools/cts/ok3572-tree-selftest.sh
+
+# The AM62P gl_test slice writer: a synthetic record (clean, a failing case,
+# another build, a missing case, an existing output) written as a slice that
+# slices.py check accepts.
+row: tools   selftest_am62p_gltest_slice.sh (an AM62P gl_test record becomes a slice directory)
+run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
