@@ -593,7 +593,9 @@ fn each_draw_not_built_is_refused_by_name() {
     let mut fs_discard = fs;
     fs_discard.meta.writes_depth = true;
     let mut fs_two = fs;
-    fs_two.meta.colour_outputs = 3;
+    /* output 1 without output 0 (one past the target is built: it goes
+     * nowhere, frame_mrt_tests.rs) */
+    fs_two.meta.colour_outputs = 2;
     let mut vs_vary = vs;
     vs_vary.meta.varyings = 1;
     let bad_push = [PushWord::Sysval { sysval: 2, component: 0 }];
