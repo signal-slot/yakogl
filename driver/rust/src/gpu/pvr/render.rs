@@ -2543,8 +2543,10 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
         if i == STOP_WAIT_MS {
             super::freelist::stop(k, super::freelist::STOP_KICK_TIMEOUT, 0, 0);
             // The cause-4 stop returns below, before the timeout path's
-            // dump: say the partial-render section once here (log only).
+            // dump: with the knob on, say the full stall dump and the
+            // partial-render section once here (log only).
             if r.cfg.partial_render != 0 {
+                stall_dump(k, r, fence);
                 pr_stall_dump(k, r);
             }
         }
@@ -2667,82 +2669,91 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
     if r.stall_dumped == 0 || (refused && r.stall_dumped_after_refusal == 0) {
         r.stall_dumped = 1;
         r.stall_dumped_after_refusal = refused as u32;
-        let gfl = k.heap_cpu(r.gfl_off);
-        k.invd(gfl, FREELIST_SIZE);
-        // The PM's own view: its catalogue bases and the stack it pops from.
-        km_log!(
-            k,
-            Err,
-            "render: stall: PM_CAT VCE0=0x{:x} TE0=0x{:x} ALIST0=0x{:x}  PM alloc 0x190=0x{:x} 0x288=0x{:x}  stack 0x270=0x{:x} 0x280=0x{:x} 0x2c0=0x{:x}",
-            k.reg64(0x1248),
-            k.reg64(0x1250),
-            k.reg64(0x1260),
-            k.reg32(0x0190),
-            k.reg32(0x0288),
-            k.reg64(0x0270),
-            k.reg64(0x0280),
-            k.reg64(0x02c0)
-        );
-        {
-            // Three offsets per client CCB: the firmware's read, the
-            // firmware's write (set from the kick, never by the host) and
-            // ours; fw_w < host means the kick never took effect.
-            let (g, f, kc) = (r.gcccbctl_off, r.fcccbctl_off, k.kccb_ctl_off);
-            k.invd(k.heap_cpu(g), CCCB_CTL_SIZE);
-            k.invd(k.heap_cpu(f), CCCB_CTL_SIZE);
-            k.invd(k.heap_cpu(kc), CCB_CTL_SIZE);
-            k.invd(k.heap_cpu(r.gufo_off), 4);
-            k.invd(k.heap_cpu(r.fufo_off), 4);
-            k.invd(k.heap_cpu(g), CCCB_CTL_SIZE);
-            k.invd(k.heap_cpu(f), CCCB_CTL_SIZE);
-            km_log!(
-                k,
-                Err,
-                "render: stall: geom rd={} fw_w={} host={} | frag rd={} fw_w={} host={} | KCCB rd={} w={} | gufo[seq {}]={} (slot0={}) fufo={} seq={} fl_refusals={}",
-                hrd(k, g, CCCB_CTL_READ_OFFSET),
-                hrd(k, g, CCCB_CTL_WRITE_OFFSET),
-                r.gwo,
-                hrd(k, f, CCCB_CTL_READ_OFFSET),
-                hrd(k, f, CCCB_CTL_WRITE_OFFSET),
-                r.fwo,
-                hrd(k, kc, CCB_CTL_READ_OFFSET),
-                hrd(k, kc, CCB_CTL_WRITE_OFFSET),
-                fence,
-                hrd(k, r.gufo_off, (geom_ufo_slot(fence) * 4) as usize),
-                hrd(k, r.gufo_off, 0),
-                hrd(k, r.fufo_off, 0),
-                r.seq,
-                k.fl_no_grow
-            );
-            let (grd, frd) = (hrd(k, g, CCCB_CTL_READ_OFFSET), hrd(k, f, CCCB_CTL_READ_OFFSET));
-            dump_cccb_pending(k, "geom", k.heap_cpu(r.gcccb_off), grd, r.gwo);
-            dump_cccb_pending(k, "frag", k.heap_cpu(r.fcccb_off), frd, r.fwo);
-        }
-        // grow_pending is written by the firmware; the counters say whether
-        // we saw the request and answered.
-        // SAFETY: the global freelist's RGXFWIF_FREELIST.
-        let pending = unsafe { gfl.add(FREELIST_GROW_PENDING).read_volatile() };
-        km_log!(
-            k,
-            Err,
-            "render: stall: freelist1 cur={} top={} max={} grow={} ready={} pending={} alloc={}/{}; fwccb grow req/done={}/{}",
-            hrd(k, r.gfl_off, FREELIST_CURRENT_PAGES),
-            hrd(k, r.gfl_off, FREELIST_CURRENT_STACK_TOP),
-            hrd(k, r.gfl_off, FREELIST_MAX_PAGES),
-            hrd(k, r.gfl_off, FREELIST_GROW_PAGES),
-            hrd(k, r.gfl_off, FREELIST_READY_PAGES),
-            pending,
-            hrd(k, r.gfl_off, FREELIST_ALLOCATED_PAGE_COUNT),
-            hrd(k, r.gfl_off, FREELIST_ALLOCATED_MMU_PAGE_COUNT),
-            k.fl_grow_reqs,
-            k.fl_grows_done
-        );
-        trace_tail(k, true, "stall: FW trace ", 600);
+        stall_dump(k, r, fence);
     }
     if r.cfg.partial_render != 0 {
         pr_stall_dump(k, r);
     }
     -errno::ETIMEDOUT
+}
+
+/// The stall dump (log only): the PM's catalogue and stack registers, the
+/// client and kernel CCB offsets with what the client CCBs hold unread, the
+/// global freelist's counters and the firmware's trace tail. The fence
+/// timeout's first stall prints it, and with the partial-render knob on the
+/// cause-4 stop too (after its `render: stopped` line).
+fn stall_dump(k: &YdPvrKm, r: &YdPvrRender, fence: u32) {
+    let gfl = k.heap_cpu(r.gfl_off);
+    k.invd(gfl, FREELIST_SIZE);
+    // The PM's own view: its catalogue bases and the stack it pops from.
+    km_log!(
+        k,
+        Err,
+        "render: stall: PM_CAT VCE0=0x{:x} TE0=0x{:x} ALIST0=0x{:x}  PM alloc 0x190=0x{:x} 0x288=0x{:x}  stack 0x270=0x{:x} 0x280=0x{:x} 0x2c0=0x{:x}",
+        k.reg64(0x1248),
+        k.reg64(0x1250),
+        k.reg64(0x1260),
+        k.reg32(0x0190),
+        k.reg32(0x0288),
+        k.reg64(0x0270),
+        k.reg64(0x0280),
+        k.reg64(0x02c0)
+    );
+    {
+        // Three offsets per client CCB: the firmware's read, the
+        // firmware's write (set from the kick, never by the host) and
+        // ours; fw_w < host means the kick never took effect.
+        let (g, f, kc) = (r.gcccbctl_off, r.fcccbctl_off, k.kccb_ctl_off);
+        k.invd(k.heap_cpu(g), CCCB_CTL_SIZE);
+        k.invd(k.heap_cpu(f), CCCB_CTL_SIZE);
+        k.invd(k.heap_cpu(kc), CCB_CTL_SIZE);
+        k.invd(k.heap_cpu(r.gufo_off), 4);
+        k.invd(k.heap_cpu(r.fufo_off), 4);
+        k.invd(k.heap_cpu(g), CCCB_CTL_SIZE);
+        k.invd(k.heap_cpu(f), CCCB_CTL_SIZE);
+        km_log!(
+            k,
+            Err,
+            "render: stall: geom rd={} fw_w={} host={} | frag rd={} fw_w={} host={} | KCCB rd={} w={} | gufo[seq {}]={} (slot0={}) fufo={} seq={} fl_refusals={}",
+            hrd(k, g, CCCB_CTL_READ_OFFSET),
+            hrd(k, g, CCCB_CTL_WRITE_OFFSET),
+            r.gwo,
+            hrd(k, f, CCCB_CTL_READ_OFFSET),
+            hrd(k, f, CCCB_CTL_WRITE_OFFSET),
+            r.fwo,
+            hrd(k, kc, CCB_CTL_READ_OFFSET),
+            hrd(k, kc, CCB_CTL_WRITE_OFFSET),
+            fence,
+            hrd(k, r.gufo_off, (geom_ufo_slot(fence) * 4) as usize),
+            hrd(k, r.gufo_off, 0),
+            hrd(k, r.fufo_off, 0),
+            r.seq,
+            k.fl_no_grow
+        );
+        let (grd, frd) = (hrd(k, g, CCCB_CTL_READ_OFFSET), hrd(k, f, CCCB_CTL_READ_OFFSET));
+        dump_cccb_pending(k, "geom", k.heap_cpu(r.gcccb_off), grd, r.gwo);
+        dump_cccb_pending(k, "frag", k.heap_cpu(r.fcccb_off), frd, r.fwo);
+    }
+    // grow_pending is written by the firmware; the counters say whether
+    // we saw the request and answered.
+    // SAFETY: the global freelist's RGXFWIF_FREELIST.
+    let pending = unsafe { gfl.add(FREELIST_GROW_PENDING).read_volatile() };
+    km_log!(
+        k,
+        Err,
+        "render: stall: freelist1 cur={} top={} max={} grow={} ready={} pending={} alloc={}/{}; fwccb grow req/done={}/{}",
+        hrd(k, r.gfl_off, FREELIST_CURRENT_PAGES),
+        hrd(k, r.gfl_off, FREELIST_CURRENT_STACK_TOP),
+        hrd(k, r.gfl_off, FREELIST_MAX_PAGES),
+        hrd(k, r.gfl_off, FREELIST_GROW_PAGES),
+        hrd(k, r.gfl_off, FREELIST_READY_PAGES),
+        pending,
+        hrd(k, r.gfl_off, FREELIST_ALLOCATED_PAGE_COUNT),
+        hrd(k, r.gfl_off, FREELIST_ALLOCATED_MMU_PAGE_COUNT),
+        k.fl_grow_reqs,
+        k.fl_grows_done
+    );
+    trace_tail(k, true, "stall: FW trace ", 600);
 }
 
 /// PVR_RENDER_VERBOSE while a kick runs (t+2 / t+10 ms): the BIF/MMU fault
@@ -3628,6 +3639,9 @@ mod wait_tests {
         list_at_maximum(&mut t);
         post_stats(&mut t, FWCCB_STATS_OUT_OF_MEMORY);
         (t.r.cfg.fl_grow_on_demand, t.r.cfg.partial_render) = (1, 1);
+        // the knob-on stop's stall dump reads the PM registers
+        let mut regs = vec![0u32; STALL_REGS_WORDS];
+        t.k.regs = regs.as_mut_ptr() as usize;
         assert_eq!(t.wait(20000), -errno::ESHUTDOWN, "log:\n{}", t.log());
         assert_eq!(t.waited_us(), u64::from(STOP_WAIT_MS) * 1000);
         assert_eq!(t.k.stop_cause, super::super::freelist::STOP_KICK_TIMEOUT);
@@ -3641,6 +3655,71 @@ mod wait_tests {
         // the cause-4 stop prints the pr_diag stall section, once
         assert_eq!(lines.iter().filter(|l| l.starts_with("render: stall: FW assert")).count(), 1, "log:\n{log}");
         assert!(lines.iter().position(|l| l.starts_with("render: stall: FW assert")).unwrap() > stop, "log:\n{log}");
+    }
+
+    /// Words of register space the stall dump's PM_CAT line reads (up to
+    /// 0x1260 + 8 bytes).
+    const STALL_REGS_WORDS: usize = 0x1300 / 4;
+
+    /// The knob-on cause-4 stop prints the full stall dump after its
+    /// `render: stopped` line, in the timeout path's order: PM_CAT, the CCB
+    /// offsets, the freelist counters, the FW trace tail, then the pr_diag
+    /// section.
+    #[test]
+    fn the_knob_on_cause_4_stop_prints_the_full_stall_dump() {
+        let mut t = rig(7, 6, None);
+        t.r.cfg.partial_render = 1;
+        let mut regs = vec![0u32; STALL_REGS_WORDS];
+        regs[0x1248 / 4] = 0xabc0;
+        regs[0x0270 / 4] = 0x1234;
+        t.k.regs = regs.as_mut_ptr() as usize;
+        (t.r.gwo, t.r.fwo, t.r.seq, t.k.fl_no_grow) = (0, 0, 7, 2);
+        assert_eq!(t.wait(20000), -errno::ESHUTDOWN, "log:\n{}", t.log());
+        assert_eq!(t.k.stop_cause, super::super::freelist::STOP_KICK_TIMEOUT);
+        let log = t.log();
+        let lines: Vec<&str> = log.lines().collect();
+        let at = |p: &str| lines.iter().position(|l| l.starts_with(p)).unwrap_or_else(|| panic!("no {p:?}:\n{log}"));
+        let stop = at("render: stopped: a kick that did not complete");
+        assert_eq!(stop, 0, "the stop line comes first:\n{log}");
+        let pm = at("render: stall: PM_CAT ");
+        assert_eq!(
+            lines[pm],
+            "render: stall: PM_CAT VCE0=0xabc0 TE0=0x0 ALIST0=0x0  PM alloc 0x190=0x0 0x288=0x0  stack 0x270=0x1234 0x280=0x0 0x2c0=0x0"
+        );
+        let ccb = at("render: stall: geom rd=");
+        assert!(lines[ccb].ends_with("seq=7 fl_refusals=2"), "log:\n{log}");
+        let fl = at("render: stall: freelist1 ");
+        let tr = at("render: stall: FW trace TracePointer=");
+        let pr = at("render: stall: FW assert");
+        assert!(stop < pm && pm < ccb && ccb < fl && fl < tr && tr < pr, "order:\n{log}");
+        // once each
+        for p in [
+            "render: stall: PM_CAT ",
+            "render: stall: geom rd=",
+            "render: stall: freelist1 ",
+            "render: stall: FW trace ",
+        ] {
+            assert_eq!(lines.iter().filter(|l| l.starts_with(p)).count(), 1, "{p:?}:\n{log}");
+        }
+    }
+
+    /// The knob-off cause-4 stop is unchanged: the stop line and the wait's
+    /// refusal, and none of the stall dump's lines.
+    #[test]
+    fn the_knob_off_cause_4_stop_prints_no_stall_dump() {
+        let mut t = rig(7, 6, None);
+        assert_eq!(t.r.cfg.partial_render, 0);
+        let mut regs = vec![0u32; STALL_REGS_WORDS];
+        t.k.regs = regs.as_mut_ptr() as usize;
+        // the first stall not yet dumped: the stop still dumps nothing
+        t.r.stall_dumped = 0;
+        assert_eq!(t.wait(20000), -errno::ESHUTDOWN, "log:\n{}", t.log());
+        assert_eq!(t.k.stop_cause, super::super::freelist::STOP_KICK_TIMEOUT);
+        assert_eq!(
+            t.log(),
+            "render: stopped: a kick that did not complete in the stop's time (list 0, 0 KiB); no kick is waited for or taken from now on\n\
+             render: fence 7 (test) cannot complete: the render service stopped (a kick that did not complete in the stop's time); not waited for"
+        );
     }
 
     /// (iv) Knob on: a partial-render notice after the at-maximum notice
