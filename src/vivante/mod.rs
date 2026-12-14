@@ -45,11 +45,13 @@
 //! | [`layout`] | the address map of the 4x4-tiled and 64x64 super-tiled layouts: offsets, padding, stride, and whole-buffer linear-to-tiled conversion (the depth surface's and the shadow's layouts name it; the CPU conversion is not used) |
 //! | `rs_interp` | `host-test` only: the resolve engine's copies and fills run over a captured stream's writes and a memory model, through [`layout`] |
 //! | [`ts`] | tile-status buffer sizes, fast-clear words, and the PE_MEM_CONFIG and TS_MEM_CONFIG values Mesa writes (not yet used); case 246's TS probe streams and readback |
+//! | [`debug`] | the `gc_debug_set_draw_targets` test knob (`test-knobs` only) |
 //! | [`ts_probe`] | case 246's `test-knobs` hook `gc_debug_ts_probe` (the probe's kicks on the board) and the probe's unit tests |
 #![cfg(feature = "gpu-vivante")]
 
 pub mod backend;
 pub mod cmd;
+pub mod debug;
 pub mod dedup;
 pub mod depth_copy;
 pub mod depth_dump;
