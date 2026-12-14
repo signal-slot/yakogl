@@ -332,7 +332,7 @@ ab_slice_main() {
         if [ "$mode" = ab ]; then
             printf -- '- A one-boot A/B image (CONFIG_GLMARK2_GC_TILED_RT_AB): each scene ran with gc_tiled_rt off, then on. cases.tsv has one row per scene and arm, `glmark2 <scene> gc_tiled_rt=off|on`; value = ms a frame (the glmark2-frame line, frame us / 1000); slice.txt has `variant=tiledrtab`.\n'
         else
-            printf -- '- A plain single-arm console: no arm. cases.tsv has one row per scene, `glmark2 <scene>`; value = glmark2'"'"'s FrameTime in ms; the detail says arm=none.\n'
+            printf -- '- A plain single-arm console: no arm. cases.tsv has one row per scene, `glmark2 <scene>`; value = ms a frame (the glmark2-frame line'"'"'s frame time in us / 1000; a console without glmark2-frame lines gives the ms of the scene FPS line); the detail says arm=none.\n'
         fi
         printf -- '- console.txt is the console as given, whole (not split by position), after check-redaction.py found nothing in it.\n'
         printf -- '- Written by `tools/cts/x2-glmark2-scenes.sh --ab-slice`; a development measurement, no score.\n\n'
