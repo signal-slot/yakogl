@@ -231,6 +231,9 @@ extern "C" int v3d_debug_set_draw_targets(int n);
 #if defined(CONFIG_PVR_DEQP_MRT4)
 extern "C" int pvr_debug_set_draw_targets(int n);
 #endif
+#if defined(CONFIG_GC_DEQP_MRT4)
+extern "C" int gc_debug_set_draw_targets(int n);
+#endif
 
 extern "C" int main(void)
 {
@@ -294,6 +297,10 @@ extern "C" int main(void)
 #if defined(CONFIG_PVR_DEQP_MRT4)
     printk("deqp: pvr_debug_set_draw_targets(4) -> %d (CONFIG_PVR_DEQP_MRT4=y)\n",
            pvr_debug_set_draw_targets(4));
+#endif
+#if defined(CONFIG_GC_DEQP_MRT4)
+    printk("deqp: gc_debug_set_draw_targets(4) -> %d (CONFIG_GC_DEQP_MRT4=y)\n",
+           gc_debug_set_draw_targets(4));
 #endif
     try
     {
