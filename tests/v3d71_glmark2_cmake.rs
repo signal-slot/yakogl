@@ -42,6 +42,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 
 use std::collections::{BTreeMap, BTreeSet};
 
