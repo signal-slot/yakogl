@@ -66,3 +66,4 @@ reads: tools/board.sh tools/cts/ok3572-deqp-images.sh tools/cts/ok3572-tree-self
 # slices.py check accepts.
 row: tools   selftest_am62p_gltest_slice.sh (an AM62P gl_test record becomes a slice directory)
 run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
+reads: tools/cts/am62p-gltest-es3-verdicts.py tools/cts/am62p-gltest-slice.py tools/cts/check-tree-log.py tools/cts/common-tally.py tools/cts/console-redact.py tools/cts/pr-verdict.py tools/cts/selftest_am62p_gltest_slice.sh tools/cts/slices.py

@@ -55,3 +55,4 @@ reads: tools/mali/test_snir_deqp.py
 # hangs on one program (no cargo).
 row: tools   mali route.sh watchdog self-test (a hang is recorded, the share goes on)
 run: tools/mali/route-selftest.sh
+reads: tools/mali/route-selftest.sh tools/mali/route.sh tools/selftest_checks.sh
