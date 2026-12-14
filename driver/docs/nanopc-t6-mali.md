@@ -880,6 +880,17 @@ milestones (Zephyr booted by U-Boot), as on every board.
   step-2.0 stream check failed before any reboot. gpu_clock_set keep/move/refuse,
   the supply read and PD_GPU before gpu_up stay unmeasured from U-Boot.
   Detail: docs/notes/nanopc-t6-uboot-handover.md, "Session 4".
+  Session 6 (uboot-s6 2026-12-14, images at main d23072f9; slice
+  `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/`, go record `20261214-095706-t6-uboot-go-t6_gpu`): t6_gpu ran from U-Boot's
+  `go` and passed, the first GPU power-on from U-Boot's state. `gpu_clock_set`
+  took move (`CLKSEL_CON(158)` 0x1f80 -> 0x1f24, 300 MHz from CPLL
+  1500 MHz); vdd_gpu_s0 was already on at 750 mV (enable not sent); PD_GPU was
+  off at hand-over (`PWR_GATE` 0x0000fff9) and on after 5 us; `GPU_ID`
+  0xa8670005, soft reset and L2 ok; WDT0 armed (`CR` 0x8 -> 0x9); return by PSCI
+  `SYSTEM_RESET`, Armbian back. t6_fw, t6_submit, gl_test and triangle did not
+  run: three new console connections after run 1 were silent from their
+  start (issue #11874). Detail: docs/notes/nanopc-t6-uboot-handover.md,
+  "Session 6".
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
@@ -3006,6 +3017,17 @@ What is left needs a run from U-Boot or a job from Zephyr:
   t6_fw, t6_submit, gl_test and triangle. Cause of the stop: the lease stream
   was lost after t6_cold (issue #11874); the next session needs a new console
   connection and starts with t6_gpu.
+- **Session 6 (uboot-s6 2026-12-14, `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/`).** t6_gpu ran from
+  U-Boot and passed (go record `20261214-095706-t6-uboot-go-t6_gpu`): `gpu_clock_set` move,
+  vdd_gpu_s0 on at 750 mV at hand-over, PD_GPU off then on, `GPU_ID` 0xa8670005,
+  `LinuxZero` QoS applied, return by PSCI `SYSTEM_RESET`. Closed by it: keep/move/refuse
+  (move), the supply read (on), PD_GPU before `gpu_up` (off). Still open from
+  U-Boot: the WDT0 gates (`CLKGATE_CON(15)`, `GLB_RST_CON`, `GLB_RST_ST`; no prompt
+  reads ran), a return by WDT0 (the reset proof), the DCDC1 ramp, and t6_fw,
+  t6_submit, gl_test, triangle and the dEQP rows. Cause of the stop: the lease
+  stream died inside Linux's boot output after run 1 and three new connections
+  carried no byte from their start (issue #11874, lease or adapter side, not
+  the board); the next session needs a console that carries bytes first.
 - **The QoS words' effect.** The choice is made in code: `soc::rk3588::QosPolicy`
   holds the two candidates — `Reset`, the hardware reset values (`MODE` 3,
   `BANDWIDTH` 0x12d, `SATURATION` 0x40), and `LinuxZero`, what Linux reads with the
