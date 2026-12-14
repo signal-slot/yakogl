@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-vertex-tex-cube-seamless: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 (measured on the Armadillo-X2).
+# Cause: the same as gc-cube-filter-not-seamless (image 05769bf2 has no SEAMLESS_CUBE_MAP on the cube descriptor): vertex-stage cube look-ups that filter linearly (the wrap and linear_mipmap_linear filtering cases) take their footprint at a face edge from one face. Fixed on main by b7f131b85 and 00968d2e1; awaits an X2 rerun. Not host-reproduced (black read-back).
+# Fixed: b7f131b85 on origin/main; awaits an X2 rerun
+# issue: #24
+dEQP-GLES3.functional.texture.vertex.cube.wrap.*
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_linear_*
