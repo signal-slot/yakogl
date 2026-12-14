@@ -283,13 +283,33 @@ ab_slice_main() {
         done
     else
         mode=single
-        local re='^(\[[^]]*\] ?.*): FPS: ([0-9]+) FrameTime: ([0-9]+\.[0-9]+) ms *$'
+        # A plain console: the scene's "glmark2-frame: [scene] ...: N frames; ... frame US"
+        # line carries the tag and the ms a frame; the unlabelled " FPS: n FrameTime: x ms"
+        # line comes before it, with other lines (LCDIF errors, ...) in between, so the FPS
+        # is the last one seen when a frame line arrives, not a neighbour of the tag.
+        local re_pf='^glmark2-frame: (\[[^]]*\] ?.*): ([0-9]+) frames; us per frame: .*, frame ([0-9]+)' fps=- us
+        local re_fps='^ *FPS: ([0-9]+) FrameTime: [0-9]+\.[0-9]+ ms *$'
         while IFS= read -r l; do
             l=$(sed -E 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} //' <<< "${l%$'\r'}")
-            [[ $l =~ $re ]] || continue
-            rows+=("$(printf 'glmark2 %s\tPass\t%s\tarm=none; FPS %s' "$(ab_scene "${BASH_REMATCH[1]}")" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}")")
+            if [[ $l =~ $re_fps ]]; then
+                fps=${BASH_REMATCH[1]}
+            elif [[ $l =~ $re_pf ]]; then
+                us=${BASH_REMATCH[3]}
+                ms=$(printf '%d.%03d' $((us / 1000)) $((us % 1000)))
+                rows+=("$(printf 'glmark2 %s\tPass\t%s\tarm=none; console: %s frames, FPS %s' "$(ab_scene "${BASH_REMATCH[1]}")" "$ms" "${BASH_REMATCH[2]}" "$fps")")
+                fps=-
+            fi
         done < <(grep -a -v -e 'arm=' "$log")
-        [ "${#rows[@]}" -gt 0 ] || die "--ab-slice: no 'FPS: n FrameTime: x ms' scene line in $log" 1
+        if [ "${#rows[@]}" -eq 0 ]; then
+            # no glmark2-frame lines: the FPS line with the scene tag on it
+            local re='^(\[[^]]*\] ?.*): FPS: ([0-9]+) FrameTime: ([0-9]+\.[0-9]+) ms *$'
+            while IFS= read -r l; do
+                l=$(sed -E 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} //' <<< "${l%$'\r'}")
+                [[ $l =~ $re ]] || continue
+                rows+=("$(printf 'glmark2 %s\tPass\t%s\tarm=none; FPS %s' "$(ab_scene "${BASH_REMATCH[1]}")" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}")")
+            done < <(grep -a -v -e 'arm=' "$log")
+        fi
+        [ "${#rows[@]}" -gt 0 ] || die "--ab-slice: no 'glmark2-frame:' or 'FPS: n FrameTime: x ms' scene line in $log" 1
     fi
     mkdir -p "$out"
     hdr() { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n# %s\n' "$1"; }
