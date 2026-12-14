@@ -36,6 +36,18 @@ this tree; without it they fail to link. `tools/setup-gate-host.sh --check`
 names any of the libraries those rows link that the tree lacks, with the
 `ninja` command that builds them.
 
+`tools/cts/deps-env.sh` makes this tree: `V3D_SHC` is an entry of
+`tools/cts/deps.toml` whose build runs the commands above on the pinned
+Mesa 26.2.1 tarball, in `<layout>/mesa-v3d/mesa-26.2.1` (`deps-env.sh
+--layout`), and checks that the binary runs. `deps-env.sh --build V3D_SHC`
+builds it on a host (a couple of minutes; install `deps-env.sh --packages`
+first), the gate job builds it on a machine that lacks it (`job_built`), and
+`export $(tools/cts/deps-env.sh --present)` then sets
+`V3D_SHC=<layout>/mesa-v3d/mesa-26.2.1/build-v3d/src/broadcom/v3d_shc`, the
+binary inside its build tree, which `check71.d/gltest_mesa71.sh` also reads.
+`deps-env.sh --check` names the entry with that path. `MESA_V3D_TREE` is not
+set by it; the tree can be named there by hand.
+
 Run it on SPIR-V made the way `tools/vivante/glsl2vivante.py` makes it
 (`glslangValidator -G`):
 
@@ -580,8 +592,9 @@ committed one only in that line; the rows are byte-identical.
 Four scripts run Mesa 26.2.1's `v3d_shc --device 71` (rev 7, compat_rev 0)
 over a shader set and write one table of names and numbers, never shader
 text. Each needs `V3D_SHC`, the `v3d_shc` binary (H2: Mesa 26.2.1's
-`build-v3d`, or `drm_shim_ref.sh build`); without it the script exits 3 and
-says `gap: V3D_SHC`. Each also needs `glslangValidator` and `python3`. The
+`build-v3d`, which `tools/cts/deps-env.sh --build V3D_SHC` makes and
+`--present` exports, see "Set up once"; or `drm_shim_ref.sh build`); without
+it the script exits 3 and says `gap: V3D_SHC`. Each also needs `glslangValidator` and `python3`. The
 sources are translated as `glsl2v3d.py` does (glsl2vivante's
 `translate_es100_gl`, then `glslangValidator -G`). The numbers are what the
 online 7.1 back end's instruction counts are compared with. A second run
@@ -627,7 +640,9 @@ V3D_SHC=<v3d_shc> tools/cts/deqp-repro-ref71.sh [--out FILE]
 ```
 
 The scripts read only `V3D_SHC` (not `MESA_V3D_TREE`): point it at the
-`v3d_shc` of the Mesa 26.2.1 tree built as above. The harvest directory of
+`v3d_shc` of the Mesa 26.2.1 tree built as above, or take it from
+`export $(tools/cts/deps-env.sh --present)` once `deps-env.sh --build V3D_SHC`
+has built it. The harvest directory of
 the last table is what the gate will call `DEQP_ES2_PROGRAMS` once its test
 and `tools/cts/deps.toml` entry land; the script takes it as the
 `HARVEST_DIR` argument. Until the glmark2 and dEQP tests land, only
