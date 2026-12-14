@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-14-x2-gltest-cb2fcc91-mrt4knob: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=cb2fcc9128c485f53b1c795060ed1f915afce8e4
+date=2026-12-14
+result=cases
+variant=mrt4knob
+scope=gl_test case 245 mrt4 alone (first case 245, SEL=0) with CONFIG_GC_GL_TEST_MRT4=y (gc_debug_set_draw_targets(4)), measured on the Armadillo-X2 (board_measured Armadillo-X2, standing in for the Verdin i.MX8MP)
