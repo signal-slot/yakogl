@@ -91,6 +91,15 @@ printf 'f1\tCauseOne\tdeqp\tno such thing\tSMALL=1:%s.a.*\n' "$P" > "$tmp/fam1.t
 python3 -I "$TOOL" --families "$tmp/fam1.txt" SMALL="$tmp/c.txt" > "$tmp/outn.txt" 2>&1
 check "more cases than the scope's =N are NEW" grep -q "^  NEW       CauseOne: 2 case(s), the scope expects 1: " "$tmp/outn.txt"
 
+# board.sh's console.txt: the same console with an 'HH:MM:SS ' prefix on every
+# line (testdata/pi5-refusals/prefixed.txt) classifies like the unprefixed one
+TD=$HERE/testdata/pi5-refusals
+python3 -I "$TOOL" --families "$tmp/fam.txt" SMALL="$TD/prefixed.txt" > "$tmp/outp.txt" 2>&1
+mkdir "$tmp/plain"
+sed -E 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} //' "$TD/prefixed.txt" > "$tmp/plain/prefixed.txt"
+python3 -I "$TOOL" --families "$tmp/fam.txt" SMALL="$tmp/plain/prefixed.txt" > "$tmp/outq.txt" 2>&1
+check "a time-prefixed console classifies like the unprefixed one" bash -c 'cmp -s "$1" "$2" && grep -q "expected  CauseOne \[f1\]: 2 case" "$1" && grep -q "NEW       something unheard of" "$1"' _ "$tmp/outp.txt" "$tmp/outq.txt"
+
 # a refusals file (case TAB refusal), the label from record_SW<n>_<LABEL>.txt
 printf '%s.a.one\tno such thing\n%s.a.two\tno such thing\n%s.b.q\tdraw broke\n' "$P" "$P" "$P" > "$tmp/record_SW3_SMALL.txt"
 python3 -I "$TOOL" --families "$tmp/fam.txt" "$tmp/record_SW3_SMALL.txt" > "$tmp/outt.txt" 2>&1
