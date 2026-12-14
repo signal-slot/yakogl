@@ -163,7 +163,7 @@ stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" am62p gles3
 check "4b unset: no native-array word anywhere in the dry run" '[ "$RC" = 0 ] && ! grep -qi "narr\|native.array" <<< "$OUT"'
 
 # 5. the other sets' dry runs stop before anything real
-for bw in "am62p common" "am62p deqp" "am62p ms4" "imx8mp common" "imx8mp deqp" "pi4 common" "pi4 deqp" "reterminal deqp" "cm4 deqp"; do
+for bw in "am62p common" "am62p deqp" "am62p ms4" "imx8mp common" "imx8mp deqp" "pi4 common" "pi4 deqp" "reterminal deqp" "cm4 deqp" "reterminal common" "cm4 common"; do
     # shellcheck disable=SC2086
     stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" BOARD_HDMI_TIMINGS="1 2 3" $bw
     check "5 $bw dry run exits 0, calls no stub and writes nothing" \
@@ -175,8 +175,13 @@ done
 stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" cm4 deqp
 check "6 cm4 dry run names board.sh reterminal tree and records/reterminal" \
     '[ "$RC" = 0 ] && grep -qF "tools/board.sh reterminal tree" <<< "$OUT" && grep -qF "records/reterminal/deqp-" <<< "$OUT"'
-stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" reterminal common
-check "6 reterminal common is refused" '[ "$RC" != 0 ] && grep -q "only .deqp." <<< "$OUT"'
+for bw in reterminal cm4; do
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" $bw common
+    check "6 $bw common dry run names cts-common.sh reterminal build, run and records/reterminal/common-" \
+        '[ "$RC" = 0 ] && grep -qF "tools/cts/cts-common.sh reterminal build" <<< "$OUT" && grep -qF "tools/cts/cts-common.sh reterminal run" <<< "$OUT" && grep -qF "records/reterminal/common-" <<< "$OUT" && grep -qF "measured on the reTerminal" <<< "$OUT"'
+done
+stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" reterminal gles3
+check "6 reterminal gles3 is still refused" '[ "$RC" != 0 ] && grep -q "only .common. " <<< "$OUT"'
 OUT=$(cd "$R" && env -i PATH="$STUB:$PATH" bash tools/cts/board-stage.sh 2>&1); RC=$?
 check "6 usage (no arguments) names reterminal" '[ "$RC" = 2 ] && grep -q "reterminal" <<< "$OUT"'
 # 6. pi4 gles3
