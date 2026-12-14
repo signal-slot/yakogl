@@ -31,6 +31,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_flatshade_lines
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(
     feature = "host-test",
