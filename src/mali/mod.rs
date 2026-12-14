@@ -46,6 +46,8 @@ mod frame_depthonly_tests;
 #[cfg(test)]
 mod frame_discard_tests;
 #[cfg(test)]
+mod frame_drawbuf0_tests;
+#[cfg(test)]
 mod frame_flip_tests;
 #[cfg(test)]
 mod frame_formats_tests;

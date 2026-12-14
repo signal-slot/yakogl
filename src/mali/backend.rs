@@ -187,8 +187,12 @@ pub const NOT_BUILT_TARGETS_PRELOAD: &str =
 /// ([`start_clear`]).
 pub const NOT_BUILT_TARGETS_CLEAR: &str =
     "mali: a colour clear of several targets other than one whole clear of every target before any draw is not built yet";
-/// glDrawBuffers({GL_NONE, ATT1}): the list starts past fragment output 0.
-pub const NOT_BUILT_OUTPUT_SHIFT: &str = "mali: a draw whose first draw buffer is GL_NONE is not built yet";
+/// A colour clear drawn as a quad (masked, scissored, or after a draw)
+/// while draw buffer 0 is GL_NONE (`GlesDrawTarget::out_shift`): the clear
+/// quad's program writes output 0, whose slot is empty. A whole clear
+/// before any draw is the start value of the targets ([`start_clear`]).
+pub const NOT_BUILT_SHIFTED_CLEAR: &str =
+    "mali: a colour clear other than one whole clear before any draw, while draw buffer 0 is GL_NONE, is not built yet";
 pub const NOT_BUILT_TARGET_FORMAT: &str =
     "mali: a colour target other than RGBA8888, XRGB8888, RGB565 or RGBA16F is not built yet";
 /// The row pitch in bytes does not fit the Render Target descriptor's
@@ -466,6 +470,10 @@ struct TargetKey {
     /// (`more[k - 1]`), (0, 0) past the last: the sample store's key of
     /// each ([`sample_id_of`]), as `id` / `gen` are target 0's.
     more_ids: [(u32, u32); DRAW_TARGETS - 1],
+    /// `GlesDrawTarget::out_shift` of target 0: the leading GL_NONE draw
+    /// buffers, the frame's empty slots before target 0 ([`empty_slots`]).
+    /// Another list is another frame: the outputs go to other slots.
+    lead: u8,
 }
 
 /// Where one plane of the open frame's attachment starts.
@@ -1610,8 +1618,12 @@ fn check(d: &GlesDraw) -> Result<(), FrameError> {
     }
     /* a depth-only draw has no colour target to check */
     if !depth_only(d) {
-        if d.targets[0].out_shift != 0 {
-            return not_built(NOT_BUILT_OUTPUT_SHIFT);
+        /* glDrawBuffers({GL_NONE, ATT1}): the leading GL_NONE draw buffers
+         * are empty render-target slots of the frame
+         * (`frame::OpenFrame::empty_slots`), each target at its draw
+         * buffer's slot */
+        if usize::from(d.targets[0].out_shift) + usize::from(d.num_targets.max(1)) > DRAW_TARGETS {
+            return Err(FrameError::Invalid(INVALID_TARGET_COUNT));
         }
         target_format(d)?;
         if d.num_targets > 1 {
@@ -3167,6 +3179,8 @@ impl TargetKey {
             id: d.target_id,
             gen: d.target_gen,
             more_ids,
+            /* a depth-only draw has no draw buffer */
+            lead: if d.target_gpu == 0 { 0 } else { d.targets[0].out_shift },
         }
     }
 
@@ -3219,6 +3233,19 @@ fn colour_targets(key: &TargetKey) -> ([frame::Target; DRAW_TARGETS - 1], usize)
     (out, n)
 }
 
+/// The frame's empty render-target slots ([`frame::OpenFrame::empty_slots`])
+/// for `key`: the leading GL_NONE draw buffers (bit s: slot s).
+fn empty_slots(key: &TargetKey) -> u8 {
+    ((1u32 << key.lead) - 1) as u8
+}
+
+/// The index in `MaliState::target_preload` of the program that draws back
+/// every colour target of a frame for `key` with `n` targets 1..: their
+/// slots (`frame::OpenFrame::slot_mask`), each past the empty ones.
+fn every_slot(key: &TargetKey, n: usize) -> usize {
+    ((1usize << (n + 1)) - 1) << key.lead
+}
+
 /// The index in `MaliState::zs_preload` of the program that preloads the
 /// depth (`z`), the stencil (`s`) or both; None for neither.
 fn zs_variant(z: bool, s: bool) -> Option<usize> {
@@ -3256,13 +3283,17 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     let depth_only = key.gpu == 0;
     let clear = if depth_only { Some([0.0; 4]) } else { clear };
     let (more, n) = colour_targets(&key);
-    if clear.is_none() && n > 0 && target.samples != 1 {
+    /* a frame of several slots: several targets, or an empty slot before
+     * target 0 */
+    let several = n > 0 || key.lead != 0;
+    if clear.is_none() && several && target.samples != 1 {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGETS_PRELOAD).into());
     }
     /* the program that draws back every target: target 0's, or that of
-     * every target of a frame of several (a whole clear of some of them
-     * before any draw then takes them out, [`start_clear`]) */
-    let program = if n > 0 { g.target_preload[(1 << (n + 1)) - 1] } else { g.preload };
+     * every target of a frame of several slots, each at its slot (a whole
+     * clear of some of them before any draw then takes them out,
+     * [`start_clear`]) */
+    let program = if several { g.target_preload[every_slot(&key, n)] } else { g.preload };
     if clear.is_none() && program.n == 0 {
         return Err(FrameError::NotBuilt(NOT_BUILT_PRELOAD_PROGRAM).into());
     }
@@ -3282,7 +3313,7 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     let mut f = if depth_only {
         frame::begin_frame_depth_only(&mut a.desc, &mut cs)?
     } else {
-        frame::begin_frame_targets(&mut a.desc, &mut cs, &more[..n])?
+        frame::begin_frame_slots(&mut a.desc, &mut cs, &more[..n], empty_slots(&key))?
     };
     f.alpha_bits = key.alpha_bits;
     let store = if target.samples == 4 && !depth_only {
@@ -3370,7 +3401,7 @@ fn start_clear(g: &mut MaliState, reached: u8, rgba: [f32; 4]) -> Result<(), Fai
     if kept != was && kept != 0 {
         /* the program of the targets still drawn back, into the frame's
          * code arena; refused, the frame is as it was */
-        let program = g.target_preload[usize::from(kept)];
+        let program = g.target_preload[usize::from(o.frame.slot_mask(kept))];
         if program.n == 0 {
             return Err(FrameError::NotBuilt(NOT_BUILT_PRELOAD_PROGRAM).into());
         }
@@ -3845,6 +3876,10 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     /* the clear quad's program writes output 0, target 0 only */
     if quad.colour && key.more[0].is_some() {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGETS_CLEAR).into());
+    }
+    /* and output 0's slot is empty while draw buffer 0 is GL_NONE */
+    if quad.colour && key.lead != 0 {
+        return Err(FrameError::NotBuilt(NOT_BUILT_SHIFTED_CLEAR).into());
     }
     let o = g.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     for aspect in 0..2 {
