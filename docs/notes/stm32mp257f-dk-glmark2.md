@@ -42,7 +42,7 @@ sets no memory), and the runner `tools/board-stm32mp2.sh` (`LOAD_END`).
 
 | range | size | what | declared in |
 | --- | --- | --- | --- |
-| 0xa0000000 - 0xafffffff | 256 MiB | the image: `zephyr,sram` (`a35_ddr_section`), link and load address. The image is 161 MiB (169000960 B) with its 96 MiB heap, a BSS arena (`prj.conf`) | board DTS |
+| 0xa0000000 - 0xafffffff | 256 MiB | the image: `zephyr,sram` (`a35_ddr_section`), link and load address. The image is about 161 MiB with its 96 MiB heap, a BSS arena (`prj.conf`) | board DTS |
 | 0xb0000000 - 0xbeffffff | 240 MiB | `gpu_carveout_glmark2`, no-map: the GPU's whole pool and the glmark2 window | overlay (`&gpu` memory-region) |
 | 0xbf000000 - 0xbfffffff | 16 MiB | `ltdc_fb`, no-map, `chosen yakogl,ltdc-fb`: the LTDC driver's own frame buffer. The LTDC node's `fb-size` is 8 MiB, which the driver uses (one 1080p XRGB8888 frame, 8294400 B); the upper 8 MiB are unused | overlay |
 | 0xc0000000 - 0xfa7fffff | about 1 GiB | nothing declared (System RAM) | board DTS: RAM 0x84000000 + 0x76800000 |
@@ -61,8 +61,11 @@ Checks, all met:
   carve-out is 240 MiB, 60 of the 64 slave tables (`GC_STLB_COUNT`, `gc_internal.h`);
   the highest address used is below 0xc0000000.
 - **The go window.** The runner accepts an image whose header footprint is at
-  most `LOAD_END - 0xa0000000`, 256 MiB (`LOAD_END=0xb0000000`). The image's is
-  169000960 B (161 MiB); `tools/board-stm32mp2.sh --dry-run run` takes it.
+  most `LOAD_END - 0xa0000000`, 256 MiB (`LOAD_END=0xb0000000`). The image's
+  header footprint must fit that window (load window `0xa0000000..0xb0000000`);
+  check each build with `tools/board-stm32mp2.sh --dry-run run <zephyr.bin>`.
+  The footprint is the 96 MiB heap plus the image and moves with each commit,
+  so no byte count is kept here.
   The carve-out is a run-time mapping, not part of the loaded file.
 - **ltdc_fb against the largest mode.** The LTDC driver takes
   `min(region, fb-size)` = 8 MiB and refuses a mode whose one frame does not
@@ -106,7 +109,7 @@ run depends on, from the built `.config`:
 | `CONFIG_KERNEL_VM_SIZE` | 0x1f000000 |
 | `CONFIG_YAKOGL_VIVANTE_ST` | y |
 | `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | 100663296 (96 MiB) |
-| `CONFIG_GLMARK2_SIZE` | "1920x1080" (the mode: scanned in place) |
+| `CONFIG_GLMARK2_SIZE` | "1920x1080" by default (the mode: scanned in place); "800x600" for the recorded runs, see below |
 
 The command (from the repository root, `-Werror` on our C files as the gate's
 Zephyr image rows build them in `tools/check.sh`, `zephyr_werror_image`):
@@ -122,10 +125,26 @@ cd "$ZEPHYR_WS" && PATH="$ZEPHYR_WS/.venv/bin:$PATH" ZEPHYR_BASE="$ZEPHYR_WS/zep
 
 Add `'-DCONFIG_GLMARK2_ARGS="-b build"'` (the double quotes are part of the
 value) for the one-scene variant; without them Kconfig refuses the string.
-Both variants built with exit 0 at 5b557b96d. `zephyr.bin` is 13198168 B, the
-header's `image_size` 169000960 B, which `tools/board-stm32mp2.sh --dry-run run
-<zephyr.bin> <logdir>` accepts (the go window, the AArch64 header and the
+Both variants built with exit 0 at 5b557b96d. The image must fit the runner's
+load window `0xa0000000..0xb0000000`; `tools/board-stm32mp2.sh --dry-run run
+<zephyr.bin> <logdir>` checks it (the go window, the AArch64 header and the
 watchdog marker).
+
+**800x600 image.** Since 2473f0c9d the DK conf (`boards/stm32mp257f_dk_stm32mp257fxx_a35.conf`)
+sets `CONFIG_GLMARK2_SIZE="1920x1080"`, scanned in place. Every recorded run
+(the slices `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae` and the dump-a/b/c
+slices of 2026-12-13/14) was at 800x600, the `Kconfig` default. For reruns
+(for example the lane-z recheck of scenes 12, 13, 2, 3, 4, 15, 16 and 24)
+build with the same command above plus, after `--`, the override (double
+quotes are part of the value, as for `CONFIG_GLMARK2_ARGS`):
+
+```
+'-DCONFIG_GLMARK2_SIZE="800x600"'
+```
+
+A command-line `-DCONFIG_...` overrides the board conf fragment. The 800x600
+window is copied into `ltdc_fb` every frame (section 4), which the 1920x1080
+default avoids.
 
 ## 3. Run length
 
