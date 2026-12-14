@@ -75,7 +75,13 @@ const REFUSED: &[(&str, &str)] = &[
         "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet",
     ),
     ("uniapi_mixvec", "Valhall: an integer or boolean value is not lowered yet"),
-    ("uniapi_texmixed", "Valhall: an integer or boolean value is not lowered yet"),
+    /* its vertex shader compiles since plan #435 intval-lower-i1b (the
+     * struct-member samplers' fp16 look-ups, tests/mali_deqp_intval_i1.rs);
+     * the fragment shader refuses */
+    (
+        "uniapi_texmixed",
+        "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet",
+    ),
 ];
 
 #[test]
@@ -237,9 +243,10 @@ fn uniapi_mixvec() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused today in the fragment shader (see [`REFUSED`]); the lowering
+/// that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
 fn uniapi_texmixed() {
     mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }

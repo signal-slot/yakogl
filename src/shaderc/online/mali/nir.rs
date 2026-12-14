@@ -5479,6 +5479,90 @@ fn vs_tex_read16(vs: &Nir<'_>, m: &Module<'_>, id: ir::InstrId) -> Result<bool, 
     Ok(false)
 }
 
+/// The vertex look-up `id` reads a sampler that is a struct member, which
+/// the front end classes High (the look-up reads the struct's variable,
+/// which has no precision), and its value is stored whole to locals and
+/// read nowhere else: the mediump parameter of an inlined function (dEQP's
+/// `compare_vec4`). Mesa narrows the value at that store and
+/// `nir_fold_16bit_tex_image` folds the conversion into the look-up: Mesa
+/// 26.2.1's `TEX_SINGLE...16` for `compare_vec4(texture2D(u_var[0].m0,
+/// ..), ..)` (deqp_ivtex_structinarr, deqp_ivtex_arrinstruct,
+/// deqp_ivtex_nested; INTVAL I1). [`vs_tex_read16`] still asks for a
+/// mediump reader of the local. A plain sampler declared highp keeps its
+/// fp32 look-up (no reference of one read through a mediump parameter).
+fn vs_tex_to_medium_local(m: &Module<'_>, id: ir::InstrId) -> bool {
+    let me = ValueId(id.0);
+    let member = match m.instrs.get(id.0 as usize) {
+        Some(&IrOp::Tex { sampler, .. }) => vs_sampler_uniform(m, sampler).is_some_and(|(u, _)| u.name.contains('.')),
+        _ => false,
+    };
+    let mut stores = 0usize;
+    for op in m.instrs.iter() {
+        let mut read = false;
+        op.for_each_src(|s| read |= s.val == me);
+        if !read {
+            continue;
+        }
+        match *op {
+            IrOp::StoreLocal { index: None, src, write_mask: 0xf, .. } if src.val == me => stores += 1,
+            _ => return false,
+        }
+    }
+    member && stores > 0
+}
+
+/// The sampler uniform that holds binding `b`, and `b`'s element in it.
+fn vs_sampler_uniform<'m>(m: &Module<'m>, b: u8) -> Option<(&'m ir::UniformDecl<'m>, u16)> {
+    m.uniforms.iter().filter(|u| u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK).find_map(|u| {
+        let e = u16::from(b).checked_sub(u16::from(u.binding))?;
+        (e < u.array_len.max(1)).then_some((u, e))
+    })
+}
+
+/// `name` without the indices of its arrays of structs (`u_var[1].m0` is
+/// `u_var.m0`), compared with `other` so.
+fn struct_path_eq(name: &str, other: &str) -> bool {
+    fn path(s: &str) -> impl Iterator<Item = u8> + '_ {
+        let b = s.as_bytes();
+        let mut skip_to = 0usize;
+        b.iter().enumerate().filter_map(move |(i, &c)| {
+            if i < skip_to {
+                return None;
+            }
+            if c == b'[' {
+                let close = b[i..].iter().position(|&x| x == b']').map_or(b.len(), |k| i + k);
+                if b.get(close + 1) == Some(&b'.') {
+                    skip_to = close + 1;
+                    return None;
+                }
+            }
+            Some(c)
+        })
+    }
+    path(name).eq(path(other))
+}
+
+/// The order Mesa's linker gives sampler binding `b` among the program's
+/// samplers when a sampler is a member of an array of structs, or None
+/// when none is (the binding's own order holds). Mesa numbers each such
+/// member as one array over the struct array's elements (`u_var.m0[3]`,
+/// then `u_var.m1[3]`), in the order the members are first declared, as
+/// its references show: Mesa 26.2.1's handles 0, 3, 1, 4, 2, 5 for
+/// deqp_ivtex_structinarr's look-ups of `u_var[0].m0`, `u_var[0].m1`, ..,
+/// and 4, 6, 5, 7 for deqp_ivtex_nested's `m1.ms2[0].mss0`,
+/// `m1.ms2[0].mss1`, `m1.ms2[1].mss0`, `m1.ms2[1].mss1`. The key orders
+/// by (the path's first sampler, the uniform, the element).
+fn vs_sampler_key(m: &Module<'_>, b: u8) -> Option<u32> {
+    let samplers = || m.uniforms.iter().filter(|u| u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK);
+    if !samplers().any(|u| u.name.contains("].")) {
+        return None;
+    }
+    let (u, e) = vs_sampler_uniform(m, b)?;
+    let at = samplers().position(|v| core::ptr::eq(v, u))?;
+    let first = samplers().position(|v| struct_path_eq(v.name, u.name))?;
+    Some((first as u32) << 20 | (at as u32) << 10 | u32::from(e))
+}
+
 /// `n / d` of two 32-bit signed integers in the vertex stage: the
 /// `nir_lower_idiv` sequence node for node as nir_fs.rs `Fs::idiv` builds
 /// it (`emit_udiv` under `nir_lower_idiv_fast`'s absence: the reciprocal
@@ -6371,7 +6455,7 @@ fn vs_chain_step(
         let left = expr_at(chains, s[0].val, x0);
         /* a product on the right is one factor beside the whole left
          * side, unless the left side is a chain of products */
-        let extend = left.filter(|&c| !f1.nested || chains[c].nested == (1u32 << chains[c].n) - 1);
+        let extend = left.filter(|&c| !f1.nested || chains[c].nested == chain_all(chains[c].n));
         match extend {
             Some(c) => c,
             None => {
@@ -6412,7 +6496,7 @@ fn vs_chain_step(
         c.key = id;
     }
     let n = c.n;
-    let all = (1u32 << n) - 1;
+    let all = chain_all(n);
     let (simple, nested) = (c.simple == all, c.nested == all);
     let second_nested = n == 2 && c.nested & 2 != 0;
     /* a statement chain of fp16 compares with a product among its factors
@@ -6502,6 +6586,13 @@ fn vs_chain_step(
     c.root = v;
     chains[at] = c;
     Ok(Some(v))
+}
+
+/// The bits of a [`MaskChain`]'s `n` factors, all set: up to
+/// [`MAX_MASK_CHAIN`] (32) of them, which a chain of texel compares reaches
+/// (`(1 << 32) - 1` does not fit a shift of a `u32`).
+fn chain_all(n: usize) -> u32 {
+    ((1u64 << n) - 1) as u32
 }
 
 /// Records expression product `t` of factors `leaf` ([`Nir::exprs`]) when
@@ -12148,7 +12239,7 @@ fn walk<'s>(
                  * after `nir_opt_cse` that holds for each copy of one
                  * look-up (gm2_texvert_4) */
                 let medium = vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium;
-                let half = medium && vs_tex_read16(&vs, m, id)?;
+                let half = (medium || vs_tex_to_medium_local(m, id)) && vs_tex_read16(&vs, m, id)?;
                 /* `nir_scalar_is_zero`: the bits 0 */
                 let explicit = level != Val::Const(F32_ZERO);
                 let x = if explicit { vs.sfixed_8_8(level)? } else { Val::Undef };
@@ -12854,7 +12945,14 @@ fn walk<'s>(
     }
     for k in 0..vs.len {
         if let Kind::VsTex { sampler, ref mut index, .. } = vs.nodes[vs.order[k] as usize].kind {
-            *index = (read & ((1u64 << sampler) - 1)).count_ones() as u8;
+            *index = match vs_sampler_key(m, sampler) {
+                /* a sampler in an array of structs: Mesa's location order */
+                Some(key) => (0..64u8)
+                    .filter(|&b| read & (1u64 << b) != 0)
+                    .filter(|&b| vs_sampler_key(m, b).is_some_and(|k| k < key))
+                    .count() as u8,
+                None => (read & ((1u64 << sampler) - 1)).count_ones() as u8,
+            };
         }
     }
     shrink(&mut vs, m)?;
