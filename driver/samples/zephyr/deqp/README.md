@@ -57,12 +57,13 @@ Configuration that matters:
 
 ## Four draw targets
 
-`CONFIG_V3D_DEQP_MRT4=y` (Pi 4, V3D) and `CONFIG_PVR_DEQP_MRT4=y` (AM62P,
-PowerVR) make `src/main.cpp` call `v3d_debug_set_draw_targets(4)` /
-`pvr_debug_set_draw_targets(4)` before the first context, so
+`CONFIG_V3D_DEQP_MRT4=y` (Pi 4, V3D), `CONFIG_PVR_DEQP_MRT4=y` (AM62P,
+PowerVR) and `CONFIG_GC_DEQP_MRT4=y` (i.MX8MP GC7000UL, run on the
+Armadillo-X2) make `src/main.cpp` call `v3d_debug_set_draw_targets(4)` /
+`pvr_debug_set_draw_targets(4)` / `gc_debug_set_draw_targets(4)` before the first context, so
 `GL_MAX_DRAW_BUFFERS` and `GL_MAX_COLOR_ATTACHMENTS` answer 4 instead of 3;
 the start-up line `deqp: <setter>(4) -> <previous count>` names the knob and
-its return value. Both default to n and need `DEQP_TEST_KNOBS`, which the
+its return value. All default to n and need `DEQP_TEST_KNOBS`, which the
 image always selects; the setters are the library's test knobs, defined with
 `CONFIG_YAKOGL_TEST_KNOBS`, so the image links against a library built with
 that config (the deqp sample always selects it). A product never sets it.
