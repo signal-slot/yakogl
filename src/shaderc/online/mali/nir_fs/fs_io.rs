@@ -45,9 +45,30 @@ impl<'s> Fs<'s> {
          * deqp_ctrlflow_disc_basic_uniform). [`select`] takes these
          * operands alone */
         let nd = self.nir.nodes[cn as usize];
+        /* a kept loop's `iand` of a 32-bit compare's mask and a 16-bit
+         * one's widened ([`kept_nested_discard`]): `DISCARD.f32.ne mask,
+         * 0x0` of the `LSHIFT_AND.i32` (deqp_discard_dynloop_dynamic) */
+        let kept_and = self.kept.is_some() && nd.kind == Kind::Alu(Alu::Iand) && nd.bits == 32 && nd.width == 1;
+        if !self.prec.highp && kept_and {
+            if self.discards as usize >= MAX_DISCARDS {
+                return Err(MaliError::BlockTableFull);
+            }
+            let nd = NirNode { kind: Kind::Discard, src: [c, Val::Undef, Val::Undef], bits: 32, width: 1 };
+            let id = self.nir.push_node(nd)?;
+            self.origin[id as usize] = at as u16;
+            self.discards += 1;
+            return Ok(());
+        }
         if !self.prec.highp && matches!(nd.kind, Kind::Alu(Alu::Icmp(_))) && nd.bits == 32 && nd.width == 1 {
-            let operand = |v: Val| matches!(v, Val::Const(_)) || self.int_word(v);
-            if !operand(nd.src[0]) || !operand(nd.src[1]) || self.kept.is_some() {
+            /* in a kept loop the compare may read the loop's 32-bit
+             * values (its counter's phi, `if (i > 0) discard;`): the
+             * mask is selected in the loop's block ([`select_highp`];
+             * deqp_discard_dynloop_always: `ICMP_OR.s32.lt.m1 r1, 0x0,
+             * r0, 0x0`, `DISCARD.f32.ne r1^, 0x0`) */
+            let kept = self.kept.is_some();
+            let word32 = |v: Val| matches!(v, Val::Lane(n, _) if self.nir.nodes[n as usize].bits == 32);
+            let operand = |v: Val| matches!(v, Val::Const(_)) || self.int_word(v) || (kept && word32(v));
+            if !operand(nd.src[0]) || !operand(nd.src[1]) {
                 return Err(MaliError::DiscardForm);
             }
             if self.discards as usize >= MAX_DISCARDS {
