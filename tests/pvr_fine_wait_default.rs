@@ -13,6 +13,7 @@
 //! image build's to resolve: a built image's `.config` holds the result.
 //!
 //! The Kconfig is compiled in (`include_str!`); the test opens nothing.
+#![cfg(feature = "gpu-powervr")]
 
 const KCONFIG: &str = include_str!("../driver/zephyr/Kconfig");
 
