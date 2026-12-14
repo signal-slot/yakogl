@@ -3102,10 +3102,19 @@ fn emit_draw(f: &mut GcFrame, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     0
 }
 
+/// Mesa's context-init `PS_MSAA_CONFIG` (etnaviv_context.c,
+/// `etna_reset_gpu_state`: `0x6fffffff & 0xf70fffff & 0xfff6ffff &
+/// 0xfffff6ff & 0xffffff7f`): every write mask clear, so the sample mask is
+/// 0xf, its enable 0, sample coverage off with value 16 and no invert.
+/// [`emit_context_init`] writes it only under lane-z knob mode 6
+/// (`knobs_lane_z::LANE_Z_PS_MSAA_CONFIG_INIT`, dual16-study H1).
+pub const PS_MSAA_CONFIG_MESA_INIT: u32 = 0x6706_f67f;
+
 /// The state a fresh command stream has to establish before its first draw:
 /// the 3D pipe, the constants the blob writes once, and the descriptor-based
-/// texture unit. Mesa calls this the GPU state reset.
-fn emit_context_init(c: &mut GcCmd) {
+/// texture unit. Mesa calls this the GPU state reset. Public for the host
+/// tests that read its words (tests/vivante_dual16_h1_knob.rs).
+pub fn emit_context_init(c: &mut GcCmd) {
     let zero = [0u32; GC_NFE_GENERIC_ATTRIB_COUNT];
 
     c.state(GC_GL_PIPE_SELECT, GC_PIPE_3D);
@@ -3129,6 +3138,12 @@ fn emit_context_init(c: &mut GcCmd) {
     /* alpha to coverage off, every sample written. The five masks this used
      * to AND together were a transcription of the blob's word; only two bits
      * of it mean anything and the rest cleared bits Mesa leaves set. */
+    if super::knobs_lane_z::ps_msaa_config_init() {
+        /* lane-z knob mode 6 (dual16-study H1): Mesa's word first, which
+         * writes the sample-mask and sample-coverage fields this one
+         * leaves as they were */
+        c.state(GC_PS_MSAA_CONFIG, PS_MSAA_CONFIG_MESA_INIT);
+    }
     c.state(GC_PS_MSAA_CONFIG, !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK));
     c.state(GC_GL_BUG_FIXES, 0x6);
     /* the descriptor cache holds nothing from an earlier stream */
