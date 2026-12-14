@@ -598,6 +598,15 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
         {
             return None;
         }
+        /* An unsized GL_RED or GL_RG texture of type GL_FLOAT (ES 3.0 takes
+         * the pair, table 3.2) is held in the RGBA8 store, unsized
+         * (`es3_fmt` 0), so nothing above tells it from RED/UNSIGNED_BYTE.
+         * Its effective format is R32F / RG32F, which ES 3.0.6 table 3.13
+         * makes colour-renderable only with GL_EXT_color_buffer_float
+         * ([`unsized_float_rg_unrenderable`]). */
+        if unsized_float_rg_unrenderable(t) {
+            return None;
+        }
         /* GL_RGBA32F held as halves is never drawn as a 16F target: where
          * the extension makes the name colour-renderable it is stored in its
          * own class (`texture.rs` `rgba32f_own_class`), so one held as
@@ -750,6 +759,22 @@ pub(super) fn r32f_color_renderable() -> bool {
         return true;
     }
     crate::gl::state::extension_listed("GL_EXT_color_buffer_float")
+}
+
+/// Is `t` an unsized GL_RED or GL_RG texture of type GL_FLOAT in an ES 3.0
+/// build that does not follow GL_EXT_color_buffer_float
+/// ([`r32f_color_renderable`])? Such a texture is no colour attachment: its
+/// effective internal format (ES 3.0.6 table 3.2) is R32F or RG32F, not
+/// colour-renderable without the extension (dEQP-GLES3 fbo.completeness.
+/// renderable.texture.color0.red_float / rg_float). With the extension it is
+/// rendered in the RGBA8 store it is held in, as before. The ES 2.0 report
+/// keeps its answer (dEQP-GLES2 fbo.completeness's red_float passes there).
+fn unsized_float_rg_unrenderable(t: &context::GlTexture) -> bool {
+    !crate::REPORT_ES2
+        && t.es3_fmt == 0
+        && t.type_ == GL_FLOAT
+        && matches!(t.format, GL_RED | GL_RG)
+        && !r32f_color_renderable()
 }
 
 /// Host tests only: the GL core follows GL_EXT_color_buffer_float's rules as
