@@ -29,14 +29,12 @@
 //! in (`include_str!`), so the writing run does not compare.
 //!
 //! `tools/v3d/gltest-shaders71-tex/README.md` (written by hand) names the
-//! cases, their gl_test.c lines and the state of each program: `pinned`, or
-//! `refused: <error>` with the compiler's own error text for a program it
-//! cannot build (such a program has no file: its two `include_str!` in
-//! `programs` become `""`). The test checks each state line against what
-//! the compiler does now, that the three cases are the first of their kind
-//! in the dispatch table and that the pinned programs are the ones they
-//! link. The README's line numbers are a reading at the commit it names
-//! and are not compared, so an edit of gl_test.c does not fail this test.
+//! cases, their gl_test.c lines and the state of each program. It is a
+//! document: no test reads it. The test checks that each program's
+//! committed files are the compiler's output (a program it cannot build has
+//! no files: its two `include_str!` in `programs` become `""`), that the
+//! three cases are the first of their kind in the dispatch table and that
+//! the pinned programs are the ones they link.
 //! No program is refused today.
 //!
 //! Feature set: `--no-default-features --features
@@ -58,7 +56,6 @@ use yakogl::shaderc::online::{lower, store};
 
 static ES100_HEADER: &str = include_str!("../driver/tools/pvrlab/gl_test_shaders_es100.h");
 static GL_TEST_C: &str = include_str!("../driver/tools/pvrlab/gl_test.c");
-static README: &str = include_str!("../tools/v3d/gltest-shaders71-tex/README.md");
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/v3d/gltest-shaders71-tex");
 
@@ -540,7 +537,7 @@ fn the_committed_files_are_this_compilers_output() {
     for (prog, r) in programs().iter().zip(compile()) {
         let Outcome::Pinned { json, header } = r else {
             /* a refused program has no file: `programs` gives it empty
-             * committed text, and the README names the refusal */
+             * committed text */
             assert!(prog.committed_json.is_empty() && prog.committed_header.is_empty(), "{}: refused", prog.name);
             continue;
         };
@@ -556,34 +553,6 @@ fn the_committed_files_are_this_compilers_output() {
                 "{path} is not this compiler's output; regenerate it (see this test's header)"
             );
         }
-    }
-}
-
-/// The README's line for each program is its state: `pinned` with the two
-/// file names, or `refused: <the compiler's error text>`. The README is
-/// written by hand (its `gl_test.c` line numbers are a reading at the commit
-/// it names, not compared here: an edit of gl_test.c must not fail this
-/// test); the cases and the states are checked.
-#[test]
-fn the_readme_names_the_cases_and_each_programs_state() {
-    for (prog, r) in programs().iter().zip(compile()) {
-        let name = prog.name;
-        let state = match r {
-            Outcome::Pinned { .. } => format!("* state: pinned: `ours_{name}.h` and `ours_{name}.json`"),
-            Outcome::Refused(why) => format!("* state: refused: {why}"),
-        };
-        let head = format!("### `{name}`\n");
-        let at = README.find(&head).unwrap_or_else(|| panic!("the README has no section {head:?}"));
-        let section = &README[at + head.len()..];
-        let section = &section[..section.find("\n### ").unwrap_or(section.len())];
-        assert!(
-            section.lines().any(|l| l.starts_with(&state)),
-            "the README's section of {name} lacks the line {state:?}"
-        );
-        assert!(section.contains(prog.vs_sym) && section.contains(prog.fs_sym), "{name}: the README names its sources");
-    }
-    for case in ["| 2D texture | 2 `texture` |", "| mipmap | 2 `texture` ", "| cube map | 41 `es3cube` |"] {
-        assert!(README.contains(case), "the README's case table has no row {case:?}");
     }
 }
 

@@ -1,6 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The dEQP-GLES2 pairs of testdata/ are also the corpus of a V3D test:
+# tests/shaderc71_mali_testdata.rs compiles every .vert/.frag pair through the
+# 4.2 and 7.1 back ends and pins their refusals by key (main failed it from
+# 7a806750 until da7b250c, when a pull request that grew the tree did not
+# reach it). It walks the whole tree, so the whole tree reaches the V3D rows.
+paths: testdata/*
+scope: mali v3d
+
+# The board profile tools/cts/mali-glmark2-preflight-selftest.sh links into
+# its fake tree and the preflight under test sources: a change of it reaches
+# that self-test's row
+paths: panthor/board-profile.sh
+scope: mali tools
+
 scope: mali
 
 # tools/mali/deqp-defect-audit.sh: the classifier of the mali_deqp defect

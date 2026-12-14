@@ -43,6 +43,7 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
+#![cfg(feature = "gpu-v3d")]
 use std::collections::{BTreeMap, BTreeSet};
 
 const GM_CMAKE: &str = include_str!("../driver/samples/zephyr/glmark2/CMakeLists.txt");

@@ -98,6 +98,34 @@ def main():
         check("include: says where the include is", "(named at tests/words.rs)" in out
               and "(named at tests/words.rs:12)" in out, out)
 
+        # 3b. a module under a cfg the row's features make false is not read;
+        # the module of a feature the row builds is
+        rc, out = run(tree(work, "cfg", ["cfg-dead"]))
+        check("cfg: exit 1", rc == 1, out)
+        check("cfg: the built module's include only, for the rows that build with --features",
+              unreached(out) == ["test lib (words) reads shaders/words.txt", "test lib reads shaders/words.txt"], out)
+
+        # 3c. a document among the data of a directory a test walks
+        rc, out = run(tree(work, "docdata", ["doc-in-data"]))
+        check("doc in data: exit 1", rc == 1, out)
+        check("doc in data: the directory, for each row of the target",
+              unreached(out) == ["test lib (words) reads tests/data/", "test lib (words, and the list) reads tests/data/",
+                                 "test lib reads tests/data/"], out)
+        check("doc in data: names the document", "the first tests/data/README.md" in out, out)
+        star = "not-read: * names tests/data/README.md\tthe test opens the .txt files only\n"
+        rc, out = run(tree(work, "docdata-star", ["doc-in-data"], star))
+        check("allow: a not-read declaration for every reader hides a file of a directory", rc == 0
+              and unreached(out) == [], out)
+        named = tree(work, "docdata-named", ["doc-in-data"], star)
+        with open(os.path.join(named, "tests/words.rs"), "a", encoding="utf-8") as f:
+            f.write('const README: &str = include_str!("data/README.md");\n')
+        rc, out = run(named)
+        check("allow: ... but not a reader that names the file itself", rc == 1 and
+              "test lib (words) reads tests/data/README.md" in unreached(out), out)
+        rc, out = run(tree(work, "star-stale", [], star))
+        check("allow: a not-read declaration for every reader that hides nothing is stale", rc == 1 and
+              "stale: allow line 1: * names no tracked path 'tests/data/README.md'" in out, out)
+
         # 4. the allowlist
         entry = DOC_PAIR + "\tissue #1\n"
         rc, out = run(tree(work, "allowed", ["doc-unreached"], "# known\n" + entry))

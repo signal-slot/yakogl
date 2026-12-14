@@ -26,6 +26,7 @@
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_clearplan`
 
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 #[path = "../src/v3d/clearplan71.rs"]

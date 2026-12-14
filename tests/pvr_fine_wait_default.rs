@@ -14,6 +14,7 @@
 //!
 //! The Kconfig is compiled in (`include_str!`); the test opens nothing.
 
+#![cfg(feature = "gpu-powervr")]
 const KCONFIG: &str = include_str!("../driver/zephyr/Kconfig");
 
 const SYMBOL: &str = "YAKOGL_DRV_GPU_PVR_FINE_WAIT";

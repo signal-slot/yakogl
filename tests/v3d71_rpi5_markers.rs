@@ -15,6 +15,7 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
+#![cfg(feature = "gpu-v3d")]
 const BOARD_SH: &str = include_str!("../tools/board.sh");
 const GL_TEST_C: &str = include_str!("../driver/samples/zephyr/gl_test/src/main_rpi4.c");
 const DEQP_C: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d_board.c");
