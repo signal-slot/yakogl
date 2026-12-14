@@ -21,9 +21,14 @@ pub const DRAWS_WITHOUT_COLOUR: bool = true;
 /// written by a draw.
 pub const SAMPLED_TEXFMTS: u32 = 0;
 
-/// The integer colour surfaces it renders (`backend::INTEGER_RT_FORMATS`):
-/// none.
-pub const INTEGER_RT_FORMATS: u32 = 0;
+/// The integer colour surfaces it renders (`backend::INTEGER_RT_FORMATS`,
+/// bit `format - GLES_SURF_INT_FIRST`): RGBA32I and RGBA32UI, each a RAW128
+/// render target whose words the fragment shader's BLEND stores in its
+/// output's register format (`frame::TargetFormat::Rgba32i`, `Rgba32ui`;
+/// gl_test 241/242). A frame of one starts from a whole colour clear of it
+/// (`mali::backend::NOT_BUILT_INT_LOAD`).
+pub const INTEGER_RT_FORMATS: u32 = (1 << (crate::backend::GLES_SURF_RGBA32I - crate::backend::GLES_SURF_INT_FIRST))
+    | (1 << (crate::backend::GLES_SURF_RGBA32UI - crate::backend::GLES_SURF_INT_FIRST));
 
 /// Colour targets one draw writes (`backend::DRAW_TARGETS`): four, ES 3.0's
 /// minimum and the most the GL core carries. The hardware has eight

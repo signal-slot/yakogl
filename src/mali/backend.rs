@@ -194,7 +194,15 @@ pub const NOT_BUILT_TARGETS_CLEAR: &str =
 pub const NOT_BUILT_SHIFTED_CLEAR: &str =
     "mali: a colour clear other than one whole clear before any draw, while draw buffer 0 is GL_NONE, is not built yet";
 pub const NOT_BUILT_TARGET_FORMAT: &str =
-    "mali: a colour target other than RGBA8888, XRGB8888, RGB565 or RGBA16F is not built yet";
+    "mali: a colour target other than RGBA8888, XRGB8888, RGB565, RGBA16F, RGBA32I or RGBA32UI is not built yet";
+/// An integer colour target (`frame::TargetFormat::is_integer`) whose old
+/// image a frame would draw back, or that a colour clear would draw as a
+/// quad: the colour preload's and the clear quad's programs store fp32
+/// colours, which the blend descriptor would convert into the integers
+/// rather than keep their bits (Mesa preloads one through a program of the
+/// target's integer type, pan_fb_preload.c). A frame that starts from one
+/// whole colour clear of it is built.
+pub const NOT_BUILT_INT_LOAD: &str = "mali: an integer colour target in a frame that does not start from a whole colour clear, or a masked or scissored clear of one, is not built yet";
 /// The row pitch in bytes does not fit the Render Target descriptor's
 /// 32-bit row stride.
 pub const INVALID_ROW_STRIDE: &str = "mali: the target's row pitch in bytes does not fit 32 bits";
@@ -1708,6 +1716,8 @@ fn surface_format(format: u8) -> Result<frame::TargetFormat, FrameError> {
         backend::GLES_SURF_XRGB8888 => Ok(F::Xrgb8888),
         backend::GLES_SURF_RGB565 => Ok(F::Rgb565),
         backend::GLES_SURF_RGBA16F => Ok(F::Rgba16f),
+        backend::GLES_SURF_RGBA32I => Ok(F::Rgba32i),
+        backend::GLES_SURF_RGBA32UI => Ok(F::Rgba32ui),
         _ => Err(FrameError::NotBuilt(NOT_BUILT_TARGET_FORMAT)),
     }
 }
@@ -3286,6 +3296,9 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     /* a frame of several slots: several targets, or an empty slot before
      * target 0 */
     let several = n > 0 || key.lead != 0;
+    if clear.is_none() && core::iter::once(&target).chain(&more[..n]).any(|m| m.format.is_integer()) {
+        return Err(FrameError::NotBuilt(NOT_BUILT_INT_LOAD).into());
+    }
     if clear.is_none() && several && target.samples != 1 {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGETS_PRELOAD).into());
     }
@@ -3872,6 +3885,10 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
          * 0 when the quad clears no colour buffer (Mesa 26.2.1,
          * src/mesa/state_tracker/st_cb_clear.c:224-240) */
         quad.colour = !no_colour && d.do_clear;
+    }
+    /* the clear quad's program writes an fp32 colour */
+    if quad.colour && format.is_integer() {
+        return Err(FrameError::NotBuilt(NOT_BUILT_INT_LOAD).into());
     }
     /* the clear quad's program writes output 0, target 0 only */
     if quad.colour && key.more[0].is_some() {
