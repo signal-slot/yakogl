@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-texfunc-invalid-stale: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 and 9bc82915 (tools/cts/log/*-x2-gles3-05769bf2-*, 2026-11-imx8mp-gles3-9bc82915-rows52-57, measured on the Armadillo-X2).
+# Cause: a negative case (textureProjOffset on sampler2DArrayShadow must not compile) recorded Fail by the X2 slice 2026-11-imx8mp-gles3-9bc82915-rows52-57, which carries no console text; the 05769bf2 run (2026-11-16-imx8mp-gles3-05769bf2-rows52-57) passes it, and the host rejects it with "no form of this texture look-up takes these arguments (section 8.8)" at 3e0c2f9cc (dEQP PASSED, a correct refusal). So the Fail is the 9bc82915 image's, not current main's. Host-reproduced at 3e0c2f9cc with `GPU=vivante MODULE=gles3 tools/cts/host-deqp-run.sh dEQP-GLES3.functional.shaders.texture_functions` (HOST-ONLY; compile outcomes are real), the case passes.
+# Fixed on main (the section 8.8 argument check); awaits an X2 rerun.
+# issue: #24
+dEQP-GLES3.functional.shaders.texture_functions.invalid.*
