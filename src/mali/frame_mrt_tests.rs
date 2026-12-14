@@ -610,8 +610,11 @@ fn three_and_four_targets_on_a_g310v4_and_the_g610_are_mesa_s() {
     compare(MRT4_G610, 4);
 }
 
-/// A program that writes past the frame's targets, or not output 0, is
-/// refused by name; so is what a frame of several targets does not build.
+/// A program that does not write output 0 is refused by name; so is what a
+/// frame of several targets does not build. One that writes past the
+/// frame's targets is built: the outputs past them have an off blend
+/// descriptor each and are out of the render target mask (Mesa's
+/// `outputs_written & fb_rt_mask`), so they go nowhere.
 #[test]
 fn what_several_targets_do_not_build_is_refused_by_name() {
     let refused = |r: Result<Built, FrameError>| match r {
@@ -619,9 +622,12 @@ fn what_several_targets_do_not_build_is_refused_by_name() {
         Err(e) => panic!("{e}"),
         Ok(_) => panic!("built"),
     };
-    assert_eq!(refused(build(2, 0x7)), NOT_BUILT_FS_OUTPUTS);
+    for (n, outputs, mask) in [(2, 0x7, 0x3), (1, 0x3, 0x1)] {
+        let past = build(n, outputs).expect("outputs past the targets are built");
+        assert_eq!(DcdFlags1::unpack(&past.regs[&58].to_le_bytes()).unwrap().render_target_mask, mask);
+        assert_eq!(past.d(50) & 63, u64::from(32 - u32::leading_zeros(outputs)), "a descriptor an output");
+    }
     assert_eq!(refused(build(2, 0x2)), NOT_BUILT_FS_OUTPUTS);
-    assert_eq!(refused(build(1, 0x3)), NOT_BUILT_FS_OUTPUTS);
     assert_eq!(refused(build(9, 0x1)), NOT_BUILT_MRT);
     /* a program that writes target 0 only, into a frame of two: built,
      * the mask is the shader's */
