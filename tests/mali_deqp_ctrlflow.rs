@@ -188,7 +188,6 @@ fn ctrlflow_vs_nested() {
 }
 
 #[test]
-#[ignore = "refused: a varying lane computed from no attribute (past the fragment shader's unread constructor lanes, nir_fs.rs `live_values`)"]
 fn ctrlflow_vs_nested_combined() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_nested_combined");
 }
@@ -224,12 +223,6 @@ fn ctrlflow_vs_varying_select() {
 /// `MaliError::ControlFlow`.
 const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end) is not lowered yet";
 
-/// `MaliError::VaryingNotFromAttribute`: `vs_nested_combined`, whose fragment
-/// shader reads fewer varyings since plan #387 mali-train-5e's VR2 (a store
-/// of constructor lanes nothing reads is no read), so the vertex shader is
-/// relinked past its `if` and meets the next refusal.
-const NOT_FROM_ATTRIBUTE: &str = "a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
-
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_fs_float_cond_varying", CONTROL_FLOW),
@@ -245,7 +238,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_fs_struct_select", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_vec_cond", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_elseif", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_nested_combined", NOT_FROM_ATTRIBUTE),
     ("deqp_ctrlflow_vs_nested_hsl", CONTROL_FLOW),
 ];
 
@@ -275,6 +267,10 @@ const MATCHED: &[&str] = &[
     "deqp_ctrlflow_disc_function_dynamic",
     "deqp_ctrlflow_disc_function_static_loop_always",
     "deqp_ctrlflow_disc_static_loop_uniform",
+    /* plan #494 fix-cond37: a varying's store keeps only its declared lanes
+     * (nir.rs `StoreOutput`), so the link's constant pass folds the
+     * varyings stored on one side of an `if` */
+    "deqp_ctrlflow_vs_nested_combined",
 ];
 
 #[test]

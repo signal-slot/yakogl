@@ -11259,6 +11259,21 @@ fn walk<'s>(
                 for (i, t) in lanes.iter_mut().enumerate() {
                     *t = lane(w, src, i);
                 }
+                /* a varying holds only its declared lanes (one declaration
+                 * per location: a matrix's column, an array's element). A
+                 * source's lanes past them are whatever its value holds (a
+                 * folded swizzle's constant fills all four, a folded
+                 * `float(q)` only the first), and a lane one store fills
+                 * and another does not is a `sel` of an undef at the join,
+                 * which the link's constant pass refuses
+                 * (conditionals.combined.37: `g = vec4(..).yx.t`, then
+                 * `if (..) g = float(q)`) */
+                if let IoSlot::Varying(_) = slot {
+                    let n = m.outputs.iter().find(|d| d.slot() == slot).map_or(4, |d| usize::from(d.components));
+                    for t in lanes.iter_mut().skip(n) {
+                        *t = Val::Undef;
+                    }
+                }
                 /* a mediump vector stored to an output is widened whole
                  * (`f2f32` of the vector, lower_precision): with a computed
                  * lane among them, Mesa's link sees every lane of it
