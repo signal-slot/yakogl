@@ -4,14 +4,15 @@
 //! v3d-ds-plane; docs/notes/v3d-fbo-blit.md 3.4), on their own.
 //!
 //! Run: `cargo test --no-default-features --features
-//! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_ds_plane` (the test file needs no feature itself, the module is
-//! included by path and does not depend on the crate; the features only let
-//! the crate build, which cargo does for any test). The back end includes
+//! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_ds_plane`. The
+//! module is included by path and does not depend on the crate; the file is
+//! the V3D's, so the V3D's builds run it. The back end includes
 //! the same file (src/v3d/backend.rs, `v3d_ds_write` / `v3d_stencil_resolve`).
 //!
 //! The expected values come from a model written apart from the module:
 //! `v3d_depth_resolve` reads a word's depth as `(word >> 8) as f32 /
 //! 16777215.0`, so a depth written must read back as the nearest 24-bit word.
+#![cfg(feature = "gpu-v3d")]
 
 #[path = "../src/v3d/ds_plane.rs"]
 mod ds_plane;
