@@ -97,6 +97,7 @@ reads: tools/cts/common-images.sh tools/cts/common-tree.txt
 # capture's own functions on a fake console file, then the tally. No board.
 row: tools   board.sh am62p console file mode (BOARD_UART=file:, BOARD_CONSOLE_LOG; fake console)
 run: bash tools/board_am62p_console_file_selftest.sh
+reads: tools/* tools/*/deqp-uart-tally.py tools/*/boot-config.sh
 
 # board.sh am62p with the console from the image's RAM ring
 # (AM62P_IMAGE_CONSOLE=ramlog, no serial console): dry runs, the refusals,
