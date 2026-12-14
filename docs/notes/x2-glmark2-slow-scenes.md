@@ -75,7 +75,7 @@ container in `meta.txt` before anything changes, runs `podman stop -t 5`,
 reads readiness again (it must say `containers 0` before anything is
 staged), and after the jump starts back what did not come back on its own
 (`app_back=`). Autostart (`/etc/atmark/containers/*.conf`), the container
-config and the rootfs are never touched. `tools/board_selftest.sh` pins this
+config and the rootfs are never touched. `tools/board/selftest/x2_selftest.sh` pins this
 against a fake board. With nothing running the opt-in does nothing but one
 extra readiness read. In each record, check `board_measured=` and, when the
 opt-in acted, the `undo=`, `app_stop=` and `app_back=` lines.

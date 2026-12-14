@@ -104,13 +104,14 @@ check "kexec-dev with a console file: rc 2, the U-Boot routes named, nothing tou
     "$([ "$rc" = 2 ] && grep -q "console file mode) is the U-Boot routes'" <<<"$out" && untouched; echo $?)"
 
 echo "== 3. the capture on a fake console file, then the tally"
-# board.sh's own functions, cut out by name
+# board.sh's own functions (board.sh and the files it sources from
+# tools/board/), cut out by name
 fn() { # NAME...
     local n
     for n in "$@"; do
         awk -v n="$n" '
             !p && index($0, n "() {") == 1 { p = 1; print; if ($0 ~ /}$/) exit; next }
-            p { print; if ($0 == "}") exit }' "$B"
+            p { print; if ($0 == "}") exit }' "$B" "$here"/board/*.sh "$here"/board/lib/*.sh
     done
 }
 fn uart_is_file uart_file uart_shown meta am62p_file_capture stop_cap console_from_ts > "$work/fns.sh"

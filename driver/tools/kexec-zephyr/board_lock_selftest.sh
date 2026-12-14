@@ -1777,10 +1777,10 @@ script_value() { # <name> [file, default nanopc-t6.sh]
 got="$(script_value WINDOW_BASE) $(script_value WINDOW_SIZE)"
 check "nanopc-t6.sh: WINDOW_BASE WINDOW_SIZE ($got) are nanopc_t6.dts's zephyr,sram ($win_base $win_size: '${reg#"${reg%%[! 	]*}"}')" \
 	"$([ -n "$win_size" ] && [ "$got" = "$win_base $win_size" ]; echo $?)"
-# YAKO_ADDR=<hex>; LOAD_END=<hex> in the nanopc-t6) case of tools/board.sh.
+# the nanopc-t6's YAKO_ADDR and LOAD_END, as tools/board.sh gives them (facts)
 bsh=$here/../../../tools/board.sh
-got=$(awk '/^nanopc-t6\)/ { n = 1 } n && /YAKO_ADDR=0x[0-9a-fA-F]+; LOAD_END=0x[0-9a-fA-F]+$/ { print $1, $2; exit }' "$bsh")
-if [[ "$got" =~ ^YAKO_ADDR=(0x[0-9a-fA-F]+)\;\ LOAD_END=(0x[0-9a-fA-F]+)$ ]]; then
+got=$(bash "$bsh" nanopc-t6 facts YAKO_ADDR LOAD_END 2>&1 | tr '\n' ' ')
+if [[ "$got" =~ ^YAKO_ADDR=(0x[0-9a-fA-F]+)\ LOAD_END=(0x[0-9a-fA-F]+)\ $ ]]; then
 	got="$((BASH_REMATCH[1])) $((BASH_REMATCH[2] - BASH_REMATCH[1]))"
 fi
 check "tools/board.sh: nanopc-t6's YAKO_ADDR and LOAD_END - YAKO_ADDR ($got) are nanopc_t6.dts's zephyr,sram ($win_base $win_size)" \

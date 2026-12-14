@@ -19,9 +19,10 @@
 #   FB1  a console of another build: wrong_build
 #   FB2  board.sh rc 5: the chain stops, hang.txt names FB2 and FB3 not run
 #   FB3  never runs
-# Then: the runner's END_RE is board.sh's pi4 END_RE_DEFAULT, refusals
-# (a label not in the tree, an existing record, no ring address), and no
-# file names the host. All names are placeholders.
+# The end line A1 ends on and D1 lacks is judged with the pi4's
+# END_RE_DEFAULT, which the runner reads from tools/board.sh (facts). Then:
+# refusals (a label not in the tree, an existing record, no ring address), and
+# no file names the host. All names are placeholders.
 # gate-row: row: tools   selftest-pi4-ring-session.sh (pi4-ring-session.sh judges each image's RAM-ring console; rc 5 stops the chain)
 # gate-row: run: selftest_row tools/cts/selftest-pi4-ring-session.sh
 set -u
@@ -166,11 +167,6 @@ sout=$(python3 -I "$HERE/pi4-session-readme.py" --slice --commit "$SHA" --date 2
 SL=$LOG/2026-12-11-pi4-gles3-01234567-fixed-a
 want "pi4-session-readme.py --slice accepts A1's console" '[ $src = 0 ] && [ "$sout" = "$SL" ] && python3 -I "$HERE/slices.py" check "$SL" >/dev/null' "$sout $(cat "$T/slice.err")"
 want "the slice's cases.tsv holds A1's case" 'grep -q "^$CASE_A1	Pass" "$SL/cases.tsv"' "$(cat "$SL/cases.tsv" 2>&1)"
-
-# the runner's END_RE is board.sh's pi4 END_RE_DEFAULT
-bre=$(sed -n '/^pi4)$/,/;;/p' "$REPO/tools/board.sh" | sed -n "s/^ *END_RE_DEFAULT='\(.*\)'$/\1/p")
-rre=$(sed -n "s/^END_RE='\(.*\)'$/\1/p" "$R")
-want "END_RE is board.sh's pi4 END_RE_DEFAULT" '[ -n "$bre" ] && [ "$bre" = "$rre" ]' "board.sh: $bre / runner: $rre"
 
 # refusals: nothing run
 : > "$F/runs"

@@ -283,7 +283,7 @@ and is not carried), so `yakogl-tools record` prints the same
   for the same image): run names `gm-f00 .. gm-f10` (fps), `gm-p00a`,
   `gm-p00b` .. `gm-p32b` (pictures: a = P0, b = P1), `cl-rate` (rate, the
   cluster image). It ends by calling `common-tally.py --gm-pages OUT`.
-  `tools/board_selftest.sh` runs the verb dry (`--dry-run`), as it runs
+  `tools/board/selftest/tree_selftest.sh` runs the verb dry (`--dry-run`), as it runs
   every verb.
 - **`tools/cts/common-tally.py`:** `gm_pages(outdir)` finds those run
   directories by their name (`RUN_RE`), reads each `snvs.txt` through
@@ -366,7 +366,7 @@ run by `cargo test -p yakogl-drivers` (the gate's drivers rows). New tests:
    strings equal the `host` column's of `glmark2-pictures.txt` in order,
    that a column built from the fixture's lines judges them `match`, and
    that `tally imx8mp` on the fixture reads the GM row's scenes and the CL
-   row's `throughput:` from the pages. `tools/board_selftest.sh`: the dry
+   row's `throughput:` from the pages. `tools/board/selftest/tree_selftest.sh`: the dry
    `gm` verb prints the 11, 66 or 1 selectors.
 
 ## What it costs and what it does not do

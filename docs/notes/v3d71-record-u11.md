@@ -231,7 +231,7 @@ Pi 5 with the product library recording through the 7.1 table: all six cases
 PASS (`6 of 6 cases passed`), case 5 included, with `jobs 27 submitted, 27
 completed (last rc 0)`, failed 0, MMU faults 0, hung none (record
 `records/rpi5/20261202-2103-gltest-49dea89a-17dcff80`, gitignored; replay row
-N8 of `tools/board_selftest.sh`, commit `cf5b732e1`). Case 5's job
+N8 of `tools/board/selftest/tryboot_selftest.sh`, commit `cf5b732e1`). Case 5's job
 completing and its readback matching show the D0 shader-record layout is
 read as written. The FEP flag (item 4) is not decided by these cases and
 stays at Mesa's 0; only the `dEQP-GLES3` fragdepth A/B run in P13 can

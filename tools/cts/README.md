@@ -218,8 +218,8 @@ image, the rows by selector), each with its usual environment. `run` is
 tally per group from the records (passed, failed, not supported), and with an
 earlier baseline's outdir the per-case diff. `--dry-run` before the board
 prints every command and does nothing. The baseline is the full-tree method
-with a five-row table, not a second runner; `tools/board_selftest.sh` checks
-the three boards' dry runs.
+with a five-row table, not a second runner; `tools/board/selftest/tree_selftest.sh`
+checks the three boards' dry runs.
 
 ### The common set: two images, one command per board
 
@@ -263,7 +263,7 @@ prints every command and does nothing. `common-tally.py --self-test` runs in
 `tools/check.sh` (it replays the `glmark2-*.txt`
 console snippets in `tools/cts/testdata`; `cts-selftest.sh --check gm_row` runs the
 GM row and its diff through the command line);
-`tools/board_selftest.sh` checks the three boards' dry runs.
+`tools/board/selftest/tree_selftest.sh` checks the three boards' dry runs.
 
 Speed is read per scene, in ms per frame, from same-board glmark2 runs, never
 from a demo's fps. Two modes of `common-tally.py` do it; they judge nothing and
@@ -735,7 +735,7 @@ gl_test images on the i.MX8MP:
 ## 2d. The whole GLES2 tree from a detached checkout of main, per board
 
 What a conformance image is (checked on the host by
-`tools/cts/check-deqp-images.py`, which `tools/board_selftest.sh` runs, and on
+`tools/cts/check-deqp-images.py`, which `tools/board/selftest/tree_selftest.sh` runs, and on
 each built image's `.config` by the three builders): the in-process compiler
 (`CONFIG_YAKOGL_SHADERC_ONLINE=y`, the choice's default), no precompiled tier
 (`YAKOGL_PRECOMPILED_SHADERS`, `YAKOGL_SHADERC_PRECOMPILED_ONLY` off; the V3D
@@ -863,7 +863,7 @@ seen, with the image's counters printed under them. `deqp-uart-tally.py --lost
 with `lost=<n>` (rc 4; every other verdict keeps its meaning, and
 `common-tally.py` counts it as not `done`). Fixture:
 `tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt`, the deqp lines of the
-Pi 4 F1 rerun that lost 260 of 1923 cases (self-test and `board_selftest.sh`).
+Pi 4 F1 rerun that lost 260 of 1923 cases (self-test and `tools/board/selftest/`).
 
 ### DK P9 chain
 
