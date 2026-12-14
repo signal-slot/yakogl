@@ -8,7 +8,7 @@
 # gate-reads: driver/tools/uboot-mp2/*.cmd driver/tools/uboot-mp2/build.sh
 # gate-reads: examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
 # gate-reads: examples/triangle-rust/Cargo.toml examples/triangle/** include/EGL/** include/GLES2/**
-# gate-reads: include/GLES3/** src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/**
+# gate-reads: include/GLES3/** src/* src/core/** src/gl/** src/mali/** src/osal/**
 # gate-reads: src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
 # gate-reads: src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
 # gate-reads: tests/reference/** third_party/mesa-26.2.1/src/imagination/csbgen/*

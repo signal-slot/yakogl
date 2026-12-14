@@ -328,3 +328,4 @@ dEQP-GLES3.functional.uniform_api.value.initial.*
 dEQP-GLES3.functional.vertex_arrays.multiple_attributes.*
 # image VA2: 802
 dEQP-GLES3.functional.vertex_arrays.single_attribute.*
+# probe

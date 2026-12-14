@@ -47,11 +47,10 @@
 # gate-row:   include/GLES2/**
 # gate-row:   include/GLES3/**
 # gate-row:   src/*
-# gate-row:   src/core/*
+# gate-row:   src/core/**
 # gate-row:   src/gl/**
 # gate-row:   src/mali/*
 # gate-row:   src/mali/**
-# gate-row:   src/msaa_hw/*
 # gate-row:   src/osal/**
 # gate-row:   src/pvr/**
 # gate-row:   src/shaderc/*

@@ -522,18 +522,24 @@ GLOB_RE = {}
 
 
 def glob_re(g):
-    """A `reads:` glob as a regular expression, with git's wildcards (its
-    `:(glob)` pathspec magic): `*` and `?` do not match `/`, `**` matches
-    any path (`a/**/b` also a/b), `[...]` one character of the set."""
+    """A `reads:` glob as a regular expression, with git's wildmatch (its
+    `:(glob)` pathspec magic): `*` and `?` do not match `/`; `**` matches
+    any path only as a whole component (`**/` at the start or after a `/`,
+    `/**` at the end, or the whole glob), anywhere else it is `*`;
+    `[...]` one character of the set."""
     if g not in GLOB_RE:
         out, i = [], 0
         while i < len(g):
-            if g.startswith("**/", i):
+            lead = i == 0 or g[i - 1] == "/"
+            if g.startswith("**/", i) and lead:
                 out.append("(?:.*/)?")
                 i += 3
-            elif g.startswith("**", i):
+            elif g.startswith("**", i) and lead and i + 2 == len(g):
                 out.append(".*")
                 i += 2
+            elif g.startswith("/**", i) and i + 3 == len(g):
+                out.append("/.*")
+                i += 3
             elif g[i] == "*":
                 out.append("[^/]*")
                 i += 1

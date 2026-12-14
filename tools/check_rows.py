@@ -333,6 +333,31 @@ def tracked(*specs):
     return [p for p in git("ls-files", "-z", "--", *specs).split("\0") if p]
 
 
+_TREE = []
+
+
+def unmatched(globs):
+    """The globs of <globs> that match no tracked file (git's `:(glob)`
+    wildmatch, tools/check_reads.py glob_re): a `reads:` glob the tree does
+    not hold is a name copied from a trace of another tree (a temporary
+    directory, a file since removed) and selects nothing."""
+    if not _TREE:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        _TREE.append(sorted(tracked()))
+    import bisect
+    import check_reads
+    names, out = _TREE[0], []
+    for g in globs:
+        g = g.split("=", 1)[-1]
+        lead = re.split(r"[*?\[]", g, maxsplit=1)[0]
+        lo = bisect.bisect_left(names, lead)
+        hi = bisect.bisect_left(names, lead + "\U0010ffff")
+        rx = check_reads.glob_re(g)
+        if not any(rx.match(n) for n in names[lo:hi]):
+            out.append(g)
+    return out
+
+
 def text_of(path):
     if AT:
         return git("show", "%s:%s" % (AT, path))
@@ -833,6 +858,10 @@ def row_blocks(files, claims, bad, expand=False):
                 reads = [path]
             elif m and m.group(1) in SCRIPT_KINDS:
                 bad.append("%s: a row of the %s kind without 'reads:' (the files its command reads)" % (where, m.group(1)))
+                continue
+            none = unmatched(reads)
+            if none:
+                bad.append("%s: 'reads:' globs that match no tracked file: %s" % (where, " ".join(none)))
                 continue
             fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight,
                       " ".join(tests), plan_if, " ".join(reads)]

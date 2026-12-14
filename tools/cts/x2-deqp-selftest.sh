@@ -6,8 +6,8 @@
 # gate-reads: driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
 # gate-reads: driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
 # gate-reads: examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-# gate-reads: include/EGL/** include/GLES2/** include/GLES3/** src/* src/core/* src/gl/**
-# gate-reads: src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
+# gate-reads: include/EGL/** include/GLES2/** include/GLES3/** src/* src/core/** src/gl/**
+# gate-reads: src/mali/** src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
 # gate-reads: src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
 # gate-reads: src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
 # gate-reads: third_party/mesa-26.2.1/src/imagination/csbgen/*

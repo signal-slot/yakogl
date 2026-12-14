@@ -50,7 +50,7 @@ SCOPE_MAP = re.compile(r"^path_scopes\(\) \{\n.*?^\}\n", re.M | re.S)
 # a row in a script's header: its prefix, and the pathspecs of the scripts
 # that may carry one (tools/check_rows.py)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_rows import HEADER, HEADER_SPECS, US  # noqa: E402
+from check_rows import HEADER, HEADER_SPECS, US, unmatched  # noqa: E402
 # a line of a self-test's header that names files its row reads
 READS = "# gate-reads:"
 # what may stand next to a name without being part of a longer one
@@ -159,6 +159,10 @@ def blocks(paths):
     scope is `@path`: check.sh gives the row the scopes of its path, by its
     own map of paths (scopes_of there; `tools` where the path reaches every
     row)."""
+    for p in paths:
+        none = unmatched(reads_of(p))
+        if none:
+            sys.exit("check_selftests.py: %s: '# gate-reads:' globs that match no tracked file: %s" % (p, " ".join(none)))
     return [US.join(["row", p, "tools   " + p, "@path", "", "", "", "", "", "", "", "", "", " ".join(reads_of(p)),
                      "selftest_row", p])
             for p in paths]

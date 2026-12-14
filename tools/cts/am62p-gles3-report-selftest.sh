@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: build/selftest/tools_cts_am62p-gles3-report-selftest.sh.iv0sDW/am62p-report.Ka7XDc/tree.txt/**
 # gate-reads: tools/cts/am62p-gles3-report.py tools/cts/check-tree-log.py
 # gate-reads: tools/cts/deqp-uart-tally.py
 # Selftest of am62p-gles3-report.py on synthetic records made here (mktemp -d in $TMPDIR):

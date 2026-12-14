@@ -20,7 +20,7 @@
 # gate-row:   driver/tools/kexec-zephyr/board_lock.sh driver/tools/pvrlab/runner/Cargo.toml
 # gate-row:   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
 # gate-row:   examples/triangle-rust/Cargo.toml examples/triangle/** include/EGL/** include/GLES2/**
-# gate-row:   include/GLES3/** src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/**
+# gate-row:   include/GLES3/** src/* src/core/** src/gl/** src/mali/** src/osal/**
 # gate-row:   src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
 # gate-row:   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
 # gate-row:   tests/reference/** third_party/mesa-26.2.1/src/imagination/csbgen/*

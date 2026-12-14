@@ -52,6 +52,7 @@ for f in tools/map_selftest.sh tools/comment_selftest.sh tools/row_selftest.sh t
 done
 # a self-test's `# gate-reads:` lines, in its header, are its row's reads
 printf '#!/bin/sh\n# gate-reads: b/data/** b/*.txt\n# gate-reads: b/x.py\ntrue\n# gate-reads: b/not-in-the-header\n' > "$tree/b/selftest.sh"
+mkdir -p "$tree/b/data" && : > "$tree/b/data/d" && : > "$tree/b/n.txt" && : > "$tree/b/x.py"
 git -C "$tree" init -q && git -C "$tree" add -A || exit 1
 : > "$tree/tools/untracked_selftest.sh"
 
