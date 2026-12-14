@@ -283,9 +283,12 @@ row for each rule, the #25243 case among them.
 **Declared reads.** A row of the kinds `tools`, `gen`, `run` and `zephyr`
 (a script row) says what it reads: `reads: <glob>...` in its block, globs
 of git's `:(glob)` pathspecs (`*` stops at `/`, `**` crosses it, `**`
-alone is the whole tree). A script's header row reads the script without
-saying so; a self-test that no row names reads itself and what the
-`# gate-reads:` lines of its header name. A row that walks a directory
+alone is the whole tree). Nothing is assumed: a header row that reads
+only its own script names the script, and a self-test that no row names
+reads what the `# gate-reads:` lines of its header name (itself
+included), which it must have. A child the trace cannot follow (one
+started with `env -i`, which drops the shim) is declared from what the
+script runs. A row that walks a directory
 (the record slices, a board list) declares a glob that matches a new
 entry there. Every run of `tools/check.sh` that runs rows traces each
 script row with the same library, and `tools/check_reads.py check-row`
