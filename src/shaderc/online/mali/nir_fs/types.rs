@@ -25,8 +25,13 @@ pub const MAX_UBO_READS: usize = 8;
 
 /// The products of compare selects one shader keeps the chain of
 /// ([`Fs::cmp_product`]); a product past them folds its masks in source
-/// order.
-pub(super) const MAX_CMP_CHAIN: usize = 64;
+/// order. As many as the longest select chain the model takes has:
+/// [`MAX_SEL_LEAVES`] links, each at most a `mat4`'s 15 products (three of
+/// each column's `compare_vec4`, three of `compare_mat4`). Fewer cut a
+/// chain of member checks short (deqp_colbig_init_get_nested_both's 87,
+/// five `mat4` and four `mat2` links: its seventh link kept its source
+/// order and the chain split into three compares).
+pub(super) const MAX_CMP_CHAIN: usize = MAX_SEL_LEAVES * 15;
 /// The select chains one shader keeps the leaves of ([`Fs::chain_fold`]) and
 /// the leaves of one (the elements of a uniform array dEQP compares one
 /// after the other).
@@ -45,8 +50,10 @@ pub(super) const LINK_VEC2: u8 = 9;
 /// against constants other than 0.0 (kind 4 is the same element against
 /// zeros): its columns' trees as kind 4's, each lane `fabs(fadd(u, -K))`.
 pub(super) const LINK_ARR_MAT4: u8 = 10;
-/// The struct-member words [`member_words`] places.
-pub(super) const MAX_PACKED: usize = 64;
+/// The struct-member words [`member_words`] places: one a word the FAU can
+/// push, since every word it places is a pushed one (a struct of 96 words,
+/// deqp_colbig_init_get_nested_both, reads them all).
+pub(super) const MAX_PACKED: usize = crate::shaderc::online::mali::fau::FAU_MAX_WORDS;
 /// The masks and joins [`Fs::chain_tree`]'s model makes, the dead included.
 pub(super) const MAX_CHAIN_NODES: usize = 64;
 
