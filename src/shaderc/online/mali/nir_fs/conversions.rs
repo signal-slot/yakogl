@@ -351,6 +351,7 @@ pub(super) fn conversion_order(
                 && (matches!(*x, P::Leaf(Leaf::Half { k: j, .. } | Leaf::Lanes { k: j, .. }) if j as usize == k)
                     || matches!(*x, P::Leaf(Leaf::Lanes { e, .. }) if e as usize == k))
         });
+        let c1 = halfswap::lanes_only(pr, roots, k);
         for g in &mesa[..nm] {
             let (c, Some(d)) = (g.0, g.1) else { continue };
             let lone = |c: u8| conv_form[k][c as usize] == Some(false) && tree[k] & 1 << c == 0;
@@ -360,7 +361,7 @@ pub(super) fn conversion_order(
              * packed as x, y: `V2F32_TO_V2F16 r0, r1^, r0^`, `b` for the
              * product, `a` the high half; fsload_disc_col) */
             let tree_first = |c: u8| conv_form[k][c as usize] == Some(false) && tree[k] & 1 << c != 0;
-            if c & 1 == 1 && d + 1 == c && (lone(c) || tree_first(c)) && lone(d) && !halves {
+            if c & 1 == 1 && d + 1 == c && (lone(c) || tree_first(c)) && lone(d) && (!halves || c1) {
                 conv_form[k][c as usize] = Some(true);
                 conv_form[k][d as usize] = Some(true);
                 out.swap[k] |= 1 << d;
