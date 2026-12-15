@@ -301,7 +301,8 @@ The fix's test pins:
 
 ### 5.4 What c565 needs after this, and what stays refused
 
-c565 does not compile after 5.3. Its fragment shader then reads the
+(Written before the fix; section 5.6 says what fix-op-ideas did with each
+step.) c565 does not compile after 5.3. Its fragment shader then reads the
 ColourForm text, the one ideas fs 1aca has. These steps remain, each with
 its reference:
 
@@ -370,4 +371,62 @@ reductions, not glmark2 text. Each pairs a pass-through vertex shader
 | gm2_ideasop_8 | three `if`s on a mediump local, the `&&` first | `LSHIFT_AND`, fp16 `MUX` of pairs | FS_OPERAND (5.3: byte-equal) |
 | gm2_ideasop_9 | the same, the `&&` last | `LSHIFT_AND`, fp16 `MUX` of pairs | FS_OPERAND (5.3: byte-equal) |
 
-The references are not in a test yet; fix-op-ideas adds the test above.
+The test is `tests/mali_gm2_ideas_operand.rs` (section 5.6).
+
+### 5.6 What fix-op-ideas lowered (plan #508)
+
+The fix takes 5.3 as written and the first step of 5.4. The other two
+steps of 5.4 are replaced by fp16 selects. Every select in the chain is
+exact (fp16 widened to fp32, a select, then narrowed back), so the values
+are the same as Mesa's. The words are not.
+
+- **5.3, the kept `iand`** (`lane_tree.rs` `kept_and`, `and_cmp_node`,
+  `kept_and_varying`). `cmp_node` takes the `iand` of two 16-bit `Fcmp`s
+  when both have another live reader (`!used_once`). In `vectorise`,
+  selects on such a mask take any sides when either compare is a
+  varying's. So do the selects on either of its compares alone
+  (gm2_ideasop_8's `u.w == 0.0` between `u` and `u - v`). The mask is
+  made after its sides, so the compares stand where the inner selects
+  read them first (gm2_ideasop_9, the `&&` last). gm2_ideasop_8 and _9 are
+  byte-equal. gm2_ideasop_1..3 (the :1213 fold) and vbranch_8 stay
+  FS_OPERAND.
+- **The uniform's divide** (`lanes.rs` `divided_pair`,
+  `neg_quotient_addends`). A uniform's aligned pair is a dividend in
+  order, as a varying's is. `Neg` at `FmaC` is admitted only when every
+  negated addend of an `ffma` is a quotient (a product by a one-lane
+  `frcp`). Admitting it everywhere would let nf_rnd_expr40 compile with
+  other words than Mesa's (`docs/notes/mali-fsopform-lowering.md`, FO2d).
+  gm2_ideasop_5 is byte-equal.
+- **The fp32 chain and the one-lane `&&` selects: not built.** The walk
+  keeps the function's return at fp16. A new `lane_tree` arm selects a
+  lone lane on the kept `iand` (`MUX.v2i16 .., r4.h00`). The inner selects
+  use the existing arm for a 16-bit compare. Mesa widens each side
+  (`F16_TO_F32`), extends the mask (`S16_TO_S32`), selects with
+  `CSEL.u32.eq` and narrows back (`FADD.f32 r.h0`). Ours selects the fp16
+  lanes directly. The x and y lanes are built twice: once as lanes for
+  `normalize`'s dot and once as the pair for its product. Mesa builds them
+  once and packs them with `MKVEC`.
+
+| reference | before | after |
+| --- | --- | --- |
+| gm2_ideasop_1..3 | FS_OPERAND | FS_OPERAND (the :1213 fold) |
+| gm2_ideasop_4, _6, gm2_cf_earlyret_fs | FS_OPERAND | compiles, fragment words differ (fp16 chain) |
+| gm2_ideas_2 (c565) | FS_OPERAND | compiles, fragment words differ; the words from the second varying's load to BLEND are Mesa's |
+| gm2_ideasop_5 | ColourForm | byte-equal |
+| gm2_ideasop_7 | byte-equal | byte-equal |
+| gm2_ideasop_8, _9 | FS_OPERAND | byte-equal |
+| gm2_fsarith_3 | ColourForm (`divided_pair`) | compiles, differs only in its colour's constant sum (`FADD_IMM.v2f16` where Mesa reads the constants from the FAU) |
+
+These were checked by hand: each select of gm2_ideasop_4 and _6 picks the
+value the source returns (`MUX.v2i16 d, a, b, m` is `m ? b : a`, as in
+gm2_ideasop_8). A sweep of every `tools/mali/testdata` pair through
+`tests/mali_corpus_diff.rs` moved only the rows in the table. In the
+glmark2 corpus, ideas fs c565 is `ok`. fs 1aca stays FRAGCOLOR_LANE
+(`vectorise.rs`, the colour of its loop over the struct array).
+
+What is left for byte-equality with Mesa is 5.4's second and third steps:
+the fp32 chain of a function's return, then the one-lane `&&` selects
+over it, packed where the pair is read. They are shared with 1aca's
+FRAGCOLOR_LANE item. The test is `tests/mali_gm2_ideas_operand.rs`.
+Once the chain is fp32, change its `the_function_of_c565_compiles_with_fp16_selects`
+to `assert_matches`.

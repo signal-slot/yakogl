@@ -197,6 +197,9 @@ pub(super) fn cmp_node(
     ubo: &UboLayout,
     at: Option<(u32, u8)>,
 ) -> Result<u8, MaliError> {
+    if let Some((p, q)) = kept_and(f, c) {
+        return and_cmp_node(f, pr, c, (p, q), ubo, at);
+    }
     let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err(MaliError::FsOperandForm) };
     let mut leaf = [Leaf::Const(0); 2];
     for (l, v) in leaf.iter_mut().zip(s) {
@@ -236,6 +239,62 @@ pub(super) fn cmp_node(
         pr.scalar[*n as usize] = true;
     }
     let n = pr.push(P::Op(op, [x[0], x[1], 0]), place)?;
+    pr.scalar[n as usize] = true;
+    Ok(n)
+}
+
+/// Mask `c` is the 16-bit `iand` of two fp16 compares ([`Fs::and16`]'s
+/// `feq && feq`) that Mesa keeps: nir_opt_algebraic.py:1213 folds
+/// `iand(feq(a, 0.0), feq(b, 0.0))` into `feq(fadd(fabs(a), fabs(b)), 0.0)`
+/// when either compare is read once, so the `iand` stays only when both
+/// have another reader (gm2_ideasop_8, 9: the inner `if`s on each compare).
+/// Checked here, at selection, where those readers' selects are live.
+pub(super) fn kept_and(f: &Fs<'_>, c: Val) -> Option<(Val, Val)> {
+    let (Alu::Iand, [p, q, _]) = f.alu_of(c)? else { return None };
+    let fp16_cmp = |v: Val| match (v, f.alu_of(v)) {
+        (Val::Lane(n, _), Some((Alu::Fcmp(_), _))) => f.nir.nodes[n as usize].bits == 16 && !f.used_once(v),
+        _ => false,
+    };
+    (f.mask16(c) && fp16_cmp(p) && fp16_cmp(q)).then_some((p, q))
+}
+
+/// Mask `c` is a kept `iand` ([`kept_and`]) with a compare of a varying's
+/// lane ([`varying_cmp`]), or one of the two compares of a live such
+/// `iand`: its selects take any sides, as a varying's compare's do
+/// (gm2_ideasop_8: `MUX.v2i16 r3, r3^, u2.w1, r1.h00` of `u.w == 0.0`
+/// between the uniform and `u - v`). A compare of a uniform elsewhere
+/// selects only between uniforms (cflow_68_armselect).
+pub(super) fn kept_and_varying(f: &Fs<'_>, c: Val) -> bool {
+    let varying = |m: Val| kept_and(f, m).is_some_and(|(p, q)| varying_cmp(f, p) || varying_cmp(f, q));
+    if varying(c) {
+        return true;
+    }
+    let Val::Lane(cn, _) = c else { return false };
+    (0..f.nir.n).any(|k| {
+        let reads = f.nir.nodes[k].src[..2].iter().any(|s| matches!(*s, Val::Lane(x, _) if x == cn));
+        f.live[k / 64] >> (k % 64) & 1 == 1 && reads && varying(Val::Lane(k as u16, 0))
+    })
+}
+
+/// The kept `iand` mask of [`kept_and`] as a node of one lane: each
+/// compare [`cmp_node`]'s (shared by CSE with the inner selects' own),
+/// then their `LSHIFT_AND.v2i16 r1, r4^.h00, 0x0.b00, r1^` (gm2_ideasop_8).
+fn and_cmp_node(
+    f: &Fs<'_>,
+    pr: &mut Pairs,
+    c: Val,
+    (p, q): (Val, Val),
+    ubo: &UboLayout,
+    at: Option<(u32, u8)>,
+) -> Result<u8, MaliError> {
+    let x = cmp_node(f, pr, p, ubo, at)?;
+    let y = cmp_node(f, pr, q, ubo, at)?;
+    if let Some(i) =
+        (0..pr.n).find(|&i| pr.scalar[i] && matches!(pr.nodes[i], P::Op(Alu::Iand, [a, b, _]) if a == x && b == y))
+    {
+        return Ok(i as u8);
+    }
+    let n = pr.push(P::Op(Alu::Iand, [x, y, 0]), at.unwrap_or((f.key(c), 0)))?;
     pr.scalar[n as usize] = true;
     Ok(n)
 }
@@ -863,6 +922,29 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
                 if f.nir.nodes[cn as usize].bits != 16 {
                     return Err(MaliError::FsOperandForm);
                 }
+                let x = lane_tree(f, pr, s[0], pair, ubo)?;
+                let y = lane_tree(f, pr, s[1], pair, ubo)?;
+                *n = lone_node(pr, P::Op(op, [x, y, 0]), place)?;
+            }
+            let mask = lone_node(pr, P::Op(Alu::Iand, [k[0], k[1], 0]), place)?;
+            let t = lane_tree(f, pr, t, pair, ubo)?;
+            let e = lane_tree(f, pr, e, pair, ubo)?;
+            P::Op(Alu::Bcsel, [mask, t, e])
+        }
+        /* a lane's select on the kept `iand` of two fp16 compares
+         * ([`kept_and`]) between computed lanes: ideas c565's `if (a.w ==
+         * 0.0 && b.w == 0.0) return vec3(b - a);` over the chain of the
+         * function's other returns, a lane of the `normalize` alone. One
+         * `MUX.v2i16` of the lanes on the mask's low half (gm2_ideasop_4:
+         * `MUX.v2i16 r2, r3^.h00, r2^.h00, r4.h00`). Mesa builds the
+         * chain under it at fp32 (`CSEL.u32.eq` of widened lanes, narrowed
+         * after): the same values, other words (docs/notes/mali-ideas.md
+         * section 5.6) */
+        (Some((Alu::Bcsel, [m, t, e])), ..) if kept_and(f, m).is_some() => {
+            let Some((p, q)) = kept_and(f, m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+            let mut k = [0u8; 2];
+            for (n, c) in k.iter_mut().zip([p, q]) {
+                let Some((op, s)) = f.alu_of(c) else { return Err(MaliError::Defect(Defect::IrIndex)) };
                 let x = lane_tree(f, pr, s[0], pair, ubo)?;
                 let y = lane_tree(f, pr, s[1], pair, ubo)?;
                 *n = lone_node(pr, P::Op(op, [x, y, 0]), place)?;

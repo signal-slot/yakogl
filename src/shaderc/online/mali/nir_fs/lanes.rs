@@ -443,7 +443,12 @@ pub(super) fn splat_rcp(f: &Fs<'_>, v: Val) -> bool {
 /// then swizzles the quotients with `MKVEC.v2i16`) or a computed one has
 /// no lowering here.
 pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x: u8, y: u8) -> Result<(), MaliError> {
-    let in_order = |n: u8| matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
+    let in_order = |n: u8| {
+        matches!(
+            pr.nodes[n as usize],
+            P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. } | Leaf::Uniform { swz: Swz::H01, .. })
+        )
+    };
     /* the reciprocal first and a sum second is the factored sum of a
      * matrix's columns over a float (`fadd(fmul(a, b), fmul(a, c))` is
      * `fmul(a, fadd(b, c))`, [`Fs::shared_factor`]): the columns' sums on
@@ -457,6 +462,29 @@ pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x
         }
     }
     Ok(())
+}
+
+/// Every negated addend of a fused product in `pr` is a quotient (a
+/// product by a divisor's reciprocal of one lane, [`divided_pair`]), and
+/// there is one: ideas c565's `b.xyz / b.w - a.xyz / a.w`, where Mesa fuses
+/// the uniform's quotient over the varying's negated one (gm2_ideasop_5:
+/// `FMA.v2f16 r0, u2.w0, r1^.h00, r0^.neg`). Another negated addend
+/// (nf_rnd_expr40's) keeps `Neg` at `FmaC` out of [`ADMITTED`].
+pub(super) fn neg_quotient_addends(pr: &Pairs) -> bool {
+    let quotient = |n: u8| match pr.nodes[n as usize] {
+        P::Op(Alu::Fneg, [m, ..]) => matches!(pr.nodes[m as usize], P::Op(Alu::Fmul, [_, r, _])
+            if pr.scalar[r as usize] && matches!(pr.nodes[r as usize], P::Op(Alu::Frcp, _))),
+        _ => true,
+    };
+    let addends = || {
+        pr.nodes[..pr.n].iter().enumerate().filter_map(|(i, n)| match *n {
+            P::Op(Alu::Ffma, [_, _, c]) if !pr.scalar[i] && matches!(pr.nodes[c as usize], P::Op(Alu::Fneg, _)) => {
+                Some(c)
+            }
+            _ => None,
+        })
+    };
+    addends().next().is_some() && addends().all(quotient)
 }
 
 /// Pair node `x` is a varying's first two lanes times the reciprocal of

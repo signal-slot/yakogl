@@ -1392,10 +1392,13 @@ impl<'s> Fs<'s> {
                     {
                         return self.and_masks(p, q, at)
                     }
-                    /* two `feq` / `fneu` have no rule: the 16-bit `iand`
-                     * stays, as in Mesa (ideas c565 and 1aca's `v1.w == 0.0
-                     * && v2.w == 0.0`; gm2_ideas_2: `LSHIFT_AND.v2i16 r4,
-                     * r7^.h00, 0x0.b00, r4^` of two `FCMP_OR.v2f16.eq.m1`) */
+                    /* two `feq` / `fneu`: the 16-bit `iand` stays, as in
+                     * Mesa when both compares are read again (ideas c565
+                     * and 1aca's `v1.w == 0.0 && v2.w == 0.0`; gm2_ideas_2:
+                     * `LSHIFT_AND.v2i16 r4, r7^.h00, 0x0.b00, r4^` of two
+                     * `FCMP_OR.v2f16.eq.m1`). With one read once, Mesa folds
+                     * it (nir_opt_algebraic.py:1213, gm2_ideasop_1..3);
+                     * the selection tells them apart ([`kept_and`]) */
                     (Cmpf::Eq, Cmpf::Eq, ..) | (Cmpf::Ne, Cmpf::Ne, ..) => {}
                     _ => return Err(MaliError::IntValue),
                 }

@@ -626,11 +626,26 @@ pub(super) fn vectorise(
                  * bifrost_nir.c:375-381), after the sides' nodes
                  * (vbranch_1: `FMA.v2f16 r1, r0, 0x38000000.h11,
                  * 0x0.neg`, then `FCMP_OR.v2f16.lt.m1 r2, ..`) */
-                let at = varying_cmp(f, sa[0]).then_some(place);
-                let c = cmp_node(f, pr, sa[0], ubo, at)?;
+                /* the kept `iand` of two compares ([`kept_and`]) takes
+                 * any sides when either compare reads a varying's lane,
+                 * as that compare alone does (gm2_ideasop_8: `MUX.v2i16
+                 * r2, r3^, r2^, r1.h00` of two fp16 sums) */
+                let varying = varying_cmp(f, sa[0]) || kept_and_varying(f, sa[0]);
+                let at = varying.then_some(place);
+                /* the kept `iand`'s compares stand where the inner
+                 * selects that read them first are (gm2_ideasop_9, the
+                 * `&&` last: `FCMP_OR.v2f16.eq.m1 r1, r2.h11, ..` before
+                 * the first `if`'s `MUX.v2i16`): its sides first, then
+                 * the mask, which finds them ([`cmp_node`]) */
+                let kept = kept_and(f, sa[0]).is_some();
+                let c = if kept { None } else { Some(cmp_node(f, pr, sa[0], ubo, at)?) };
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
-                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) {
+                let c = match c {
+                    Some(c) => c,
+                    None => cmp_node(f, pr, sa[0], ubo, at)?,
+                };
+                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying {
                     return Err(MaliError::FsOperandForm);
                 }
                 P::Op(Alu::Bcsel, [c, t, e])
