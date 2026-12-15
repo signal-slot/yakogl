@@ -103,6 +103,9 @@ mod walk_loop;
 mod walk_nodes;
 mod words;
 
+/* the fp16 swizzle forms of design-halfswap-rest's contracts C7 and C8 */
+mod halfswap_rest;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*, state::*, types::*,
