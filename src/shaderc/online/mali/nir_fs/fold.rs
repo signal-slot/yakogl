@@ -504,7 +504,8 @@ pub(super) fn fold_const32(a: AluOp, x: Val, y: Val) -> Result<u32, MaliError> {
 /// v.x`, y and z both 0x3955) are refused as the walk refused the built-in
 /// on a constant before (`inversesqrt` of a constant, [`MaliError::Arithmetic`]):
 /// the pair graph takes z's product as the x lane's half (so it does with
-/// the constant written out, a defect of its own).
+/// the constant written out, a defect of its own). Lanes whose pairs are
+/// the same two halves are no such pair ([`same_pair`]).
 pub(super) fn builtin16(m: &Module<'_>, id: u32) -> Option<Result<[Val; 4], MaliError>> {
     let w = width_of(m, ir::ValueId(id));
     let s = ir::Src::id(ir::ValueId(id));
@@ -518,10 +519,23 @@ pub(super) fn builtin16(m: &Module<'_>, id: u32) -> Option<Result<[Val; 4], Mali
     if !any {
         return None;
     }
-    if (0..w).any(|i| (i + 1..w).any(|j| j / 2 != i / 2 && out[i] == out[j])) {
+    if (0..w).any(|i| (i + 1..w).any(|j| j / 2 != i / 2 && out[i] == out[j] && !same_pair(&out, i, j))) {
         return Some(Err(MaliError::Arithmetic));
     }
     Some(Ok(out))
+}
+
+/// Lanes `i` and `j` of `out` stand in pairs of the same two halves: one
+/// half over every pair of four lanes. A scalar built-in of a constant
+/// reads so once the GLSL passes rewrote the stage (glsl.rs keeps no exact
+/// widths for a fragment shader, so [`width_of`] is the blanket four):
+/// deqp_b16pairs_rsq's `inversesqrt(4.0) * b` beside `2.0 * (e * 3.0)`,
+/// all_features.fragment.13's `inversesqrt(float(1.0))`. Its readers take
+/// one lane, and two `vec2` operations of a true splat are one after
+/// Mesa's `nir_opt_cse`, as the pair graph's node for both.
+fn same_pair(out: &[Val; 4], i: usize, j: usize) -> bool {
+    let (p, q) = (i / 2 * 2, j / 2 * 2);
+    out[p] == out[q] && out[p + 1] == out[q + 1]
 }
 
 /// An fp32 constant rounded once to fp16 (lower_precision's constant,
