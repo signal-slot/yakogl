@@ -1,0 +1,236 @@
+board.sh stm32mp257f-dk: board lease: ** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh <board-host>: shard-0000: build 2f540d984 boot uboot-sd image sha256 203b70011284cfda footprint 200339456
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  yakogl-mp2: go 0xa0000000
+  MP2:A EL2
+  MP2:A1
+  MP2:B console up (USART2, polled)
+  mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa076e26c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+  mp2: system counter at PRE_KERNEL_1: 167634383 ticks
+  mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+  *** Booting Zephyr OS build af17c0c8aa2a ***
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 7487 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0000 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=71s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record records/<board-host>/gles2-2f540d98-p1/run/shard-0000/20261215-0310-shard-0000-203b7001/INDEX.txt
+03:12:24 yakogl-mp2: go 0xa0000000
+03:12:24 MP2:A EL2
+03:12:24 MP2:A1
+03:12:24 MP2:B console up (USART2, polled)
+03:12:24 mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa076e26c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+03:12:24 mp2: system counter at PRE_KERNEL_1: 167634383 ticks
+03:12:24 mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+03:12:24 gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 600000 ms of uptime
+03:12:24 sample: build tree=2f540d984 table=6c5b8a70
+03:12:24 gc_power: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+03:12:24 *** Booting Zephyr OS build af17c0c8aa2a ***
+03:12:24 deqp: slot filter, 7537 bytes
+03:12:24 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.float
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.float
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.float
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.float
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.post_link
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_attach
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_link
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.reattach
+03:12:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.relink
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_dynamic_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_static_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_stream_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_dynamic_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_static_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_stream_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_dynamic_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_static_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_stream_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_dynamic_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_static_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_stream_draw
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_3
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_3
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_3
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_3
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_4
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.0
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.3
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.4
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.5
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.6
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.7
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.8
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.random.9
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_size
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_target_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_target_2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_usage
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.identical_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.identical_2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_1
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_2
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_3
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_4
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.use.index_array.array
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.use.index_array.element_array
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.use.vertex_array.array
+03:12:24 deqp: Pass dEQP-GLES2.functional.buffer.write.use.vertex_array.element_array
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_one_to_one
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.errors
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.face_culling
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.initial
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.modify_get
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.origin
+03:12:24 deqp: NotSupported dEQP-GLES2.functional.clip_control.viewport_bounds
+03:12:24   NotSupported (Required extension EXT_clip_control is not supported)
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.line_attrib_clip
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.line_clip_viewport_center
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.line_clip_viewport_corner
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.line_z_clip
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.line_z_clip_viewport_center
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.line_z_clip_viewport_corner
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.long_line_clip
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.long_wide_line_clip
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.wide_line_attrib_clip
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.wide_line_clip
+03:12:24 deqp: Pass dEQP-GLES2.functional.clipping.line.wide_line_clip_viewport_center
+03:12:24 DONE!
+03:12:24 deqp: done: 117 passed, 0 failed, 8 not supported, 0 warnings, complete=1
+03:12:24 deqp: summary: 125 cases begun, 125 with a result, 0 without
+03:12:24 yakogl: draws refused 0
+03:12:24 deqp: PASS
+03:12:24 yk-record: 594b0201 00000001 00000000 00000000
+03:12:24 board: holding 0 s, then the reset
+03:12:24 mp2: board: run over: PSCI SYSTEM_RESET at 7487 ms

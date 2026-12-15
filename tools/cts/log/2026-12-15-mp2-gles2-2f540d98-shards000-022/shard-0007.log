@@ -1,0 +1,214 @@
+board.sh stm32mp257f-dk: board lease: ** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh <board-host>: shard-0007: build 2f540d984 boot uboot-sd image sha256 cfab50f6c5ee14ff footprint 200339456
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 4761 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0007 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=58s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record records/<board-host>/gles2-2f540d98-p1/run/shard-0007/20261215-0321-shard-0007-cfab50f6/INDEX.txt
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.default_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.multiple_attributes
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.single_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.default_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.multiple_attributes
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.single_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.default_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.multiple_attributes
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.single_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.default_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.multiple_attributes
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.single_attribute
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.0
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.1
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.10
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.12
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.14
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.16
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.17
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.18
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.2
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.20
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.21
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.25
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.26
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.28
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.3
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.30
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.31
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.32
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.33
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.34
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.36
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.37
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.38
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.39
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.40
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.41
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.42
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.43
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.44
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.45
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.46
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.47
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.48
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.49
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.50
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.51
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.52
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.56
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.58
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.59
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.6
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.61
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.62
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.63
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.65
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.67
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.69
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.70
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.71
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.8
+03:22:31 deqp: Pass dEQP-GLES2.functional.draw.random.9
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.attach_names
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.attach_to_default_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_default_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_empty_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_tex2d
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_texcube
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_bound_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_not_bound_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_bound_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_not_bound_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_bound_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_not_bound_fbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.invalid_rbo_attachments
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.invalid_tex2d_attachments
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.invalid_texcube_attachments
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.texture_levels
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.valid_rbo_attachments
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.valid_tex2d_attachments
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.api.valid_texcube_attachments
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.exists_supported
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_rbo
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_tex
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_none
+03:22:31 deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_rbo
+03:22:31 DONE!
+03:22:31 deqp: done: 125 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+03:22:31 deqp: summary: 125 cases begun, 125 with a result, 0 without
+03:22:31 yakogl: draws refused 0
+03:22:31 deqp: PASS
+03:22:31 yk-record: 594b0201 00000001 00000000 00000000
+03:22:31 board: holding 0 s, then the reset
+03:22:31 mp2: board: run over: PSCI SYSTEM_RESET at 4761 ms

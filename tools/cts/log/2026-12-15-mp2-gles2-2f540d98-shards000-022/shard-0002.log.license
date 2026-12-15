@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Runner output (tools/board.sh stm32mp257f-dk run, BOARD_BOOT=uboot-sd) and the console file of one STM32MP257F-DK dEQP-GLES2
+shard (the 2f540d98 list-shard sweep through board.sh, part 1), redacted (README.md).

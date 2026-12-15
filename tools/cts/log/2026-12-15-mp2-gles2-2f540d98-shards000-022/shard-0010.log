@@ -1,0 +1,214 @@
+board.sh stm32mp257f-dk: board lease: ** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh <board-host>: shard-0010: build 2f540d984 boot uboot-sd image sha256 0c846915e98051d2 footprint 200339456
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 6402 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0010 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=71s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record records/<board-host>/gles2-2f540d98-p1/run/shard-0010/20261215-0325-shard-0010-0c846915/INDEX.txt
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10_a2
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb16f
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb565
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb5_a1
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_float
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_half_float_oes
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_10f_11f_11f_rev
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_2_10_10_10_rev
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_short_5_6_5
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba16f
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba4
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_float
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_half_float_oes
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_int_2_10_10_10_rev
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_4_4_4_4
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_5_5_5_1
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.sr8_ext
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srg8_ext
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8_alpha8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_alpha_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.stencil_index8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra8_ext
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth24_stencil8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component24
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component32
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_int
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_short
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_stencil_unsigned_int_24_8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r11f_g11f_b10f
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r16f
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_float
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_half_float_oes
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg16f
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_float
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_half_float_oes
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10_a2
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb16f
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb565
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb5_a1
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_float
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_half_float_oes
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_10f_11f_11f_rev
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_2_10_10_10_rev
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_short_5_6_5
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba16f
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba4
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_float
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_half_float_oes
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_int_2_10_10_10_rev
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_4_4_4_4
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_5_5_5_1
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.sr8_ext
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srg8_ext
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8_alpha8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_alpha_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_unsigned_byte
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.stencil_index8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.size.distinct
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.completeness.size.zero
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16_stencil_index8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_stencil_index8
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16
+03:26:45 deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16_stencil_index8
+03:26:45 DONE!
+03:26:45 deqp: done: 125 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+03:26:45 deqp: summary: 125 cases begun, 125 with a result, 0 without
+03:26:45 yakogl: draws refused 0
+03:26:45 deqp: PASS
+03:26:45 yk-record: 594b0201 00000001 00000000 00000000
+03:26:45 board: holding 0 s, then the reset
+03:26:45 mp2: board: run over: PSCI SYSTEM_RESET at 6402 ms

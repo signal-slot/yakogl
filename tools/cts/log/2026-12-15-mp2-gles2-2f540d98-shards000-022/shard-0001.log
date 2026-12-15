@@ -1,0 +1,214 @@
+board.sh stm32mp257f-dk: board lease: ** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh <board-host>: shard-0001: build 2f540d984 boot uboot-sd image sha256 31d23be3d1decff3 footprint 200339456
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 5507 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0001 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=62s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record records/<board-host>/gles2-2f540d98-p1/run/shard-0001/20261215-0313-shard-0001-31d23be3/INDEX.txt
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.line.wide_line_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.line.wide_line_z_clip
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.line.wide_line_z_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.line.wide_line_z_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.point_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.point_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.point_z_clip
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.point_z_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.point_z_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.wide_point_clip
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.wide_point_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.wide_point_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.wide_point_z_clip
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.wide_point_z_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.point.wide_point_z_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.large_poly_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.large_poly_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.large_poly_z_clip
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.large_poly_z_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.large_poly_z_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_0
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_0_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_0_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_1
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_10
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_10_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_10_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_11
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_11_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_11_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_1_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_1_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_2
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_2_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_2_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_3
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_3_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_3_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_4
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_4_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_4_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_5
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_5_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_5_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_6
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_6_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_6_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_7
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_7_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_7_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_8
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_8_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_8_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_9
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_9_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.multiple_9_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_attrib_clip
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_attrib_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_attrib_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_z_clip
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_z_clip_viewport_center
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon.poly_z_clip_viewport_corner
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.poly_fan
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_at_origin_0
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_at_origin_1
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_at_origin_2
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_at_origin_3
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_at_origin_4
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_near_edge_0
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_near_edge_1
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.polygon_edge.quad_near_edge_2
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_neg_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_neg_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_neg_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_x_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_neg_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_neg_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_neg_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_x_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_one.clip_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_neg_x_neg_y_and_pos_x_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_neg_x_neg_y_pos_z_and_pos_x_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_neg_x_pos_y_pos_z_and_pos_x_neg_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_neg_y_and_pos_x_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_neg_y_neg_z_and_pos_x_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_neg_y_neg_z_and_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_neg_y_pos_z_and_pos_x_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_x_neg_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_x_neg_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_x_neg_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_x_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_x_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_x_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_neg_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_x_neg_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_x_neg_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_x_neg_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_x_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_x_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_x_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_y
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_y_neg_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_and_pos_y_pos_z
+03:14:15 deqp: Pass dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.clip_neg_x_and_pos_x_neg_y_and_neg_x_pos_y
+03:14:15 DONE!
+03:14:15 deqp: done: 125 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+03:14:15 deqp: summary: 125 cases begun, 125 with a result, 0 without
+03:14:15 yakogl: draws refused 0
+03:14:15 deqp: PASS
+03:14:15 yk-record: 594b0201 00000001 00000000 00000000
+03:14:15 board: holding 0 s, then the reset
+03:14:15 mp2: board: run over: PSCI SYSTEM_RESET at 5507 ms

@@ -1,0 +1,214 @@
+board.sh stm32mp257f-dk: board lease: ** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh <board-host>: shard-0022: build 2f540d984 boot uboot-sd image sha256 0685637f642f9b73 footprint 200339456
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 16546 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0022 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=71s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record records/<board-host>/gles2-2f540d98-p1/run/shard-0022/20261215-0345-shard-0022-0685637f/INDEX.txt
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_always
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_equal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_gequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_greater
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_lequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_less
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_never
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_notequal
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_no_depth
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_invert
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_keep
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_replace
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_invert
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_keep
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_replace
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_zero
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_zero
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_invert
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_keep
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_replace
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_invert
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_keep
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_replace
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_zero
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_zero
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_invert
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_keep
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_replace
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_zero
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr_wrap
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_invert
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_keep
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_replace
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_zero
+03:46:27 deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_replace_decr
+03:46:27 DONE!
+03:46:27 deqp: done: 125 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+03:46:27 deqp: summary: 125 cases begun, 125 with a result, 0 without
+03:46:27 yakogl: draws refused 0
+03:46:27 deqp: PASS
+03:46:27 yk-record: 594b0201 00000001 00000000 00000000
+03:46:27 board: holding 0 s, then the reset
+03:46:27 mp2: board: run over: PSCI SYSTEM_RESET at 16546 ms

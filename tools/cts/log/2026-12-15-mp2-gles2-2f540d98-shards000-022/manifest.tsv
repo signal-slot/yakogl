@@ -1,0 +1,25 @@
+# shard plan: mp2-deqp-shards.py cases.txt --out shards --budget-ms 12500 --max-bytes 16383 (no --times: 100 ms a case), over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt at 2f540d98: 17,165 cases, 138 shards; the rows of part 1 (shards 0..22), the plan's own manifest.tsv columns plus part and image
+index	cases	est_ms	file	part	image
+0	125	12500	shard-0000.txt	1	2f540d98
+1	125	12500	shard-0001.txt	1	2f540d98
+2	125	12500	shard-0002.txt	1	2f540d98
+3	125	12500	shard-0003.txt	1	2f540d98
+4	125	12500	shard-0004.txt	1	2f540d98
+5	125	12500	shard-0005.txt	1	2f540d98
+6	125	12500	shard-0006.txt	1	2f540d98
+7	125	12500	shard-0007.txt	1	2f540d98
+8	125	12500	shard-0008.txt	1	2f540d98
+9	125	12500	shard-0009.txt	1	2f540d98
+10	125	12500	shard-0010.txt	1	2f540d98
+11	125	12500	shard-0011.txt	1	2f540d98
+12	125	12500	shard-0012.txt	1	2f540d98
+13	125	12500	shard-0013.txt	1	2f540d98
+14	125	12500	shard-0014.txt	1	2f540d98
+15	125	12500	shard-0015.txt	1	2f540d98
+16	125	12500	shard-0016.txt	1	2f540d98
+17	125	12500	shard-0017.txt	1	2f540d98
+18	125	12500	shard-0018.txt	1	2f540d98
+19	125	12500	shard-0019.txt	1	2f540d98
+20	125	12500	shard-0020.txt	1	2f540d98
+21	125	12500	shard-0021.txt	1	2f540d98
+22	125	12500	shard-0022.txt	1	2f540d98

@@ -1,0 +1,25 @@
+# one row per run shard of part 1, measured on the DK through tools/board.sh; run_ms is the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the runner's verdict line's rc, verdict and result
+index	part	cases	est_ms	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+0	1	125	12500	7487	600000	1.2	71	117	0	8	0	0	rc=0 verdict=done result=record:APP
+1	1	125	12500	5507	600000	0.9	62	125	0	0	0	0	rc=0 verdict=done result=record:APP
+2	1	125	12500	6583	600000	1.1	73	125	0	0	0	0	rc=0 verdict=done result=record:APP
+3	1	125	12500	6471	600000	1.1	58	125	0	0	0	0	rc=0 verdict=done result=record:APP
+4	1	125	12500	5781	600000	1.0	71	125	0	0	0	0	rc=0 verdict=done result=record:APP
+5	1	125	12500	9014	600000	1.5	70	125	0	0	0	0	rc=0 verdict=done result=record:APP
+6	1	125	12500	19317	600000	3.2	84	125	0	0	0	0	rc=0 verdict=done result=record:APP
+7	1	125	12500	4761	600000	0.8	58	125	0	0	0	0	rc=0 verdict=done result=record:APP
+8	1	125	12500	4129	600000	0.7	64	125	0	0	0	0	rc=0 verdict=done result=record:APP
+9	1	125	12500	4128	600000	0.7	57	125	0	0	0	0	rc=0 verdict=done result=record:APP
+10	1	125	12500	6402	600000	1.1	71	125	0	0	0	0	rc=0 verdict=done result=record:APP
+11	1	125	12500	12038	600000	2.0	64	125	0	0	0	0	rc=0 verdict=done result=record:APP
+12	1	125	12500	12513	600000	2.1	73	125	0	0	0	0	rc=0 verdict=done result=record:APP
+13	1	125	12500	162647	600000	27.1	215	125	0	0	0	0	rc=0 verdict=done result=record:APP
+14	1	125	12500	4907	600000	0.8	71	125	0	0	0	0	rc=0 verdict=done result=record:APP
+15	1	125	12500	5402	600000	0.9	61	125	0	0	0	0	rc=0 verdict=done result=record:APP
+16	1	125	12500	5095	600000	0.8	58	125	0	0	0	0	rc=0 verdict=done result=record:APP
+17	1	125	12500	5153	600000	0.9	70	125	0	0	0	0	rc=0 verdict=done result=record:APP
+18	1	125	12500	5852	600000	1.0	58	125	0	0	0	0	rc=0 verdict=done result=record:APP
+19	1	125	12500	6339	600000	1.1	63	125	0	0	0	0	rc=0 verdict=done result=record:APP
+20	1	125	12500	6429	600000	1.1	58	125	0	0	0	0	rc=0 verdict=done result=record:APP
+21	1	125	12500	12375	600000	2.1	74	125	0	0	0	0	rc=0 verdict=done result=record:APP
+22	1	125	12500	16546	600000	2.8	71	125	0	0	0	0	rc=0 verdict=done result=record:APP
