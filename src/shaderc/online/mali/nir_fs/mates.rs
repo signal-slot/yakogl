@@ -132,14 +132,15 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
 /// `FADD.v2f16` of one lane each). An instruction whose own pairs share
 /// their sources is left as it was ([`lane_tree`]).
 /// The lanes of the vector `fadd`, `fmul`, `ffma` ([`Fs::pair_lane`]),
-/// `fmin`, `fmax`, or `sin`, `cos` or `log2` of a varying's lanes
-/// ([`raw_transc`]) that 16-bit lane `v` is one of, and their count.
+/// `fmin`, `fmax`, or `sin`, `cos`, `log2` or `pow` of a varying's lanes
+/// ([`raw_transc`]; `pow`'s: deqp_ffwd_pow_pow_mediump_vec3) that 16-bit
+/// lane `v` is one of, and their count.
 pub(super) fn vector_lanes(f: &Fs<'_>, v: Val) -> Option<([Val; 4], usize)> {
     if let Some((lanes, _, w)) = f.pair_lane(v, None) {
         return Some((lanes, w));
     }
     let Val::Lane(n, 0) = v else { return None };
-    let kernel = raw_transc(f, v) && !matches!(f.alu_of(v), Some((Alu::Fpow, _)));
+    let kernel = raw_transc(f, v);
     if f.nir.nodes[n as usize].bits != 16 || !(kernel || matches!(f.alu_of(v), Some((Alu::Fmin | Alu::Fmax, _)))) {
         return None;
     }
