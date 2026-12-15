@@ -30,12 +30,13 @@
 //!
 //! The `encode` and `lanecycle` references are not byte-equal at the tip:
 //! each of those tests is ignored with its outcome quoted. The `lanecycle`
-//! ones are refused by name ([`PINNED`], [`OPERAND`]): the cycle is gone
-//! (plan #402 fix-irindex), and since plan #336's bx49-fold-fix the walk
-//! keeps lane w's `(2.0 * b) * 0.0` a product as Mesa does (the walk had
-//! folded it to 0.0, a wrong value beside Mesa's -0.0 or NaN) and does not
-//! lower that lane. The lowering removes the `ignore` and the entry in
-//! `PINNED` or `DIFFERS` together.
+//! ones compile with other words than Mesa's ([`DIFFERS`]: the cycle is
+//! gone, plan #402 fix-irindex): the walk folds lane w's `(2.0 * b) * 0.0`
+//! to the constant 0.0 (the value but for the sign of a zero or a NaN),
+//! where Mesa keeps it a product of the pair (plan #494 fix-ba65-regress,
+//! which undid the refusal of plan #336's bx49-fold-fix;
+//! tests/mali_ba65_regress.rs). The lowering removes the `ignore` and the
+//! entry in `PINNED` or `DIFFERS` together.
 //! `defects_pinned` runs now: it asserts each pinned reference's refusal,
 //! that each of `DIFFERS` compiles and differs, and names every one that
 //! moved.
@@ -73,14 +74,14 @@ fn defects_encode_reduced() {
 }
 
 #[test]
-#[ignore = "refused: lane w's kept (2.0 * b) * 0.0 is not lowered (OPERAND); pinned by defects_pinned"]
+#[ignore = "differs: lane w's (2.0 * b) * 0.0 is the constant 0.0, Mesa keeps the pair's product (one FMA.v2f16); pinned by defects_pinned"]
 fn defects_lanecycle_fs() {
     let _one = one_at_a_time();
     mali_ref::assert_matches("deqp_defects_lanecycle_fs");
 }
 
 #[test]
-#[ignore = "refused: lane w's kept (2.0 * b) * 0.0 is not lowered (OPERAND); pinned by defects_pinned"]
+#[ignore = "differs: lane w's (2.0 * b) * 0.0 is the constant 0.0, Mesa keeps the pair's product (one FMA.v2f16); pinned by defects_pinned"]
 fn defects_lanecycle_reduced() {
     let _one = one_at_a_time();
     mali_ref::assert_matches("deqp_defects_lanecycle_reduced");
@@ -102,26 +103,17 @@ fn defects_widelane_uniftype_float() {
 const ENCODE: &str = "a vertex shader whose active attributes take more than 16 locations, without the link's \
                       locations (glBindAttribLocation), is not lowered yet";
 
-/// The `lanecycle` pair's refusal (it was `Defect(LaneCycle)`, then
-/// compiled with lane w folded to 0.0): Mesa keeps `2b * 0.0` a product of
-/// the pair (`U16_TO_U32 r0, r0^.h0`, then one `FMA.v2f16`), the walk keeps
-/// the product (nir_fs.rs `const_product` folds no product by ±0.0) and
-/// refuses it by name.
-const OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
-
 /// Every refused reference and the refusal its program's compile gives now
 /// (the `encode` ones: the program's vertex shader with no bindings; with
 /// their bindings they compile and differ, see their tests).
-const PINNED: &[(&str, &str)] = &[
-    ("deqp_defects_encode_max_cond_float", ENCODE),
-    ("deqp_defects_encode_reduced", ENCODE),
-    ("deqp_defects_lanecycle_fs", OPERAND),
-    ("deqp_defects_lanecycle_reduced", OPERAND),
-];
+const PINNED: &[(&str, &str)] =
+    &[("deqp_defects_encode_max_cond_float", ENCODE), ("deqp_defects_encode_reduced", ENCODE)];
 
-/// The references that compile with other words than Mesa's: none since
-/// the `lanecycle` pair is refused ([`OPERAND`]).
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's: the
+/// `lanecycle` pair (it was `Defect(LaneCycle)`), lane w's `(2.0 * b) *
+/// 0.0` folded to 0.0 (nir_fs `const_product`) where Mesa keeps `2b * 0.0`
+/// a product of the pair (`U16_TO_U32 r0, r0^.h0`, then one `FMA.v2f16`).
+const DIFFERS: &[&str] = &["deqp_defects_lanecycle_fs", "deqp_defects_lanecycle_reduced"];
 
 /// The references that compile byte-equal (their tests run).
 const MATCHED: &[&str] = &["deqp_defects_widelane_uniftype_float"];

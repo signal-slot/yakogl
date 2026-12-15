@@ -135,6 +135,11 @@ pub struct Fs<'s> {
     /// An identity on every lane is folded at the link (the walk's `Fmul`
     /// and `Fadd` arm), so its operand is the colour's own lane.
     pub(super) folded: [u8; MAX_VARYINGS],
+    /// Each varying location's lanes a product by ±0.0 read that the
+    /// constant-product rule folded away ([`Fs::op`]'s `fmul(#a, fmul(b,
+    /// #c))`): Mesa keeps such a lane's product beside a computed lane and
+    /// loads them, so the layout keeps them read ([`layout`]).
+    pub(super) zero_kept: [u8; MAX_VARYINGS],
     /// The values of the lanes the walk made one lane at a time from a
     /// pair of 16-bit lanes `nir_lower_alu_width` splits (a mixed
     /// constructor's constants across two pairs, the `Fmul` and `Fadd`

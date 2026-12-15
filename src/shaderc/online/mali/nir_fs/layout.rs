@@ -542,7 +542,11 @@ pub fn layout(
         };
         let Some(node) = node else { continue };
         for comp in 0..4u8 {
-            let reached = c.iter().any(|&root| reaches(f, root, Val::Lane(node, comp)));
+            /* a lane a product by ±0.0 read that the walk folded to its
+             * constant is read: Mesa keeps that product and loads it
+             * ([`Fs::zero_kept`]) */
+            let kept = (loc as usize) < MAX_VARYINGS && f.zero_kept[loc as usize] >> comp & 1 != 0;
+            let reached = kept || c.iter().any(|&root| reaches(f, root, Val::Lane(node, comp)));
             match loc {
                 POINT_COORD => pcoord |= reached,
                 FRAG_Z => fz |= reached,
