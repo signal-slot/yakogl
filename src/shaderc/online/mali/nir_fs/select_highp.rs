@@ -1049,7 +1049,7 @@ pub fn select32(f: &Fs<'_>) -> bool {
     let sel32 = |v: Val| {
         matches!(v, Val::Lane(n, _) if matches!(
             f.nir.nodes[n as usize],
-            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, ..] } if f.mask16(m)
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, ..] } if f.mask16(m) || f.mask32(m)
         ))
     };
     c.iter().any(|&v| sel32(v))

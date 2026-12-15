@@ -42,7 +42,7 @@ tools/shaders/es100/fmods2.frag: ok
 tools/shaders/es100/fragcentre.frag: ok
 tools/shaders/es100/fragcoord.frag: ok
 tools/shaders/es100/fragz.frag: ok
-tools/shaders/es100/frontfacing.frag: Valhall: control flow (if, a loop, a return before the end) is not lowered yet
+tools/shaders/es100/frontfacing.frag: ok
 tools/shaders/es100/hdrcolor.frag: ok
 tools/shaders/es100/hdrquad.vert: ok
 tools/shaders/es100/hdrscale.frag: ok

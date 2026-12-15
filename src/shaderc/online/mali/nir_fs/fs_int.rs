@@ -5,6 +5,27 @@
 use super::*;
 
 impl<'s> Fs<'s> {
+    /// `v` is the 32-bit mask of an integer compare of a mediump shader, or
+    /// Mesa's `ior` / `iand` chain of them: an `ivec`'s `!=` / `==` lowered
+    /// per lane (`nir_lower_alu_to_scalar` of `bany_inequal` /
+    /// `ball_iequal`; deqp_cflow2_rnd_cond12's `ICMP_OR.u32.ne.m1 r1, r2^,
+    /// 0xFFFFFFFF, r1^`, deqp_ctrlres_fs_ivec_uniform_eq's `ICMP_AND.u32.eq`
+    /// and `LSHIFT_AND.i32`). Integers and their booleans stay 32 bits in a
+    /// mediump shader ([`Fs::int_lane`]).
+    pub(super) fn mask32(&self, v: Val) -> bool {
+        fn chain(f: &Fs<'_>, v: Val, depth: u8) -> bool {
+            let Val::Lane(n, 0) = v else { return false };
+            match f.nir.nodes[n as usize] {
+                NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. } => true,
+                NirNode { kind: Kind::Alu(Alu::Ior | Alu::Iand), bits: 32, width: 1, src: [a, b, _] } => {
+                    depth < 8 && chain(f, a, depth + 1) && chain(f, b, depth + 1)
+                }
+                _ => false,
+            }
+        }
+        !self.prec.highp && chain(self, v, 0)
+    }
+
     /// A 32-bit integer node of a mediump shader ([`Fs::int_lane`]),
     /// CSE'd (`nir_opt_cse`), made by IR instruction `at`.
     pub(super) fn int32(&mut self, op: Alu, src: [Val; 3], at: usize) -> Result<Val, MaliError> {

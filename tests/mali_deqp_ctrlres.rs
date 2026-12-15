@@ -34,7 +34,11 @@ mod mali_ref;
 /// `deqp_ctrlres_` prefix. `vs_nested_long` (CT-4, plan #387 mali-train-5f):
 /// its nested `if` writes only values a later store overwrites, so its
 /// selects are dead and the flat `if` after it is the shader's only one.
-const LOWERED: &[&str] = &["vs_nested_long"];
+///
+/// `fs_ivec_uniform_eq` (plan #494 ctrl-fs-intcond): its `ivec4 ==` is the
+/// 32-bit `iand` chain of lane compares, the colour joined at 32 bits
+/// (walk_if.rs `sel32_lanes`).
+const LOWERED: &[&str] = &["vs_nested_long", "fs_ivec_uniform_eq"];
 
 /// The references that compile with other words than Mesa's (none yet).
 const DIFFERS: &[&str] = &[];
@@ -115,9 +119,9 @@ fn fs_ivec_nested() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec_nested");
 }
 
-/// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.23` (CT1 step 3; refused at `nir_fs.rs:5578`).
+/// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.23`: byte-equal
+/// since plan #494 ctrl-fs-intcond.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fs_ivec_uniform_eq() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec_uniform_eq");
 }

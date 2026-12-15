@@ -25,6 +25,8 @@
 //! - `fs_frontfacing`: `shaders.builtin_variable.frontfacing`
 //! - `fs_int_cond`: `fragment_ops.interaction.basic_shader.69`
 //! - `fs_int_cond_colour`: `shaders.random.conditionals.fragment.79`
+//! - `fs_ivec_eq_comb23`: `shaders.random.conditionals.combined.23`
+//! - `fs_ivec_ne_comb12`: `shaders.random.conditionals.combined.12`
 //! - `fs_loop_break_continue`: `shaders.loops.do_while_uniform_iterations.mixed_break_continue_fragment`
 //! - `fs_return_static_loop`: `shaders.return.return_in_static_loop_dynamic_fragment`
 //! - `fs_shaderlib_and`: `shaders.conditionals.if.compound_statement_vertex`
@@ -72,6 +74,21 @@
 //! `fs_float_cond_varying` the algebraic rules' (`d + 0.001 >= 1.25`), and
 //! `fs_cond14` (drawn for this item) the pair path's operand refusal (the
 //! join is read by fp16 arithmetic after the `if`).
+//!
+//! Plan #494 ctrl-fs-intcond flattens a mediump fragment `if` on an integer
+//! compare's 32-bit mask, or on the `ior` / `iand` chain of an `ivec`'s
+//! `!=` / `==` (nir_fs `Fs::mask32`), its colour joined at 32 bits with no
+//! `S16_TO_S32` (walk_if.rs `sel32_lanes`: each side's conversions where
+//! that side stored the colour, then a `CSEL.u32.eq` per lane).
+//! `fs_ivec_eq_comb23` and `fs_ivec_ne_comb12` were drawn for it from the
+//! dEQP-GLES2 program index (`tools/cts/deqp-es2-programs.sh`, VK-GL-CTS
+//! 93bca01) with `tools/mali/deqp_ref.sh --instrument shim`.
+//! `fs_ivec_eq_comb23` is byte-equal; `fs_ivec_ne_comb12` compiles with
+//! other words ([`DIFFERS`]): its `FMA.v2f16` reads a uniform and two
+//! words of an fp16 `vec4` constant, which Mesa keeps as `IADD_IMM.i32`
+//! moves (`bi_opt_copy_prop.c:90` propagates no constant into an
+//! instruction that reads the FAU), where the selection pushes them to the
+//! FAU and moves them from there.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_ctrlflow
@@ -140,8 +157,9 @@ fn ctrlflow_fs_float_cond_varying() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_float_cond_varying");
 }
 
+/// `if (gl_FrontFacing)` of two constant colours: the 32-bit mask's
+/// `CSEL.u32.eq` per lane (plan #494 ctrl-fs-intcond).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ctrlflow_fs_frontfacing() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_frontfacing");
 }
@@ -155,6 +173,21 @@ fn ctrlflow_fs_int_cond() {
 #[ignore = "refused as a gap; checked by contract"]
 fn ctrlflow_fs_int_cond_colour() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_int_cond_colour");
+}
+
+/// `ivec4 - ivec4(i, i, h, g) == f`, the varyings constants at the link:
+/// Mesa's 30 words (plan #494 ctrl-fs-intcond).
+#[test]
+fn ctrlflow_fs_ivec_eq_comb23() {
+    mali_ref::assert_matches("deqp_ctrlflow_fs_ivec_eq_comb23");
+}
+
+/// `ivec2 !=` of an `ivec2` uniform: compiles, its constants moved from
+/// the FAU where Mesa has `IADD_IMM.i32` ([`DIFFERS`]).
+#[test]
+#[ignore = "compiles with other words (the fp16 constant vector's moves); checked by contract"]
+fn ctrlflow_fs_ivec_ne_comb12() {
+    mali_ref::assert_matches("deqp_ctrlflow_fs_ivec_ne_comb12");
 }
 
 #[test]
@@ -279,10 +312,18 @@ const MATCHED: &[&str] = &[
      * varyings as undefs compiles (`feq(undef, undef)` folds, instr_float.rs),
      * so the link folds the `if` on the vertex shader's constants */
     "deqp_ctrlflow_fs_cond28_link",
+    /* plan #494 ctrl-fs-intcond: an `if` on an `ivec`'s `==`, joined at
+     * 32 bits on the integer mask */
+    "deqp_ctrlflow_fs_ivec_eq_comb23",
+    "deqp_ctrlflow_fs_frontfacing",
 ];
+
+/// The references that compile with other words than Mesa's: the
+/// constant moves of `fs_ivec_ne_comb12` (see the module's text).
+const DIFFERS: &[&str] = &["deqp_ctrlflow_fs_ivec_ne_comb12"];
 
 /// The contract of every `deqp_ctrlflow_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_ctrlflow_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_ctrlflow_", MATCHED, DIFFERS);
 }
