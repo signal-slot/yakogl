@@ -56,6 +56,9 @@ mod mali_ref;
 /// (`F16_TO_F32`, the subtraction's negation a modifier at fp32), narrowed
 /// at the mediump local's store, beside the fp16 lanes of the converted
 /// varying (nir_fs.rs `int_sum_colour16`, `int_sum_order`, `fuse16_lanes`).
+/// `rnd_tex140` since plan #494 fix-halfswap-c1: a colour word of two lanes
+/// of one load in two pairs is `MKVEC.v2i16` of the halves of the load's
+/// conversions (nir_fs/halfswap.rs).
 const LOWERED: &[&str] = &[
     "hp_fract",
     "hp_length_vec2",
@@ -63,6 +66,7 @@ const LOWERED: &[&str] = &[
     "hp_out_param",
     "hp_sqrt_vec3",
     "rnd_sconv36",
+    "rnd_tex140",
     "seq_side",
     "struct_nested",
 ];
@@ -142,9 +146,9 @@ fn rnd_swz4() {
 
 /// `random.texture.fragment.140`: three overwritten stores (two of them
 /// products of int uniforms), then `gl_FragColor = a.rbag`; Mesa's program is
-/// that swizzle alone, a `gl_FragColor` lane form still refused.
+/// that swizzle alone: two `MKVEC.v2i16` of the halves of the load's two
+/// conversions (plan #494 fix-halfswap-c1, nir_fs/halfswap.rs).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_tex140() {
     mali_ref::assert_matches("deqp_mixprec2_rnd_tex140");
 }

@@ -68,6 +68,7 @@ mod fs_node;
 mod fs_reads;
 mod fs_rules;
 mod fs_width;
+mod halfswap;
 mod instr;
 mod instr_alu;
 mod instr_arith;
