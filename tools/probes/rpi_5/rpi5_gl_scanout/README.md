@@ -6,8 +6,8 @@ G2 and G3 of `docs/notes/rpi5-gl-scanout.md`: full-screen V3D 7.1 frames
 rendered straight into our own 32 bpp XBGR8888 HVS6 plane, shown by swapping
 channel 0's list pointer at vblank between two plane slots, then the
 firmware's list restored. Part of P11 (Display, U3) of
-`docs/notes/pre-study-rpi5.md`, ROADMAP stage 5 (issue #7). Not run on the
-board yet: the board session is G4.
+`docs/notes/pre-study-rpi5.md`, ROADMAP stage 5 (issue #7). G4 ran on the
+board and passed; the session record is at the end of this file.
 
 The probe is two halves on code that is already board-proven:
 
@@ -177,3 +177,34 @@ The screenshot is the confirmation for that. It also does not prove that
 the byte order is right on screen: that the V3D's R lands in the HDMI red
 channel can only be seen in the screenshot, or proven by a later scanout
 read-back. G4 records both.
+
+## Session record (G4, G5)
+
+One run on the Raspberry Pi 5 (BCM2712 D0, V3D 7.1) through
+`tools/board.sh pi5 run` with `BOARD_END_RE` as above, leased
+`target:rpi5`, `target:rpi5-display` and `target:rpi5-console`. Its record is
+the slice `tools/cts/log/2026-12-11-pi5-ref-78b1388f/`: `README.md` (what
+ran, against which commit, image and command), `console.txt` (the probe's
+console) and `verdicts.txt` (`verdicts.sh`'s output on it, exit 0, PASS).
+
+What it settled, in the terms of this README:
+
+- the verdict comes from the registers (`LPTRS`, `DL.LACT`, `FRCNT`, the list
+  words before and after) and the byte read-backs of the two plane buffers:
+  every frame rendered, read back with 0 wrong pixels, guard rows unchanged,
+  orientation ok, plane format XBGR8888; every swap landed in vblank and was
+  picked up; the firmware's list restored byte-equal except the declared
+  hardware-written word; the board came back to Linux by the watchdog;
+- the decisions of G2 (VA window, guard rows, Y, sizes) held on the board,
+  and the edge rows below the picture were not written;
+- the screenshots (`target:rpi5-display`) are confirmation only: by eye they
+  agree with the XBGR8888 byte order and show that the HVS fetched our
+  buffers. They are not in the slice (the login screen prints the board's
+  addresses) and decide nothing;
+- the note's open point on which GPU cache flush makes a render visible to the
+  HVS stayed answered by the read-back plus the screenshot, not by a latch
+  bit.
+
+Not done, as a next step: a textured frame in the plane (the texture path is
+on main), which needs a new draw in `src/gl_frame.c` and its own board
+session. No probe code changed for this record.
