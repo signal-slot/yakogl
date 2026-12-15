@@ -8,7 +8,6 @@
 # the committed fbload_fbload.nir.sha, and small dumps and streams. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali nir_refs self-test
 # gate-row: run: tools/gate/rows/mali-nir-refs.sh
-# gate-row: scope: mali
 set -u
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_nir_refs.py 2>&1) ||
   { printf '%s\n' "$out" | tail -30; exit 1; }

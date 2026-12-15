@@ -12,7 +12,6 @@
 # runs every time.
 # gate-row: row: tools   board.sh dry-run matrix and replays
 # gate-row: run: no_board_env tools/board_selftest.sh
-# gate-row: scope: tools
 #
 # board_selftest.sh - tools/board.sh without a board (tools/check.sh runs it).
 #

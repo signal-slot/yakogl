@@ -6,7 +6,7 @@
 # FIFO, and the FIFO is never inside the checkout.
 # gate-row: row: tools   check.sh runs: scratch directories and the jobserver FIFO are the run's own
 # gate-row: run: tools/check_run_dirs_selftest.sh
-# gate-row: scope: tools local
+# gate-row: scope: local
 #
 # Two tools/check.sh runs in one checkout at once keep out of each other's
 # directories (issue #25435). Each run here is a --pool-demo whose extra

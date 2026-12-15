@@ -44,7 +44,7 @@
 //! image at the GL core's address, a depth/stencil kept in the tile buffer),
 //! and every entry must still occur.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(feature = "gpu-v3d71")]
 
 mod v3d71_table_rig;

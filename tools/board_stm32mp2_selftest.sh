@@ -13,7 +13,6 @@
 # images every time.
 # gate-row: row: tools   board-stm32mp2.sh dry-run matrix, env edits and replays
 # gate-row: run: tools/board_stm32mp2_selftest.sh
-# gate-row: scope: tools
 #
 # board_stm32mp2_selftest.sh - tools/board-stm32mp2.sh without a board
 # (tools/check.sh runs it: "tools   board-stm32mp2.sh dry-run matrix, env edits and replays").

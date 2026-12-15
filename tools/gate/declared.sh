@@ -24,10 +24,6 @@
 # <command>` comes here as the rows check_rows.py made of the command's words
 # (the cts-selftest.sh checks). A row made for the readers of a lane
 # (`for:<lane>`) is planned by its first reader (FOR_READERS), not here.
-#
-# A scope of `@path` is the scopes of the declaring path by this script's
-# map of paths (scopes_of), `tools` where the path reaches every row: the
-# self-tests' rows (the caller has loaded the paths' claims).
 # declared_rows <lines of --blocks>: plan them.
 declared_rows() {
   while IFS=$'\x1f' read -r -a block; do
@@ -38,16 +34,8 @@ declared_rows() {
       read -r -a plan_if <<< "${block[12]}"
       "${plan_if[@]}" >/dev/null 2>&1 || continue
     fi
-    if [ "${block[3]}" = @path ]; then
-      scopes_of "${block[1]}"
-      [ "$SCOPES_OF" != all ] || SCOPES_OF=tools
-      # shellcheck disable=SC2086  # a path may have two scopes, one word each
-      scope $SCOPES_OF
-    else
-      scope "${block[3]}"
-    fi
-    # the root test targets the row runs (`tests:`): a change confined to
-    # tests/ that reaches one reaches the row, or its gap
+    scope "${block[3]}"
+    # the root test targets the row runs (`tests:`)
     # shellcheck disable=SC2086  # the targets are words
     [ -z "${block[11]}" ] || tests_row ${block[11]}
     if [ -n "${block[8]}" ]; then

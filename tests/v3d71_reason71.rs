@@ -15,7 +15,7 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_reason71
 //! ```
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![allow(dead_code)]
 #![cfg(feature = "gpu-v3d")]
 

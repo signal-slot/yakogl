@@ -10,7 +10,7 @@ ROW_USES=
 # (`for-readers: NAME` in its block, tools/check_rows.py), as the fields of
 # its block, until it is planned. Such a row is not planned where its block
 # stands: the first `uses` line of the plan's order that reads the lane
-# plans it just before its own row, under that row's scopes; when the plan
+# plans it just before its own row, with that row's marks; when the plan
 # skips it there, the first planned reader plans it (lane_writers). So what
 # it makes is made exactly when a row of the run reads it, and not at all
 # when none does.
@@ -22,8 +22,8 @@ uses() {
   done
   ROW_USES="$*"
 }
-# for_readers_row <lane>: plan the row that makes the lane, here, under the
-# scopes of the row being declared, whose own lines stay as they are.
+# for_readers_row <lane>: plan the row that makes the lane, here, with the
+# marks of the row being declared, whose own lines stay as they are.
 for_readers_row() {
   local key=$ROW_KEY needs=$ROW_NEEDS how=$ROW_NEEDS_HOW w=$ROW_WEIGHT tests=$ROW_TESTS
   local -a b
@@ -165,7 +165,7 @@ lane_deps() {
 # A row that reads a lane (r:NAME) reads what the lane's writer (w:NAME)
 # made, and a fresh checkout has none of it. So a planned reader plans the
 # lane's last writer before it when the plan skipped that writer, however
-# either was chosen (scopes, a changed row definition, a program that reads
+# either was chosen (a changed row definition, a program that reads
 # check.sh, the reads record, --local), and the writer's own reads the same
 # way. Lanes only ordered rows before: PR #25403's gate ran the api coverage
 # row (its tool names check.sh) without the yakogl-capi build that makes the
@@ -184,7 +184,7 @@ declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=()
 ROWS_REFUSED=0
 LANE_PULL=0
 ONLY_PULLER_LEFT=1
-# lane_skipped <uses> <scopes> <label> <key> <needs> <needs how> <command...>
+# lane_skipped <uses> <marks> <label> <key> <needs> <needs how> <command...>
 lane_skipped() {
   local u saved
   saved=$(printf '%q ' "$@")

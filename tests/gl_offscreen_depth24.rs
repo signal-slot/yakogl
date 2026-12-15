@@ -39,7 +39,7 @@
 //! here.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "report-es2"))]

@@ -13,8 +13,7 @@ writes the newest such record found among the last runs of gate.yml on
 main (a scheduled or dispatched run, finished, red or green: a row that
 failed has no record in it). Reads GITHUB_API_URL, GITHUB_REPOSITORY and
 GH_TOKEN from the environment. Exit 0 with the file written; exit 1 and a
-line saying why when there is none: the run then reaches its rows by their
-scopes, as without a record. Issue #25328.
+line saying why when there is none: the run then runs every row. Issue #25328.
 """
 import io
 import json

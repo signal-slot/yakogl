@@ -48,7 +48,7 @@
 # profiles' and targets' settings, incremental) and the cc crate's (a build
 # script's C compiler and flags), and every variable a build script of the
 # workspace reads (rerun-if-env-changed) or the code compiles in (env!,
-# option_env!), found in the source as tools/check_scope_selftest.sh checks.
+# option_env!), found in the source.
 # git grep looks for the two fixed strings every match holds and grep -oE
 # takes the names from those lines: git grep -E with this pattern spent
 # 0.7-1.9 s and 5-6 CPU seconds over the tree at each start of check.sh,

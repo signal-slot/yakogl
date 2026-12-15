@@ -184,10 +184,9 @@ They took about 33 s and 31 s while the Qt Quick 3D sources were in the
 corpus (until #1509), most of it the GC7000 selection's dead-code pass on
 their largest material shaders.
 
-`tools/check.sh --changed` (the scope map) does not help a shared-layer
-change: `src/gl/draw.rs`, `src/shaderc/online/*` and `tools/check.sh`
-select every row ("scopes: all"); `src/vivante/*` selects a subset; a
-document selects 2. Plan sizes at `ab919063` (`YAKOGL_CHECK_PLAN=1
+`tools/check.sh --changed` (the reads record, section 3.1) does not help a
+shared-layer change much: `src/gl/draw.rs` and `src/shaderc/online/*` are
+read by most rows; `src/vivante/*` reaches a subset; a document few. Plan sizes at `ab919063` (`YAKOGL_CHECK_PLAN=1
 tools/check.sh <args> | grep -c '^plan'`, nothing built, 4-core host): the
 full plan lists 540 rows, `--quick` 480, and `--no-clippy --changed HEAD`
 with a `src/gl` change 501 (plus 40 clippy rows left to the nightly). The
@@ -215,22 +214,17 @@ skips nothing a change can reach.
 
 ### 3.1 Run only what the change reaches (exists)
 
-`tools/check.sh --changed <base>` selects rows by the scopes of the changed
-paths. A directory claims the paths under it with a `check.rows` file
-(`scope: <words>`, and `paths: <globs>` for files in a directory others
-share, such as `tests/v3d_*`); a path takes the scopes of the nearest claim
-above it (`tools/check_rows.py --scopes`), and a path nobody claims reaches
-every row. Under `tools/`, the last claim of `tools/check.rows` takes every
-path the claims before it leave (scope `tools`), so a new tool reaches the
-tools rows, and a recorded row of another scope that reads it through the
-reads record below. Documents keep one rule in `path_scopes` of
-`tools/gate/scope.sh`: they reach every `tools` row (issue #25243), for the rows the reads record
-below does not answer for. On a pull
+`tools/check.sh --changed <base>` runs the rows the change reaches. A row
+runs when (a) the change touches a path the reads record says the row reads
+(a directory it listed counts, so a new file in a directory it walks
+reaches it), (b) the change touches the row's own definition (its
+`check.rows` block, its script's header, its command, below), or (c) the
+record has no entry for the row: a new row, a row that failed or was a gap
+when the record was made, a row whose trace cannot be trusted, or no record
+at all. There is no other map from paths to rows. On a pull
 request the gate runs `--changed <merge-base with main>`; nightly on main's
 tip it runs every row (not after each merge, and not again on a commit
-that already passed one: the owner, 2026-10-25). A document or a one-GPU
-change is already small this way. A shared-layer change is not, and the
-next two mechanisms carry it.
+that already passed one: the owner, 2026-10-25).
 
 **The reads record** (issue #25328). The nightly on main runs every
 process under `tools/reads/rowtrace.so` (`YAKOGL_CHECK_READS_RECORD`): an
@@ -253,73 +247,71 @@ artifact `gate-reads`, never committed). A run that did not reach its end
 (a timeout, a cancel) still leaves the record of the rows that ended: the
 workflow merges them. The first design reduced one trace of the whole run
 at its end, and the first two nightlies with it (2026-12-07, timed out at
-5 h; 2026-12-08, its runner lost at 2 h 20 min) left no record: until one
-existed, every pull request reached its rows by their scopes (a document
-or tools change, about 325 rows). A pull request's run fetches
+5 h; 2026-12-08, its runner lost at 2 h 20 min) left no record. A pull request's run fetches
 the newest such record (`tools/ci/fetch_reads_record.py`) and `--changed`
-reaches a row the record answers for by what it read, not by its scopes:
+reaches a row by what it read, each path of the pull request's diff taken
+against the record's commit:
 a document reaches the rows that read it, and a change of `src/gl` reaches
-the test rows that compile it and no tools row. A path the pull request
-adds or removes reaches the rows that list its directory, that looked for
-it by name, or whose `git ls-files` pathspecs match it. The record does
-not answer, and the row reaches by its scopes as before, when the row is
+the test rows that compile it and no tools row. A path that did not exist
+at the record's commit (the pull request adds it, or main added it since)
+reaches the rows that list its directory, that looked for it by name, or
+whose `git ls-files` pathspecs match it, and also the rows that read a
+file main modified since the record whose text at the merge base names
+it: a whole word of its path, its basename or its stem, or for Rust
+`mod <stem>` (`mod <dir>` for `<dir>/mod.rs`). Main's change since the record reaches no row otherwise; a row
+that started to read an existing file through that change is not seen
+until the next nightly's record, the trade-off of not running every row
+main's change reaches. The record does
+not answer, and the row runs, when the row is
 not in it (new; failed or a gap in that run; or its own program is not
-among its reads, so the trace cannot be trusted), when its definition
-differs from the record's commit's script (`script_rows_changed`; when the
-machinery differs, no row), when the change from the record's commit to
-the merge base reaches it (it may read other files now), or when there is
-no record. An added path the record cannot answer for reaches every row
-by its scopes, recorded or not: a target cargo would find (cargo's
-discovery of `tests/<t>.rs` and the like is not traced), a Cargo manifest
-or lock file, or a path `.gitignore` ignores. The log says `check.sh: reads
-record of <commit>: N row(s) answer by what they read, M of them reached;
-K added path(s) it cannot answer for`. `tools/check_reads_selftest.sh`
-checks the library, the record and the plan, a reached and an unreached
-row for each rule, the #25243 case among them.
+among its reads, so the trace cannot be trusted), or when its definition
+differs from the record's commit's script (`script_rows_changed`, the
+rows' definitions only: machinery that changed on main since the record
+changes no row's reads). Every row runs when there is no record, when the
+pull request's own diff changes the machinery (the parts of `check.sh` no
+row's definition holds, below: the rows' shells run that code without
+reading a file, so no record names it), or when the change adds a path
+`.gitignore` ignores (no trace sees a build reading it). A new target cargo
+would find in `tests/`, `examples/`, `benches/` or `src/bin/` (cargo's
+discovery is not traced) reaches the rows that built every target there
+(they read the roots of two or more: a whole-suite or `--all-targets`
+build); the row that builds just that target is new and runs anyway. A new
+`Cargo.toml`, `Cargo.lock`, `build.rs`, `src/main.rs` or `src/lib.rs`
+reaches the rows that read the package's `Cargo.toml`. The log says `check.sh:
+reads record of <commit>: N row(s) answer by what they read, M of them
+reached; K added path(s) cargo would find as a target`.
+`tools/check_reads_selftest.sh` checks the library, the record and the
+plan, a reached and an unreached row for each rule, the #25243 case among
+them.
 
-**A change confined to `tests/`** (the scope `tests`; any `tests/` path the
-GPU-named scopes above do not claim, and `tools/release/redaction-scan.allow`)
-runs the cargo test rows, the rows every change reaches (fmt, the licence
-audit) and the tree key row below, and no image, driver, sample, aarch64,
-table or other tool row. In those
-rows it builds, lints and runs only the integration test targets it reaches
+**A change confined to `tests/`** builds, lints and runs, in the cargo
+test rows it reaches, only the integration test targets it reaches
 (`tools/check_tests_reach.py`): a changed `tests/<name>.rs` is the target
 `<name>`; a changed module or file under a `tests/` subdirectory reaches
 every target that pulls it in (`mod`, `#[path]`, `include!`) or names it,
-a fixture the targets that name it. The scan of the whole tree for private
-values is the row `tools   redaction scan` (scope `licence`, every change
-reaches it), not a test target. The rules about the text of `tests/` are not a test
-target: they are the row `tools   source rules` (`tools/source_rules.py`),
-which every `.rs` file of `tests/` reaches (scope `treekey`). The explicit per-target rows (V3D, fragdepth, knobs, the
-glmark2 corpus) are selected by their target, whatever their GPU scope; the
-whole-directory V3D row (`--tests` with the `gpu-v3d` feature set, about
-4,990 tests, 445 s on 2026-11-17) is reached by every `tests/` change and
-does not narrow to targets; a
-function that runs a root target says so with `tests_row <target>`. When the
-script cannot tell what a file reaches it runs every target of the test
-rows (still not every row); a fixture that something outside `tests/` also
-reads, and a mix with `src/` or any other `all` path, select every row. The
-log says `check.sh: tests scope: targets ...`. The nightly run on main is
-the backstop.
+a fixture the targets that name it. A row narrows so when the change
+reaches it only through paths under `tests/`; a row it reaches through
+another path, or a fixture the script cannot place, runs every target. The
+whole-directory V3D row (`--tests` with the `gpu-v3d` feature set) does not
+narrow to targets; a function that runs a root target says so with
+`tests_row <target>`. The log says `check.sh: tests: targets ...`. The
+nightly run on main is the backstop.
 
 **The tree key row** (`tools   tree key: every path a test names is under
 TEST_TREE_PATHS`) scans the test code for string literals that name a file
 of the tree. It fails when one is not under `TEST_TREE_PATHS`: the test
 cache would not see a change of that file (section 3.2). It is a file scan
 of a few seconds, with no build (`tools/check_tree_key_scan.py`). It reads
-the `.rs` files under `TREE_KEY_SCAN_DIRS` in `tools/gate/scope.sh` (`src`,
+the `.rs` files under `TREE_KEY_SCAN_DIRS` in `tools/gate/tests.sh` (`src`,
 `tests`, `tools/yakogl-tools/src`, `tools/precompile/src`, `driver/rust/src`
-and the samples' `check/src`). A change of one of them, or of the scan,
-reaches the row (scope `treekey`); the map and the scan read the same list.
-So a pull request that only adds a test runs it, and a docs change does
-not. Before #7819 the scan was a part of the test cache self-test (scope
-`tools`), and new tests turned main red six times.
+and the samples' `check/src`). Its record lists those directories, so a
+new test file reaches it, and a docs change does not.
 
 **A change of `tools/check.sh`** runs the rows whose definition it changed,
 not every row (issue #25313: 36 of 53 slow every-row pull request runs had
 `tools/check.sh` among their reasons, 27 as the only one). The merge base's
 script and the pull request's each list their rows' definitions
-(`YAKOGL_CHECK_ROW_DEFS=1`): a row's label, its command, its scope, `uses`,
+(`YAKOGL_CHECK_ROW_DEFS=1`): a row's label, its command, its marks, `uses`,
 `rowkey`, `needs` and `tests_row` lines, the environment it starts in, the
 functions its command names and every function those name, and the values
 of the variables those functions name. A row is run when it is new or its
@@ -333,24 +325,21 @@ the shell (`cd`, `exec`, `trap`, `umask`, `ulimit`, `set`, `shopt`,
 before this rule) or a label is not unique. The log says
 `tools/check.sh changed the definition of N row(s)` and names them, or
 `every row: tools/check.sh (outside the row definitions: ...)` with the
-parts. `tools/check_scope_selftest.sh` pins each rule. Listing the rows
+parts. `tools/check_reads_selftest.sh` pins the rows a definition change
+runs. Listing the rows
 takes about 7 s per script. The nightly run on main runs every row: the
 backstop for a program that reads `check.sh` through another one.
 
 **A change of only rows** (`check.rows` files, or row definitions in
 `tools/check.sh`, and nothing of the engine) runs exactly the rows it added
-or changed, the rows whose program reads `tools/check.sh` (the scope
-self-test `check.sh --changed: ...` among them, which checks this rule
-itself) and the rows every change reaches (scope `all`, the licence audit);
-no row by a scope. It is the same comparison as above: the merge base's
-script lists its rows with the merge base's `check.rows` files and script
-headers (`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its own, and a
-row whose label, command, scope (a block's default scope is its
-directory's claim), `uses`, `rowkey`, `needs` or environment differs is
-run. A claim that changed reaches the scopes its paths had and have
-(`claim_changes`), as a change of those paths would; a `check.rows` file
-the collector refuses, on either side, is every row. An engine change in
-the same diff wins: every row.
+or changed, the rows whose program reads `tools/check.sh`, and the rows
+that read the changed files. It is the same comparison as above: the merge
+base's script lists its rows with the merge base's `check.rows` files and
+script headers (`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its
+own, and a row whose label, command, marks, `uses`, `rowkey`, `needs` or
+environment differs is run; a `check.rows` file the collector refuses, on
+either side, is every row. An engine change in the same diff wins: every
+row.
 
 A block's `row:` line is the row's label: a kind padded to eight columns
 and a text, or, with `kind: none`, the whole line (`cargo fmt --check`, the
@@ -362,10 +351,7 @@ A row that runs one tracked script is declared in that script's header
 in a `check.rows` file, so two pull requests that add two tools do not edit
 one shared file. A row whose check is more than one command is such a
 script of its own, under `tools/gate/rows/`. A change of the script, its
-header included, reaches the
-scopes of the script's path, and the collector refuses a header row whose
-scope shares none of them and is not `all` (which every change reaches), so
-a changed header row always runs. That is
+header included, reaches the row: the row reads its script. That is
 why the keys only a header has are not part of a row's definition:
 `gap-unless: <command>` (the row is a gap, with the command's output as its
 text, unless the command exits 0 when the row is planned) and
@@ -377,7 +363,7 @@ definitions of the two scripts are listed in the same mode.
 
 The feature sets the whole suite runs in are declared too: a block
 `suite: <features>` in a `check.rows` file (the top one holds them), with
-`also: <scope>...` for scopes beside the set's GPU and `tests`.
+`also: local` when its rows are in the `--local` set.
 `tools/check.sh` makes each set's `clippy` and `test` rows itself, in the
 order of the blocks, because what they build depends on the run (the
 targets a change of `tests/` reaches, the targets an earlier row of the
@@ -386,7 +372,7 @@ run already ran); the first block is the set of `--quick`. They are the
 
 A row that runs root test targets from a script names them in `tests:
 <target>...` (`tests/<target>.rs`): `tools/check.sh` cannot see a `--test`
-in the command, and a change confined to `tests/` reaches the rows of the
+in the command, and a change confined to `tests/` narrows those rows to the
 targets it reaches (the corpus rows, `tools/gate/rows/tools-glmark2-corpus.sh`
 and `v3d71-corpus.sh`).
 
@@ -404,13 +390,12 @@ The rows the test files declare (`//! gate: test ...`) and the rows of the
 self-tests no row names are planned by the same loop of `tools/check.sh` as
 the rows of the `check.rows` files: `tools/check_rows.py --test-blocks` and
 `tools/check_selftests.py --blocks` print them in the form of `--blocks`
-(a self-test's scope is `@path`: the scopes of its path, `tools` where the
-path reaches every row).
+(a self-test's row has no mark).
 
 A row that makes what other rows read, and has no reason to run without
 them, says `for-readers: <lane>` (a lane it writes): it is planned just
 before the first row of the plan's order that reads the lane (`uses:
-r:<lane>`), under that row's scopes, and not at all in a plan with no
+r:<lane>`), when that row runs, and not at all in a plan with no
 reader (the tier tables, `tools/gate/rows/precompile-tier-tables.sh`, for
 the rows that build with `YAKOGL_PRECOMPILED_TABLE`). `@tree/` in a command
 word is the checkout's path and a slash.
@@ -430,14 +415,12 @@ check.sh to every rule about it: the definitions are read from the script
 with each part's text in the place of its line, so a change of a part
 selects the rows whose definition it changed, or every row when it changes
 the machinery, and text that moves between check.sh and a part changes
-nothing. To the scopes a part is every row (its claim in
-`tools/gate/check.rows`), which is what a change of it reaches when the
-definitions cannot be compared. The readers of check.sh's text
-(`tools/check_selftests.py`, `tools/check_scope_readers.py`, the
+nothing. A change of a part whose definitions cannot be compared is every
+row. The readers of check.sh's text (`tools/check_selftests.py`, the
 self-tests that take a function out of it) read the parts with it.
 
-The parts, in the order check.sh loads them. Before its arguments:
-`scope.sh` (a path's scopes). After them: `run_dirs.sh` (the run's
+The parts, in the order check.sh loads them, after its arguments:
+`run_dirs.sh` (the run's
 directories, the pruning of a row's builds; it loads `lib.sh` and
 `cargo.sh`), `log.sh` (the log's entries, `gap`, a self-test's row),
 `change.sh` (what `--changed` and `--local` reach), `select.sh` (which
@@ -467,12 +450,10 @@ How often it applies, measured on main's history from 2026-12-07 00:19 to
 a `check.rows` file; 4 (0.8 %) touched nothing else (3 only
 `tools/check.sh`, 1 `tools/check.sh` and `tools/check.rows`, none only
 `check.rows` files). The other 32 also changed code or tests, which reach
-their rows by their own scopes. So the rule cuts every-row runs for few
+their rows by what those rows read. So the rule cuts every-row runs for few
 diffs, but each of those was a full run before (#23638 changed one row's
-feature list and ran every row). `tools/check_scope_selftest.sh` pins the cases: a
-changed row block runs that row and what a change of no row runs, and
-nothing else; an engine change, alone or with a row change, runs every
-row.
+feature list and ran every row). `tools/check_reads_selftest.sh` pins
+the cases: a changed row runs, and an engine change runs every row.
 
 ### 3.2 Never redo work whose inputs did not change (new)
 
@@ -706,7 +687,7 @@ test row stay on pull requests.
 
 - `tools/check.sh --no-clippy` (or `YAKOGL_CHECK_NO_CLIPPY=1`) leaves out
   every row whose label starts with `clippy`. The summary counts them apart
-  ("N clippy rows left to the nightly"); they are not skips of the scope map
+  ("N clippy rows left to the nightly"); they are not skips of `--changed`
   and not gaps, so a pull request's green is still "0 failed, 0 gap(s)".
   `--quick` and `--local` keep their rows unless the flag is given.
 - `gate.yml`: the `pull_request` run passes `--no-clippy`; the schedule
@@ -756,9 +737,8 @@ Every network call of the script goes through one function (`Api.http`);
 (a comment, no second issue), a green run (no call), and a log with two
 failed rows (both named, an inner check.sh's FAIL line not). Each case is
 one JSON file (its job status, gate log, API responses and expected calls):
-JSON needs no licence header, and every path of the change is in the
-`tools` scope of `tools/check.sh`, so a change to the script or its cases
-reaches the tools rows (the self-test's row among them, through
+JSON needs no licence header, and a change to the script or its cases
+reaches the rows that read them (the self-test's row, through
 `tools/check_selftests.py`) and not every row.
 
 The nightly full run on main stays the proof of the whole; it is also the
@@ -1046,8 +1026,7 @@ with its own flags). Two defects of the tests:
   at the end, name every check line of the script that did not run
   (issue #25329). A new self-test uses them and pins no count.
 
-Why this change in particular. `Cargo.toml` selects every row (the scope map
-of tools/check.sh), so a change of a profile runs the full 2 h 45 min to
+Why this change in particular. `Cargo.toml` is read by most rows, so a change of a profile runs the full 2 h 45 min to
 3 h 30 min gate on `refs/pull/N/merge`, where a typical pull request runs a
 few rows; and with no DWARF the builds end sooner, so the rows' test phases
 overlap more. Every race of a test that two rows share, and every red that
@@ -1182,12 +1161,8 @@ line), a `tools/*_selftest.sh` the map did not know in 102 (alone in 52),
 ### 6.3 What changed on 2026-11-27
 
 - `gate.yml` sets `CARGO_INCREMENTAL=0` for every job: the second table.
-- A self-test the map does not know (`tools/<tool>_selftest.sh`) reaches
-  the tools rows, not every row (`path_scopes` in `tools/gate/scope.sh`). The
-  gate already gives such a file a row of its own under its path's scope
-  (the loop over `tools/check_selftests.py`), and `tools/check_scope_selftest.sh`
-  requires of every row that names a self-test that the self-test's path
-  reaches it.
+- A self-test no row names (`tools/<tool>_selftest.sh`) gets a row of its
+  own (the loop over `tools/check_selftests.py`), which its change reaches.
 - A whole-suite test row (`cargo test --features F` with no target, and the
   V3D row's `--tests`) builds only the targets of `tests/` that hold code
   in `F`: `tools/check_live_tests.py` reads each file's head and names the
@@ -1206,31 +1181,7 @@ line), a `tools/*_selftest.sh` the map did not know in 102 (alone in 52),
   targets it calls empty ran a test and each of the other 347 ran at least
   one.
 
-### 6.4 Narrowed scopes (fullscope-narrow)
-
-A path that no `check.rows` claims, and every shared layer, reaches every row
-("scopes: all"). These paths were claimed `all` only because nothing named
-them; each is read by the rows of the new scope alone (found by searching the
-tree for every reader of the name, tests, rows and scripts). The claims are in
-the `check.rows` of the path's directory; `tools/check_scope_selftest.sh` has
-one `want` line per row of the table.
-
-| path | old scope | new scope | the rows it now skips on a pull request run in |
-|---|---|---|---|
-| `tools/mp2s_*.sh`, `tools/mp2_*.sh` (the DK standalone session scripts, named one by one), `tools/board-session-lib.sh`, `tools/imx95_bbm_record.sh` | all | tools | the nightly full run of `gate.yml` (cron 17:00 UTC; every row). `main-watch.yml` runs the tools and docs rows only, so it repeats what the pull request ran and does not cover the skipped rows. |
-| `tools/license_audit.allow` | all | tools licence | the nightly full run (the licence row is also reached by every pull request). |
-| `tools/release/snapshot-exclude`, `tools/release/testdata/*` | all | tools licence | the nightly full run. |
-
-Kept at `all` on purpose, after looking at their readers: `src/gl`,
-`src/osal`, `src/shaderc`, `src/msaa_hw` (an unconditional module of the
-library, so it is compiled by every GPU's rows), `include/`, `capi/`,
-`zephyr/` and `tools/yakogl.ver` (the library of every image, the C build of
-every configuration), `Cargo.*`, `build.rs`, and the engine files of
-`tools/` (`check.sh`, `check_rows.py`, `check_reads.py`,
-`check_live_tests.py`, `check_rustc_slot.py`, `tools/reads/rowtrace.c`).
-Nothing verified today is dropped: a skipped row runs in the nightly.
-
-### 6.5 The host-test feature-set rows: what each adds (feature-rows-dedup)
+### 6.4 The host-test feature-set rows: what each adds (feature-rows-dedup)
 
 The nine whole-suite test rows of `CONFIGS` in `tools/check.sh` build and
 run the library's unit tests and every target of `tests/` that holds code in
@@ -1338,7 +1289,7 @@ change of that file reaches.
 ## 7. The scheduled check of main (`main-watch.yml`)
 
 The gate runs the rows a pull request's diff reaches, and the full set once a
-night. A change that breaks a row outside its own scope therefore stays on
+night. A change that breaks a row it did not reach therefore stays on
 main until the nightly (2026-11-30: 15.5 h of red pull requests).
 `.github/workflows/main-watch.yml` closes most of that gap at a small cost.
 
@@ -1352,9 +1303,8 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   check. The cost of a skipped run is a few seconds on a runner; it still
   takes a self-hosted runner slot, so the rest of the job is conditional.
 - **Whole-tree checks first.** After the checkout, `tools/ci/whole_tree.sh`:
-  `check_rows.py --blocks` and `--claims`, `check_scope_readers.py` and
-  `source_rules.py`. They need python3 and git only (seconds each, but
-  minutes for the scope readers check), so they run before the environment
+  `check_rows.py --blocks` and `source_rules.py`. They need python3 and
+  git only (seconds), so they run before the environment
   step and do not depend on it. They are the checks two
   pull requests can each pass and break together (a row declared in two
   `check.rows` files; a file one adds that a row of the other reads), which
@@ -1363,22 +1313,16 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   that is the next step's, or the nightly's.
 - **Rows.** The environment steps are those of `gate.yml` (the entries
   `tools/cts/deps.toml` marks `job_built`, `deps-env.sh --build-job`: one
-  list, in `deps.toml`), then `tools/check.sh --no-clippy --changed HEAD` with
-  `YAKOGL_CHECK_PATHS` naming `tools/ci/main_watch.py` and four documents
-  (`docs/ci.md`, `docs/es2-cts-failures.md`, the i.MX8MP glmark2 by-eye note,
-  `README.md`): the `tools` and `docs` scopes and the three one-document rows
-  (`ctsdoc`, `gmverdicts`, `onecommit`), plus the rows every diff reaches.
-  No GPU, test, archive or Zephyr row and no clippy row. No option of
-  `check.sh` was added (`YAKOGL_CHECK_PATHS` already stands in for the diff).
+  list, in `deps.toml`), then `tools/check.sh --no-clippy --changed
+  <the record's commit>` with the newest reads record: the rows main's
+  change since the record reaches, by the rule of a pull request's diff,
+  the rows whose definition changed since it and the rows the record has
+  no entry for; every row when there is no record. On a busy day that is
+  most rows. No clippy row.
 - **Red.** A failed run calls `tools/ci/red_main_issue.py` in a job of its
   own, as the nightly does (section above): an issue labelled `nightly-red`,
   or a comment on the open one. The script's "last green run" is looked up in
   `gate.yml` only (`WORKFLOW` in it); a main-watch green is not seen there.
-- **Cost per day.** At most 3 runs, each about 25–30 minutes of one 8-vCPU
-  machine when it runs (the `tools` rows were 75 row-minutes of the full run's
-  529, in 305 rows, run 4 at a time; plus a warm environment step of a few
-  minutes): **at most about 1.5 runner-hours a day, about 0.5 on a day main
-  does not move or the nightly has just passed, against about 3.2 for one
-  full run.** These are estimates from the full run's row times, not
-  measured runs: the first runs of the workflow should replace them here.
+- **Cost per day.** At most 3 runs. A run's rows are what main changed
+  since the nightly reaches. Not measured yet.
 - Left alone: `gate.yml`'s pull-request path and every timeout.

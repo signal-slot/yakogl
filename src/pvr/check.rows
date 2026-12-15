@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: pvr
-
 # The image configuration with the host's test support (the in-process
 # compiler and no offline table), built and linted, not tested: see the
 # GC7000's row in src/vivante/check.rows.
 row: clippy  host-test,gpu-powervr,shaderc-online,no-shader-table (no tests: see BUILD_ONLY_CONFIGS)
 run: cargo clippy --no-default-features --features host-test,gpu-powervr,shaderc-online,no-shader-table --lib
-scope: pvr
 
 # The PowerVR build with the test knobs in (`test-knobs`), linted: the
 # library and tests/. The back end's and the GL core's tests of that build,
@@ -16,7 +13,6 @@ scope: pvr
 # tools/gate/rows/pvr-knob-tests.sh.
 row: clippy  host-test,gpu-powervr,shaderc-online,test-knobs
 run: cargo clippy --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --all-targets
-scope: pvr
 
 # The `pvr-instance-divisor` feature: PowerVR hardware instance divisors up
 # to 0xffff (the back end's max_instance_divisor). Linted with every target
@@ -24,19 +20,16 @@ scope: pvr
 # end's tests run with it on.
 row: clippy  host-test,gpu-powervr,shaderc-online,pvr-instance-divisor
 run: cargo clippy --no-default-features --features host-test,gpu-powervr,shaderc-online,pvr-instance-divisor --all-targets
-scope: pvr
 
 row: test    host-test,gpu-powervr,shaderc-online,pvr-instance-divisor (--lib pvr::backend::)
 run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features --features host-test,gpu-powervr,shaderc-online,pvr-instance-divisor
   --lib pvr::backend::
-scope: pvr
 
 # The library as an image takes it (no `host-test`, the bare-metal target):
 # see the GC7000's row in src/vivante/check.rows.
 row: clippy  osal-zephyr,gpu-powervr,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
 run: cargo clippy -p yakogl -p yakogl-pvr -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-powervr,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
-scope: pvr
 
 # yakogl-pvr is a package of its own, so its unit tests (the back end's:
 # `pvr::` and the hooks' `backend::tests`) are in no row of the library's
@@ -49,54 +42,45 @@ scope: pvr
 # knob-driven tests; the `pvr-instance-divisor` one above.
 row: test    yakogl-pvr host-test,gpu-powervr
 run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features --features host-test,gpu-powervr
-scope: pvr
 
 row: test    yakogl-pvr host-test,gpu-powervr,report-es2
 run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features --features host-test,gpu-powervr,report-es2
-scope: pvr
 
 row: test    yakogl-pvr host-test,gpu-powervr,shaderc-online
 run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online
-scope: pvr local
+scope: local
 
 row: test    yakogl-pvr host-test,gpu-powervr,shaderc-online,report-es2
 run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online,report-es2
-scope: pvr
 
 row: clippy  yakogl-pvr host-test,gpu-powervr
 run: cargo clippy -p yakogl-pvr --no-default-features --features host-test,gpu-powervr --all-targets
-scope: pvr
 
 row: clippy  yakogl-pvr host-test,gpu-powervr,report-es2
 run: cargo clippy -p yakogl-pvr --no-default-features --features host-test,gpu-powervr,report-es2 --all-targets
-scope: pvr
 
 row: clippy  yakogl-pvr host-test,gpu-powervr,shaderc-online
 run: cargo clippy -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online --all-targets
-scope: pvr local
+scope: local
 
 row: clippy  yakogl-pvr host-test,gpu-powervr,shaderc-online,report-es2
 run: cargo clippy -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online,report-es2 --all-targets
-scope: pvr
 
 # The image configuration, the compiler and no table at all.
 row: clippy  yakogl-pvr host-test,gpu-powervr,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online,no-shader-table --lib
-scope: pvr
 
 # The sets of the rows above that the library's CONFIGS do not have: the
 # test knobs and the instance divisors.
 row: clippy  yakogl-pvr host-test,gpu-powervr,shaderc-online,test-knobs
 run: cargo clippy -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online,test-knobs --all-targets
-scope: pvr
 
 row: clippy  yakogl-pvr host-test,gpu-powervr,shaderc-online,pvr-instance-divisor
 run: cargo clippy -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online,pvr-instance-divisor --all-targets
-scope: pvr

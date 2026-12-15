@@ -32,21 +32,18 @@
 # gate-row: run: tools/gate/rows/v3d71-corpus.sh glmark2
 # gate-row: gap-unless: tools/gate/rows/v3d71-corpus.sh --probe glmark2
 # gate-row: quick: no
-# gate-row: scope: v3d v3d71 precompile tools
 # gate-row: tests: shaderc71_glmark2_corpus
 #
 # gate-row: row: test    dEQP-GLES2 shader library at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_es2_corpus.rs)
 # gate-row: run: tools/gate/rows/v3d71-corpus.sh es2
 # gate-row: gap-unless: tools/gate/rows/v3d71-corpus.sh --probe es2
 # gate-row: quick: no
-# gate-row: scope: v3d v3d71 precompile tools
 # gate-row: tests: shaderc71_es2_corpus
 #
 # gate-row: row: test    harvested dEQP-GLES2 programs at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_deqp_programs.rs)
 # gate-row: run: tools/gate/rows/v3d71-corpus.sh programs
 # gate-row: gap-unless: tools/gate/rows/v3d71-corpus.sh --probe programs
 # gate-row: quick: no
-# gate-row: scope: v3d v3d71 precompile tools
 # gate-row: tests: shaderc71_deqp_programs
 set -u
 config=host-test,gpu-v3d,shaderc-online,no-shader-table

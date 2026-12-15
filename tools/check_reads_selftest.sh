@@ -38,7 +38,7 @@ trap 'rm -rf "$tmp"' EXIT
 # a package with a test, and build output .gitignore ignores.
 tree=$tmp/tree
 mkdir -p "$tree/docs" "$tree/tools" "$tree/data" "$tree/tests" || exit 1
-for f in docs/a.md docs/b.md tools/a.sh tools/b.sh tools/c.py data/one.txt data/two.txt Cargo.toml tests/t.rs; do
+for f in docs/a.md docs/b.md tools/a.sh tools/b.sh tools/c.py data/one.txt data/two.txt Cargo.toml tests/t.rs tests/v.rs; do
   echo "$f" > "$tree/$f"
 done
 echo build/ > "$tree/.gitignore"
@@ -92,6 +92,10 @@ printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1fx\x1fHEAD\x1f--\x1f*.rs\n' "$root" > "$tr/1
 printf 'P 1.1\ng %s\x1fls-files\x1f--error-unmatch\x1f--\x1fbuild/s/tree.txt\n' "$root" > "$tr/160.5"
 printf 'P 1.1\ng %s/tools\x1f--git-dir=../../other/.git\x1fdiff\n' "$root" > "$tr/170.5"
 printf 'P 1.1\ng %s/tools\x1f--git-dir\x1f%s/.git\x1fdiff\n' "$root" "$root" > "$tr/180.5"
+# row X: reads the package's manifest (a cargo row of the package)
+printf 'P 1.1\no %s/Cargo.toml\n' "$root" > "$tr/190.5"
+# row Y: built every target of tests/ (it read the roots of two of them)
+printf 'P 1.1\no %s/tests/t.rs\no %s/tests/v.rs\n' "$root" "$root" > "$tr/200.5"
 mkdir "$tmp/deps" || exit 1
 printf 'target/x.d: tools/c.py\n\ntools/c.py:\n' > "$tmp/x.d"
 printf 'cargo:rerun-if-changed=%s/docs\n' "$root" > "$tmp/output"
@@ -118,6 +122,8 @@ printf 'd %s\n' "$tmp/t.d" > "$tmp/deps/K"
   printf 'U\tok\t160.5\t-\tls_scratch\n'
   printf 'V\tok\t170.5\t-\tother_git_dir\n'
   printf 'W\tok\t180.5\t-\town_git_dir\n'
+  printf 'X\tok\t190.5\t-\tmanifest\n'
+  printf 'Y\tok\t200.5\t-\tall_targets\n'
 } > "$tmp/rows.tsv"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce "$tr" "$tmp/rows.tsv" "$commit" "$tmp/record.json")
 check "reduce: the record is made" $?
@@ -148,7 +154,7 @@ hasnt "reduce: a row the trace never saw has no record" "H files " "$rec"
 has "reduce: a test binary's reads at run time are its row's, and nothing else of the test tree" \
   "K files data/one.txt tests/t.rs" "$rec"
 has "reduce: a path a test binary or cargo looked for and did not find is a probe" "K probes .cargo/config.toml data/opt.txt" "$rec"
-has "reduce: cargo's listing of tests/ is not in the record (discovery: plan answers it by scopes)" "K dirs " "$rec"
+has "reduce: cargo's listing of tests/ is not in the record (discovery: plan answers it by the manifest)" "K dirs " "$rec"
 has "reduce: the pathspecs of ls-files that prints names, from the top and from a directory" "L ls_names data tools/c.py" "$rec"
 has "reduce: ls-files -s prints what the contents are" "L ls_contents docs" "$rec"
 has "reduce: ls-files with pathspecs reads no whole tree" "L git " "$rec"
@@ -183,9 +189,7 @@ hasnt "plan: git grep -- '*.rs' is not reached by a changed shell script" "want 
 out=$(plan "" HEAD tests/t.rs)
 has "plan: git grep -- '*.rs' is reached by a changed .rs file" "want O" "$out"
 out=$(plan "A" HEAD docs/a.md)
-hasnt "plan: a row whose definition changed since the record answers by its scopes, not its record" "valid A" "$out"
-out=$(plan "ALL" HEAD docs/a.md)
-hasnt "plan: when the machinery changed, no record answers" "valid D" "$out"
+hasnt "plan: a row whose definition changed since the record runs, its record does not answer" "valid A" "$out"
 
 # Rule 1: a test row is reached by what its binaries read, not by the test tree.
 out=$(plan "" HEAD data/two.txt)
@@ -222,9 +226,17 @@ out=$(plan "" HEAD NEW.md)
 has "plan: an added path at the top reaches a row that listed the top" "want M" "$out"
 out=$(plan "" HEAD tests/u.rs)
 has "plan: an added target of a package is wide: cargo's discovery is not traced" "wide tests/u.rs" "$out"
-hasnt "plan: an added target reaches no test row by the record (by scopes, in check.sh)" "want K" "$out"
+has "plan: an added target of tests/ reaches the rows that built every target there" "want Y" "$out"
+has "plan: through tests/ alone, which narrows such a row to the targets reached" "tests Y" "$out"
+hasnt "plan: an added target of tests/ does not reach every reader of the manifest" "want X" "$out"
+out=$(plan "" HEAD build.rs)
+has "plan: an added build.rs is wide" "wide build.rs" "$out"
+has "plan: an added build.rs reaches the rows that read its package's manifest" "want X" "$out"
+hasnt "plan: an added target reaches no row that does not read the manifest" "want K" "$out"
+out=$(plan "" HEAD tests/u.rs docs/a.md)
+hasnt "plan: a row a path outside tests/ reaches is not narrowed" "tests A" "$out"
 out=$(plan "" HEAD build/gen.rs)
-has "plan: an added path .gitignore ignores is wide (its probes are not kept)" "wide build/gen.rs" "$out"
+has "plan: an added path .gitignore ignores reaches every row (its probes are not kept)" "every build/gen.rs" "$out"
 git -C "$tree" rm -q data/two.txt || exit 1
 out=$(plan "" HEAD data/two.txt)
 has "plan: a path removed under a directory a row listed reaches it" "want A" "$out"
@@ -235,15 +247,38 @@ out=$(plan "" HEAD data/one.txt data/two.txt)
 has "plan: removing the last files of a directory changes the listing above it" "want M" "$out"
 git -C "$tree" reset -q --hard || exit 1
 
-# The change from the record's commit to the base: a row it reaches may
-# read other files now, and reaches by its scopes.
+# The change from the record's commit to the base (the drift) reaches no
+# row by itself; a path of the change that is new since the record reaches
+# the readers of a file the drift modified whose text names it (a whole
+# word: the path, its basename, its stem, `mod <stem>`, or for mod.rs its
+# directory).
 echo edited >> "$tree/tools/c.py"
+printf 'see tools/d.py\nmod zz;\nmod qq;\n' >> "$tree/docs/a.md"
 git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
-out=$(plan "" HEAD docs/a.md)
-has "plan: the change since the record is counted (rows E, Q and W read every file, F its dep-info names it)" "drift 1 4" "$out"
-hasnt "plan: a row that read a file changed since the record does not answer by it" "valid F" "$out"
-has "plan: a row the change since the record does not reach still answers" "valid A" "$out"
-has "plan: and is reached by what it read" "want A" "$out"
+out=$(plan "" HEAD tools/b.sh)
+has "plan: the change since the record is counted, its added paths apart" "drift 2 0" "$out"
+has "plan: a row that read a file changed since the record still answers" "valid F" "$out"
+hasnt "plan: the change since the record reaches no row by itself" "want A" "$out"
+has "plan: a path that existed at the record reaches the rows that read it" "want E" "$out"
+hasnt "plan: with no path new since the record, no file is searched for a name" "drift-new" "$out"
+out=$(plan "" HEAD tools/d.py)
+grep -qE '^drift-new 1 1 [0-9]+$' <<<"$out"
+check "plan: a path new since the record, named by one file the drift modified" $?
+has "plan: the readers of that file run (A read docs/a.md, which names tools/d.py)" "want A" "$out"
+out=$(plan "" HEAD tools/e.py)
+has "plan: a new path no modified file names reaches no reader of the drift" "drift-new 1 0 0" "$out"
+hasnt "plan: so A does not run for it" "want A" "$out"
+out=$(plan "" HEAD src/zz.rs)
+has "plan: a new Rust file is named by its stem (mod zz in docs/a.md, which A read)" "want A" "$out"
+out=$(plan "" HEAD src/qq/mod.rs)
+has "plan: a new mod.rs is named by its directory (mod qq)" "want A" "$out"
+out=$(plan "" HEAD src/ww/mod.rs)
+hasnt "plan: the stem of mod.rs names nothing (docs/a.md says mod, not ww)" "want A" "$out"
+echo new > "$tree/data/late.txt" && git -C "$tree" add data/late.txt &&
+  git -C "$tree" -c user.name=t -c user.email=t@t commit -qm late || exit 1
+out=$(plan "" HEAD data/late.txt)
+has "plan: a path the drift added is new since the record: the row that listed its directory at the record runs" "want A" "$out"
+git -C "$tree" reset -q --hard HEAD~2 || exit 1
 
 # Both of cargo's build-dir layouts, as fake target trees: the old one
 # (<profile>/.fingerprint, deps, build/<pkg>-<hash>/output) and the new one
@@ -343,9 +378,9 @@ has "merge: every row's record, each from its own file" "T files docs/a.md" "$re
 
 # check.sh with a record of this tree: a recorded row is reached by what it
 # read, a recorded row that did not read the path is skipped, a row with no
-# record reaches by its scopes; an added document reaches no recorded row
-# that did not list docs/, an added test target reaches the recorded test
-# rows by its scopes and targets (cargo's discovery is not traced).
+# record runs; an added document reaches no recorded row that did not list
+# docs/, an added test target no recorded row that does not read the
+# package's manifest (cargo's discovery is not traced).
 unset YAKOGL_CHECK_CONFIGS MESA_V3D_TREE
 export CONNECTED_DEPS_DIR=$top/build/check/no-layout
 reader="tools   tools/check_rows_selftest.sh"
@@ -368,25 +403,34 @@ gate_plan() {
 gate_plan docs/ci.md > "$tmp/known" &
 gate_plan docs/a-new-document.md > "$tmp/new" &
 gate_plan tests/check_reads_selftest_new_target.rs > "$tmp/newtest" &
+# the record's script with other machinery (a set-up statement more): the
+# record still answers, by the rows' definitions
+sed 's/^LOCAL=0$/LOCAL=0; : other machinery/' tools/check.sh > "$tmp/drift-check.sh" || exit 1
+grep -q '^LOCAL=0; : other machinery$' "$tmp/drift-check.sh" || { echo "FAIL: no set-up line LOCAL=0 in tools/check.sh"; exit 1; }
+YAKOGL_CHECK_READS=$tmp/here.json YAKOGL_CHECK_READS_SCRIPT=$tmp/drift-check.sh YAKOGL_CHECK_PLAN=1 \
+  YAKOGL_CHECK_PATHS=docs/ci.md tools/check.sh --no-clippy --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$tmp/drift" &
 wait
 out=$(cat "$tmp/known")
 has "check.sh: the row that read the document is planned" "plan  $reader" "$out"
 has "check.sh: the recorded row that did not read it is skipped" "skip  $other" "$out"
 has "check.sh: the recorded test row that did not read it is skipped" "skip  $testrow" "$out"
 grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
-check "check.sh: a row with no record reaches by its scopes (a document still reaches the tools rows)" $?
-grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 3 row\(s\) answer by what they read, 1 of them reached; 0 added path\(s\) it cannot answer for' <<<"$out"
+check "check.sh: a row with no record runs" $?
+grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 3 row\(s\) answer by what they read, 1 of them reached; 0 added path\(s\) cargo would find as a target' <<<"$out"
 check "check.sh: it says how many rows the record answers for" $?
+out=$(cat "$tmp/drift")
+has "check.sh: machinery that differs from the record's: the row that read the document is planned" "plan  $reader" "$out"
+has "check.sh: machinery that differs from the record's: a row that did not read it is skipped" "skip  $other" "$out"
 out=$(cat "$tmp/new")
 has "check.sh: an added document reaches no recorded row that did not list its directory" "skip  $other" "$out"
 has "check.sh: an added document does not reach a recorded test row" "skip  $testrow" "$out"
 grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
-check "check.sh: an added document reaches a row with no record by its scopes" $?
+check "check.sh: a row with no record runs for an added document too" $?
 out=$(cat "$tmp/newtest")
-has "check.sh: an added test target reaches the recorded test rows by its scopes and targets" "plan  $testrow" "$out"
+has "check.sh: an added test target does not reach a recorded test row of another target" "skip  $testrow" "$out"
 has "check.sh: an added test target does not reach a recorded tools row" "skip  $other" "$out"
-grep -qE '^check\.sh: reads record of [0-9a-f]{10}: .* 1 added path\(s\) it cannot answer for, by their scopes: .*tests' <<<"$out"
-check "check.sh: it names the added path it cannot answer for, and its scopes" $?
+grep -qE '^check\.sh: reads record of [0-9a-f]{10}: .* 1 added path\(s\) cargo would find as a target' <<<"$out"
+check "check.sh: it counts the added path cargo would find" $?
 
 # A recording run of a real test row (the small package yakogl-tools): a
 # binary that passed before is run again, so the record names what it reads

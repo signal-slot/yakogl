@@ -21,7 +21,6 @@
 # gate-row: row: gen     tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build)
 # gate-row: run: tools/gate/rows/pvr-spm-load.sh
 # gate-row: gap-unless: tools/gate/rows/pvr-spm-load.sh --probe
-# gate-row: scope: pvr
 # gate-row: rowkey: key_spm_load
 # gate-row: quick: no
 set -u

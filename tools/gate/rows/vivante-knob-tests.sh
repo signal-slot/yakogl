@@ -17,7 +17,6 @@
 # gate-row: row: test    host-test,gpu-vivante,shaderc-online,test-knobs (--lib, 25 knob tests by name)
 # gate-row: run: cargo_test_judged tools/gate/rows/vivante-knob-tests.sh -- --no-fail-fast -p yakogl-vivante -p yakogl-gl --no-default-features
 # gate-row:   --features host-test,gpu-vivante,shaderc-online,test-knobs --lib
-# gate-row: scope: vivante
 set -u
 tests=(
   vivante::backend::backend_tests::the_flip_study_draws_a_top_down_target_bottom_up_only_when_asked

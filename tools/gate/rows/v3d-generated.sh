@@ -8,7 +8,6 @@
 # PyYAML, as Mesa's build does.
 # gate-row: row: gen     driver/src/v3d/generated == Mesa's generators on third_party
 # gate-row: run: tools/gate/rows/v3d-generated.sh
-# gate-row: scope: v3d
 set -u
 m=third_party/mesa-26.2.1/src
 g=driver/src/v3d/generated

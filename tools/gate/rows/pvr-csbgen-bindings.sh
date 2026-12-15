@@ -10,7 +10,6 @@
 # the usual places); a gate host without it is a red row.
 # gate-row: row: gen     src/pvr/csbgen.rs + csbgen_wrap.c == bindgen
 # gate-row: run: tools/gate/rows/pvr-csbgen-bindings.sh
-# gate-row: scope: pvr toolscrate
 set -u
 . tools/gate/cargo.sh
 cargo_state row

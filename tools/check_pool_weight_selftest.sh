@@ -19,11 +19,11 @@
 #     loop has some, a sleeping row next to none.
 # And the weights of this tree's rows, from the plan listing
 # (YAKOGL_CHECK_PLAN=weight): a whole-suite test row a quarter of the cores,
-# a row of one test file 1, a Zephyr image row 2, the scope self-test (a
-# `weight:` line) at most the cores; no row above the cores.
+# a row of one test file 1, a Zephyr image row 2, a row with a `weight:`
+# line at most the cores; no row above the cores.
 # gate-row: row: tools   check.sh pool weights: the cores, the order, the rows' weights
 # gate-row: run: tools/check_pool_weight_selftest.sh
-# gate-row: scope: tools local
+# gate-row: scope: local
 set -u
 export LC_ALL=C LANG=C LANGUAGE=C
 cd "$(dirname "$0")/.." || exit 2
@@ -117,7 +117,7 @@ check "8 cores: the whole-suite test rows weigh 2 (got: $(weights "$p8" "$whole"
 check "4 cores: the whole-suite test rows weigh 1 (got: $(weights "$p4" "$whole"))" test "$(weights "$p4" "$whole")" = 1
 check "8 cores: a row of one test file weighs 1" test "$(weights "$p8" '$1 ~ /^test    .*\(tests\/[a-z0-9_]+\.rs\)$/')" = 1
 check "8 cores: a Zephyr image row weighs 2" test "$(weights "$p8" '$1 ~ /^zephyr  /')" = 2
-check "8 cores: the scope self-test (weight: 16) weighs the 8 cores" test "$(weights "$p8" '$1 ~ /^tools   check.sh --changed: /')" = 8
+check "8 cores: a row's own weight line (weight: 2) is its weight" test "$(weights "$p8" '$1 ~ /^tools   host dEQP random shader generator /')" = 2
 check "8 cores: no row weighs more than the cores" test "$(weights "$p8" '1' | tr ' ' '\n' | sort -n | tail -1)" -le 8
 
 checks_end || fails=$((fails + 1))

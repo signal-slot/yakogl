@@ -18,7 +18,6 @@
 # gate-row: row: tools   am62p second stage: mkboot images (stored, deflate, LZ4) decoded by the loader's Rust
 # gate-row: run: tools/gate/rows/tools-am62p-stage2.sh
 # gate-row: gap-unless: tools/gate/rows/tools-am62p-stage2.sh --probe
-# gate-row: scope: tools
 set -u
 if [ "${1-}" = --probe ]; then
   { [ -f "${LZ4:-}" ] && [ -x "$LZ4" ]; } || command -v lz4 > /dev/null 2>&1 && exit 0

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The STM32MP2 board layer's host model (tools/check_rows.py --blocks); its
-# scope is driver/check.rows's claim (drivers).
+# The STM32MP2 board layer's host model (tools/check_rows.py --blocks).
 
 # The show model (show_model.c): board_stm32mp2.c's board_show against a
 # fake LTDC on a simulated clock, one frame boundary per show on the

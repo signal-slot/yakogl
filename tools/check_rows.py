@@ -5,17 +5,14 @@
 
 usage: tools/check_rows.py
        tools/check_rows.py --test-blocks
-       tools/check_rows.py --scopes <path>...
        tools/check_rows.py --blocks
-       tools/check_rows.py --claims
-       tools/check_rows.py --claim-changes <commit>
 
 A root integration test file, tests/<t>.rs, declares the rows of the gate
 that run it in its header, one line per feature set:
 
     //! gate: test <feature>,<feature>,...
     //! gate: test <feature>,<feature>,... every-declared
-    //! gate: test <feature>,<feature>,... also <scope>...
+    //! gate: test <feature>,<feature>,... also local
 
 tools/check.sh gives each declared row the row it had when it was written
 there by hand: the label `test    <features> (tests/<t>.rs)` and the command
@@ -23,60 +20,36 @@ there by hand: the label `test    <features> (tests/<t>.rs)` and the command
 --test <t>`. With `every-declared`, every #[test] of the file must run and
 pass (none ignored, none compiled out): the label is `test    <features>
 (tests/<t>.rs, every declared test)` and the command `every_declared_test
-<t> <features>` (tests_as_declared). The row's scopes are those of its
-feature set (config_scopes in check.sh: the GPU, and precompile), and a
-change that reaches the target reaches the row (tools/check_tests_reach.py).
-`also` names more scopes, for a row that reads more than its own files and
-its GPU's (`v3d71`: the V3D 7.1 files) or that is in the local set
-(`local`). So adding, changing or removing such a row edits only the test
-file.
+<t> <features>` (tests_as_declared). `also local` puts the row in the
+--local set. So adding, changing or removing such a row edits only the
+test file.
 
 Prints one line per row, the fields separated by a tab, sorted by path and
 then in the order of the file:
 
-    test<TAB><features><TAB><t><TAB><form><TAB><also scopes, space-separated>
+    test<TAB><features><TAB><t><TAB><form><TAB><`local` or empty>
 
 <form> is `plain` or `every-declared`: never empty, as a tab is a blank to
 the shell's `read` and two tabs in a row would join two fields.
 
 --test-blocks prints the same rows as --blocks prints a declared row (the
 fields of that mode, below): check.sh plans them with the declared rows.
-The scopes are the feature set's (its GPU's, and `precompile` with the
-precompiled tier) and those of `also`.
 
 Refuses the tree (exit 1, every reason on stderr, nothing on stdout) when a
 `gate:` line would not make the row it says:
 
 - it is in a .rs file that is not a root tests/<t>.rs (no row reads it);
 - its kind is not `test`, or it is not `test`, one feature set, an optional
-  `every-declared` and an optional `also` with one or more scope names;
+  `every-declared` and an optional `also local`;
 - a feature is not one of Cargo.toml's [features];
 - the set has no `host-test`, or not exactly one GPU: one `gpu-*` feature,
   or none and one feature that turns one on (`vivante-st` turns on
-  `gpu-vivante`); the row's scope is its GPU's;
+  `gpu-vivante`);
 - the same file declares the same feature set twice.
 
---scopes <path>...: the scopes a change of each path reaches, one line per
-path: `<path> <scope>...`. A directory claims the paths under it with a
-tracked `check.rows` file of blocks (blank-line separated `key: value`
-lines; `#` starts a comment line):
-
-    scope: v3d v3d71
-
-    paths: v3d_abi.rs tests/v3d_*
-    scope: v3d
-
-A block with `paths:` claims the paths that match one of its globs,
-relative to the file's directory (`*` matches `/` too, as in a shell
-`case`); a block without claims every path under the directory. A path's
-scopes are those of the first block that claims it in the nearest
-`check.rows` above it; a file whose blocks do not claim it passes the
-question to the next one up. A path no block claims reaches every row
-(`all`). Refused (exit 1, the reasons on stderr): a key other than `scope`
-and `paths`, a block without `scope`, a scope that is not a word.
-
 --blocks: the rows the check.rows files and the scripts' headers declare.
-A block with `row:` is a row of the gate, not a claim. A row whose command
+A check.rows file is blocks of blank-line separated `key: value` lines (`#`
+starts a comment line); a block with `row:` is a row of the gate. A row whose command
 runs one tracked script is declared in that script's header; another lives
 in the check.rows file of the directory of what it checks:
 
@@ -85,7 +58,6 @@ in the check.rows file of the directory of what it checks:
 
     row: run     pvr km_check (the Rust kernel side = the C it replaced)
     run: tools/pvr/km/km_check.sh
-    scope: pvr drivers
     uses: w:rgx-target
     rowkey: key_python_row tools/pvr/km
     needs: build/x/y.bin (how to make it)
@@ -105,10 +77,9 @@ in the check.rows file of the directory of what it checks:
   arguments>, the script reading the tests'
   output on stdin and cargo_test's status in CARGO_TEST_STATUS; in a zephyr
   row also zephyr_werror_image and the other zephyr_* helpers).
-- `scope:` the scopes that reach the row (the words of check.sh's `scope`
-  line). Without it, the scopes of the directory's claim: those a change of
-  a file in the directory has (--scopes of the check.rows file's own path,
-  or of the declaring script's).
+- `scope: local`: the row is in the --local set (check.sh's `scope`
+  line). What a change reaches is the reads record's (tools/check_reads.py),
+  not a declaration.
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
@@ -133,12 +104,11 @@ in the check.rows file of the directory of what it checks:
   one state of the host (the reference build that MESA_V3D_TREE replaces).
 - `tests:` the root test targets (tests/<name>.rs, by name) the row runs
   from a script or a function, where check.sh cannot see a `--test` in
-  the command: a change confined to tests/ that reaches one of them
-  reaches the row (or its gap).
+  the command.
 - `for-readers:` a lane the row writes (`uses: w:NAME`). The row is made
-  for the rows that read the lane and has no scope of its own: check.sh
+  for the rows that read the lane and has no marks of its own: check.sh
   plans it once, just before the first row of its plan's order that reads
-  the lane (`uses: r:NAME`), under that row's scopes, and not at all when
+  the lane (`uses: r:NAME`), with that row's marks, and not at all when
   the plan holds no reader. One row for a lane; without `scope:`, `quick:`
   and `gap-unless:`.
 - In a command word, `@tree/` is the checkout's path and a slash (a file a
@@ -159,7 +129,6 @@ A row of the `zephyr` kind builds a Zephyr image:
 
     row: zephyr  rpi_5 x image, -Werror on our C files
     run: zephyr_werror_image rpi_5 driver/samples/zephyr/x rpi_5-x
-    scope: v3d drivers samples
 
 check.sh runs it with its own zephyr rows, inside its ZEPHYR_WS branch
 (after zephyr_werror_image and the other zephyr_* helpers are defined, in
@@ -175,7 +144,6 @@ starts with `#`), each after the prefix `# gate-row: `:
     # The UART phase scan, one verdict per missing phase.
     # gate-row: row: tools   am62p netboot UART phases
     # gate-row: run: python3 tools/am62p_netboot_uart.py --self-test
-    # gate-row: scope: tools drivers
     # gate-row: rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh
     # gate-row:   :(glob)tools/testdata/am62p-netboot-*
 
@@ -183,19 +151,15 @@ A block is a run of consecutive `# gate-row:` lines: any other line, a plain
 comment included, ends it (a comment inside a block is `# gate-row: # ...`).
 What follows the prefix and its blank is read as a line of a check.rows file
 (so `# gate-row:   x` continues the line above). The script stands where
-the check.rows file stands: in the path field, in the reasons, and in the
-default scope (the claim of the script's own path). The scripts are found
+the check.rows file stands: in the path field and in the reasons. The scripts are found
 with one `git grep -F '# gate-row:'` over HEADER_SPECS, so the reads record
 (tools/check_reads.py) counts it as reading the tracked scripts of those
-names, not every file. A change of the script is a change of its rows: it
-reaches the scopes of the script's path, and every row it declares has one
-of them (below).
+names, not every file. A change of the script is a change of its rows.
 
 A block with `suite:` (in a check.rows file) names a feature set the whole
 test suite runs in: check.sh makes its `clippy  <features>` and `test
 <features>` rows (and those of yakogl-shaderc's unit tests in a set with
-the precompiled tier), with the scopes of the set's GPU and `tests`, and
-those of `also:`. The order of the blocks is the order of the rows, and
+the precompiled tier), in the --local set with `also: local`. The order of the blocks is the order of the rows, and
 the first block is the set of --quick:
 
     suite: host-test,gpu-powervr,shaderc-online
@@ -205,18 +169,19 @@ Prints one line per row, sorted by the path of the declaring file and then
 in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
-    <branch> US <declaring path> US <label> US <scopes> US <uses> US
+    <branch> US <declaring path> US <label> US <marks> US <uses> US
     <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick> US <weight>
     US <tests> US <plan-if words> US <command word> US ...
 
 Before the rows, one line for each suite block:
-    suite US <file> US <features> US <scopes of `also:`>
+    suite US <file> US <features> US <`local` or empty>
 <branch> is `zephyr` for a row of the zephyr kind (check.sh's ZEPHYR_WS
 branch), `for:<lane>` for a row made for the readers of a lane, and `row`
 for any other.
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
-than those, a row without `run:`, a label that is not a kind and a text
+than those, a block with neither `row:` nor `suite:`, a `scope:` or `also:`
+other than `local`, a row without `run:`, a label that is not a kind and a text
 (without `kind: none`), a `kind:` other than `none`, a label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
@@ -229,27 +194,9 @@ declared already, a weight that is not a count, a `for-readers:` that is
 not one lane the row writes, a second row for the readers of a lane, a
 `for-readers:` row with `scope:`, `quick:`, `gap-unless:` or `rows-from:`,
 a suite whose features are not Cargo.toml's or lack host-test or one GPU,
-a suite declared twice or in a script's header,
-and every reason --scopes refuses the claims for. In a script's
-header, also: a block without `row:` (a header declares no claim), a
-command that does not run the script (a word of it is the script's path),
-a `scope:` that shares no scope with the script's own path (a change of
-the script, its header included, would not reach the row; unless the path
-reaches `all`, or the row's scope has `all`, which every change reaches),
-and a `# gate-row:` line below the header.
-
---claims: the claims, one line per block in the order --scopes reads them
-(`<directory> TAB <globs, or *> TAB <scopes>`).
-
---claim-changes <commit>: the paths whose scopes the claims of <commit> and
-those of the work tree give differently, one line per path, sorted:
-`<path> TAB <scopes at commit> TAB <scopes now>`. The paths are those
-tracked at either; a check.rows file itself is left out (check.sh compares
-its rows by their definitions). check.sh --changed reaches with them what a
-change of each would reach, so a claim added, removed or narrowed reaches
-the rows of the paths it moved and nothing else. Refused (exit 1, the
-reasons on stderr) when the files of either side are refused: their rows or
-their claims (a syntax error included), so such a change reaches every row.
+a suite declared twice or in a script's header. In a script's header,
+also: a command that does not run the script (a word of it is the
+script's path), and a `# gate-row:` line below the header.
 
 YAKOGL_CHECK_ROWS_AT=<commit>: read the tree of <commit> instead of the work
 tree (the files, the gate lines, Cargo.toml). check.sh lists the row
@@ -267,11 +214,9 @@ import sys
 DECL = re.compile(r"^\s*//!\s*gate:(.*)$")
 ROOT_TEST = re.compile(r"^tests/([a-z0-9_]+)\.rs$")
 FEATURE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-SCOPE = re.compile(r"[a-z0-9]+")
 LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build|zephyr) +\S")
 LANE = re.compile(r"[rw]:[A-Za-z0-9_-]+")
 KEY_FN = re.compile(r"key_[a-z0-9_]+")
-CLAIM_KEYS = ("scope", "paths")
 # a row declared in the header of the script it runs (--blocks): the
 # prefix, and the pathspecs of the scripts that may carry one. Any script
 # whose comments start with `#` can; a directory of row scripts without a
@@ -396,10 +341,9 @@ def rows():
         form = "plain"
         if rest[:1] == ["every-declared"]:
             form, rest = "every-declared", rest[1:]
-        also = rest[1:] if len(rest) > 1 and rest[0] == "also" else []
-        if len(words) < 2 or words[0] != "test" or (rest and not also) or \
-                not all(SCOPE.fullmatch(w) for w in also):
-            bad.append("%s: '%s' is not 'gate: test <features> [every-declared] [also <scope>...]'"
+        also = rest[1:] if rest == ["also", "local"] else []
+        if len(words) < 2 or words[0] != "test" or (rest and not also):
+            bad.append("%s: '%s' is not 'gate: test <features> [every-declared] [also local]'"
                        % (where, text.strip()))
             continue
         features = words[1].split(",")
@@ -420,21 +364,6 @@ def rows():
     return got, bad
 
 
-def feature_scopes(features):
-    """The scopes a feature set reaches (config_scopes of check.sh, which
-    gives them to the suites' rows): its GPU's, and `precompile` with the
-    precompiled tier."""
-    out = ""
-    for word, scope in (("gpu-powervr", "pvr"), ("gpu-vivante", "vivante"), ("vivante-st", "vivante"),
-                        ("gpu-v3d", "v3d"), ("gpu-mali", "mali")):
-        if word in features:
-            out = scope
-            break
-    if "precompiled-shaders" in features:
-        out += " precompile"
-    return out
-
-
 def test_blocks(got):
     """The rows of the test files (rows()) as --blocks lines: the row of a
     plain gate line runs the target with cargo_test; an every-declared one
@@ -442,7 +371,6 @@ def test_blocks(got):
     lines = []
     for row in got:
         _, features, target, form, also = row.split("\t")
-        scopes = feature_scopes(features) + (" " + also if also else "")
         if form == "every-declared":
             label = "test    %s (tests/%s.rs, every declared test)" % (features, target)
             tests, words = target, ["every_declared_test", target, features]
@@ -450,7 +378,7 @@ def test_blocks(got):
             label = "test    %s (tests/%s.rs)" % (features, target)
             tests, words = "", ["cargo_test", "--no-fail-fast", "--no-default-features", "--features", features,
                                 "--test", target]
-        lines.append(US.join(["row", "tests/%s.rs" % target, label, scopes, "", "", "", "", "", "", "", tests, ""]
+        lines.append(US.join(["row", "tests/%s.rs" % target, label, also, "", "", "", "", "", "", "", tests, ""]
                              + words))
     return lines
 
@@ -483,9 +411,9 @@ def blocks_of(path, bad, text=None):
             cur[key] = (ln, first + RS + value.strip())
             last = key
             continue
-        if not sep or key not in CLAIM_KEYS + ROW_KEYS + SUITE_KEYS or key in cur:
-            bad.append("%s:%d: '%s' is not a key of a claim (scope, paths) or a row (%s), once each in a block"
-                       % (path, n, s, ", ".join(ROW_KEYS)))
+        if not sep or key not in ROW_KEYS + SUITE_KEYS or key in cur:
+            bad.append("%s:%d: '%s' is not a key of a row (%s) or a suite (%s), once each in a block"
+                       % (path, n, s, ", ".join(ROW_KEYS), ", ".join(SUITE_KEYS)))
             last = None
             continue
         cur[key] = (n, value.strip())
@@ -537,7 +465,7 @@ def read_files():
     SCRIPTS.clear()
     SCRIPTS.update(header_files())
     for path in sorted(set(paths) | SCRIPTS):
-        # a tracked file the work tree has deleted claims nothing
+        # a tracked file the work tree has deleted declares nothing
         if AT or os.path.exists(path):
             files[path] = blocks_of(path, bad, header_text(path, bad) if path in SCRIPTS else None)
     return files, bad
@@ -547,50 +475,13 @@ def read_files():
 SCRIPTS = set()
 
 
-def owners(files, bad):
-    """{directory: [(globs or None, scopes)]} of the claims (the blocks
-    without `row:`)."""
-    claims = {}
+def stray_blocks(files, bad):
+    """A block that is neither a row nor a suite declares nothing: refused."""
     for path, blocks in files.items():
         for b in blocks:
-            if "row" in b or "suite" in b:
-                continue
-            if path in SCRIPTS:
-                bad.append("%s:%d: a script's header declares rows (a block with 'row:'), not claims"
+            if "row" not in b and "suite" not in b:
+                bad.append("%s:%d: a block without 'row:' or 'suite:' declares nothing"
                            % (path, min(n for n, _ in b.values())))
-                continue
-            if "scope" not in b:
-                bad.append("%s:%d: a block without 'scope:'" % (path, min(n for n, _ in b.values())))
-                continue
-            other = [k for k in b if k not in CLAIM_KEYS]
-            if other:
-                bad.append("%s:%d: '%s:' in a claim; a row's block starts with 'row:'"
-                           % (path, b[other[0]][0], other[0]))
-                continue
-            n, value = b["scope"]
-            words = value.split()
-            if not words or not all(SCOPE.fullmatch(w) for w in words):
-                bad.append("%s:%d: a scope is one or more lower-case words" % (path, n))
-                continue
-            globs = b["paths"][1].split() if "paths" in b else None
-            if globs is not None and not globs:
-                bad.append("%s:%d: 'paths:' names no glob" % (path, b["paths"][0]))
-                continue
-            claims.setdefault(os.path.dirname(path), []).append((globs, words))
-    return claims
-
-
-def scopes_of(path, claims):
-    """The scopes of a change of path."""
-    d = os.path.dirname(path)
-    while True:
-        for globs, words in claims.get(d, ()):
-            rel = path[len(d) + 1:] if d else path
-            if globs is None or any(fnmatch.fnmatchcase(rel, g) for g in globs):
-                return words
-        if not d:
-            return ["all"]
-        d = os.path.dirname(d)
 
 
 def suites(files, bad):
@@ -607,7 +498,7 @@ def suites(files, bad):
             where = "%s:%d" % (path, n)
             other = [k for k in b if k not in SUITE_KEYS]
             if other or path in SCRIPTS:
-                bad.append("%s: a suite block is 'suite: <features>' and 'also: <scope>...' in a check.rows file" % where)
+                bad.append("%s: a suite block is 'suite: <features>' and 'also: local' in a check.rows file" % where)
                 continue
             features = value.split(",")
             unknown = [x for x in features if not FEATURE.match(x) or x not in known]
@@ -623,14 +514,14 @@ def suites(files, bad):
                 continue
             seen[value] = where
             also = b["also"][1].split() if "also" in b else []
-            if "also" in b and (not also or not all(SCOPE.fullmatch(w) for w in also)):
-                bad.append("%s:%d: a scope is one or more lower-case words" % (path, b["also"][0]))
+            if "also" in b and also != ["local"]:
+                bad.append("%s:%d: 'also:' is 'local' (the suite's rows are in the --local set)" % (path, b["also"][0]))
                 continue
             got.append(US.join(["suite", path, value, " ".join(also)]))
     return got
 
 
-def row_blocks(files, claims, bad, expand=False):
+def row_blocks(files, bad, expand=False):
     """The rows of the blocks with `row:`, as --blocks prints them. A
     rows-from block's rows are made (its command run) only with expand."""
     # the programs named by a path: asked for by name, not by listing the tree
@@ -662,9 +553,6 @@ def row_blocks(files, claims, bad, expand=False):
             where = "%s:%d" % (path, n)
             if "suite" in b or "also" in b:
                 bad.append("%s: 'suite:' or 'also:' in a row; a suite is a block of its own" % where)
-                continue
-            if "paths" in b:
-                bad.append("%s: 'paths:' in a row; a row's reach is its scope" % where)
                 continue
             m = LABEL.match(label)
             if "kind" in b:
@@ -710,7 +598,7 @@ def row_blocks(files, claims, bad, expand=False):
                 other = [k for k in ("scope", "quick", "gap-unless", "rows-from") if k in b]
                 if other:
                     bad.append("%s:%d: '%s:' in a row made for the readers of a lane: it is planned with them, "
-                               "under their scopes" % (path, b[other[0]][0], other[0]))
+                               "with their marks" % (path, b[other[0]][0], other[0]))
                     continue
                 if not re.fullmatch(r"[A-Za-z0-9_-]+", lane) or "w:" + lane not in b.get("uses", (0, ""))[1].split():
                     bad.append("%s:%d: 'for-readers:' is one lane the row writes (uses: w:NAME)" % (path, ln))
@@ -720,18 +608,10 @@ def row_blocks(files, claims, bad, expand=False):
                                % (path, ln, lane, made_for[lane]))
                     continue
                 made_for[lane] = where
-            if "scope" in b:
-                scopes = b["scope"][1].split()
-                if not scopes or not all(SCOPE.fullmatch(w) for w in scopes):
-                    bad.append("%s:%d: a scope is one or more lower-case words" % (path, b["scope"][0]))
-                    continue
-                own = scopes_of(path, claims)
-                if path in SCRIPTS and "all" not in own and "all" not in scopes and not set(own) & set(scopes):
-                    bad.append("%s:%d: a change of %s (scopes: %s) would not reach the row: its scope "
-                               "needs one of them" % (path, b["scope"][0], path, " ".join(own)))
-                    continue
-            else:
-                scopes = scopes_of(path, claims)
+            scopes = b["scope"][1].split() if "scope" in b else []
+            if "scope" in b and scopes != ["local"]:
+                bad.append("%s:%d: 'scope:' is 'local' (the row is in the --local set)" % (path, b["scope"][0]))
+                continue
             uses = b["uses"][1].split() if "uses" in b else []
             if "uses" in b and (not uses or not all(LANE.fullmatch(u) for u in uses)):
                 bad.append("%s:%d: a lane is w:NAME or r:NAME" % (path, b["uses"][0]))
@@ -852,35 +732,6 @@ def row_blocks(files, claims, bad, expand=False):
     return got
 
 
-def claims_at(at):
-    """The claims of the tree of <at> (None: the work tree), its tracked
-    paths, and the reasons its check.rows files are refused (rows included)."""
-    global AT
-    saved, AT = AT, at
-    try:
-        files, bad = read_files()
-        claims = owners(files, bad)
-        row_blocks(files, claims, bad)
-        return claims, tracked(), bad
-    finally:
-        AT = saved
-
-
-def claim_changes(commit):
-    base, base_paths, bad_base = claims_at(commit)
-    head, head_paths, bad_head = claims_at(None)
-    bad = ["%s: %s" % (commit, b) for b in bad_base] + bad_head
-    if bad:
-        return refused("check.rows files", bad)
-    for path in sorted(set(base_paths) | set(head_paths)):
-        if path == "check.rows" or path.endswith("/check.rows"):
-            continue
-        was, now = scopes_of(path, base), scopes_of(path, head)
-        if was != now:
-            print("%s\t%s\t%s" % (path, " ".join(was), " ".join(now)))
-    return 0
-
-
 def refused(what, bad):
     sys.stderr.write("check_rows.py: the tree's %s are refused:\n" % what)
     sys.stderr.write("".join("  %s\n" % b for b in bad))
@@ -889,37 +740,18 @@ def refused(what, bad):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else None
-    if mode == "--claim-changes":
-        if len(sys.argv) != 3 or AT:
-            sys.exit(__doc__)
-        if subprocess.run(["git", "rev-parse", "-q", "--verify", sys.argv[2] + "^{commit}"],
-                          capture_output=True).returncode != 0:
-            sys.exit("check_rows.py: --claim-changes %s is not a commit" % sys.argv[2])
-        return claim_changes(sys.argv[2])
     if AT and subprocess.run(["git", "rev-parse", "-q", "--verify", AT + "^{commit}"],
                              capture_output=True).returncode != 0:
         sys.exit("check_rows.py: YAKOGL_CHECK_ROWS_AT=%s is not a commit" % AT)
-    if mode in ("--scopes", "--blocks", "--claims"):
-        if mode != "--scopes" and len(sys.argv) != 2:
+    if mode == "--blocks":
+        if len(sys.argv) != 2:
             sys.exit(__doc__)
         files, bad = read_files()
-        claims = owners(files, bad)
-        if mode == "--blocks":
-            got = suites(files, bad) + row_blocks(files, claims, bad, expand=True)
-        else:
-            # the claims alone decide a path's scopes: a refused row block
-            # is the --blocks row's to report
-            row_blocks(files, claims, [])
+        stray_blocks(files, bad)
+        got = suites(files, bad) + row_blocks(files, bad, expand=True)
         if bad:
             return refused("check.rows files", bad)
-        if mode == "--scopes":
-            for path in sys.argv[2:]:
-                print("%s %s" % (path, " ".join(scopes_of(path, claims))))
-        elif mode == "--claims":
-            for d in sorted(claims):
-                for globs, words in claims[d]:
-                    print("%s\t%s\t%s" % (d, " ".join(globs) if globs else "*", " ".join(words)))
-        elif got:
+        if got:
             print("\n".join(got))
         return 0
     if len(sys.argv) != 1 and sys.argv[1:] != ["--test-blocks"]:

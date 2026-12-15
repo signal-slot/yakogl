@@ -16,7 +16,6 @@
 # gate-row: row: clippy  yakogl-mali-panthor (aarch64-unknown-linux-gnu)
 # gate-row: run: tools/gate/rows/mali-panthor-aarch64-clippy.sh
 # gate-row: gap-unless: tools/gate/rows/mali-panthor-aarch64-clippy.sh --probe
-# gate-row: scope: mali gltest
 set -u
 t=aarch64-unknown-linux-gnu
 if [ "${1-}" = --probe ]; then

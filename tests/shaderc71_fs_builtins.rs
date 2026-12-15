@@ -18,7 +18,7 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test shaderc71_fs_builtins
 //! ```
 //!
-//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 
 use yakogl::shaderc::online::sema::Stage;

@@ -3,8 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The checks that read the whole tree and need no toolchain and no dependency
-# layout: python3 and git only. The first three take seconds; the scope
-# readers check reads every row's files and takes minutes, so it is last. Two
+# layout: python3 and git only; they take seconds. Two
 # pull requests can each pass them and the tree of both fail (a row declared
 # in two check.rows files, a file one adds that a row of the other reads):
 # only a run on main sees that. .github/workflows/main-watch.yml runs this
@@ -34,7 +33,5 @@ run() { # run <name> <command...>
 }
 
 run "check.rows: the rows the files declare (check_rows.py --blocks)" python3 -I tools/check_rows.py --blocks
-run "check.rows: every tracked file is claimed (check_rows.py --claims)" python3 -I tools/check_rows.py --claims
 run "source rules (source_rules.py)" python3 -I tools/source_rules.py
-run "scope readers: every tracked file a row reads reaches it (check_scope_readers.py)" python3 -I tools/check_scope_readers.py
 exit "$rc"

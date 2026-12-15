@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The log's entries in the script's order and the outcomes that are not a
-# row's verdict: a line of text, a gap, a self-test's row, the scopes of a
-# feature set. A part of tools/check.sh.
+# row's verdict: a line of text, a gap, a self-test's row. A part of
+# tools/check.sh.
 
 # The log is a list of entries in the script's order: rows, and the lines
 # about rows that did not run (`skip`, `gap`, `plan`). Each entry is a file
@@ -30,17 +30,12 @@ gaps=0
 gap() {
   local text
   if is_clippy_row "$*"; then
-    if wanted; then clippy_left "$*"; else skip "$*"; fi
+    if wanted "$*"; then clippy_left "$*"; else skip "$*"; fi
     return
   fi
-  if ! wanted; then skip "$*"; return; fi
+  if ! wanted "$*"; then skip "$*"; return; fi
   only_left "$*" && return
-  if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
-    # what reaches the row, as a plan row says it (step below)
-    printf -v text '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}"
-  else
-    printf -v text '\033[33mgap   %s\033[0m' "$*"
-  fi
+  printf -v text '\033[33mgap   %s\033[0m' "$*"
   queue_line "$text"
   gaps=$((gaps + 1))
   rc=1
@@ -101,13 +96,3 @@ selftest_row() {
   return "$status"
 }
 
-# The scopes a cargo feature set reaches: its GPU (vivante-st turns
-# gpu-vivante on, Cargo.toml), and the precompiled tier.
-# The answer is in CONFIG_SCOPES, not on stdout: a command substitution would
-# start a process for each of the hundreds of rows that name a feature set.
-config_scopes() {
-  local out=""
-  case "$1" in *gpu-powervr*) out="pvr" ;; *gpu-vivante* | *vivante-st*) out="vivante" ;; *gpu-v3d*) out="v3d" ;; *gpu-mali*) out="mali" ;; esac
-  case "$1" in *precompiled-shaders*) out="$out precompile" ;; esac
-  CONFIG_SCOPES=$out
-}

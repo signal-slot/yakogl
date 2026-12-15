@@ -17,11 +17,6 @@ bad() { echo "FAIL: $1"; fail=1; }
 tree="$tmp/tree"
 mkdir -p "$tree/tools/cts" "$tree/tools/gate/rows" "$tree/driver/tools/kexec-zephyr" "$tree/a" "$tree/b" "$tree/third_party/x" || exit 1
 cat > "$tree/tools/check.sh" <<'GATE'
-path_scopes() {
-  case "$1" in
-  tools/map_selftest.sh) echo tools ;;
-  esac
-}
 # step "in a comment" bash tools/comment_selftest.sh
 step "a row" bash tools/row_selftest.sh
 step "a longer name" bash tools/long-short-selftest.sh
@@ -42,7 +37,7 @@ printf '#!/bin/sh\n# run: tools/plain_selftest.sh\ntrue\n' > "$tree/tools/plain_
 # a row script (tools/gate/rows/*.sh) runs its row's check: what its code
 # names runs, what its comments name does not
 printf '#!/bin/sh\n# tools/rowcomment_selftest.sh\nbash tools/rowscript_selftest.sh\n' > "$tree/tools/gate/rows/x.sh"
-for f in tools/map_selftest.sh tools/comment_selftest.sh tools/row_selftest.sh tools/long-short-selftest.sh \
+for f in tools/comment_selftest.sh tools/row_selftest.sh tools/long-short-selftest.sh \
   tools/short-selftest.sh tools/rowscript_selftest.sh tools/rowcomment_selftest.sh a/selftest.sh b/selftest.sh tools/cts/child-selftest.sh \
   driver/tools/kexec-zephyr/lock_child_selftest.sh tools/grandchild_selftest.sh tools/py_selftest.py \
   third_party/x/vendor_selftest.sh tools/selftest_notes.md; do
@@ -57,7 +52,6 @@ git -C "$tree" init -q && git -C "$tree" add -A || exit 1
 want="b/selftest.sh
 tools/comment_selftest.sh
 tools/grandchild_selftest.sh
-tools/map_selftest.sh
 tools/other_selftest.sh
 tools/plain_selftest.sh
 tools/py_selftest.py
@@ -74,13 +68,12 @@ else
 fi
 
 # --blocks: a row for each, as tools/check_rows.py --blocks prints one: the
-# label is the path, the scope is the path's (@path), check.sh's
-# selftest_row runs it
+# label is the path, check.sh's selftest_row runs it
 us=$'\x1f'
-got=$(cd "$tree" && python3 -I "$tool" --blocks 2> "$tmp/err" | sed -n '1p;7p')
-if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}b/selftest.sh
-row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}tools/py_selftest.py" ] &&
-  [ "$(cd "$tree" && python3 -I "$tool" --blocks | wc -l)" = 9 ]; then
+got=$(cd "$tree" && python3 -I "$tool" --blocks 2> "$tmp/err" | sed -n '1p;6p')
+if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}b/selftest.sh
+row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}tools/py_selftest.py" ] &&
+  [ "$(cd "$tree" && python3 -I "$tool" --blocks | wc -l)" = 8 ]; then
   ok "--blocks: the list as rows"
 else
   bad "--blocks: the list as rows"
@@ -94,18 +87,6 @@ elif grep -q '^usage: ' "$tmp/err" && [ ! -s "$tmp/out" ]; then
   ok "an argument is refused with the usage"
 else
   bad "an argument is refused without the usage"
-fi
-
-# The path-to-scope map is found by its name: a gate without exactly one is
-# refused, never read as if every path in it were run.
-printf 'path_scopes() {\n  :\n}\n' >> "$tree/tools/check.sh"
-if (cd "$tree" && python3 -I "$tool" > "$tmp/out" 2> "$tmp/err"); then
-  bad "a gate with two path_scopes() is accepted"
-elif grep -q 'has 2 path_scopes() functions, not 1' "$tmp/err" && [ ! -s "$tmp/out" ]; then
-  ok "a gate with two path_scopes() is refused"
-else
-  bad "a gate with two path_scopes() is refused without saying so"
-  cat "$tmp/err"
 fi
 
 [ $fail = 0 ] && echo "check_selftests selftest: PASS" || echo "check_selftests selftest: FAIL"

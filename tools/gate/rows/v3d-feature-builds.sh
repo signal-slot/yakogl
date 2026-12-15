@@ -5,21 +5,17 @@
 # A feature that one GPU's back end reads builds with each GPU's host
 # configuration (`cargo check --lib`), so the other back ends keep compiling
 # with it on: `msaa-fbo`; `color-buffer-float` (its test rows are those of
-# tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs:
-# the claim lands on the V3D alone); and `pvr-instance-divisor` (PowerVR
+# tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs); and `pvr-instance-divisor` (PowerVR
 # hardware instance divisors up to 0xffff, inert on the other GPUs; the rows
 # of src/pvr/check.rows clippy it and run its tests).
 # gate-row: row: check   msaa-fbo on the four GPUs' host configurations
 # gate-row: run: tools/gate/rows/v3d-feature-builds.sh msaa-fbo
-# gate-row: scope: v3d
 #
 # gate-row: row: check   color-buffer-float on the four GPUs' host configurations
 # gate-row: run: tools/gate/rows/v3d-feature-builds.sh color-buffer-float
-# gate-row: scope: v3d
 #
 # gate-row: row: check   pvr-instance-divisor on the four GPUs' host configurations
 # gate-row: run: tools/gate/rows/v3d-feature-builds.sh pvr-instance-divisor
-# gate-row: scope: v3d
 set -u
 case "${1-}" in
 msaa-fbo | color-buffer-float | pvr-instance-divisor) ;;
