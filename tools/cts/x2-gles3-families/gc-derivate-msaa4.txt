@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-derivate-msaa4: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 X2 campaign slices.
+# Cause: shaders.derivate texture.msaa4 cases Fail with no message. Hypothesis from tools/cts/imx8mp-gles3-causes.tsv (RC8): a 4-sample renderbuffer is refused (GL_MAX_SAMPLES 1), the framebuffer is incomplete and TCU_CHECK fails (es3fShaderDerivateTests.cpp:754-757). Not confirmed on the X2: no message.
+# issue: new (see report): GC7000UL shaders.derivate texture.msaa4 cases Fail on the X2 (no multisample renderbuffer)
+dEQP-GLES3.functional.shaders.derivate.*.texture.msaa4.*

@@ -5,6 +5,7 @@
 # Fixed: fixed by b7f131b85 on origin/main, kept for ES 3.0 by 00968d2e1 (host test gc_es2ctx_cube_seamless); awaits an X2 rerun
 # issue: #24
 # The globs name what the slice names: its fails are named in case order up to formats.rgba4_linear_mipmap_linear (the page cap), the rest are counts only.
+# The formats.srgb_r8/srgb_rg8 cases whose message says GL_EXT_texture_sRGB_R8/RG8 is not supported belong to gc-srgb-r8-rg8-ext-absent (the two formats.* rules below skip that message).
 dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_*
-dEQP-GLES3.functional.texture.filtering.cube.formats.*_linear
-dEQP-GLES3.functional.texture.filtering.cube.formats.*_mipmap_*
+dEQP-GLES3.functional.texture.filtering.cube.formats.*_linear	^(?!GL_EXT_texture_sRGB)
+dEQP-GLES3.functional.texture.filtering.cube.formats.*_mipmap_*	^(?!GL_EXT_texture_sRGB)
