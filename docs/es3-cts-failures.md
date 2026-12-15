@@ -193,33 +193,57 @@ The per-family sites follow.
 | `v3d-compile-small-metamorphic` | Fail; V3D; `src/shaderc/online/v3d/select.rs:2363`: `shaders.metamorphic` compile | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
 | `v3d-compile-small-uniform-api` | Fail; V3D; `src/shaderc/online/v3d/select.rs:2363`: `uniform_api` compile | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
 
-## GC7000UL (i.MX8MP) failures by group, campaign `9bc82915`
+## GC7000UL (i.MX8MP) failures by group, campaign `5b091df8`
 
-The causes of the named fails of the campaign's board slices, per group of
-tree entries. The results (cases and counts per entry) live in the slice
-directories under `tools/cts/log/` (`tools/cts/imx8mp-gles3-merge.py
---notpass` lists the cases); this table holds no case list and no count. Failing names come from the CRC pages, which `board.sh` reads
-for at most 40 pages (240 names) of a row, so an entry with more fails than
-that has counts only. The cause of each named fail is the first matching
-glob of `tools/cts/imx8mp-gles3-causes.tsv`; against the host's GC7000UL
-not-pass list, per case: `tools/cts/imx8mp-gles3-compare.py --tsv`.
+The causes of the board not-pass cases of the one-commit campaign at
+`5b091df8`, per dEQP group of the tree rows the merged slices cover so far
+(`tools/cts/log/*-x2-gles3-5b091df8-rows*`). It was measured on the
+Armadillo-X2, which has the same SoC and GPU as the Verdin i.MX8MP (the
+Verdin is away); the older Verdin `9bc82915` and `05769bf2` slices are
+superseded and are not read here. The rows not yet run are open: a group
+below that is missing from the table has no verdict from this campaign yet, and
+nothing is claimed for it.
 
+The section holds no case list, count or pass rate. The results live in the
+slice directories; each case's family comes from
+`python3 -I tools/cts/slices.py families --board x2 --set gles3 --log <dir of the
+campaign's slices> --rules tools/cts/x2-gles3-families` (`--cases` lists the
+cases, `--tsv` gives one line per case). A family is one file of
+`tools/cts/x2-gles3-families/`; its `#` lines give the cause and the issue.
+"Host-predicted" means the family's cases are also not-pass in the HOST-ONLY
+GC7000UL list (`docs/es3/host-gc-gles3-c29a5ffe/host-gc-gles3-notpass.tsv`,
+built by `tools/cts/host-gles3-tally.py`; compare per case with
+`tools/cts/imx8mp-gles3-compare.py`); "board-only" means the host list lacks
+them (a host run draws no picture and sees no GPU state); "partly" means some
+cases of the family are in the host list and some are not. A family named
+`unclassified-*` has no known cause yet; it is a to-do, not an explanation.
+Failing names come from the CRC pages, which `board.sh` reads for at most 40
+pages of a row, so an entry with more fails than that is named by counts only.
 
-| Group (entries) | Causes |
+| dEQP group | Families (cause) and whether the host predicted them |
 |---|---|
-| shaders (25-50) | RC1 (dEQP's shader executor draws into 32-bit integer targets, which the GC7000UL refuses by name: the host reads `GL_INVALID_OPERATION` on the draw for `builtin_functions.common` and `precision`; e27's `vec3`, `vec4` and `mat2`..`mat3x4` outputs), RC14 (e27's `transpose` `mat4`, `mat4x2`, `mat4x3`: the executor's fourth output, refused on a build that answers 3 draw buffers; with the four-target knob on, V3D and PowerVR draw four targets, `tests/es3_mrt4_v3d.rs`, `tests/es3_mrt4_pvr.rs`, `docs/notes/mrt4-v3d-pvr.md`), RC13 (`random.texture` and `random.all_features`: the compiler refuses the shader on the host too), `gc-tanh-rcp-denormal` (`precision.tanh.highp` scalar and `vec2`), `gc-idiv-float-quotient` (`precision.int.highp_div_fragment`); entries 25, 26 and 29 have counts only |
-| fbo (4-9) | RC1 (RGBA32I/UI targets), R and RG integer texture attachments, RC7 (sRGB targets), 16F targets, RC8 (`msaa`, `depth_stencil`), blits from the default framebuffer, `depth` clamp |
-| fragment_out (18-20) | RC1 (the RGBA32I/UI outputs, host-predicted), RC7 (`srgb8_alpha8`), 16F targets (`rg16f`, `rgba16f`), RC14 (`random`: on a build that answers 3 draw buffers (GC7000UL, V3D, `report-es2`) a fourth attachment is refused by the draw-buffer count; at 4 it links: the PowerVR ES 3.0 build answers 4 (`tests/es3_draw_targets_default.rs`), the V3D with `v3d_debug_set_draw_targets(4)` draws four targets (`tests/es3_mrt4_v3d.rs`), the PowerVR knob is `pvr_debug_set_draw_targets` (`tests/es3_mrt4_pvr.rs`); `docs/notes/mrt4-v3d-pvr.md`) |
-| primitive_restart .. shader_api (24) | RC1 (`read_pixels` with `rgba_int` and `rgba_uint`, host-predicted), RC8, line rasterization |
-| clipping .. dither (2) | `gc-select-nonsquare-attrib` (`default_vertex_attrib` non-square matrices): `varying_columns` in `src/shaderc/online/select.rs` knows `mat2`/`mat3`/`mat4` only, so a non-square matrix attribute read through column 1 alone gets no attribute row (`glGetAttribLocation` -1); host-traced, not Appendix A T1 |
-| multisample .. pbo (23) | RC1, RC8, RC10 (n-negapi: `negative_api`, `pbo.renderbuffer`, `multisample`). Fixed on main after `9bc82915`: `clear_bufferiv`/`uiv` by `8f019dae`, `program_parameteri` by `ab8b7cbf`, `uniformui{,v}` by `bc200f21`, `texsubimage2d`/`3d` by `bece11ec`. Open behind GC multisample (`max_samples` 0: `blit_framebuffer_multisample`, the 4x step of `read_pixels_fbo_format_mismatch`, `fbo_max_samples`) and the 128-bit render target (`pbo.renderbuffer.rgba32{i,ui}_*`, the RGBA32I/UI step of `read_pixels_fbo_format_mismatch`) |
-| draw, draw_buffers_indexed (3) | `gc-draw-int-byte-short-attrib`: integer byte/short buffer arrays fetched in place (the in-place cases fail, the converted ones pass); `draw_buffers_indexed` is NotSupported (RC14, host-predicted) |
-| instanced (21) | `appendix-a-t6-instanced`: the campaign image predates V1 (`6c4759ea`); the divisor-2 draw was split per instance and V0 refused instances 1.. reading `gl_InstanceID`; fixed on main, the divisor above 1 is unmeasured on the board |
-| fragment_ops (10-17) | RC7 (`blend.fbo_srgb` `max`/`min` on an sRGB target, e12). Entries 13-15 (the rest of `fbo_srgb`, `depth`, `depth_stencil.random`) were measured on the Armadillo-X2 (same SoC and GPU); the console showed `Image compare failed` on `fbo_srgb` cases, as the recipe's host reading predicts (`pe_logic_op_srgb` writes the sRGB bit with its mask bit set, `src/vivante/backend.rs`); no hang and no reset, contrary to the map's predicted `gc-gpu-hang-fbo-srgb-blend` |
-| uniform_api, vertex_array_objects, vertex_arrays, info (128-132) | measured on the Armadillo-X2. RC13 (`uniform_api.random.83`: the compiler refuses it on the host too; `random.21`: refused on the host at `26d1c4a2`, not from `5454be1b` on); entries 131 and 132 have no fail |
-| lifetime (22) | RC3 (`attach.deleted_output.buffer_transform_feedback`, its known case) |
-| implementation_limits (in 20) | RC10, RC14 (the limits moved after the campaign commit, plan #359) |
-| texture.shadow, texture.format.sized, texture.filtering.cube (the newest X2 slices) | Measured on the Armadillo-X2. `gc-shadow-compiler`: the 05769bf2 board image's GC7000UL online compiler refuses every shadow look-up at the `Op::Tex` arm of `src/shaderc/online/select.rs` (`Unsupported`), so each case fails at compile; fixed on the host after the image: the sampler half by `7f58523dd`, the compiler half by `8b2fa331d` and `755555c65` (host test `tests/es3_shadow_gc.rs`; `docs/notes/gc-shadow-compare.md`); board rerun pending. `gc-sized32-pre-planes-halves` (`rg32f`, `rgb32f`, `rgba32f`): the GC's sampled-format mask had no class for them, so the GL core stored them as halves and dEQP's values past the half maximum became infinities at image comparison; fixed on main after the image by `8f019daec` and `681b728b8` (each stored as two planes), host only. `gc-sized32-pre-planes-refused` (`rgb32i`, `rgb32ui`, `rgba32i`, `rgba32ui`): those had no storage class on the GC either, so the upload refused them by name with `GL_INVALID_OPERATION`; fixed on main after the image by `8f019daec`, host only. `gc-sized32-pre-r32-flip` (`r32i`, `r32ui`, `rg32i`, `rg32ui` on 2d and 2d_array): refused at upload before `b5e04b14`, which the board image already holds, so no cause is left; the family names what the older slice never re-ran, and a listed=all rerun retires it. `gc-cube-filter-not-seamless` (the linearly filtered cube cases): the image never set `SEAMLESS_CUBE_MAP` on a cube sampler descriptor, so a linear filter took a face-edge footprint from the same face where ES 3.0 takes it from the adjacent face; fixed on main after the image by `b7f131b85`, kept for ES 3.0 by `00968d2e1`; image comparison only, so the host harness cannot show it, and board confirmation waits for an X2 rerun |
+| `default_vertex_attrib`, `clipping`, `color_clear` | `gc-select-nonsquare-attrib` (the compiler gives a non-square matrix attribute read past column 0 no attribute row), board-only (host-traced afterwards); `crc-pair-mate` is not a board fail but the CRC-16 pair mate of one of those cases |
+| `draw`, `draw_buffers_indexed` | `gc-draw-int-byte-short-attrib` (integer byte/short vertex arrays fetched in place), board-only; `gc-draw-buffers-indexed-ext-absent` (the GL does not report `GL_EXT_draw_buffers_indexed` or `GL_KHR_blend_equation_advanced`, the cases end NotSupported), host-predicted |
+| `fbo` (blit, color, completeness, invalidate, render, msaa, multiview) | `rc1-int-color-rt` (RC1: integer colour render targets refused by name), partly host-predicted; `gc-rg-int-attachment` (R and RG integer texture attachments), board-only; `gc-narrow-target` (R8/RG8/RGB8/RGB565 targets after a clear, a blend or sharing), board-only; `gc-srgb-target` (RC7: sRGB8_ALPHA8 targets and their blit conversion), board-only; `gc-blit-default-fb` (RC8: blits from or to the default framebuffer), partly; `rc8-blit-msaa` (RC8: `GL_MAX_SAMPLES` 1, multisample renderbuffers), partly; `rc17-fbo-completeness` (RC17: completeness answers), board-only; `gc-multiview-ext-absent` (multiview not reported, NotSupported), host-predicted; `gc-derivate-msaa4` (see shaders); `unclassified-fbo-format-not-supported`, `unclassified-fbo-render-color-buffer-float`, `unclassified-fbo-completeness-renderable`, `unclassified-msaa-sample-count` (NotSupported or wrong completeness answers whose formats the slices do not name; the NotSupported ones are in the host list, the cause is unknown); the 16F families `gc-16f-readback` (partly) and `gc-16f-target` (16F targets), board-only |
+| `fragment_out` | `rc1-int-color-rt` (RC1, host-predicted for the RGBA32I/UI outputs), `gc-int64-mrt-beside` (a 64-bit integer target beside another draw buffer: the draw is refused), host-predicted; `rc14-mrt-draw-buffers` (RC14: `random` cases that need a fourth draw buffer on a build that answers 3), partly; `gc-16f-attach-n`, `gc-16f-target` (16F arrays), board-only; `unclassified-fbo-format-not-supported` (`Unsupported attachment format`) |
+| `rasterization` | `gc-line-interpolation` (major-axis weights of lines; the GC7000UL dEQP-GLES2 run lists the same names as hardware reference), board-only; `unclassified-msaa-sample-count` (`Test requires Nx msaa rbo`) |
+| `multisample`, `negative_api` | `rc8-blit-msaa` (RC8) for `multisample`; `unclassified-negative-blit-framebuffer` (`negative_api.buffer.blit_framebuffer` sets a different error code than dEQP expects; cause not known), host-listed |
+| `implementation_limits` | `rc10-limits-state` (RC10: the varying-component and uniform limits read below dEQP's), board-only in the host list's current form; `rc14-mrt-draw-buffers` (RC14: `GL_MAX_DRAW_BUFFERS` 3) |
+| `shaders.builtin_functions` | `unclassified-builtin-draw-invalid-operation` (`Error in draw: GL_INVALID_OPERATION` in the executor's draw, `common` and `precision`; probably RC1's integer-target refusal, not shown by the slices), partly host-predicted; `unclassified-builtin-matrix-compile` (`Shader compilation failed` on the `mat4`, `mat4x2` and `mat4x3` cases; possibly RC14's fourth output), board-only; `rc14-mrt-draw-buffers` overlaps the same cases |
+| `shaders.derivate` | `gc-derivate-float-surface` (RGBA32UI `float` surface refused, RC1), partly host-predicted; `gc-derivate-msaa4` (`texture.msaa4`, RC8, not confirmed: no message), board-only; further `unclassified` derivate cases (`texture.basic` highp cases fail with no message), board-only |
+| `shaders.constant_expressions` | `crc-pair-mate` only: a pair mate, not a board fail |
+
+Two things the table shows. First, the families the host predicted are the
+ones that go through GL API answers or the compiler's refusals: the integer
+and 16F render targets, RC8, RC14, the missing extensions and the
+64-bit-integer draw refusals. Second, the board-only ones need a pixel or the
+GPU's state to be seen: the narrow, sRGB and integer-attachment targets after
+a clear or blend, line interpolation, the vertex-fetch of byte and short
+arrays, the derivate surfaces, and the `unclassified-*` families, whose cause
+the host list does not show. Each `unclassified-*` family and each board-only
+family is a candidate issue for the stage-4 plans; issue #24 holds the
+campaign.
+
 
 ## Root causes
 
