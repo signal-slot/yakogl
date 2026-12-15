@@ -42,6 +42,12 @@ const LOWERED: &[&str] = &[
      * divide (`bias_pair`) */
     "tk_rnd_cube_bias_const",
     "tk_rnd_proj_bias_whole",
+    /* fix-tex-2d-computed: a biased 2D look-up at a computed coordinate
+     * (instr_tex.rs `computed_2d`): the pair `vec2(e, d) + c` with the
+     * fp16 bias `b + b` (lanes.rs `varying_coord_rnd`), and two constants
+     * with a bias that folds to zero, the plain look-up */
+    "tk_rnd_bias_sum_dead_cubes",
+    "tk_rnd_bias_zero_dead_cube",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -192,8 +198,8 @@ fn tk_rnd_bias_zero() {
 }
 
 /// `shaders.random.texture.fragment.26`: a dead cube look-up and a bias `float(false) * x` that folds to 0.0 on a constant coordinate (TM1).
+/// Byte-equal since fix-tex-2d-computed.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_zero_dead_cube() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_zero_dead_cube");
 }
@@ -274,8 +280,8 @@ fn tk_allf_proj_atan() {
 }
 
 /// `shaders.random.texture.fragment.73`: two dead cube look-ups with a bias, then `texture2D(a, vec2(e, d) + c, b + float(b))`: an fp16 coordinate sum, the bias `b + b` in fp16 and the 8.8 pack (step 4).
+/// Byte-equal since fix-tex-2d-computed.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_sum_dead_cubes() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_sum_dead_cubes");
 }
@@ -407,6 +413,91 @@ fn texbias_tk_rnd_2d_sum_shared() {
 #[test]
 fn texbias_contract() {
     mali_ref::assert_contract("deqp_texbias_", TEXBIAS_LOWERED, &[]);
+}
+
+/* ---- fix-tex-2d-computed: the references `tools/mali/testdata/deqp_tex2dc_*` ---- */
+
+/// The `deqp_tex2dc_*` references (plan #494 fix-tex-2d-computed, drawn
+/// with `tools/mali/deqp_ref.sh --instrument shim`; the `rnd_*` pairs are
+/// `shaders.random.texture.fragment` cases, each `.license` names its
+/// case) that compile byte-equal, without the prefix.
+const TEX2DC_LOWERED: &[&str] = &[
+    "rnd_sum_bias_lane",
+    "rnd_consts_bias_fp16",
+    "rnd_diff_bias_shared",
+    "rnd_part_bias_fp16",
+    "rnd_consts_bias_const",
+    "rnd_consts_bias_lane",
+    "rnd_int_lane",
+    "uni_bias_const_lane",
+];
+
+/// The `deqp_tex2dc_*` references that compile with other words than
+/// Mesa's: `rnd_prod_bias_lane`'s fragment shader is byte-equal
+/// (`tex2dc_rnd_prod_bias_lane_fragment`); its vertex shader still stores
+/// the varying `c` that Mesa's link removes (as `fcm_rnd_cube_bias_neg`'s).
+const TEX2DC_DIFFERS: &[&str] = &["rnd_prod_bias_lane"];
+
+/// `shaders.random.texture.fragment.13`: `texture2D(a, vec2(b, e) + d, c * float(b))`, a constant pair plus a varying's pair (`FADD_IMM.v2f16`), each half widened, and the bias a raw lane of the same `.v3` load.
+#[test]
+fn tex2dc_rnd_sum_bias_lane() {
+    mali_ref::assert_matches("deqp_tex2dc_rnd_sum_bias_lane");
+}
+
+/// `shaders.random.texture.fragment.14`: `texture2D(a, vec3(d, c, c).tp, b + b)`, two constants as the coordinate's words and the fp16 bias `b + b` (`FADD.v2f16 r0, r0^.h00, r0^.h00`).
+#[test]
+fn tex2dc_rnd_consts_bias_fp16() {
+    mali_ref::assert_matches("deqp_tex2dc_rnd_consts_bias_fp16");
+}
+
+/// `shaders.random.texture.fragment.17`: `texture2D(a, vec2(b, d) - vec2(b, c), b)`, the difference of two lane-and-constant words (the second negated whole) and the bias the raw word of the lane they convert.
+#[test]
+fn tex2dc_rnd_diff_bias_shared() {
+    mali_ref::assert_matches("deqp_tex2dc_rnd_diff_bias_shared");
+}
+
+/// `shaders.random.texture.fragment.31`: `texture2D(a, d.yz, c - float(b))`, two raw lanes of a load whose first lane is the bias's, converted for the fp16 `c - 1.0`.
+#[test]
+fn tex2dc_rnd_part_bias_fp16() {
+    mali_ref::assert_matches("deqp_tex2dc_rnd_part_bias_fp16");
+}
+
+/// `shaders.random.texture.fragment.59`: `texture2D(a, vec2(float(c), true), float(b))`, two constants and a constant bias: three words, the bias's folded 8.8 word first.
+#[test]
+fn tex2dc_rnd_consts_bias_const() {
+    mali_ref::assert_matches("deqp_tex2dc_rnd_consts_bias_const");
+}
+
+/// `shaders.random.texture.fragment.63`: `texture2D(a, vec2(d, c), float(b))`, two constants and the bias a varying's raw lane.
+#[test]
+fn tex2dc_rnd_consts_bias_lane() {
+    mali_ref::assert_matches("deqp_tex2dc_rnd_consts_bias_lane");
+}
+
+/// `shaders.random.texture.fragment.125`: `texture2D(l, vec2(e, d), ..)` of a varying's raw lane and an int uniform's float (`S32_TO_F32`), the load sunk after the conversion; a constant bias.
+#[test]
+fn tex2dc_rnd_int_lane() {
+    mali_ref::assert_matches("deqp_tex2dc_rnd_int_lane");
+}
+
+/// `texture2D(a, vec2(b, 3.0), u)` of a mediump uniform `u` (no dEQP case): the coordinate's load stands after the bias's 8.8 chain, at the look-up.
+#[test]
+fn tex2dc_uni_bias_const_lane() {
+    mali_ref::assert_matches("deqp_tex2dc_uni_bias_const_lane");
+}
+
+/// `shaders.random.texture.fragment.7`: `texture2D(a, g * f, vec4(e, d, c, b).t)`, the product of two varyings' pairs, each half widened, then the bias's load and its 8.8 chain. The fragment shader is byte-equal; the pair differs by its vertex shader ([`TEX2DC_DIFFERS`]).
+#[test]
+fn tex2dc_rnd_prod_bias_lane_fragment() {
+    let d = mali_ref::outcome("deqp_tex2dc_rnd_prod_bias_lane").unwrap_or_else(|e| panic!("refused: {e}"));
+    let fs: Vec<&String> = d.iter().filter(|d| d.starts_with("fs")).collect();
+    assert!(fs.is_empty(), "the fragment shader differs from its reference:\n{fs:?}");
+}
+
+/// The contract of every `deqp_tex2dc_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn tex2dc_contract() {
+    mali_ref::assert_contract("deqp_tex2dc_", TEX2DC_LOWERED, TEX2DC_DIFFERS);
 }
 
 /// A bias that folds to the constant 0.0 is Mesa's plain look-up, `.computed`

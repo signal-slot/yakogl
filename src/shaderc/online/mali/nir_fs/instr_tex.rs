@@ -350,7 +350,9 @@ pub(super) fn instr_tex(
          * 8.8 word as a cube's bias is built (pan_nir_lower_tex.c:938-940,
          * [`select`]); the bias a uniform's lane, widened, or a varying's
          * lane read raw ([`bias_lane`]), or another of [`bias_taken`]'s
-         * forms. Another coordinate, a highp shader's: no reference */
+         * forms. Any other coordinate is the look-up's two computed lanes
+         * ([`computed_2d`]; `shaders.random.texture.fragment`'s forms,
+         * deqp_tex2dc_*). A highp shader's: no reference */
         ir::Op::Tex {
             dim: ir::TexDim::D2,
             shadow: false,
@@ -378,15 +380,30 @@ pub(super) fn instr_tex(
                 for (c, o) in out.iter_mut().enumerate() {
                     *o = Val::Lane(n, c as u8);
                 }
+            } else if let Some(coord) = computed_2d(f, m, s, t) {
+                /* any other coordinate ([`computed_2d`]): the look-up's
+                 * node holds its two lanes, which the selection stages as
+                 * fp32 words ([`coord_2d_raw`]) or as a widened fp16 pair */
+                let bias = bias_taken(f, bias)?;
+                /* two constants with a bias that folds to zero: the plain
+                 * look-up's constant coordinate */
+                let (coord, src) = match (s, t) {
+                    (Val::Const(x), Val::Const(y)) if bias == Val::Undef => (TexCoord::Const(x, y), [Val::Undef; 3]),
+                    _ => (coord, [s, t, Val::Undef]),
+                };
+                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
+                f.origin[n as usize] = at as u16;
+                let mut t = TexLookup::new(sampler, coord, None, false, at, n);
+                t.bias = bias;
+                f.push_look_up(t)?;
+                for (c, o) in out.iter_mut().enumerate() {
+                    *o = Val::Lane(n, c as u8);
+                }
             } else {
                 let v = match (f.input_lane(s), f.input_lane(t)) {
                     (Some((v, 0)), Some((w, 1))) if v == w && (v as usize) < MAX_VARYINGS => v,
                     _ => return Err(MaliError::TexCoord),
                 };
-                let comps = m.inputs.iter().find(|d| d.slot() == IoSlot::Varying(v)).map(|d| d.components);
-                if comps != Some(2) {
-                    return Err(MaliError::TexCoord);
-                }
                 let bias = bias_taken(f, bias)?;
                 let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [Val::Undef; 3], bits: 16, width: 1 })?;
                 f.origin[n as usize] = at as u16;
@@ -581,6 +598,25 @@ pub(super) fn cube_difference_lanes(f: &Fs<'_>, dir: [Val; 3]) -> bool {
         (Some(x), Some(y), Some(z)) => x == y && y == z,
         _ => false,
     }
+}
+
+/// The coordinate of a mediump `texture2D(s, uv, bias)` that is not a
+/// `vec2` varying read whole: [`TexCoord::Computed`], its two lanes the
+/// look-up node's sources, as the look-up with no bias takes it
+/// ([`instr_tex`]'s last arm; the selection knows the forms,
+/// [`coord_2d_raw`] and the pair's trees, and refuses any other). None: a
+/// `vec2` varying read whole, or a lane with no value.
+pub(super) fn computed_2d(f: &Fs<'_>, m: &Module<'_>, s: Val, t: Val) -> Option<TexCoord> {
+    if s == Val::Undef || t == Val::Undef {
+        return None;
+    }
+    if let (Some((v, 0)), Some((w, 1))) = (f.input_lane(s), f.input_lane(t)) {
+        let comps = m.inputs.iter().find(|d| d.slot() == IoSlot::Varying(v)).map(|d| d.components);
+        if v == w && (v as usize) < MAX_VARYINGS && comps == Some(2) {
+            return None;
+        }
+    }
+    Some(TexCoord::Computed)
 }
 
 /// `(s, t)` of a projection the front end divided before a biased 2D
