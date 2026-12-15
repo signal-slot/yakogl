@@ -56,6 +56,7 @@ use crate::shaderc::online::mesa_fold;
 mod admitted;
 mod asincos;
 mod builtins;
+mod colnode;
 mod conversions;
 mod coords16;
 mod fne_mixed;
@@ -105,12 +106,12 @@ mod words;
 
 use self::unfused::crossed_pairs;
 pub use self::{
-    admitted::*, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*, state::*, types::*,
-    uniforms::*, vector16::*, walk::*, words::*,
+    admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,
+    state::*, types::*, uniforms::*, vector16::*, walk::*, words::*,
 };
 pub(super) use self::{builtins::*, fold::*, leaves::*, trips::*, walk_loop::*};
 use self::{
-    conversions::*, instr::*, instr_alu::*, instr_arith::*, instr_builtin::*, instr_float::*, instr_int::*,
+    colnode::*, conversions::*, instr::*, instr_alu::*, instr_arith::*, instr_builtin::*, instr_float::*, instr_int::*,
     instr_tex::*, instr_uniform::*, lane_tree::*, lanes::*, mat_sum::*, mates::*, operands::*, pair_forms::*,
     passes::*, sign32::*, vectorise::*, walk_if::*, walk_nodes::*,
 };

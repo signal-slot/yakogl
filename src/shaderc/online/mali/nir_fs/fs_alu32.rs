@@ -504,6 +504,9 @@ impl<'s> Fs<'s> {
         if reflect_inner(m, a, id, vals) {
             return Ok([Val::Undef; 4]);
         }
+        if let Some(out) = smoothstep_tail32(self, m, a, srcs, vals, id)? {
+            return Ok(out);
+        }
         if let Some((n, i)) = float_reflect(m, a, srcs, vals) {
             let u = Val::Undef;
             let t = self.op32(Alu::Fadd, [n, n, u], id)?;

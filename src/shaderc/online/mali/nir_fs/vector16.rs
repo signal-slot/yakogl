@@ -1425,14 +1425,23 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
             NirNode { kind: Kind::Preload { .. } | Kind::Uniform { .. }, .. } => true,
             NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
             NirNode { kind: Kind::Alu(op), bits: 32, .. } => op.is_int() || arith(op),
+            /* fp16 compares of varying lanes and their `b2f`s added to
+             * varying lanes (dEQP's `sequence` operator, [`b2f_sum16`]) */
+            NirNode { kind: Kind::Alu(Alu::Fcmp(_) | Alu::B2f), bits: 16, .. } if reads16 && b2f_sum16(f) => true,
             NirNode { kind: Kind::Alu(op), bits: 16, src, .. } => {
                 /* but the narrowing of a highp varying's own lane a mediump
                  * variable took (deqp_mixcol_ck_scale_highp's `color.yz =
-                 * res` of `res = +in0`: `FADD.f32 r0.h0, r3^, 0x0.neg`) */
+                 * res` of `res = +in0`: `FADD.f32 r0.h0, r3^, 0x0.neg`), or
+                 * of the value the link moved into the vertex shader
+                 * (motion.rs; dEQP's `degrees(in0)`, `in0 += in1` and
+                 * `++in0` of a highp float under `color * 0.25 + 0.5`:
+                 * `LD_VAR_BUF_IMM.f32`, `FADD.f32 r0.h0, r0^, 0x0.neg`,
+                 * `U16_TO_U32`, `FMA.v2f16`; deqp_fclane3_rnd_add_assign_
+                 * highp_float, deqp_c1_fcolnode_*) */
                 matches!(op, Alu::F2f16 | Alu::Vec2 | Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg)
                     && (src[..op.arity()].iter().all(|&v| f.input_lane(v).is_none())
                         || (reads16 && op != Alu::F2f16 && op != Alu::Vec2)
-                        || (op == Alu::F2f16 && f.hp_lane(src[0]) && f.nmoved == 0))
+                        || (op == Alu::F2f16 && f.hp_lane(src[0])))
             }
             _ => false,
         })

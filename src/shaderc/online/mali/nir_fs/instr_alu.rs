@@ -185,6 +185,7 @@ pub(super) fn instr_alu_forms(
                 && (hp32_op(a)
                     || (a == AluOp::Ffma && super::super::nir::is_fmod(m, &s))
                     || mix_ffma(m, a, &s)
+                    || smoothstep_inner(m, a, &s)
                     || float_reflect(m, a, &s, vals).is_some())
                 && ((0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
                     || reflect_inner(m, a, id.0 as usize, vals))

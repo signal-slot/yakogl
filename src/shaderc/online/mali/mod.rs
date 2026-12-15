@@ -1486,7 +1486,14 @@ fn compile_stage<'s>(
              * first and the lanes paired ([`nir_fs::int_colour16_inputs`]) */
             let inputs = nir_fs::int_colour16_inputs(&f);
             member
-                .and_then(|()| if inputs { nir_fs::convert_inputs16(&mut f, matrix_inputs(m)) } else { Ok(()) })
+                .and_then(|()| {
+                    if inputs {
+                        nir_fs::splat_words16(&mut f);
+                        nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
+                    } else {
+                        Ok(())
+                    }
+                })
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::int_sum_colour16(&f) {
