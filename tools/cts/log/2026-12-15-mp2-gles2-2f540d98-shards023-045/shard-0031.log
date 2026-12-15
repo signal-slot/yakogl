@@ -1,0 +1,1984 @@
+board.sh stm32mp257f-dk: board lease: ** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh <board-host>: shard-0031: build 2f540d984 boot uboot-sd image sha256 bc5988dffd9ab88f footprint 200339456
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in /run/user/1000/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  yakogl-mp2: hook
+  yakogl-mp2: once=shard-0031-bc5988dffd9ab88f-1797301923
+  yakogl-mp2: cleared
+  yakogl-mp2: go 0xa0000000
+  MP2:A EL2
+  MP2:A1
+  MP2:B console up (USART2, polled)
+  mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa076e26c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+  mp2: system counter at PRE_KERNEL_1: 168567736 ticks
+  mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+  *** Booting Zephyr OS build af17c0c8aa2a ***
+  deqp: PASS
+  yk-record: 594b0201 00000001 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 12500 ms
+  yakogl-mp2: hook
+board-stm32mp2.sh stm32mp257f-dk shard-0031 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=65s resets=absent record=594b0201,00000001,00000000,00000000
+board-stm32mp2.sh <board-host>: record <sweep>/run/shard-0031/20261215-0231-shard-0031-bc5988df/INDEX.txt
+02:33:30 [   62.890339] tee (1708): drop_caches: 3
+02:33:30          Stopping [0;1;39mSession c2 of User root[0m...
+02:33:30          Stopping [0;1;39mSession c3 of User weston[0m...
+02:33:30 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/modprobe[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mBluetooth Support[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mMulti-User System[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mLogin Prompts[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mHost and Network Name Lookups[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mRPC Port Mapper[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mSound Card[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mTimer Units[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mServes stm32mp clocks calibration.[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mDaily Cleanup of Temporary Directories[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mSystem Time Set[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mHardware activated USB gadget[0m.
+02:33:30 [[0;32m  OK  [0m] Closed [0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch[0m.
+02:33:30          Stopping [0;1;39mSave/Restore Sound Card State[0m...
+02:33:30          Stopping [0;1;39mAvahi mDNS/DNS-SD Stack[0m...
+02:33:30          Stopping [0;1;39mBluetooth brcmfmac reboot hook[0m...
+02:33:30          Stopping [0;1;39mKernel Logging Service[0m...
+02:33:30          Stopping [0;1;39mSystem Logging Service[0m...
+02:33:30          Stopping [0;1;39mSSH Per-Connection Server (192.0.2.1:47668)[0m...
+02:33:30          Stopping [0;1;39mGetty on tty1[0m...
+02:33:30          Stopping [0;1;39mIIO Daemon[0m...
+02:33:30 [   66.046114] unbind driver hci_uart
+02:33:30          Stopping [0;1;39mReal time performance monitoring[0m...
+02:33:30          Stopping [0;1;39mAuthorization Manager[0m...
+02:33:30          Stopping [0;1;39mSerial Getty on ttySTM0[0m...
+02:33:30          Stopping [0;1;39mST Load M33 firmware via remoteproc[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mResets System Activity Logs[0m.
+02:33:30          Stopping [0;1;39mLoad/Save OS Random Seed[0m...
+02:33:30          Stopping [0;1;39mTailscale node agent[0m...
+02:33:30          Stopping [0;1;39mTarget Communication Framework agent[0m...
+02:33:30          Stopping [0;1;39mTEE Supplicant[0m...
+02:33:30          Stopping [0;1;39mWeston graphical session[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mAvahi mDNS/DNS-SD Stack[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mKernel Logging Service[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mSystem Logging Service[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mTEE Supplicant[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mTarget Communication Framework agent[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mGetty on tty1[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttySTM0[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mAuthorization Manager[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mSSH Per-Connection Server (192.0.2.1:47668)[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mSave/Restore Sound Card State[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mBluetooth brcmfmac reboot hook[0m.
+02:33:30 [   66.551586] remoteproc remoteproc0: stopped remote processor m33
+02:33:30 [   66.557095] Stopping fw image <board-host>
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mST Load M33 firmware via remoteproc[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mLoad/Save OS Random Seed[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mSession c3 of User weston[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mSession c2 of User root[0m.
+02:33:30 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/dropbear[0m.
+02:33:30 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/getty[0m.
+02:33:30 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/serial-getty[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mST set alsa state configuration[0m.
+02:33:30          Stopping [0;1;39mBluetooth service[0m...
+02:33:30          Stopping [0;1;39mUser Login Management[0m...
+02:33:30          Stopping [0;1;39mUser Manager for UID 0[0m...
+02:33:30          Stopping [0;1;39mUser Manager for UID 1000[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mBluetooth service[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mIIO Daemon[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mUser Login Management[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mUser Manager for UID 0[0m.
+02:33:30          Stopping [0;1;39mUser Runtime Directory /run/user/0[0m...
+02:33:30 [[0;32m  OK  [0m] Unmounted [0;1;39m/run/user/0[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mUser Runtime Directory /run/user/0[0m.
+02:33:30 [[0;32m  OK  [0m] Removed slice [0;1;39mUser Slice of UID 0[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mWeston graphical session[0m.
+02:33:30          Stopping [0;1;39mSeat for Weston user[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mCheck if the gpu are prese…t the correct weston configuration[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mSeat for Weston user[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mUser Manager for UID 1000[0m.
+02:33:30          Stopping [0;1;39mPermit User Sessions[0m...
+02:33:30          Stopping [0;1;39mUser Runtime Directory /run/user/1000[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mPermit User Sessions[0m.
+02:33:30 [[0;32m  OK  [0m] Unmounted [0;1;39m/run/user/1000[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mUser Runtime Directory /run/user/1000[0m.
+02:33:30 [[0;32m  OK  [0m] Removed slice [0;1;39mUser Slice of UID 1000[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mRemote File Systems[0m.
+02:33:30          Stopping [0;1;39mD-Bus System Message Bus[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mD-Bus System Message Bus[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mTailscale node agent[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mReal time performance monitoring[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mNetwork[0m.
+02:33:30          Stopping [0;1;39mNetwork Configuration[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Configuration[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Network[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mIPv6 Packet Filtering Framework[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mIPv4 Packet Filtering Framework[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mBasic System[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mPath Units[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mForward Password Requests to Wall Directory Watch[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mSlice Units[0m.
+02:33:30 [[0;32m  OK  [0m] Removed slice [0;1;39mUser and Session Slice[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mSocket Units[0m.
+02:33:30 [[0;32m  OK  [0m] Closed [0;1;39mAvahi mDNS/DNS-SD Stack Activation Socket[0m.
+02:33:30 [[0;32m  OK  [0m] Closed [0;1;39mD-Bus System Message Bus Socket[0m.
+02:33:30 [[0;32m  OK  [0m] Closed [0;1;39mdropbear.socket[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mSystem Initialization[0m.
+02:33:30 [[0;32m  OK  [0m] Closed [0;1;39mSyslog Socket[0m.
+02:33:30 [[0;32m  OK  [0m] Closed [0;1;39mNetwork Service Netlink Socket[0m.
+02:33:30          Stopping [0;1;39mHardware RNG Entropy Gatherer Daemon[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mAutomatic Boot Loader Update[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mGenerate network units from Kernel command line[0m.
+02:33:30          Stopping [0;1;39mNetwork Name Resolution[0m...
+02:33:30          Stopping [0;1;39mNetwork Time Synchronization[0m...
+02:33:30          Stopping [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Name Resolution[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mHardware RNG Entropy Gatherer Daemon[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mApply Kernel Variables[0m.
+02:33:30 [[0;32m  OK  [0m] Closed [0;1;39mProcess Core Dump Socket[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mLoad Kernel Modules[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Time Synchronization[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mCreate System Files and Directories[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mLocal File Systems[0m.
+02:33:30          Unmounting [0;1;39m/boot[0m...
+02:33:30          Unmounting [0;1;39mTemporary Directory /tmp[0m...
+02:33:30 [   71.567667] EXT4-fs (mmcblk2p8): unmounting filesystem 56a0347e-dc14-4f33-b71a-39cba4d394b7.
+02:33:30          Unmounting [0;1;39m/usr/local[0m...
+02:33:30          Unmounting [0;1;39m/var/volatile[0m...
+02:33:30 [   71.610120] EXT4-fs (mmcblk2p11): unmounting filesystem b87251a7-26c4-4a20-a129-4744138a6dd8.
+02:33:30          Unmounting [0;1;39m/vendor[0m...
+02:33:30 [[0;32m  OK  [0m] Unmounted [0;1;39m/boot[0m.
+02:33:30 [   71.673009] EXT4-fs (mmcblk2p9): unmounting filesystem 5583d621-d71b-4fee-a421-2f9fe7de4d4c.
+02:33:30 [[0;32m  OK  [0m] Unmounted [0;1;39mTemporary Directory /tmp[0m.
+02:33:30 [[0;32m  OK  [0m] Unmounted [0;1;39m/usr/local[0m.
+02:33:30 [[0;32m  OK  [0m] Unmounted [0;1;39m/var/volatile[0m.
+02:33:30 [[0;32m  OK  [0m] Unmounted [0;1;39m/vendor[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Local File Systems[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped target [0;1;39mSwaps[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mUnmount All Filesystems[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mRemount Root and Kernel File Systems[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev[0m.
+02:33:30 [[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Shutdown[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mLate Shutdown Services[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mSystem Reboot[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Reboot[0m.
+02:33:30 [   71.957660] watchdog: watchdog0: watchdog did not stop!
+02:33:30 [   71.977044] systemd-shutdown[1]: Using hardware watchdog 'arm_smc_wdt', version 0, device /dev/watchdog0
+02:33:30 [   71.982137] systemd-shutdown[1]: Watchdog running with a hardware timeout of 32s.
+02:33:30 [   72.070852] systemd-shutdown[1]: Syncing filesystems and block devices.
+02:33:30 [   72.235852] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+02:33:30 [   72.259713] systemd-journald[342]: Received SIGTERM from PID 1 (systemd-shutdow).
+02:33:30 [   72.273825] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+02:33:30 [   72.294190] systemd-shutdown[1]: Unmounting file systems.
+02:33:30 [   72.297691] (sd-remount)[1972]: Remounting '/' read-only with options ''.
+02:33:30 [   72.342021] EXT4-fs (mmcblk2p10): re-mounted b18b558e-7a48-4cfd-a961-3f4c0f2d10cd ro.
+02:33:30 [   72.351463] systemd-shutdown[1]: All filesystems unmounted.
+02:33:30 [   72.351519] systemd-shutdown[1]: Deactivating swaps.
+02:33:30 [   72.356682] systemd-shutdown[1]: All swaps deactivated.
+02:33:30 [   72.361765] systemd-shutdown[1]: Detaching loop devices.
+02:33:30 [   72.374972] systemd-shutdown[1]: All loop devices detached.
+02:33:30 [   72.375019] systemd-shutdown[1]: Stopping MD devices.
+02:33:30 [   72.380572] systemd-shutdown[1]: All MD devices stopped.
+02:33:30 [   72.385436] systemd-shutdown[1]: Detaching DM devices.
+02:33:30 [   72.391422] systemd-shutdown[1]: All DM devices detached.
+02:33:30 [   72.395987] systemd-shutdown[1]: All filesystems, swaps, loop devices, MD devices and DM devices detached.
+02:33:30 [   72.435699] systemd-shutdown[1]: Syncing filesystems and block devices.
+02:33:30 [   72.437641] systemd-shutdown[1]: Rebooting.
+02:33:30 [   72.539272] stm32-dwmac 482c0000.eth1 end0: stmmac_dvr_remove: removing driver
+02:33:30 [   72.562948] stm32-dwmac 482c0000.eth1 end0: FPE workqueue stop
+02:33:30 [   72.641936] kvm: exiting hardware virtualization
+02:33:30 [   72.641989] reboot: Restarting system
+02:33:30 INFO:    PSCI Power Domain Map:
+02:33:30 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+02:33:30 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+02:33:30 INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+02:33:30 INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+02:33:30 INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+02:33:30 INFO:      CPU Node : MPID 0x1, parent_node 3, State ON (0x0)
+02:33:30 �NOTICE:  CPU: STM32MP257FAK Rev.Y
+02:33:30 NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+02:33:30 NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+02:33:30 NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+02:33:30 INFO:    PMIC2 version = 0x11
+02:33:30 INFO:    PMIC2 product ID = 0x20
+02:33:30 INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: stm32mp_fuse
+02:33:30 INFO:    Using SDMMC
+02:33:30 INFO:      Instance 1
+02:33:30 INFO:    Boot used partition fsbl1
+02:33:30 NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+02:33:30 NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+02:33:30 INFO:    BL2: Loading image id 26
+02:33:30 INFO:    Loading image id=26 at address 0xe041000
+02:33:30 INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+02:33:30 INFO:    BL2: Doing platform setup
+02:33:30 INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+02:33:30 INFO:    Memory size = 0x100000000 (4096 MB)
+02:33:30 INFO:    BL2: Loading image id 1
+02:33:30 INFO:    Loading image id=1 at address 0xe000000
+02:33:30 INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+02:33:30 INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: risaf_config
+02:33:30 INFO:    RISAF2: No configuration in DT, use default
+02:33:30 INFO:    BL31 max size = 0x17000 (94208B)
+02:33:30 INFO:    BL2: Loading image id 3
+02:33:30 INFO:    Loading image id=3 at address 0xe000000
+02:33:30 INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+02:33:30 INFO:    BL2: Loading image id 19
+02:33:30 INFO:    Loading image id=19 at address 0x81fc0000
+02:33:30 INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+02:33:30 INFO:    BL2: Loading image id 4
+02:33:30 INFO:    Loading image id=4 at address 0x82000000
+02:33:30 INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+02:33:30 INFO:    OPTEE ep=0x82000000
+02:33:30 INFO:    OPTEE header info:
+02:33:30 INFO:          magic=0x4554504f
+02:33:30 INFO:          version=0x2
+02:33:30 INFO:          arch=0x1
+02:33:30 INFO:          flags=0x0
+02:33:30 INFO:          nb_images=0x1
+02:33:30 INFO:    BL2: Loading image id 8
+02:33:30 INFO:    Loading image id=8 at address 0x82000000
+02:33:30 INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+02:33:30 INFO:    BL2: Loading image id 2
+02:33:30 INFO:    Loading image id=2 at address 0x84400000
+02:33:30 INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+02:33:30 INFO:    BL2: Loading image id 5
+02:33:30 INFO:    Loading image id=5 at address 0x84000000
+02:33:30 INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+02:33:30 NOTICE:  BL2: Booting BL31
+02:33:30 INFO:    Entry point address = 0xe000000
+02:33:30 INFO:    SPSR = 0x3cd
+02:33:30 INFO:    ARM GICv2 driver initialized
+02:33:30 NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+02:33:30 NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+02:33:30 INFO:    BL31: Initializing runtime services
+02:33:30 INFO:    BL31: Initializing BL32
+02:33:30 I/TC: Early console on UART#2
+02:33:30 I/TC: 
+02:33:30 I/TC: Embedded DTB found
+02:33:30 I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+02:33:30 I/TC: WARNING: This OP-TEE configuration might be insecure!
+02:33:30 I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+02:33:30 I/TC: Primary CPU initializing
+02:33:30 I/TC: WARNING: All debug access are allowed
+02:33:30 I/TC: Override the OTP 124: 0 to 0x18db6
+02:33:30 I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+02:33:30 I/TC: PMIC STPMIC REFID:2.@ V1.1
+02:33:30 I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+02:33:30 I/TC: OP-TEE ST profile: secure_and_system_services
+02:33:30 [    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+02:33:30 [    0.000000] 
+02:33:30 [    0.000000] [FWK] Module initialization complete!
+02:33:30 I/TC: Primary CPU switching to normal world boot
+02:33:30 INFO:    BL31: Preparing for EL3 exit to normal world
+02:33:30 INFO:    Entry point address = 0x84000000
+02:33:30 INFO:    SPSR = 0x3c9
+02:33:30 I/TC: Reserved shared memory is disabled
+02:33:30 I/TC: Dynamic shared memory is enabled
+02:33:30 I/TC: Normal World virtualization support is disabled
+02:33:30 I/TC: Asynchronous notifications are enabled
+02:33:30 
+02:33:30 
+02:33:30 U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+02:33:30 
+02:33:30 CPU: STM32MP257FAK Rev.Y
+02:33:30 Model: STMicroelectronics STM32MP257F-DK Discovery Board
+02:33:30 Board: stm32mp2 (st,<board-host>)
+02:33:30 Board: MB1605 Var1.0 Rev.C-01
+02:33:30 DRAM:  4 GiB
+02:33:30 optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+02:33:30 I/TC: Reserved shared memory is disabled
+02:33:30 I/TC: Dynamic shared memory is enabled
+02:33:30 I/TC: Normal World virtualization support is disabled
+02:33:30 I/TC: Asynchronous notifications are enabled
+02:33:30 Core:  420 devices, 42 uclasses, devicetree: board
+02:33:30 WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+02:33:30 NAND:  0 MiB
+02:33:30 MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+02:33:30 Loading Environment from MMC... OK
+02:33:30 In:    serial
+02:33:30 Out:   serial
+02:33:30 Err:   serial
+02:33:30 Net:   eth0: eth1@482c0000
+02:33:30 7[r[999;999H[6n8No EFI system partition
+02:33:30 No EFI system partition
+02:33:30 Failed to persist EFI variables
+02:33:30 yakogl-mp2: hook
+02:33:30 yakogl-mp2: once=shard-0031-bc5988dffd9ab88f-1797301923
+02:33:30 Saving Environment to MMC... Writing to redundant MMC(0)... OK
+02:33:30 yakogl-mp2: cleared
+02:33:30 10989520 bytes read in 667 ms (15.7 MiB/s)
+02:33:30 yakogl-mp2: go 0xa0000000
+02:33:30 ## Starting application at 0xA0000000 ...
+02:33:30 
+02:33:30 MP2:A EL2
+02:33:30 MP2:A1
+02:33:30 MP2:B console up (USART2, polled)
+02:33:30 mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa076e26c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+02:33:30 mp2: system counter at PRE_KERNEL_1: 168567736 ticks
+02:33:30 mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+02:33:30 gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 600000 ms of uptime
+02:33:30 sample: build tree=2f540d984 table=6c5b8a70
+02:33:30 gc_power: gpu at 0x48280000, rcc 0x44200000 at 0x44200000, shm pa 0xa0b7f000
+02:33:30 I/TC: Reserved shared memory is disabled
+02:33:30 I/TC: Dynamic shared memory is enabled
+02:33:30 I/TC: Normal World virtualization support is disabled
+02:33:30 I/TC: Asynchronous notifications are enabled
+02:33:30 gc_power: optee smc 0xb2000009 0x0 0x0 0x0 -> 0x0 0x8074 0x45 0x4
+02:33:30 gc_power: optee msg > 04000000000000000000000000000000000000000000000000000000010000000a020000000000000000b8a00000000000100000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 04000000000000000000000000000000000000000000000000000000010000000a020000000000000000b8a00000000000100000000000000100000000000000
+02:33:30 gc_power: optee msg > 00000000000000000000000000000000000000000000000000000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 00000000000000000100000000000000000000000000000004000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+02:33:30 gc_power: optee msg > 01000000030000000100000000000000000000000000000000000000010000000300000000000000000000000000000002000000000000000000000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 01000000030000000100000000000000000000000000000004000000010000000300000000000000000000000000000002000000000000000000000000000000
+02:33:30 gc_power: scmi > 004c0400
+02:33:30 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+02:33:30 gc_power: scmi < 004c04000000000000000200
+02:33:30 gc_power: scmi > 084c040001000000
+02:33:30 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+02:33:30 gc_power: scmi < 084c0400000000000008af2f
+02:33:30 gc_power: scmi > 074c0400010000000008af2f
+02:33:30 gc_power: optee msg > 01000000040000000100000000000000000000000000000000000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 01000000040000000100000000000000000000000000000004000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+02:33:30 gc_power: scmi < 074c040000000000
+02:33:30 gc_power: scmi > 084c040001000000
+02:33:30 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+02:33:30 gc_power: scmi < 084c0400000000000008af2f
+02:33:30 gc_power: scmi > 00440400
+02:33:30 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+02:33:30 gc_power: scmi < 004404000000000000000200
+02:33:30 gc_power: scmi > 04440400000000000000000000000000
+02:33:30 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 0100000004000000010000000000000000000000000000000400000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+02:33:30 gc_power: scmi < 0444040000000000
+02:33:30 gc_power: scmi > 0544040000000000
+02:33:30 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+02:33:30 gc_power: scmi < 054404000000000000000000
+02:33:30 gc_power: rcc gpucfgr 0x00000006 at entry
+02:33:30 gc_power: rcc gpucfgr 0x00000007 (reset held)
+02:33:30 gc_power: rcc gpucfgr 0x00000006
+02:33:30 gc_power: rcc reset released after 1 reads
+02:33:30 gc_power: gpu idle 0x7fffffff after 1 reads
+02:33:30 gc_power: optee msg > 0200000000000000010000000000000000000000000000000000000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 0200000000000000010000000000000000000000000000000300000000000000
+02:33:30 gc_power: optee msg > 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+02:33:30 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+02:33:30 gc_power: optee msg < 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+02:33:30 gc_power: powered: level 800000000 (found 800000000), rcc 0x00000006, idle 0x7fffffff after 1 reads
+02:33:30 gc_power: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+02:33:30 gc_power: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+02:33:30 gc_power: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+02:33:30 gc_power: model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 table=1
+02:33:30 gc_power: ahb-reset-release off
+02:33:30 I: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+02:33:30 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+02:33:30 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+02:33:30 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+02:33:30 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+02:33:30 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+02:33:30 I: GC8000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0xfa800000+64M)
+02:33:30 *** Booting Zephyr OS build af17c0c8aa2a ***
+02:33:30 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+02:33:30 deqp: slot filter, 8163 bytes
+02:33:30 deqp: case filter 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_tex2d,dEQP-GLES2.functional.negative_api.texture.texparameterf,dEQP-GLES2.functional.negative_api.texture.texparameterf_bind,dEQP-GLES2.functional.negative_api.texture.texparameterfv,dEQP-GLES2.functional.negative_api.texture.texparameterfv_bind,dEQP-GLES2.functional.negative_api.texture.texparameteri,dEQP-GLES2.functional.negative_api.texture.texparameteri_bind,dEQP-GLES2.functional.negative_api.texture.texparameteriv,dEQP-GLES2.functional.negative_api.texture.texparameteriv_bind,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_format,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_target,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_type,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_cube,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_tex2d,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_cube,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_tex2d,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_offset,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_wdt_hgt,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_offset_allowed,dEQP-GLES2.functional.negative_api.texture.texsubimage2d_type_format_mismatch,dEQP-GLES2.functional.negative_api.vertex_array.disable_vertex_attrib_array,dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays,dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_incomplete_primitive,dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_invalid_program,dEQP-GLES2.functional.negative_api.vertex_array.draw_elements,dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_incomplete_primitive,dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_invalid_program,dEQP-GLES2.functional.negative_api.vertex_array.enable_vertex_attrib_array,dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib,dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib_pointer,dEQP-GLES2.functional.negative_api.vertex_array.vertex_attribv,dEQP-GLES2.functional.polygon_offset.default_displacement_with_units,dEQP-GLES2.functional.polygon_offset.default_enable,dEQP-GLES2.functional.polygon_offset.default_factor_0_slope,dEQP-GLES2.functional.polygon_offset.default_render_with_factor,dEQP-GLES2.functional.polygon_offset.default_render_with_units,dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units,dEQP-GLES2.functional.polygon_offset.fixed16_enable,dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope,dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor,dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units,dEQP-GLES2.functional.prerequisite.clear_color,dEQP-GLES2.functional.prerequisite.read_pixels,dEQP-GLES2.functional.prerequisite.state_reset,dEQP-GLES2.functional.rasterization.culling.back_triangle_fan,dEQP-GLES2.functional.rasterization.culling.back_triangle_fan_reverse,dEQP-GLES2.functional.rasterization.culling.back_triangle_strip,dEQP-GLES2.functional.rasterization.culling.back_triangle_strip_reverse,dEQP-GLES2.functional.rasterization.culling.back_triangles,dEQP-GLES2.functional.rasterization.culling.back_triangles_reverse,dEQP-GLES2.functional.rasterization.culling.both_triangle_fan,dEQP-GLES2.functional.rasterization.culling.both_triangle_fan_reverse,dEQP-GLES2.functional.rasterization.culling.both_triangle_strip,dEQP-GLES2.functional.rasterization.culling.both_triangle_strip_reverse,dEQP-GLES2.functional.rasterization.culling.both_triangles,dEQP-GLES2.functional.rasterization.culling.both_triangles_reverse,dEQP-GLES2.functional.rasterization.culling.front_triangle_fan,dEQP-GLES2.functional.rasterization.culling.front_triangle_fan_reverse,dEQP-GLES2.functional.rasterization.culling.front_triangle_strip,dEQP-GLES2.functional.rasterization.culling.front_triangle_strip_reverse,dEQP-GLES2.functional.rasterization.culling.front_triangles,dEQP-GLES2.functional.rasterization.culling.front_triangles_reverse,dEQP-GLES2.functional.rasterization.fill_rules.basic_quad,dEQP-GLES2.functional.rasterization.fill_rules.basic_quad_reverse,dEQP-GLES2.functional.rasterization.fill_rules.clipped_full,dEQP-GLES2.functional.rasterization.fill_rules.clipped_partly,dEQP-GLES2.functional.rasterization.fill_rules.projected,dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop,dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop_wide,dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip,dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide,dEQP-GLES2.functional.rasterization.interpolation.basic.lines,dEQP-GLES2.functional.rasterization.interpolation.basic.lines_wide,dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_fan,dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_strip,dEQP-GLES2.functional.rasterization.interpolation.basic.triangles,dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop,dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop_wide,dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip,dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip_wide,dEQP-GLES2.functional.rasterization.interpolation.projected.lines,dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide,dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_fan,dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_strip,dEQP-GLES2.functional.rasterization.interpolation.projected.triangles,dEQP-GLES2.functional.rasterization.limits.points,dEQP-GLES2.functional.rasterization.primitives.line_loop,dEQP-GLES2.functional.rasterization.primitives.line_loop_wide,dEQP-GLES2.functional.rasterization.primitives.line_strip,dEQP-GLES2.functional.rasterization.primitives.line_strip_wide,dEQP-GLES2.functional.rasterization.primitives.lines,dEQP-GLES2.functional.rasterization.primitives.lines_wide,dEQP-GLES2.functional.rasterization.primitives.points,dEQP-GLES2.functional.rasterization.primitives.triangle_fan,dEQP-GLES2.functional.rasterization.primitives.triangle_strip,dEQP-GLES2.functional.rasterization.primitives.triangles,dEQP-GLES2.functional.read_pixels.choose_align_1,dEQP-GLES2.functional.read_pixels.choose_align_2,dEQP-GLES2.functional.read_pixels.choose_align_4,dEQP-GLES2.functional.read_pixels.choose_align_8,dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_1,dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_2,dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_4,dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_8,dEQP-GLES2.functional.shader_api.compile_link.compile_fragment_shader,dEQP-GLES2.functional.shader_api.compile_link.compile_vertex_shader,dEQP-GLES2.functional.shader_api.compile_link.link_vertex_fragment,dEQP-GLES2.functional.shader_api.create_delete.create_fragment_shader,dEQP-GLES2.functional.shader_api.create_delete.create_vertex_shader,dEQP-GLES2.functional.shader_api.create_delete.delete_vertex_fragment,dEQP-GLES2.functional.shader_api.program_state.delete_shader_fragment,dEQP-GLES2.functional.shader_api.program_state.delete_shader_vertex,dEQP-GLES2.functional.shader_api.program_state.detach_shader_fragment,dEQP-GLES2.functional.shader_api.program_state.detach_shader_vertex,dEQP-GLES2.functional.shader_api.program_state.reattach_shader_fragment,dEQP-GLES2.functional.shader_api.program_state.reattach_shader_vertex,dEQP-GLES2.functional.shader_api.program_state.recompile_shader_fragment,dEQP-GLES2.functional.shader_api.program_state.recompile_shader_vertex,dEQP-GLES2.functional.shader_api.program_state.replace_shader_fragment,dEQP-GLES2.functional.shader_api.program_state.replace_shader_vertex,dEQP-GLES2.functional.shader_api.program_state.replace_source_fragment,dEQP-GLES2.functional.shader_api.program_state.replace_source_vertex,dEQP-GLES2.functional.shader_api.shader_source.replace_source_fragment,dEQP-GLES2.functional.shader_api.shader_source.replace_source_vertex,dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_fragment'
+02:33:30 Writing test log into deqp.qpa
+02:33:30 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+02:33:30   target implementation = 'YakoGL-Zephyr'
+02:33:30 I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+02:33:30 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+02:33:30 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+02:33:30 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+02:33:30 I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+02:33:30 I: irq 215 connected
+02:33:30 gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+02:33:30 gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+02:33:30 I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+02:33:30 I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+02:33:30 I: render service up: 30 events, pool 65152 KiB free
+02:33:30 I: osal(gc): ready
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_tex2d'..
+02:33:30 I: GL error 0x501 in glTexImage2D
+02:33:30 I: GL error 0x501 in glTexImage2D
+02:33:30 I: GL error 0x501 in glTexImage2D
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_tex2d
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterf'..
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterf
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterf_bind'..
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 I: GL error 0x500 in glTexParameteri
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterf_bind
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterfv'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterfv
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterfv_bind'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterfv_bind
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteri'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteri
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteri_bind'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteri_bind
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteriv'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteriv
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteriv_bind'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteriv_bind
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_format'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_format
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_target'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_target
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_type'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_type
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_cube'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_cube
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_tex2d'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_tex2d
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_cube'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_cube
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_tex2d'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_tex2d
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_offset'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_offset
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_wdt_hgt'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_wdt_hgt
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_offset_allowed'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_offset_allowed
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_type_format_mismatch'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_type_format_mismatch
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.disable_vertex_attrib_array'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.disable_vertex_attrib_array
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays'..
+02:33:30 I: gl_fb_target: framebuffer 1 incomplete (status 0x8cd7)
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_incomplete_primitive'..
+02:33:30 I: gl_fb_target: framebuffer 1 incomplete (status 0x8cd7)
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_incomplete_primitive
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_invalid_program'..
+02:33:30 I: gl_fb_target: framebuffer 1 incomplete (status 0x8cd7)
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_invalid_program
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_elements'..
+02:33:30 I: gl_fb_target: framebuffer 1 incomplete (status 0x8cd7)
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_elements
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_incomplete_primitive'..
+02:33:30 I: gl_fb_target: framebuffer 1 incomplete (status 0x8cd7)
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_incomplete_primitive
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_invalid_program'..
+02:33:30 I: gl_fb_target: framebuffer 1 incomplete (status 0x8cd7)
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_invalid_program
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.enable_vertex_attrib_array'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.enable_vertex_attrib_array
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib_pointer'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib_pointer
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.vertex_attribv'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.vertex_attribv
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.default_displacement_with_units'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_displacement_with_units
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.default_enable'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_enable
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.default_factor_0_slope'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_factor_0_slope
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_factor'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_factor
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_units'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_units
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_enable'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_enable
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.prerequisite.clear_color'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.prerequisite.clear_color
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.prerequisite.read_pixels'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.prerequisite.read_pixels
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.prerequisite.state_reset'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.prerequisite.state_reset
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_fan'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_fan
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_fan_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_fan_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_strip_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_strip_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangles'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangles
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangles_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangles_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_fan'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_fan
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_fan_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_fan_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_strip_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_strip_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangles'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangles
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangles_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangles_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_fan'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_fan
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_fan_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_fan_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_strip_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_strip_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangles'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangles
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangles_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangles_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.basic_quad'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.basic_quad
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.basic_quad_reverse'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.basic_quad_reverse
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.clipped_full'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.clipped_full
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.clipped_partly'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.clipped_partly
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.projected'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.projected
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop_wide'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop_wide
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip'..
+02:33:30 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip
+02:33:30   QualityWarning (Interpolation was calculated using projected coordinateds)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide'..
+02:33:30 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide
+02:33:30   QualityWarning (Interpolation was calculated using projected coordinateds)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.lines'..
+02:33:30 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.lines
+02:33:30   QualityWarning (Interpolation was calculated using projected coordinateds)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.lines_wide'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.lines_wide
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_fan'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_fan
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangles'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangles
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop_wide'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop_wide
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip_wide'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip_wide
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.lines'..
+02:33:30 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.projected.lines
+02:33:30   QualityWarning (Interpolation was calculated using projected coordinateds)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide'..
+02:33:30 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide
+02:33:30   QualityWarning (Interpolation was calculated using projected coordinateds)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_fan'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_fan
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangles'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangles
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.limits.points'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.limits.points
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_loop'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_loop
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_loop_wide'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_loop_wide
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_strip_wide'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_strip_wide
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.lines'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.lines
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.lines_wide'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.lines_wide
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.points'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.points
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.triangle_fan'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangle_fan
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.triangle_strip'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangle_strip
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.rasterization.primitives.triangles'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangles
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_1'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_1
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_2'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_2
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_4'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_4
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_8'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_8
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_1'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_1
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_2'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_2
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_4'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_4
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_8'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_8
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.compile_link.compile_fragment_shader'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.compile_link.compile_fragment_shader
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.compile_link.compile_vertex_shader'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.compile_link.compile_vertex_shader
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.compile_link.link_vertex_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.compile_link.link_vertex_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.create_delete.create_fragment_shader'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.create_delete.create_fragment_shader
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.create_delete.create_vertex_shader'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.create_delete.create_vertex_shader
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.create_delete.delete_vertex_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.create_delete.delete_vertex_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.delete_shader_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.delete_shader_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.delete_shader_vertex'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.delete_shader_vertex
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.detach_shader_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.detach_shader_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.detach_shader_vertex'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.detach_shader_vertex
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.reattach_shader_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.reattach_shader_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.reattach_shader_vertex'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.reattach_shader_vertex
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.recompile_shader_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.recompile_shader_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.recompile_shader_vertex'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.recompile_shader_vertex
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_shader_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_shader_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_shader_vertex'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_shader_vertex
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_source_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_source_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_source_vertex'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_source_vertex
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.shader_source.replace_source_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.replace_source_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.shader_source.replace_source_vertex'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.replace_source_vertex
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_fragment'..
+02:33:30 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_fragment
+02:33:30   Pass (Pass)
+02:33:30 
+02:33:30 DONE!
+02:33:30 
+02:33:30 Test run totals:
+02:33:30   Passed:        120/125 (96.0%)
+02:33:30   Failed:        0/125 (0.0%)
+02:33:30   Not supported: 0/125 (0.0%)
+02:33:30   Warnings:      5/125 (4.0%)
+02:33:30   Waived:        0/125 (0.0%)
+02:33:30 deqp: done: 120 passed, 0 failed, 0 not supported, 5 warnings, complete=1
+02:33:30 deqp: summary: 125 cases begun, 125 with a result, 0 without
+02:33:30 shaderc: keep high-water 8640 of 1048576 bytes (0 held now)
+02:33:30 yakogl: draws refused 0
+02:33:30 deqp: PASS
+02:33:30 yk-record: 594b0201 00000001 00000000 00000000
+02:33:30 board: holding 0 s, then the reset
+02:33:30 mp2: board: run over: PSCI SYSTEM_RESET at 12500 ms
+02:33:30 INFO:    PSCI Power Domain Map:
+02:33:30 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+02:33:30 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+02:33:30 INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+02:33:30 INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+02:33:30 INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+02:33:30 INFO:      CPU Node : MPID 0xffffffffffffffff, parent_node 3, State OFF (0x3)
+02:33:30 �NOTICE:  CPU: STM32MP257FAK Rev.Y
+02:33:30 NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+02:33:30 NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+02:33:30 NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+02:33:30 INFO:    PMIC2 version = 0x11
+02:33:30 INFO:    PMIC2 product ID = 0x20
+02:33:30 INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: stm32mp_fuse
+02:33:30 INFO:    Using SDMMC
+02:33:30 INFO:      Instance 1
+02:33:30 INFO:    Boot used partition fsbl1
+02:33:30 NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+02:33:30 NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+02:33:30 INFO:    BL2: Loading image id 26
+02:33:30 INFO:    Loading image id=26 at address 0xe041000
+02:33:30 INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+02:33:30 INFO:    BL2: Doing platform setup
+02:33:30 INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+02:33:30 INFO:    Memory size = 0x100000000 (4096 MB)
+02:33:30 INFO:    BL2: Loading image id 1
+02:33:30 INFO:    Loading image id=1 at address 0xe000000
+02:33:30 INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+02:33:30 INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+02:33:30 INFO:    FCONF: Reading firmware configuration information for: risaf_config
+02:33:30 INFO:    RISAF2: No configuration in DT, use default
+02:33:30 INFO:    BL31 max size = 0x17000 (94208B)
+02:33:30 INFO:    BL2: Loading image id 3
+02:33:30 INFO:    Loading image id=3 at address 0xe000000
+02:33:30 INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+02:33:30 INFO:    BL2: Loading image id 19
+02:33:30 INFO:    Loading image id=19 at address 0x81fc0000
+02:33:30 INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+02:33:30 INFO:    BL2: Loading image id 4
+02:33:30 INFO:    Loading image id=4 at address 0x82000000
+02:33:30 INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+02:33:30 INFO:    OPTEE ep=0x82000000
+02:33:30 INFO:    OPTEE header info:
+02:33:30 INFO:          magic=0x4554504f
+02:33:30 INFO:          version=0x2
+02:33:30 INFO:          arch=0x1
+02:33:30 INFO:          flags=0x0
+02:33:30 INFO:          nb_images=0x1
+02:33:30 INFO:    BL2: Loading image id 8
+02:33:30 INFO:    Loading image id=8 at address 0x82000000
+02:33:30 INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+02:33:30 INFO:    BL2: Loading image id 2
+02:33:30 INFO:    Loading image id=2 at address 0x84400000
+02:33:30 INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+02:33:30 INFO:    BL2: Loading image id 5
+02:33:30 INFO:    Loading image id=5 at address 0x84000000
+02:33:30 INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+02:33:30 NOTICE:  BL2: Booting BL31
+02:33:30 INFO:    Entry point address = 0xe000000
+02:33:30 INFO:    SPSR = 0x3cd
+02:33:30 INFO:    ARM GICv2 driver initialized
+02:33:30 NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+02:33:30 NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+02:33:30 INFO:    BL31: Initializing runtime services
+02:33:30 INFO:    BL31: Initializing BL32
+02:33:30 I/TC: Early console on UART#2
+02:33:30 I/TC: 
+02:33:30 I/TC: Embedded DTB found
+02:33:30 I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+02:33:30 I/TC: WARNING: This OP-TEE configuration might be insecure!
+02:33:30 I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+02:33:30 I/TC: Primary CPU initializing
+02:33:30 I/TC: WARNING: All debug access are allowed
+02:33:30 I/TC: Override the OTP 124: 0 to 0x18db6
+02:33:30 I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+02:33:30 I/TC: PMIC STPMIC REFID:2.@ V1.1
+02:33:30 I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+02:33:30 I/TC: OP-TEE ST profile: secure_and_system_services
+02:33:30 [    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+02:33:30 [    0.000000] 
+02:33:30 [    0.000000] [FWK] Module initialization complete!
+02:33:30 I/TC: Primary CPU switching to normal world boot
+02:33:30 INFO:    BL31: Preparing for EL3 exit to normal world
+02:33:30 INFO:    Entry point address = 0x84000000
+02:33:30 INFO:    SPSR = 0x3c9
+02:33:30 I/TC: Reserved shared memory is disabled
+02:33:30 I/TC: Dynamic shared memory is enabled
+02:33:30 I/TC: Normal World virtualization support is disabled
+02:33:30 I/TC: Asynchronous notifications are enabled
+02:33:30 
+02:33:30 
+02:33:30 U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+02:33:30 
+02:33:30 CPU: STM32MP257FAK Rev.Y
+02:33:30 Model: STMicroelectronics STM32MP257F-DK Discovery Board
+02:33:30 Board: stm32mp2 (st,<board-host>)
+02:33:30 Board: MB1605 Var1.0 Rev.C-01
+02:33:30 DRAM:  4 GiB
+02:33:30 optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+02:33:30 I/TC: Reserved shared memory is disabled
+02:33:30 I/TC: Dynamic shared memory is enabled
+02:33:30 I/TC: Normal World virtualization support is disabled
+02:33:30 I/TC: Asynchronous notifications are enabled
+02:33:30 Core:  420 devices, 42 uclasses, devicetree: board
+02:33:30 WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+02:33:30 NAND:  0 MiB
+02:33:30 MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+02:33:30 Loading Environment from MMC... OK
+02:33:30 In:    serial
+02:33:30 Out:   serial
+02:33:30 Err:   serial
+02:33:30 Net:   eth0: eth1@482c0000
+02:33:30 7[r[999;999H[6n8No EFI system partition
+02:33:30 No EFI system partition
+02:33:30 Failed to persist EFI variables
+02:33:30 yakogl-mp2: hook
+02:33:30 Hit any key to stop autoboot:  1  0 
+02:33:30 Boot over mmc0!
+02:33:30 switch to partitions #0, OK
+02:33:30 mmc0 is current device
+02:33:30 Scanning mmc 0:8...
+02:33:30 Found /mmc0_extlinux/extlinux.conf
+02:33:30 Retrieving file: /mmc0_extlinux/extlinux.conf
+02:33:30 Retrieving file: /splash_landscape.bmp
+02:33:30 1:	OpenSTLinux
+02:33:30 Enter choice: 1:	OpenSTLinux
+02:33:30 Retrieving file: /Image.gz
+02:33:30 Retrieving file: /st-image-resize-initrd
+02:33:30 append: root=PARTUUID=e91c4e10-16e6-4c0e-bd0e-77becf4a3582 rootwait rw   earlycon console=ttySTM0,115200
+02:33:30 Retrieving file: /<board-host>.dtb
+02:33:30    Uncompressing Kernel Image
+02:33:30 ## Flattened Device Tree blob at 90000000
+02:33:30    Booting using the fdt blob at 0x90000000
+02:33:30 Working FDT set to 90000000
+02:33:30    Loading Ramdisk to 8f7c0000, end 8ffff41a ... OK
+02:33:30    Loading Device Tree to 000000008f79f000, end 000000008f7bf24e ... OK
+02:33:30 Working FDT set to 8f79f000
+02:33:30 
+02:33:30 Starting kernel ...
+02:33:30 
+02:33:30 [    0.000000] Booting Linux on physical CPU 0x0000000000 [0x411fd040]
+02:33:30 [    0.000000] Linux version 6.6.129 (oe-user@oe-host) (aarch64-ostl-linux-gcc (GCC) 13.4.0, GNU ld (GNU Binutils) 2.42.0.20240723) #1 SMP PREEMPT Thu Mar  5 15:03:43 UTC 2026
+02:33:30 [    0.000000] KASLR disabled due to lack of seed
+02:33:30 [    0.000000] Machine model: STMicroelectronics STM32MP257F-DK Discovery Board
+02:33:30 [    0.000000] efi: UEFI not found.
+02:33:30 [    0.000000] Reserved memory: created CMA memory pool at 0x00000000f2800000, size 128 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node linux,cma, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000f2800000..0x00000000fa7fffff (131072 KiB) map reusable linux,cma
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a000000..0x000000000a01ffff (128 KiB) nomap non-reusable tfa-bl31@a000000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a020000..0x000000000a02ffff (64 KiB) nomap non-reusable hpdma1-lli@a020000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a030000..0x000000000a03dfff (56 KiB) nomap non-reusable hpdma2-lli@a030000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a03e000..0x000000000a03ffff (8 KiB) nomap non-reusable hpdma3-lli@a03e000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a040000..0x000000000a040fff (4 KiB) nomap non-reusable bsec-mirror@a040000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a041000..0x000000000a041fff (4 KiB) nomap non-reusable scmi-cid2-s@a041000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a042000..0x000000000a042fff (4 KiB) nomap non-reusable scmi-cid2-ns@a042000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a043000..0x000000000a05ffff (116 KiB) nomap non-reusable cm33-sram1@a043000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a060000..0x000000000a07ffff (128 KiB) nomap non-reusable cm33-sram2@a060000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a080000..0x000000000a09efff (124 KiB) nomap non-reusable cm33-retram@a080000
+02:33:30 [    0.000000] OF: reserved mem: 0x000000000a09f000..0x000000000a09ffff (4 KiB) nomap non-reusable ddr-param@a09f000
+02:33:30 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000200c0000, size 0 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node cm0-cube-fw@200C0000, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000200c0000..0x00000000200c3fff (16 KiB) nomap non-reusable cm0-cube-fw@200C0000
+02:33:30 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000200c4000, size 0 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node cm0-cube-data@200C4000, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000200c4000..0x00000000200c5fff (8 KiB) nomap non-reusable cm0-cube-data@200C4000
+02:33:30 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000200c6000, size 0 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node ipc-shmem-2@200C6000, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000200c6000..0x00000000200c7fff (8 KiB) nomap non-reusable ipc-shmem-2@200C6000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000042000000..0x0000000042000fff (4 KiB) nomap non-reusable bl31-lowpower@42000000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000042001000..0x0000000042001fff (4 KiB) nomap non-reusable tfm-its@42001000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000060000000..0x000000006fffffff (262144 KiB) nomap non-reusable mm-ospi@60000000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000080000000..0x00000000800fffff (1024 KiB) nomap non-reusable tfm-code@80000000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000080100000..0x00000000808fffff (8192 KiB) nomap non-reusable cm33-cube-fw@80100000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000080900000..0x00000000809fffff (1024 KiB) nomap non-reusable tfm-data@80900000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000080a00000..0x00000000811fffff (8192 KiB) nomap non-reusable cm33-cube-data@80a00000
+02:33:30 [    0.000000] Reserved memory: created DMA memory pool at 0x0000000081200000, size 0 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node ipc-shmem-1@81200000, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000081200000..0x00000000812f7fff (992 KiB) nomap non-reusable ipc-shmem-1@81200000
+02:33:30 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000812f8000, size 0 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node vdev0vring0@812f8000, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000812f8000..0x00000000812f8fff (4 KiB) nomap non-reusable vdev0vring0@812f8000
+02:33:30 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000812f9000, size 0 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node vdev0vring1@812f9000, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000812f9000..0x00000000812f9fff (4 KiB) nomap non-reusable vdev0vring1@812f9000
+02:33:30 [    0.000000] Reserved memory: created DMA memory pool at 0x00000000812fa000, size 0 MiB
+02:33:30 [    0.000000] OF: reserved mem: initialized node vdev0buffer@812fa000, compatible id shared-dma-pool
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000812fa000..0x00000000812fffff (24 KiB) nomap non-reusable vdev0buffer@812fa000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000081300000..0x0000000081fbffff (13056 KiB) nomap non-reusable spare1@81300000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000081fc0000..0x0000000081ffffff (256 KiB) nomap non-reusable bl31-context@81fc0000
+02:33:30 [    0.000000] OF: reserved mem: 0x0000000082000000..0x0000000083ffffff (32768 KiB) nomap non-reusable op-tee@82000000
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000fa800000..0x00000000fe7fffff (65536 KiB) nomap non-reusable gpu-reserved@fa800000
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000fe800000..0x00000000feffffff (8192 KiB) nomap non-reusable ltdc-sec-layer@fe800000
+02:33:30 [    0.000000] OF: reserved mem: 0x00000000ff000000..0x00000000ffffffff (16384 KiB) nomap non-reusable ltdc-sec-rotation@ff000000
+02:33:30 [    0.000000] earlycon: stm32 at MMIO 0x00000000400e0000 (options '115200n8')
+02:33:30 [    0.000000] printk: bootconsole [stm32] enabled
+02:33:30 [    0.000000] NUMA: No NUMA configuration found
+02:33:30 [    0.000000] NUMA: Faking a node at [mem 0x0000000080000000-0x000000017fffffff]
+02:33:30 [    0.000000] NUMA: NODE_DATA [mem 0x17f7a49c0-0x17f7a6fff]
+02:33:30 [    0.000000] Zone ranges:
+02:33:30 [    0.000000]   DMA      [mem 0x0000000080000000-0x00000000ffffffff]
+02:33:30 [    0.000000]   DMA32    empty
+02:33:30 [    0.000000]   Normal   [mem 0x0000000100000000-0x000000017fffffff]
+02:33:30 [    0.000000] Movable zone start for each node
+02:33:30 [    0.000000] Early memory node ranges
+02:33:30 [    0.000000]   node   0: [mem 0x0000000080000000-0x0000000083ffffff]
+02:33:30 [    0.000000]   node   0: [mem 0x0000000084000000-0x00000000fa7fffff]
+02:33:30 [    0.000000]   node   0: [mem 0x00000000fa800000-0x00000000ffffffff]
+02:33:30 [    0.000000]   node   0: [mem 0x0000000100000000-0x000000017fffffff]
+02:33:30 [    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x000000017fffffff]
+02:33:30 [    0.000000] psci: probing for conduit method from DT.
+02:33:30 [    0.000000] psci: PSCIv1.1 detected in firmware.
+02:33:30 [    0.000000] psci: Using standard PSCI v0.2 function IDs
+02:33:30 [    0.000000] psci: Trusted OS migration not required
+02:33:30 [    0.000000] psci: SMC Calling Convention v1.4
+02:33:30 [    0.000000] psci: OSI mode supported.
+02:33:30 [    0.000000] percpu: Embedded 22 pages/cpu s49640 r8192 d32280 u90112
+02:33:30 [    0.000000] Detected VIPT I-cache on CPU0
+02:33:30 [    0.000000] alternatives: applying boot alternatives
+02:33:30 [    0.000000] Kernel command line: root=PARTUUID=e91c4e10-16e6-4c0e-bd0e-77becf4a3582 rootwait rw   earlycon console=ttySTM0,115200
+02:33:30 [    0.000000] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+02:33:30 [    0.000000] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+02:33:30 [    0.000000] Fallback order for Node 0: 0 
+02:33:30 [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 1032192
+02:33:30 [    0.000000] Policy zone: Normal
+02:33:30 [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+02:33:30 [    0.000000] software IO TLB: area num 2.
+02:33:30 [    0.000000] software IO TLB: mapped [mem 0x00000000ee800000-0x00000000f2800000] (64MB)
+02:33:30 [    0.000000] Memory: 3724712K/4194304K available (15360K kernel code, 1680K rwdata, 6040K rodata, 3776K init, 475K bss, 338520K reserved, 131072K cma-reserved)
+02:33:30 [    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+02:33:30 [    0.000000] rcu: Preemptible hierarchical RCU implementation.
+02:33:30 [    0.000000] rcu: 	RCU event tracing is enabled.
+02:33:30 [    0.000000] 	Trampoline variant of Tasks RCU enabled.
+02:33:30 [    0.000000] 	Tracing variant of Tasks RCU enabled.
+02:33:30 [    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+02:33:30 [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+02:33:30 [    0.000000] GIC: enabling workaround for 4kB GICC access disabled
+02:33:30 [    0.000000] Root IRQ handler: gic_handle_irq
+02:33:30 [    0.000000] GIC: Using split EOI/Deactivate mode
+02:33:30 [    0.000000] GICv2m: range[mem 0x48090000-0x48090fff], SPI[362:392]
+02:33:30 [    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+02:33:30 [    0.000000] arch_timer: cp15 timer(s) running at 40.00MHz (phys).
+02:33:30 [    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x939a85c40, max_idle_ns: 440795202120 ns
+02:33:30 [    0.000000] sched_clock: 56 bits at 40MHz, resolution 25ns, wraps every 4398046511100ns
+02:33:30 [    0.009090] Console: colour dummy device 80x25
+02:33:30 [    0.012519] Calibrating delay loop (skipped), value calculated using timer frequency.. 80.00 BogoMIPS (lpj=160000)
+02:33:30 [    0.022812] pid_max: default: 32768 minimum: 301
+02:33:30 [    0.027497] LSM: initializing lsm=capability,integrity
+02:33:30 [    0.032657] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+02:33:30 [    0.039964] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+02:33:30 [    0.048670] cacheinfo: Unable to detect cache hierarchy for CPU 0
+02:33:30 [    0.054770] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+02:33:30 [    0.062648] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+02:33:30 [    0.072001] rcu: Hierarchical SRCU implementation.
+02:33:30 [    0.076572] rcu: 	Max phase no-delay instances is 1000.
+02:33:30 [    0.084087] EFI services will not be available.
+02:33:30 [    0.086653] smp: Bringing up secondary CPUs ...
+02:33:30 I/TC: Secondary CPU 1 initializing
+02:33:30 I/TC: Secondary CPU 1 switching to normal world boot
+02:33:30 [    0.104344] Detected VIPT I-cache on CPU1
+02:33:30 [    0.104437] CPU1: Booted secondary processor 0x0000000001 [0x411fd040]
+02:33:30 [    0.104554] smp: Brought up 1 node, 2 CPUs
+02:33:30 [    0.113542] SMP: Total of 2 processors activated.
+02:33:30 [    0.118233] CPU features: detected: 32-bit EL0 Support
+02:33:30 [    0.123380] CPU features: detected: 32-bit EL1 Support
+02:33:30 [    0.128501] CPU features: detected: CRC32 instructions
+02:33:30 [    0.133693] CPU: All CPU(s) started at EL2
+02:33:30 [    0.137744] alternatives: applying system-wide alternatives
+02:33:30 [    0.145655] devtmpfs: initialized
+02:33:30 [    0.168914] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+02:33:30 [    0.173070] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+02:33:30 [    0.183768] pinctrl core: initialized pinctrl subsystem
+02:33:30 [    0.185752] DMI not present or invalid.
+02:33:30 [    0.189663] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+02:33:30 [    0.195665] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+02:33:30 [    0.201962] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+02:33:30 [    0.209758] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+02:33:30 [    0.218052] thermal_sys: Registered thermal governor 'step_wise'
+02:33:30 [    0.218060] thermal_sys: Registered thermal governor 'power_allocator'
+02:33:30 [    0.223544] cpuidle: using governor menu
+02:33:30 [    0.234127] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+02:33:30 [    0.240780] ASID allocator initialised with 65536 entries
+02:33:30 [    0.246342] Serial: AMBA PL011 UART driver
+02:33:30 [    0.267495] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    0.273674] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.284830] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    0.295505] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/audio-controller@400b0000
+02:33:30 [    0.307234] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.318144] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.329091] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.340329] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+02:33:30 [    0.350472] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+02:33:30 [    0.361331] /soc@0/bus@42080000/dcmipp@48030000: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    0.371995] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    0.382048] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/display-controller@48010000
+02:33:30 [    0.393267] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.403443] /soc@0/clock-controller@44200000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.413374] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+02:33:30 [    0.423276] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+02:33:30 [    0.433457] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+02:33:30 [    0.443638] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+02:33:30 [    0.453837] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    0.464356] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    0.474557] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    0.485076] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    0.495673] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/tpiu@4a050000
+02:33:30 [    0.506276] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etr@4a040000
+02:33:30 [    0.516813] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+02:33:30 [    0.527357] /soc@0/bus@4a000000/stm@4a080000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    0.537564] /soc@0/bus@4a000000/etm@4a240000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    0.547721] /soc@0/bus@4a000000/etm@4a340000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    0.558908] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    0.569650] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.580811] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    0.591489] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/audio-controller@400b0000
+02:33:30 [    0.603213] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.614089] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.625054] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.636293] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+02:33:30 [    0.646439] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+02:33:30 [    0.657295] /soc@0/bus@42080000/dcmipp@48030000: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    0.667932] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    0.678016] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/display-controller@48010000
+02:33:30 [    0.689235] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.699776] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    0.711028] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.722551] /soc@0/bus@42080000/i2c@40130000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.731913] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    0.742659] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/audio-controller@400b0000
+02:33:30 [    0.754449] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.766570] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.776362] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.787646] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    0.798324] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+02:33:30 [    0.808438] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+02:33:30 [    0.819515] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dcmipp@48030000
+02:33:30 [    0.829492] /soc@0/bus@42080000/dcmipp@48030000: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    0.842163] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.850830] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.861440] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    0.871978] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/display-controller@48010000
+02:33:30 [    0.883373] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.896248] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.903913] /soc@0/bus@42080000/display-controller@48010000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.914711] /soc@0/bus@42080000/i2c@40130000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.924360] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/clock-controller@44200000
+02:33:30 [    0.935678] /soc@0/clock-controller@44200000: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    0.948249] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+02:33:30 [    0.955361] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+02:33:30 [    0.965526] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+02:33:30 [    0.975710] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+02:33:30 [    0.985916] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    0.996444] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    1.006643] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    1.017167] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    1.027757] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/tpiu@4a050000
+02:33:30 [    1.038367] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etr@4a040000
+02:33:30 [    1.048890] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+02:33:30 [    1.059425] /soc@0/bus@4a000000/stm@4a080000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    1.069623] /soc@0/bus@4a000000/etm@4a240000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    1.079789] /soc@0/bus@4a000000/etm@4a340000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    1.090700] /ahb@1/i2c@2/typec@35/connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/usb@48300000/usb@48300000
+02:33:30 [    1.101528] /ahb@1/i2c@2/typec@35/connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/usb@48300000/usb@48300000
+02:33:30 [    1.113212] /soc@0/bus@42080000/mdf@404d0000/filter@84/mdf-dai: Fixed dependency cycle(s) with /dmic-0
+02:33:30 [    1.121349] /dmic-0: Fixed dependency cycle(s) with /soc@0/bus@42080000/mdf@404d0000/filter@84/mdf-dai
+02:33:30 [    1.130650] /soc@0/bus@42080000/mdf@404d0000/filter@104/mdf-dai: Fixed dependency cycle(s) with /dmic-1
+02:33:30 [    1.140057] /dmic-1: Fixed dependency cycle(s) with /soc@0/bus@42080000/mdf@404d0000/filter@104/mdf-dai
+02:33:30 [    1.149834] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /connector
+02:33:30 [    1.158117] /connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    1.167363] Modules: 25872 pages in range for non-PLT usage
+02:33:30 [    1.167370] Modules: 517392 pages in range for PLT usage
+02:33:30 [    1.173164] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+02:33:30 [    1.184345] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+02:33:30 [    1.190610] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+02:33:30 [    1.197396] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+02:33:30 [    1.203662] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+02:33:30 [    1.210445] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+02:33:30 [    1.216712] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+02:33:30 [    1.223495] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+02:33:30 [    1.231542] ACPI: Interpreter disabled.
+02:33:30 [    1.234304] iommu: Default domain type: Translated
+02:33:30 [    1.238379] iommu: DMA domain TLB invalidation policy: strict mode
+02:33:30 [    1.244849] SCSI subsystem initialized
+02:33:30 [    1.248722] usbcore: registered new interface driver usbfs
+02:33:30 [    1.253831] usbcore: registered new interface driver hub
+02:33:30 [    1.259125] usbcore: registered new device driver usb
+02:33:30 [    1.264551] pps_core: LinuxPPS API ver. 1 registered
+02:33:30 [    1.269111] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <<email>>
+02:33:30 [    1.278271] PTP clock support registered
+02:33:30 [    1.282357] EDAC MC: Ver: 3.0.0
+02:33:30 [    1.285721] CPUidle PSCI: Initialized CPU PM domain topology using OSI mode
+02:33:30 [    1.292954] scmi_core: SCMI protocol bus registered
+02:33:30 [    1.297561] FPGA manager framework
+02:33:30 [    1.300668] Advanced Linux Sound Architecture Driver Initialized.
+02:33:30 [    1.307676] vgaarb: loaded
+02:33:30 [    1.309663] clocksource: Switched to clocksource arch_sys_counter
+02:33:30 [    1.315671] VFS: Disk quotas dquot_6.6.0
+02:33:30 [    1.319384] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+02:33:30 [    1.326605] pnp: PnP ACPI: disabled
+02:33:30 [    1.338466] NET: Registered PF_INET protocol family
+02:33:30 [    1.338728] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+02:33:30 [    1.350052] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+02:33:30 [    1.353731] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+02:33:30 [    1.361398] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+02:33:30 [    1.369540] TCP bind hash table entries: 32768 (order: 8, 1048576 bytes, linear)
+02:33:30 [    1.377631] TCP: Hash tables configured (established 32768 bind 32768)
+02:33:30 [    1.383433] UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+02:33:30 [    1.390013] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+02:33:30 [    1.397326] NET: Registered PF_UNIX/PF_LOCAL protocol family
+02:33:30 [    1.403206] RPC: Registered named UNIX socket transport module.
+02:33:30 [    1.408661] RPC: Registered udp transport module.
+02:33:30 [    1.413326] RPC: Registered tcp transport module.
+02:33:30 [    1.418023] RPC: Registered tcp-with-tls transport module.
+02:33:30 [    1.423505] RPC: Registered tcp NFSv4.1 backchannel transport module.
+02:33:30 [    1.429974] PCI: CLS 0 bytes, default 64
+02:33:30 [    1.434066] Unpacking initramfs...
+02:33:30 [    1.441807] kvm [1]: IPA Size Limit: 40 bits
+02:33:30 [    1.443404] kvm [1]: vgic interrupt IRQ9
+02:33:30 [    1.445453] kvm [1]: Hyp mode initialized successfully
+02:33:30 [    1.454983] Initialise system trusted keyrings
+02:33:30 [    1.455225] workingset: timestamp_bits=42 max_order=20 bucket_order=0
+02:33:30 [    1.461996] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+02:33:30 [    1.467822] NFS: Registering the id_resolver key type
+02:33:30 [    1.472441] Key type id_resolver registered
+02:33:30 [    1.476517] Key type id_legacy registered
+02:33:30 [    1.480564] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+02:33:30 [    1.487215] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+02:33:30 [    1.494730] jffs2: version 2.2. (NAND) © 2001-2006 Red Hat, Inc.
+02:33:30 [    1.501154] fuse: init (API version 7.39)
+02:33:30 [    1.505007] 9p: Installing v9fs 9p2000 file system support
+02:33:30 [    1.563013] NET: Registered PF_ALG protocol family
+02:33:30 [    1.563066] Key type asymmetric registered
+02:33:30 [    1.566342] Asymmetric key parser 'x509' registered
+02:33:30 [    1.571251] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+02:33:30 [    1.578561] io scheduler mq-deadline registered
+02:33:30 [    1.583098] io scheduler kyber registered
+02:33:30 [    1.587146] io scheduler bfq registered
+02:33:30 [    1.591396] /soc@0/interrupt-controller@44220000: bank0
+02:33:30 [    1.596153] /soc@0/interrupt-controller@44220000: bank1
+02:33:30 [    1.601364] /soc@0/interrupt-controller@44220000: bank2
+02:33:30 [    1.606933] /soc@0/interrupt-controller@46230000: bank0
+02:33:30 [    1.611851] /soc@0/interrupt-controller@46230000: bank1
+02:33:30 [    1.617039] /soc@0/interrupt-controller@46230000: bank2
+02:33:30 [    1.622945] Registering stm32-rifsc firewall controller
+02:33:30 [    1.637814] EINJ: ACPI disabled.
+02:33:30 [    1.647094] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+02:33:30 [    1.650914] STM32 USART driver initialized
+02:33:30 [    1.658823] loop: module loaded
+02:33:30 [    1.659918] megasas: 192.0.2.2-rc1
+02:33:30 [    1.665955] thunder_xcv, ver 1.0
+02:33:30 [    1.666038] thunder_bgx, ver 1.0
+02:33:30 [    1.666806] nicpf, ver 1.0
+02:33:30 [    1.670135] hns3: Hisilicon Ethernet Network Driver for Hip08 Family - version
+02:33:30 [    1.676745] hns3: Copyright (c) 2017 Huawei Corporation.
+02:33:30 [    1.682161] hclge is initializing
+02:33:30 [    1.685364] e1000: Intel(R) PRO/1000 Network Driver
+02:33:30 [    1.690230] e1000: Copyright (c) 1999-2006 Intel Corporation.
+02:33:30 [    1.696087] e1000e: Intel(R) PRO/1000 Network Driver
+02:33:30 [    1.700941] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+02:33:30 [    1.706960] igb: Intel(R) Gigabit Ethernet Network Driver
+02:33:30 [    1.712275] igb: Copyright (c) 2007-2014 Intel Corporation.
+02:33:30 [    1.717946] igbvf: Intel(R) Gigabit Virtual Function Network Driver
+02:33:30 [    1.724158] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
+02:33:30 [    1.730412] sky2: driver version 1.30
+02:33:30 [    1.737801] VFIO - User Level meta-driver version: 0.3
+02:33:30 [    1.740468] usbcore: registered new interface driver usb-storage
+02:33:30 [    1.745167] usbcore: registered new device driver onboard-usb-hub
+02:33:30 [    1.754001] i2c_dev: i2c /dev entries driver
+02:33:30 [    1.757126] arm_smc_wdt watchdog: Watchdog registered (timeout=32 sec, nowayout=0)
+02:33:30 [    1.764658] sdhci: Secure Digital Host Controller Interface driver
+02:33:30 [    1.769007] sdhci: Copyright(c) Pierre Ossman
+02:33:30 [    1.774121] Synopsys Designware Multimedia Card Interface Driver
+02:33:30 [    1.780187] sdhci-pltfm: SDHCI platform and OF driver helper
+02:33:30 [    1.786431] ledtrig-cpu: registered to indicate activity on CPUs
+02:33:30 [    1.792028] SMCCC: SOC_ID: ID = jep106:0020:0505 Revision = 0x00000011
+02:33:30 [    1.798674] usbcore: registered new interface driver usbhid
+02:33:30 [    1.803118] usbhid: USB HID core driver
+02:33:30 [    1.809189] hw perfevents: enabled with armv8_cortex_a35 PMU driver, 7 counters available
+02:33:30 [    1.817561] optee: probing for conduit method.
+02:33:30 I/TC: Reserved shared memory is disabled
+02:33:30 I/TC: Dynamic shared memory is enabled
+02:33:30 I/TC: Normal World virtualization support is disabled
+02:33:30 I/TC: Asynchronous notifications are enabled
+02:33:30 [    1.819612] optee: revision 4.0 (2a5b1d12)
+02:33:30 [    1.842786] optee: Asynchronous notifications enabled
+02:33:30 [    1.846352] optee: dynamic shared memory is enabled
+02:33:30 [    1.854030] random: crng init done
+02:33:30 [    1.855043] optee: initialized driver
+02:33:30 [    1.860570] NET: Registered PF_PACKET protocol family
+02:33:30 [    1.865796] 9pnet: Installing 9P2000 support
+02:33:30 [    1.867652] Key type dns_resolver registered
+02:33:30 [    1.885264] registered taskstats version 1
+02:33:30 [    1.885540] Loading compiled-in X.509 certificates
+02:33:30 [    1.906734] scmi_protocol scmi_dev.1: Enabled polling mode TX channel - prot_id:16
+02:33:30 [    1.908881] arm-scmi firmware:scmi: SCMI Notifications - Core Enabled.
+02:33:30 [    1.915398] arm-scmi firmware:scmi: SCMI Protocol v2.0 'ST:ST' Firmware version 0x20d0000
+02:33:30 [    1.924952] cpu cpu0: EM: created perf domain
+02:33:30 [    1.928584] scmi-perf-domain scmi_dev.4: Initialized 2 performance domains
+02:33:30 [    1.932036] Freeing initrd memory: 8444K
+02:33:30 [    1.955382] scmi-regulator scmi_dev.7: Regulator vddio1 registered for domain [0]
+02:33:30 [    1.957376] scmi-regulator scmi_dev.7: Regulator vddio2 registered for domain [1]
+02:33:30 [    1.964896] scmi-regulator scmi_dev.7: Regulator vddio3 registered for domain [2]
+02:33:30 [    1.972376] scmi-regulator scmi_dev.7: Regulator vddio4 registered for domain [3]
+02:33:30 [    1.979845] scmi-regulator scmi_dev.7: Regulator reserved registered for domain [5]
+02:33:30 [    1.987509] scmi-regulator scmi_dev.7: Regulator vdda18adc registered for domain [7]
+02:33:30 [    1.995269] scmi-regulator scmi_dev.7: Regulator vddcore registered for domain [11]
+02:33:30 [    2.002929] scmi-regulator scmi_dev.7: Regulator v1v8 registered for domain [14]
+02:33:30 [    2.010326] scmi-regulator scmi_dev.7: Regulator v3v3 registered for domain [16]
+02:33:30 [    2.017736] scmi-regulator scmi_dev.7: Regulator vdd_emmc registered for domain [18]
+02:33:30 [    2.025478] scmi-regulator scmi_dev.7: Regulator vdd3v3_usb registered for domain [20]
+02:33:30 [    2.033406] scmi-regulator scmi_dev.7: Regulator v5v_hdmi registered for domain [21]
+02:33:30 [    2.041150] scmi-regulator scmi_dev.7: Regulator v5v_vconn registered for domain [22]
+02:33:30 [    2.048983] scmi-regulator scmi_dev.7: Regulator vdd_sdcard registered for domain [23]
+02:33:30 [    2.059698] stm32-ipcc 40490000.mailbox: ipcc rev:2.0 enabled, 16 chans, proc 0
+02:33:30 [    2.087795] Registering stm32mp25_rcc firewall controller
+02:33:30 [    2.089828] stm32-ipcc 46250000.mailbox: ipcc rev:2.0 enabled, 4 chans, proc 1
+02:33:30 [    2.096367] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOA bank added
+02:33:30 [    2.102454] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOB bank added
+02:33:30 [    2.108390] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOC bank added
+02:33:30 [    2.115010] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOD bank added
+02:33:30 [    2.121581] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOE bank added
+02:33:30 [    2.128206] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOF bank added
+02:33:30 [    2.134971] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOG bank added
+02:33:30 [    2.141508] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOH bank added
+02:33:30 [    2.148070] stm32mp257-pinctrl soc@0:pinctrl@44240000: GPIOI bank added
+02:33:30 [    2.154432] stm32mp257-pinctrl soc@0:pinctrl@44240000: Pinctrl STM32 initialized
+02:33:30 [    2.163492] stm32mp257-pinctrl soc@0:pinctrl@46200000: GPIOZ bank added
+02:33:30 [    2.168408] stm32mp257-pinctrl soc@0:pinctrl@46200000: Pinctrl STM32 initialized
+02:33:30 [    2.176319] stm32-dma3 40400000.dma-controller: created LLI gen_pool at 0x000000000a020000, size 64KiB
+02:33:30 [    2.187183] stm32-dma3 40400000.dma-controller: STM32 DMA3 registered rev:1.3
+02:33:30 [    2.192735] stm32-dma3 40410000.dma-controller: created LLI gen_pool at 0x000000000a030000, size 56KiB
+02:33:30 [    2.203591] stm32-dma3 40410000.dma-controller: STM32 DMA3 registered rev:1.3
+02:33:30 [    2.209192] stm32-dma3 40420000.dma-controller: created LLI gen_pool at 0x000000000a03e000, size 8KiB
+02:33:30 [    2.218309] stm32-dma3 40420000.dma-controller: STM32 DMA3 registered rev:1.3
+02:33:30 [    2.227378] stm32-usart 40330000.serial: Wakeup might not be available: No autonomous clock
+02:33:30 [    2.233725] 40330000.serial: ttySTM2 at MMIO 0x40330000 (irq = 55, base_baud = 4000000) is a stm32-usart
+02:33:30 [    2.243160] serial serial0: tty port ttySTM2 registered
+02:33:30 [    2.249710] stm32_rtc 46000000.rtc: registered as rtc0
+02:33:30 [    2.253227] stm32_rtc 46000000.rtc: setting system clock to 2000-01-08T09:38:06 UTC (947324286)
+02:33:30 [    2.263140] stm32_rtc 46000000.rtc: Date/Time must be initialized
+02:33:30 [    2.268030] stm32_rtc 46000000.rtc: registered rev:3.4
+02:33:30 [    2.275482] stm32-usart 400e0000.serial: Wakeup might not be available: No autonomous clock
+02:33:30 [    2.276639] mmci-pl18x 48220000.mmc: Got CD GPIO
+02:33:30 [    2.281628] stm32-usart 400e0000.serial: interrupt mode for rx (no dma)
+02:33:30 [    2.286241] mmci-pl18x 48230000.mmc: mmc0: PL180 manf 53 rev3 at 0x48230000 irq 57,0 (pio)
+02:33:30 [    2.292730] stm32-usart 400e0000.serial: interrupt mode for tx (no dma)
+02:33:30 [    2.301944] mmci-pl18x 48240000.mmc: allocated mmc-pwrseq
+02:33:30 [    2.308431] mmci-pl18x 48220000.mmc: mmc1: PL180 manf 53 rev3 at 0x48220000 irq 59,0 (pio)
+02:33:30 [    2.313686] mmci-pl18x 48240000.mmc: mmc2: PL180 manf 53 rev3 at 0x48240000 irq 60,0 (pio)
+02:33:30 [    2.329583] 400e0000.serial: ttySTM0 at MMIO 0x400e0000 (irq = 58, base_baud = 4000000) is a stm32-usart
+02:33:30 [    2.345804] printk: console [ttySTM0] enabled
+02:33:30 [    2.345804] printk: console [ttySTM0] enabled
+02:33:30 [    2.348862] printk: bootconsole [stm32] disabled
+02:33:30 [    2.348862] printk: bootconsole [stm32] disabled
+02:33:30 [    2.362484] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+02:33:30 [    2.367446] clk: Disabling unused clocks
+02:33:30 [    2.369018] ALSA device list:
+02:33:30 [    2.371791]   No soundcards found.
+02:33:30 [    2.381920] Freeing unused kernel memory: 3776K
+02:33:30 [    2.382047] Run /init as init process
+02:33:30 [    2.428772] mmc0: new HS200 MMC card at address 0001
+02:33:30 [    2.429574] mmcblk0: mmc0:0001 008GB1 7.28 GiB
+02:33:30 [    2.437070]  mmcblk0: p1 p2 p3 p4 p5 p6 p7 p8
+02:33:30 [    2.439475] mmcblk0boot0: mmc0:0001 008GB1 4.00 MiB
+02:33:30 [    2.444567] mmcblk0boot1: mmc0:0001 008GB1 4.00 MiB
+02:33:30 [    2.449591] mmcblk0rpmb: mmc0:0001 008GB1 4.00 MiB, chardev (240:0)
+02:33:30 [    2.454247] mmc1: new ultra high speed SDR104 SDXC card at address aaaa
+02:33:30 [    2.461171] mmcblk1: mmc1:aaaa SN64G 59.5 GiB
+02:33:30 [    2.473368]  mmcblk1: p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11
+02:33:30 [    2.516018] mmc2: new high speed SDIO card at address 0001
+02:33:30 Starting systemd-udevd version 255.21^
+02:33:30 [    3.501956] EXT4-fs (mmcblk1p10): mounted filesystem b18b558e-7a48-4cfd-a961-3f4c0f2d10cd r/w with ordered data mode. Quota mode: none.
+02:33:30 [    4.080730] stm32-rproc 0.m33: wdg irq registered
+02:33:30 [    4.080785] stm32-rproc 0.m33: pdds sys config not defined
+02:33:30 [    4.096791] stm32-rproc 0.m33: rsc tbl syscon not supported
+02:33:30 [    4.097106] stm32-rproc 0.m33: mbox_request_channel_byname() could not locate channel named "detach"
+02:33:30 [    4.117738] remoteproc remoteproc0: cannot get detach mbox
+02:33:30 [    4.117922] remoteproc remoteproc0: m33 is available
+02:33:30 [    4.138340] remoteproc remoteproc1: m0 is available
+02:33:30 [    4.167417] usb-stm32-dwc3 42080000.bus:usb@48300000: configured in usb3 mode
+02:33:30 [    4.171809] /ahb@1/i2c@2/typec@35/connector: Fixed dependency cycle(s) with /soc@0/bus@42080000/usb@48300000/usb@48300000
+02:33:30 [    4.184303] /soc@0/bus@42080000/usb@48300000/usb@48300000: Fixed dependency cycle(s) with /ahb@1/i2c@2/typec@35/connector
+02:33:30 [    4.276636] stm32-crc32 404c0000.crc: Initialized
+02:33:30 [    4.278903] st,stm32-i2s 400b0000.audio-controller: No cache defaults, reading back from HW
+02:33:30 [    4.290084] stm32-mdf 404d0000.mdf: No cache defaults, reading back from HW
+02:33:30 [    4.297268] ehci-platform 482f0000.usb: EHCI Host Controller
+02:33:30 [    4.297324] ehci-platform 482f0000.usb: new USB bus registered, assigned bus number 1
+02:33:30 [    4.306909] ehci-platform 482f0000.usb: irq 73, io mem 0x482f0000
+02:33:30 [    4.320932] mc: Linux media interface: v0.10
+02:33:30 [    4.325740] ehci-platform 482f0000.usb: USB 2.0 started, EHCI 1.00
+02:33:30 [    4.329166] hub 1-0:1.0: USB hub found
+02:33:30 [    4.330285] hub 1-0:1.0: 1 port detected
+02:33:30 [    4.341396] /soc@0/bus@42080000/csi@48020000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/camera@1a
+02:33:30 [    4.347346] /soc@0/bus@42080000/i2c@40130000/camera@1a: Fixed dependency cycle(s) with /soc@0/bus@42080000/csi@48020000
+02:33:30 [    4.358671] /soc@0/bus@42080000/dsi@48000000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    4.368776] /soc@0/bus@42080000/audio-controller@400b0000: Fixed dependency cycle(s) with /soc@0/bus@42080000/i2c@40130000/hdmi@3d
+02:33:30 [    4.388698] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/audio-controller@400b0000
+02:33:30 [    4.389871] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+02:33:30 [    4.396429] /soc@0/bus@42080000/i2c@40130000/hdmi@3d: Fixed dependency cycle(s) with /soc@0/bus@42080000/dsi@48000000
+02:33:30 [    4.417798] galcore: loading out-of-tree module taints kernel.
+02:33:30 [    4.422944] stm32f7-i2c 40130000.i2c: STM32F7 I2C-0 bus adapter
+02:33:30 [    4.441547] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+02:33:30 [    4.442558] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+02:33:30 [    4.476953] videodev: Linux video capture interface: v2.00
+02:33:30 [    4.513354] stm32-cryp 42030000.crypto: will run requests pump with realtime priority
+02:33:30 [    4.524323] Galcore version 6.4.21.1.1058597
+02:33:30 [    4.529954] stm32-cryp 42030000.crypto: Initialized
+02:33:30 [    4.576051] Bluetooth: Core ver 2.22
+02:33:30 [    4.576176] NET: Registered PF_BLUETOOTH protocol family
+02:33:30 [    4.579474] Bluetooth: HCI device and connection manager initialized
+02:33:30 [    4.585883] Bluetooth: HCI socket layer initialized
+02:33:30 [    4.590760] Bluetooth: L2CAP socket layer initialized
+02:33:30 [    4.595843] Bluetooth: SCO socket layer initialized
+02:33:30 [    4.603330] stm32-csi 48020000.csi: Probed CSI with 2 lanes
+02:33:30 [    4.661721] usb 1-1: new high-speed USB device number 2 using ehci-platform
+02:33:30 [    4.689293] dcmipp 48030000.dcmipp: Probe done
+02:33:30 [    4.705175] Bluetooth: HCI UART driver ver 2.3
+02:33:30 [    4.705215] Bluetooth: HCI UART protocol H4 registered
+02:33:30 [    4.711246] stm32-dwmac 482c0000.eth1: IRQ eth_lpi not found
+02:33:30 [    4.719791] thermal cooling_device1: GPU Clock Scale to 64/64
+02:33:30 [    4.722846] Bluetooth: HCI UART protocol LL registered
+02:33:30 [    4.726295] thermal cooling_device1: GPU Clock Scale to 64/64
+02:33:30 [    4.732908] Bluetooth: HCI UART protocol Broadcom registered
+02:33:30 [    4.739393] Bluetooth: HCI UART protocol QCA registered
+02:33:30 [    4.742885] Bluetooth: HCI UART protocol Marvell registered
+02:33:30 [    4.765483] stm32-dwmac 482c0000.eth1: User ID: 0x1a, Synopsys ID: 0x53
+02:33:30 [    4.766609] stm32-dwmac 482c0000.eth1: 	DWMAC4/5
+02:33:30 [    4.771453] stm32-dwmac 482c0000.eth1: DMA HW capability register supported
+02:33:30 [    4.778313] stm32-dwmac 482c0000.eth1: RX Checksum Offload Engine supported
+02:33:30 [    4.785329] stm32-dwmac 482c0000.eth1: TX Checksum insertion supported
+02:33:30 [    4.792115] stm32-dwmac 482c0000.eth1: Wake-Up On Lan supported
+02:33:30 [    4.798192] stm32-dwmac 482c0000.eth1: TSO supported
+02:33:30 [    4.802960] stm32-dwmac 482c0000.eth1: Enable RX Mitigation via HW Watchdog Timer
+02:33:30 [    4.810527] stm32-dwmac 482c0000.eth1: Enabled L3L4 Flow TC (entries=2)
+02:33:30 [    4.817190] stm32-dwmac 482c0000.eth1: Enabled RFS Flow TC (entries=10)
+02:33:30 [    4.823827] stm32-dwmac 482c0000.eth1: TSO feature enabled
+02:33:30 [    4.829380] stm32-dwmac 482c0000.eth1: Using 32/32 bits DMA host/device width
+02:33:30 [    4.837649] hub 1-1:1.0: USB hub found
+02:33:30 [    4.840581] hub 1-1:1.0: 2 ports detected
+02:33:30 [    4.871286] Registering stm32-dbg-bus firewall controller
+02:33:30 [    4.876123] hantro-vpu 480d0000.vdec: registered st,stm32mp25-vdec-dec as /dev/video5
+02:33:30 [    4.882394] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+02:33:30 [    4.890272] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+02:33:30 [    4.899597] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+02:33:30 [    4.909918] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+02:33:30 [    4.920802] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+02:33:30 [    4.930595] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    4.941057] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    4.952981] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    4.962131] hantro-vpu 480e0000.venc: registered st,stm32mp25-venc-enc as /dev/video6
+02:33:30 [    4.974597] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    4.988257] brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac43439-sdio for chip BCM43439/5
+02:33:30 [    5.019125] /soc@0/bus@4a000000/tpiu@4a050000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    5.025934] /soc@0/bus@4a000000/etr@4a040000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    5.037054] /soc@0/bus@4a000000/etf@4a030000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/replicator@4a060000
+02:33:30 [    5.047194] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/tpiu@4a050000
+02:33:30 [    5.058125] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etr@4a040000
+02:33:30 [    5.068243] /soc@0/bus@4a000000/replicator@4a060000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etf@4a030000
+02:33:30 [    5.081739] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/stm@4a080000
+02:33:30 [    5.090781] Bluetooth: hci0: BCM: chip id 147
+02:33:30 [    5.092507] Bluetooth: hci0: BCM: features 0x0e
+02:33:30 [    5.097463] /soc@0/bus@4a000000/stm@4a080000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    5.107024] Bluetooth: hci0: CYW4343A2
+02:33:30 [    5.111267] Bluetooth: hci0: BCM (001.003.016) build 0000
+02:33:30 [    5.118100] Bluetooth: hci0: BCM 'brcm/BCM.st,<board-host>.hcd' Patch
+02:33:30 [    5.124309] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a240000
+02:33:30 [    5.133124] /soc@0/bus@4a000000/etm@4a240000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    5.144969] /soc@0/bus@4a000000/funnel@4a020000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/etm@4a340000
+02:33:30 [    5.153732] /soc@0/bus@4a000000/etm@4a340000: Fixed dependency cycle(s) with /soc@0/bus@4a000000/funnel@4a020000
+02:33:30 [    5.211196] brcmfmac: brcmf_c_process_txcap_blob: no txcap_blob available (err=-2)
+02:33:30 [    5.214361] brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM43439/5 wl0: Apr 18 2024 01:55:03 version 7.95.86 (9a12fda CY) FWID 01-86edbd67
+02:33:30 [    5.371460] stm32-mdf-adc 404d0084.filter: No cache defaults, reading back from HW
+02:33:30 [    5.378894] stm32-mdf-adc 404d0104.filter: No cache defaults, reading back from HW
+02:33:30 [    5.438571] imx335 0-001a: Error reading reg 0x3912: -6
+02:33:30 [    5.438617] imx335 0-001a: failed to find sensor: -6
+02:33:30 [    5.474916]  cs_system_cfg: CoreSight Configuration manager initialised
+02:33:30 [    5.527218] CSCFG registered etm0
+02:33:30 [    5.527235] coresight etm0: CPU0: etm v4.0 initialized
+02:33:30 [    5.534970] coresight-tmc 4a040000.etr: Detected dma mask 32bits
+02:33:30 [    5.545101] stm32-dwmac 482c0000.eth1 end0: renamed from eth0
+02:33:30 [    5.550050] CSCFG registered etm1
+02:33:30 [    5.550068] coresight etm1: CPU1: etm v4.0 initialized
+02:33:30 [    5.576072] [drm] Initialized stm 1.0.0 20170330 for 48010000.display-controller on minor 0
+02:33:30 [    5.629315] coresight cti_sys0: CTI initialized
+02:33:30 [    5.638250] coresight cti_sys1: CTI initialized
+02:33:30 [    5.643671] coresight stm0: STM500 initialized
+02:33:30 [    5.645489] coresight cti_cpu0: CTI initialized
+02:33:30 [    5.653781] coresight cti_cpu1: CTI initialized
+02:33:30 [    5.666936] Bluetooth: hci0: BCM: features 0x0e
+02:33:30 [    5.668786] Bluetooth: hci0: UART 4343A2 wlbga_BU
+02:33:30 [    5.670791] Bluetooth: hci0: BCM (001.003.016) build 0000
+02:33:30 ln: /etc/mtab: File exists
+02:33:30 [    6.119164] systemd[1]: System time before build time, advancing clock.
+02:33:30 [    6.184725] NET: Registered PF_INET6 protocol family
+02:33:30 [    6.225414] Segment Routing with IPv6
+02:33:30 [    6.225497] In-situ OAM (IOAM) with IPv6
+02:33:30 [    6.268315] systemd[1]: systemd 255.21^ running in system mode (+PAM -AUDIT -SELINUX -APPARMOR +IMA -SMACK -SECCOMP -GCRYPT -GNUTLS -OPENSSL -ACL +BLKID -CURL -ELFUTILS -FIDO2 -IDN2 -IDN +IPTC +KMOD -LIBCRYPTSETUP +LIBFDISK -PCRE2 -PWQUALITY -P11KIT -QRENCODE -TPM2 -BZIP2 -LZ4 -XZ -ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+02:33:30 [    6.295110] systemd[1]: Detected architecture arm64.
+02:33:30 
+02:33:30 Welcome to [1mST OpenSTLinux - Weston - (A Yocto Project Based Distro) 5.0.17-openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10 (scarthgap)[0m!
+02:33:30 
+02:33:30 [    6.327028] systemd[1]: Hostname set to <<board-host>>.
+02:33:30 [    6.396726] systemd[1]: Using hardware watchdog 'arm_smc_wdt', version 0, device /dev/watchdog0
+02:33:30 [    6.400165] systemd[1]: Watchdog running with a hardware timeout of 32s.
+02:33:30 [    6.906330] systemd[1]: Queued start job for default target Multi-User System.
+02:33:30 [    6.955358] systemd[1]: Created slice Slice /system/getty.
+02:33:30 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/getty[0m.
+02:33:30 [    6.972200] systemd[1]: Created slice Slice /system/modprobe.
+02:33:30 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/modprobe[0m.
+02:33:30 [    6.992068] systemd[1]: Created slice Slice /system/serial-getty.
+02:33:30 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/serial-getty[0m.
+02:33:30 [    7.011525] systemd[1]: Created slice User and Session Slice.
+02:33:30 [[0;32m  OK  [0m] Created slice [0;1;39mUser and Session Slice[0m.
+02:33:30 [    7.030307] systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
+02:33:30 [    7.050224] systemd[1]: Started Forward Password Requests to Wall Directory Watch.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mForward Password Requests to Wall Directory Watch[0m.
+02:33:30 [    7.070041] systemd[1]: Expecting device /dev/dri/card0...
+02:33:30          Expecting device [0;1;39m/dev/dri/card0[0m...
+02:33:30 [    7.085955] systemd[1]: Expecting device /dev/hwrng...
+02:33:30          Expecting device [0;1;39m/dev/hwrng[0m...
+02:33:30 [    7.101971] systemd[1]: Expecting device /dev/tee0...
+02:33:30          Expecting device [0;1;39m/dev/tee0[0m...
+02:33:30 [    7.118144] systemd[1]: Reached target Path Units.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mPath Units[0m.
+02:33:30 [    7.134019] systemd[1]: Reached target Remote File Systems.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mRemote File Systems[0m.
+02:33:30 [    7.154021] systemd[1]: Reached target Slice Units.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSlice Units[0m.
+02:33:30 [    7.170055] systemd[1]: Reached target Swaps.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSwaps[0m.
+02:33:30 [    7.256663] systemd[1]: Listening on RPCbind Server Activation Socket.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mRPCbind Server Activation Socket[0m.
+02:33:30 [    7.278228] systemd[1]: Reached target RPC Port Mapper.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mRPC Port Mapper[0m.
+02:33:30 [    7.294870] systemd[1]: Listening on Syslog Socket.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mSyslog Socket[0m.
+02:33:30 [    7.318167] systemd[1]: Listening on Process Core Dump Socket.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mProcess Core Dump Socket[0m.
+02:33:30 [    7.338344] systemd[1]: Listening on initctl Compatibility Named Pipe.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39minitctl Compatibility Named Pipe[0m.
+02:33:30 [    7.365495] systemd[1]: Journal Audit Socket was skipped because of an unmet condition check (ConditionSecurity=audit).
+02:33:30 [    7.371661] systemd[1]: Listening on Journal Socket (/dev/log).
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mJournal Socket (/dev/log)[0m.
+02:33:30 [    7.394889] systemd[1]: Listening on Journal Socket.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mJournal Socket[0m.
+02:33:30 [    7.410930] systemd[1]: Listening on Network Service Netlink Socket.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mNetwork Service Netlink Socket[0m.
+02:33:30 [    7.430908] systemd[1]: Listening on udev Control Socket.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mudev Control Socket[0m.
+02:33:30 [    7.446620] systemd[1]: Listening on udev Kernel Socket.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mudev Kernel Socket[0m.
+02:33:30 [    7.478225] systemd[1]: Mounting Huge Pages File System...
+02:33:30          Mounting [0;1;39mHuge Pages File System[0m...
+02:33:30 [    7.498753] systemd[1]: Mounting POSIX Message Queue File System...
+02:33:30          Mounting [0;1;39mPOSIX Message Queue File System[0m...
+02:33:30 [    7.530916] systemd[1]: Mounting Kernel Debug File System...
+02:33:30          Mounting [0;1;39mKernel Debug File System[0m...
+02:33:30 [    7.546975] systemd[1]: Kernel Trace File System was skipped because of an unmet condition check (ConditionPathExists=/sys/kernel/tracing).
+02:33:30 [    7.559985] systemd[1]: Mounting Temporary Directory /tmp...
+02:33:30          Mounting [0;1;39mTemporary Directory /tmp[0m...
+02:33:30 [    7.590727] systemd[1]: Starting Create List of Static Device Nodes...
+02:33:30          Starting [0;1;39mCreate List of Static Device Nodes[0m...
+02:33:30 [    7.622732] systemd[1]: Starting Load Kernel Module configfs...
+02:33:30          Starting [0;1;39mLoad Kernel Module configfs[0m...
+02:33:30 [    7.650627] systemd[1]: Starting Load Kernel Module drm...
+02:33:30          Starting [0;1;39mLoad Kernel Module drm[0m...
+02:33:30 [    7.674599] systemd[1]: Starting Load Kernel Module fuse...
+02:33:30          Starting [0;1;39mLoad Kernel Module fuse[0m...
+02:33:30 [    7.702524] systemd[1]: Starting Mount partitions...
+02:33:30          Starting [0;1;39mMount partitions[0m...
+02:33:30 [    7.724653] systemd[1]: Starting RPC Bind...
+02:33:30          Starting [0;1;39mRPC Bind[0m...
+02:33:30 [    7.738449] systemd[1]: File System Check on Root Device was skipped because of an unmet condition check (ConditionPathIsReadWrite=!/).
+02:33:30 [    7.778703] systemd[1]: Starting Journal Service...
+02:33:30          Starting [0;1;39mJournal Service[0m...
+02:33:30 [    7.806892] systemd[1]: Starting Load Kernel Modules...
+02:33:30          Starting [0;1;39mLoad Kernel Modules[0m...
+02:33:30 [    7.831595] systemd-journald[336]: Collecting audit messages is disabled.
+02:33:30 [    7.854614] systemd[1]: Starting Generate network units from Kernel command line...
+02:33:30          Starting [0;1;39mGenerate network units from Kernel command line[0m...
+02:33:30 [    7.879554] systemd[1]: Starting Remount Root and Kernel File Systems...
+02:33:30          Starting [0;1;39mRemount Root and Kernel File Systems[0m...
+02:33:30 [    7.905918] tun: Universal TUN/TAP device driver, 1.6
+02:33:30 [    7.960018] systemd[1]: Starting Coldplug All udev Devices...
+02:33:30          Starting [0;1;39mColdplug All udev Devices[0m...
+02:33:30 [    8.027901] systemd[1]: Started RPC Bind.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mRPC Bind[0m.
+02:33:30 [    8.048279] systemd[1]: Started Journal Service.
+02:33:30 [[0;32m  OK  [    8.048616] EXT4-fs (mmcblk1p10): re-mounted b18b558e-7a48-4cfd-a961-3f4c0f2d10cd.
+02:33:30 [0m] Started [0;1;39mJournal Service[0m.
+02:33:30 [[0;32m  OK  [0m] Mounted [0;1;39mHuge Pages File System[0m.
+02:33:30 [[0;32m  OK  [0m] Mounted [0;1;39mPOSIX Message Queue File System[0m.
+02:33:30 [[0;32m  OK  [0m] Mounted [0;1;39mKernel Debug File System[0m.
+02:33:30 [[0;32m  OK  [0m] Mounted [0;1;39mTemporary Directory /tmp[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mCreate List of Static Device Nodes[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module configfs[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module drm[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module fuse[0m.
+02:33:30 [    8.204175] EXT4-fs (mmcblk1p8): mounted filesystem 56a0347e-dc14-4f33-b71a-39cba4d394b7 r/w with ordered data mode. Quota mode: none.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Modules[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mGenerate network units from Kernel command line[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mRemount Root and Kernel File Systems[0m.
+02:33:30          Mounting [0;1;39mFUSE Control File System[0m...
+02:33:30          Mounting [0;1;39mKernel Configuration File System[0m...
+02:33:30          Starting [0;1;39mFlush Journal to Persistent Storage[0m...
+02:33:30          Starting [0;1;39mApply Kernel Variables[0m...
+02:33:30 [    8.531074] systemd-journald[336]: Received client request to flush runtime journal.
+02:33:30          Starting [0;1;39mCreate Static Device Nodes in /dev gracefully[0m...
+02:33:30 [[0;32m  OK  [0m] Mounted [0;1;39mFUSE Control File System[0m.
+02:33:30 [[0;32m  OK  [0m] Mounted [0;1;39mKernel Configuration File System[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mFlush Journal to Persistent Storage[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mApply Kernel Variables[0m.
+02:33:30 [    8.639956] EXT4-fs (mmcblk1p9): mounted filesystem 5583d621-d71b-4fee-a421-2f9fe7de4d4c r/w with ordered data mode. Quota mode: none.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
+02:33:30          Starting [0;1;39mCreate Static Device Nodes in /dev[0m...
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Local File Systems[0m.
+02:33:30 [    8.832681] EXT4-fs (mmcblk1p11): mounted filesystem b87251a7-26c4-4a20-a129-4744138a6dd8 r/w with ordered data mode. Quota mode: none.
+02:33:30          Starting [0;1;39mRule-based Manager for Device Events and Files[0m...
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mMount partitions[0m.
+02:33:30          Mounting [0;1;39m/var/volatile[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mRule-based Manager for Device Events and Files[0m.
+02:33:30 [[0;32m  OK  [0m] Mounted [0;1;39m/var/volatile[0m.
+02:33:30          Starting [0;1;39mLoad/Save OS Random Seed[0m...
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mLocal File Systems[0m.
+02:33:30          Starting [0;1;39mAutomatic Boot Loader Update[0m...
+02:33:30          Starting [0;1;39mCreate System Files and Directories[0m...
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mLoad/Save OS Random Seed[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mAutomatic Boot Loader Update[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mColdplug All udev Devices[0m.
+02:33:30          Starting [0;1;39mWait for udev To Complete Device Initialization[0m...
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mCreate System Files and Directories[0m.
+02:33:30          Starting [0;1;39mNetwork Name Resolution[0m...
+02:33:30          Starting [0;1;39mNetwork Time Synchronization[0m...
+02:33:30          Starting [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mNetwork Time Synchronization[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mNetwork Name Resolution[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mHost and Network Name Lookups[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Time Set[0m.
+02:33:30 [[0;32m  OK  [0m] Found device [0;1;39m/dev/dri/card0[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mStarts Psplash Boot screen[0m.
+02:33:30 [[0;32m  OK  [0m] Found device [0;1;39m/dev/hwrng[0m.
+02:33:30 [[0;32m  OK  [0m] Found device [0;1;39m/dev/tee0[0m.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mHardware RNG Entropy Gatherer Daemon[0m.
+02:33:30 [   11.938875] configfs-gadget.g1 gadget.0: HOST MAC <mac>
+02:33:30 [   11.939526] configfs-gadget.g1 gadget.0: MAC <mac>
+02:33:30          Starting [0;1;39mLoad/Save RF Kill Switch Status[0m...
+02:33:30          Starting [0;1;39mVirtual Console Setup[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mLoad/Save RF Kill Switch Status[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mHardware activated USB gadget[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mVirtual Console Setup[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mWait for udev To Complete Device Initialization[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Initialization[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mServes stm32mp clocks calibration.[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mDaily Cleanup of Temporary Directories[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mTimer Units[0m.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mAvahi mDNS/DNS-SD Stack Activation Socket[0m.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mD-Bus System Message Bus Socket[0m.
+02:33:30 [[0;32m  OK  [0m] Listening on [0;1;39mdropbear.socket[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSocket Units[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mBasic System[0m.
+02:33:30          Starting [0;1;39mST set alsa state configuration[0m...
+02:33:30          Starting [0;1;39mAvahi mDNS/DNS-SD Stack[0m...
+02:33:30          Starting [0;1;39mBluetooth service[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mKernel Logging Service[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mSystem Logging Service[0m.
+02:33:30          Starting [0;1;39mD-Bus System Message Bus[0m...
+02:33:30          Starting [0;1;39mIPv6 Packet Filtering Framework[0m...
+02:33:30          Starting [0;1;39mIPv4 Packet Filtering Framework[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mSeat for Weston user[0m.
+02:33:30          Starting [0;1;39mST Load M33 firmware via remoteproc[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mCalibrates HSI/CSI clocks[0m.
+02:33:30          Starting [0;1;39mResets System Activity Logs[0m...
+02:33:30 [   12.982938] Bluetooth: MGMT ver 1.22
+02:33:30          Starting [0;1;39mUser Login Management[0m...
+02:33:30          Starting [0;1;39mTEE Supplicant[0m...
+02:33:30          Starting [0;1;39mCheck if the gpu are pres…the correct weston configuration[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mD-Bus System Message Bus[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mIPv6 Packet Filtering Framework[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mIPv4 Packet Filtering Framework[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mResets System Activity Logs[0m.
+02:33:30 [   13.266702] Default copro already stopped
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Network[0m.
+02:33:30          Starting [0;1;39mNetwork Configuration[0m...
+02:33:30 [   13.388852] remoteproc remoteproc0: powering up m33
+02:33:30 [   13.393221] remoteproc remoteproc0: Booting fw image USBPD_DRP_UCSI_CM33_NonSecure_stripped.elf, size 148256
+02:33:30          Starting [0;1;39mTailscale node agent[0m...
+02:33:30 [   13.406642] rproc-virtio rproc-virtio.2.auto: assigned reserved memory node vdev0buffer@812fa000
+02:33:30 [   13.417806] rproc-virtio rproc-virtio.2.auto: registered virtio0 (type 7)
+02:33:30 [   13.419074] remoteproc remoteproc0: remote processor m33 is now up
+02:33:30 [   13.428664] Booting fw image for <board-host>
+02:33:30 [   13.431381] virtio_rpmsg_bus virtio0: rpmsg host is online
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mUser Login Management[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mST Load M33 firmware via remoteproc[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mTEE Supplicant[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mST set alsa state configuration[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mBluetooth service[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mAvahi mDNS/DNS-SD Stack[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mBluetooth Support[0m.
+02:33:30          Starting [0;1;39mSave/Restore Sound Card State[0m...
+02:33:30          Starting [0;1;39mBluetooth brcmfmac reboot hook[0m...
+02:33:30          Starting [0;1;39mHostname Service[0m...
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mCheck if the gpu are pres…t the correct weston configuration[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mSave/Restore Sound Card State[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mBluetooth brcmfmac reboot hook[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mNetwork Configuration[0m.
+02:33:30 [   13.858804] stm32-dwmac 482c0000.eth1 end0: Register MEM_TYPE_PAGE_POOL RxQ-0
+02:33:30 [   13.860838] stm32-dwmac 482c0000.eth1 end0: Register MEM_TYPE_PAGE_POOL RxQ-1
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mNetwork[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mSound Card[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mIIO Daemon[0m.
+02:33:30          Starting [0;1;39mReal time performance monitoring[0m...
+02:33:30          Starting [0;1;39mST hostname[0m...
+02:33:30          Starting [0;1;39mPermit User Sessions[0m...
+02:33:30          Starting [0;1;39mTarget Communication Framework agent[0m...
+02:33:30 [   14.049923] stm32-dwmac 482c0000.eth1 end0: PHY [stmmac-0:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+02:33:30 [   14.065730] dwmac4: Master AXI performs any burst length
+02:33:30 [   14.065799] stm32-dwmac 482c0000.eth1 end0: No Safety Features support found
+02:33:30 [   14.084428] stm32-dwmac 482c0000.eth1 end0: IEEE 1588-2008 Advanced Timestamp supported
+02:33:30 [   14.089439] stm32-dwmac 482c0000.eth1 end0: registered PTP clock
+02:33:30 [   14.099582] stm32-dwmac 482c0000.eth1 end0: FPE workqueue start
+02:33:30 [   14.099603] stm32-dwmac 482c0000.eth1 end0: configuring for phy/rgmii-id link mode
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mHostname Service[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mPermit User Sessions[0m.
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mST hostname[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mReal time performance monitoring[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mTarget Communication Framework agent[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mGetty on tty1[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mSerial Getty on ttySTM0[0m.
+02:33:30 [[0;32m  OK  [0m] Reached target [0;1;39mLogin Prompts[0m.
+02:33:30          Starting [0;1;39mWeston graphical session[0m...
+02:33:30 [   14.394326] virtio_rpmsg_bus virtio0: creating channel rpmsg-intc addr 0x400
+02:33:30 [   14.404929] virtio_rpmsg_bus virtio0: creating channel rpmsg_i2c addr 0x401
+02:33:30 [   14.406613] rpmsg_i2c virtio0.rpmsg_i2c.-1.1025: new channel: 0x401 -> 0x401!
+02:33:30 [[0;32m  OK  [0m] Created slice [0;1;39mUser Slice of UID 1000[0m.
+02:33:30          Starting [0;1;39mUser Runtime Directory /run/user/1000[0m...
+02:33:30 [[0;32m  OK  [0m] Finished [0;1;39mUser Runtime Directory /run/user/1000[0m.
+02:33:30          Starting [0;1;39mUser Manager for UID 1000[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mTailscale node agent[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mUser Manager for UID 1000[0m.
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mSession c1 of User weston[0m.
+02:33:30 [   18.228344] stm32-dwmac 482c0000.eth1 end0: Link is Up - 1Gbps/Full - flow control rx/tx
+02:33:30          Starting [0;1;39mAuthorization Manager[0m...
+02:33:30 [[0;32m  OK  [0m] Started [0;1;39mAuthorization Manager[0m.
+02:33:30 
+02:33:30 ST OpenSTLinux - Weston - (A Yocto Project Based Distro) 5.0.17-openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10 <board-host> ttySTM0
+02:33:30 
+02:33:30 <board-host> login: root (automatic login)
+02:33:30 
+02:33:30 7[r[999;999H[6n[   22.966170] weston[1436]: memfd_create() called without MFD_EXEC or MFD_NOEXEC_SEAL set
+02:33:30 root@<board-host>:~# [   34.414044] vddio3: disabling
+02:33:30 [   34.414120] vddio4: disabling
+02:33:30 [   34.414409] v5v_vconn: disabling
