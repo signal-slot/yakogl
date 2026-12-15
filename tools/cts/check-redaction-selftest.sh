@@ -222,7 +222,8 @@ set +e; out=$(python3 "$S" "$T/ddirty" 2>&1); rc=$?; set -e
 ln -s "$T/ddirty" "$T/dclean/link"
 set +e; python3 "$S" "$T/dclean" >/dev/null 2>&1; rc=$?; set -e
 [ "$rc" = 0 ] && ok "symlinks are not followed" || bad "symlink followed: rc=$rc"
-set +e; python3 "$S" "$T/no-such-dir" >/dev/null 2>&1; rc=$?; set -e
+# (in the throwaway repository, as every range is: the range is git's)
+set +e; run "$T/no-such-dir" >/dev/null 2>&1; rc=$?; set -e
 [ "$rc" = 2 ] && ok "missing path stays a bad range: exit 2" || bad "missing path: rc=$rc"
 
 if [ "$fail" = 0 ]; then echo "check-redaction selftest: all ok"; else echo "check-redaction selftest: FAILED"; fi
