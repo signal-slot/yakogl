@@ -514,40 +514,46 @@ must name `fmt=XBGR8888` after G1 (today's prints `fmt=XRGB8888`,
   `tools/probes/rpi_5/README.md`; and the run's slice under
   `tools/cts/log/`, in a commit of its own.
 
-## 10. Open questions
+## 10. Open questions and what the board slice settled
 
-1. Placement (section 2): done for s32 (END at word 928, our slots at 929
-   and 939, 2026-11-27); G3 reuses it and must keep the walk.
-2. Q4 itself (`docs/notes/rpi5-display.md` section 4): answered yes by
-   registers on 2026-11-27 (8 landed swaps); the screen itself was not
-   looked at, and the proof limits in that section stand.
-3. The byte-order answer: does the 7.1 store write R,G,B,A, as glscan-facts
-   read it? G2 (host: the store's words) and G4 (the `fmt=XBGR8888`
-   read-back) prove it; G1 is dropped if reversed.
-4. The partial last tile row (56 of 64 rows) and the `y0_top = true`
-   viewport at full size: neither has run on the board *(tile2)*; G4's
-   samples in the last tile row and the orientation line answer them.
-5. Which GPU cache flush makes a render visible to the HVS's fetch
-   (section 5, **open**): start from
-   `driver/docs/rpi5-v3d71-facts.md:163-185`.
-6. The GPU VA window: the two 1920x1080 buffers do not fit the 16 MiB
-   window `rpi5_triangle` maps (section 4). G2 decides: a bigger window, or
-   mapping per buffer.
-7. Tile allocation for 510 tiles: tile state 130560 is exact from
-   `driver/src/v3d/v3d_frame.c:127`; the allocation figure is
-   **unverified** (section 7).
-8. Whether a raw RGB plane needs the UPM fields in PTR0 that Linux sets:
-   the board question s32 left open
+The run of the probe is recorded in the slice
+`tools/cts/log/2026-12-11-pi5-ref-78b1388f/` (`README.md`, `console.txt`,
+`verdicts.txt`). This section does not repeat it: it names the questions
+the design asked and where the slice answers them, and what stays open.
+
+Answered by the slice (read the slice for the lines and values):
+
+1. Placement (section 2): our list sits right after the firmware list's END
+   and the walk is kept; the restore is byte-equal except the hardware-written
+   word the probe declares.
+2. Q4 of `docs/notes/rpi5-display.md` section 4: yes, by registers. The
+   proof limits in that section stand.
+3. The byte order: the 7.1 store writes R,G,B,A, and the plane reads it as
+   XBGR8888 (the `fmt=XBGR8888` read-back).
+4. The partial last tile row and the `y0_top = true` viewport at full size:
+   the slice's orientation and edge-row lines.
+5. The GPU VA window: a bigger page table than `rpi5_triangle`'s, as G2
+   decided (section 4).
+6. Tile allocation and tile state sizes (section 7): the slice's size line
+   matches `layout_selftest.sh`.
+7. Whether a raw RGB plane needs the UPM fields in PTR0 that Linux sets
    (`tools/probes/rpi_5/rpi5_scanout32/README.md:227-229`,
-   `driver/zephyr/lib/board/rpi5_scanout/hvs6_dlist_write.h:33-36`). A gl
-   frame that renders and reads back proves the fetch path with or without
-   them.
-9. Frame time: whether one 1920x1080 job plus its cache steps fits a
-   16.7 ms frame (`driver/zephyr/lib/board/rpi5_scanout/hvs6_vblank.h:46`).
-   Not needed for a PASS (the swap waits for the job, then for vblank);
-   measured by G4 if the image prints job times.
-10. Whether the hardware writes words other than entry offset 4 in the
-    firmware's 32-word entry (list words 680-703,
-    `driver/docs/rpi5-v3d71-facts.md:534-535`): the 2026-11-25 compare saw
-    only word 676 (`tools/probes/rpi_5/rpi5_scanout32/README.md:390-392,407-410`);
-    s32's knob takes up to four offsets if a gl run shows more.
+   `driver/zephyr/lib/board/rpi5_scanout/hvs6_dlist_write.h:33-36`): frames
+   that render and read back show the fetch path works with the probe's
+   values.
+8. Frame time (`driver/zephyr/lib/board/rpi5_scanout/hvs6_vblank.h:46`): not
+   needed for a PASS, since the swap waits for the job and then for vblank;
+   the slice has the job times.
+9. Whether the hardware writes list words other than entry offset 4
+   (`driver/docs/rpi5-v3d71-facts.md:534-535`): the slice's restore line
+   shows only that word differed. s32's knob takes up to four offsets if a
+   later run shows more.
+
+Still open:
+
+- Which GPU cache flush makes a render visible to the HVS's fetch (section
+  5). The run is answered by the byte read-back plus the screenshots, not by
+  a latch bit. Start from `driver/docs/rpi5-v3d71-facts.md:163-185`.
+- A textured frame in the plane: the texture path is on main, the probe's
+  `src/gl_frame.c` has no textured draw yet, and it needs its own board
+  session.
