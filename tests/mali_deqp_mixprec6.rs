@@ -28,7 +28,8 @@
 //! ```
 //!
 //! `mat3_mat3`, `mat4_vec4`, `mix_float` and `reflect_float` are byte-equal
-//! (`lower-mixprec6`), and `rnd_cond84` (issue #11309). Every other reference's test is `#[ignore]`d. `contract`
+//! (`lower-mixprec6`), and `rnd_cond84` (issue #11309's constant float
+//! `if`-conditions). Every other reference's test is `#[ignore]`d. `contract`
 //! checks every `deqp_mixprec6_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
 //! every other one compiles or is refused as a gap, never a back-end defect or

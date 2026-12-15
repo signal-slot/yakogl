@@ -18,7 +18,7 @@
 //! ```
 //!
 //! No varying-load case (the 50 board refusals) is first-refused by that
-//! text on the host any more. The reference's test is `#[ignore]`d (refused at the tip, past MIX, since its constant float `if`-conditions fold, issue #11309). `contract`
+//! text on the host any more. The reference's test is `#[ignore]`d. `contract`
 //! checks every `deqp_precmix_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
 //! every other one compiles or is refused as a gap, never a back-end defect or
