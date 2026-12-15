@@ -35,8 +35,9 @@
 mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
-/// `deqp_fsarx_` prefix.
-const LOWERED: &[&str] = &[];
+/// `deqp_fsarx_` prefix. `xv_vec2_direct_dyn`: the fp16 read ladder of a
+/// run-time index (design-indexing IDX-2, `tests/mali_idx_read16.rs`).
+const LOWERED: &[&str] = &["xv_vec2_direct_dyn"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -306,7 +307,6 @@ fn xt_float_dyn_static() {
 /// (`ICMP_OR.s32.lt.m1` + `MUX.v2i16`). Cluster XV, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn xv_vec2_direct_dyn() {
     assert_matches("xv_vec2_direct_dyn");
 }

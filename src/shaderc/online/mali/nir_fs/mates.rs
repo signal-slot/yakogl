@@ -307,7 +307,70 @@ pub(super) fn vector_mates(
             apart[nodes[i] as usize] = true;
         }
     }
+    lone_mates(f, &order[..n], mate, apart);
     two_loads
+}
+
+/// The lanes [`vector_mates`] left alone, each an operation of one lane
+/// after `nir_lower_alu_width`, paired across their instructions as
+/// `nir_opt_vectorize` pairs any two scalar operations ([`mates`]): in
+/// program order, each joins the first earlier one of its operation still
+/// alone whose sources it shares, each source pair one value, two
+/// constants or two lanes of one aligned pair of a varying's load (one
+/// conversion's value, `alu_srcs_equal`'s `swizzle[0] & ~1`). The last
+/// lane of an odd width is such an operation too. Measured:
+/// deqp_idx_read16_mat3_sd's `vec3(coords.yzwx) * 0.5` and
+/// `vec3(coords.zwxy) * 0.25`, whose x and z lanes are left over, one
+/// `FMA.v2f16 r4, r0.h10, u3.w1, 0x0.neg` of `(0.5, 0.25)`. Lanes of other
+/// sources keep their own (deqp_highpfs_pt_add_vec4's four lanes alone).
+fn lone_mates(f: &Fs<'_>, order: &[u16], mate: &mut [Option<(u16, u16)>; MAX_NODES], apart: &[bool; MAX_NODES]) {
+    let is_live = |m: u16| f.live[m as usize / 64] >> (m as usize % 64) & 1 != 0;
+    let aligned = |a: Val, b: Val| match (a, b) {
+        (Val::Const(_), Val::Const(_)) => true,
+        _ if a == b => true,
+        _ => match (f.alu_of(a), f.alu_of(b), f.input_lane(a), f.input_lane(b)) {
+            (None, None, Some((v, i)), Some((u, j))) if (v as usize) < MAX_VARYINGS && (u as usize) < MAX_VARYINGS => {
+                matches!((index(f, v, i), index(f, u, j)), (Ok((k, c)), Ok((e, d))) if k == e && c / 2 == d / 2)
+            }
+            _ => false,
+        },
+    };
+    let mut lone = [0u16; MAX_NODES];
+    let mut n = 0;
+    for &first in order {
+        let Some((lanes, w)) = vector_lanes(f, Val::Lane(first, 0)) else { continue };
+        for (i, l) in lanes[..w].iter().enumerate() {
+            let Val::Lane(m, 0) = *l else { continue };
+            let nd = f.nir.nodes[m as usize];
+            let fp16 = nd.bits == 16 && matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul));
+            /* a lane taken apart that found no mate, or the last lane of
+             * an odd width left as it was */
+            let alone = apart[m as usize] || (w % 2 == 1 && i == w - 1);
+            if fp16 && alone && mate[m as usize].is_none() && is_live(m) && !lone[..n].contains(&m) {
+                lone[n] = m;
+                n += 1;
+            }
+        }
+    }
+    lone[..n].sort_unstable_by_key(|&k| (f.key(Val::Lane(k, 0)), k));
+    for i in 0..n {
+        let v = lone[i];
+        let nv = f.nir.nodes[v as usize];
+        let Kind::Alu(op) = nv.kind else { continue };
+        let origin = f.origin[v as usize];
+        let found = lone[..i].iter().copied().find(|&u| {
+            let nu = f.nir.nodes[u as usize];
+            mate[u as usize].is_none()
+                && nu.kind == nv.kind
+                && f.origin[u as usize] != origin
+                && (0..op.arity()).all(|s| aligned(nu.src[s], nv.src[s]))
+                && (0..op.arity()).any(|s| nu.src[s] != nv.src[s])
+        });
+        if let Some(u) = found {
+            mate[u as usize] = Some((u, v));
+            mate[v as usize] = Some((u, v));
+        }
+    }
 }
 
 /// Lanes `a` and `b` are lanes of one vector operation ([`vector_lanes`]) that

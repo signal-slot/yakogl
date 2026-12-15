@@ -627,11 +627,15 @@ pub(super) fn vectorise(
                  * bifrost_nir.c:375-381), after the sides' nodes
                  * (vbranch_1: `FMA.v2f16 r1, r0, 0x38000000.h11,
                  * 0x0.neg`, then `FCMP_OR.v2f16.lt.m1 r2, ..`) */
-                let at = varying_cmp(f, sa[0]).then_some(place);
+                /* so does a run-time index's compare ([`int_mask`];
+                 * deqp_idx_read16_tmp_vec4_sd's `ilt(idx, 2)` right before
+                 * the ladder's last `MUX.v2i16`) */
+                let at = (varying_cmp(f, sa[0]) || int_mask(f, sa[0])).then_some(place);
                 let c = cmp_node(f, pr, sa[0], ubo, at)?;
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
-                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) {
+                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) && !int_mask(f, sa[0])
+                {
                     return Err(MaliError::FsOperandForm);
                 }
                 P::Op(Alu::Bcsel, [c, t, e])

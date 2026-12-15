@@ -385,7 +385,7 @@ impl Pairs {
                 Alu::Ffma => &[Place::FmaA, Place::FmaB, Place::FmaC],
                 Alu::Fneg => &[Place::NegSrc],
                 /* a select's sources are the forms [`vectorise`] admits */
-                Alu::Bcsel | Alu::Fcmp(_) => &[],
+                Alu::Bcsel | Alu::Fcmp(_) | Alu::Icmp(_) => &[],
                 /* read at fp32 by its expansion ([`transc_rows`]) */
                 Alu::Fsin | Alu::Fcos | Alu::Flog2 | Alu::Fexp2 | Alu::Fpow => &[],
                 /* a derivative's operand and the narrowing of the y-flip's

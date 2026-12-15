@@ -268,6 +268,14 @@ pub(super) fn op(
         val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 32, width: 1 }, &s)?));
         return Ok(());
     }
+    /* a 32-bit compare of an int uniform's word ([`int_mask`]): one
+     * 32-bit row of its words as they are, its mask read by the selects
+     * through its low half */
+    if let Alu::Icmp(_) = a {
+        let s = [operand(pr, srcs[0], lv, val)?, operand(pr, srcs[1], lv, val)?];
+        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 32, width: 1 }, &s)?));
+        return Ok(());
+    }
     /* `exp2` of a load's two fp32 words ([`Leaf::Raw`]): each lane's
      * expansion, then one narrowing of the two (gm2_fsmisc_5) */
     if let P::Leaf(Leaf::Raw { k, h }) = pr.nodes[srcs[0] as usize] {

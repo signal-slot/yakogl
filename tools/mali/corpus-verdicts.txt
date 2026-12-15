@@ -24,6 +24,7 @@ tools/shaders/es100/deriv.frag: ok
 tools/shaders/es100/deriv.vert: ok
 tools/shaders/es100/discard_dynloop.vert: ok
 tools/shaders/es100/dynidx.vert: ok
+tools/shaders/es100/dynidx_loop.frag: ok
 tools/shaders/es100/equirect.frag: ok
 tools/shaders/es100/fmods2.frag: ok
 tools/shaders/es100/fragcentre.frag: ok

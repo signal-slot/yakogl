@@ -179,10 +179,70 @@ pub(super) fn mask_node(
     place: (u32, u8),
     ubo: &UboLayout,
 ) -> Result<u8, MaliError> {
+    if int_mask(f, m) {
+        return icmp_node(f, pr, m, ubo, place);
+    }
     let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err(MaliError::FsOperandForm) };
     let x = lane_tree(f, pr, s[0], place.1, ubo)?;
     let y = lane_tree(f, pr, s[1], place.1, ubo)?;
     lone_node(pr, P::Op(c, [x, y, 0]), place)
+}
+
+/// `m` is a 32-bit compare of an `int` uniform's word and a constant (or
+/// two such words): the mask of one rung of the select ladder Mesa's
+/// indirect-deref lowering makes of a run-time index into a local array,
+/// matrix or vector (`nir_lower_indirect_derefs`' `ilt(idx, mid)`,
+/// `nir_vector_extract`'s), which [`icmp_node`] makes.
+pub(super) fn int_mask(f: &Fs<'_>, m: Val) -> bool {
+    let Val::Lane(n, 0) = m else { return false };
+    matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. })
+        && matches!(f.alu_of(m), Some((Alu::Icmp(_), [a, b, _]))
+            if [a, b].iter().all(|&v| matches!(v, Val::Const(_)) || f.int_word(v)))
+}
+
+/// An [`int_mask`] compare as a node of one lane: the uniform's 32-bit
+/// word read as it is and the constant's 32 bits (deqp_idx_read16_*:
+/// `ICMP_OR.s32.lt.m1 r9, u2.w0, 0x1000000.b3, r8`), its mask read by the
+/// selects through its low half (`MUX.v2i16 r10, r2, r0, r9.h00`). One
+/// node for every select that reads the compare (`nir_opt_cse`).
+pub(super) fn icmp_node(
+    f: &Fs<'_>,
+    pr: &mut Pairs,
+    m: Val,
+    ubo: &UboLayout,
+    place: (u32, u8),
+) -> Result<u8, MaliError> {
+    let Some((op @ Alu::Icmp(_), s)) = f.alu_of(m) else { return Err(MaliError::FsOperandForm) };
+    let mut leaf = [Leaf::Const(0); 2];
+    for (l, v) in leaf.iter_mut().zip(s) {
+        *l = match v {
+            Val::Const(k) => Leaf::Const(k),
+            Val::Lane(n, c) if f.int_word(v) => {
+                let Kind::Uniform { dword, .. } = f.nir.nodes[n as usize].kind else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let w = ubo.word(dword + u16::from(c)).ok_or(MaliError::FsUniform)?;
+                let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+                Leaf::Uniform { base, comp: (w - base) as u8, swz: Swz::H01 }
+            }
+            _ => return Err(MaliError::FsOperandForm),
+        };
+    }
+    let same = |x: u8, l: Leaf| pr.nodes[x as usize] == P::Leaf(l);
+    if let Some(i) = (0..pr.n).find(|&i| match pr.nodes[i] {
+        P::Op(o, [x, y, _]) => o == op && pr.scalar[i] && same(x, leaf[0]) && same(y, leaf[1]),
+        _ => false,
+    }) {
+        return Ok(i as u8);
+    }
+    let mut x = [0u8; 2];
+    for (n, l) in x.iter_mut().zip(leaf) {
+        *n = pr.push(P::Leaf(l), place)?;
+        pr.scalar[*n as usize] = true;
+    }
+    let n = pr.push(P::Op(op, [x[0], x[1], 0]), place)?;
+    pr.scalar[n as usize] = true;
+    Ok(n)
 }
 
 /// A flattened `if`'s compare ([`walk_if16`]) as a node of one lane, its
@@ -197,6 +257,9 @@ pub(super) fn cmp_node(
     ubo: &UboLayout,
     at: Option<(u32, u8)>,
 ) -> Result<u8, MaliError> {
+    if int_mask(f, c) {
+        return icmp_node(f, pr, c, ubo, at.unwrap_or((f.key(c), 0)));
+    }
     let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err(MaliError::FsOperandForm) };
     let mut leaf = [Leaf::Const(0); 2];
     for (l, v) in leaf.iter_mut().zip(s) {
@@ -700,7 +763,9 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
      * `FROUND.v2f16.rtn r4, r4^`), which no arm here builds: refused */
     if let (Val::Lane(n, _), Some((op, s))) = (v, f.alu_of(v)) {
         let apart = |x: Val| matches!(x, Val::Lane(m, 0) if pr.apart.get(m as usize).copied().unwrap_or(false));
+        let ladder = op == Alu::Bcsel && int_mask(f, s[0]);
         if !matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fmin | Alu::Fmax)
+            && !ladder
             && f.is_vector_node(n)
             && s[..op.arity()].iter().any(|&x| apart(x))
         {
@@ -833,6 +898,17 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
          * is `bcsel(a, b, 0.0)`, nir_opt_algebraic.py:1695: the shader
          * object's `v_vtxOut * compare_float(..)`, before the link folds
          * the varying): `MUX.v2i16 0, b, mask.h00` */
+        /* a rung of the select ladder of a run-time index ([`int_mask`]):
+         * the compare of the index's word, its sides' trees, `MUX.v2i16`
+         * on the mask's low half (deqp_idx_read16_vec4_direct_d:
+         * `ICMP_OR.s32.lt.m1 r3, u2.w0, 0x3020100.b3, r2`, then `MUX.v2i16
+         * r3, r1.h11, r1.h00, r3^.h00`) */
+        (Some((Alu::Bcsel, [m, t, e])), ..) if int_mask(f, m) => {
+            let mask = icmp_node(f, pr, m, ubo, place)?;
+            let t = lane_tree(f, pr, t, pair, ubo)?;
+            let e = lane_tree(f, pr, e, pair, ubo)?;
+            P::Op(Alu::Bcsel, [mask, t, e])
+        }
         (Some((Alu::Bcsel, [m, t, e])), ..) if f.mask16(m) && matches!(f.alu_of(m), Some((Alu::Fcmp(_), _))) => {
             let Some((c, s)) = f.alu_of(m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let x = lane_tree(f, pr, s[0], pair, ubo)?;
