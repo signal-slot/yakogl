@@ -34,9 +34,13 @@ R=$O/root
 H=docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv
 mkdir -p "$R/tools/cts" "$R/${H%/*}" || exit 2
 for f in "$HERE"/imx8mp-*.py "$HERE"/imx8mp-*.sh "$HERE/slices.py" \
-    "$HERE/imx8mp-gles3-causes.tsv" "$HERE/imx8mp-gles3-campaign.txt"; do
+    "$HERE/imx8mp-gles3-causes.tsv"; do
   cp "$f" "$R/tools/cts/" || exit 2
 done
+# the fixtures' own frozen declaration (their slices are 9bc82915's): never the live tools/cts/imx8mp-gles3-campaign.txt,
+# which names the campaign that is running now and moves with it
+printf '# frozen declaration of the fixtures: the campaign of their slices\n9bc82915e06367b46e3a62b644dbf2bb659d72ad\n' \
+  >"$R/tools/cts/imx8mp-gles3-campaign.txt" || exit 2
 FROZEN=$HERE/testdata/imx8mp-gles3-e2e/tools/cts
 cp "$FROZEN/imx8mp-gles3-tree.txt" "$R/tools/cts/" || exit 2
 gzip -dc "$FROZEN/gles3-mustpass.txt.gz" >"$R/tools/cts/gles3-mustpass.txt" || exit 2
@@ -49,7 +53,7 @@ BR=$(snap | md5sum)
 sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915 "$O/out" >"$O/summary.txt" || { cat "$O/summary.txt"; echo "FAIL finish.sh exit"; exit 1; }
 cat "$O/summary.txt"
 # no --commit: the default is the declared campaign commit, and compare prints no warning
-DECL=$(grep -v '^[[:space:]]*\(#\|$\)' "$HERE/imx8mp-gles3-campaign.txt" | head -1 | tr -d '[:space:]' | cut -c1-8)
+DECL=$(grep -v '^[[:space:]]*\(#\|$\)' "$R/tools/cts/imx8mp-gles3-campaign.txt" | head -1 | tr -d '[:space:]' | cut -c1-8)
 sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial "$O/def" >"$O/def.txt" 2>"$O/def.err" || { echo "FAIL default-commit run"; fail=1; }
 ck "default commit ($DECL) gives the same compare.tsv" "$O/out/compare.tsv" "$O/def/compare.tsv"
 grep -qi 'warn' "$O/def.err" && { echo "FAIL stderr has a warning"; fail=1; } || echo "ok   no warning on stderr"
