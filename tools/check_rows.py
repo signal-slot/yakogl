@@ -341,19 +341,21 @@ def unmatched(globs):
     wildmatch, tools/check_reads.py glob_re): a `reads:` glob the tree does
     not hold is a name copied from a trace of another tree (a temporary
     directory, a file since removed) and selects nothing."""
-    if not _TREE:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        _TREE.append(sorted(tracked()))
-    import bisect
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import check_reads
-    names, out = _TREE[0], []
-    for g in globs:
-        g = g.split("=", 1)[-1]
-        lead = re.split(r"[*?\[]", g, maxsplit=1)[0]
-        lo = bisect.bisect_left(names, lead)
-        hi = bisect.bisect_left(names, lead + "\U0010ffff")
+    gl = [g.split("=", 1)[-1] for g in globs]
+    if AT:
+        if not _TREE:
+            _TREE.append(sorted(tracked()))
+        names = _TREE[0]
+    else:
+        # only the names the globs match: a listing with no pathspec counts
+        # as reading every name of the tree (see tracked())
+        names = tracked(*[":(glob)" + g for g in gl]) if gl else []
+    out = []
+    for g in gl:
         rx = check_reads.glob_re(g)
-        if not any(rx.match(n) for n in names[lo:hi]):
+        if not any(rx.match(n) for n in names):
             out.append(g)
     return out
 
