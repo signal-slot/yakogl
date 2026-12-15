@@ -270,5 +270,53 @@ config V3D_DEQP_MRT4
 	  The PowerVR image's twin is CONFIG_PVR_DEQP_MRT4, the GC7000UL's
 	  CONFIG_GC_DEQP_MRT4.
 endmenu
+menu "deqp on the Verdin AM62P (PowerVR)"
+	depends on BOARD_VERDIN_AM62P_AM62P54_A53
+config DEQP_AM62P_RAMLOG
+	bool "Mirror the console into a RAM ring at a build-time region"
+	default n
+	select YAKOGL_RAMLOG
+	help
+	  Turns on the board layer's printk RAM ring
+	  (driver/zephyr/lib/board/common/ramlog.c, CONFIG_YAKOGL_RAMLOG) for
+	  an AM62P dEQP image: every console character, dEQP's per-case lines
+	  included, also goes to a ring in DDR, and the UART still gets every
+	  byte. The host reads the ring over ssh after the image's warm reset
+	  back into Linux, so a run needs no serial console. The region is
+	  DEQP_AM62P_RAMLOG_ADDR and DEQP_AM62P_RAMLOG_SIZE; neither has a
+	  usable default (the region must be DDR that Linux, U-Boot and the
+	  image leave alone, and is measured on the board), so the build
+	  (CMakeLists.txt) refuses this option without both. Off (the
+	  default): no ring, and the image is the one built before this
+	  option existed. The Pi 4's ring is set in boards/rpi_4b.conf.
+
+config DEQP_AM62P_RAMLOG_ADDR
+	hex "Physical address of the ring's region (header first); 0 = not given"
+	depends on DEQP_AM62P_RAMLOG
+	default 0x0
+	help
+	  Page aligned. Passed on as CONFIG_YAKOGL_RAMLOG_ADDR. 0, the
+	  default, is "not given": the build stops.
+
+config DEQP_AM62P_RAMLOG_SIZE
+	hex "Bytes of the region, the 32-byte header included; 0 = not given"
+	depends on DEQP_AM62P_RAMLOG
+	default 0x0
+	help
+	  A multiple of 4 KiB from 0x1000 to 0x10000000 (ramlog.c's range).
+	  Passed on as CONFIG_YAKOGL_RAMLOG_SIZE. 0, the default, is "not
+	  given": the build stops.
+
+# The board layer's symbols (driver/zephyr/lib/board/Kconfig) take the region
+# from the two above. This file is read before that one, so these defaults
+# come first; with DEQP_AM62P_RAMLOG off they do not apply. A size outside the
+# board layer's range is not passed on (Kconfig would clamp it and abort on the
+# warning), so the build's own message (CMakeLists.txt) names what is wrong.
+config YAKOGL_RAMLOG_ADDR
+	default DEQP_AM62P_RAMLOG_ADDR if DEQP_AM62P_RAMLOG
+
+config YAKOGL_RAMLOG_SIZE
+	default DEQP_AM62P_RAMLOG_SIZE if DEQP_AM62P_RAMLOG && DEQP_AM62P_RAMLOG_SIZE >= 0x1000 && DEQP_AM62P_RAMLOG_SIZE <= 0x10000000
+endmenu
 rsource "../common/Kconfig"
 source "Kconfig.zephyr"
