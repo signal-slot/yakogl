@@ -10,6 +10,7 @@
 # alone, and common-<H8>/ is unchanged.
 # gate-row: row: tools   board-stage-dated-selftest.sh (board-stage.sh's dated_record)
 # gate-row: run: selftest_row tools/cts/board-stage-dated-selftest.sh
+# gate-row: reads: tools/cts/board-stage.sh
 set -u
 HERE=$(dirname "$0")
 D=$(mktemp -d "${TMPDIR:-.}/board-stage-dated.XXXXXX") || exit 2

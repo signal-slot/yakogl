@@ -12,12 +12,7 @@ row: zephyr  ok3572_c ok3572_hello image (WDT0 armed at boot, the marker)
 run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello
 scope: drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
-reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
-  driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
-  driver/zephyr/lib/board/common/** driver/zephyr/lib/board/imx8mp/Kconfig
-  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/**
-  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
-  tools/cts/zephyr-modules.sh tools/probes/ok3572_c/ok3572_hello/** zephyr/**
+reads: driver/** tools/cts/zephyr-modules.sh tools/probes/ok3572_c/ok3572_hello/** zephyr/**
 
 # The same image as the watchdog proof (wdt_proof.conf: the feeding stops and
 # the image never ends; WDT0's reset is its end).
@@ -25,12 +20,7 @@ row: zephyr  ok3572_c ok3572_hello image, the watchdog proof (wdt_proof.conf)
 run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello-wdt -DEXTRA_CONF_FILE=wdt_proof.conf
 scope: drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
-reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
-  driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
-  driver/zephyr/lib/board/common/** driver/zephyr/lib/board/imx8mp/Kconfig
-  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/**
-  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
-  tools/cts/zephyr-modules.sh tools/probes/ok3572_c/ok3572_hello/** zephyr/**
+reads: driver/** tools/cts/zephyr-modules.sh tools/probes/ok3572_c/ok3572_hello/** zephyr/**
 
 # The Raspberry Pi Zero 2 W: Zephyr's hello_world for rpi_zero_2w with the
 # pin, the board and SoC from driver/ (carried from upstream Zephyr,
@@ -39,9 +29,4 @@ reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/
 row: zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run
 run: zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
 scope: drivers samples
-reads: driver/boards/** driver/drivers/interrupt_controller/**
-  driver/dts/arm64/broadcom/bcm2710.dtsi driver/dts/bindings/** driver/include/zephyr/**
-  driver/soc/** driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
-  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
-  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/Kconfig
-  driver/zephyr/lib/board/verdin_imx95/Kconfig tools/cts/zephyr-modules.sh zephyr/**
+reads: driver/** tools/cts/zephyr-modules.sh zephyr/**

@@ -5,9 +5,9 @@
 # Host only, no board.
 # gate-row: row: tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-finish-selftest.sh
-# gate-row: reads: docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv tools/cts/*.py
-# gate-row:   tools/cts/*.sh tools/cts/gles3-mustpass.txt tools/cts/imx8mp-gles3-campaign.txt
-# gate-row:   tools/cts/imx8mp-gles3-causes.tsv tools/cts/imx8mp-gles3-tree.txt
+# gate-row: reads: docs/** tools/cts/*.py tools/cts/*.sh tools/cts/gles3-mustpass.txt
+# gate-row:   tools/cts/imx8mp-gles3-campaign.txt tools/cts/imx8mp-gles3-causes.tsv
+# gate-row:   tools/cts/imx8mp-gles3-tree.txt tools/cts/testdata/imx8mp-gles3-e2e/**
 # gate-row:   tools/cts/testdata/imx8mp-gles3-finish/**
 #
 # imx8mp-gles3-finish-selftest.sh - runs imx8mp-gles3-finish.sh (--partial: the recorded slices are 56 of 133

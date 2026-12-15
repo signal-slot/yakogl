@@ -28,8 +28,8 @@ run: tools/host_c_check.sh build/pvr-check/vdm_field_check
   driver/src/pvr_pds_render_gen.c driver/compat/pvr_mesa_pds.c
 reads: driver/compat/* driver/src/* driver/src/pvr/generated/csbgen/**
   third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/common/**
-  third_party/mesa-26.2.1/src/imagination/csbgen/*
-  third_party/mesa-26.2.1/src/imagination/include/**
+  third_party/mesa-26.2.1/src/imagination/**
+ *
   third_party/mesa-26.2.1/src/imagination/vulkan/** third_party/mesa-26.2.1/src/util/*
   tools/host_c_check.sh tools/pvr/*
 
@@ -46,8 +46,8 @@ run: tools/host_c_check.sh build/pvr-check/render_regs_check
   tools/pvr/render_regs_check.c driver/src/pvr_render_regs.c driver/compat/pvr_mesa_pds.c
 reads: driver/compat/* driver/src/* driver/src/pvr/generated/csbgen/**
   third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/imagination/common/**
-  third_party/mesa-26.2.1/src/imagination/csbgen/*
-  third_party/mesa-26.2.1/src/imagination/include/**
+  third_party/mesa-26.2.1/src/imagination/**
+ *
   third_party/mesa-26.2.1/src/imagination/vulkan/** third_party/mesa-26.2.1/src/util/*
   tools/host_c_check.sh tools/pvr/*
 

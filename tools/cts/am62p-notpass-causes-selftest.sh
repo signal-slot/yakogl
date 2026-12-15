@@ -1,8 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/cts/am62p-notpass-causes.py tools/cts/testdata/am62p-notpass-causes/clean.tsv
-# gate-reads: tools/cts/testdata/am62p-notpass-causes/in.tsv
+# gate-reads: tools/cts/am62p-notpass-causes.py tools/cts/testdata/am62p-notpass-causes/**
 # Selftest of am62p-notpass-causes.py: a small synthetic TSV against an
 # expected output, plus the --strict exit codes.
 set -u

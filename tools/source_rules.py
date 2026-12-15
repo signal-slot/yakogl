@@ -15,17 +15,7 @@
 # gate-row: row: tools   source rules: src/, capi/, tests/ and shell script text (tools/source_rules.py)
 # gate-row: run: python3 -I tools/source_rules.py
 # gate-row: scope: tools treekey mali pvr v3d v3d71 vivante drivers samples
-# gate-row: reads: capi/** driver/*/* driver/*/*/* driver/*/*/*.sh driver/*/*/*/build-uboot.sh
-# gate-row:   driver/*/*/*/mkdisk.sh driver/*/*/*/regen.sh driver/*/*/*/rehearse.sh
-# gate-row:   driver/*/*/*/run.sh driver/*/*/qemu/build-uboot.sh driver/*/*/qemu/run.sh
-# gate-row:   driver/*/lib/board/*/host/run.sh driver/*/vivante/host/copy.sh
-# gate-row:   driver/*/vivante/host/run.sh driver/*/zephyr/glmark2/host/run.sh src/** tests/*
-# gate-row:   tests/*/*.rs tools/* tools/*/* tools/*/*.sh tools/*/*/* tools/*/*/*.sh
-# gate-row:   tools/*/*/*/*.sh tools/*/*/*/*/test/run.sh tools/*/*/*/crosscheck/run.sh
-# gate-row:   tools/*/*/*/gen/gen_shaders.sh tools/*/*/*/test/pattern_test.sh
-# gate-row:   tools/*/*/*/tools/check.sh tools/*/*/*/tools/doc_check.sh
-# gate-row:   tools/*/*/*/tools/doc_check_test.sh tools/*/*/src/decode71.sh tools/*/replay/run.sh
-# gate-row:   tools/*/rows/*.sh tools/*/selftest/selftest.sh
+# gate-row: reads: capi/** driver/** src/** tests/** tools/**
 """Rules about the text of src/, capi/, tests/ and the shell scripts that no
 compiler checks.
 

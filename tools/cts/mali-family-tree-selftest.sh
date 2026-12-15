@@ -14,6 +14,9 @@
 # must run (tools/selftest_checks.sh).
 # gate-row: row: tools   mali-family-tree-selftest.sh (the Mali compile-refused cases by family, synthetic slices and board refusals)
 # gate-row: run: selftest_row tools/cts/mali-family-tree-selftest.sh
+# gate-row: reads: tools/cts/check-gles3-tree.py tools/cts/mali-family-refusals.txt
+# gate-row:   tools/cts/mali-family-tree.py tools/cts/testdata/mali-family-tree/**
+# gate-row:   tools/selftest_checks.sh
 #
 #   tools/cts/mali-family-tree-selftest.sh   prints "mali-family-tree-selftest: N checks passed"
 #

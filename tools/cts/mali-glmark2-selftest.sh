@@ -7,13 +7,7 @@
 # gate-row: run: no_board_env bash tools/cts/mali-glmark2-selftest.sh
 # gate-row: reads: driver/tools/kexec-zephyr/board_lock.sh tools/cts/glmark2-fb.py
 # gate-row:   tools/cts/mali-glmark2-run.sh tools/cts/mali-kmsg.py
-# gate-row:   tools/cts/testdata/mali-glmark2-run/bin/**
-# gate-row:   tools/cts/testdata/mali-glmark2-run/board-bin/**
-# gate-row:   tools/cts/testdata/mali-glmark2-run/fbdump.txt
-# gate-row:   tools/cts/testdata/mali-glmark2-run/fixture-build/**
-# gate-row:   tools/cts/testdata/mali-glmark2-run/kmsg/**
-# gate-row:   tools/cts/testdata/mali-glmark2-run/scenarios/**
-# gate-row:   tools/cts/testdata/mali-glmark2-run/scenes.txt tools/mali/panthor/board-profile.sh
+# gate-row:   tools/cts/testdata/mali-glmark2-run/** tools/mali/panthor/board-profile.sh
 # gate-row:   tools/selftest_checks.sh
 #
 # The self-test of tools/cts/mali-glmark2-run.sh, the NanoPC-T6 glmark2-es2

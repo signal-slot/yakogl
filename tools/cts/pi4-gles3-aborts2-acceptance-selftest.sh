@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-aborts2-acceptance.sh
-# gate-reads: tools/cts/testdata/pi4-gles3-aborts2-acceptance/root/**
+# gate-reads: tools/cts/testdata/pi4-gles3-aborts2-acceptance/**
 #
 # Hermetic self-test of tools/cts/pi4-gles3-aborts2-acceptance.sh (plan #398's
 # acceptance checks c1-c3 and c6): --root points at a copy of the fixture

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd tools/*.py tools/mp2s_comeback.sh
-# gate-reads: tools/mp2s_fakeboard.sh tools/mp2s_session.sh tools/testdata/mp2s-env/pristine.bin
+# gate-reads: tools/mp2s_fakeboard.sh tools/mp2s_session.sh tools/testdata/mp2s-env/**
 #
 # tools/mp2s_session_e2e_selftest.sh - tools/mp2s_session.sh end to end on the
 # fake board (tools/mp2s_fakeboard.sh), through the report, without a board.

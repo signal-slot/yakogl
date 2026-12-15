@@ -17,6 +17,8 @@
 # fake python reports the modules named in FAKE_PY_MISSING as missing.
 # gate-row: row: tools   images-selftest.sh (the image builders against a fake west)
 # gate-row: run: selftest_row tools/cts/images-selftest.sh
+# gate-row: reads: tools/board-session-lib.sh tools/board.sh tools/cts/* tools/rpi5/boot-config.sh
+# gate-row:   tools/selftest_checks.sh tools/uboot-netboot-lib.sh
 set -u
 
 # Hermetic: nothing the host exports reaches the scripts under test. Each

@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: src/* tests/common/** tools/check.rows tools/check.sh tools/check_rows.py
+# gate-reads: src/** tests/common/** tools/check.rows tools/check.sh tools/check_rows.py
 #
 # Self-test of tools/check_rows.py, the collector of the gate rows a test
 # file declares in its header (`//! gate: test <features>`), and of the rows

@@ -4,7 +4,7 @@
 # gate-reads: tools/cts/glmark2-pictures.txt tools/cts/imx8mp-glmark2-dumps.sh
 # gate-reads: tools/cts/imx8mp-glmark2-lookedat-fill.py tools/cts/imx8mp-glmark2-note-fill.py
 # gate-reads: tools/cts/imx8mp-glmark2-verdicts.py
-# gate-reads: tools/cts/testdata/imx8mp-glmark2-lookedat-fill/note.md
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-lookedat-fill/**
 # Self-test of imx8mp-glmark2-lookedat-fill.py on copies of the i.MX8MP
 # by-eye note under TMPDIR (the note itself is never touched).
 #

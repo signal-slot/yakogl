@@ -8,7 +8,7 @@
 # gate-row: reads: tools/cts/gles3-mustpass.txt tools/cts/imx8mp-gles3-sessions.py
 # gate-row:   tools/cts/imx8mp-gles3-times.py tools/cts/imx8mp-gles3-tree.txt
 # gate-row:   tools/cts/log/2026-10-31-pi4-gles3-a/cycles.txt tools/cts/pi4-gles3-tree.txt
-# gate-row:   tools/cts/testdata/imx8mp-gles3-times/2026-10-31-pi4-gles3-a/README.md
+# gate-row:   tools/cts/testdata/imx8mp-gles3-e2e/** tools/cts/testdata/imx8mp-gles3-times/**
 #
 # Self-test of imx8mp-gles3-times.py: a synthetic slice, and the Pi 4 log (no matching entries): its README,
 # frozen in tools/cts/testdata/imx8mp-gles3-times/ (the tool reads only a slice's README and eNN.meta.txt). The

@@ -7,6 +7,7 @@
 # break it from outside its own scope.
 # gate-row: row: tools   gles3-triage-selftest.sh (not-pass lists grouped into issue drafts)
 # gate-row: run: selftest_row tools/cts/gles3-triage-selftest.sh
+# gate-row: reads: tools/cts/gles3-triage.py tools/cts/testdata/gles3-triage/**
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 fx="$here/testdata/gles3-triage"

@@ -6,6 +6,11 @@
 # Host only: no board, no toolchain, no environment.
 # gate-row: row: tools   pr-session-selftest.sh (pr-session.sh --dry-run output and refusals)
 # gate-row: run: selftest_row tools/cts/pr-session-selftest.sh
+# gate-row: reads: tools/cts/pr-configs/gl_test-217-bgnd0-on.conf
+# gate-row:   tools/cts/pr-configs/gl_test-217-bgndA-on.conf
+# gate-row:   tools/cts/pr-configs/gl_test-217-bgndB-on.conf
+# gate-row:   tools/cts/pr-configs/gl_test-217-on.conf tools/cts/pr-session.sh
+# gate-row:   tools/cts/pr-verdict.py
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$HERE/pr-session.sh

@@ -20,7 +20,7 @@
 # gate-row: run: tools/gate/rows/mali-pan-shc.sh
 # gate-row: gap-unless: tools/gate/rows/mali-pan-shc.sh --probe
 # gate-row: scope: mali
-# gate-row: reads: src/shaderc/online/mali/* tools/mali/* tools/mali/*/blend_deqp.words
+# gate-row: reads: src/** tools/mali/* tools/mali/*/blend_deqp.words
 # gate-row:   tools/mali/*/blend_min_f32.words tools/mali/*/blend_random.sha
 # gate-row:   tools/mali/*/blend_u32.words tools/mali/*/pan_context.h tools/mali/*/pan_shader.h
 # gate-row:   tools/mali/*/tri.expect.json tools/mali/*/tri.frag tools/mali/*/tri.vert

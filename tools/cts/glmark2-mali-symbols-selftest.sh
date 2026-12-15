@@ -6,10 +6,8 @@
 # compiler prints skip without it, never a gap.
 # gate-row: row: tools   glmark2-mali-symbols-selftest.sh (glmark2-es2 symbols against the panthor-gles pair)
 # gate-row: run: no_board_env bash tools/cts/glmark2-mali-symbols-selftest.sh
-# gate-row: reads: tools/cts/glmark2-mali-symbols.sh
-# gate-row:   tools/cts/testdata/glmark2-mali-symbols/glad-names.txt
-# gate-row:   tools/cts/testdata/glmark2-mali-symbols/good/**
-# gate-row:   tools/cts/testdata/glmark2-mali-symbols/src/* tools/selftest_checks.sh
+# gate-row: reads: tools/cts/glmark2-mali-symbols.sh tools/cts/testdata/glmark2-mali-symbols/**
+# gate-row:   tools/selftest_checks.sh
 #
 # The self-test of tools/cts/glmark2-mali-symbols.sh: --from-dumps on the
 # fixtures of tools/cts/testdata/glmark2-mali-symbols/ (README.md there) and

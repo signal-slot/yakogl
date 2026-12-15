@@ -22,6 +22,10 @@
 #   bash tools/cts/mali-deqp-e2e-selftest.sh
 # gate-row: row: tools   mali-deqp-e2e-selftest.sh (the Mali runner's fake-board slices through the tally)
 # gate-row: run: selftest_row tools/cts/mali-deqp-e2e-selftest.sh
+# gate-row: reads: driver/tools/kexec-zephyr/board_lock.sh tools/cts/check-gles3-tree.py
+# gate-row:   tools/cts/mali-deqp-run.sh tools/cts/mali-deqp-tally.py
+# gate-row:   tools/cts/testdata/mali-deqp-e2e/** tools/cts/testdata/mali-deqp-run/**
+# gate-row:   tools/mali/panthor/board-profile.sh tools/selftest_checks.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)

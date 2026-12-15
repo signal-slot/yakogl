@@ -12,7 +12,7 @@
 # gate-row: run: tools/gate/rows/v3d71-checks.sh
 # gate-row: scope: v3d71
 # gate-row: uses: w:v3d-mesa
-# gate-row: reads: driver/rust/include/** driver/samples/zephyr/gl_test/CMakeLists.txt
+# gate-row: reads: driver/rust/** driver/samples/zephyr/gl_test/CMakeLists.txt
 # gate-row:   driver/samples/zephyr/gl_test/src/** driver/src/v3d/**
 # gate-row:   driver/zephyr/lib/board/common/** driver/zephyr/lib/board/include/**
 # gate-row:   driver/zephyr/lib/board/rpi4/** driver/zephyr/lib/board/rpi5/**

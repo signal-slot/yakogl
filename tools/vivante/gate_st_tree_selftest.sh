@@ -1,27 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: **.py **.sh **/check.rows **selftest.py **selftest.sh check.rows
-# gate-reads: driver/boards/check.rows driver/check.rows driver/compat/check.rows
-# gate-reads: driver/docs/check.rows driver/dts/check.rows driver/rust/check.rows
-# gate-reads: driver/rust/src/soc/am62p/check.rows driver/rust/src/soc/imx8mp/check.rows
-# gate-reads: driver/samples/check.rows driver/samples/zephyr/glmark2/host/check.rows
-# gate-reads: driver/soc/check.rows driver/src/check.rows driver/src/pvr/check.rows
-# gate-reads: driver/src/v3d/check.rows driver/src/vivante/check.rows
-# gate-reads: driver/tools/kexec-zephyr/board_lock_selftest.sh driver/tools/kexec-zephyr/check.rows
-# gate-reads: driver/tools/mp2-standalone/check.rows driver/tools/offsetof/check.rows
-# gate-reads: driver/tools/pvrlab/check.rows driver/tools/uboot-mp2/check.rows
-# gate-reads: driver/zephyr/check.rows driver/zephyr/lib/board/imx8mp/host/check.rows
-# gate-reads: driver/zephyr/lib/board/stm32mp2/host/check.rows examples/check.rows
-# gate-reads: src/core/check.rows src/mali/check.rows src/pvr/check.rows
-# gate-reads: src/shaderc/online/check.rows src/shaderc/online/mali/check.rows
-# gate-reads: src/shaderc/online/powervr/check.rows src/shaderc/online/v3d/check.rows
-# gate-reads: src/shaderc/online/vivante/check.rows src/v3d/check.rows src/vivante/check.rows
-# gate-reads: tests/check.rows tools/* tools/*/*.sh tools/*/check.rows tools/*/common-tally.py
-# gate-reads: tools/*/deqp-uart-tally.py tools/*/fault-record.py tools/*/gles3-mustpass-check.py
-# gate-reads: tools/*/glmark2/check.rows tools/*/qpa-from-uart.py tools/*/rows/*.sh
-# gate-reads: tools/*/rows/check.rows tools/*/rpi_5/check.rows tools/*/stm32mp257f_dk/check.rows
-# gate-reads: tools/gate/rows/**.sh
+# gate-reads: **.py **.sh **/check.rows **selftest.py **selftest.sh src/** tools/**
 #
 # gate_st_tree_selftest.sh - checks tools/vivante/gate_st_tree.sh and its three
 # gate rows (gate_st_hwdb_tree_selftest.sh, gate_st_golden_tree_selftest.sh,

@@ -134,15 +134,6 @@ reads: tools/probes/rpi_5/rpi5_wdog/verdicts.sh tools/probes/rpi_5/rpi5_wdog/ver
 row: zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files
 run: zephyr_rpi5_probe_images
 scope: drivers samples
-reads: driver/boards/*/*/board.yml driver/boards/*/armadillo_x2/board.yml
-  driver/boards/*/nanopc_t6/board.yml driver/boards/*/ok3572_c/board.yml
-  driver/boards/*/rpi_zero_2w/board.yml driver/boards/*/stm32mp257f_dk/board.yml
-  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/bindings/** driver/soc/**
-  driver/src/v3d/** driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
-  driver/zephyr/lib/board/common/** driver/zephyr/lib/board/imx8mp/Kconfig
-  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
-  driver/zephyr/lib/board/rpi4/** driver/zephyr/lib/board/rpi5_scanout/**
-  driver/zephyr/lib/board/stm32mp2/Kconfig driver/zephyr/lib/board/verdin_imx95/Kconfig
-  third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/broadcom/**
+reads: driver/** third_party/mesa-26.2.1/include/* third_party/mesa-26.2.1/src/broadcom/**
   third_party/mesa-26.2.1/src/util/** tools/cts/zephyr-modules.sh tools/probes/rpi5_display/src/*
   tools/probes/rpi_5/** tools/v3d/tri-shaders71/** zephyr/**

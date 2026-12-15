@@ -25,6 +25,24 @@
 #   --update   rewrite the expected files from the output (review the diff)
 # gate-row: row: tools   common-tally-selftest.sh (common-tally.py on its fixtures)
 # gate-row: run: selftest_row tools/cts/common-tally-selftest.sh
+# gate-row: reads: **/Cargo.toml Cargo.lock build.rs driver/compat/freestanding/assert.h
+# gate-row:   driver/compat/freestanding/inttypes.h driver/compat/freestanding/math.h
+# gate-row:   driver/compat/freestanding/stdio.h driver/compat/pvr_csbgen_rs.h
+# gate-row:   driver/compat/pvr_mesa.h driver/rust/** driver/src/pvr/generated/csbgen/rogue/cr.h
+# gate-row:   driver/src/pvr/generated/csbgen/rogue/ipf.h
+# gate-row:   driver/src/pvr/generated/csbgen/rogue/pbestate.h
+# gate-row:   driver/src/pvr/generated/csbgen/rogue/pds.h
+# gate-row:   driver/src/pvr/generated/csbgen/rogue/ppp.h
+# gate-row:   driver/src/pvr/generated/csbgen/rogue/texstate.h
+# gate-row:   driver/src/pvr/generated/csbgen/rogue/vdm.h driver/src/pvr/generated/csbgen_wrap.c
+# gate-row:   include/EGL/egl.h include/GLES2/gl2ext.h include/GLES3/gl32.h src/**
+# gate-row:   tests/reference/blobs.rs tests/reference/pvr_internal.rs
+# gate-row:   third_party/mesa-26.2.1/src/imagination/csbgen/pvr_packet_helpers.h
+# gate-row:   third_party/mesa-26.2.1/src/imagination/include/pvr_types.h tools/board-session-lib.sh
+# gate-row:   tools/board.sh tools/cts/common-tally.py tools/cts/gles2-mustpass.txt
+# gate-row:   tools/cts/gles3-mustpass.txt tools/cts/pi5-gltest-verdicts.sh
+# gate-row:   tools/cts/testdata/common-tally/** tools/precompile/** tools/rpi5/boot-config.sh
+# gate-row:   tools/shaders/internal/es/fbload.frag tools/uboot-netboot-lib.sh tools/yakogl-tools/**
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT=$HERE/common-tally.py

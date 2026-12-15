@@ -21,5 +21,4 @@ scope: all
 # directory, and check.sh's prune_sets and lane_writer_sets
 row: tools   gate build-directory pruning: idle builds go least recently used first (set_prune_selftest.sh)
 run: tools/gate/set_prune_selftest.sh
-reads: tools/check.sh tools/gate/cargo.sh tools/gate/set_prune.sh tools/gate/set_prune_selftest.sh
-  tools/selftest_checks.sh
+reads: tools/check.sh tools/gate/* tools/selftest_checks.sh

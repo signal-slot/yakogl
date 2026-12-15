@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/cts/imx8mp-glmark2-issue-texts.py
 # gate-reads: tools/cts/testdata/imx8mp-glmark2-issue-texts/**
-# gate-reads: tools/cts/testdata/imx8mp-glmark2-verdicts/skeleton.md
+# gate-reads: tools/cts/testdata/imx8mp-glmark2-verdicts/**
 # Self-test of imx8mp-glmark2-issue-texts.py on synthetic notes in $TMPDIR and
 # on the filled-note fixtures in tools/cts/testdata/imx8mp-glmark2-issue-texts/
 # (the board wording cases: an X2 note, a Verdin note, a note naming no board).

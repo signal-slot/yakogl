@@ -1,22 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: src/core/** src/shaderc/online/mali/Cargo.toml
-# gate-reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/** driver/rust/Cargo.toml
-# gate-reads: driver/rust/src/* driver/rust/src/board/*
-# gate-reads: driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
-# gate-reads: driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
-# gate-reads: examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-# gate-reads: include/EGL/** include/GLES2/** include/GLES3/** src/* src/core/* src/gl/**
-# gate-reads: src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
-# gate-reads: src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
-# gate-reads: src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
-# gate-reads: third_party/mesa-26.2.1/src/imagination/csbgen/*
-# gate-reads: third_party/mesa-26.2.1/src/imagination/include/* tools/board-session-lib.sh
+# gate-reads: **/Cargo.toml Cargo.lock build.rs driver/compat/** driver/rust/**
+# gate-reads: driver/src/pvr/generated/** examples/triangle/** include/EGL/** include/GLES2/**
+# gate-reads: include/GLES3/** src/** tests/reference/**
+# gate-reads: third_party/mesa-26.2.1/src/imagination/**
+# gate-reads: tools/board-session-lib.sh
 # gate-reads: tools/board.sh tools/cts/deqp-uart-tally.py tools/cts/es2-accepted.txt
 # gate-reads: tools/cts/es2-tree-gate.py tools/cts/gles2-mustpass.txt tools/cts/pi4-full-tree.txt
-# gate-reads: tools/mali/panthor/Cargo.toml tools/precompile/** tools/rpi5/boot-config.sh
-# gate-reads: tools/shaders/internal/es/fbload.frag tools/uboot-netboot-lib.sh tools/yakogl-tools/**
+# gate-reads: tools/precompile/** tools/rpi5/boot-config.sh tools/shaders/internal/es/fbload.frag
+# gate-reads: tools/uboot-netboot-lib.sh tools/yakogl-tools/**
 #
 #   tools/cts/pi4-tally-selftest.sh
 #

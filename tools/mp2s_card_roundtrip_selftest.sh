@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/mp2s_card_undo.sh tools/mp2s_product_card.py
-# gate-reads: tools/testdata/mp2s-env/pristine.bin tools/uboot_env.py
+# gate-reads: tools/mp2s_card_undo.sh tools/mp2s_product_card.py tools/testdata/mp2s-env/**
+# gate-reads: tools/uboot_env.py
 #
 # Selftest: a 'forever' product card built by mp2s_product_card.py and undone
 # by mp2s_card_undo.sh is back to ST's stock boot. A sparse GPT disk image of

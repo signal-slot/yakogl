@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/mp2s_env_plan.py tools/mp2s_model.py tools/testdata/mp2s-env/pristine.bin
+# gate-reads: tools/mp2s_env_plan.py tools/mp2s_model.py tools/testdata/mp2s-env/**
 # gate-reads: tools/uboot_env.py
 #
 # mp2s_plan_model_selftest.sh - the env edit of tools/mp2s_env_plan.py equals

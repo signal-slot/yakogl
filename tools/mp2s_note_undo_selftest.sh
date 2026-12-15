@@ -4,7 +4,7 @@
 # gate-reads: docs/notes/stm32mp257f-dk-standalone.md driver/tools/mp2-standalone/build.sh
 # gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd tools/board-stm32mp2-standalone.sh
 # gate-reads: tools/mp2s_boot_manifest.py tools/mp2s_fakeboard.sh tools/mp2s_image_check.py
-# gate-reads: tools/mp2s_uimg_check.py tools/testdata/mp2s-env/pristine.bin tools/uboot_env.py
+# gate-reads: tools/mp2s_uimg_check.py tools/testdata/mp2s-env/** tools/uboot_env.py
 # gate-reads: tools/uboot_script.py
 #
 # mp2s_note_undo_selftest.sh - does section 5 of the design note

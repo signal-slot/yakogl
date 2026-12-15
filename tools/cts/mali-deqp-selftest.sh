@@ -10,9 +10,8 @@
 # gate-row: run: tools/cts/mali-deqp-selftest.sh
 # gate-row: reads: driver/tools/kexec-zephyr/board_lock.sh tools/cts/check-gles3-tree.py
 # gate-row:   tools/cts/gles2-mustpass.txt tools/cts/mali-deqp-run.sh
-# gate-row:   tools/cts/testdata/mali-deqp-run/bin/** tools/cts/testdata/mali-deqp-run/board-bin/**
-# gate-row:   tools/cts/testdata/mali-deqp-run/fixture-build/**
-# gate-row:   tools/cts/testdata/mali-deqp-run/tree.txt tools/mali/panthor/board-profile.sh
+# gate-row:   tools/cts/testdata/mali-deqp-run/** tools/mali/panthor/board-profile.sh
+# gate-row:   tools/selftest_checks.sh
 #
 # The self-test of tools/cts/mali-deqp-run.sh, the NanoPC-T6 dEQP-GLES2
 # runner, without a board: a fake ssh and scp on PATH run the board's side in

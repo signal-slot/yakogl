@@ -14,19 +14,13 @@
 # gate-row: row: tools   board-stm32mp2.sh dry-run matrix, env edits and replays
 # gate-row: run: tools/board_stm32mp2_selftest.sh
 # gate-row: scope: tools
-# gate-row: reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/**
-# gate-row:   driver/rust/Cargo.toml driver/rust/src/* driver/rust/src/board/*
-# gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
-# gate-row:   driver/tools/kexec-zephyr/board_lock.sh driver/tools/pvrlab/runner/Cargo.toml
-# gate-row:   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
-# gate-row:   examples/triangle-rust/Cargo.toml examples/triangle/** include/EGL/** include/GLES2/**
-# gate-row:   include/GLES3/** src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/**
-# gate-row:   src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
-# gate-row:   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
-# gate-row:   tests/reference/** third_party/mesa-26.2.1/src/imagination/csbgen/*
-# gate-row:   third_party/mesa-26.2.1/src/imagination/include/* tools/board-session-lib.sh
+# gate-row: reads: **/Cargo.toml Cargo.lock build.rs driver/compat/** driver/rust/**
+# gate-row:   driver/src/pvr/generated/** driver/tools/kexec-zephyr/board_lock.sh
+# gate-row:   examples/triangle/** include/EGL/** include/GLES2/** include/GLES3/** src/**
+# gate-row:   tests/reference/** third_party/mesa-26.2.1/src/imagination/**
+# gate-row:   tools/board-session-lib.sh
 # gate-row:   tools/board-stm32mp2.sh tools/cts/gles2-mustpass.txt tools/cts/gles3-mustpass.txt
-# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/** tools/probes/stm32mp257f_dk/ramlog/*
+# gate-row:   tools/precompile/** tools/probes/stm32mp257f_dk/ramlog/*
 # gate-row:   tools/probes/stm32mp257f_dk/verdict/testdata/** tools/selftest_checks.sh
 # gate-row:   tools/shaders/internal/es/fbload.frag tools/testdata/mp2-env-yk-record/**
 # gate-row:   tools/uboot_env.py tools/yakogl-tools/**

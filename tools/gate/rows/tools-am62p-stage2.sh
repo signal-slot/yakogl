@@ -19,13 +19,8 @@
 # gate-row: run: tools/gate/rows/tools-am62p-stage2.sh
 # gate-row: gap-unless: tools/gate/rows/tools-am62p-stage2.sh --probe
 # gate-row: scope: tools
-# gate-row: reads: Cargo.lock Cargo.toml capi/Cargo.toml driver/rust/Cargo.toml
-# gate-row:   driver/samples/zephyr/boot_stage2/loader/** driver/tools/pvrlab/runner/Cargo.toml
-# gate-row:   examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
-# gate-row:   examples/triangle-rust/Cargo.toml examples/triangle/** src/core/Cargo.toml
-# gate-row:   src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml tools/*
-# gate-row:   tools/*/Cargo.toml tools/*/deps-env.sh tools/*/panthor/Cargo.toml
-# gate-row:   tools/*/rows/tools-am62p-stage2.sh
+# gate-row: reads: **/Cargo.toml Cargo.lock driver/samples/zephyr/boot_stage2/loader/**
+# gate-row:   examples/triangle/** src/** tools/* tools/*/deps-env.sh tools/*/rows/**
 set -u
 if [ "${1-}" = --probe ]; then
   { [ -f "${LZ4:-}" ] && [ -x "$LZ4" ]; } || command -v lz4 > /dev/null 2>&1 && exit 0

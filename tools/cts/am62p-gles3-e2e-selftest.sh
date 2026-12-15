@@ -3,12 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: build/selftest/tools_cts_am62p-gles3-e2e-selftest.sh.VdwzLo/am62p-e2e.3U795L/tree47.txt/**
 # gate-reads: tools/cts/*.py tools/cts/am62p-gles3-acceptance.sh tools/cts/am62p-gles3-tree.txt
-# gate-reads: tools/cts/gles3-mustpass.txt tools/cts/testdata/am62p-gles3-e2e/console-abort.txt
-# gate-reads: tools/cts/testdata/am62p-gles3-e2e/console-gltest.txt
-# gate-reads: tools/cts/testdata/am62p-gles3-e2e/console-row.txt
-# gate-reads: tools/cts/testdata/am62p-gles3-e2e/note-outcome.md
-# gate-reads: tools/cts/testdata/am62p-gles3-e2e/report-expected.md
-# gate-reads: tools/cts/testdata/am62p-gles3-e2e/tally-abort.txt
+# gate-reads: tools/cts/gles3-mustpass.txt tools/cts/testdata/am62p-gles3-e2e/**
 #
 #   TMPDIR=<dir> bash tools/cts/am62p-gles3-e2e-selftest.sh
 #

@@ -2,11 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/cts/pi4-abort-causes.py tools/cts/pi4-console-scan.py
-# gate-reads: tools/cts/testdata/pi4-abort-causes/b1b5b845-aborts.expected.txt
-# gate-reads: tools/cts/testdata/pi4-abort-causes/edge/**
-# gate-reads: tools/cts/testdata/pi4-abort-causes/reterminal/2026-12-01-reterminal-pi4-gles3-5b557b96-rows00-01/RT1.console.txt
-# gate-reads: tools/cts/testdata/pi4-abort-causes/reterminal/2026-12-01-reterminal-pi4-gles3-5b557b96-rows00-01/RT2.console.txt
-# gate-reads: tools/cts/testdata/pi4-abort-causes/session-b1b5b845-aborts/**
+# gate-reads: tools/cts/testdata/pi4-abort-causes/**
 #
 #   tools/cts/pi4-abort-causes-selftest.sh
 #

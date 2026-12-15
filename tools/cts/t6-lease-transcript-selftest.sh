@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/cts/t6-lease-transcript.py tools/cts/testdata/t6-lease-transcript/*.json
-# gate-reads: tools/cts/testdata/t6-lease-transcript/console.expected
-# gate-reads: tools/cts/testdata/t6-lease-transcript/cut-810c.expected
-# gate-reads: tools/cts/testdata/t6-lease-transcript/raw-crlf.txt
+# gate-reads: tools/cts/t6-lease-transcript.py tools/cts/testdata/t6-lease-transcript/**
 #
 # t6-lease-transcript-selftest.sh - tools/cts/t6-lease-transcript.py without a
 # board (plan #408, item lease-transcript-tool).

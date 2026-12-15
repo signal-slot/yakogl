@@ -1,9 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/cts/mali-sweep-tally.py
-# gate-reads: tools/cts/testdata/mali-sweep-tally/log/2026-11-t6-sweep-1a22bd38/sweep-1.verdicts.txt
-# gate-reads: tools/cts/testdata/mali-sweep-tally/log/2026-11-t6-sweep336/sweep-1.verdicts.txt
+# gate-reads: tools/cts/mali-sweep-tally.py tools/cts/testdata/mali-sweep-tally/**
 # Selftest of mali-sweep-tally.py: the 1a22bd38 record's tally, the diff of
 # 2026-11-t6-sweep336 against it, a broken summary, and identical files.
 set -eu

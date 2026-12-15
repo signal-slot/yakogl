@@ -14,6 +14,9 @@
 # runs (tools/selftest_checks.sh).
 # gate-row: row: tools   mali-fail-triage-selftest.sh (mali-fail-triage.py drafts the cause table and issue list from slices)
 # gate-row: run: selftest_row tools/cts/mali-fail-triage-selftest.sh
+# gate-row: reads: docs/notes/mali-gles2-forecast.md src/** tools/cts/mali-deqp-tally.py
+# gate-row:   tools/cts/mali-fail-triage.py tools/cts/mali-kmsg.py tools/cts/testdata/mali-deqp/**
+# gate-row:   tools/cts/testdata/mali-fail-triage/** tools/selftest_checks.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -15,7 +15,8 @@
 #   tools/cts/t6-gles2-families-selftest.sh   prints "t6-gles2-families-selftest: N checks passed, M failed"
 # gate-row: row: tools   t6-gles2-families-selftest.sh (t6-gles2-families.txt parses and classifies its message fixture)
 # gate-row: run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
-# gate-row: reads: tools/cts/slices.py tools/cts/t6-gles2-families.txt tools/cts/testdata/t6-gles2-families/messages.tsv tools/selftest_checks.sh
+# gate-row: reads: tools/cts/slices.py tools/cts/t6-gles2-families.txt
+# gate-row:   tools/cts/testdata/t6-gles2-families/** tools/selftest_checks.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh

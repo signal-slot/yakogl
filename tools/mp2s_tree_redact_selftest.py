@@ -4,8 +4,7 @@
 # gate-reads: docs/notes/stm32mp257f-dk-standalone-boot.md docs/notes/stm32mp257f-dk-standalone.md
 # gate-reads: driver/tools/mp2-standalone/** tools/*.py tools/*.sh tools/efi_varfile**
 # gate-reads: tools/fwu_metadata** tools/mp2s_** tools/testdata/efi_varfile**
-# gate-reads: tools/testdata/efi_varfile_selftest.sh tools/testdata/mp2s-**/**
-# gate-reads: tools/testdata/mp2s-env/** tools/testdata/mp2s-wdt/facts.txt
+# gate-reads: tools/testdata/mp2s-**/** tools/testdata/mp2s-env/** tools/testdata/mp2s-wdt/**
 """mp2s_tree_redact_selftest.py - no committed DK standalone file carries a
 board address, host name, UART path or serial (plan #362, item
 tree-redact-selftest).

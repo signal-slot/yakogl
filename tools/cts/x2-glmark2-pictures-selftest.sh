@@ -1,9 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/board-session-lib.sh tools/board.sh tools/cts/glmark2-pictures.txt
-# gate-reads: tools/cts/imx8mp-glmark2-record-check.py tools/cts/testdata/x2-glmark2-pictures/**
-# gate-reads: tools/cts/x2-glmark2-pictures.sh tools/rpi5/boot-config.sh tools/uboot-netboot-lib.sh
+# gate-reads: driver/tools/kexec-zephyr/board_lock.sh tools/* tools/*/boot-config.sh
+# gate-reads: tools/*/glmark2-pictures.txt tools/*/imx8mp-glmark2-record-check.py
+# gate-reads: tools/*/testdata/** tools/*/x2-glmark2-pictures-selftest.sh
+# gate-reads: tools/*/x2-glmark2-pictures.sh tools/cts/testdata/x2-glmark2-pictures/**
 #
 #   tools/cts/x2-glmark2-pictures-selftest.sh
 #

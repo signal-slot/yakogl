@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/cts/imx95-uboot-row.py tools/cts/testdata/imx95-uboot-row/verdin_imx95.conf
+# gate-reads: tools/cts/imx95-uboot-row.py tools/cts/testdata/imx95-uboot-row/**
 # Selftest of imx95-uboot-row.py on a synthetic image directory.
 set -eu
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a

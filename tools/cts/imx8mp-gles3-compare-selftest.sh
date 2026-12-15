@@ -7,7 +7,7 @@
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-compare-selftest.sh
 # gate-row: reads: tools/cts/imx8mp-gles3-causes.tsv tools/cts/imx8mp-gles3-compare.py
 # gate-row:   tools/cts/imx8mp-gles3-merge.py tools/cts/imx8mp-gles3-tree.txt
-# gate-row:   tools/cts/testdata/imx8mp-gles3-compare/am62p-notpass.tsv.gz
+# gate-row:   tools/cts/testdata/imx8mp-gles3-compare/** tools/cts/testdata/imx8mp-gles3-e2e/**
 #
 # Selftest of imx8mp-gles3-compare.py: synthetic lists, the cause map, the entry map, the real table.
 set -eu

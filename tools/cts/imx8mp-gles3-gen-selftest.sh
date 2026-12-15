@@ -6,6 +6,8 @@
 # exactly one entry, length and entry limits) still passes on it. Host only; writes under $TMPDIR.
 # gate-row: row: tools   imx8mp-gles3-gen-selftest.sh (the i.MX8MP GLES3 table regenerated unchanged, a trial --split still checks)
 # gate-row: run: selftest_row tools/cts/imx8mp-gles3-gen-selftest.sh
+# gate-row: reads: tools/cts/check-imx8mp-gles3-tree.py tools/cts/gles3-mustpass.txt
+# gate-row:   tools/cts/imx8mp-gles3-gen.py tools/cts/imx8mp-gles3-tree.txt
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gles3-gen-selftest.XXXXXX")

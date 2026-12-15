@@ -3,6 +3,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-row: row: tools   gles3-notpass.py --self-test (the not-pass TSV reproduced from fixtures)
 # gate-row: run: no_board_env python3 -I tools/cts/gles3-notpass.py --self-test
+# gate-row: reads: tools/cts/am62p-gles3-merge.py tools/cts/check-gles3-tree.py
+# gate-row:   tools/cts/deqp-uart-tally.py tools/cts/testdata/gles3-notpass-pi4/**
+# gate-row:   tools/cts/testdata/gles3-notpass/**
 """Write a dEQP-GLES3 not-pass TSV (a session's working list; the tree keeps its slices).
 
   gles3-notpass.py [--commit SHA] [--board NAME] [--date RUN]

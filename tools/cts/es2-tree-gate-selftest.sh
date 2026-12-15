@@ -8,7 +8,7 @@
 # gate-row: row: tools   es2-tree-gate-selftest.sh (the ES 2.0 tree record gate, synthetic records)
 # gate-row: run: no_board_env bash tools/cts/es2-tree-gate-selftest.sh
 # gate-row: reads: tools/cts/deqp-uart-tally.py tools/cts/es2-tree-gate.py
-# gate-row:   tools/cts/imx8mp-full-tree.txt
+# gate-row:   tools/cts/imx8mp-full-tree.txt tools/selftest_checks.sh
 #
 #   tools/cts/es2-tree-gate-selftest.sh
 #

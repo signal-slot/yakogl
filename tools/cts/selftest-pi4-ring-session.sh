@@ -24,7 +24,10 @@
 # file names the host. All names are placeholders.
 # gate-row: row: tools   selftest-pi4-ring-session.sh (pi4-ring-session.sh judges each image's RAM-ring console; rc 5 stops the chain)
 # gate-row: run: selftest_row tools/cts/selftest-pi4-ring-session.sh
-# gate-row: reads: tools/board.sh tools/cts/check-redaction.py tools/cts/console-redact.py tools/cts/deqp-uart-tally.py tools/cts/pi4-gles3-tree.txt tools/cts/pi4-ring-session.sh tools/cts/pi4-session-readme.py tools/cts/slices.py tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py tools/redact-diff-scan.py
+# gate-row: reads: tools/board.sh tools/cts/check-redaction.py tools/cts/console-redact.py
+# gate-row:   tools/cts/deqp-uart-tally.py tools/cts/pi4-gles3-tree.txt
+# gate-row:   tools/cts/pi4-ring-session.sh tools/cts/pi4-session-readme.py tools/cts/slices.py
+# gate-row:   tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py tools/redact-diff-scan.py
 set -u
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)

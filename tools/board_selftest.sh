@@ -13,49 +13,11 @@
 # gate-row: row: tools   board.sh dry-run matrix and replays
 # gate-row: run: no_board_env tools/board_selftest.sh
 # gate-row: scope: tools
-# gate-row: reads: .gitignore Cargo.lock Cargo.toml build.rs capi/Cargo.toml
-# gate-row:   docs/es3/board-recipe-imx8mp.md driver/*/* driver/*/*/*/Kconfig.defconfig
-# gate-row:   driver/*/*/*/Kconfig.verdin_am62p driver/*/*/*/Kconfig.verdin_imx8mp
-# gate-row:   driver/*/*/*/Kconfig.verdin_imx95 driver/*/*/*/verdin_imx95_mimx9596_a55.dts
-# gate-row:   driver/*/*/Kconfig driver/*/*/Kconfig.defconfig driver/*/*/Kconfig.soc
-# gate-row:   driver/*/*/armadillo_x2/Kconfig.armadillo_x2 driver/*/*/armadillo_x2/Kconfig.defconfig
-# gate-row:   driver/*/*/bcm2710/Kconfig driver/*/*/bcm2710/Kconfig.defconfig
-# gate-row:   driver/*/*/bcm2710/Kconfig.soc driver/*/*/board/record.rs driver/*/*/board_lock.sh
-# gate-row:   driver/*/*/errno_numbers.rs driver/*/*/gm-record/glmark2-pages.txt
-# gate-row:   driver/*/*/gm-record/runs/*/snvs.txt driver/*/*/k3/Kconfig
-# gate-row:   driver/*/*/k3/Kconfig.defconfig driver/*/*/k3/Kconfig.soc driver/*/*/k3/am62px/Kconfig
-# gate-row:   driver/*/*/k3/am62px/Kconfig.defconfig driver/*/*/k3/am62px/Kconfig.soc
-# gate-row:   driver/*/*/nanopc-t6.sh driver/*/*/nanopc_t6/Kconfig.nanopc_t6
-# gate-row:   driver/*/*/ok3572_c/Kconfig.ok3572_c driver/*/*/rk3572/Kconfig
-# gate-row:   driver/*/*/rk3572/Kconfig.defconfig driver/*/*/rk3572/Kconfig.soc
-# gate-row:   driver/*/*/rpi_zero_2w/Kconfig.defconfig driver/*/*/rpi_zero_2w/Kconfig.rpi_zero_2w
-# gate-row:   driver/*/*/runner/Cargo.toml driver/*/*/stm32mp257f_dk/Kconfig.stm32mp257f_dk
-# gate-row:   driver/*/*/stm32mp2x_a35/Kconfig driver/*/*/stm32mp2x_a35/Kconfig.defconfig
-# gate-row:   driver/*/*/stm32mp2x_a35/Kconfig.soc driver/*/*/t6-verdict.sh
-# gate-row:   driver/*/*/testdata/*.uart driver/*/Kconfig driver/*/Kconfig.am62p
-# gate-row:   driver/*/freestanding/assert.h driver/*/freestanding/inttypes.h
-# gate-row:   driver/*/freestanding/math.h driver/*/freestanding/stdio.h
-# gate-row:   driver/*/interrupt_controller/Kconfig.brcm driver/*/lib/board/*
-# gate-row:   driver/*/lib/board/*/Kconfig driver/*/lib/board/*/app.conf
-# gate-row:   driver/*/lib/board/*/yakogl_record.h driver/*/pvr/generated/csbgen/rogue/*.h
-# gate-row:   driver/*/pvr/generated/csbgen_wrap.c driver/*/pvr_csbgen_rs.h driver/*/pvr_mesa.h
-# gate-row:   driver/*/zephyr/*/* driver/*/zephyr/*/*/*.c driver/*/zephyr/*/*/*.conf
-# gate-row:   driver/*/zephyr/*/*/deqp_archive.cpp driver/*/zephyr/*/*/deqp_archive.hpp
-# gate-row:   driver/*/zephyr/*/*/deqp_data.h driver/*/zephyr/*/*/main.cpp
-# gate-row:   driver/*/zephyr/*/*/verdin_am62p_am62p54_a53.overlay driver/*/zephyr/*/Kconfig
-# gate-row:   driver/*/zephyr/*/loader/Cargo.toml examples/*/*/Cargo.toml examples/*/Cargo.toml
-# gate-row:   examples/*/Kconfig examples/*/check/Cargo.toml include/*/egl.h include/*/gl2ext.h
-# gate-row:   include/*/gl32.h src/* src/*/*.rs src/*/Cargo.toml src/*/genxml/Cargo.toml
-# gate-row:   src/*/online/* src/*/online/*/*.rs src/*/online/*/isa/Cargo.toml tests/reference/**
+# gate-row: reads: **/Cargo.toml .gitignore Cargo.lock build.rs docs/es3/board-recipe-imx8mp.md
+# gate-row:   driver/** examples/*/Kconfig include/*/egl.h include/*/gl2ext.h include/*/gl32.h
+# gate-row:   src/** tests/reference/**
 # gate-row:   third_party/mesa-26.2.1/src/imagination/*/pvr_packet_helpers.h
-# gate-row:   third_party/mesa-26.2.1/src/imagination/*/pvr_types.h tools/* tools/*/*
-# gate-row:   tools/*/*/*/*.config tools/*/*/*/*/driver/zephyr/Kconfig tools/*/*/*/Kconfig
-# gate-row:   tools/*/*/2026-10-03-imx8mp-gles2-29460f96/results.tsv tools/*/*/am62p-full-tree.txt
-# gate-row:   tools/*/*/am62p-ms4-tree.txt tools/*/*/baseline-tree.txt tools/*/*/common-tree.txt
-# gate-row:   tools/*/*/ok3572_hello/Kconfig tools/*/*/pi5-console/escaped.txt
-# gate-row:   tools/*/*/pi5-console/expected.raw tools/*/*/pi5-console/replies.jsonl
-# gate-row:   tools/*/Cargo.toml tools/*/boot-config.sh tools/*/internal/es/fbload.frag
-# gate-row:   tools/*/panthor/Cargo.toml tools/*/src/*.rs zephyr/Kconfig
+# gate-row:   third_party/mesa-26.2.1/src/imagination/*/pvr_types.h tools/** zephyr/Kconfig
 #
 # board_selftest.sh - tools/board.sh without a board (tools/check.sh runs it).
 #

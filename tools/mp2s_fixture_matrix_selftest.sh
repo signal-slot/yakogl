@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/mp2s_env_capacity.py tools/mp2s_env_diff.py tools/mp2s_env_plan.py
-# gate-reads: tools/mp2s_guard.py tools/testdata/mp2s-env/*.bin tools/uboot_env.py
+# gate-reads: tools/mp2s_guard.py tools/testdata/mp2s-env/** tools/uboot_env.py
 #
 # Verdict matrix: every env-reading mp2s helper on each canonical DK
 # u-boot-env fixture of tools/testdata/mp2s-env/ (pristine, installed,

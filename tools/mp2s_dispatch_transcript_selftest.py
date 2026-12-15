@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: driver/tools/mp2-standalone/build.sh driver/tools/mp2-standalone/mp2-standalone.cmd
 # gate-reads: tools/*.py tools/board-stm32mp2-standalone.sh tools/board.sh tools/mp2s_fakeboard.sh
-# gate-reads: tools/testdata/mp2s-env/pristine.bin
+# gate-reads: tools/testdata/mp2s-env/**
 """mp2s_dispatch_transcript_selftest.py - the DK's standalone verbs through the
 tools/board.sh front door, on the fake board (no board, no ssh, no network).
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/cts/imx95-gles2-accept.sh tools/cts/imx95-rows-tsv.py
-# gate-reads: tools/cts/mali-deqp-tally.py tools/cts/testdata/imx95-gles2-accept/mali-gles2-tree.txt
+# gate-reads: tools/cts/mali-deqp-tally.py tools/cts/testdata/imx95-gles2-accept/**
 # gate-reads: tools/redact-diff-scan.py
 #
 # imx95-gles2-accept-selftest.sh - tools/cts/imx95-gles2-accept.sh on a

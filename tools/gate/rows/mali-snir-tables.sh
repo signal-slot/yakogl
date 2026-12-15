@@ -14,9 +14,9 @@
 # gate-row: run: tools/gate/rows/mali-snir-tables.sh
 # gate-row: gap-unless: tools/gate/rows/mali-snir-tables.sh --probe
 # gate-row: scope: mali
-# gate-row: reads: src/shaderc/online/mali/* src/shaderc/online/mali/snir/*
-# gate-row:   tools/mali/gen_blend_nir_rules.py tools/mali/gen_nir_tables.py tools/mali/snir_ops.txt
-# gate-row:   tools/mali/test_gen_nir_rules.py tools/mali/test_gen_nir_tables.py
+# gate-row: reads: src/** tools/mali/gen_blend_nir_rules.py tools/mali/gen_nir_tables.py
+# gate-row:   tools/mali/snir_ops.txt tools/mali/test_gen_nir_rules.py
+# gate-row:   tools/mali/test_gen_nir_tables.py
 set -u
 if [ "${1-}" = --probe ]; then
   [ -n "${MESA_PAN_TREE:-}" ] && exit 0

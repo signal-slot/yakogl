@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/testdata/vc4/clear.cl.txt tools/testdata/vc4/clear.decode.txt
-# gate-reads: tools/testdata/vc4/clear.rec.bin tools/testdata/vc4/clear.stdout
-# gate-reads: tools/testdata/vc4/triangle.cl.txt tools/testdata/vc4/triangle.decode.txt
-# gate-reads: tools/testdata/vc4/triangle.qpu.txt tools/testdata/vc4/triangle.rec.bin
-# gate-reads: tools/testdata/vc4/triangle.shc.json tools/testdata/vc4/triangle.stdout
-# gate-reads: tools/vc4/vc4_shc.py tools/vc4/vc4_submit.py
+# gate-reads: tools/testdata/vc4/** tools/vc4/vc4_shc.py tools/vc4/vc4_submit.py
 """Self-test of tools/vc4/vc4_submit.py and vc4_shc.py on the stored reference
 data of tools/testdata/vc4/ (what Mesa 26.2.1's vc4 driver submits for a clear
 and for one triangle). Needs no Mesa tree and no GPU; takes no argument.

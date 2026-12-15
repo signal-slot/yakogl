@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: driver/tools/mp2-standalone/mp2-standalone.cmd tools/mp2s_env_plan.py
-# gate-reads: tools/mp2s_script_sim.py tools/testdata/mp2s-env/pristine.bin tools/uboot_env.py
+# gate-reads: tools/mp2s_script_sim.py tools/testdata/mp2s-env/** tools/uboot_env.py
 #
 # mp2s_plan_sim_selftest.sh - the environment edit of tools/mp2s_env_plan.py
 # drives the product script in tools/mp2s_script_sim.py (plan #362, item

@@ -21,6 +21,9 @@
 # Host only. Everything is written under $TMPDIR (never /tmp) and removed at the end.
 # gate-row: row: tools   imx8mp-gles3-report-selftest.sh (i.MX8MP GLES3 slice records drafted into the result and issue comment)
 # gate-row: run: selftest_row tools/cts/imx8mp-gles3-report-selftest.sh
+# gate-row: reads: tools/cts/imx8mp-gles3-campaign.txt tools/cts/imx8mp-gles3-causes.tsv
+# gate-row:   tools/cts/imx8mp-gles3-merge.py tools/cts/imx8mp-gles3-report.py
+# gate-row:   tools/cts/testdata/imx8mp-gles3-e2e/** tools/cts/testdata/imx8mp-gles3-report/**
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: tools/cts/deqp-uart-tally.py tools/cts/es2-accepted.txt tools/cts/gles2-mustpass.txt
 # gate-reads: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv tools/cts/mp2-p9-diff.py
+# gate-reads: tools/cts/testdata/mp2-p9-diff/**
 #
 #   tools/cts/mp2_p9_diff_selftest.sh
 #

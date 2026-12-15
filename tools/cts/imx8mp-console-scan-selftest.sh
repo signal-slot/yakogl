@@ -14,6 +14,7 @@
 # finish exits 0. Every check line must run (tools/selftest_checks.sh).
 # gate-row: row: tools   imx8mp-console-scan-selftest.sh (the console scanner on a synthetic log)
 # gate-row: run: selftest_row tools/cts/imx8mp-console-scan-selftest.sh
+# gate-row: reads: tools/cts/imx8mp-console-scan.py tools/selftest_checks.sh
 set -u
 
 HERE=$(dirname "$0")

@@ -8,6 +8,7 @@
 #   TMPDIR=<dir> tools/cts/pi4-gles3-preflight-selftest.sh
 # gate-row: row: tools   pi4-gles3-preflight-selftest.sh (the Pi 4 session preflight on a fake layout)
 # gate-row: run: selftest_row tools/cts/pi4-gles3-preflight-selftest.sh
+# gate-row: reads: tools/cts/pi4-gles3-tree.txt
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${TMPDIR:?set TMPDIR to a directory}"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: docs/notes/mali-gles2-forecast.md src/mali/* src/shaderc/online/mali/* tools/cts/*.py
+# gate-reads: docs/notes/mali-gles2-forecast.md src/** tools/cts/*.py
 # gate-reads: tools/cts/imx95-g310-cause-commits.tsv tools/cts/imx95-gles2-analyze.sh
 # gate-reads: tools/cts/mali-family-refusals.txt tools/cts/mali-gles2-tree.txt
 #

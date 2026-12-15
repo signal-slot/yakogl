@@ -3,6 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-row: row: tools   pi4-session-readme.py --self-test (a session README with its commit line, counts and verdicts)
 # gate-row: run: no_board_env python3 -I tools/cts/pi4-session-readme.py --self-test
+# gate-row: reads: tools/cts/check-pi4-gles3-log.py tools/cts/gles3-mustpass.txt
+# gate-row:   tools/cts/testdata/pi4-session-readme/**
 """Write the README.md of a Pi 4 dEQP-GLES3 board session from its tallies.
 
 Usage:

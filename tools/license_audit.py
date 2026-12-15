@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-row: row: tools   license_audit.py --self-test (the licence audit on its fixtures)
 # gate-row: run: no_board_env python3 -I tools/license_audit.py --self-test
+# gate-row: reads: tools/testdata/license_audit/**
 """Licence / SPDX audit of the tracked files.
 
 Walks `git ls-files` (or the directory tree with --no-git) and reports, by

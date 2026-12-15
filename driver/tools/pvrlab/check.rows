@@ -22,8 +22,8 @@ scope: gltest
 row: gen     gl_test_shaders{,_es100}.h == gen_gl_test_shaders.py on tools/shaders
 run: python3 driver/tools/pvrlab/gen_gl_test_shaders.py --check
 scope: gltest precompile
-reads: driver/tools/pvrlab/* src/shaderc/* tools/shaders/*.frag tools/shaders/*.vert
-  tools/shaders/es100/** tools/shaders/es300/** tools/shaders/femtovg/fill_color.frag
+reads: driver/tools/pvrlab/* src/** tools/shaders/*.frag tools/shaders/*.vert tools/shaders/es100/**
+  tools/shaders/es300/** tools/shaders/femtovg/fill_color.frag
   tools/shaders/femtovg/fill_color.nodiscard.frag tools/shaders/femtovg/fill_gradient.frag
   tools/shaders/femtovg/fill_gradient_conic.frag
   tools/shaders/femtovg/fill_image_gradient_conic.frag tools/shaders/femtovg/main.vert
@@ -67,7 +67,7 @@ run: tools/host_c_check.sh --drop ' ok$' build/gltest_hdr_probe
   -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante tests/gltest_hdr_probe.c
   -no-pie -Wl,--unresolved-symbols=ignore-all
 scope: gltest local
-reads: driver/tools/pvrlab/* include/** src/* src/osal/** tests/* tools/host_c_check.sh
+reads: driver/tools/pvrlab/* include/** src/** tests/* tools/host_c_check.sh
 
 # backend.h's yakogl_heap_base() on a table without heap_base, RUN
 # (tests/backend_h_heap_base.c): 0, as backend::heap_base reads it. The
@@ -77,7 +77,7 @@ row: run     backend.h yakogl_heap_base without a heap_base (0, as the Rust side
 run: tools/host_c_check.sh --drop ' ok$' build/backend_h_heap_base
   cc -std=gnu11 -Wall -Wextra -Werror -Iinclude -Isrc -Isrc/osal tests/backend_h_heap_base.c
 scope: gltest local
-reads: include/* src/* tests/* tools/host_c_check.sh
+reads: include/* src/** tests/* tools/host_c_check.sh
 
 # The gl_test runner (driver/tools/pvrlab/runner): gl_test.c's walk in Rust,
 # which every build of gl_test.c links (the images, panthor-gltest). Its

@@ -16,6 +16,8 @@
 # check holds, and every check line runs (tools/selftest_checks.sh).
 # gate-row: row: tools   mali-slice-redact-selftest.sh (mali-slice-redact.py on synthetic slices)
 # gate-row: run: selftest_row tools/cts/mali-slice-redact-selftest.sh
+# gate-row: reads: tools/cts/mali-slice-redact.py tools/cts/testdata/mali-deqp/**
+# gate-row:   tools/cts/testdata/mali-slice-redact/** tools/selftest_checks.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

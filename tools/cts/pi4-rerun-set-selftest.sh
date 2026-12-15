@@ -9,7 +9,7 @@
 # gate-row: run: no_board_env bash tools/cts/pi4-rerun-set-selftest.sh
 # gate-row: reads: tools/cts/gles3-mustpass.txt tools/cts/pi4-gles3-resplit.py
 # gate-row:   tools/cts/pi4-gles3-tree.txt tools/cts/pi4-rerun-set.py
-# gate-row:   tools/cts/testdata/pi4-rerun-set/reterminal/notpass.tsv
+# gate-row:   tools/cts/testdata/pi4-rerun-set/**
 #
 #   tools/cts/pi4-rerun-set-selftest.sh
 #

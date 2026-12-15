@@ -9,7 +9,7 @@
 # gate-row: row: gen     src/mali/genxml == tools/mali/gen_pack_rs.py on third_party v10.xml
 # gate-row: run: tools/gate/rows/mali-genxml.sh
 # gate-row: scope: mali
-# gate-row: reads: src/mali/genxml/** third_party/mesa-26.2.1/src/panfrost/genxml/v10.xml
+# gate-row: reads: src/** third_party/mesa-26.2.1/src/panfrost/genxml/v10.xml
 # gate-row:   tools/mali/gen_pack_rs.py
 set -u
 x=third_party/mesa-26.2.1/src/panfrost/genxml/v10.xml

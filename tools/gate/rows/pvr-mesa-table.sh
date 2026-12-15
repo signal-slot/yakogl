@@ -15,19 +15,12 @@
 # gate-row: scope: pvr precompile
 # gate-row: rowkey: key_mesa_table
 # gate-row: quick: no
-# gate-row: reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/**
-# gate-row:   driver/rust/Cargo.toml driver/rust/src/* driver/rust/src/board/*
-# gate-row:   driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/src/pvr/generated/**
-# gate-row:   driver/tools/pvrlab/runner/Cargo.toml examples/femtovg/check/Cargo.toml
-# gate-row:   examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-# gate-row:   include/EGL/** include/GLES2/** include/GLES3/** src/* src/core/* src/gl/**
-# gate-row:   src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/* src/shaderc/online/*
-# gate-row:   src/shaderc/online/mali/isa/Cargo.toml src/shaderc/online/powervr/**
-# gate-row:   src/shaderc/online/vivante/** src/v3d/** src/vivante/** tests/reference/**
-# gate-row:   third_party/mesa-26.2.1/src/imagination/csbgen/*
-# gate-row:   third_party/mesa-26.2.1/src/imagination/include/* tools/glsl2usc.sh
-# gate-row:   tools/mali/panthor/Cargo.toml tools/precompile/** tools/shaders/**
-# gate-row:   tools/yakogl-tools/**
+# gate-row: reads: **/Cargo.toml Cargo.lock build.rs driver/compat/** driver/rust/**
+# gate-row:   driver/src/pvr/generated/** examples/triangle/** include/EGL/** include/GLES2/**
+# gate-row:   include/GLES3/** src/** tests/reference/**
+# gate-row:   third_party/mesa-26.2.1/src/imagination/**
+# gate-row:   tools/glsl2usc.sh
+# gate-row:   tools/precompile/** tools/shaders/** tools/yakogl-tools/**
 set -u
 if [ "${1-}" = --probe ]; then
   [ -n "${PCO_SHC-}" ] && [ -x "${PCO_SHC-}" ] && exit 0

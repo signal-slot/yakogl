@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/mp2s_guard.py tools/selftest_checks.py tools/testdata/mp2s-env/*.bin
+# gate-reads: tools/mp2s_guard.py tools/selftest_checks.py tools/testdata/mp2s-env/**
 # gate-reads: tools/uboot_env.py
 #
 # mp2s_guard_selftest.sh - gate-visible selftest of tools/mp2s_guard.py.

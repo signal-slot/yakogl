@@ -88,7 +88,7 @@ row: run     v3d osal_frees_check (frees back at once with no job open)
 run: tools/host_c_check.sh build/v3d-check/osal_frees_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/v3d/osal_frees_check.c
 scope: v3d
-reads: src/osal/** tools/host_c_check.sh tools/v3d/*
+reads: src/** tools/host_c_check.sh tools/v3d/*
 
 # The V3D OSAL's carve-out allocator (src/osal/v3d_granules.h, which
 # zephyr_v3d.c uses and no host build reaches): first fit and last fit
@@ -98,4 +98,4 @@ row: run     v3d osal_granules_check (the carve-out's first fit, small blocks fr
 run: tools/host_c_check.sh build/v3d-check/osal_granules_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/v3d/osal_granules_check.c
 scope: v3d
-reads: src/osal/** tools/host_c_check.sh tools/v3d/*
+reads: src/** tools/host_c_check.sh tools/v3d/*

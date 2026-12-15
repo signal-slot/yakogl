@@ -21,23 +21,9 @@ run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35
   tools/probes/stm32mp257f_dk/mp2_bootstate stm32mp257f_dk-mp2_bootstate
 scope: vivante drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
-reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
-  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**
-  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
-  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/yakogl_dir.cmake
-  driver/soc/** driver/src/* driver/src/vivante/* driver/src/vivante/hw/**
-  driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
-  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/imx8mp/Kconfig
-  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
-  driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
-  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
-  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/*
-  include/GLES3/** include/KHR/* src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/**
-  src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
-  src/shaderc/online/powervr/** src/shaderc/online/select/** src/shaderc/online/vivante/**
-  src/v3d/** src/vivante/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
-  tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml
-  tools/probes/stm32mp257f_dk/mp2_bootstate/** tools/yakogl-tools/Cargo.toml zephyr/**
+reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
+  include/** src/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
+  tools/probes/stm32mp257f_dk/mp2_bootstate/** zephyr/**
 
 # The DK's board-session images: the return trial (mp2_hello, built with the
 # board layer's OP-TEE watchdog on, with the watchdog marker once) and the
@@ -45,41 +31,20 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
 row: zephyr  stm32mp257f_dk mp2_hello image (the return trial, the watchdog marker), -Werror on our C files
 run: zephyr_stm32mp2_hello_image
 scope: vivante gltest drivers samples
-reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
-  driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
-  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
-  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/*
-  driver/zephyr/lib/board/verdin_imx95/Kconfig tools/cts/zephyr-modules.sh
-  tools/probes/stm32mp257f_dk/mp2_hello/** zephyr/**
+reads: driver/** tools/cts/zephyr-modules.sh tools/probes/stm32mp257f_dk/mp2_hello/** zephyr/**
 
 row: zephyr  stm32mp257f_dk mp2_identify image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_identify
   stm32mp257f_dk-mp2_identify
 scope: vivante gltest drivers samples
-reads: driver/boards/** driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/soc/**
-  driver/zephyr/* driver/zephyr/lib/board/* driver/zephyr/lib/board/am62p/Kconfig
-  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
-  driver/zephyr/lib/board/ok3572_c/Kconfig driver/zephyr/lib/board/stm32mp2/*
-  driver/zephyr/lib/board/verdin_imx95/Kconfig tools/cts/zephyr-modules.sh
-  tools/probes/stm32mp257f_dk/mp2_identify/** zephyr/**
+reads: driver/** tools/cts/zephyr-modules.sh tools/probes/stm32mp257f_dk/mp2_identify/** zephyr/**
 
 row: zephyr  stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_gpu
   stm32mp257f_dk-mp2_gpu
 scope: vivante gltest drivers samples
-reads: Cargo.lock Cargo.toml capi/*.cmake capi/Cargo.toml driver/boards/** driver/drivers/common/*
-  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/include/yakogl_drv/**
-  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
-  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/soc/**
-  driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
-  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/imx8mp/Kconfig
-  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
-  driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
-  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
-  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/**
-  src/core/Cargo.toml src/mali/genxml/Cargo.toml src/shaderc/online/mali/isa/Cargo.toml
-  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
-  tools/precompile/Cargo.toml tools/probes/stm32mp257f_dk/mp2_gpu/** tools/yakogl-tools/Cargo.toml
+reads: **/Cargo.toml Cargo.lock capi/** driver/** examples/triangle/** src/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/probes/stm32mp257f_dk/mp2_gpu/**
   zephyr/**
 
 # mp2_bootstate_sweep's console reader (verdicts.py) on canned logs: a whole
@@ -103,21 +68,7 @@ run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35
   tools/probes/stm32mp257f_dk/mp2_bootstate_sweep stm32mp257f_dk-mp2_bootstate_sweep
 scope: vivante drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
-reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
-  driver/.gitignore driver/boards/** driver/drivers/** driver/dts/** driver/include/yakogl_drv/**
-  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/**
-  driver/samples/zephyr/boot_stage2/loader/Cargo.toml driver/samples/zephyr/common/yakogl_dir.cmake
-  driver/soc/** driver/src/* driver/src/vivante/* driver/src/vivante/hw/**
-  driver/tools/pvrlab/runner/Cargo.toml driver/zephyr/* driver/zephyr/lib/board/*
-  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/imx8mp/Kconfig
-  driver/zephyr/lib/board/nanopc_t6/Kconfig driver/zephyr/lib/board/ok3572_c/Kconfig
-  driver/zephyr/lib/board/stm32mp2/* driver/zephyr/lib/board/stm32mp2/include/**
-  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
-  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/*
-  include/GLES3/** include/KHR/* src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/**
-  src/pvr/** src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
-  src/shaderc/online/powervr/** src/shaderc/online/select/** src/shaderc/online/vivante/**
-  src/v3d/** src/vivante/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
-  tools/mali/panthor/Cargo.toml tools/precompile/Cargo.toml
+reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
+  include/** src/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh
   tools/probes/stm32mp257f_dk/mp2_bootstate/** tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/**
-  tools/yakogl-tools/Cargo.toml zephyr/**
+  zephyr/**

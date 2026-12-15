@@ -284,7 +284,12 @@ alone is the whole tree). A script's header row reads the script without
 saying so; a self-test that no row names reads itself and what the
 `# gate-reads:` lines of its header name. A row that walks a directory
 (the record slices, a board list) declares a glob that matches a new
-entry there. Every run of `tools/check.sh` that runs rows traces each
+entry there. A declaration names what stays put while code moves inside
+it, so that a change elsewhere does not edit it: `src/**` for a row that
+builds the library (cargo also reads every member's manifest:
+`**/Cargo.toml`), a crate's or a Zephyr tree's directory, a self-test's
+`testdata/<name>/**`; single files only for the few scripts or tables a
+row reads by name. Every run of `tools/check.sh` that runs rows traces each
 script row with the same library, and `tools/check_reads.py check-row`
 fails a row that passed and read a tracked file its globs do not match,
 naming the file: the row's declaration is wrong, and the fix is in its

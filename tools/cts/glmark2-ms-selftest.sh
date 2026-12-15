@@ -23,6 +23,7 @@
 # other full runs.
 # gate-row: row: tools   glmark2-ms-selftest.sh (glmark2-ms.py on board console excerpts)
 # gate-row: run: selftest_row tools/cts/glmark2-ms-selftest.sh
+# gate-row: reads: tools/cts/glmark2-ms.py tools/cts/testdata/glmark2-ms/**
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT=$HERE/glmark2-ms.py

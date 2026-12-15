@@ -32,6 +32,9 @@
 # board, about 20 s.
 # gate-row: row: tools   t6-deqp-run-selftest.sh (the T6 tree runner on a fake console)
 # gate-row: run: selftest_row tools/cts/t6-deqp-run-selftest.sh
+# gate-row: reads: .gitignore driver/tools/kexec-zephyr/t6-uart-rfc2217.py
+# gate-row:   tools/cts/t6-console-pty.py tools/cts/t6-console-row.py tools/cts/t6-deqp-images.sh
+# gate-row:   tools/selftest_checks.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh

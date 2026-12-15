@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gate-reads: driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt tools/*.py
-# gate-reads: tools/mp2s_comeback.sh tools/mp2s_fakeboard.sh tools/testdata/mp2s-env/pristine.bin
+# gate-reads: tools/mp2s_comeback.sh tools/mp2s_fakeboard.sh tools/testdata/mp2s-env/**
 #
 # mp2s_fakeboard_selftest.sh - no-board selftest of tools/mp2s_fakeboard.sh:
 # init, the shims through PATH and through the ssh shim with the commands the

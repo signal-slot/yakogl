@@ -4,7 +4,7 @@
 # gate-reads: tools/cts/deqp-uart-tally.py tools/cts/es2-accepted.txt tools/cts/gles2-mustpass.txt
 # gate-reads: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv
 # gate-reads: tools/cts/mp2-deqp-gles2-exclude.txt tools/cts/mp2-deqp-results.py
-# gate-reads: tools/cts/mp2-p9-diff.py
+# gate-reads: tools/cts/mp2-p9-diff.py tools/cts/testdata/mp2-p9-diff/**
 #
 #   tools/cts/mp2_deqp_results_selftest.sh
 #

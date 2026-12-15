@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: tools/cts/imx95-rows-tsv.py tools/cts/testdata/imx95-rows-tsv/tree.txt
+# gate-reads: tools/cts/imx95-rows-tsv.py tools/cts/testdata/imx95-rows-tsv/**
 # Selftest of imx95-rows-tsv.py on synthetic console fixtures: a done row, a
 # WDOG3 hang, a lifetime-over row and a row with no console after `go`, plus
 # the check mode's refusals (a missing row, a non-integer seconds).
