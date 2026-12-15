@@ -2034,9 +2034,21 @@ pub fn compile_linked_blocks_old<'s>(
     let compiled = compile_lowered(stage, glsl, l, order, link::FsConsts::NONE, false, scratch, keep);
     match compiled {
         Err(e) if stage == SHC_STAGE_FRAGMENT && order.is_none() && e == refused(MaliError::ControlFlow) => {
+            /* which refusal stands when the compile with undefs is refused
+             * too ([`compile_linked_blocks`]):
+             * - with a zero list, the undefs are the varyings the program's
+             *   vertex shader never writes, so that compile is the program
+             *   Mesa's link builds (remove_dead_varyings, nir_opt_undef) and
+             *   its refusal is the program's own; reading them as 0 was the
+             *   nearer guess that already failed.
+             * - alone, every varying is an undef, a program no link need
+             *   build (the vertex shader may write them all): its refusal
+             *   may be one only the undefs make, so the shader's own
+             *   `ControlFlow` stands */
             match fs_undef_inputs(glsl, zero, scratch) {
                 Ok(Some((l, consts))) => {
-                    compile_lowered(stage, glsl, l, None, consts, zero.is_empty(), scratch, keep).map_err(|_| e)
+                    let r = compile_lowered(stage, glsl, l, None, consts, zero.is_empty(), scratch, keep);
+                    r.map_err(|retry| if zero.is_empty() { e } else { retry })
                 }
                 _ => Err(e),
             }
@@ -2111,10 +2123,18 @@ fn compile_lowered<'s>(
          * record answers glCompileShader as the program of a fragment
          * shader that reads none (deqp_cfdead_vs_unread_nested); the link
          * builds the program's vertex shader for its fragment shader's
-         * reads, and refuses there when a read keeps the `if` */
+         * reads, and refuses there when a read keeps the `if`.
+         *
+         * When that compile is refused too, its own refusal is the one
+         * returned: the shader with no varying read is the shader's code
+         * with the dead stores and what only they read removed (cfdead.rs,
+         * the same passes after it), so what refuses it refuses every
+         * program the shader links into, whatever its fragment shader
+         * reads. `ControlFlow` names only the `if` a read keeps, and the
+         * first compile stops there before it reaches the rest
+         * (random.all_features.vertex.8: Arithmetic at the fold) */
         Err(MaliError::ControlFlow) if stage == SHC_STAGE_VERTEX => {
             compile_module_on(&l.module, decls.uniforms, fs, Some(&[]), &[], order, scratch)
-                .map_err(|_| MaliError::ControlFlow)
         }
         r => r,
     }
