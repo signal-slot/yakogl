@@ -46,6 +46,11 @@ pub(super) fn walk_instr(
         },
         _ => op,
     };
+    /* a mediump shader's `asin` and `acos`, built whole at fp32 where
+     * their expansion ends ([`asincos::asincos`]) */
+    if let Some(out) = asincos::asincos(f, m, id, vals, prec)? {
+        return Ok(out);
+    }
     /* the families of arms in order: the first that takes the instruction */
     if let Some(out) = instr_io(f, m, id, op, vals, locals, prec, top, lp)? {
         return Ok(Some(out));
