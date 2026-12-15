@@ -48,3 +48,14 @@ run: python3 -I tools/mali/test_snir_deqp.py
 # hangs on one program (no cargo).
 row: tools   mali route.sh watchdog self-test (a hang is recorded, the share goes on)
 run: tools/mali/route-selftest.sh
+
+# tools/mali/selftest-host-rsg-fma.sh: the host's dEQP random shader
+# generator, built alone with tools/cts/host-fma-flags.sh's flags (the
+# boards' multiply-add contraction), makes the boards' vertex text of
+# shaders.random.conditionals.vertex.41 (issue #28603). Reads DEQP_RSG_SRC
+# (tools/cts/deps.toml, built by the gate job); without it the row fails
+# with the reason. `tools`: a change of host-fma-flags.sh reaches it.
+row: tools   host dEQP random shader generator makes the boards' text (FMA contraction, conditionals.vertex.41)
+run: tools/mali/selftest-host-rsg-fma.sh
+scope: mali tools
+weight: 2

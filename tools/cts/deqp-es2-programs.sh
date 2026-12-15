@@ -22,7 +22,9 @@
 #
 # Stages (--stage, default all = build, run, extract):
 #   build    deqp-gles2 and the v3d library (host-deqp-run.sh --build-only),
-#            under <repo>/build/host-deqp/ as host-deqp-run.sh keeps them
+#            under <repo>/build/host-deqp/ as host-deqp-run.sh keeps them;
+#            deqp-gles2 with -mfma -ffp-contract=fast on x86-64 (the boards'
+#            contraction, tools/cts/host-fma-flags.sh): a CPU without FMA stops
 #   run      the whole mustpass in fresh-process chunks, logged with
 #            --deqp-log-shader-sources=enable: OUT/run is host-deqp-run.sh's
 #            run directory (c_NNN.qpa, aborted.txt, summary.txt, ...)
@@ -74,7 +76,7 @@ while [ $# -gt 0 ]; do
         --jobs) jobs=${2:?--jobs needs a number}; shift 2 ;;
         --chunk) chunk=${2:?--chunk needs a number}; shift 2 ;;
         --stage) stage=${2:?--stage needs all|build|run|extract}; shift 2 ;;
-        -h | --help) sed -n '5,55p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '5,57p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "$me: unknown argument '$1'" >&2; usage ;;
     esac
 done
@@ -119,6 +121,15 @@ cts_tree() {
 host_run() {
     "$HERE/host-deqp-run.sh" --gpu=v3d --module=gles2 --cts="$tree" --jobs="$jobs" --chunk="$chunk" "$@"
 }
+
+# deqp-gles2 is built by host-deqp-run.sh with the boards' multiply-add
+# contraction (tools/cts/host-fma-flags.sh, issue #28603), so the corpus holds
+# the shaders.random.* text the boards compile. Checked here first so a host
+# without FMA stops before the CTS copy is made.
+if [ "$stage" != extract ]; then
+    . "$HERE/host-fma-flags.sh"
+    host_fma_flags "$me"
+fi
 
 if [ "$stage" = all ] || [ "$stage" = build ]; then
     cts_tree
