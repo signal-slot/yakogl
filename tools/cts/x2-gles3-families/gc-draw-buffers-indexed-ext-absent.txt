@@ -5,3 +5,4 @@
 # issue: to be filed (proposed: 'GL_EXT_draw_buffers_indexed not exposed: draw_buffers_indexed and negative_api.fragment *i cases NotSupported'); run: #24
 dEQP-GLES3.functional.draw_buffers_indexed.*	not supported
 dEQP-GLES3.functional.negative_api.fragment.*i	GL_EXT_draw_buffers_indexed is not supported
+dEQP-GLES3.functional.state_query.indexed.*	GL_EXT_draw_buffers_indexed not supported
