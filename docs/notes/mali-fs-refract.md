@@ -118,3 +118,220 @@ shader `7215`, `normalize(-v)` written `normalize(v)`:
 
 Building `refract` in Mesa's own order in builtin_call.rs would make rules 3
 and 4 unnecessary, but would change the code the other back ends make.
+
+## fs 3fae's look-ups (plan #508 study-tex-refract, TEX_MULTI)
+
+With the constant product and the front `refract` done, refract fs `3fae`
+stops at TEX_MULTI (`MaliError::TexCount`, "a fragment shader texture
+look-up beside another in a form only a lone look-up takes"). Its three
+look-ups form a chain: the distance map at the projected map coordinate
+plus the front refraction, the normal map at the position moved along that
+refraction by the distance, and the image at a second `refract()` of that
+position by the fetched normal, with the reciprocal ratio. A specular term
+from `reflect()` and `pow()` is added to the last texel.
+
+The references are Mesa 26.2.1 on drm-shim, drawn with
+`tools/mali/drm_shim_ref.sh run ... --uniform-values` and extracted with
+`pan_ref_diff.py extract --draw`. They are original reductions with no
+glmark2 text, sharing one vertex shader (`vp`, `vn` and a projected `mc`):
+
+| Reference | Shape |
+|---|---|
+| gm2_refrtex_1 | `texture2D(m0, refract(normalize(-vp.xyz), normalize(vn), 1.2).st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5)`: a refract coordinate beside an independent look-up |
+| gm2_refrtex_2 | `d = texture2D(m0, (mc.xyz / mc.w + r).st * 0.5 + 0.5).x`, then `texture2D(m1, (vp.xyz + r * d).st * 0.5 + 0.5)`: the first two links of the chain |
+| gm2_refrtex_3 | _2, then `n = texture2D(m1, q.st ...).xyz` and `texture2D(m2, refract(q, n, 1.0 / k).st * 0.5 + 0.5)`: the whole chain of three |
+| gm2_refrtex_4 | _3 plus `vec4(0.75) * pow(max(0.0, dot(reflect(l, nn), e)), 50.0)`, `l` from `vp / vp.w` and a constant light: 3fae's whole shape |
+
+Our compiler refuses all four, and 3fae, at the same place: `pair_coords`
+(nir_fs/coords16.rs, the `TexCount` after `coord_pair`). `coord_pair` does
+not make a two-lane coordinate of them.
+
+### What Mesa draws
+
+gm2_refrtex_2, the fragment program (the normalizes and the front refract
+as gm2_nbshrf_6, above):
+
+```
+LD_VAR_BUF_IMM.f32.slot0.v4 ... @r0:r1:r2:r3, index:0x0   vp
+V2F32_TO_V2F16 r0, r0^, r1^                       vp.xy as a pair
+FADD.f32 r1.h0, r2^, 0x0.neg                      vp.z alone to fp16
+FMA.v2f16 r2, r1.h00, r1.h00, 0x0.neg             dot(vp, vp), z first
+...  FRSQ.f16 r2, r2^.h00
+FMA.v2f16 r3, r0, r2.h00, 0x0.neg                 e.xy = vp.xy * rsq (the fneg is folded later)
+FMA.v2f16 r1, r1^.h00, r2^.h00, 0x0.neg           e.z
+LD_VAR_BUF_IMM.f32.slot1.v3 ... index:0x20        vn, the same way
+...
+FMA.v2f16 r4, r1.neg.h00, r1.h00, 0x3C000000.h11  1 - d*d
+FMA.v2f16 r4, r4^.neg.h00, u2.w0, 0x3C000000.h11  k, u2.w0 = 3dc3 (1.2 * 1.2)
+FRSQ.f16 r5, r4.h00 ; FRCP.f16 r5, r5^.h00        sqrt(k)
+FMA.v2f16 r1, u2.w1, r1^.h00, r5^.h00             t, u2.w1 = 3ccd (1.2)
+FMA.v2f16 r1, r1^.h00, r2^, 0x0.neg               t * N.xy
+FMA.v2f16 r1, r3^.neg, u2.w1, r1^.neg             eta * e.xy - t * N.xy
+FCMP_OR.v2f16.lt.m1 r2, r4^.h00, 0x0, 0x0         k < 0
+MUX.v2i16 r1, r1^, 0x0, r2^.h00                   r.xy, the select of 0.0 on the pair
+LD_VAR_BUF_IMM.f32.slot2.v4 ... index:0x10        mc, loaded at its first read
+V2F32_TO_V2F16 r2, r2^, r3^                       mc.xy
+FADD.f32 r3.h0, r5^, 0x0.neg                      mc.w alone; mc.z is dead
+FRCP.f16 r3, r3^.h00
+FMA.v2f16 r2, r2^, r3^.h00, r1                    mc.xy * rcp(mc.w) + r.xy, fused
+FMA.v2f16 r2, r2^, 0x38000000.h11, 0x38000000.h11
+F16_TO_F32 ... TEX_SINGLE.slot0.reserved.16.r.2d.computed.wait0 @r2, ...    d, red only
+FMA.v2f16 r0, r1^, r2^.h00, r0^                   r.xy * d + vp.xy
+FMA.v2f16 r0, r0^, 0x38000000.h11, 0x38000000.h11
+F16_TO_F32 ... TEX_SINGLE.slot1.skip.reserved.16.2d.computed.wait0126 ...
+```
+
+- **Only the coordinate's lanes live.** `.st` of `mc.xyz / mc.w + r` keeps
+  x and y. The divide is `FRCP.f16` of the lone converted `w` (a one-lane
+  `FADD.f32 .h0` with -0.0, as for `vp.z`), and the product and the sum
+  fuse into one `FMA.v2f16` that reads the reciprocal as `.h00`.
+- **A one-lane step is read as `.h00`** in a pair operation: the `FRSQ` of
+  each normalize, `d`, `k`, `sqrt(k)`, `t`, `rcp(mc.w)` and the select's
+  mask (`MUX.v2i16 ..., r2^.h00`). They are the steps `scalar_step` already
+  makes one lane wide (rule 2 above).
+- **The select is one `MUX.v2i16` of the pair** with the constant `0x0`,
+  on the lane's compare. `r` is read twice (by `p` and `q`), so rule 1 does
+  not move `* 0.5 + 0.5` into it. In gm2_refrtex_1 `r` is read once, and
+  the select is `MUX.v2i16 r1, r1^, 0x38000000.h11, r2^.h00` after
+  `FMA.v2f16 r1, r1^, 0x38000000.h11, 0x38000000.h11` (rule 1, as
+  gm2_nbshrf_6).
+- **One pair per value.** `r.xy` is computed once and read by both
+  coordinates. The texel `d` is the word's low half, `r2^.h00`, as in
+  gm2_nbshrf_8.
+
+gm2_refrtex_3 adds the second refract:
+
+```
+MUX.v2i16 r3, r3^, 0x0, r4.h00                    r.xy
+MUX.v2i16 r2, r2^.h00, 0x0, r4^.h00               r.z, its own select: dot(q, n) reads q.z
+...  TEX_SINGLE.slot0 ... .r ...                  d
+FMA.v2f16 r0, r3^, r4.h00, r0^                    q.xy = r.xy * d + vp.xy
+FMA.v2f16 r1, r2^.h00, r4^.h00, r1^.h00           q.z
+FMA.v2f16 r2, r0, 0x38000000.h11, 0x38000000.h11
+...  TEX_SINGLE.slot1.reserved.16.rgb.2d.computed.wait1 @r2:r3, ...   n, rgb
+FMA.v2f16 r1, r3^.h00, r1^.h00, 0x0.neg           dot(n, q) from z: n.z is the second word's low half
+FMA.v2f16 r1, r2.h11, r0.h11, r1^.h00
+FMA.v2f16 r1, r2.h00, r0.h00, r1^.h00
+FMA.v2f16 r3, r1.neg.h00, r1.h00, 0x3C000000.h11
+FMA.v2f16 r3, r3^.neg.h00, u4.w0, 0x3C000000.h11  u4.w0 = 398f
+FRSQ.f16 r3, r3^.h00 ; FRCP.f16 r3, r3^.h00
+FMA.v2f16 r1, u4.w1, r1^.h00, r3^.h00             u4.w1 = 3aab
+FMA.v2f16 r1, r1^.h00, r2^, 0x0.neg               t * n.xy, n.xy the first word whole
+FMA.v2f16 r0, u4.w1, r0^, r1^.neg                 eta * q.xy - t * n.xy
+FMA.v2f16 r0, r0^, 0x38000000.h11, 0x38000000.h11   no compare, no MUX
+...  TEX_SINGLE.slot2.skip ...
+```
+
+- **The second refract has no select.** Its ratio `1.0 / k` is below one,
+  so `k = 1 - eta² (1 - d * d)` cannot be negative. Mesa's fp-class range
+  analysis gives `d * d` (equal sources) no sign below zero, `1 - d * d` at
+  most one and its product with `eta²` below one
+  (nir_range_analysis.c `fmul_fp_class`, `fadd_fp_class`, the `ffma` case
+  at :1328). So `flt(k, 0.0)` is false
+  (`flt(a(is_not_negative), b(is_not_positive))`,
+  nir_opt_algebraic.py:2047), and the `bcsel` is its computed side. The
+  shader's NIR before selection has the compare and the selects of the
+  first refract (`flt_pan`, `bcsel_pan`) and none for the second. The
+  class arithmetic is read from the source; the NIR passes in between were
+  not traced one by one.
+- **The constants are fp16 halves folded at fp16.** `1.0 / k` is folded by
+  GLSL at fp32 and rounded to fp16 (`3aab`). `eta²` is the product of that
+  half with itself, rounded again (`398f`, not `398e`, the half of the
+  exact square). That is rule 3's `om * (eta * eta)` on the lowered
+  constant (CONST_RCP16 of gm2_nbshrf_7 is the same `1.0 / 1.2`).
+- The normal's texel is read as words: `n.xy` the first word whole
+  (`r2^`), `n.z` the second word's low half (`r3^.h00`).
+
+gm2_refrtex_4 (and 3fae itself, drawn the same way for this study but not
+committed) adds, after the second refract's coordinate and before its
+look-up:
+
+- `vp` is converted as two pairs right after its load, because `vp.w` is
+  read (`V2F32_TO_V2F16 r1, r2^, r3^`); `vp.z` is then `r1.h00`, not a lone
+  conversion.
+- `vp.xyz / vp.w - lp.xyz / lp.w` is `FRCP.f16 r7, r1.h11` and two
+  `FMA.v2f16` by the reciprocal with the constant folded into the addend
+  (`u5.w0` for the pair, `0x3C000000.neg.h11` for z).
+- `reflect` is `FADD.v2f16 r7, r7^.h00, r7^.h00` (2 * dot) and
+  `FMA.v2f16 .neg.h00` pairs. `max(0.0, dot(..))` is the dot's last
+  `FMA.v2f16.clamp_0_inf`.
+- `pow` is fp32: `F16_TO_F32`, `FREXPE.f32.log`, `FLOGD.f32`,
+  `FMA_RSCALE.f32` by the exponent, `FEXP.f32`, then `FADD.f32 .h0` back
+  to fp16.
+- The colour is two `FMA.v2f16 u.w1, h.h00, texel` over the last look-up's
+  words.
+
+### Where our walk stops
+
+These were measured with a scratch build of main that printed each refusal
+site (not committed):
+
+1. `coord_pair` takes only two lanes of alike `fadd`, `fmul`, `ffma`,
+   `fneg` or `fabs`. It refuses gm2_refrtex_1 at the root, a `Bcsel` (rule
+   1's `bcsel(k < 0, 0.5, ..)` per lane). It refuses _2, _3, _4 and 3fae at
+   the `Frcp` of `mc.w`: the same one-lane node in both lanes.
+2. With a one-lane fp16 node read twice taken as `Pair(n, H00)` and the
+   lanes of two `Bcsel` on one mask paired as a `Bcsel`, `pair_coords`
+   passes _1 and _2, which then stop in `multi_forms` (the last
+   `TexCount`): `Frsq`, `Frcp`, `Fcmp`, `Bcsel` and the normalize's dot
+   chains are not among the forms it admits. _3, _4 and 3fae stop in
+   `coord_pair` at its depth limit (`depth > 8`). On the way they pair a
+   compare for the *second* refract, which Mesa does not have.
+
+### The rule (for fix-tex-refract)
+
+In the order of the references, each one a step:
+
+1. **A one-lane step in a coordinate pair** (gm2_refrtex_1, _2): in
+   `coord_pair`, the same one-lane fp16 node in both lanes (`Val::Lane(n,
+   0)` twice) is `Val::Pair(n, Swz::H00)`, with no new node. That covers
+   the normalize's `FRSQ`, `d`, `k`, `sqrt(k)`, `t`, `rcp(w)` and the
+   select's mask.
+2. **Two selects on one mask** (gm2_refrtex_1, _2): two `Bcsel` lanes with
+   the same mask lane and constant sides that pair (`0x0`, or rule 1's
+   `0x38000000.h11`) are one 16-bit two-lane `Bcsel`, emitted as
+   `MUX.v2i16 <pair>, <const>, <mask>.h00`. The pair graph's
+   `computed_select` (above) already draws this for the colour.
+3. **One pair per value**: memoize `coord_pair` by its two source lanes, so
+   that `r.xy` read by two coordinates (and by `q.xy` through the texel) is
+   one node, as Mesa's `MUX` is one. Today each call inserts a new node.
+   Replace the depth limit of 8 with the memo plus the walk's existing
+   bound: the chain to the third look-up is deeper than 8.
+4. **A divide's reciprocal fused into the sum** (gm2_refrtex_2):
+   `fadd(fmul(mc.xy, rcp(w).h00), r.xy)` is one `ffma` (the late fusion
+   takes the first product, rule 4 above). `w` is converted alone, with
+   `FADD.f32 .h0, w, -0.0` as for `vp.z`. `mc.z` is dead: loaded with
+   the `.v4`, never converted.
+5. **The second refract's select is dropped** (gm2_refrtex_3): when the
+   ratio is a constant whose fp16 square is below 1.0, the front end's
+   `bcsel(k < 0.0, 0.0, v)` is `v`. Do it in the front end's `refract`
+   (builtin_call.rs) or the walk's `Bcsel` arm, before pairing. The test
+   is Mesa's, on the same constants: `k = 1 - c * (1 - d * d)` with `0 < c
+   < 1`. Leave a ratio of 1.0 or more, or a non-constant one, as it is
+   (gm2_refrtex_1, _2 and gm2_nbshrf_6 keep their select).
+6. **`multi_forms` / `dep_coord` admit the chain** (all four): fp16 pair
+   `ffma`, `fadd` and `fmul`; one-lane `frsq`, `frcp`, `fcmp` and `fneg`
+   read as `.h00`; the two-lane `Bcsel` of rule 2; a lone lane's
+   conversion; texel words (`H00`, `H11`, `H01`, as gm2_nbshrf_8, _9); all
+   under a computed coordinate. A coordinate that reads any other operation
+   stays `TexCount`.
+7. **The order** is glsl_to_nir's over the grafted tree (`tree_order`,
+   mali-tex-dependent.md). `vn` is loaded after `normalize(-vp)` is done,
+   `mc` after the first select, each at its first read.
+
+### What stays refused
+
+- 3fae's specular term (gm2_refrtex_4: `reflect`, `max` as
+  `.clamp_0_inf`, the fp32 `pow` sequence, the division by `vp.w` and the
+  constant light). It is not a look-up form. Once rules 1-7 pass
+  gm2_refrtex_3, measure gm2_refrtex_4 and 3fae again: the next refusal is
+  the walk's for those operations, beside look-ups. That family is
+  unmeasured; it may be ARITH or FS_OPERAND, not TEX_MULTI.
+- A coordinate through a refract whose ratio is not a constant, or a
+  `refract` of `vec2` or `vec4`: no reference.
+- A cube map or a projected look-up beside another: unchanged (the
+  `TexCount` of `selection.rs`).
+
+Plan #494's U12 "texture residue" has nothing merged on main under
+`src/shaderc/online/mali` (`git log --grep U12 --grep 'texture residue'`
+finds only older commits), so nothing of it is taken here.
