@@ -57,8 +57,18 @@ const SHARED: &[&str] = &["deqp_vsloop2_struct_dyn_nested_array", "deqp_posvaryr
 
 /// References that compile to other words than Mesa's (Mesa's has the
 /// loop unrolled to a compare-and-select ladder in fp16; ours keeps a loop
-/// in fp32).
-const DIFFERS: &[&str] = &["mat2_dynw_dlr", "mat4_dynw_dlr", "tmp_vec2_dynw_dlr", "tmp_vec3_dynw_dlr"];
+/// in fp32). The two `vec_vec*_dynsubw_dlr` compile since the lanes of
+/// `vec3(res)` are keyed by their component (VD3 of
+/// `mali-varydup-lowering.md`): their kept loop is fp32 where Mesa's is
+/// fp16 (X2 of `mali-vlx-lowering.md`, the write ladder still to lower).
+const DIFFERS: &[&str] = &[
+    "mat2_dynw_dlr",
+    "mat4_dynw_dlr",
+    "tmp_vec2_dynw_dlr",
+    "tmp_vec3_dynw_dlr",
+    "vec_vec2_dynsubw_dlr",
+    "vec_vec4_dynsubw_dlr",
+];
 
 /// The references of the `iterations` and shared cases exist.
 #[test]
@@ -90,8 +100,8 @@ lowered! {
     m_mat4_dynw_dlr => "mat4_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
     m_tmp_vec2_dynw_dlr => "tmp_vec2_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
     m_tmp_vec3_dynw_dlr => "tmp_vec3_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
-    m_vec_vec2_dynsubw_dlr => "vec_vec2_dynsubw_dlr", "kept loop with equal varying lanes (mali-vlx-lowering.md X2)";
-    m_vec_vec4_dynsubw_dlr => "vec_vec4_dynsubw_dlr", "kept loop with equal varying lanes (mali-vlx-lowering.md X2)";
+    m_vec_vec2_dynsubw_dlr => "vec_vec2_dynsubw_dlr", "compiles with an fp32 kept loop where Mesa's is fp16 (mali-vlx-lowering.md X2)";
+    m_vec_vec4_dynsubw_dlr => "vec_vec4_dynsubw_dlr", "compiles with an fp32 kept loop where Mesa's is fp16 (mali-vlx-lowering.md X2)";
     m_struct_local_assignment => "struct_local_dynamic_loop_assignment", "kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
     m_struct_local_nested_assignment => "struct_local_nested_dynamic_loop_assignment", "kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
     m_struct_local_nested_array => "struct_local_dynamic_loop_nested_struct_array", "kept loop of MUXes (mali-vlx-lowering.md X4)";

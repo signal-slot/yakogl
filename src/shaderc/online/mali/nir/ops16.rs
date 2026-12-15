@@ -89,7 +89,13 @@ pub(super) fn vs_fmul16_input_ok(
     for k in 0..2 {
         let wd = vs_width16(w, s, 2, width);
         let Val::Const(c) = lane(w, s[k], 0) else { continue };
-        if !(2..=4).contains(&wd) || !(0..wd).all(|i| lane(w, s[k], i) == Val::Const(c)) || half(c).is_err() {
+        /* or a vec2 of two constants, each exact at fp16 and the high one
+         * not zero ([`vs_pair_const16`]), times the low and high lanes of
+         * one load, in that order (one narrowed pair, one word) */
+        let pair = vs_pair_const16(w, s[k], wd).is_some()
+            && matches!((lane(w, s[1 - k], 0), lane(w, s[1 - k], 1)),
+                (Val::Lane(n, 0), Val::Lane(n2, 1)) if n == n2);
+        if !(2..=4).contains(&wd) || !(pair || (0..wd).all(|i| lane(w, s[k], i) == Val::Const(c))) || half(c).is_err() {
             continue;
         }
         let load = |i: usize| match lane(w, s[1 - k], i) {
@@ -110,11 +116,26 @@ pub(super) fn vs_fmul16_input_ok(
             }),
             _ => false,
         });
-        if declared && (0..wd).all(|i| load(i) == load(0)) && distinct && medium_src(vs, m, s[1 - k])? {
+        /* a highp attribute's two lanes a mediump vec2 local copies, times
+         * two constants: deqp_varylink2_loop_bcast's `tmp = coords.xy *
+         * vec4(1.0, 0.5, 0.25, 0.125).xy` (`V2F32_TO_V2F16 r0, r0^, r1^`,
+         * `FMA.v2f16 r0, r0^, u6.w0, 0x0.neg`, u6.w0 = 0x38003C00) */
+        if (declared || pair) && (0..wd).all(|i| load(i) == load(0)) && distinct && medium_src(vs, m, s[1 - k])? {
             return Ok(Some(k));
         }
     }
     Ok(None)
+}
+
+/// The fp16 word of a vec2 constant of two different lanes, the halves in
+/// lane order (u6.w0 = 0x38003C00 for (1.0, 0.5)), when both are exact at
+/// fp16 and the high half is not zero (a high half of 0 reads as one half
+/// in both, [`super::alu16`]'s rule). None for any other operand.
+fn vs_pair_const16(w: &Walk<'_>, s: ir::Src, wd: usize) -> Option<u32> {
+    let (Val::Const(a), Val::Const(b)) = (lane(w, s, 0), lane(w, s, 1)) else { return None };
+    let exact = |c: u32| half(c).ok().filter(|_| as_f16(c).ok() == Some(c));
+    let (ha, hb) = (exact(a)?, exact(b)?);
+    (wd == 2 && a != b && hb != 0).then_some(ha | (hb << 16))
 }
 
 /// [`vs_fmul16_input_ok`]'s product as Mesa's NIR holds it: lower_precision
@@ -136,7 +157,7 @@ pub(super) fn vs_fmul16_input(
     let u = Val::Undef;
     let wd = vs_width16(w, s, 2, width);
     let Val::Const(c) = lane(w, s[k], 0) else { return Err(MaliError::Defect(Defect::IrIndex)) };
-    let c = Val::Const(half(c)?);
+    let c = Val::Const(vs_pair_const16(w, s[k], wd).map_or_else(|| half(c), Ok)?);
     /* the narrowings first, where the local's assignment stands: both
      * lanes of an aligned pair of the load read here, or a pair narrowed
      * before (deqp_vscprod_inv_loop0_mediump's `a_input.xyz * 0.1` after

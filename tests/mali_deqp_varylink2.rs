@@ -16,6 +16,8 @@
 //! `mediump_vec4_abba`, `mediump_vec3_xyyx` and `float_to_mat4` (plan
 //! #377's lower-equal-lanes: a mediump matrix varying's columns stored
 //! whole, each converted where it is read; `docs/notes/mali-deqp-varylink.md`).
+//! `loop_bcast` is Mesa's words with the kept-loop cap's ([`CAPPED`]; VD3
+//! of `docs/notes/mali-varydup-lowering.md`).
 //! `prec_mixed`, `scalar_uniform` and `int_to_mat2` compile with other words than Mesa's
 //! ([`DIFFERS`]). Every other reference's test is `#[ignore]`d. `contract`
 //! checks every `deqp_varylink2_*` reference on disk
@@ -124,11 +126,97 @@ fn int_to_mat2() {
 }
 
 /// `v_color = vec3(res)` of a run-time loop's sum: Mesa stores the one
-/// converted value three times (`VAR0.xyz`).
+/// converted value three times (`VAR0.xyz`): the phi's lanes are keyed by
+/// their component (VD3 of `docs/notes/mali-varydup-lowering.md`), and the
+/// loop is Mesa's fp16 one (`tmp = coords.xy * vec2(1.0, 0.5)` one
+/// `FMA.v2f16` of the narrowed pair and the word 0x38003C00, `res` an fp16
+/// phi). Mesa keeps the loop, so the program carries the pass counter
+/// (the kept-loop cap, a DELIBERATE deviation from Mesa): compared with
+/// [`LOOP_BCAST`]'s edits on `vs.varying`, every other word byte for byte.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn loop_bcast() {
-    mali_ref::assert_matches("deqp_varylink2_loop_bcast");
+    let d = capped_outcome("deqp_varylink2_loop_bcast").unwrap_or_else(|e| panic!("loop_bcast: refused: {e}"));
+    assert!(d.is_empty(), "loop_bcast: differs from Mesa's words with the cap's:\n{}", d.join("\n"));
+}
+
+/// One change the kept-loop cap makes to a Mesa 26.2.1 program, as
+/// `src/shaderc/online/mali/tests.rs` `CapEdit` (and
+/// `tests/mali_deqp_loopundef.rs`'s): positions are of the result, the
+/// edits applied in order.
+#[derive(Clone, Copy, Debug)]
+enum CapEdit {
+    /// A word of the cap inserted here: the pre-header's `IADD_IMM.i32
+    /// .reconverge rc, 0x0, #0x1000`, the header's `IADD_IMM.i32 rc, rc^,
+    /// #0xFFFFFFFF` and `ICMP_OR.s32.lt.m1 rs, rc, 0x0, 0x0`.
+    Add(usize, u64),
+    /// The reference's word here, rewritten: the counter's start taking
+    /// the pre-header's `.reconverge`, the head test's third source `rs^`,
+    /// a register the counter moved, a branch offset over the cap's words.
+    Fix(usize, u64),
+}
+
+/// The words of the cap ([`CapEdit::Add`]), whatever their registers.
+fn cap_word(w: u64) -> bool {
+    let start = w & 0xffff_00ff_ffff_ffff == 0x5110_0000_0010_00c0;
+    let step = w & 0xffff_00ff_ffff_ff00 == 0x0110_00ff_ffff_ff00;
+    let stop = w & 0xffff_00ff_ffff_ff00 == 0x00f8_0004_80c0_c000;
+    start || step || stop
+}
+
+/// `loop_bcast`'s `vs.varying` with the cap: its three words follow the
+/// pre-header's start of `i` and move the registers of the head test and
+/// the body's select up by one.
+const LOOP_BCAST: &[CapEdit] = &[
+    CapEdit::Fix(4, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+    CapEdit::Add(5, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+    CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+    CapEdit::Add(7, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+    CapEdit::Fix(8, 0x00f8c40280448b02), // ICMP_OR.s32.ge.m1 r4, r2, u5.w1, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u5.w1, 0x0)
+    CapEdit::Fix(9, 0x501fc02000000544), // BRANCHZ.reconverge r4^.h0, offset:5 (Mesa: BRANCHZ.reconverge r3^.h0, offset:5)
+    CapEdit::Fix(10, 0x00f8c4049cc0c402), // ICMP_OR.s32.lt.m1 r4, r2, 0x1000000.b3, 0x0 (Mesa: ICMP_OR.s32.lt.m1 r3, r2, 0x1000000.b3, 0x0)
+    CapEdit::Fix(11, 0x00b9c40130440000), // MUX.v2i16 r4, r0.h11, r0.h00, r4^.h00 (Mesa: MUX.v2i16 r3, r0.h11, r0.h00, r3^.h00)
+    CapEdit::Fix(12, 0x00a5c10000004441), // FADD.v2f16 r1, r1^.h00, r4^.h00 (Mesa: FADD.v2f16 r1, r1^.h00, r3^.h00)
+    CapEdit::Fix(14, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+];
+
+/// The references (full names) that keep a loop, each with the cap's
+/// edits on its `vs.varying` words.
+const CAPPED: &[(&str, &[CapEdit])] = &[("deqp_varylink2_loop_bcast", LOOP_BCAST)];
+
+/// The words of `json`'s `vs.varying` region with `edits` applied, written
+/// back into a copy of `json`.
+fn capped_json(json: &str, edits: &[CapEdit]) -> String {
+    let region = json.find("\"vs.varying\"").expect("a vs.varying region");
+    let open = region + json[region..].find("\"words\": [").expect("its words") + "\"words\": [".len();
+    let close = open + json[open..].find(']').expect("the end of its words");
+    let mut words: Vec<u64> =
+        json[open..close].split(',').filter_map(|x| u64::from_str_radix(x.trim().trim_matches('"'), 16).ok()).collect();
+    for &e in edits {
+        match e {
+            CapEdit::Add(at, w) => {
+                assert!(cap_word(w), "{e:?}: {w:016x} is not a word of the loop cap");
+                words.insert(at, w);
+            }
+            CapEdit::Fix(at, w) => {
+                assert_ne!(words[at], w, "{e:?}: the reference already has the word");
+                words[at] = w;
+            }
+        }
+    }
+    let list: Vec<String> = words.iter().map(|w| format!("\n    \"{w:016x}\"")).collect();
+    format!("{}{}\n   {}", &json[..open], list.join(","), &json[close..])
+}
+
+/// [`mali_ref::outcome`], against Mesa's words with the cap's edits for a
+/// reference of [`CAPPED`].
+fn capped_outcome(name: &str) -> mali_ref::Outcome {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs)?;
+    let r = match CAPPED.iter().find(|(n, _)| *n == name) {
+        Some((_, edits)) => mali_ref::Reference { json: capped_json(&r.json, edits), ..r },
+        None => r,
+    };
+    Ok(mali_ref::differences(&r, &pair))
 }
 
 /// `v_color = vec4(i + h, g, f, b)` with `g` a uniform: Mesa stores `g` as a
@@ -167,8 +255,11 @@ fn fract_vec2() {
     mali_ref::assert_matches("deqp_varylink2_fract_vec2");
 }
 
-/// The contract of every `deqp_varylink2_*` reference (`mali_ref::assert_contract`).
+/// The contract of every `deqp_varylink2_*` reference
+/// (`mali_ref::assert_contract_with`): each of [`CAPPED`] byte-equal to
+/// Mesa's words with the cap's edits.
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_varylink2_", &[], DIFFERS);
+    let capped: Vec<&str> = CAPPED.iter().map(|(n, _)| *n).collect();
+    mali_ref::assert_contract_with("deqp_varylink2_", &capped, DIFFERS, capped_outcome);
 }

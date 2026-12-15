@@ -2603,7 +2603,16 @@ pub(super) fn walk<'s>(
             nclasses += 1;
             let key = (varying_origins[v.location as usize & (MAX_VARYINGS - 1)][c], l);
             let in_matrix = matrix & 1u64.checked_shl(u32::from(v.location) * 4 + c as u32).unwrap_or(0) != 0;
-            if seen[..nseen].contains(&key) && !in_matrix {
+            /* a phi's lane stored to a mediump varying: lower_precision's
+             * `f2f32` of the whole stored vector stands between them, whose
+             * components `nir_opt_varyings` keys apart, so Mesa stores each
+             * lane (deqp_varylink2_loop_bcast's `vec3(res)` of a kept loop's
+             * sum: one `F16_TO_F32`, three stores). Keyed by its component,
+             * so equal to no other lane (VD3 of mali-varydup-lowering.md); a
+             * highp one's join stays refused (fsload_dup_phi) */
+            let apart = matches!(l, Val::Lane(n, _) if vs.nodes[n as usize].kind == Kind::Phi)
+                && varying_store_medium(&vs, m, v.location)?;
+            if !apart && seen[..nseen].contains(&key) && !in_matrix {
                 return Err(MaliError::VaryingDuplicate);
             }
             seen[nseen] = key;
@@ -2908,4 +2917,18 @@ pub(super) fn walk<'s>(
     })?;
     vs_mask_compares(&mut vs);
     Ok(vs)
+}
+
+/// The vertex shader's store to varying `loc` is of a mediump value
+/// ([`medium_src`]): lower_precision widens it whole with one `f2f32`
+/// before the store.
+fn varying_store_medium(vs: &Nir<'_>, m: &Module<'_>, loc: u8) -> Result<bool, MaliError> {
+    for op in m.instrs.iter() {
+        if let IrOp::StoreOutput { slot: IoSlot::Varying(l), src } = op {
+            if *l == loc {
+                return medium_src(vs, m, *src);
+            }
+        }
+    }
+    Ok(false)
 }
