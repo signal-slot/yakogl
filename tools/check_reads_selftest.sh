@@ -87,6 +87,16 @@ printf 'P 1.1\ng %s\x1fls-files\x1f:!docs\n' "$root" > "$tr/130.5"
 # check.sh); row Q: git grep at a revision, which is not the work tree
 printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1f-I\x1f-E\x1f^gate:\x1f--\x1f*.rs\n' "$root" > "$tr/140.5"
 printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1fx\x1fHEAD\x1f--\x1f*.rs\n' "$root" > "$tr/150.5"
+# rows R-Z: what git cat-file, diff and status read. `<rev>:<path>` is from
+# the root of the tree wherever git runs; only ./ and ../ are relative
+printf 'P 1.1\ng %s\x1fcat-file\x1f-e\x1fHEAD:docs/a.md\ng %s/tools\x1f-C\x1f..\x1fcat-file\x1f-p\x1fHEAD:docs/b.md\n' "$root" "$root" > "$tr/160.5"
+printf 'P 1.1\ng %s/tools\x1fcat-file\x1f-e\x1fHEAD:docs/a.md\ng %s/tools\x1fshow\x1fHEAD:./a.sh\n' "$root" "$root" > "$tr/161.5"
+printf 'P 1.1\ng %s\x1fcat-file\x1f--batch\n' "$root" > "$tr/162.5"
+printf 'P 1.1\ng %s\x1fdiff\x1f--quiet\x1fHEAD\x1f--\x1fdocs\x1f:!docs/b.md\n' "$root" > "$tr/163.5"
+printf 'P 1.1\ng %s\x1fdiff\x1f--quiet\n' "$root" > "$tr/164.5"
+printf 'P 1.1\ng %s\x1fstatus\x1f--short\x1fdata\n' "$root" > "$tr/165.5"
+printf 'P 1.1\ng %s\x1fstatus\x1f--short\n' "$root" > "$tr/166.5"
+printf 'P 1.1\ng %s\x1fls-files\x1f:!docs\x1ftools\n' "$root" > "$tr/167.5"
 mkdir "$tmp/deps" || exit 1
 printf 'target/x.d: tools/c.py\n\ntools/c.py:\n' > "$tmp/x.d"
 printf 'cargo:rerun-if-changed=%s/docs\n' "$root" > "$tmp/output"
@@ -110,6 +120,14 @@ printf 'd %s\n' "$tmp/t.d" > "$tmp/deps/K"
   printf 'N\tok\t130.5\t-\tls_files\n'
   printf 'O\tok\t140.5\t-\tgit_grep_spec\n'
   printf 'Q\tok\t150.5\t-\tgit_grep_rev\n'
+  printf 'R\tok\t160.5\t-\tcat_file\n'
+  printf 'S\tok\t161.5\t-\tcat_file_sub\n'
+  printf 'T\tok\t162.5\t-\tcat_file_batch\n'
+  printf 'U\tok\t163.5\t-\tdiff_spec\n'
+  printf 'V\tok\t164.5\t-\tdiff_all\n'
+  printf 'W\tok\t165.5\t-\tstatus_spec\n'
+  printf 'X\tok\t166.5\t-\tstatus_all\n'
+  printf 'Y\tok\t167.5\t-\tls_excl\n'
 } > "$tmp/rows.tsv"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce "$tr" "$tmp/rows.tsv" "$commit" "$tmp/record.json")
 check "reduce: the record is made" $?
@@ -150,6 +168,14 @@ has "reduce: ls-files with a magic pathspec reads every name" "N git names" "$re
 has "reduce: git grep -- <pathspec> reads the contents under its pathspec" "O ls_contents *.rs" "$rec"
 has "reduce: git grep -- <pathspec> reads no whole tree" "O git " "$rec"
 has "reduce: git grep at a revision reads every file (not narrowed)" "Q git contents" "$rec"
+has "reduce: cat-file <rev>:<path> reads the path from the root of the tree, also with -C <dir>" "R files docs/a.md docs/b.md" "$rec"
+has "reduce: <rev>:<path> from a subdirectory is still from the root; ./ is from the subdirectory" "S files docs/a.md tools/a.sh" "$rec"
+has "reduce: cat-file --batch reads every file" "T git contents" "$rec"
+has "reduce: diff -- <pathspec> reads those contents (an exclusion drops out)" "U ls_contents docs" "$rec"
+has "reduce: diff without -- reads every file" "V git contents" "$rec"
+has "reduce: status with a pathspec reads those contents" "W ls_contents data" "$rec"
+has "reduce: status without one reads every file" "X git contents" "$rec"
+has "reduce: an exclusion beside a pathspec leaves the pathspec" "Y ls_names tools" "$rec"
 
 # check-row <row> <globs> <its trace files...>: tools/check_reads.py
 # check-row on one row of the trace above with those `reads:` globs, the
@@ -291,7 +317,7 @@ git -C "$tree" reset -q --hard || exit 1
 echo edited >> "$tree/tools/c.py"
 git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
 out=$(plan "" HEAD docs/a.md)
-has "plan: the change since the record is counted (rows E and Q read every file, F its dep-info names it)" "drift 1 3" "$out"
+has "plan: the change since the record is counted (rows E, Q, T, V and X read every file, F its dep-info names it)" "drift 1 6" "$out"
 hasnt "plan: a row that read a file changed since the record does not answer by it" "valid F" "$out"
 has "plan: a row the change since the record does not reach still answers" "valid A" "$out"
 has "plan: and is reached by what it read" "want A" "$out"

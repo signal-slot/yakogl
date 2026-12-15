@@ -254,6 +254,16 @@ def ls_files(rest, rel):
     return what, pathspecs(rel, words)
 
 
+def rev_path(rel, spec):
+    """The repo-relative path of a `<rev>:<path>` word: git takes <path> from
+    the root of the tree; only a `./` or `../` prefix is relative to the
+    working directory."""
+    p = spec.split(":", 1)[1]
+    if p.startswith(("./", "../")):
+        p = os.path.join(rel, p)
+    return os.path.normpath(p)
+
+
 def git_reads(text, root, dirs):
     """What a git event reads: ('files', set), ('names'|'contents', None) for
     the whole tree, ('ls_names'|'ls_contents', [pathspec]) or (None, None)."""
@@ -278,16 +288,16 @@ def git_reads(text, root, dirs):
     if sub in GIT_METADATA or not sub:
         return None, None
     if sub == "show":
-        named = [a.split(":", 1)[1] for a in rest if ":" in a and not a.startswith("-")]
+        named = [a for a in rest if ":" in a and not a.startswith("-")]
         if named and all(a.startswith("-") or ":" in a or re.fullmatch(r"[0-9a-f]{7,40}|HEAD[~^0-9]*", a) for a in rest):
-            return "files", {os.path.normpath(os.path.join(rel, p)) for p in named}
+            return "files", {rev_path(rel, a) for a in named}
         return "contents", None
     if sub == "check-ignore":
         return "files", {".gitignore"}
     if sub == "cat-file":
-        named = [a.split(":", 1)[1] for a in rest if ":" in a and not a.startswith("-")]
+        named = [a for a in rest if ":" in a and not a.startswith("-")]
         if not any(a.startswith("--batch") for a in rest):
-            return ("files", {os.path.normpath(os.path.join(rel, p)) for p in named}) if named else (None, None)
+            return ("files", {rev_path(rel, a) for a in named}) if named else (None, None)
         return "contents", None
     if sub in ("diff", "status"):
         # the pathspecs after `--` (status: any word that is not an option);
