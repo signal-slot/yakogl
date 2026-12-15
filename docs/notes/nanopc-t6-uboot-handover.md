@@ -604,6 +604,19 @@ Console stream loss (issue #11874), what s7 adds:
 
 Cause attribution is still not proven by these records: both directions dying while RFC 2217 still negotiates points at the adapter or the lease's connection, not at U-Boot or the board (the board's UART tx counter advanced and U-Boot answered a ctrl-c), but which of the two is the open question.
 
+Console stream loss (issue #11874), the cause the later analysis names and the redesign:
+
+- **Most likely cause: the serial adapter behind `nanopc-t6-console`**, an ESP32-C3 serial-over-tailnet bridge on Wi-Fi, not U-Boot, the board's UART or the lease's connection handling. It stops passing bytes in both directions and the lease server does not notice. It is "most likely", not proven: the test that would confirm it (`console-burst-probe`, a no-reboot burst and idle-gap probe on the console stream) is **pending**; another plan item runs it.
+- **Evidence.** (1) The 2026-11-12 run through a different path (`records/nanopc-t6/20261112-184729-t6-uboot-reads`, the prompt reads) carried every prompt command and Linux's boot up to the login. (2) In every dead stream check the board's `ttyS2` sent the whole token (s3b `20261212-100500`, s4 `20261213-100531`, s6 `100011`, `100315`, `101920`, s7 `205031`, `210735`; slices `tools/cts/log/2026-12-12-t6-uboot-s3b-69fdd88c`, `2026-12-13-t6-uboot-s4-fd155f8f`, `2026-12-14-t6-uboot-s6-d23072f9`, `2026-12-14-t6-uboot-s7-65de418a`). (3) U-Boot answered ctrl-c after a stall (s7 `20261214-210819`, the t6_submit record). (4) During a stall the adapter answered a direct TCP probe with "busy: another client is connected" (s1d `20261130-184922`, slice `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e`). (5) Bytes written from the lease did not reach the board either (`ttyS2` rx unchanged). (6) Stalls follow bursts at 1500000 baud with no flow control, or idle periods. (7) "A new lease per image" did not help (s6, s7), so the lease is not the cause and that route is disproven as a fix.
+- **Consequence for the route.** Until the adapter is replaced or fixed, any session that reboots into U-Boot can lose the console between the reboot and `go`, and without a power lease nothing recovers the board without a person (s7 ran with `T6_HAND=none` while `nanopc-t6-power` was free). Not retrying more, not a lease per image and not smaller reads is a fix: they only move the stall.
+- **Redesign** (farm and person work, drafted as issues; not workarounds):
+  - **F1**: a wired 3.3 V USB-UART on a farm node, served as `nanopc-t6-console` in place of the Wi-Fi bridge. This is the root fix.
+  - **F2**: the adapter's firmware fixed (flow control or buffering, a dead-link reset), only if F1 is impossible.
+  - **F3**: the console server detects a dead serial link (no bytes in either direction while the board is known to send) and reconnects, so a stall is seen by the lease instead of reported as "connected".
+  - **F4**: every U-Boot-route session leases `nanopc-t6-power`, so a stall is recovered by a power cycle without a person.
+  - **R1** (repository, item `r1-power-lease`): the route's preflight refuses a reboot-to-U-Boot session with no power lease and no person at the switch. It is a recovery path, not a fix for the loss.
+- `nanopc-t6-2` has no console wired, so the U-Boot route stays on `nanopc-t6`.
+
 ## 5. The proposed ext4load route
 
 U-Boot's default boot is `bootflow scan -lb`, which walks `boot_targets`, finds
