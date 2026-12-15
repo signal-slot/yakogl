@@ -135,6 +135,33 @@ sed -i 's/^board=reterminal$/board=pi4/' "$R/meta.txt"
 refused "gltest record of another board" "board=pi4, not reterminal" --set gltest --commit "$SHA" "$R"
 refused "--commit given to a session" "are for --set gltest" --set gles3 --commit "$SHA" "$FX/$G3"
 
+# a rerun slice: --replaces and --scope write the replaces= and scope= lines,
+# slices.py check accepts it and the replaced slice leaves slices.py state
+RR=$T/log-rerun
+mkdir -p "$RR"
+python3 -I "$PY" --set gltest --out "$RR" --commit "$SHA" "$FX/$REC" >/dev/null 2>&1
+OLD=2026-12-08-reterminal-gltest-01234567
+python3 -I "$PY" --set gltest --out "$RR" --commit "$SHA" --suffix rerun --replaces "$OLD" \
+    --scope "rerun: the cases of $OLD" "$FX/$REC" >"$T/o" 2>&1 \
+    && ok "rerun: a slice is made with --replaces and --scope" || bad "rerun: $(cat "$T/o")"
+RD=$RR/$OLD-rerun
+grep -qx "replaces=$OLD" "$RD/slice.txt" && grep -qx "scope=rerun: the cases of $OLD" "$RD/slice.txt" \
+    && ok "rerun: slice.txt has replaces= and scope=" || bad "rerun: slice.txt lines"
+python3 -I "$HERE/slices.py" check "$RD" >"$T/c" 2>&1 \
+    && ok "rerun: slices.py check accepts it" || bad "rerun: slices.py check: $(cat "$T/c")"
+python3 -I "$HERE/slices.py" state --log "$RR" >"$T/c" 2>&1
+grep -q "^    $OLD-rerun (" "$T/c" && ! grep -q "^    $OLD (" "$T/c" \
+    && ok "rerun: the replaced slice leaves slices.py state" || bad "rerun: slices.py state: $(cat "$T/c")"
+mkdir -p "$T/rr2"
+refused "--replaces of a slice that is not there" "no such slice" --set gltest --commit "$SHA" \
+    --replaces 2026-12-01-reterminal-gltest-01234567 "$FX/$REC"
+cp -r "$RR/$OLD" "$T/rr2/2026-12-07-reterminal-gles3-01234567"
+sed -i 's/^set=gltest$/set=gles3/' "$T/rr2/2026-12-07-reterminal-gles3-01234567/slice.txt"
+python3 -I "$PY" --set gltest --out "$T/rr2" --commit "$SHA" --replaces 2026-12-07-reterminal-gles3-01234567 \
+    "$FX/$REC" >"$T/o" 2>&1 && bad "--replaces of another set is refused" \
+    || { grep -qF 'set=gles3, not gltest' "$T/o" && ok "--replaces of another set is refused" \
+        || bad "another-set refusal text: $(cat "$T/o")"; }
+
 # an existing slice directory is never overwritten
 mkdir -p "$T/again"
 python3 -I "$PY" --set gles3 --out "$T/again" "$FX/$G3" >/dev/null 2>&1
