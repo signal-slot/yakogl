@@ -21,9 +21,10 @@
 //! through PE_PIPE_COLOR_ADDR and PE_COLOR_STRIDE, RT1.. through the 8-RT
 //! bank's address and RT_CONFIG stride), with PE_LOGIC_OP SINGLE_BUFFER(2)
 //! for all of them, and each shadow comes back into its own storage when the
-//! kick completes. The GL core hands over a CPU view of attachment 0 only
-//! (`GlesDrawTarget` has no `cpu`), so these tests give the others through
-//! `test_views`; without one the draw keeps the linear path, as at 9bc82915.
+//! kick completes. The GL core hands over a CPU view of every attachment
+//! (`GlesDraw::target_cpus`); these tests build the draw without the GL core
+//! and give the views of attachments 1.. through `test_views`; without one
+//! the draw keeps the linear path, as at 9bc82915.
 //!
 //! dEQP-GLES3 `fragment_out.random.*` and the 64-bit integer array cases
 //! (family `gc-int64-mrt-beside`, issue #24) draw a 64-bit integer target
