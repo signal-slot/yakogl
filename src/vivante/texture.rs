@@ -763,11 +763,11 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
         return -ENOMEM;
     }
     let samp_ctrl0 = samp_ctrl0_word(t, uwrap, vwrap, wwrap);
-    write_sampler(c, slot, samp_ctrl0, samp_ctrl1(t), desc_gpu as u32);
+    write_sampler(c, slot, samp_ctrl0, samp_ctrl1(t), samp_lod_minmax(t), desc_gpu as u32);
     /* the companion takes the same sampler state, written right after its
      * binding's, as Mesa writes it (etnaviv_texture_desc.c:499-513) */
     if let Some(y) = companion {
-        write_sampler(c, y, samp_ctrl0, samp_ctrl1(t), companion_gpu as u32);
+        write_sampler(c, y, samp_ctrl0, samp_ctrl1(t), samp_lod_minmax(t), companion_gpu as u32);
     }
     0
 }
@@ -829,17 +829,40 @@ fn compares_depth(t: &GlesTextureBind) -> bool {
         )
 }
 
+/// SAMP_LOD_MINMAX of a binding: its GL_TEXTURE_MIN_LOD and
+/// GL_TEXTURE_MAX_LOD (`GlesTextureBind::lod_range`, the sampler object's
+/// when one is bound, GL's default (-1000, 1000) without either), as Mesa
+/// 26.2.1 writes them (etnaviv_texture_desc.c:86-91, :117-123, from the
+/// state tracker's pipe_sampler_state, whose min_lod is never negative,
+/// main/samplerobj.c:702, main/texparam.c:811): each clamped to
+/// [-16, 15 + 255/256] and taken as signed 8.8 fixed point truncated toward
+/// zero into the 16-bit field, the maximum raised to 4/256 when the
+/// minification and magnification filters differ. The range is relative to
+/// the descriptor's BASELOD base level, as GL's is to level_base (ES 3.0.6
+/// 3.8.11), so it is not re-based (docs/notes/gc-texture-lod.md 4). GL ES
+/// has no texture LOD bias, so SAMP_LOD_BIAS stays 0 and the bias is not
+/// added here.
+fn samp_lod_minmax(t: &GlesTextureBind) -> u32 {
+    let (min, max) = t.lod_range();
+    let fp58 = |v: f32| -> u32 { (v.clamp(-16.0, 15.0 + 255.0 / 256.0) * 256.0) as i32 as u32 };
+    let max_floor = if (t.min_linear != 0) != (t.linear_filter != 0) { 4 } else { 0 };
+    samp_lod_max(fp58(max).max(max_floor)) | samp_lod_min(fp58(min.max(0.0)))
+}
+
 /// One slot's sampler registers and its descriptor address.
-fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, desc_gpu: u32) {
+fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, lod_minmax: u32, desc_gpu: u32) {
     c.state(nte_descriptor_tx_ctrl(slot), 0); /* no tile status */
     c.state(nte_descriptor_samp_ctrl0(slot), samp_ctrl0);
     c.state(nte_descriptor_samp_ctrl1(slot), samp_ctrl1);
     /*
      * The sampler's own LOD range, which is GL_TEXTURE_MIN_LOD and
-     * GL_TEXTURE_MAX_LOD -- and ES 2.0 has no way to set either, so it is
-     * always 0 and the 1000 GL starts at, saturated to the field's 0xfff.
+     * GL_TEXTURE_MAX_LOD ([`samp_lod_minmax`]). Until ES 3.0 nothing could
+     * set either, and this wrote GL's defaults, 0 and the 1000 saturated to
+     * the field's 0xfff, whatever the texture or sampler object held
+     * (dEQP-GLES3 texture.mipmap.*.{min,max}_lod, family
+     * gc-mipmap-lod-range); the defaults still give that word.
      *
-     * This used to hold the chain length instead, (levels - 1) << 8, on the
+     * This once held the chain length instead, (levels - 1) << 8, on the
      * reasoning that the LOD should not run past the last level. The last
      * level is already named by the descriptor's BASELOD, so that was a
      * second clamp on the same thing -- and it sat exactly on the LOD a
@@ -847,7 +870,7 @@ fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, des
      * fetched and level 2 could not. Mesa writes the sampler's range here and
      * nothing else.
      */
-    c.state(nte_descriptor_samp_lod_minmax(slot), samp_lod_max(GC_SAMP_LOD_FP58_MAX) | samp_lod_min(0));
+    c.state(nte_descriptor_samp_lod_minmax(slot), lod_minmax);
     c.state(nte_descriptor_samp_lod_bias(slot), 0);
     c.state(nte_descriptor_samp_anisotropy(slot), 0);
     write_desc_addr(c, slot, desc_gpu);

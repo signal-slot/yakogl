@@ -5,7 +5,8 @@ The GC7000UL (i.MX8MP, measured on the Armadillo-X2) texture descriptor
 names the levels a sampler may read in one word, BASELOD: the base level
 (bits 0-3) and the last level (bits 8-11). This note says how
 `src/vivante/texture.rs` `build_descriptor` fills it and the words that go
-with it, and why. Citations are to Mesa 26.2.1
+with it, how `samp_lod_minmax` fills the sampler's LOD range
+(GL_TEXTURE_MIN_LOD / MAX_LOD, section 4), and why. Citations are to Mesa 26.2.1
 (`third_party/mesa-26.2.1/UPSTREAM`); the etnaviv sources are not vendored,
 they are read from the release tarball's `src/gallium/drivers/etnaviv/`.
 
@@ -55,5 +56,28 @@ a separate register (`:117-123`).
   GL_TEXTURE_MAX_LEVEL below the base level the copy has no base level, and
   the base level's address is the copy's start (level 0), as before this
   change.
-- The sampler's LOD range (SAMP_LOD_MINMAX) is not set from the texture here;
-  that is the gc-mipmap-lod-range family's.
+- The sampler's LOD range (SAMP_LOD_MINMAX) is section 4's.
+
+## 4. The sampler's LOD range
+
+GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD (the texture's, or the bound
+sampler object's) reach the back end in `GlesTextureBind::lod_range`
+(`gl::draw`, `set_lod_range`; GL's default (-1000, 1000) when neither was
+set). `texture::samp_lod_minmax` packs them into SAMP_LOD_MINMAX as Mesa
+does (`etnaviv_texture_desc.c:86-91`, `:117-123`):
+
+- The minimum is first raised to 0, as the GL state tracker stores it
+  (`main/samplerobj.c:702`, `main/texparam.c:811`).
+- Each value is clamped to [-16, 15 + 255/256] and taken as signed 8.8
+  fixed point, truncated toward zero, into its 16-bit half: the maximum in
+  bits 0-15, the minimum in bits 16-31. GL's default maximum, 1000, is
+  0xfff, the word this wrote for every binding before.
+- The maximum is raised to 4/256 when the minification and magnification
+  filters differ (Mesa's `max_lod_min`).
+- The range is relative to BASELOD's base level (section 1), as GL's is to
+  level_base, so it is not re-based.
+- SAMP_LOD_BIAS stays 0: GL ES has no texture LOD bias (a shader's bias is
+  the look-up's own), so Mesa's bias is always 0 there too.
+
+The companion slot of a 128-bit binding takes the same word, as it takes
+the rest of the sampler state.
