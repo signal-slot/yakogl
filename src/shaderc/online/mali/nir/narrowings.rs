@@ -131,7 +131,7 @@ pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), 
     }
     /* `nir_opt_vectorize` after the loads are joined: two scalar `fadd`s
      * of a constant that read the two lanes of one joined narrowing are
-     * one two-lane `fadd`, where the later one stood
+     * one two-lane `fadd`, where the earlier one stood
      * (deqp_intvalvs_fv_ais8: `compare_float(u_var.m2[1], ..)` and
      * `compare_float(u_var.m2[2], ..)`, two statements: `V2F32_TO_V2F16
      * r2, u8.w1, r2^`, `FADD_IMM.v2f16 r2, r2^, #0x48C9C7F6`) */
@@ -187,25 +187,12 @@ pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), 
                 }
             }
         }
-        /* what read the earlier one, and what reads that, stands after
-         * the pair, in its order */
-        let mut late = [0u64; MAX_NODES / 64];
-        late[y as usize / 64] |= 1 << (y % 64);
-        let mut to = j;
-        let mut i = k;
-        while i < to {
-            let o = vs.order[i];
-            let reads = vs.nodes[o as usize].src.iter().any(
-                |s| matches!(*s, Val::Lane(v, _) | Val::Pair(v, _) if late[v as usize / 64] & (1 << (v % 64)) != 0),
-            );
-            if reads {
-                late[o as usize / 64] |= 1 << (o % 64);
-                vs.order[i..=to].rotate_left(1);
-                to -= 1;
-            } else {
-                i += 1;
-            }
-        }
+        /* the pair stands right after the earlier one
+         * (nir_opt_vectorize.c:560, `nir_after_instr(&alu1->instr)`),
+         * before what read either: the earlier one's readers stand after
+         * it already, the later one's after the later one */
+        vs.order.copy_within(k..j, k + 1);
+        vs.order[k] = y;
     }
     dce(vs, None);
     Ok(())

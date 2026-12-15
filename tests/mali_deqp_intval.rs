@@ -206,11 +206,30 @@ fn uniapi_bool_vs() {
     mali_ref::assert_matches("deqp_intval_uniapi_bool_vs");
 }
 
-/// Refused today; the lowering that lifts it removes the `ignore`.
+/// Refused in the fragment shader (the gl_FragColor lane text); the vertex
+/// shader is byte-equal ([`uniapi_mixm16_vertex_matches`]).
 #[test]
 #[ignore = "refused as a gap; checked by contract"]
 fn uniapi_mixm16() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16");
+}
+
+/// `uniform_api.random.8`'s vertex shader (13 factors: `ivecN`, `bvecN`
+/// and float compares beside a struct's `mat2` and `mat3` members) is
+/// byte-equal to Mesa's position and varying programs, their facts and FAU
+/// words (plan #494 fix-vs-chain-member16: nir/chain_step.rs lets the chain
+/// into `vs_model_mixed`; nir/narrowings.rs puts the two-lane `fadd` of a
+/// joined narrowing where the earlier one stood, as `nir_opt_vectorize`
+/// does). The fragment shader is a plain one, since the case's own is
+/// still refused.
+#[test]
+fn uniapi_mixm16_vertex_matches() {
+    let r = mali_ref::Reference::load("deqp_intval_uniapi_mixm16");
+    let fs = "varying mediump float v_vtxOut;\n\
+        void main (void) { gl_FragColor = vec4(v_vtxOut, v_vtxOut, v_vtxOut, 1.0); }\n";
+    let pair = mali_ref::compile_pair(&r.vs, fs).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
+    let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    assert!(d.is_empty(), "random.8's vertex shader differs from its reference:\n{}", d.join("\n"));
 }
 
 /// Refused today; the lowering that lifts it removes the `ignore`.
@@ -220,7 +239,12 @@ fn uniapi_mixm16odd() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16odd");
 }
 
-/// Refused today; the lowering that lifts it removes the `ignore`.
+/// Refused in the fragment shader (a cube look-up through a sampler array
+/// element other than the first); the vertex shader compiles with other
+/// words: its look-up reads the first element's descriptor (FAU
+/// `20001800`, Mesa's `20011801`), and its struct `mat4` member's
+/// `MKVEC.v2i16`s stand together before their `FADD_IMM.v2f16`s where Mesa
+/// puts each right before its own (nir/opt_move.rs `rebuild_together`).
 #[test]
 #[ignore = "refused as a gap; checked by contract"]
 fn uniapi_mixvec() {

@@ -15,7 +15,11 @@
 //! drawn with `tools/mali/deqp_ref.sh --instrument shim` (Mesa 26.2.1's
 //! G610 drm-shim through `tools/mali/drm_shim_ref.sh`), with
 //! `--uniform-values` except `rnd82` (`--zero-uniforms`); the three `tex_*`
-//! needed struct-member samplers bound (the note, section 6).
+//! needed struct-member samplers bound (the note, section 6). `rnd2` and
+//! `rnd83` (plan #494 fix-vs-chain-member16) are the pairs of the
+//! `tools/cts/deqp-es2-programs.sh` cache at da11eb6b, drawn the same way
+//! with `--uniform-values`: chains beside a struct's mediump matrix member
+//! that nir/chain_step.rs now gives to the mixed worklist model.
 //!
 //! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
 //! `deqp_intvalvs_*` reference on disk (`mali_ref::assert_contract`): each of
@@ -61,6 +65,9 @@ const LOWERED: &[&str] = &[
     "tex_ais8",
     "tex_nsa9",
     "tex_sia6",
+    /* plan #494 fix-vs-chain-member16: a chain beside a struct's `mat2`
+     * members in the mixed worklist model */
+    "rnd83",
 ];
 
 /// The [`LOWERED`] references whose vertex shader reads a cube: a build
@@ -71,7 +78,7 @@ const LOWERED: &[&str] = &[
 const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6"];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["rnd2"];
 
 /// The words of each reference's `vs.varying` region (Mesa's varying
 /// program, the one that holds the product of compares).
@@ -93,6 +100,8 @@ const VARYING_WORDS: &[(&str, usize)] = &[
     ("rnd82", 38),
     ("rnd90", 30),
     ("rnd94", 74),
+    ("rnd2", 76),
+    ("rnd83", 226),
     ("tex_ais8", 101),
     ("tex_nsa9", 110),
     ("tex_sia6", 79),
@@ -227,6 +236,44 @@ fn rnd90() {
 #[ignore = "refused as a gap; checked by contract"]
 fn rnd94() {
     mali_ref::assert_matches("deqp_intvalvs_rnd94");
+}
+
+/// `rnd94`'s vertex shader is byte-equal to Mesa's position and varying
+/// programs, their facts and FAU words; its fragment shader is still
+/// refused (the gl_FragColor lane text), so a plain one stands in. The
+/// `ivec2`'s `ICMP_OR.u32.eq` stands before the products'
+/// `FCMP_OR.v2f16.lt` that the `LSHIFT_AND.v2i16` reads first
+/// (nir/model_mixed.rs `move_compares16_late`).
+#[test]
+fn rnd94_vertex_matches() {
+    let r = mali_ref::Reference::load("deqp_intvalvs_rnd94");
+    let fs = "varying mediump float v_vtxOut;\n\
+        void main (void) { gl_FragColor = vec4(v_vtxOut, v_vtxOut, v_vtxOut, 1.0); }\n";
+    let pair = mali_ref::compile_pair(&r.vs, fs).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
+    /* drawn with its struct members set (`--uniform-values`) */
+    let d: Vec<String> =
+        mali_ref::differences_members(&r, &pair, true).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    assert!(d.is_empty(), "rnd94's vertex shader differs from its reference:\n{}", d.join("\n"));
+}
+
+/// `uniform_api.random.2`: bool and `bvecN` compares, `ivecN == 0`, float
+/// compares and a struct's `mat3` member, twelve factors. Compiles with
+/// other words ([`DIFFERS`]): the last factor's `ivec3 == ivec3(0)` and the
+/// `inot` of the bool words' `ior` that one `iand` reads stand in the
+/// other order (`ICMP_OR.u32.eq`, then `LSHIFT_OR.i32 .. .not`; Mesa's two
+/// `nir_move_comparisons` runs leave the `inot` first, which the vertex
+/// walk's one run and its `inot` move, nir/walk.rs, do not).
+#[test]
+#[ignore = "compiles with other words than Mesa's"]
+fn rnd2() {
+    mali_ref::assert_matches("deqp_intvalvs_rnd2");
+}
+
+/// `uniform_api.random.83`: `bvec4`, float, `vec4`, `vec3`, `vec2` and bool
+/// compares beside a struct's eleven `mat2` members, 27 factors.
+#[test]
+fn rnd83() {
+    mali_ref::assert_matches("deqp_intvalvs_rnd83");
 }
 
 /// `uniform_api.info_query.array_in_struct.sampler2D_samplerCube_vertex`: a

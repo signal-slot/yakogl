@@ -11,8 +11,8 @@
 //! | `bool_vs` | `value.assigned.by_value.render.basic.bool_vertex` | drm-shim | byte-equal (lower-intval-2) |
 //! | `bool_initial_vs` | `value.initial.render.basic.bool_vertex` | drm-shim | byte-equal (lower-intval-2) |
 //! | `mixm16odd` | `random.74` | drm-shim | vertex shader lowered (below); the pair is refused in the fragment shader |
-//! | `mixm16` | `random.8` | drm-shim | refused, vertex shader |
-//! | `mixvec` | `random.41` | drm-shim | refused, vertex shader (`textureCube` in it) |
+//! | `mixm16` | `random.8` | drm-shim | vertex shader byte-equal (plan #494 fix-vs-chain-member16; tests/mali_deqp_intval.rs `uniapi_mixm16_vertex_matches`); the pair is refused in the fragment shader |
+//! | `mixvec` | `random.41` | drm-shim | vertex shader compiles with other words; the pair is refused in the fragment shader (a cube array element) |
 //! | `texmixed` | `random.51` | drm-shim | refused, fragment shader (the vertex shader's struct-member look-ups compile since intval-lower-i1b) |
 //!
 //! The refused ones are `#[ignore]`d. `contract` checks every
@@ -25,12 +25,11 @@
 //! (fp32 programs, not what Mesa's GL path compiles for mediump shaders) and
 //! remade on the Mesa 26.2.1 drm-shim (`deqp_ref.sh --instrument shim
 //! --zero-uniforms`: struct members, so every uniform word is 0). Both are
-//! refused at the tip: `mixm16` in the vertex shader, `mixm16odd` in the
-//! fragment shader. `mixm16odd`'s shaders are those of
+//! refused at the tip in the fragment shader. `mixm16odd`'s shaders are those of
 //! `deqp_vsuniarr2_struct_nested`, drawn on drm-shim:
 //! `mixm16odd_vertex_matches_shim` compares the vertex shader against that
 //! reference's vertex regions (byte-equal since plan #377
-//! lower-intval-uniapi, nir.rs `vs_member16_measured`), and
+//! lower-intval-uniapi, nir/chain_step.rs's mixed worklist model), and
 //! `mixm16odd_words_equal_shim_twin` pins that the remade words are the
 //! twin's.
 //!
