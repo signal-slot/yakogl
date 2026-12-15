@@ -47,7 +47,7 @@
 19:37:27 Err:   serial@2800000
 19:37:27 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
 19:37:27 Serial#: <serial>
-19:37:27 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+19:37:27 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
 19:37:27 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
 19:37:27 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
 19:37:27 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
@@ -5051,7 +5051,7 @@
 19:38:36 Err:   serial@2800000
 19:38:36 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
 19:38:36 Serial#: <serial>
-19:38:36 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+19:38:36 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
 19:38:36 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
 19:38:36 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
 19:38:36 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
