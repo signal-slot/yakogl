@@ -76,3 +76,118 @@ The rules and the references (gm2_fcsel_3, _5) are in
 of varying lanes) take these forms. The selects are made in `vectorise`'s
 pair arms, which record no operand production, so `ADMITTED` does not
 change.
+
+## Cel fs fea0: the `&&` of two compares as a select's mask (plan #508 study-op-cel)
+
+Design only; no compiler code changes with this section. The references are
+Mesa 26.2.1 on drm-shim (`tools/mali/drm_shim_ref.sh run ... --uniform-values`,
+then `pan_ref_diff.py extract --draw`), original reductions with no glmark2
+text: `tools/mali/testdata/gm2_celop_1..4`.
+
+### What fea0 makes that nothing admits
+
+Cel's last `if` (the specular step) has the condition `a && b` of two fp16
+compares. The front end makes it one `iand` of the two 16-bit masks, and the
+flattened `if`'s selects of the colour are `bcsel(iand(fcmp, fcmp), t, e)`.
+The refusal does not come from an `ADMITTED` production. `select`'s
+production gates never run; no `prods` bit is outside `ADMITTED`. It comes
+from the select arms of `vectorise` (`nir_fs/vectorise.rs`):
+
+- fea0's compares read lit arithmetic (`normalize`, `pow`, `max`), so
+  `plain_cmp` (`nir_fs/lane_tree.rs`) is false. The local colour gets no
+  `Fs::vsel` lanes (`walk_if16`), and the `vsel` arms of
+  mali-fragcolor-lane.md do not take the pair.
+- The pair of xy selects (pair 0) falls through to the generic
+  flattened-`if` arm (`(Bcsel, Bcsel) if sa[0] == sb[0]`, the cflow_68 /
+  vbranch_1 arm). That arm calls `cmp_node` on the condition, and
+  `cmp_node` takes only one `Fcmp` of uniforms, constants or varying lanes.
+  On the `Iand` it returns `FsOperandForm` at its first `let ... else`.
+
+So the production is **a select's mask that is the `iand` of two fp16
+compares**, in the condition of a flattened `if`. Its message is the generic
+FS_OPERAND text. The same stop is reached by gm2_celop_2, _3 and _4. On
+main, gm2_celop_1 (constant sides) compiles but differs from its reference;
+see below.
+
+### Mesa's listing
+
+Mesa keeps each compare as an `FCMP_OR.v2f16 .. .m1` of one lane and ands
+the two masks with `LSHIFT_AND.v2i16`. The first operand of the `&&` is read
+through its low half, the second whole, with a zero shift. The select reads
+the result through its low half. The compares and the `and` stand just
+before the first select that reads the mask (`nir_move_comparisons`).
+
+| Reference | Shape | Mesa |
+|---|---|---|
+| gm2_celop_1 | a local colour of constants set again under `a && b` (two compares of varying lanes) | `FCMP_OR.v2f16.lt.m1 r1, 0x0, r1^.h00, 0x0`, `FCMP_OR.v2f16.lt.m1 r0, 0x34000000.h11, r0^.h00, 0x0`, `LSHIFT_AND.v2i16 r0, r1^.h00, 0x0.b00, r0^`, then gm2_fcsel_2's vector select: `MUX.v2i16 r1, u2.w0, u2.w1, r0.h00` (words 0x34CD0000, 0x38CD0000) and `MUX.v2i16 r0, 0x0, 0x0, r0^.h00` of z |
+| gm2_celop_2 | gm2_fcsel_3's blend (`0.7 * k + 0.3 * c`) under `a && b` | gm2_fcsel_3's arms with the mask of _1: `LSHIFT_AND.v2i16 r0, r1^.h00, 0x0.b00, r0^`, `FMA.v2f16 r1, u3.w1, r3, r1^`, `MUX.v2i16 r1, r3^, r1^, r0.h00`, and the z lane's folded pair `MUX.v2i16 r2, u3.w0, u3.w0, r2^.h00` read by `MUX.v2i16 r0, r2^.h00, r2^.h11, r0^.h00` |
+| gm2_celop_3 | gm2_fcsel_5's chain, its third condition `a && b` | gm2_fcsel_5's arms with `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00, r1^` of the two compares (first operand the `&&`'s first): `FMA.v2f16 r2, u3.w0, r3.h00, u3.w1`, `MUX.v2i16 r2, r3^.h00, r2^.h00, r0.h00`, `FMA.v2f16 r3, u3.w0, r1, u3.w1`, `MUX.v2i16 r0, r1^, r3^, r0^.h00` |
+| gm2_celop_4 | fea0's shape at large: three thresholds on lit arithmetic (attenuation, facing ratio, specular power), the last `a && b` and a blend with white | the tail has fea0's operations in fea0's order (only constants and their FAU slots differ): the facing compare `FCMP_OR.v2f16.lt.m1 r1, r1^.h00, r4^.h00, 0x0` on `mix`'s `FMA.v2f16 r4, r4^.h00, u4.w0, u4.w1` of `FADD.v2f16.clamp_0_inf r4, r0, 0x0.neg`, then the `&&`'s `FCMP_OR.v2f16.lt.m1 r2, u6.w0, r2^.h00, 0x0`, `FCMP_OR.v2f16.lt.m1 r0, 0x0, r0^.h00, 0x0`, `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00, r2^`, and the selects and blends of gm2_celop_3 |
+
+`max(lambert, 0.0)` in gm2_celop_4 (and in fea0) is one
+`FADD.v2f16.clamp_0_inf` of a pair: `nir_opt_vectorize` pairs it with
+another lane of lit arithmetic across the `if`s. This is mali-fragcolor-lane.md's
+CMP_PAIR.
+
+### The rule
+
+1. **The mask of `iand(c1, c2)`.** `c1` and `c2` are two fp16 compares, each
+   one the select arms already take alone (today: `plain_cmp`'s). The mask
+   is a lone node `Iand` of the two lone compare nodes (`mask_node` for
+   each), emitted as `LSHIFT_AND.v2i16 m, c1.h00, 0x0.b00, c2`. Place the
+   compares and the `Iand` where the first select that reads them stands.
+   `plain_cmp`, `mask_node` and `cmp_node` should take this form in the same
+   places they take one compare. The `vsel` walk (`walk_if16`'s `whole`)
+   and `vsel_select` / `vsel_operand` / `const_select` then see the `&&` as
+   a plain compare.
+2. **Order.** The `iand`'s sources keep the front end's order: the `&&`'s
+   left compare is the `.h00` operand. The same mask is made once for all
+   the selects that read it (`nir_opt_cse`), as `cmp_node` already does for
+   one compare.
+
+Measured with a local experiment (not committed) that made `plain_cmp` and
+`mask_node` take an `iand` of two plain compares:
+
+- gm2_celop_1 became byte-equal.
+- No other reference of `tools/mali/testdata` changed its verdict or words
+  (`tools/mali/route.sh measure`, then `compare`, before and after; no
+  landing rule broken).
+- gm2_celop_2 and _3 moved on to ColourForm. Inside `mask_node`, the
+  `&&`'s compare operand reached `lane_tree` → `pair_node` → `vectorise` of
+  the lanes `(Normal.z, Normal.x)`, which the varying-lanes arm refuses. A
+  sub-compare of the `&&` must be built as a lone lane (`lane_tree`'s lone
+  forms, as `mask_node` builds it for one compare), not paired. Once that
+  holds, these two references are the check of rule 1 on the
+  gm2_fcsel_3 / _5 arms.
+- fea0 and gm2_celop_4 did not move. Their compares are not plain, so they
+  still reach the generic arm's `cmp_node`.
+
+### What must stay refused
+
+- **Compares on lit arithmetic (CMP_PAIR).** In the same experiment,
+  `plain_cmp` was also widened to every fp16 compare. gm2_nonfin_5 then
+  went from refused to compiled with words that are not Mesa's (rule 2 of
+  `route.sh compare`; its first differing word is the pairing of
+  `max(dot(N, L), 0.0)`), which is what mali-fragcolor-lane.md section 4
+  recorded. fea0 and gm2_celop_4 then stopped at `lane_tree`'s last arm
+  (ColourForm: lit arithmetic as a lone lane). The `iand` rule must
+  therefore require each of its two compares to be admitted on its own, and
+  must not widen `plain_cmp` for the compares themselves.
+- `iand` of a compare and a boolean that is not a compare, an `ior`, an
+  `inot` or a nest of `&&`s: no reference draws them.
+- The generic arm's restriction stays as it is: sides other than uniforms,
+  unless the compare reads a varying lane.
+- `ADMITTED` does not change. Admitting `Op` second in a sum broke dEQP
+  references (section 1), and this cause needs no operand production.
+
+### What this means for fea0
+
+Rule 1 alone does not change fea0's verdict. Its `&&` joins compares of lit
+arithmetic, so fea0 keeps the FS_OPERAND text at the same `cmp_node` until
+CMP_PAIR is lowered: the pairing of the compares' operand trees across the
+`if`s (gm2_nonfin_5, gm2_celop_4). Then fea0 needs rule 1 on top. fea0's
+Mesa program (drawn on the host and not committed, because its source is
+glmark2 text) ends with the same operations as gm2_celop_4's, from the
+facing compare to the `MKVEC.v2i16` of the colour. Only the constants and
+which of them are pushed differ. gm2_celop_4 is the reference for the shape
+of the whole shader.
