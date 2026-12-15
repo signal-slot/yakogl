@@ -238,8 +238,8 @@ FMA.v2f16 r1, r2^, r1^, 0x0.neg                    the (b, a) pair times it; x, 
 
 ### 4.3 The rules
 
-Each rule is a scratch change measured against the references and then
-reverted. None is on main.
+The study measured each rule as a scratch change and reverted it. Plan
+#508 fix-tex-terrain then lowered rules 1 to 3 (section 4.5).
 
 1. **A reciprocal step (c549).** The `multi_forms` step set also takes an
    fp16 `frcp` of a step operand and the fp16 uniform lane it reads, when
@@ -296,3 +296,64 @@ reverted. None is on main.
 The new pairs go through `tests/shaderc71_mali_testdata.rs` (the V3D back
 ends) like every pair of tools/mali/testdata. They are not in
 tools/mali/testdata/cases.txt, the pan_shc control list.
+
+### 4.5 The lowering (plan #508 fix-tex-terrain)
+
+`nir_fs/coords16.rs` implements rules 1 to 3 on the TEX_MULTI route.
+gm2_terrtex_1, _2 and _3 are byte-equal, words and facts
+(`tests/mali_gm2_terrain_tex.rs`). glmark2's c549 compiles. 4d26 is still
+refused at its lit colour, as section 4.3 item 4 says.
+
+1. **The reciprocal step.** `multi_forms` takes an fp16 `frcp` of a
+   uniform lane as a step node, and the uniform when only such a `frcp`
+   reads it.
+2. **The uniform pair leaf.** `coord_pair` takes the two fp16 lanes of one
+   uniform word (`uniform_word`: `UboLayout::half` gives one word, halves
+   0 and 1) as that word. A coordinate node equal to one already before
+   the look-up is reused. So 4d26's look-ups at `st` read one
+   `fadd(fmul(<u_tile>, <v>), <u_shift>)`, which the late fusion makes
+   Mesa's `FMA.v2f16 r2, u2.w0, r2^, u2.w1`. The widening and the
+   `MOV.i32` copies into each look-up's staging words then come as Mesa
+   has them. `multi_forms` admits that coordinate, its product, and
+   uniforms that only it reads.
+3. **The colour.**
+   - `multi_forms` admits as colour operands an `ffma` (`mix`, the dot
+     chain), an `frsq` (normalize) and a uniform of one component
+     (`UboLayout::row_comps` 1: c549's `h`, 4d26's `alpha`). The lanes of
+     a `vec4` uniform stay refused, because Mesa reads the uniform word
+     whole (`tests/mali_tex_multi.rs`, "the colour reading a uniform").
+   - `colour_const_up` is nir_opt_algebraic.py:2394 on the one-lane fp16
+     products, run after `pair_coords`. In `fmul(fmul(a, b), #c)` the
+     inner product is read once and neither `a` nor `b` is a constant;
+     the inner node becomes `fmul(a, #c)` in place and the outer becomes
+     `fmul(<that>, b)`. `0.5 * normalize(n) + 0.5` then fuses to
+     `ffma(n * 0.5, rsq, 0.5)`.
+   - `colour_pairs` runs after `multi_forms`, before the late fusion. It
+     is `nir_lower_alu_width`'s pairs of a 16-bit vector operation. From
+     the stores of colour lanes 0 and 1 (and 2 and 3), two one-lane nodes
+     of one IR operation (`Fs::origin`, the pass) and one kind
+     (`fadd`, `fmul`, `ffma`, `fneg`), each read once, become one
+     two-lane node where the first stood. This repeats down the operands.
+     A pair of operands is one of these:
+     - constants, which become a pair of halves;
+     - one value in both lanes, read as its half;
+     - the two texels of a look-up's word (`texel_word`) or a two-lane
+       node's lanes, read as that word;
+     - two different values, which become a `vec2` right before the node
+       (`MKVEC.v2i16`; a constant in it is its fp16 half).
+
+     Only a chain with such a `vec2` in it is paired here. c549's `(dx,
+     dy)` and 4d26's `(1.0, alpha)` have one. A chain over texel words
+     and constants alone, such as gm2_constfold_4, gm2_tilt_* or the
+     `mix` of _3, is left to the colour's own pairing, which already
+     draws it as Mesa does. A chain deeper than 32 nodes is left alone too.
+
+What stays refused, unchanged: gm2_terrtex_4 (the tangent frame) and _5
+(4d26 whole: the light's fp32 vector, `pow`, the range select, the matrix
+uniform). With `multi_forms`' colour check let through (scratch), _4
+compiles with three words more than Mesa's. _5 stops at `emit_row`, which
+has no fp16 `flog2` (Mesa computes `pow` at fp32: `FREXPE`, `FLOGD`,
+`FMA_RSCALE.f32`, `FEXP.f32`). This is bump 77c5's lit colour
+(docs/notes/mali-tex-multi.md section 5). 4d26 compiles only once that gap
+is lowered, so terrain's crash (rc 134, plan #508 t6-terrain-crash) stays
+until then.

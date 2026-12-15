@@ -52,8 +52,10 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     if multi16(f) {
         tilt_steps(f)?;
         pair_coords(f)?;
+        colour_const_up(f);
         nir::dce(&mut f.nir, None);
         multi_forms(f)?;
+        colour_pairs(f, store0)?;
     }
     let mut inots = f.nir.inverted_guards();
     f.nir.invert_ladder(&mut inots, read16(f))?;
