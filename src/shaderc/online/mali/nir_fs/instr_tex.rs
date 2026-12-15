@@ -76,8 +76,9 @@ pub(super) fn instr_tex(
          * r2, u2.w0.h0` then the 8.8 chain, [`select`]); the direction's
          * lanes as a cube's at level 0, raw varying lanes and the
          * link's constant among them, of the shapes the implicit arm
-         * takes ([`cube_dir_measured`]; fstex_cubebias_uni). A bias
-         * that is no uniform lane, or a highp shader's: no reference */
+         * takes ([`cube_dir_measured`]; fstex_cubebias_uni). The bias
+         * is any of [`bias_taken`]'s forms; a highp shader's look-up has
+         * no reference */
         ir::Op::Tex {
             dim: ir::TexDim::Cube,
             shadow: false,
@@ -89,19 +90,18 @@ pub(super) fn instr_tex(
             offset: None,
         } if !prec.highp => {
             let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
-            let bias = lane(vals, bias, 0);
-            if !cube_dir_measured(f, m, coord, dir, false) {
+            /* a uniform's lane, or a varying's lane read raw at fp32 as
+             * the direction's (deqp_texlook_tf_cube_bias: `v_lodBias`
+             * packed after `v_texCoord` in one `.v4` load, `FMA.f32
+             * .clamp_m1_1 r0, r0^, ..` of its word, [`bias_lane`]), or a
+             * computed or constant bias ([`bias_taken`]); one that folds to
+             * zero is the implicit level's look-up */
+            let bias = bias_taken(f, lane(vals, bias, 0))?;
+            if !cube_dir_measured(f, m, coord, dir, bias == Val::Undef) {
                 return Err(MaliError::TexCoord);
             }
             if sampler_array_element(m, sampler) {
                 return Err(MaliError::TexArrayElement);
-            }
-            /* a uniform's lane, or a varying's lane read raw at fp32 as
-             * the direction's (deqp_texlook_tf_cube_bias: `v_lodBias`
-             * packed after `v_texCoord` in one `.v4` load, `FMA.f32
-             * .clamp_m1_1 r0, r0^, ..` of its word, [`bias_lane`]) */
-            if f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
-                return Err(MaliError::TexKind);
             }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
             f.origin[n as usize] = at as u16;
@@ -331,12 +331,9 @@ pub(super) fn instr_tex(
                 return Err(MaliError::TexCoord);
             }
             let bias = match lod {
-                ir::TexLod::Bias(b) => lane(vals, b, 0),
+                ir::TexLod::Bias(b) => bias_taken(f, lane(vals, b, 0))?,
                 _ => Val::Undef,
             };
-            if bias != Val::Undef && f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
-                return Err(MaliError::TexKind);
-            }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
             f.origin[n as usize] = at as u16;
             let mut t = TexLookup::new(sampler, TexCoord::Computed, None, false, at, n);
@@ -352,8 +349,8 @@ pub(super) fn instr_tex(
          * `COMPUTED_BIAS`, the coordinate's two fp32 words and the bias's
          * 8.8 word as a cube's bias is built (pan_nir_lower_tex.c:938-940,
          * [`select`]); the bias a uniform's lane, widened, or a varying's
-         * lane read raw ([`bias_lane`]). Another coordinate or bias, a
-         * highp shader's: no reference */
+         * lane read raw ([`bias_lane`]), or another of [`bias_taken`]'s
+         * forms. Another coordinate, a highp shader's: no reference */
         ir::Op::Tex {
             dim: ir::TexDim::D2,
             shadow: false,
@@ -371,9 +368,7 @@ pub(super) fn instr_tex(
              * projection's look-up ([`TexLookup::proj`]) of the divide's
              * raw lanes, whose nodes no one else reads */
             if let Some(src) = proj_divide(f, s, t) {
-                if f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
-                    return Err(MaliError::TexKind);
-                }
+                let bias = bias_taken(f, bias)?;
                 let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
                 f.origin[n as usize] = at as u16;
                 let mut t = TexLookup::new(sampler, TexCoord::Computed, None, false, at, n);
@@ -392,9 +387,7 @@ pub(super) fn instr_tex(
                 if comps != Some(2) {
                     return Err(MaliError::TexCoord);
                 }
-                if f.uniform_dword(bias).is_none() && bias_lane(f, bias).is_none() {
-                    return Err(MaliError::TexKind);
-                }
+                let bias = bias_taken(f, bias)?;
                 let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [Val::Undef; 3], bits: 16, width: 1 })?;
                 f.origin[n as usize] = at as u16;
                 let mut t = TexLookup::new(sampler, TexCoord::Varying(v), None, false, at, n);
@@ -612,6 +605,61 @@ pub(super) fn proj_divide(f: &Fs<'_>, s: Val, t: Val) -> Option<[Val; 3]> {
 /// (deqp_texlook_tf_cube_bias). Some((location, lane)).
 pub(super) fn bias_lane(f: &Fs<'_>, v: Val) -> Option<(u8, u8)> {
     f.input_lane(v).filter(|&(loc, _)| (loc as usize) < MAX_VARYINGS)
+}
+
+/// The bias a mediump look-up keeps, as `va_lower_tex` lowers it
+/// (`build_lod_bias_clamp`, pan_nir_lower_tex.c:144-149): `Val::Undef` for
+/// a bias that folds to the constant zero, which Mesa's look-up drops (a
+/// plain `.computed` with no bias word, deqp_texmiscres_tk_rnd_bias_zero);
+/// any other constant, whose 8.8 word Mesa folds and pushes
+/// (deqp_fmaloc_tk_rnd_bias: `MOV.i32 r2, u2.w0` of `0x400`, [`bias_word`]);
+/// a uniform's lane or a raw varying lane ([`bias_lane`]); two raw varying
+/// lanes in fp32 ([`bias_pair`]); or another computed lane, an fp16 tree
+/// widened at the look-up (deqp_texmiscres_tk_rnd_cube_bias_const's `b +
+/// 0.75`: `FADD.v2f16`, `F16_TO_F32`), whose forms the selection checks as
+/// a cube direction's lane ([`cube_lane`]). Anything else: `TexKind`.
+pub(super) fn bias_taken(f: &Fs<'_>, v: Val) -> Result<Val, MaliError> {
+    match v {
+        Val::Const(0) => Ok(Val::Undef),
+        Val::Const(_) => Ok(v),
+        _ if f.uniform_dword(v).is_some() || bias_lane(f, v).is_some() || bias_pair(f, v).is_some() => Ok(v),
+        _ if f.alu_of(v).is_some() => Ok(v),
+        _ => Err(MaliError::TexKind),
+    }
+}
+
+/// A bias that is a sum of two different raw varying lanes, or a product
+/// of two, each a texture argument's mediump read: lower_precision makes it
+/// `f2f32(op(f2fmp(a), f2fmp(b)))`, which the late rule "if an opcode is
+/// surrounded by conversions, remove the conversions" makes fp32 on the
+/// loads' words (nir_opt_algebraic.py:4176-4178; deqp_texmisc_tk_rnd
+/// _cube_bias's `c + b`, `FADD.f32 r0, r1^, r0^`; deqp_texmiscres_fcm_rnd
+/// _cube_bias_neg's `b * float(b)`, `FMA.f32 r2, r2^, r2^, 0x0.neg`). A sum
+/// of one lane twice is no such pair: the early rule makes it `a * 2.0`,
+/// whose constant is no conversion, so it stays fp16 (`FADD.v2f16 r2,
+/// r2^.h00, r2^.h00` after the late `fmul(a, 2.0)` to `fadd(a, a)`,
+/// deqp_texmiscres_tk_rnd_bias_sum_dead_cubes). Some((op, the two lanes)).
+pub(super) fn bias_pair(f: &Fs<'_>, v: Val) -> Option<(Alu, [(u8, u8); 2])> {
+    let (op @ (Alu::Fadd | Alu::Fmul), s) = f.alu_of(v)? else { return None };
+    let raw = |v: Val| if f.alu_of(v).is_none() { bias_lane(f, v) } else { None };
+    let (a, b) = (raw(s[0])?, raw(s[1])?);
+    (op == Alu::Fmul || a != b).then_some((op, [a, b]))
+}
+
+/// The raw varying lanes a look-up's bias reads as the loads' fp32 words
+/// ([`bias_lane`], [`bias_pair`]), each once.
+pub(super) fn bias_raw_lanes(f: &Fs<'_>, v: Val) -> [Option<(u8, u8)>; 2] {
+    match (bias_lane(f, v), bias_pair(f, v)) {
+        (Some(l), _) => [Some(l), None],
+        (None, Some((_, [a, b]))) => [Some(a), (a != b).then_some(b)],
+        _ => [None, None],
+    }
+}
+
+/// A bias that is an fp16 tree, widened at the look-up ([`bias_taken`]):
+/// computed, and neither a raw varying lane nor a raw pair.
+pub(super) fn bias_fp16(f: &Fs<'_>, v: Val) -> bool {
+    f.alu_of(v).is_some() && bias_lane(f, v).is_none() && bias_pair(f, v).is_none()
 }
 
 /// The two computed lanes of a cube face ([`cube_face`]) in the direction's

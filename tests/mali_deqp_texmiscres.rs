@@ -37,10 +37,20 @@ const LOWERED: &[&str] = &[
      * (plan #435 texlook-lower, nir_fs.rs `TexLookup::proj`, `bias_word`) */
     "tk_proj_vec3_bias",
     "tk_proj_vec4_bias",
+    /* fix-tex-bias: an fp16 bias widened at the look-up (instr_tex.rs
+     * `bias_fp16`) and a raw pair's fp32 bias before a projection's
+     * divide (`bias_pair`) */
+    "tk_rnd_cube_bias_const",
+    "tk_rnd_proj_bias_whole",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* fix-tex-bias: the fragment shader byte-equal (a raw pair's fp32
+     * bias, `bias_pair`); the vertex shader still stores the varying `f`
+     * that Mesa's link removes (it does so with no bias too) */
+    "fcm_rnd_cube_bias_neg",
+];
 
 /// The references whose vertex shader a lowering step made byte-equal while
 /// the pair is still refused by its fragment shader: their
@@ -141,9 +151,9 @@ fn fcm_rnd_conv_const() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_conv_const");
 }
 
-/// `shaders.random.texture.fragment.37`: a lone fp16 `Fneg` (`nir_fs.rs:4015`) before a cube look-up with a computed bias (step 6, then step 5).
+/// `shaders.random.texture.fragment.37`: a lone fp16 `Fneg` (`nir_fs.rs:4015`) before a cube look-up with a computed bias (step 6, then step 5). Compiles since fix-tex-bias; its vertex shader keeps a varying Mesa's link removes ([`DIFFERS`]).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[ignore = "compiles with other vertex words than Mesa's; checked by contract"]
 fn fcm_rnd_cube_bias_neg() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_cube_bias_neg");
 }
@@ -188,9 +198,8 @@ fn tk_rnd_bias_zero_dead_cube() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_zero_dead_cube");
 }
 
-/// `shaders.random.texture.fragment.77`: `textureCube(a, vec3(d, c, -3), b + 0.75)` after a dead 2D look-up (step 5).
+/// `shaders.random.texture.fragment.77`: `textureCube(a, vec3(d, c, -3), b + 0.75)` after a dead 2D look-up (step 5; byte-equal since fix-tex-bias).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_cube_bias_const() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_cube_bias_const");
 }
@@ -209,9 +218,8 @@ fn tk_rnd_proj_bias_comp() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_bias_comp");
 }
 
-/// `shaders.random.texture.fragment.81`: `texture2DProj(a, d, c + b)`, a varying read whole and a bias sum (step 4).
+/// `shaders.random.texture.fragment.81`: `texture2DProj(a, d, c + b)`, a varying read whole and a bias sum (step 4; byte-equal since fix-tex-bias).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_proj_bias_whole() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_bias_whole");
 }
@@ -361,4 +369,66 @@ fn vertex_words_lowered() {
 #[test]
 fn contract() {
     mali_ref::assert_contract("deqp_texmiscres_", LOWERED, DIFFERS);
+}
+
+/* ---- fix-tex-bias: the references `tools/mali/testdata/deqp_texbias_*` ---- */
+
+/// The `deqp_texbias_*` references (fix-tex-bias, drawn with
+/// `tools/mali/deqp_ref.sh --instrument shim` from the pairs of a host
+/// measure at `4d948036`) that compile byte-equal, without the prefix.
+const TEXBIAS_LOWERED: &[&str] = &["tk_rnd_cube_const", "tk_rnd_proj_const", "tk_rnd_proj_const_sat"];
+
+/// `shaders.random.texture.fragment.147`: `textureCube(i, j.tsp, f)`, the constant bias 1.0 as its folded 8.8 word (`0x100`) pushed.
+#[test]
+fn texbias_tk_rnd_cube_const() {
+    mali_ref::assert_matches("deqp_texbias_tk_rnd_cube_const");
+}
+
+/// `shaders.random.texture.fragment.6`: `texture2DProj(a, b, float(false) + 8.75)`, a projection with the constant bias 8.75 (`0x8C0`).
+#[test]
+fn texbias_tk_rnd_proj_const() {
+    mali_ref::assert_matches("deqp_texbias_tk_rnd_proj_const");
+}
+
+/// `shaders.random.texture.fragment.29`: `texture2DProj(d, f, float(e))` of the constant 210.0, clamped to 16.0 in the folded word (`0x1000`).
+#[test]
+fn texbias_tk_rnd_proj_const_sat() {
+    mali_ref::assert_matches("deqp_texbias_tk_rnd_proj_const_sat");
+}
+
+/// `shaders.random.texture.fragment.84`: `texture2D(a, d, float(c) + b)`, the fp16 bias `19.0 + b` of a lane in the coordinate's own `.v3` load; refused as `TexCoordShared` (the coordinate's load holds a converted lane).
+#[test]
+#[ignore = "refused as a gap; checked by contract"]
+fn texbias_tk_rnd_2d_sum_shared() {
+    mali_ref::assert_matches("deqp_texbias_tk_rnd_2d_sum_shared");
+}
+
+/// The contract of every `deqp_texbias_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn texbias_contract() {
+    mali_ref::assert_contract("deqp_texbias_", TEXBIAS_LOWERED, &[]);
+}
+
+/// A bias that folds to the constant 0.0 is Mesa's plain look-up, `.computed`
+/// with no bias word (`deqp_texmiscres_tk_rnd_bias_zero`): the fragment
+/// shader compiles to the words of the same look-up with no bias, for a 2D
+/// look-up at a whole `vec2` varying and for a cube look-up
+/// (instr_tex.rs `bias_taken`).
+#[test]
+fn zero_bias_is_the_plain_look_up() {
+    const VS: &str = "attribute vec4 a_pos;\nattribute vec4 a_uv;\nvarying mediump vec2 v_uv;\nvarying mediump vec3 v_dir;\nvoid main()\n{\n    gl_Position = a_pos;\n    v_uv = a_uv.xy;\n    v_dir = a_uv.xyz;\n}\n";
+    let fs = |look_up: &str| {
+        format!(
+            "precision mediump float;\nuniform sampler2D s;\nuniform samplerCube c;\nvarying mediump vec2 v_uv;\nvarying mediump vec3 v_dir;\nconst bool z = false;\nvoid main()\n{{\n    gl_FragColor = {look_up};\n}}\n"
+        )
+    };
+    for (biased, plain) in [
+        ("texture2D(s, v_uv, float(z) * 3.0)", "texture2D(s, v_uv)"),
+        ("textureCube(c, v_dir, float(z))", "textureCube(c, v_dir)"),
+    ] {
+        let a = mali_ref::compile_pair(VS, &fs(biased)).unwrap_or_else(|e| panic!("{biased}: refused: {e}"));
+        let b = mali_ref::compile_pair(VS, &fs(plain)).unwrap_or_else(|e| panic!("{plain}: refused: {e}"));
+        assert_eq!(a.fs.code, b.fs.code, "{biased}: other fragment words than {plain}");
+        assert_eq!(a.digest(), b.digest(), "{biased}: another program than {plain}");
+    }
 }
