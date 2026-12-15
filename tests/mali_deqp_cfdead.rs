@@ -65,6 +65,12 @@ const MATCHED: &[&str] = &[
     // column's sum (plan #387 mali-train-5d, step FC-R4a: nir_fs.rs
     // `column_lanes`)
     "rl_mat2_sub",
+    // `i.ragb` and the cf-dead fragment shader's `j.bgra`: colour words of
+    // two lanes of one load in two pairs, `MKVEC.v2i16` of the halves of
+    // two conversions, one with its odd lane low (plan #494
+    // fix-halfswap-c1, nir_fs/halfswap.rs)
+    "fs_float_cond_dead",
+    "vs_const_nested",
 ];
 
 fn name(short: &str) -> String {

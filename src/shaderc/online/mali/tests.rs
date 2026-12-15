@@ -1388,7 +1388,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         (FS, "precision mediump float; void main(){ }", MaliError::NoColour),
         /* 1e-6 is an fp16 subnormal */
         (FS, "precision mediump float; void main(){ gl_FragColor = vec4(1.0e-6, 0.0, 0.0, 1.0); }", MaliError::Fp16Inexact),
-        (FS, "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v.xzyw; }", MaliError::ColourForm),
+        /* a colour word of two lanes of one load in two pairs is Mesa's
+         * `MKVEC.v2i16` of the halves (`v.xzyw`, halfswap C1,
+         * nir_fs/halfswap.rs); an operation on such lanes is not */
+        (FS, "precision mediump float; varying vec4 v; void main(){ gl_FragColor = -v.yzwx; }", MaliError::ColourForm),
         /* a swapped pair as a colour word is Mesa's swapped conversion
          * (`v.yxzw`, deqp_fsopform_ho_rnd_expr89); the pair read swapped,
          * then in order, has no reference */

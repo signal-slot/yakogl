@@ -16,7 +16,7 @@
 //! `mediump_vec4_abba`, `mediump_vec3_xyyx` and `float_to_mat4` (plan
 //! #377's lower-equal-lanes: a mediump matrix varying's columns stored
 //! whole, each converted where it is read; `docs/notes/mali-deqp-varylink.md`).
-//! `prec_mixed`, `scalar_uniform` and `int_to_mat2` compile with other words than Mesa's
+//! `prec_mixed`, `scalar_uniform`, `int_to_mat2` and `vec_uniform` compile with other words than Mesa's
 //! ([`DIFFERS`]). Every other reference's test is `#[ignore]`d. `contract`
 //! checks every `deqp_varylink2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling and
@@ -43,7 +43,10 @@ mod mali_ref;
 /// `int_to_mat2`'s fragment shader pairs the loaded lane with the
 /// propagated 0.0 otherwise than Mesa (`U16_TO_U32` for column 0's `(x,
 /// 0.0)`, `MKVEC.v2i16` for column 1's `(0.0, x)`).
-const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2"];
+/// `vec_uniform` links since plan #494 fix-halfswap-c1: its fragment
+/// program is Mesa's, its vertex shader's varying program loads and stores
+/// in another order than Mesa's.
+const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform"];
 
 /// `out0 = in0.grg`: Mesa merges lane 2 into lane 0 at the link and stores
 /// two lanes (`VAR0.xy`); the fragment shader converts lanes 0 and 1 as a
@@ -133,10 +136,12 @@ fn loop_bcast() {
 
 /// `v_color = vec4(i + h, g, f, b)` with `g` a uniform: Mesa stores `g` as a
 /// plain interpolated lane of the one smooth vec4, at word 3 (nir.rs
-/// `fill`). The vertex shader compiles; the program's fragment shader reads
-/// the load's lanes as `(x, w, y, z)`, a colour form not lowered.
+/// `fill`). The program's fragment shader reads the load's lanes as `(x,
+/// w, y, z)`: Mesa's two `MKVEC.v2i16` of the halves of the conversions
+/// (nir_fs/halfswap.rs). Its vertex shader's varying program loads `i`
+/// before the first store's address where Mesa loads it after ([`DIFFERS`]).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[ignore = "compiles with other words than Mesa's: the vertex varying program's order"]
 fn vec_uniform() {
     mali_ref::assert_matches("deqp_varylink2_vec_uniform");
 }

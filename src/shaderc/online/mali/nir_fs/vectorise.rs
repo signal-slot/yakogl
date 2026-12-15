@@ -948,6 +948,8 @@ pub(super) fn vectorise(
                      * of the load of `g, d, e, f`: Mesa's `MKVEC.v2i16 r1,
                      * r2.h0, r0.h0`, link_varyread_bx49) */
                     P::Leaf(Leaf::Lanes { k, c: i, e: k, d: j })
+                } else if halfswap::colour_lanes(f, a, b, (k, i, j)) {
+                    P::Leaf(Leaf::Lanes { k, c: i, e: k, d: j })
                 } else {
                     return Err(MaliError::ColourForm);
                 }
