@@ -1295,7 +1295,8 @@ pub struct Module<'a> {
     /// temporaries: the front end allocates them before `main`'s body
     /// (lower.rs `declare_globals`). GLSL's passes treat a global apart
     /// from a local (`do_tree_grafting` grafts no global,
-    /// opt_tree_grafting.cpp:391-395); only the Mali shader NIR reads it.
+    /// opt_tree_grafting.cpp:391-395); only the Mali back end reads it (the
+    /// shader NIR, and the fragment walk's grafting, nir_fs/order.rs).
     pub global_locals: u16,
     /// Vertex attributes, or fragment inputs, in ascending location.
     pub inputs: &'a [IoDecl<'a>],

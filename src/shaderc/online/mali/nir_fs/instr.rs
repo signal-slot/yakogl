@@ -228,6 +228,29 @@ pub(super) fn instr_io(
              * `S32_TO_F32 r0, r0^` then `FADD.f32 r0.h0, r0^, 0x0.neg`;
              * [`Fs::narrowed`], [`int_colour16`]) */
             let temporary = m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty());
+            /* an integer's float of an fp16 value's integer that a
+             * constructor's temporary takes: no `f2fmp` meets the `i2f32`
+             * in GLSL IR (the narrowing is at the copy to the variable), so
+             * NIR sees `i2f32(f2i32(f2f32(a)))` and folds it to `ftrunc`
+             * (`~i2f32(f2i32(a@32))`, nir_opt_algebraic.py:1250) before
+             * `f2i32(f2f32(a))` becomes `f2i32(a)`: dEQP's `vec4(in0, in1,
+             * in2)` of `int in0 = int(v_in0 * 1.0025)` is `F16_TO_F32`,
+             * `FROUND.f32.rtz`, then `FADD.f32 .h0` at the variable
+             * (deqp_fcfp16_vcomb_int_ivec2_int_vec4; a `float(in0)` straight
+             * to the variable is `i2fmp`, `F16_TO_S32` then `S32_TO_F32`,
+             * deqp_fcfp16_int_to_float) */
+            if !prec.highp && temporary {
+                for (i, t) in lanes.iter_mut().enumerate() {
+                    if write_mask & (1 << i) == 0 {
+                        continue;
+                    }
+                    if let Some((Alu::I2f, [p, ..])) = f.alu_of(*t) {
+                        if let Some((Alu::F2i32, [a, ..])) = f.alu_of(p) {
+                            *t = f.op32(Alu::Ftrunc, [a, Val::Undef, Val::Undef], at)?;
+                        }
+                    }
+                }
+            }
             /* a mediump varying's lane stored as loaded to a local named
              * highp (a highp parameter of a call the front end inlined):
              * Mesa's local holds the fp32 word ([`Fs::hp_root`]). Only a

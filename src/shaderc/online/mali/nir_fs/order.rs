@@ -294,9 +294,15 @@ pub(super) fn smoothstep_quotient(m: &Module<'_>, num: ir::ValueId, rcp: ir::Val
 /// (`Flt`'s first, `Fle`'s second, `fge(b, a)`) takes the earlier places
 /// and the other tree the later ones, each in its own order (measured: the
 /// `isOk` of deqp_constop_ce_floor_fs, `abs(a - b) <= eps * abs(b) + eps`:
-/// `FMA.f32` of the right side, then `FADD.f32` of `a - b`). A vector
-/// compare is `lessThanEqual` and the like, a call whose operands are its
-/// parameters' temporaries in order (deqp_varylink_swz_xx: `a - b` first).
+/// `FMA.f32` of the right side, then `FADD.f32` of `a - b`). So is a vector
+/// `lessThanEqual(x, y)`, the built-in's `gequal(y, x)` (builtin_functions.cpp
+/// `_lessThanEqual`, swapped) whose parameters' temporaries are grafted
+/// into it: Mesa's NIR has `fge_pan(y, x)` with `y`'s tree first in each
+/// dEQP `isOk` measured on the drm-shim (deqp_varylink_swz_xx,
+/// deqp_fcfp16_int_to_vec3, _vcomb_int_ivec2_int_vec4, _ivec4_to_vec2:
+/// `fabs`, `ffma` of `eps * abs(b) + eps`, then `a - b`); where the bytes
+/// have `a - b` first, the pre-RA scheduler put it there (sched.rs). A
+/// vector `Flt` keeps its order: taking it too moved deqp_fsint_step_*.
 /// So is `clamp(x, lo, hi)`, the inlined `min(max(x, lo), hi)` whose
 /// parameters are grafted into the body: the front end reads every
 /// argument before the `fmax`, glsl_to_nir visits `max`'s tree before
@@ -336,12 +342,14 @@ pub(super) fn swapped_compares(
                 matches!(m.instrs.get(u), Some(ir::Op::LoadInput { slot: IoSlot::Varying(_), .. })).then_some(u)
             };
             let (p, q) = if op == AluOp::Flt { (0, 1) } else { (1, 0) };
+            /* (a vector `Fle` of other operands takes the trees' order
+             * below) */
             if let (Some(x), Some(y)) = (load(p), load(q)) {
                 if x != y && keys[x] > keys[y] && keys[x] != u32::MAX {
                     keys.swap(x, y);
                 }
+                continue;
             }
-            continue;
         }
         /* `smoothstep(e0, e1, x)`'s quotient: the built-in's `edge0` is read
          * twice and stays its parameter's temporary, `x` and `edge1` are
@@ -353,7 +361,9 @@ pub(super) fn swapped_compares(
         if op == AluOp::Fmul && !quotient {
             continue;
         }
-        if keys[v] == u32::MAX || (!matches!(op, AluOp::Fmin | AluOp::Fmul) && m.comps_of(ir::ValueId(v as u32)) != 1) {
+        if keys[v] == u32::MAX
+            || (!matches!(op, AluOp::Fmin | AluOp::Fmul | AluOp::Fle) && m.comps_of(ir::ValueId(v as u32)) != 1)
+        {
             continue;
         }
         if op == AluOp::Fmin && !matches!(m.instrs.get(s[0].val.0 as usize), Some(ir::Op::Alu(AluOp::Fmax, _))) {
@@ -459,6 +469,15 @@ pub(super) fn grafted_locals(m: &Module<'_>, n: usize) -> [Option<ir::ValueId>; 
     }
     let used = |i: usize| used[i / 64] >> (i % 64) & 1 != 0;
     for (l, o) in out.iter_mut().enumerate().take(m.locals.len()) {
+        /* a global (a variable declared outside `main`) is never grafted
+         * (`entry->is_global`, opt_tree_grafting.cpp:391-395): dEQP's
+         * `vec2 out0;` assigned `vec2(in0)` and read once by `isOk(out0,
+         * ..)` keeps its assignment's conversions where the statement
+         * stands, before the compare's trees (deqp_fcfp16_ivec4_to_vec2:
+         * the `S32_TO_F32`s before `abs(b)`'s `FADD.v2f16`) */
+        if l < usize::from(m.global_locals) {
+            continue;
+        }
         /* a matrix local is one GLSL variable, which the front end splits
          * into a local a column (the same name each): each column's read
          * is a read of that one variable, so a matrix whose columns are
