@@ -45,6 +45,16 @@ pub(super) fn instr_float(
                     continue;
                 }
                 let (x, y) = (f.fp16_operand(x), f.fp16_operand(y));
+                /* a compare of two undefined lanes (a varying the vertex
+                 * shader never writes, [`super::super::link::FsConsts::undef`]):
+                 * constant folding takes an undef source as 0
+                 * (nir_opt_constant_folding.c `try_fold_alu`), so `e == e`
+                 * is true (dEQP random.conditionals.combined.28's `if
+                 * (bool(e == e))`, deqp_ctrlflow_fs_cond28_link) */
+                if (x, y) == (Val::Undef, Val::Undef) && !prec.consts.is_empty() {
+                    *o = nir::fold_int(a, Val::Const(0), Val::Const(0)).ok_or(MaliError::ConstantFold)?;
+                    continue;
+                }
                 if x == Val::Undef || y == Val::Undef {
                     if i > 0 {
                         break;
