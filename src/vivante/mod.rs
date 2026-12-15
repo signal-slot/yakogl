@@ -23,6 +23,7 @@
 //! | [`rs_clear`] | a whole-target clear of colour, depth and stencil as the resolve engine's fill: whether a clear takes it, and its words |
 //! | [`pe_zs`] | when the pixel engine may skip depth and stencil (PE_DEPTH_CONFIG DISABLE_ZS), clears included |
 //! | [`pe_overwrite`] | the PE colour COMPONENTS mask and OVERWRITE bit of a draw |
+//! | [`narrow_rt`] | an R8 or RG8 texture held as RGBA8888: the green and blue it lacks stay 0 under draws and clears |
 //! | [`dedup`] | the state groups as the open stream last wrote them: a draw writes only the ones that differ |
 //! | [`depth_copy`] | outcome (b).1's super-tiled depth-copy buffers, one per sampled depth object, freed after the kick that read them (dtpu knob mode 3 only; gc-depth-sample-wire.md) |
 //! | [`depth_dump`] | case 247's depth-layout override plan, the dump pages of a readback, and its `test-knobs` hook `gc_debug_depth_dump` |
@@ -73,6 +74,7 @@ pub mod layout;
 pub mod mesa_clear_shader;
 pub mod mipmap;
 pub mod msaa_fbo;
+pub mod narrow_rt;
 pub mod pe_overwrite;
 pub mod pe_zs;
 pub use yakogl_core::gpu::vivante::profile;
