@@ -3,9 +3,10 @@
 //! GC7000UL (i.MX8MP): four colour targets in one draw through the host
 //! back end (item gc-mrt4-host; docs/es3-cts-failures.md RC14).
 //!
-//! `backend::DRAW_TARGETS` is 3 on every GPU, so the GL core never hands the
-//! Vivante back end a fourth target in a build. The PE has four, and
-//! `vivante::backend::mrt_targets` / `hw_targets` take four. This file stands
+//! `backend::DRAW_TARGETS` is 4 on the GC7000 (3 under `report-es2`); this
+//! file was written while it was 3 and pins the stream on its own. The PE
+//! has four, and `vivante::backend::mrt_targets` / `hw_targets` take four.
+//! This file stands
 //! `backend::HOST_DRAW_TARGETS` = 4 in for a back end that draws four, binds
 //! four colour attachments through the GL API, and reads the command stream
 //! the back end keeps for the kick: RT1..3 must be in the 8-RT bank (address,
