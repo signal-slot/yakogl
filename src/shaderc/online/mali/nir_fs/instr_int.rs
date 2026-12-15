@@ -134,7 +134,7 @@ pub(super) fn instr_int(
                     (_, y, z) if f.kept.is_some() && f.mask_lane(c) && f.is_f16(y) && f.is_f16(z) => {
                         f.node(Alu::Bcsel, [c, y, z], at)?
                     }
-                    _ => return Err(MaliError::Arithmetic),
+                    _ => super::ffwd_pow::ffwd_select(f, c, y, z, at)?.ok_or(MaliError::Arithmetic)?,
                 };
             }
         }
