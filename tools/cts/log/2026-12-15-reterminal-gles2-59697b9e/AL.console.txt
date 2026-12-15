@@ -1,0 +1,450 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image AL at 59697b9e: the console of the run (README.md)
+01:34:49 [!p]104[?7h[6n[32766;32766H[6n[ 1222.775229] ------------[ cut here ]------------
+01:34:49 [ 1222.780899] WARNING: CPU: 2 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+01:34:49 [ 1222.793289] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep brcmfmac_wcc binfmt_misc brcmfmac v3d gpu_sched brcmutil drm_shmem_helper hci_uart bcm2835_codec(C) cfg80211 bcm2835_v4l2(C) bcm2835_isp(C) btbcm bluetooth bcm2835_mmal_vchiq(C) rpi_hevc_dec raspberrypi_hwmon v4l2_mem2mem vc_sm_cma(C) videobuf2_vmalloc videobuf2_dma_contig videobuf2_memops als_ltr30x(O) ecdh_generic videobuf2_v4l2 industrialio_triggered_buffer kfifo_buf videodev industrialio ecc rfkill i2c_brcmstb lis331dlh_i2c(O) libaes videobuf2_common mc snd_bcm2835(C) raspberrypi_gpiomem joydev gpio_keys nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd mipi_dsi(O) drm_display_helper
+01:34:49 [ 1222.793483]  drm_dma_helper drm_kms_helper gpio_pca953x pinctrl_mcp23s08_i2c pinctrl_mcp23s08 regmap_i2c rtc_pcf8563 drm drm_panel_orientation_quirks i2c_bcm2835 backlight cec uio_pdrv_genirq uio
+01:34:49 [ 1222.916531] CPU: 2 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+01:34:49 [ 1222.930533] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+01:34:49 [ 1222.936862] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+01:34:49 [ 1222.944430] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+01:34:49 [ 1222.952528] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+01:34:49 [ 1222.959070] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+01:34:49 [ 1222.965513] sp : ffffffc08002b8b0
+01:34:49 [ 1222.969884] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8040f80800
+01:34:49 [ 1222.978144] x26: ffffffe4be19cbb8 x25: 0000011cb18ea700 x24: ffffff804296a000
+01:34:49 [ 1222.986390] x23: ffffff8042a37780 x22: 0000000000000001 x21: ffffff8042c18508
+01:34:49 [ 1222.994634] x20: ffffff8042c10080 x19: 0000000000000001 x18: ffffffffffffffff
+01:34:49 [ 1223.002866] x17: 656e2f74656e7265 x16: ffffffe511d3fff0 x15: 0000000000000000
+01:34:49 [ 1223.011094] x14: 0000000000000000 x13: 0000000000000000 x12: 000000000000001f
+01:34:49 [ 1223.019314] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffe4be0e9124
+01:34:49 [ 1223.027531] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000011cb22cea00
+01:34:49 [ 1223.035741] x5 : 0000000000000044 x4 : 0000000000000000 x3 : 0000000040000000
+01:34:49 [ 1223.043949] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+01:34:49 [ 1223.052147] Call trace:
+01:34:49 [ 1223.055566]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+01:34:49 [ 1223.061664]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+01:34:49 [ 1223.067409]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+01:34:49 [ 1223.072971]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+01:34:49 [ 1223.078956]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+01:34:49 [ 1223.085409]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+01:34:49 [ 1223.093960]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+01:34:49 [ 1223.099956]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+01:34:49 [ 1223.105948]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+01:34:49 [ 1223.113160]  drm_atomic_commit+0xc0/0x110 [drm]
+01:34:49 [ 1223.118794]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+01:34:49 [ 1223.126456]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+01:34:49 [ 1223.133754]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+01:34:49 [ 1223.139905]  platform_shutdown+0x2c/0x48
+01:34:49 [ 1223.144780]  device_shutdown+0x150/0x278
+01:34:49 [ 1223.149656]  kernel_restart+0x48/0xc0
+01:34:49 [ 1223.154256]  __do_sys_reboot+0x1a8/0x240
+01:34:49 [ 1223.159118]  __arm64_sys_reboot+0x2c/0x40
+01:34:49 [ 1223.164053]  invoke_syscall+0x50/0x120
+01:34:49 [ 1223.168714]  el0_svc_common.constprop.0+0x48/0xf0
+01:34:49 [ 1223.174332]  do_el0_svc+0x24/0x38
+01:34:49 [ 1223.178524]  el0_svc+0x30/0xf8
+01:34:49 [ 1223.182437]  el0t_64_sync_handler+0x120/0x130
+01:34:49 [ 1223.187660]  el0t_64_sync+0x190/0x198
+01:34:49 [ 1223.192175] ---[ end trace 0000000000000000 ]---
+01:34:49 [ 1223.220808] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+01:34:49 [ 1223.229254] gpio-keys gpio_keys: failed to shutdown
+01:35:16 [ 1223.235081] reboot: Restarting system with command '0 tryboot'
+01:35:16  27.94 [sdcard] pieeprom.upd not found
+01:35:16  27.95 [sdcard] recover4.elf not found
+01:35:16  27.99 [sdcard] recovery.elf not found
+01:35:16  27.43 Read start4.elf bytes  2299008 hnd 0x64fb
+01:35:16  27.46 Read fixup4.dat bytes     5496 hnd 0x257
+01:35:16  27.49 0x00c03140 0x00000000 0x00001fff
+01:35:16  27.52 MEM GPU: 76 ARM: 948 TOTAL: 1024
+01:35:16  27.08 Starting start4.elf @ 0xfec00200 partition 0
+01:35:16  27.31 PCI0 reset
+01:35:16  27.81 +
+01:35:16 
+01:35:16 MESS:00:00:28.081836:0: arasan: arasan_emmc_open
+01:35:16 MESS:00:00:28.083498:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+01:35:16 MESS:00:00:28.203734:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+01:35:16 MESS:00:00:28.216605:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+01:35:16 MESS:00:00:28.267436:0: boot-part: 0 fs-type: 0
+01:35:16 MESS:00:00:28.268849:0: boot-part: 0 fs-type: 3
+01:35:16 MESS:00:00:28.273227:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+01:35:16 MESS:00:00:28.440187:0: brfs: File read: /mfs/sd/tryboot.txt
+01:35:16 MESS:00:00:28.443026:0: brfs: File read: 162 bytes
+01:35:16 MESS:00:00:28.527871:0: HDMI1:EDID error reading EDID block 0 attempt 0
+01:35:16 MESS:00:00:28.532379:0: HDMI1:EDID giving up on reading EDID block 0
+01:35:16 MESS:00:00:28.538711:0: brfs: File read: /mfs/sd/tryboot.txt
+01:35:16 MESS:00:00:28.543084:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+01:35:16 MESS:00:00:28.550047:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+01:35:16 MESS:00:00:29.052634:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+01:35:16 MESS:00:00:29.058274:0: *** Restart logging
+01:35:16 MESS:00:00:29.060918:0: brfs: File read: 162 bytes
+01:35:16 MESS:00:00:29.131260:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+01:35:16 MESS:00:00:29.136284:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+01:35:16 MESS:00:00:29.147452:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+01:35:16 MESS:00:00:29.157434:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+01:35:16 MESS:00:00:29.162120:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+01:35:16 MESS:00:00:29.170004:0: HDMI0: hdmi_pixel_encoding: 300000000
+01:35:16 MESS:00:00:29.175475:0: HDMI1: hdmi_pixel_encoding: 300000000
+01:35:16 MESS:00:00:29.191827:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+01:35:16 MESS:00:00:29.206118:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+01:35:16 MESS:00:00:29.209413:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+01:35:18 MESS:00:00:29.250237:0: brfs: File read: 56810 bytes
+01:35:18 MESS:00:00:29.267866:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+01:35:18 MESS:00:00:29.333325:0: brfs: File read: 5887 bytes
+01:35:18 MESS:00:00:29.338410:0: brfs: File read: /mfs/sd/tryboot.txt
+01:35:18 MESS:00:00:29.386073:0: brfs: File read: 162 bytes
+01:35:18 MESS:00:00:29.388677:0: brfs: File read: /mfs/sd/cmdline.txt
+01:35:18 MESS:00:00:29.393248:0: Read command line from file 'cmdline.txt':
+01:35:18 MESS:00:00:29.399082:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+01:35:18 MESS:00:00:29.548818:0: brfs: File read: 195 bytes
+01:35:20 MESS:00:00:31.378706:0: brfs: File read: /mfs/sd/yakogl-AL.bin
+01:35:20 MESS:00:00:31.381434:0: Loaded 'yakogl-AL.bin' to 0x200000 size 0xa78a58
+01:35:20 MESS:00:00:31.387872:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+01:35:20 MESS:00:00:31.396650:0: uart: Set PL011 baud rate to 103448.300000 Hz
+01:35:20 MESS:00:00:31.403180:0: uart: Baud rate change done...
+01:35:20 MESS:00:00:31.405199:0:board: watchdog armed
+01:35:20 *** Booting Zephyr OS build af17c0c8aa2a ***
+01:35:20 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+01:35:20 v3d_deqp: build 59697b9e0
+01:35:20 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+01:35:20 v3d_deqp: the record at 210 s after boot at the latest
+01:35:20 V3D clock 250000000 -> 500000000 Hz (0)
+01:35:20 deqp: case filter 'dEQP-GLES2.functional.attribute_location.*'
+01:35:20 Writing test log into deqp.qpa
+01:35:20 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+01:35:20   target implementation = 'YakoGL-Zephyr'
+01:35:20 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+01:35:20 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+01:35:20 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+01:35:20 osal(v3d): UIFCFG 0x00000045
+01:35:20 osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+01:35:20 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+01:35:20 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+01:35:20 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+01:35:20 yakogl/v3d: clear program built: 400 bytes of code
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind.float'..
+01:35:20 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.float
+01:35:20 v3d_deqp: case #0 P 137ms k2/8 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind.float
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind.mat2'..
+01:35:20 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat2
+01:35:20 v3d_deqp: case #1 P 47ms k2/8 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind.mat2
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind.mat3'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat3
+01:35:20 v3d_deqp: case #2 P 28ms k2/8 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind.mat3
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind.mat4'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat4
+01:35:20 v3d_deqp: case #3 P 29ms k2/8 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind.mat4
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind.vec2'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec2
+01:35:20 v3d_deqp: case #4 P 27ms k2/8 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind.vec2
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind.vec3'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec3
+01:35:20 v3d_deqp: case #5 P 28ms k2/8 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind.vec3
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind.vec4'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec4
+01:35:20 v3d_deqp: case #6 P 29ms k2/8 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind.vec4
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+01:35:20 v3d_deqp: case #7 P 35ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+01:35:20 v3d_deqp: case #8 P 39ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+01:35:20 v3d_deqp: case #9 P 40ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+01:35:20 v3d_deqp: case #10 P 39ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+01:35:20 v3d_deqp: case #11 P 41ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+01:35:20 v3d_deqp: case #12 P 38ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+01:35:20 v3d_deqp: case #13 P 42ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2
+01:35:20 v3d_deqp: case #14 P 37ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3
+01:35:20 v3d_deqp: case #15 P 37ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4
+01:35:20 v3d_deqp: case #16 P 37ms k2/12 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float
+01:35:20 v3d_deqp: case #17 P 58ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2
+01:35:20 v3d_deqp: case #18 P 182ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3
+01:35:20 v3d_deqp: case #19 P 61ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4
+01:35:20 v3d_deqp: case #20 P 57ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2
+01:35:20 v3d_deqp: case #21 P 186ms k2/20 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3
+01:35:20 v3d_deqp: case #22 P 288ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4
+01:35:20 v3d_deqp: case #23 P 114ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float'..
+01:35:20 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float
+01:35:20 v3d_deqp: case #24 P 57ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float
+01:35:20   Pass (Pass)
+01:35:20 
+01:35:20 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2
+01:35:22 v3d_deqp: case #25 P 107ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3
+01:35:22 v3d_deqp: case #26 P 55ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4
+01:35:22 v3d_deqp: case #27 P 52ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2
+01:35:22 v3d_deqp: case #28 P 172ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3
+01:35:22 v3d_deqp: case #29 P 231ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4
+01:35:22 v3d_deqp: case #30 P 93ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.float'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.float
+01:35:22 v3d_deqp: case #31 P 169ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_hole.float
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat2'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat2
+01:35:22 v3d_deqp: case #32 P 166ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_hole.mat2
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat3'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat3
+01:35:22 v3d_deqp: case #33 P 162ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_hole.mat3
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat4'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat4
+01:35:22 v3d_deqp: case #34 P 151ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_hole.mat4
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec2'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec2
+01:35:22 v3d_deqp: case #35 P 72ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_hole.vec2
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec3'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec3
+01:35:22 v3d_deqp: case #36 P 73ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_hole.vec3
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec4'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec4
+01:35:22 v3d_deqp: case #37 P 73ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_hole.vec4
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.float'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.float
+01:35:22 v3d_deqp: case #38 P 44ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.float
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2
+01:35:22 v3d_deqp: case #39 P 99ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3
+01:35:22 v3d_deqp: case #40 P 46ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4
+01:35:22 v3d_deqp: case #41 P 42ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2
+01:35:22 v3d_deqp: case #42 P 107ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3'..
+01:35:22 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3
+01:35:22 v3d_deqp: case #43 P 160ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3
+01:35:22   Pass (Pass)
+01:35:22 
+01:35:22 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4
+01:35:24 v3d_deqp: case #44 P 76ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.float'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.float
+01:35:24 v3d_deqp: case #45 P 315ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.float
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2
+01:35:24 v3d_deqp: case #46 P 311ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3
+01:35:24 v3d_deqp: case #47 P 302ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4
+01:35:24 v3d_deqp: case #48 P 281ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2
+01:35:24 v3d_deqp: case #49 P 123ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3
+01:35:24 v3d_deqp: case #50 P 124ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4
+01:35:24 v3d_deqp: case #51 P 126ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.post_link'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.post_link
+01:35:24 v3d_deqp: case #52 P 31ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_time.post_link
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_attach'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_attach
+01:35:24 v3d_deqp: case #53 P 32ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_time.pre_attach
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_link'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_link
+01:35:24 v3d_deqp: case #54 P 31ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_time.pre_link
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.reattach'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.reattach
+01:35:24 v3d_deqp: case #55 P 38ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_time.reattach
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.relink'..
+01:35:24 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.relink
+01:35:24 v3d_deqp: case #56 P 43ms k2/21 c20140/20140 r0 dEQP-GLES2.functional.attribute_location.bind_time.relink
+01:35:24   Pass (Pass)
+01:35:24 
+01:35:24 DONE!
+01:35:24 
+01:35:24 Test run totals:
+01:35:24   Passed:        57/57 (100.0%)
+01:35:24   Failed:        0/57 (0.0%)
+01:35:24   Not supported: 0/57 (0.0%)
+01:35:24   Warnings:      0/57 (0.0%)
+01:35:24   Waived:        0/57 (0.0%)
+01:35:24 deqp: done: 57 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+01:35:24 deqp: summary: 57 cases begun, 57 with a result, 0 without
+01:35:24 v3d_deqp DONE, all passed: build 59697b9e0, filter 'dEQP-GLES2.functional.attribute_location.*'
+01:35:24   57 cases in 5620 ms, record at 5 s after boot, reset at ~250 s
+01:35:24   totals: P 57  (R: not passed, a draw was refused in it; passed with one refused: 0)
+01:35:24   done: 57 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+01:35:24   summary: 57 cases begun, 57 with a result, 0 without
+01:35:24   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 21; slowest #45 315 ms
+01:35:24   carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 20140
+01:35:24   jobs: slow in 0 cases; no job hung or timed out
+01:35:24 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+01:35:24 FIRST FAILURE: none (no timeout)
+01:35:24 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+01:35:24 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+01:35:24 binning by interrupt (IRQ 106): 57 interrupts, 0 overflow blocks fed by the ISR
+01:35:24 carve-out: 20095488 bytes used now, 20623872 at most, of 49803264; 0 frees held
+01:35:24 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+01:35:24 carve-out find: 18 calls, 5031 map reads (279 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+01:35:24 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 57 jobs ended; emitted 0, skipped 0; groups compared 0, mismatches 0
+01:35:24 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+01:35:24 UIFCFG 0x00000045 (read at init)
+01:35:24 log: 0 causes logged once, 0 repeats not printed
+01:35:24 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+01:35:24     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+01:35:24 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+01:35:24 driver: osal(v3d): UIFCFG 0x00000045
+01:35:24 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+01:35:29 driver: ... 6 more lines (UART)
+01:35:29 v3d_deqp: build 59697b9e0 DONE, all passed: 57 cases, P 57 F 0 R 0 N 0 other 0
