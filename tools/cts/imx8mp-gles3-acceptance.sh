@@ -21,7 +21,7 @@
 #              tools/cts/imx8mp-gles3-campaign.txt of <repo root> (no declaration
 #              and no --commit: exit 2). Every check reads only the slices of that
 #              commit, tools/cts/log/*-imx8mp-gles3-[x2-]<hash8>*-rows* and
-#              *-x2-gles3-<hash8>*-rows* (Verdin and X2 directories both; "slice
+#              the older *-x2-gles3-<hash8>*-rows* (Verdin and X2 directories both; "slice
 #              <dir>: measured on ..." lines say the board), and the ES 2.0 records
 #              *-imx8mp-es2-<hash8>* and *-x2-es2-<hash8>*. Slices of other commits
 #              in the tree are records of other runs and are not read.
@@ -50,8 +50,8 @@
 #   c7  check-imx8mp-gles3-tree.py -q exits 0 and prints OK: every case of
 #       the mustpass list is matched by exactly one entry of the table.
 #   c8  no /dev/tty(USB|ACM), IPv4 address or login (a user name, '@',
-#       a host name with a domain) in tools/cts/log/*-imx8mp-gles3-*, *-x2-gles3-* and
-#       *-imx8mp-es2-*; and imx8mp-gles3-redact.py --check over those
+#       a host name with a domain) in tools/cts/log/*-imx8mp-gles3-* (Verdin and
+#       imx8mp-gles3-x2-), the older *-x2-gles3-* and *-imx8mp-es2-*; and imx8mp-gles3-redact.py --check over those
 #       directories exits 0 (its rules are the stronger ones). c8 reads every
 #       such directory, of any commit: no record may carry them.
 #   p1  (not a c-check) git diff --stat of the protected paths since
@@ -158,9 +158,9 @@ rows=()
 rows+=("$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows* "$LOG"/*-x2-gles3-"$COMMIT"*-rows*)
 es2=("$LOG"/*-imx8mp-es2-*)
 es2c=("$LOG"/*-imx8mp-es2-"$COMMIT"* "$LOG"/*-x2-es2-"$COMMIT"*)
-# a slice is named <date>-imx8mp-gles3-[x2-]<sha8>-rows.. or, from 2026-12-07, <date>-x2-gles3-<sha8>-rows..
+# a slice is named <date>-imx8mp-gles3-[x2-]<sha8>-rows.. or, of the first X2 runs (from 2026-12-07), <date>-x2-gles3-<sha8>-rows..
 gles3=("$LOG"/*-imx8mp-gles3-* "$LOG"/*-x2-gles3-*)
-r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13 "$LOG"/*-x2-gles3-"$COMMIT"*-rows01-13)
+r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13 "$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows01-13 "$LOG"/*-x2-gles3-"$COMMIT"*-rows01-13)
 shopt -u nullglob
 dirs=()
 for d in "${rows[@]}"; do
@@ -236,7 +236,7 @@ fi
 if [ ${#dirs[@]} -eq 0 ]; then
 	res 3 FAIL "no slice directories to report"
 elif [ -z "$DATE" ]; then
-	res 3 FAIL "no campaign day: pass --date, name the rows01-13 directory <YYYY-MM-DD>-imx8mp-gles3-... or <YYYY-MM-DD>-x2-gles3-... or give its README.md a 'Run <YYYY-MM-DD>, ...' line"
+	res 3 FAIL "no campaign day: pass --date, name the rows01-13 directory <YYYY-MM-DD>-imx8mp-gles3-[x2-]... or the older <YYYY-MM-DD>-x2-gles3-... or give its README.md a 'Run <YYYY-MM-DD>, ...' line"
 else
 	out=$(tool imx8mp-gles3-report.py --campaign "$COMMIT" --date "$DATE" "${dirs[@]}" 2>&1)
 	rc=$?

@@ -439,6 +439,17 @@ else
 fi
 ARGS=
 
+# the rows01-13 slice named <date>-imx8mp-gles3-x2-<sha8>-rows01-13 gives c3 its campaign day
+fresh names
+mv "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-12-imx8mp-gles3-x2-0123abcd-rows01-13"
+mv "$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31" "$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31"
+out=$(sh "$ACC" --commit 0123abcd "$R" 2>/dev/null)
+if grep -q '^c3 ok ' <<<"$out" && ! grep -q 'no campaign day' <<<"$out"; then
+	echo "ok   a <date>-imx8mp-gles3-x2-<sha8>-rows01-13 slice gives c3 its day"
+else
+	echo "FAIL imx8mp-gles3-x2 name form"; printf '%s\n' "$out"; BAD=$((BAD + 1))
+fi
+
 if [ $BAD -eq 0 ]; then
 	echo "imx8mp-gles3-acceptance-selftest: all cases passed"
 else
