@@ -219,6 +219,13 @@ check "imx95 uboot-mmc, every verb with no NETBOOT_* set: probe, run, status rc 
 out=$(NETBOOT_ROUTE=typed BOARD_BOOT=uboot-mmc dry am62p run "$S/img/am62p.bin" "$S/logs" 2>&1)
 rc=$?
 check "am62p uboot-mmc refuses the typed route (rc 2)" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "typed is a TFTP route"'
+# facts answers for the names hook_<board>_facts sets and for no other variable
+out=$("$B" pi4 facts MARKER 2>&1); rc=$?
+check "facts: a name the board's hook sets is printed (pi4 MARKER), rc 0" eval '[ "$rc" = 0 ] && [ "$out" = "MARKER=board: PM watchdog resets" ]'
+out=$("$B" pi4 facts PATH 2>&1); rc=$?
+check "facts: PATH (set in every environment, not the board's) is refused, rc 2" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "not one of the board"'
+out=$(NOTHING_X=1 "$B" pi4 facts NOTHING_X 2>&1); rc=$?
+check "facts: an exported name no board file sets is refused, rc 2, its value not printed" eval '[ "$rc" = 2 ] && ! hs "$out" | grep -q "NOTHING_X=1"'
 # BOARD_HDMI_TIMINGS is written into tryboot.txt as it is; a value the firmware
 # cannot read left the board at the firmware for 15 h (#905). 17 integers, or rc 3
 # before any board command.

@@ -484,13 +484,23 @@ BOARD_MEASURED=     # reterminal: the board the record was measured on (meta.txt
 # without one is a usage error
 case "$BOARD" in *[!a-z0-9-]* | "") usage ;; esac
 declare -F "hook_${BOARD//-/_}_facts" >/dev/null || usage
-board_hook facts "$@"
+# the names the hook assigns are traced (set -x on its own descriptor), so
+# that "facts" answers for those and for no other variable of the shell or
+# of the caller's environment
+facts_trace=$(mktemp "${TMPDIR:-/tmp}/board-facts.XXXXXX") || exit 2
+exec {facts_fd}>"$facts_trace"
+BASH_XTRACEFD=$facts_fd
+PS4='+FACT '
+set -x; board_hook facts "$@"; set +x
+exec {facts_fd}>&-; unset BASH_XTRACEFD PS4 facts_fd
+FACT_NAMES=" $(sed -n 's/^+*FACT \([A-Z][A-Z0-9_]*\)=.*/\1/p' "$facts_trace" | tr '\n' ' ')"
+rm -f "$facts_trace"; unset facts_trace
 # facts NAME...: the board's own values (hook_<board>_facts), one NAME=value
 # line each, for a script that needs one (a marker, an end line, the load
 # window): the value has its one definition in the board's file
 if [ "$VERB" = facts ]; then
     for v in "$@"; do
-        [[ "$v" =~ ^[A-Z][A-Z0-9_]*$ ]] && declare -p "$v" > /dev/null 2>&1 ||
+        [[ "$v" =~ ^[A-Z][A-Z0-9_]*$ ]] && [[ "$FACT_NAMES" == *" $v "* ]] ||
             { echo "board.sh $BOARD: facts: $v is not one of the board's values" >&2; exit 2; }
         printf '%s=%s\n' "$v" "${!v}"
     done
@@ -502,7 +512,7 @@ if [ "$BOOT" = kexec-dev ]; then ROW=DEV; else ROW=row; fi
 # imx95 uboot-mmc has two routes. With the console from a file
 # (BOARD_CONSOLE_LOG=<path>, or BOARD_UART=file:<path>: the farm's leased
 # serial line writes it) it is the eMMC one-shot of the hook already stored on
-# the board (IMX95_HOOK=1, "The Verdin iMX95's eMMC one-shot" above run_uboot):
+# the board (IMX95_HOOK=1, "The Verdin iMX95's eMMC one-shot" in tools/board/lib/uboot.sh):
 # run, probe, tree and disarm, and nothing but yako_once, yako_src and
 # yako_file is written. Without one it is the typed one-shot
 # (run_imx95_typed), which arms nothing. Either way the verbs that install
