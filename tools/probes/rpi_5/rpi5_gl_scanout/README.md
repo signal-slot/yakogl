@@ -113,7 +113,22 @@ BOARD_END_RE='^rpi5_gl_scanout: (PASS|FAIL)'
 ```
 
 `board.sh`'s default pi5 end lines do not name this probe yet, so the
-variable is required. Then run `verdicts.sh` on the captured console. It
+variable is required.
+
+**The textured frame.** The default image draws `rpi5_triangle`'s triangle,
+as in the G4 record. A session that wants a textured frame in the plane
+builds the image with `-DRPI5_GL_SCANOUT_FRAME=textured` added after
+`-DYAKOGL_WERROR=ON` (the default is `triangle`) and runs it the same way,
+with the same `BOARD_END_RE` and `verdicts.sh`. Every frame then draws
+`rpi5_tex`'s T1 quad (its `tex2d` program of our 7.1 compiler, the 64x64
+RGBA8 pattern texture, `v3d_tex71.c`'s NEAREST/REPEAT records) over the
+plane's middle, x 480..1439 and memory rows 270..809, each texel 15 columns
+by 9 rows, texel row 0 at the bottom, the frame's clear around it. The
+console adds `G2 content textured (...)`, and each frame's pixel lines
+print the bytes read and wanted at six fixed points (four texels, two clear
+corners). The probe compares every pixel itself; `verdicts.sh` also
+recomputes the six points' bytes on its own and names any frame and point
+that differ. The screenshot stays confirmation only. Then run `verdicts.sh` on the captured console. It
 reads `console.txt` (every line starts with the `HH:MM:SS ` that `board.sh`
 writes; `verdicts.sh` drops it), `console.raw` and a slice's plain
 `console.txt` alike:
@@ -144,7 +159,11 @@ printed as `display: ...` with its `q4:` line. The GL half is judged in
 - the plane line's `fmt=XBGR8888`;
 - every frame n in buffer A (odd n) or B (even n), job `done`, 2073600 px
   read back with 0 wrong, 0 guard bytes changed, orientation `ok`;
-- every swap made showing its own finished frame.
+- every swap made showing its own finished frame;
+- for a textured build (the `G2 content textured` line), each frame's six
+  fixed points read back within 1 per channel of the bytes `verdicts.sh`
+  computes from the texel pattern and the frame's clear (its header has the
+  rule); a missing point is incomplete.
 
 PASS needs both halves and the probe's own PASS. A frame whose job did not
 finish is a FAIL, even though the display half then calls the shortened swap
@@ -157,7 +176,9 @@ Host checks:
   mismatch, guard and edge rows, orientation, a missing restore, the plane
   format, a job timeout, a swap without its frame, a frame in the wrong
   buffer, the GPU and G2-skip failures, the probe's own FAIL, a truncated
-  log, redaction, usage);
+  log, redaction, usage; and a textured build's log: its pass, a wrong
+  byte the probe did not count, another frame's clear, an upside-down
+  frame, a missing point);
 - `sh tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh` (23 checks: the
   sizes above with the driver's `v3d_frame.c` and `v3d_frame71_tri.c` built
   for the host, the buffer layout, the VA window, and the triangle frame

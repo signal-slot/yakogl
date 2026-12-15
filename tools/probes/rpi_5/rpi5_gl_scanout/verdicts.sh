@@ -34,6 +34,8 @@
 #   rpi5_gl_scanout: G2 gpu ok|FAIL (<rc>)  (or 'G2 skip: ...': the
 #       firmware's plane is not 1920x1080 -> FAIL)
 #   rpi5_gl_scanout: G2 frame 1920x1080: tile 64x64, 30x17 tiles, ...
+#   rpi5_gl_scanout: G2 content triangle|textured (...)   (none in logs
+#       of builds before the textured option: triangle)
 #   u3 plane: addr=0x.. fmt=XBGR8888 ...    fmt must be XBGR8888
 #   rpi5_gl_scanout: frame <n> buf A|B job done|timeout|error <hex> ...
 #   rpi5_gl_scanout: frame <n> readback <px> px, <w> wrong (...), guard <g>
@@ -49,6 +51,21 @@
 # finished frame k is a FAIL. A frame whose job did not finish (timeout,
 # error) is a FAIL; the probe stops its swaps there, which the display half
 # then calls incomplete: the GL half's FAIL decides.
+#
+# A textured build (RPI5_GL_SCANOUT_FRAME=textured, the 'G2 content
+# textured' line) adds a check of its own that does not take the probe's
+# word for it: every finished frame n must print
+#
+#   rpi5_gl_scanout: frame <n> pixel <name> (<x>,<y>): rr gg bb aa [want ..]
+#
+# for each of the six fixed points below, and the bytes read must be, within
+# 1 per channel, what this script computes for (x, y): inside the quad
+# (x 480..1439, memory rows 270..809, 15 columns and 9 rows per texel,
+# texel row 0 at the bottom) texel tx = (x - 480) / 15, ty = (809 - y) / 9
+# of rpi5_tex's pattern (R 4tx+2, G 4ty+1, B 4(tx^ty), A 255-2(tx+ty));
+# outside it frame n's clear, CLEARS[(n - 1) % 8] of src/gl_frame.c (R in
+# the low byte). A wrong byte is a FAIL naming the frame and the point, a
+# missing point incomplete. The probe's 'want' is not read.
 #
 # Output: one line per half's item, the display half's lines, then
 #   verdicts: PASS (...)          both halves pass, the probe's line PASS
@@ -98,6 +115,30 @@ has() { grep -qE -- "$1" "$T/log"; }
 first() { grep -m 1 -E -- "$1" "$T/log"; }
 
 # ---- the GL half -------------------------------------------------------------
+# the textured frame's fixed points (x,y) and the clears of src/gl_frame.c
+TEXPTS=(487,805 562,778 960,540 1432,274 0,0 1919,1079)
+CLEARS=(0xff402010 0xff104020 0xff201040 0xff404040 0xff602030 0xff306020 0xff203060 0xff505010)
+# tex_want <n> <x> <y>: the bytes "rr gg bb aa" frame n must hold at (x, y)
+tex_want() {
+    local n=$1 x=$2 y=$3 tx ty v
+    if [ "$x" -ge 480 ] && [ "$x" -lt 1440 ] && [ "$y" -ge 270 ] && [ "$y" -lt 810 ]; then
+        tx=$(((x - 480) / 15)) ty=$(((809 - y) / 9))
+        v=$(((tx * 4 + 2) | (ty * 4 + 1) << 8 | (((tx ^ ty) * 4) & 255) << 16 | (255 - 2 * (tx + ty)) << 24))
+    else
+        v=$((CLEARS[(n - 1) % 8]))
+    fi
+    printf '%02x %02x %02x %02x' $((v & 255)) $((v >> 8 & 255)) $((v >> 16 & 255)) $((v >> 24 & 255))
+}
+# bytes_close "<a>" "<b>": every channel within 1
+bytes_close() {
+    local -a a=($1) b=($2)
+    local i d
+    for i in 0 1 2 3; do
+        d=$((16#${a[$i]} - 16#${b[$i]}))
+        [ "${d#-}" -le 1 ] || return 1
+    done
+}
+
 if has '^rpi5_gl_scanout: build '; then bld=ok; else bld=missing; miss "build line"; fi
 say "verdicts: build: $bld"
 
@@ -142,6 +183,9 @@ elif [ "$gpu" = ok ]; then
     say "verdicts: sizes: missing"
     miss "G2 frame sizes line"
 fi
+
+if has '^rpi5_gl_scanout: G2 content textured'; then content=textured; else content=triangle; fi
+say "verdicts: content: $content"
 
 pl=$(first '^u3 plane: ')
 if [ -z "$pl" ]; then
@@ -206,6 +250,26 @@ for ((n = 1; n <= nf; n++)); do
     [ "$wr" = 0 ] || { fail "frame $n read back $wr wrong px"; ok=0; }
     [ "${gd:-x}" = 0 ] || { fail "frame $n changed ${gd:-an unknown number of} guard bytes"; ok=0; }
     [ "$ori" = ok ] || { fail "frame $n orientation $ori"; ok=0; }
+    if [ "$content" = textured ]; then
+        pbad=0 pmiss=0
+        for pt in "${TEXPTS[@]}"; do
+            x=${pt%,*} y=${pt#*,}
+            pl=$(grep -m 1 -E "^rpi5_gl_scanout: frame $n pixel [^:]*\($x,$y\): " "$T/log")
+            if [ -z "$pl" ]; then
+                miss "frame $n pixel ($x,$y)"
+                pmiss=$((pmiss + 1))
+                continue
+            fi
+            got=$(sed -E 's/.*\): ([[:xdigit:]]{2} [[:xdigit:]]{2} [[:xdigit:]]{2} [[:xdigit:]]{2}).*/\1/' <<< "$pl")
+            want=$(tex_want "$n" "$x" "$y")
+            if ! grep -qE '^[[:xdigit:]]{2}( [[:xdigit:]]{2}){3}$' <<< "$got" || ! bytes_close "$got" "$want"; then
+                fail "frame $n pixel ($x,$y) read $got, want $want"
+                pbad=$((pbad + 1))
+            fi
+        done
+        say "verdicts: frame $n: textured points ${#TEXPTS[@]}, $pbad wrong, $pmiss missing"
+        [ "$pbad" -eq 0 ] && [ "$pmiss" -eq 0 ] || ok=0
+    fi
     [ "$ok" = 1 ] && frames_ok=$((frames_ok + 1))
 done
 if [ "$nf" -eq 0 ] && [ "$gpu" = ok ]; then
@@ -274,5 +338,7 @@ if [ "$drc" -ne 0 ]; then
     say "verdicts: FAIL (rpi5_scanout32's judge exited $drc: $dtxt)"
     exit 3
 fi
-say "verdicts: PASS ($frames_ok frames rendered at 1920x1080 into buffers A/B, each read back with 0 wrong px and its guard rows unchanged, orientation ok, plane fmt=XBGR8888, $nsw swaps each showing its frame; display: $dtxt)"
+tx_txt=""
+[ "$content" = textured ] && tx_txt=" textured, each with its ${#TEXPTS[@]} fixed points' bytes as computed here,"
+say "verdicts: PASS ($frames_ok frames$tx_txt rendered at 1920x1080 into buffers A/B, each read back with 0 wrong px and its guard rows unchanged, orientation ok, plane fmt=XBGR8888, $nsw swaps each showing its frame; display: $dtxt)"
 exit 0
