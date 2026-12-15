@@ -186,6 +186,10 @@ def check_keys(name, k):
         stem = "%s-%s-%s-" % (k["date"], k["board"], k["set"])
         sha8 = k["commit"][:8] if k["commit"] != "unknown" else None
         words = name[len(stem):].split("-") if name.startswith(stem) else []
+        # <stem>[<variant>-]<sha8>[-<suffix>]: the optional first word is a board
+        # variant (x2) or session; the word before the sha8 is never 8 hex digits
+        if words and sha8 and sha8 in words[1:2] and re.match(r"^[0-9a-f]{8}$", words[0]):
+            words = []
         if not words or (sha8 and sha8 not in words[:2]):
             probs.append("the directory name is not %s[<session>-]%s[-<suffix>]" % (stem, sha8 or "<sha8>"))
     return probs

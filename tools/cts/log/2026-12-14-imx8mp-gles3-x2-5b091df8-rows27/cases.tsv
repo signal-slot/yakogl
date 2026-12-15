@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-14-x2-gles3-5b091df8-rows27: one line per case, from each entry's console (deqp: <Status> <case>) checked against its record, NoResult for a mustpass case without a result line; measured on the Armadillo-X2
+# 2026-12-14-imx8mp-gles3-x2-5b091df8-rows27: one line per case, from each entry's console (deqp: <Status> <case>) checked against its record, NoResult for a mustpass case without a result line; measured on the Armadillo-X2
 case	status	value	detail
 dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_fragment.scalar	Pass	-	
 dEQP-GLES3.functional.shaders.builtin_functions.precision.dot.highp_fragment.vec2	Pass	-	
