@@ -27,9 +27,9 @@
 //! The stream of the whole draw (PE_PIPE_COLOR_ADDR, the 8-RT bank,
 //! PE_LOGIC_OP), its write-back through `gc_finish` and the refusals of
 //! `gc_draw` are the unit tests of `src/vivante/backend_tests_wide_mrt.rs`,
-//! which can hand the back end a CPU view of attachments 1 and up; the GL
-//! core hands one over for attachment 0 only, so a draw that comes through
-//! the GL core is still refused (`tests/es3_int_rt_mrt_gc.rs`).
+//! which hand the back end a CPU view of attachments 1 and up themselves;
+//! the GL core hands them over in `GlesDraw::target_cpus`, so a draw that
+//! comes through the GL core takes the same path (`tests/es3_int_rt_mrt_gc.rs`).
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!

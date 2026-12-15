@@ -895,13 +895,14 @@ fn wide_any(gl: &GlesDraw) -> bool {
 
 /// The CPU view of GL slot `slot`'s storage and its row pitch in bytes.
 /// Slot 0 is the colour surface (`target_cpu`, `draw_pitch`). A later slot
-/// has none yet: `GlesDrawTarget` carries the GPU address, size and format
-/// of attachments 1.. but no CPU view (`src/core/backend.rs`, `src/backend.h`),
-/// so [`wide_targets`] takes no draw until the GL core hands one over
-/// (`cpu`, and the row pitch in pixels, as `GlesDraw::target_cpu` and
-/// `target_pitch` are for slot 0). Until then a draw of several targets
-/// with a 64-bit one among them keeps the linear path, or is refused. The
-/// unit tests supply views through `test_views`.
+/// is `GlesDraw::target_cpus[slot]`, which the GL core fills for each
+/// attachment it hands over (`gl/draw.rs` `resolve_targets`), at the
+/// pair-padded pitch its storage and the linear bank surface
+/// ([`hw_target_surface`]) both have. Without it a draw of several targets
+/// with a 64-bit one among them would keep the linear path, where the PE
+/// misplaces the 64-bit pixels (dEQP `fragment_out.array.float.rgba16f_*`,
+/// gc-16f-target). The unit tests may supply views through `test_views`
+/// instead.
 fn attachment_view(gl: &GlesDraw, slot: u8) -> Option<(*mut u8, u32)> {
     if slot == 0 {
         if gl.target_cpu.is_null() {
@@ -910,10 +911,15 @@ fn attachment_view(gl: &GlesDraw, slot: u8) -> Option<(*mut u8, u32)> {
         let bpp = gles_surf_bytes_per_pixel(gl.target_format);
         return Some((gl.target_cpu as *mut u8, crate::backend::draw_pitch(gl) * bpp));
     }
+    let a = gl.targets[slot as usize];
+    let pitch = target_pitch(a.w, gles_surf_bytes_per_pixel(a.format));
+    let cpu = gl.target_cpus[slot as usize] as *mut u8;
+    if !cpu.is_null() {
+        return Some((cpu, pitch));
+    }
     #[cfg(test)]
     {
-        let a = gl.targets[slot as usize];
-        test_views::get(a.gpu).map(|cpu| (cpu, target_pitch(a.w, gles_surf_bytes_per_pixel(a.format))))
+        test_views::get(a.gpu).map(|cpu| (cpu, pitch))
     }
     #[cfg(not(test))]
     {
@@ -921,8 +927,8 @@ fn attachment_view(gl: &GlesDraw, slot: u8) -> Option<(*mut u8, u32)> {
     }
 }
 
-/// The unit tests' CPU views of attachments 1.., by GPU address: what the GL
-/// core does not hand over yet ([`attachment_view`]).
+/// The unit tests' CPU views of attachments 1.., by GPU address, for a
+/// draw built without `GlesDraw::target_cpus` ([`attachment_view`]).
 #[cfg(test)]
 pub(super) mod test_views {
     use std::sync::Mutex;

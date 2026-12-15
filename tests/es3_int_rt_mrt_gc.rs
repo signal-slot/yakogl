@@ -15,10 +15,13 @@
 //!   retires. At 17x13 that is a 32x16 shadow, a 256-byte stride, and
 //!   `17 * 13 * 8` bytes copied back (not the padded 32 * 16 * 8).
 //! - A draw with a 64-bit integer target **beside another draw buffer**, a
-//!   32-bit one or a second 64-bit one, is refused (`GL_INVALID_OPERATION`,
-//!   nothing reaches the PE): the 8-RT bank has no tiled bit, so the shadow
-//!   cannot serve it (wide_target.rs "Not covered"). A draw buffer set to
-//!   GL_NONE leaves one hardware target and is drawn.
+//!   32-bit one or a second 64-bit one, renders every target into a tiled
+//!   shadow of its own (SINGLE_BUFFER(2); `backend::wide_targets_of`,
+//!   docs/notes/gc-int64-mixed-targets.md), each untiled into its storage
+//!   when the kick retires: the GL core hands the back end a CPU view of
+//!   every attachment (`GlesDraw::target_cpus`). It was refused
+//!   (`GL_INVALID_OPERATION`) while only attachment 0 had one. A draw buffer
+//!   set to GL_NONE leaves one hardware target and is drawn.
 //! - RGBA32I/UI have no PE format and are refused by name in any attachment.
 //!
 //! The GPU is modelled: the stand-in OSAL's submit stores a known pixel
@@ -711,12 +714,28 @@ fn mrt_fs(outs: &[(u32, &str)]) -> String {
     s + "}\n"
 }
 
+/// SINGLE_BUFFER of the stream's PE_LOGIC_OP.
+fn single_buffer(w: &[(u32, u32)]) -> u32 {
+    let logic = last(w, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
+    let mask = rnndb("VIVS_PE_LOGIC_OP_SINGLE_BUFFER__MASK");
+    (logic & mask) >> mask.trailing_zeros()
+}
+
+/// An MRT draw through the shadows: drawn, it reached the PE with
+/// SINGLE_BUFFER(2), and `bytes` (every target's pixels, not the padding)
+/// went back into the storages since `untiled0`.
+fn assert_shadowed_mrt(what: &str, e: GLenum, ws: &[(u32, u32)], untiled0: u64, bytes: u32) {
+    assert_eq!(e, GL_NO_ERROR, "{what}: drawn");
+    assert!(reached_pe(ws), "{what}: the draw reached the pixel engine");
+    assert_eq!(single_buffer(ws), 2, "{what}: SINGLE_BUFFER(2), every target tiled");
+    assert_eq!(untiled() - untiled0, u64::from(bytes), "{what}: every target went back");
+}
+
 /// A 64-bit integer target beside a 32-bit one, in either order, with the
-/// 32-bit one RGBA8, RG16UI, R32I and RGB10_A2UI, at 17x13: the draw is
-/// refused (GL_INVALID_OPERATION), nothing reaches the PE, no shadow is made,
-/// and the framebuffer stays complete.
+/// 32-bit one RGBA8, RG16UI, R32I and RGB10_A2UI, at 17x13: the draw renders
+/// both into shadows and both go back into their storages.
 #[test]
-fn a_64_bit_target_beside_a_32_bit_one_is_refused_at_an_unaligned_size() {
+fn a_64_bit_target_beside_a_32_bit_one_renders_both_into_shadows_at_an_unaligned_size() {
     let narrow: [(GLenum, &str); 4] =
         [(GL_RGBA8, "vec4"), (GL_RG16UI, "uvec4"), (GL_R32I, "ivec4"), (GL_RGB10_A2UI, "uvec4")];
     for t in &WIDE {
@@ -732,9 +751,7 @@ fn a_64_bit_target_beside_a_32_bit_one_is_refused_at_an_unaligned_size() {
                     framebuffer(&rbs);
                     let untiled0 = untiled();
                     let (e, ws) = draw(&mrt_fs(&outs), w, h);
-                    assert_eq!(e, GL_INVALID_OPERATION, "{what}");
-                    assert!(!reached_pe(&ws), "{what}: nothing reached the pixel engine");
-                    assert_eq!(untiled(), untiled0, "{what}: no shadow");
+                    assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (8 + 4));
                 });
             }
         }
@@ -742,9 +759,10 @@ fn a_64_bit_target_beside_a_32_bit_one_is_refused_at_an_unaligned_size() {
 }
 
 /// Two 64-bit targets, the same format twice or two formats (16-bit and
-/// 32-bit channels), and three targets with one 64-bit among them: refused.
+/// 32-bit channels), and three targets with one 64-bit among them: each
+/// target renders into a shadow of its own and goes back.
 #[test]
-fn two_64_bit_targets_are_refused() {
+fn two_64_bit_targets_render_into_shadows() {
     let pairs: [(GLenum, &str, GLenum, &str); 6] = [
         (GL_RGBA16I, "ivec4", GL_RGBA16I, "ivec4"),
         (GL_RGBA16UI, "uvec4", GL_RGBA16UI, "uvec4"),
@@ -762,9 +780,7 @@ fn two_64_bit_targets_are_refused() {
             framebuffer(&[a, b]);
             let untiled0 = untiled();
             let (e, ws) = draw(&mrt_fs(&[(0, ta), (1, tb)]), w, h);
-            assert_eq!(e, GL_INVALID_OPERATION, "{what}");
-            assert!(!reached_pe(&ws), "{what}: nothing reached the pixel engine");
-            assert_eq!(untiled(), untiled0, "{what}: no shadow");
+            assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (8 + 8));
         });
     }
     for wide_at in 0..3usize {
@@ -775,18 +791,19 @@ fn two_64_bit_targets_are_refused() {
             framebuffer(&rbs);
             let outs: Vec<(u32, &str)> =
                 (0..3).map(|i| (i as u32, if i == wide_at { "uvec4" } else { "vec4" })).collect();
+            let untiled0 = untiled();
             let (e, ws) = draw(&mrt_fs(&outs), w, h);
-            assert_eq!(e, GL_INVALID_OPERATION, "three targets, 64-bit at {wide_at}");
-            assert!(!reached_pe(&ws), "three targets, 64-bit at {wide_at}: nothing reached the pixel engine");
+            let what = format!("three targets, 64-bit at {wide_at}");
+            assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (8 + 4 + 4));
         });
     }
 }
 
-/// The refusal does not poison the context: after the refused MRT draw, a
-/// framebuffer with the 64-bit target alone draws and reads back, and the
-/// MRT framebuffer is still complete.
+/// After an MRT draw through the shadows, a framebuffer with the 64-bit
+/// target alone draws and reads back, and the MRT framebuffer is still
+/// complete.
 #[test]
-fn a_refused_mrt_draw_leaves_a_one_target_draw_working() {
+fn an_mrt_draw_leaves_a_one_target_draw_working() {
     for t in &WIDE {
         on_gc7000(|| {
             let (w, h) = (17, 13);
@@ -794,7 +811,7 @@ fn a_refused_mrt_draw_leaves_a_one_target_draw_working() {
             let b = renderbuffer(GL_RGBA8, w, h);
             let mrt = framebuffer(&[a, b]);
             let (e, _) = draw(&mrt_fs(&[(0, t.ty), (1, "vec4")]), w, h);
-            assert_eq!(e, GL_INVALID_OPERATION);
+            assert_eq!(e, GL_NO_ERROR, "{}: the MRT draw", gles_surf_name(t.surf));
             // SAFETY: plain GL calls.
             unsafe {
                 assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);

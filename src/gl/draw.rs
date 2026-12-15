@@ -2999,13 +2999,17 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
     d.num_targets = 1;
     d.targets[0] =
         GlesDrawTarget { gpu: d.target_gpu, w: d.target_w, h: d.target_h, format: d.target_format, out_shift: shift };
+    d.target_cpus = [core::ptr::null_mut(); GLES_MAX_TARGETS];
+    d.target_cpus[0] = d.target_cpu;
     if shift == 0 && framebuffer::draw_buffer0_none(c) && !framebuffer::colour_writes_off(c) {
         d.targets[0].gpu = 0;
+        d.target_cpus[0] = core::ptr::null_mut();
     }
     for i in 1..GLES_MAX_TARGETS - lead {
         d.targets[i] = GlesDrawTarget::ZERO;
         if let Some((gpu, w, h, format)) = framebuffer::fb_target_n(c, (i + lead) as u8) {
             d.targets[i] = GlesDrawTarget { gpu, w, h, format, out_shift: 0 };
+            d.target_cpus[i] = framebuffer::fb_target_cpu_n(c, (i + lead) as u8);
             d.num_targets = i as u8 + 1;
         }
     }

@@ -13,12 +13,12 @@
 //!   the linear storage when the kick retires. A draw buffer set to GL_NONE
 //!   beside it leaves one hardware target: the same.
 //! - An RGBA16F target beside another draw buffer (RGBA8 at the other
-//!   attachment) keeps the LINEAR path, where the PE misplaces 64-bit pixels
-//!   (wide_target.rs "Not covered"). `draw_one` refuses only the 64-bit
-//!   INTEGER targets there, so the draw is accepted and goes to the PE with
-//!   no shadow: a known defect, pinned here so that a change to it shows.
-//!   When it is fixed (a shadow per target, or a refusal), the last test is
-//!   the one to change.
+//!   attachment) renders both targets into tiled shadows of their own
+//!   (SINGLE_BUFFER(2), `backend::wide_targets_of`), both untiled into their
+//!   storages when the kick retires: the GL core hands the back end a CPU
+//!   view of every attachment (`GlesDraw::target_cpus`). It kept the LINEAR
+//!   path before, where the PE misplaces 64-bit pixels (gc-16f-target,
+//!   tests/gc_16f_array_targets.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_mrt_gc
@@ -373,28 +373,25 @@ fn an_rgba16f_target_beside_a_none_draw_buffer_uses_the_tiled_shadow() {
 }
 
 /// RGBA16F + RGBA8 as two draw buffers, in either order: the draw is
-/// accepted and reaches the PE on the LINEAR path, with no shadow (nothing
-/// tiled in or untiled out, no SINGLE_BUFFER(2)). That is the defect of
-/// wide_target.rs "Not covered": the PE misplaces 64-bit pixels there.
+/// accepted and renders each target into a page-aligned tiled shadow of its
+/// own (SINGLE_BUFFER(2)), and every pixel of both goes back into its
+/// storage, not the padding.
 #[test]
-fn an_rgba16f_target_beside_another_draw_buffer_stays_on_the_linear_path() {
+fn an_rgba16f_target_beside_another_draw_buffer_renders_both_into_shadows() {
     for (first, second) in [(GL_RGBA16F, GL_RGBA8), (GL_RGBA8, GL_RGBA16F)] {
         on_gc7000(|| {
             let (w, h) = (17, 13);
             let a = renderbuffer(first, w, h);
             let b = renderbuffer(second, w, h);
             framebuffer_with(&[a, b], &[GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT0 + 1]);
-            let (t0, u0) = counts();
+            let u0 = counts().1;
             let (e, ws) = draw(FS_TWO, w, h);
             assert_eq!(e, GL_NO_ERROR, "0x{first:x} + 0x{second:x}: accepted, not refused");
-            assert!(
-                ws.iter()
-                    .any(|&(r, _)| r == GC_PE_COLOR_FORMAT || r == pe_rt_config_8(1) || r == pe_pipe_color_addr(0)),
-                "the draw reached the pixel engine"
-            );
-            let (t1, u1) = counts();
-            assert_eq!((t1 - t0, u1 - u0), (0, 0), "no shadow was tiled or untiled");
-            assert_ne!(single_buffer(&ws), 2, "not the SINGLE_BUFFER(2) of a shadow draw");
+            assert_eq!(single_buffer(&ws), 2, "0x{first:x} + 0x{second:x}: SINGLE_BUFFER(2), both tiled");
+            let rt0 = last(&ws, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
+            let rt1 = last(&ws, pe_rt_addr_8_pipe(1, 0)).expect("RT1's bank address");
+            assert!(rt0 & 0xfff == 0 && rt1 & 0xfff == 0 && rt0 != rt1, "a page-aligned shadow each");
+            assert_eq!(counts().1 - u0, u64::from(w * h * (8 + 4)), "both went back, not the padding");
         });
     }
 }

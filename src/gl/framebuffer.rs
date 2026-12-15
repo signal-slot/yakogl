@@ -1749,6 +1749,21 @@ pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
     Some((mem.gpu + st.offset as u64, st.w, st.h, format))
 }
 
+/// The CPU view of colour attachment `n`'s storage (n >= 1) where
+/// [`fb_target_n`] hands its GPU address over: the memory's `cpu` at the
+/// attached level, face or layer, as `GlesDraw::target_cpu` is for the
+/// frame's own target. Null when the slot has no storage or the storage no
+/// CPU view; the caller asks only for a slot [`fb_target_n`] gave.
+pub fn fb_target_cpu_n(c: &GlContext, n: u8) -> *mut c_void {
+    let cpu = || {
+        let fb = c.framebuffer_ref(c.bound_framebuffer)?;
+        let st = attachment_storage(c, fb.color_n.get(usize::from(n).checked_sub(1)?)?)?;
+        let mem = mem_at(c, st.mem?);
+        (!mem.cpu.is_null()).then(|| (mem.cpu as *mut u8).wrapping_add(st.offset as usize) as *mut c_void)
+    };
+    cpu().unwrap_or(core::ptr::null_mut())
+}
+
 /// The GL object behind colour attachment `n` of the bound (draw)
 /// framebuffer, for `GlesDraw::target_id` / `target_gen`: a renderbuffer's
 /// `ds_object_id(serial, false)` and its `storage_gen`. (0, 0) for the
