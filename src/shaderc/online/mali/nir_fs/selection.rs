@@ -565,7 +565,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     };
     f.alpha = alpha;
     /* a load holds the lanes read and no other; a lane converted alone and
-     * in a pair is not referenced */
+     * in a pair is the pair's half ([`halfswap_rest::lane_form`]) */
     let mut used = [0u8; MAX_VARYINGS];
     let mut conv_form = [[None::<bool>; 4]; MAX_VARYINGS];
     for x in &pr.nodes[..pr.n] {
@@ -601,10 +601,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         for (k, c) in lanes {
             used[k as usize] |= 1 << c;
             let cf = &mut conv_form[k as usize][c as usize];
-            if cf.is_some_and(|p| p != pair) {
-                return Err(MaliError::ColourForm);
-            }
-            *cf = Some(pair);
+            *cf = Some(halfswap_rest::lane_form(*cf, pair));
         }
     }
     /* a `vec2` of two lanes ([`Leaf::Lanes`]) reads its lanes from their
