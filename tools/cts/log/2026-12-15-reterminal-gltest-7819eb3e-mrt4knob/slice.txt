@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-reterminal-gltest-7819eb3e-mrt4knob: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gltest
+commit=7819eb3e351fe5847bb660d23ebfdb5ac62c3457
+date=2026-12-15
+result=cases
+listed=all
+variant=mrt4knob
+scope=gl_test case 245 mrt4 alone (CONFIG_V3D_GL_TEST_CASE=245) with CONFIG_V3D_GL_TEST_MRT4=y (v3d_debug_set_draw_targets(4)), image g245-mrt4knob, measured on the reTerminal (CM4), not the Pi 4
