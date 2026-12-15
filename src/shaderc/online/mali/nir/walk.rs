@@ -1174,10 +1174,16 @@ pub(super) fn walk<'s>(
                     }
                     None => width,
                 };
+                /* fp16 around an fp32 kernel, and a kernel of its inverse:
+                 * the lanes [`vs_kernel16`] makes, every lane at once */
+                let kernel16 = vs_kernel16(&mut vs, m, w, a, &s, medium, lanes, id.0 as usize, &mut out)?;
                 /* a mediump kernel of a vec3 or vec4 runs lane by lane in
                  * Mesa's narrowing groups ([`vs_kernel_groups`]) */
                 let ord = if medium { vs_kernel_groups(&vs, a, &xs[0], lanes) } else { [0, 1, 2, 3] };
                 for &l in ord.iter().take(lanes) {
+                    if kernel16 & (1 << l) != 0 {
+                        continue;
+                    }
                     let o = &mut out[l];
                     let x = |k: usize| xs[k][l];
                     /* a lane past an operand's: the front end gives a
@@ -1222,7 +1228,7 @@ pub(super) fn walk<'s>(
                             && m.instrs
                                 .iter()
                                 .any(|op| matches!(op, IrOp::Alu(AluOp::Fexp2, e) if e[0].val == ValueId(id.0)));
-                        if (0..arity).any(|k| kernel(x(k))) && !pow_inner {
+                        if (0..arity).any(|k| kernel(x(k))) && !pow_inner && !vs_kernel_of_kernel(&vs, a, x(0)) {
                             return Err(MaliError::Arithmetic);
                         }
                         let pow = matches!(vs_alu_of(&vs, x(0)), Some((Alu::Fmul, [p, q, _]))
@@ -1264,6 +1270,7 @@ pub(super) fn walk<'s>(
                         if matches!(a, AluOp::Fsin | AluOp::Fcos | AluOp::Flog2 | AluOp::Fexp2)
                             && vs_alu_of(&vs, x(0)).is_some()
                             && !(a == AluOp::Fexp2 && pow)
+                            && !vs_kernel_operand(&vs, a, x(0))
                         {
                             return Err(MaliError::Arithmetic);
                         }
@@ -2114,6 +2121,16 @@ pub(super) fn walk<'s>(
                         }
                         _ => return Err(MaliError::Arithmetic),
                     };
+                }
+                /* a mediump operation's 32-bit result ([`Nir::medium_made`]) */
+                if medium {
+                    for o in out.iter().take(lanes) {
+                        if let Val::Lane(n, _) = *o {
+                            if vs.nodes[n as usize].bits == 32 && matches!(vs.nodes[n as usize].kind, Kind::Alu(_)) {
+                                vs.medium_made[n as usize / 64] |= 1 << (n % 64);
+                            }
+                        }
+                    }
                 }
                 /* a mediump product built at 32 bits ([`Nir::medium32`]) */
                 if medium && a == AluOp::Fmul {

@@ -160,6 +160,11 @@ pub struct Nir<'s> {
      * bits, in a form this walk has no fp16 arm for): not a highp value a
      * mediump local narrows ([`vs_stored_sum`]). */
     pub(super) medium32: [u64; MAX_NODES / 64],
+    /// Bit n: node n is the 32-bit result of an operation the front end
+    /// classed mediump, whatever the operation (`medium32` is the
+    /// products'). A built-in's kernel does not read one as a highp value
+    /// that a mediump variable narrowed ([`vs_kernel_operand`]).
+    pub(super) medium_made: [u64; MAX_NODES / 64],
     /// The nodes [`vs_model_mixed`] made for each statement chain's last
     /// value: [`MAX_BOOL_NODES`] a chain, by its place in the walk's
     /// chains.
@@ -237,6 +242,7 @@ impl<'s> Nir<'s> {
             member_f16: [0; MAX_NODES / 64],
             member_mat: [0; MAX_NODES / 64],
             medium32: [0; MAX_NODES / 64],
+            medium_made: [0; MAX_NODES / 64],
             chain_emit: scratch.alloc_filled(MAX_MASK_CHAINS * MAX_BOOL_NODES, 0u16).map_err(oom)?,
             model: super::super::andtree::Model::new(scratch)?,
         })
