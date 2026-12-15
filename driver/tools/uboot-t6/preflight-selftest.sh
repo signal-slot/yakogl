@@ -137,15 +137,25 @@ run "$W/good" T6_CONSOLE=lease T6_HAND=$S2; ALL="$ALL$out"
 check "T6_CONSOLE=lease without T6_UART: exit 0 (rc $rc)" "$rc"
 grep -qF "ok   a: console through the lease's serial tools (T6_CONSOLE=lease); T6_UART not used" <<<"$out"; check "lease: the line" $?
 run "$W/good" T6_UART=$S1 T6_HAND=none; ALL="$ALL$out"
-check "T6_HAND=none: exit 0 (rc $rc)" "$rc"
-grep -qF 'ok   a: T6_HAND=none: no one at the power switch; a board that does not come back is reported as needing a person and not retried' <<<"$out"; check "hand none: the line" $?
-run "$W/good" T6_CONSOLE=lease T6_HAND=none; ALL="$ALL$out"
-check "lease and none together: exit 0 (rc $rc)" "$rc"
+has 'FAIL a: T6_HAND=none and no T6_POWER'; check "hand none without power: FAIL a" $?
+run "$W/good" T6_CONSOLE=lease T6_HAND=none T6_POWER=; ALL="$ALL$out"
+has 'FAIL a: T6_HAND=none and no T6_POWER'; check "hand none, empty power: FAIL a" $?
+run "$W/good" T6_CONSOLE=lease T6_HAND=none T6_POWER=lease:; ALL="$ALL$out"
+has 'FAIL a: T6_HAND=none and no T6_POWER'; check "hand none, power without id: FAIL a" $?
+run "$W/good" T6_CONSOLE=lease T6_HAND=none T6_POWER=other; ALL="$ALL$out"
+has 'FAIL a: T6_HAND=none and no T6_POWER'; check "hand none, power not lease:: FAIL a" $?
+run "$W/good" T6_UART=$S1 T6_HAND=none T6_POWER=lease:power-res; ALL="$ALL$out"
+check "hand none with power lease: exit 0 (rc $rc)" "$rc"
+grep -qF 'ok   a: T6_HAND=none with T6_POWER=lease:<id>' <<<"$out"; check "hand none with power: the line" $?
+run "$W/good" T6_CONSOLE=lease T6_HAND=none T6_POWER=lease:power-res; ALL="$ALL$out"
+check "lease console, hand none, power lease: exit 0 (rc $rc)" "$rc"
+run "$W/good" T6_CONSOLE=lease T6_HAND=$S2; ALL="$ALL$out"
+check "hand a person, no power: exit 0 (rc $rc)" "$rc"
 run "$W/good" T6_CONSOLE=lease T6_HAND=; ALL="$ALL$out"
 has 'FAIL a: not set: T6_HAND'; check "T6_HAND empty: FAIL a" $?
-run "$W/good" T6_CONSOLE=other T6_HAND=none; ALL="$ALL$out"
+run "$W/good" T6_CONSOLE=other T6_HAND=none T6_POWER=lease:power-res; ALL="$ALL$out"
 has 'FAIL a: not set: T6_UART'; check "T6_CONSOLE not lease, no T6_UART: FAIL a" $?
-run "$W/good" T6_UART= T6_HAND=none; ALL="$ALL$out"
+run "$W/good" T6_UART= T6_HAND=none T6_POWER=lease:power-res; ALL="$ALL$out"
 has 'FAIL a: not set: T6_UART'; check "T6_UART empty, no lease: FAIL a" $?
 run "$W/none" T6_UART=$S1 T6_HAND=$S2
 [ "$rc" = 2 ]; check "missing dir: usage exit 2 (rc $rc)" $?

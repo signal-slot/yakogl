@@ -113,25 +113,34 @@ bytes.
 
 ### 0. Preflight (host only)
 
+Every U-Boot-route session leases `nanopc-t6-power` together with
+`nanopc-t6` and `nanopc-t6-console`, so a stall has a recovery path that
+needs no person. Declare it to the preflight:
+
 ```sh
-T6_CONSOLE=lease T6_HAND="${T6_HAND:-none}" driver/tools/uboot-t6/preflight.sh <img>
+T6_CONSOLE=lease T6_HAND=none T6_POWER=lease:nanopc-t6-power driver/tools/uboot-t6/preflight.sh <img>
 ```
 
-Use `T6_HAND` from the environment, or `none` when it does not name anyone
-(`none` means "no one at the power switch"). Exit codes: 0 go on; 1 a check
-printed `FAIL` (a host result, the board was not touched: fix the host and
-run it again); 2 usage. Check (c) uses the local `origin/main` ref, or the
-clone-time main ref when there is no fetch access. Check (e) prints the
-`console-check.sh` command. Do not run that command on this route: it
-opens the line the lease holds. If the uboot-t6 tools changed, run
-`driver/tools/uboot-t6/selftest.sh` once.
+With a person at the switch, `T6_HAND=<who>` (from the environment) takes
+the place of `T6_HAND=none T6_POWER=...`. `T6_HAND=none` without `T6_POWER`
+is a `FAIL`: the route reboots the board into U-Boot, and a session with
+neither a person nor the leased switch strands the board at the prompt when
+the console stalls (session 7 did). `T6_POWER` only declares the lease; the
+preflight does not check the farm, so lease the three resources first.
+Exit codes: 0 go on; 1 a check printed `FAIL` (a host result, the board was
+not touched: fix the host and run it again); 2 usage. Check (c) uses the
+local `origin/main` ref, or the clone-time main ref when there is no fetch
+access. Check (e) prints the `console-check.sh` command. Do not run that
+command on this route: it opens the line the lease holds. If the uboot-t6
+tools changed, run `driver/tools/uboot-t6/selftest.sh` once.
 
-With `T6_HAND=none`, nobody can cut the power. A run that ends at the
-prompt (code 5) or with a started image that never returns (code 10) then
-holds the board until someone arrives. This is the reason for the "needs a
-person" rule. The farm's power-cycle device for the T6 (resource
-`power-nanopc-t6`, its tools offered while the board is leased) is the
-other hand when it is there: see "Recovering a stuck board".
+Recovery is at most one power cycle through the leased switch, back to
+Armbian, judged by a new boot_id over ssh. It is never a retry of the
+image. A board that does not come back after that is reported as needing a
+person ("Recovering a stuck board"). "A new lease per image" is disproven
+as a fix for the stream loss (sessions 6 and 7; #11874): the loss is in the
+serial adapter behind `nanopc-t6-console`, not in the lease. The switch is
+a recovery path, not a cure for the loss.
 
 ### 1. Stage, after the `/boot` fingerprint check
 
@@ -627,16 +636,18 @@ When that happens:
 2. Do not reboot, reset or retry, and do not undo the staging.
 3. If the run ends stuck (5, or 6, 9, 10 or 12 with no new boot_id after
    step 5's wait) and the farm's power-cycle resource for the T6 is
-   leased, free the board as "Recovering a stuck board" describes. That
-   is the only case in which this route touches the board's power.
+   leased (it always is: step 0), free the board as "Recovering a stuck
+   board" describes, once. That is the only case in which this route
+   touches the board's power.
 4. Report the record directory's name, the code, the last console lines
-   (redacted) and `T6_HAND`'s status (`none` or set; never its value).
+   (redacted) and `T6_HAND`'s status (`none` or set; never its value) and whether the
+   power switch was leased.
 
 A stuck board is reported, never retried.
 
 ## Recovering a stuck board
 
-The farm's power-cycle device for the T6 (resource `power-nanopc-t6`, its
+The farm's power-cycle device for the T6 (resource `nanopc-t6-power`, its
 tools offered while the board is leased) is used only to free a board
 that cannot be left where it is: after exit 5 (the board sits at the
 U-Boot prompt), or after exit 6, 9, 10 or 12 with no new boot_id once
@@ -649,9 +660,13 @@ After the power cycle:
    is written to the line.
 2. Run step 7's undo.
 3. Keep the session stopped, as the exit code says. The next run, from
-   any item, happens on a new console connection (a new lease).
+   any item, happens on a new console connection, which does not cure the
+   loss (see step 0).
 
-Write the power cycle and its outcome (the code, the new boot_id: new or
-not, never the value) into `<rec>/record.txt` by hand. Without that
-resource leased, "needs a person" stands as written: report and do not
-touch.
+At most one power cycle, judged by a new boot_id over ssh; never a retry
+of the image. If no new boot_id shows after it, do not cycle again: report
+the board as needing a person. Write the power cycle and its outcome (the
+code, the new boot_id: new or not, never the value) into `<rec>/record.txt`
+by hand. A session that somehow has no leased switch and no person
+(`T6_HAND=none`, no `T6_POWER`) is refused by step 0; "needs a person"
+stands as written for it: report and do not touch.

@@ -10,10 +10,18 @@
 #
 #   a  the console and the hand are named (names only, never a value):
 #      T6_UART is set, or T6_CONSOLE=lease (the console goes through the
-#      lease's serial tools and T6_UART is not used); T6_HAND is set, or
-#      T6_HAND=none (no one at the power switch: a board that does not come
-#      back is reported as needing a person and not retried). With neither
-#      console set, or an empty T6_HAND, it FAILs.
+#      lease's serial tools and T6_UART is not used); T6_HAND is set (a
+#      person at the power switch), or T6_HAND=none together with
+#      T6_POWER=lease:<resource id> (no person; the farm's power switch,
+#      `nanopc-t6-power`, is leased with the session; the id is a farm
+#      resource name, not a secret). Every session that reboots the board
+#      into U-Boot needs one of the two as its recovery path: at most one
+#      power cycle through the switch, judged by a new boot_id, never a
+#      retry; a board that does not come back is reported as needing a
+#      person. T6_HAND=none without T6_POWER, an empty T6_HAND, or no console
+#      set, FAILs. This script checks only that the session declares the
+#      lease; it does not touch the farm. It has no read-only mode: every
+#      session it guards reboots the board.
 #   b  python3 imports every module prompt-go.py and t6-uart-rfc2217.py
 #      import (the RFC 2217 client is that script's own, so pyserial is
 #      needed only if one of them imports `serial`).
@@ -66,8 +74,16 @@ elif [ -z "${T6_UART:-}" ]; then
 	miss="$miss T6_UART"
 fi
 if [ "${T6_HAND:-}" = none ]; then
-	ok "a: T6_HAND=none: no one at the power switch; a board that does not come back is reported as needing a person and not retried"
-	hand_ok=0
+	case "${T6_POWER:-}" in
+	lease:?*)
+		ok "a: T6_HAND=none with T6_POWER=lease:<id>: the power switch is leased with the session; recovery is at most one power cycle through it, judged by a new boot_id; a board that does not come back is reported as needing a person"
+		hand_ok=0
+		;;
+	*)
+		fail "a: T6_HAND=none and no T6_POWER=lease:<resource id>: a reboot session needs a person at the switch (T6_HAND=<who>) or the power switch leased with the session"
+		hand_ok=0
+		;;
+	esac
 elif [ -z "${T6_HAND:-}" ]; then
 	miss="$miss T6_HAND"
 fi
