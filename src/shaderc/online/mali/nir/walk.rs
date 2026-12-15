@@ -2590,6 +2590,32 @@ pub(super) fn walk<'s>(
                 /* a look-up or a run-time indexed read with no attribute
                  * behind it: convergent too (the conversion below) */
                 Val::Lane(n, _) if !vs.reads_attribute(n) && vs.convergent(n) => flat = true,
+                /* a run-time loop's result (a header phi) of uniforms and
+                 * constants beside an attribute's lanes in its varying:
+                 * convergent, so Mesa's link fills the interpolated vec4's
+                 * free word with it ([`fill`]), stored as it is, no
+                 * `ffma(x, 0.0, x)` (deqp_vsloopvary_*: struct.local's
+                 * dynamic_loop_assignment). A varying of such lanes alone
+                 * is promoted to flat and converted, not lowered here (the
+                 * glmark2 loop form, tests/mali_glmark2_cfl_draw.rs). One
+                 * behind the front end's ladder of a local array read at a
+                 * run-time index (a `bcsel` on a compare with a constant)
+                 * stays refused below: Mesa makes that array an if-else
+                 * tree (8 elements or fewer, bifrost_nir.c:976-982) or
+                 * keeps it in thread-local storage
+                 * (deqp_posvary_loop_phi_array) */
+                Val::Lane(n, _)
+                    if !vs.reads_attribute(n)
+                        && !vs.reads_tex(n)
+                        && !vs.reads_indexed(n)
+                        && vs.reads_node(n, |x, k| k == Kind::Phi && !ladder_join(&vs, x))
+                        && !vs.reads_node(n, |x, k| k == Kind::Alu(Alu::Bcsel) && index_ladder(&vs, x))
+                        && lanes[..v.comps as usize]
+                            .iter()
+                            .any(|l| matches!(*l, Val::Lane(x, _) if vs.reads_attribute(x))) =>
+                {
+                    flat = true
+                }
                 /* no attribute behind it, and no reference of its form
                  * (a phi of uniforms) */
                 Val::Lane(n, _) if !vs.reads_attribute(n) && !vs.reads_tex(n) && !vs.reads_indexed(n) => {
@@ -2908,4 +2934,17 @@ pub(super) fn walk<'s>(
     })?;
     vs_mask_compares(&mut vs);
     Ok(vs)
+}
+
+/// Node `x`, a `bcsel`, selects on a compare with a constant: a step of the
+/// front end's ladder of an element read at a run-time index (lower.rs's
+/// `bcsel(ieq(i, k), ..)`, or the `ilt` tree made of it).
+fn index_ladder(vs: &Nir<'_>, x: u16) -> bool {
+    match vs.nodes[x as usize].src[0] {
+        Val::Lane(c, _) => {
+            let cmp = vs.nodes[c as usize];
+            matches!(cmp.kind, Kind::Alu(Alu::Icmp(_))) && cmp.src[..2].iter().any(|v| matches!(v, Val::Const(_)))
+        }
+        _ => false,
+    }
 }
