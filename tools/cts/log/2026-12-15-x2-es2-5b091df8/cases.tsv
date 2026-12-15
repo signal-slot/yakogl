@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-x2-es2-5b091df8: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip	Fail	-	
+dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide	Fail	-	
+dEQP-GLES2.functional.rasterization.interpolation.basic.lines	Fail	-	
+dEQP-GLES2.functional.rasterization.interpolation.projected.lines	Fail	-	
+dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide	Fail	-	

@@ -1,0 +1,10 @@
+# index	filter	begun	passed	failed	notsup	other	noresult	failing names (';'-separated)
+20	dEQP-GLES2.functional.fragment_ops.depth.*,dEQP-GLES2.functional.fragment_ops.stencil.*,dEQP-GLES2.functional.fragment_ops.depth_stencil.*,dEQP-GLES2.functional.fragment_ops.random.*,dEQP-GLES2.functional.fragment_ops.interaction.*,dEQP-GLES2.functional.fragment_ops.scissor.*	863	863	0	0	0	-	-
+21	dEQP-GLES2.functional.fbo.*	711	711	0	0	0	-	-
+22	dEQP-GLES2.functional.negative_api.*	246	237	0	9	0	-	-
+23	dEQP-GLES2.functional.state_query.*	396	396	0	0	0	-	-
+24	dEQP-GLES2.functional.uniform_api.*	1267	1267	0	0	0	-	-
+25	dEQP-GLES2.functional.clipping.*	602	602	0	0	0	-	-
+26	dEQP-GLES2.functional.vertex_arrays.*	571	571	0	0	0	-	-
+27	dEQP-GLES2.functional.draw.*,dEQP-GLES2.functional.attribute_location.*,dEQP-GLES2.functional.rasterization.*,dEQP-GLES2.functional.buffer.*	259	254	0	0	5	-	dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip;dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide;dEQP-GLES2.functional.rasterization.interpolation.basic.lines;dEQP-GLES2.functional.rasterization.interpolation.projected.lines;dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide
+28	dEQP-GLES2.functional.default_vertex_attrib.*,dEQP-GLES2.functional.shader_api.*,dEQP-GLES2.functional.lifetime.*,dEQP-GLES2.functional.depth_range.*,dEQP-GLES2.functional.dither.*,dEQP-GLES2.functional.light_amount.*,dEQP-GLES2.functional.multisample.*,dEQP-GLES2.functional.implementation_limits.*,dEQP-GLES2.functional.depth_stencil_clear.*,dEQP-GLES2.functional.polygon_offset.*,dEQP-GLES2.functional.read_pixels.*,dEQP-GLES2.functional.clip_control.*,dEQP-GLES2.functional.flush_finish.*,dEQP-GLES2.functional.debug_marker.*,dEQP-GLES2.functional.multisampled_render_to_texture.*	260	235	0	25	0	-	-
