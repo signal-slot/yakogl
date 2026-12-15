@@ -358,22 +358,19 @@ this path without one.
   between a mixed framebuffer and another use of its narrow attachments;
   consecutive draws into the same mixed framebuffer share one kick.
 
-**Open on the host: no live draw reaches the path yet.** The GL core hands
-the back end a CPU view of attachment 0 only (`GlesDraw::target_cpu`);
-`backend::attachment_view` has none for slots 1 and up outside the unit
-tests (`test_views`). So a draw that comes through the GL core, the
-family's included, is refused exactly as before
-(`tests/es3_int_rt_mrt_gc.rs` still pins that), and the draws of several
-RGBA16F targets still run linear. Step 2 of section 3 is the missing piece:
-`GlesDraw` carries a CPU view for every target (`src/backend.rs`,
+**Done on the host: the GL core hands the views over.** `GlesDraw`
+carries a CPU view for every target, `target_cpus` (`src/core/backend.rs`,
 `src/backend.h`, the offsets in `src/abi_layout.rs` and
-`src/abi_layout_check.c`), `src/gl/draw.rs` `resolve_targets` fills it from
-the attachment's memory as `resolve_target` does for slot 0, and
-`attachment_view` reads it. The refusal tests of
-`tests/es3_int_rt_mrt_gc.rs` then become draw tests, and its two ignored
-clear tests can run. The row pitch of slots 1 and up is taken as the packed
-even-width pitch (`target_pitch`), which is what the linear bank already
-assumes.
+`src/abi_layout_check.c`); `src/gl/draw.rs` `resolve_targets` fills it from
+each attachment's memory at the attached level's offset
+(`framebuffer::fb_target_cpu_n`), as `resolve_target` does for slot 0, and
+`backend::attachment_view` reads it. A draw that comes through the GL core
+now takes the path: the family's, and the draws of several RGBA16F targets
+(gc-16f-target, `tests/gc_16f_array_targets.rs`), which ran linear before.
+The refusal tests of `tests/es3_int_rt_mrt_gc.rs` became draw tests. The
+row pitch of slots 1 and up is taken as the packed even-width pitch
+(`target_pitch`), which is what the linear bank already assumes and what
+`framebuffer::fb_target_n` requires of the storage (`slot_pitch_ok`).
 
 **Open in the back end.** Section 3's step 5 (slot 0 blends when it is an
 integer target and a float target beside it wants blending) and step 6
@@ -381,8 +378,7 @@ integer target and a float target beside it wants blending) and step 6
 words are written as for a 32-bit target.
 
 **Only the board can confirm** (Armadillo-X2 while the Verdin is away;
-after the GL core hands the views over, since nothing reaches the PE
-before that):
+the GL core hands the views over now, so these draws reach the PE):
 
 1. that the 8-RT bank's slots honour the 4x4 tiling under SINGLE_BUFFER:
    the bank has no tiled bit and no draw of ours has rendered a tiled slot
