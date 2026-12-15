@@ -88,6 +88,7 @@
 	X(CLIPPER_Z_MIN_MAX_CLIPPING_PLANES)                                                       \
 	X(CLIPPER_XY_SCALING)                                                                      \
 	X(CLIPPER_Z_SCALE_AND_OFFSET)                                                              \
+	V3D_CL_X71(X, CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND)                                     \
 	V3D_CL_X71(X, NUMBER_OF_LAYERS)                                                            \
 	X(TILE_BINNING_MODE_CFG)                                                                   \
 	X(TILE_RENDERING_MODE_CFG_COMMON)                                                          \
