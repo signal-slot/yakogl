@@ -89,8 +89,10 @@ tools/check.sh traces the rows that declare reads (tools/gate/step.sh),
 and this judges the row as it ends: every tracked file it read matches a
 glob; in a directory it walks (it listed it and read files in two or more
 of its subdirectories), so does a file a new entry would hold; a git
-pathspec it gave matches one too (its wildcard as a new name); and a git
-command that read the whole tree needs the glob `**`. The globs are git's
+pathspec it gave matches one too (its wildcard as a new name; a pathspec
+naming a path .gitignore ignores names no tracked file); and a git command
+that read the whole tree needs the glob `**` (git with the --git-dir of
+another repository reads nothing of it). The globs are git's
 (`:(glob)`): `*` and `?` match within one path component, `**` across
 them. Prints one line per
 read that is not declared and exits 1; exits 0 when all are; exits 3 and
@@ -266,7 +268,14 @@ def git_reads(text, root, dirs):
                 repo = os.path.normpath(os.path.join(repo, args[i + 1]))
             i += 2
             continue
-        if args[i].startswith("--git-dir") or args[i].startswith("--work-tree"):
+        if args[i].startswith(("--git-dir", "--work-tree")):
+            # a --git-dir other than the tree's names another repository:
+            # it reads nothing of the tree (Mesa's build asks its own)
+            name, eq, value = args[i].partition("=")
+            if not eq and i + 1 < len(args):
+                value = args[i + 1]
+            if name == "--git-dir" and os.path.normpath(os.path.join(repo, value)) != os.path.join(root, ".git"):
+                return None, None
             return "contents", None
         i += 1
     rel = os.path.relpath(repo, root)
@@ -507,8 +516,12 @@ def row_reads_why(fields, procs, tree, root, files, dirs):
                 r["dirs"] |= within(dirs, rel) | {rel}
             else:
                 r["probes"].add(rel)
-    # the probes .gitignore ignores are build output and scratch, not kept
+    # the probes .gitignore ignores are build output and scratch, not kept,
+    # and so are the pathspecs that name such a path (a self-test asking
+    # whether its scratch file is tracked)
     r["probes"] -= ignored(sorted(p for p in r["probes"] if p))
+    for k in ("ls_names", "ls_contents"):
+        r[k] -= ignored(sorted(p for p in r[k] if p and not WILD.search(p)))
     return {k: sorted(v) for k, v in r.items()}, None
 
 
