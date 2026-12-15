@@ -23,6 +23,7 @@
 //! | [`ClipperZMinMax`] | `Clipper Z min/max clipping planes` (`X:914`) | 109 | 9 |
 //! | [`ClipperXy`] | `Clipper XY Scaling`, min_ver 71 (`X:924`) | 110 | 9 |
 //! | [`ClipperZ`] | `Clipper Z Scale and Offset` (`X:929`) | 111 | 9 |
+//! | [`ClipperZNoGuardband`] | `Clipper Z Scale and Offset no guardband`, min_ver 71 (`X:934`) | 112 | 9 |
 //! | [`DepthOffset`] | `Depth Offset` (`X:894`) | 106 | 9 |
 //!
 //! What 7.1 changed, against the 4.2 packets of the same name:
@@ -42,14 +43,21 @@
 //! the flat-shade, non-perspective and centroid flag packets (97-100,
 //! 88-89), `Transform Feedback Specs`, `Occlusion Query Counter` (92): their
 //! layouts are the 4.2 ones and the C builder (driver/src/v3d/v3d_job71.c
-//! emit_state) writes them. `Depth Bounds Test Limits` (93) and `Clipper Z
-//! Scale and Offset no guardband` (112) are 7.1-only and GL ES has no state
-//! for them (the second is a named refusal, [`Refusal71::DepthScaleTooSmall`]).
+//! emit_state) writes them. `Depth Bounds Test Limits` (93) is 7.1-only and
+//! GL ES has no state for it.
+//!
+//! `Clipper Z Scale and Offset no guardband` (112) is 7.1-only too: Mesa's
+//! `v3dX(emit_state)` writes it instead of `Clipper Z Scale and Offset` when
+//! `fabsf(scale[2]) < 0.01f` (a depth range whose far and near are within
+//! 0.02, `glDepthRangef(a, a)` among them), with the same Z scale and offset
+//! ([`ClipperZ71`], [`StatePackets71::clipper_z_packet`]). A depth range
+//! that is not finite (so a Z scale that is not) is the named refusal
+//! [`Refusal71::ViewportNotFinite`].
 //!
 //! The order a draw emits them in (Mesa's `v3dX(emit_state)`, as the C
 //! builder and tools/v3d/pi5/*.clif show): CLIP, CFG_BITS, DEPTH_OFFSET (only
-//! with polygon offset), [point size, line width], CLIPPER_XY, CLIPPER_Z,
-//! CLIPZ, VIEWPORT_OFFSET, BLEND_ENABLES, BLEND_CFG (enabled targets only),
+//! with polygon offset), [point size, line width], CLIPPER_XY, CLIPPER_Z (or
+//! CLIPPER_Z_NO_GUARDBAND), CLIPZ, VIEWPORT_OFFSET, BLEND_ENABLES, BLEND_CFG (enabled targets only),
 //! COLOR_WMASKS, [blend constant colour], STENCIL_CFG (front, then back when
 //! two-sided; only with the stencil test), [flag packets, sample state].
 //!
@@ -262,6 +270,14 @@ pub static CLIPPER_Z_SPEC: PacketSpec = PacketSpec {
     fields: &[fl("Viewport Z Offset (Zc to Zs)", 32, 32, "float"), fl("Viewport Z Scale (Zc to Zs)", 0, 32, "float")],
 };
 
+pub static CLIPPER_Z_NO_GUARDBAND_SPEC: PacketSpec = PacketSpec {
+    xml_name: "Clipper Z Scale and Offset no guardband",
+    clif_name: "CLIPPER_Z_NO_GUARDBAND",
+    c_name: "CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND",
+    code: 112,
+    fields: &[fl("Viewport Z Offset (Zc to Zs)", 32, 32, "float"), fl("Viewport Z Scale (Zc to Zs)", 0, 32, "float")],
+};
+
 pub static DEPTH_OFFSET_SPEC: PacketSpec = PacketSpec {
     xml_name: "Depth Offset",
     clif_name: "DEPTH_OFFSET",
@@ -304,7 +320,7 @@ pub static BLEND_CCOLOR_SPEC: PacketSpec = PacketSpec {
 };
 
 /// Every packet of this module, for the test of the layouts.
-pub static ALL_SPECS: [&PacketSpec; 14] = [
+pub static ALL_SPECS: [&PacketSpec; 15] = [
     &CFG_BITS_SPEC,
     &BLEND_ENABLES_SPEC,
     &BLEND_CFG_SPEC,
@@ -315,6 +331,7 @@ pub static ALL_SPECS: [&PacketSpec; 14] = [
     &CLIPPER_Z_MIN_MAX_SPEC,
     &CLIPPER_XY_SPEC,
     &CLIPPER_Z_SPEC,
+    &CLIPPER_Z_NO_GUARDBAND_SPEC,
     &DEPTH_OFFSET_SPEC,
     &POINT_SIZE_SPEC,
     &LINE_WIDTH_SPEC,
@@ -525,14 +542,13 @@ pub enum Refusal71 {
     UnknownStencilOp,
     BlendReadsMissingAlpha,
     ViewportNotFinite,
-    DepthScaleTooSmall,
     ClipWindowRange,
     ViewportOffsetRange,
     OffsetNotFinite,
 }
 
 impl Refusal71 {
-    pub const ALL: [Refusal71; 13] = [
+    pub const ALL: [Refusal71; 12] = [
         Refusal71::TargetSize,
         Refusal71::TooManyTargets,
         Refusal71::Multisample,
@@ -542,7 +558,6 @@ impl Refusal71 {
         Refusal71::UnknownStencilOp,
         Refusal71::BlendReadsMissingAlpha,
         Refusal71::ViewportNotFinite,
-        Refusal71::DepthScaleTooSmall,
         Refusal71::ClipWindowRange,
         Refusal71::ViewportOffsetRange,
         Refusal71::OffsetNotFinite,
@@ -561,9 +576,6 @@ impl Refusal71 {
                 "V3D 7.1: a blend factor reading destination alpha on a target without an alpha channel"
             }
             Refusal71::ViewportNotFinite => "V3D 7.1: a viewport that is not a finite box with a size of 0 or more",
-            Refusal71::DepthScaleTooSmall => {
-                "V3D 7.1: a depth range whose Z scale is under 0.01 (it needs the no-guardband clipper packet)"
-            }
             Refusal71::ClipWindowRange => "V3D 7.1: a clip window outside 0 to 65535 pixels",
             Refusal71::ViewportOffsetRange => "V3D 7.1: a viewport offset outside the packet's range",
             Refusal71::OffsetNotFinite => "V3D 7.1: a polygon offset that is not a finite number",
@@ -951,6 +963,64 @@ impl ClipperZ {
     }
 }
 
+/// `Clipper Z Scale and Offset no guardband` (7.1 only): the fields of
+/// [`ClipperZ`], written when the Z scale is too small for the guardband
+/// clipper (Mesa's v3dx_emit.c, `fabsf(scale[2]) < 0.01f`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClipperZNoGuardband {
+    pub z_offset: f32,
+    pub z_scale: f32,
+}
+
+impl Packet for ClipperZNoGuardband {
+    const SPEC: &'static PacketSpec = &CLIPPER_Z_NO_GUARDBAND_SPEC;
+    #[cfg(feature = "host-test")]
+    fn pairs(&self) -> Vec<(&'static Field, Val)> {
+        let s = Self::SPEC;
+        vec![
+            (s.field("Viewport Z Offset (Zc to Zs)"), Val::F(self.z_offset)),
+            (s.field("Viewport Z Scale (Zc to Zs)"), Val::F(self.z_scale)),
+        ]
+    }
+}
+
+#[cfg(feature = "host-test")]
+impl ClipperZNoGuardband {
+    pub fn pack(&self) -> [u8; 9] {
+        pack_pairs(Self::SPEC, &self.pairs())
+    }
+}
+
+/// The one Z clipper packet a draw writes: the guardband one, or for a
+/// |Z scale| under 0.01 the no-guardband one (Mesa 26.2.1 v3dx_emit.c
+/// 464-488).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ClipperZ71 {
+    Guardband(ClipperZ),
+    NoGuardband(ClipperZNoGuardband),
+}
+
+/// The |Z scale| under which Mesa writes the no-guardband packet.
+pub const NO_GUARDBAND_Z_SCALE: f32 = 0.01;
+
+#[cfg(feature = "host-test")]
+impl ClipperZ71 {
+    pub fn pack(&self) -> [u8; 9] {
+        match self {
+            ClipperZ71::Guardband(p) => p.pack(),
+            ClipperZ71::NoGuardband(p) => p.pack(),
+        }
+    }
+
+    /// The packet's CLIF name.
+    pub fn clif_name(&self) -> &'static str {
+        match self {
+            ClipperZ71::Guardband(_) => ClipperZ::SPEC.clif_name,
+            ClipperZ71::NoGuardband(_) => ClipperZNoGuardband::SPEC.clif_name,
+        }
+    }
+}
+
 /// `Depth Offset`: factor and units are `f187` (the top 16 bits of an f32:
 /// [`f187`]), the limit a float.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1289,7 +1359,9 @@ pub fn early_z(frag: FragProgram) -> EarlyZ71 {
 
 /// Every state packet of a draw. `blend_cfg[..blend_cfg_count]` and
 /// `stencil[..stencil_count]` are the packets emitted; `depth_offset` is
-/// `None` without polygon offset.
+/// `None` without polygon offset. `clipper_z` holds the Z scale and offset;
+/// with `clipper_z_no_guardband` they are written as the no-guardband packet
+/// ([`StatePackets71::clipper_z_packet`] gives the packet emitted).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StatePackets71 {
     pub clip: ClipWindow,
@@ -1297,6 +1369,7 @@ pub struct StatePackets71 {
     pub depth_offset: Option<DepthOffset>,
     pub clipper_xy: ClipperXy,
     pub clipper_z: ClipperZ,
+    pub clipper_z_no_guardband: bool,
     pub clipper_z_min_max: ClipperZMinMax,
     pub viewport_offset: ViewportOffset,
     pub blend_enables: BlendEnables,
@@ -1306,6 +1379,18 @@ pub struct StatePackets71 {
     pub stencil: [Option<StencilCfg>; 2],
     pub stencil_count: usize,
     pub early_z: EarlyZ71,
+}
+
+impl StatePackets71 {
+    /// The Z clipper packet the draw writes.
+    pub fn clipper_z_packet(&self) -> ClipperZ71 {
+        let ClipperZ { z_offset, z_scale } = self.clipper_z;
+        if self.clipper_z_no_guardband {
+            ClipperZ71::NoGuardband(ClipperZNoGuardband { z_offset, z_scale })
+        } else {
+            ClipperZ71::Guardband(self.clipper_z)
+        }
+    }
 }
 
 fn finite(v: f32) -> bool {
@@ -1510,12 +1595,12 @@ pub fn translate(d: &DrawState) -> Result<StatePackets71, Refusal71> {
     });
 
     /* the viewport: XY in 1/64 pixel at 7.1; a |Z scale| under 0.01 is the
-     * no-guardband packet, refused */
-    if scale[2].is_nan() || scale[2].abs() < 0.01 {
-        return Err(Refusal71::DepthScaleTooSmall);
-    }
+     * no-guardband Z packet with the same fields (v3dx_emit.c:464-488). The
+     * Z scale is finite here: a depth range that is not was refused above
+     * (ViewportNotFinite), and a finite one is clamped to 0..1 */
     let clipper_xy = ClipperXy { half_height_1_64: scale[1] * 64.0, half_width_1_64: scale[0] * 64.0 };
     let clipper_z = ClipperZ { z_offset: translate[2], z_scale: scale[2] };
+    let clipper_z_no_guardband = scale[2].abs() < NO_GUARDBAND_Z_SCALE;
     let (za, zb) = (translate[2] - scale[2], translate[2] + scale[2]);
     let clipper_z_min_max = ClipperZMinMax { maximum_zw: za.max(zb), minimum_zw: za.min(zb) };
     let (coarse_x, fine_x) = offset_parts(translate[0])?;
@@ -1624,6 +1709,7 @@ pub fn translate(d: &DrawState) -> Result<StatePackets71, Refusal71> {
         depth_offset,
         clipper_xy,
         clipper_z,
+        clipper_z_no_guardband,
         clipper_z_min_max,
         viewport_offset,
         blend_enables: BlendEnables { mask: enables },

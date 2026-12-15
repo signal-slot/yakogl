@@ -510,9 +510,11 @@ static bool emit_state(struct v3d_job71 *j, const struct v3d_job71_draw *d)
 	}
 
 	/* the viewport; the XY scaling in 1/64 pixel at 7.1. A |Z scale| under
-	 * 0.01 is Mesa's CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND, which this
-	 * builder cannot write yet: refused. */
-	if (!(abs_f(vp->scale[2]) >= 0.01f)) {
+	 * 0.01 is written as CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND with the
+	 * same fields, as Mesa 26.2.1's v3dx_emit.c:464-488 does. A Z scale that
+	 * is not a finite number is refused. */
+	float z_scale = vp->scale[2];
+	if (!(z_scale - z_scale == 0.0f)) { /* NaN or infinite */
 		bcl->bad_field = true;
 		return false;
 	}
@@ -520,9 +522,16 @@ static bool emit_state(struct v3d_job71 *j, const struct v3d_job71_draw *d)
 		xy.viewport_half_width_in_1_64th_of_pixel = vp->scale[0] * CLIPPER_XY_GRANULARITY;
 		xy.viewport_half_height_in_1_64th_of_pixel = vp->scale[1] * CLIPPER_XY_GRANULARITY;
 	}
-	v3d_cl_emit(bcl, CLIPPER_Z_SCALE_AND_OFFSET, z) {
-		z.viewport_z_scale_zc_to_zs = vp->scale[2];
-		z.viewport_z_offset_zc_to_zs = vp->translate[2];
+	if (abs_f(z_scale) < 0.01f) {
+		v3d_cl_emit(bcl, CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND, z) {
+			z.viewport_z_scale_zc_to_zs = z_scale;
+			z.viewport_z_offset_zc_to_zs = vp->translate[2];
+		}
+	} else {
+		v3d_cl_emit(bcl, CLIPPER_Z_SCALE_AND_OFFSET, z) {
+			z.viewport_z_scale_zc_to_zs = z_scale;
+			z.viewport_z_offset_zc_to_zs = vp->translate[2];
+		}
 	}
 	float za = vp->translate[2] - vp->scale[2], zb = vp->translate[2] + vp->scale[2];
 	v3d_cl_emit(bcl, CLIPPER_Z_MIN_MAX_CLIPPING_PLANES, zmm) {

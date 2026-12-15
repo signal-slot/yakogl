@@ -78,8 +78,7 @@ line reads `ident71: ...`, `rt71: ...`, `attr71: ...`, `record71: ...`,
 | draw71 `UnknownBlendEquation` | `draw71.rs:486` | not an ES 3.0 equation | `glBlendEquation` | none |
 | draw71 `UnknownStencilOp` | `draw71.rs:487` | | `glStencilOp` | none |
 | draw71 `BlendReadsMissingAlpha` | `draw71.rs:488` | a destination-alpha factor on a target without alpha | blend into RGB | none |
-| draw71 `ViewportNotFinite` | `draw71.rs:489` | non-finite or negative viewport | `glViewport` | none (case 66 uses a finite viewport) |
-| draw71 `DepthScaleTooSmall` "Z scale under 0.01" | `draw71.rs:490` | |Z scale| < 0.01; needs the no-guardband clipper packet | `glDepthRangef(a, a)` | none |
+| draw71 `ViewportNotFinite` | `draw71.rs:489` | non-finite or negative viewport, or a depth range that is not finite (a finite \|Z scale\| under 0.01, `glDepthRangef(a, a)`, is not refused: it is Mesa's no-guardband clipper packet, `v3d71-fragops.md` section 2.4) | `glViewport`, `glDepthRangef` | none (case 66 uses a finite viewport) |
 | draw71 `ClipWindowRange` | `draw71.rs:491` | clip window outside 0..65535 | scissor | none (5, 58, 66 stay inside) |
 | draw71 `ViewportOffsetRange` | `draw71.rs:492` | viewport offset outside the packet's range | | none |
 | draw71 `OffsetNotFinite` | `draw71.rs:493` | polygon offset NaN/inf | `glPolygonOffset` | none |
