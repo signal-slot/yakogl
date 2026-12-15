@@ -82,8 +82,9 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 /// `q_comp_noconst_mp`: the pair compiles (no fragment lane refusal: the four
-/// lanes are the varying's own) but the vertex shader merges the equal lanes
-/// that Mesa keeps, and its mediump arithmetic is not Mesa's either.
+/// lanes are the varying's own); its vertex shader stores the equal lanes
+/// apart as Mesa does (plan #494 fix-vs-k6a), but its mediump arithmetic is
+/// not Mesa's (`FMA.v2f16` by 2.0 where Mesa adds the pair to itself).
 const DIFFERS: &[&str] = &["q_comp_noconst_mp"];
 
 /// The references whose vertex shader, compiled alone, differs from Mesa's
@@ -93,9 +94,12 @@ const VS_VARYING_DIFFERS: &[(&str, usize, usize)] = &[
     ("q_attr_const_mp", 12, 16),
     /* `a_coords * 2.0` of two lanes is fp16 since CONST_FOLD G3 (plan #435
      * cfold3-lower, nir.rs `vs_fmul16_input_ok`): Mesa's `V2F32_TO_V2F16`,
-     * `FADD.v2f16`, `F16_TO_F32` per lane; the merged equal lanes remain */
-    ("q_comp_const_mp", 16, 20),
-    ("q_comp_noconst_mp", 11, 19),
+     * `FADD.v2f16`, `F16_TO_F32` per lane. The equal lanes are stored apart
+     * since plan #494 fix-vs-k6a (walk.rs, the `StoreOutput` origins); the
+     * product by 2.0 (`FMA.v2f16 r0, r0^, 0x40000000.h11, 0x0.neg`, Mesa's
+     * `FADD.v2f16 r0, r0^, r0^`) remains */
+    ("q_comp_const_mp", 20, 20),
+    ("q_comp_noconst_mp", 19, 19),
     ("vdup_vec2_mat2_const_lp", 16, 21),
     ("vdup_vec2_mat2_dyn_mp", 18, 27),
 ];
