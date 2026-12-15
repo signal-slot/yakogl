@@ -365,5 +365,7 @@ pub(super) fn move_compares16_late(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Res
                     && r.src[0] == Val::Lane(id, 0)
                     && cmp32(r.src[1])
             })
-    })
+    })?;
+    keep_inot_order(vs);
+    Ok(())
 }

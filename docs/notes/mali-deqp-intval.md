@@ -1351,10 +1351,6 @@ open; each is fixed where Mesa does it:
 What still differs from Mesa beside a matrix member, each outside the
 chain model:
 
-- `deqp_intvalvs_rnd2` (`random.2`): an `inot` and a vector's `ieq` that
-  stood right before their `iand` keep their order in Mesa's two runs of
-  `nir_move_comparisons`; the vertex walk's one run and its `inot` move
-  (nir/walk.rs) put the `inot` last.
 - `deqp_ivtex_rand6` (`random.6`): Mesa pushes the first word of a struct
   array's `mat4` member in a later FAU slot and pairs the column's words
   around it.
@@ -1369,3 +1365,18 @@ chain model:
   cube array element); its vertex shader compiles with other words, not
   looked into beyond the cube element's descriptor (the TexArrayElement
   item).
+
+### The `inot` beside a compare (plan #494 sf-vs-boolchain)
+
+`nir_move_comparisons` takes an `inot` as a comparison
+(`nir_alu_instr_is_comparison`, nir.c:3313) and runs twice on a vertex
+shader. Two comparisons with the same first user swap at each run, so
+after both they stand in the order of the statements they come from. The
+vertex walk moves the compares, then the `inot`s, once each, which puts
+the `inot` last: Mesa's order when the compare's statement comes first
+(`deqp_vsuarr_init_multi`: the `ivec3 ==` chain before the
+`bvec2 == false`s). `keep_inot_order` (nir/bool_chain.rs), at the end of
+`move_compares16_late`, puts an `inot` back before a 32-bit compare when
+the walk made it first and one 32-bit `iand` reads both and nothing
+else: `deqp_intvalvs_rnd2` (`random.2`, `compare_bvec2(.., false)` then
+`compare_ivec3(.., 0)`) is byte-equal.

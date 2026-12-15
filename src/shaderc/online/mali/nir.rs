@@ -71,6 +71,7 @@ use crate::shaderc::online::ir::{
 mod alu16;
 mod alu16u;
 mod alu_sized;
+mod bool_chain;
 mod build;
 mod cfg;
 mod chain16;
@@ -120,9 +121,9 @@ mod vectorize16;
 mod walk;
 
 use self::{
-    alu16::*, alu16u::*, chain16::*, chain_step::*, cmp16::*, ffract16::*, fp16::*, ifs::*, ir_dead::*, kept::*,
-    kept_end::*, kept_head::*, kj::*, lanes16::*, mask_chain::*, mask_tree::*, model::*, model_mixed::*, ops16::*,
-    reduce::*, shrink::*, step_loops::*, vectorize16::*, walk::*,
+    alu16::*, alu16u::*, bool_chain::*, chain16::*, chain_step::*, cmp16::*, ffract16::*, fp16::*, ifs::*, ir_dead::*,
+    kept::*, kept_end::*, kept_head::*, kj::*, lanes16::*, mask_chain::*, mask_tree::*, model::*, model_mixed::*,
+    ops16::*, reduce::*, shrink::*, step_loops::*, vectorize16::*, walk::*,
 };
 pub use self::{build::*, dce::*, narrowings::*, registration::*, state::*, types::*, uniforms::*};
 pub(super) use self::{
