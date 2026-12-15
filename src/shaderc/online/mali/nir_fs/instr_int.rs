@@ -123,6 +123,9 @@ pub(super) fn instr_int(
                      * mask: a 16-bit `bcsel_pan` (`refract`'s `k < 0.0 ?
                      * 0.0 : ..`, gm2_nbshrf_6; [`bcsel_const_ops`] moves
                      * the colour's operations on it into its sides) */
+                    /* `refract`'s by a ratio below one: never taken
+                     * (gm2_refrtex_3, [`super::coord_chain::refract_never_total`]) */
+                    (_, Val::Const(0), _) if f.is_f16(z) && super::coord_chain::refract_never_total(f, c) => z,
                     (_, Val::Const(_), _) | (_, _, Val::Const(_)) if f.mask16(c) && (f.is_f16(y) || f.is_f16(z)) => {
                         f.node(Alu::Bcsel, [c, y, z], at)?
                     }

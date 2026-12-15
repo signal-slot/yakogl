@@ -275,6 +275,24 @@ pub(super) fn instr_float(
                         *o = f.node(Alu::Fadd, [x[2], np, Val::Undef], at)?;
                         continue;
                     }
+                    /* of a negated `I` (`refract(normalize(-v), ..)`, the
+                     * walk's `fneg(fmul(eta, i))`): Mesa's product is
+                     * `fmul(fneg(i), eta)`, the negation a source modifier
+                     * (gm2_refrtex_2's `FMA.v2f16 r1, r3^.neg, u2.w1,
+                     * r1^.neg`) */
+                    if let (Some((Alu::Fneg, [t, ..])), Some((Alu::Fneg, [prod, ..]))) =
+                        (f.alu_of(x[0]), f.alu_of(x[2]))
+                    {
+                        if let Some((Alu::Fmul, [Val::Const(eta), i, _])) = f.alu_of(prod) {
+                            let before = s[0].val.0 as usize;
+                            let p = f.node(Alu::Fmul, [t, x[1], Val::Undef], before)?;
+                            let np = f.neg(p, before)?;
+                            let ni = f.neg(i, at)?;
+                            let q = f.node(Alu::Fmul, [ni, Val::Const(eta), Val::Undef], at)?;
+                            *o = f.node(Alu::Fadd, [q, np, Val::Undef], at)?;
+                            continue;
+                        }
+                    }
                 }
                 *o = f.node(Alu::Ffma, x, at)?;
             }
@@ -337,6 +355,12 @@ pub(super) fn instr_float(
                     *o = f.node(Alu::Frcp, [x, Val::Undef, Val::Undef], at)?;
                     continue;
                 };
+                /* a built-in's constant argument: folded in `float`,
+                 * rounded once (gm2_refrtex_3's `refract(.., 1.0 / k)`) */
+                if super::coord_chain::call_arg_rcp(m, ir::ValueId(id.0)) {
+                    *o = Val::Const(round16((1.0 / f32::from_bits(c)).to_bits())?);
+                    continue;
+                }
                 *o = Val::Const(fold_rcp16(c)?);
             }
         }

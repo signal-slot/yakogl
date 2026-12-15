@@ -406,6 +406,10 @@ The three glmark2 shaders move to later refusals (fea0: FS_OPERAND; 8a64:
 FRAGCOLOR_LANE; 3fae: TEX_MULTI), and no reference of `tools/mali/testdata`
 that was byte-equal changes.
 
+(Since plan #508 fix-tex-refract gm2_cprod_3 is byte-equal:
+[`mali-fs-refract.md`](mali-fs-refract.md), "Status". The paragraph and the
+table below are the state before it.)
+
 **gm2_cprod_3 compiles and is not Mesa's bytes.** It is refract fs 3fae's
 reduction, `refract(normalize(-vp.xyz), normalize(vn), 1.2)`. It had the
 same first refusal, and behind it the FS_REFRACT lowering of lower-train-2

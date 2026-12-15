@@ -155,8 +155,11 @@ pub(super) fn scalar_step(m: &Module<'_>, v: ir::ValueId, depth: u8) -> bool {
 /// which Mesa's GLSL builtin leaves nested in `eta * (eta * b)`.
 pub(super) fn const_square_step(m: &Module<'_>, s: ir::Src) -> bool {
     let konst = |v: ir::ValueId| matches!(m.def(v), Some(ir::Op::ConstF32(_)));
+    /* or the square of one value the caller found constant (a `const
+     * float` ratio, or `1.0 / k` of one: gm2_refrtex_3's `u4.w0`) */
     scalar_step(m, s.val, 0)
-        && matches!(m.def(s.val), Some(ir::Op::Alu(AluOp::Fmul, x)) if konst(x[0].val) && konst(x[1].val))
+        && matches!(m.def(s.val), Some(ir::Op::Alu(AluOp::Fmul, x))
+            if (konst(x[0].val) && konst(x[1].val)) || (x[0].val == x[1].val && x[0].swizzle == x[1].swizzle))
 }
 
 /// `ffma(fneg(t), N, fmul(eta, I))` with `t` a built-in's scalar step
