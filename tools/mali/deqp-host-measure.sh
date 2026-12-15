@@ -37,7 +37,10 @@
 #   build    deqp-gles2 for the host against the yakogl target (step 1 of
 #            tools/cts/host-deqp-run.sh) and the Mali pair, both under
 #            <repo>/build/host-deqp-mali/ (reused when present); `deqp` and
-#            `lib` are its two halves alone
+#            `lib` are its two halves alone. deqp-gles2 takes the boards'
+#            multiply-add contraction (-mfma -ffp-contract=fast on x86-64,
+#            tools/cts/host-fma-flags.sh, issue #28603) so shaders.random.*
+#            generate the boards' text; a CPU without FMA stops the build
 #   run      the case list from the slices' refusals.tsv (the cases whose
 #            text the board's own extractor records: "refused" or one of the
 #            library's link refusals, which lack that word; tools/cts/mali-deqp-run.sh),
@@ -129,7 +132,7 @@ while [ $# -gt 0 ]; do
 	--filter) filter=${2:?--filter needs a string}; shift 2 ;;
 	--cases) caselist=$(realpath "${2:?--cases needs a file}"); shift 2 ;;
 	--stage) stage=${2:?--stage needs all|build|run|extract}; shift 2 ;;
-	-h | --help) sed -n '5,105p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '5,108p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "$me: unknown argument '$1'" >&2; usage ;;
 	esac
 done
@@ -198,13 +201,23 @@ build_deqp() {
 		echo "$me: $cts has no yakogl target (tools/cts/cts-build.sh applies cts-yakogl-target.patch)" >&2; exit 1; }
 	[ -d "$cts/external/zlib/src" ] || {
 		echo "$me: $cts has no external sources (python3 external/fetch_sources.py in it)" >&2; exit 1; }
-	if [ ! -x "$DEQP_DIR/modules/gles2/deqp-gles2" ]; then
+	# The boards' multiply-add contraction (tools/cts/host-fma-flags.sh, issue
+	# #28603): the random shader generator then makes the boards' text. A build
+	# made with other flags (its stamp differs) is configured and built again.
+	. "$REPO/tools/cts/host-fma-flags.sh"
+	host_fma_flags "$me"
+	local fma_args=() stamp="fp-contract: ${HOST_FMA_FLAGS:-aarch64 default}"
+	[ -z "$HOST_FMA_FLAGS" ] || fma_args=("-DCMAKE_C_FLAGS=$HOST_FMA_FLAGS" "-DCMAKE_CXX_FLAGS=$HOST_FMA_FLAGS")
+	if [ ! -x "$DEQP_DIR/modules/gles2/deqp-gles2" ] ||
+	   [ "$(cat "$DEQP_DIR/yakogl-fma-flags" 2>/dev/null)" != "$stamp" ]; then
 		mkdir -p "$BASE"
-		cmake -S "$cts" -B "$DEQP_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+		rm -f "$DEQP_DIR/yakogl-fma-flags"
+		cmake -S "$cts" -B "$DEQP_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release ${fma_args[@]+"${fma_args[@]}"} \
 			-DDEQP_TARGET=yakogl -DSELECTED_BUILD_TARGETS=deqp-gles2 > "$DEQP_DIR-build.log" 2>&1 ||
 			{ tail -20 "$DEQP_DIR-build.log"; exit 1; }
 		cmake --build "$DEQP_DIR" -- -j"$(nproc)" >> "$DEQP_DIR-build.log" 2>&1 ||
 			{ tail -20 "$DEQP_DIR-build.log"; exit 1; }
+		echo "$stamp" > "$DEQP_DIR/yakogl-fma-flags"
 	fi
 	echo "$me: deqp-gles2 at $DEQP_DIR/modules/gles2/deqp-gles2"
 }

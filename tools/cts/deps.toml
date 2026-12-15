@@ -345,6 +345,33 @@ packages.apt = ["git", "python3", "cmake", "ninja-build", "g++"]
 packages.portage = ["dev-vcs/git", "dev-lang/python", "dev-build/cmake", "dev-build/ninja", "sys-devel/gcc"]
 
 [[dep]]
+name = "DEQP_RSG_SRC"
+job_built = true
+path = "VK-GL-CTS-rsg"
+marker = "VK-GL-CTS-rsg/framework/randomshaders/rsgProgramGenerator.cpp"
+note = "the sources of dEQP's random shader generator at VK-GL-CTS 93bca01, the commit DEQP_WORK pins: tools/mali/selftest-host-rsg-fma.sh builds the generator alone from them (framework/randomshaders with the debase and decpp files it needs) with the host flags of tools/cts/host-fma-flags.sh and checks that the host makes the boards' shaders.random text (issue #28603); it reads the ProgramParameters of modules/gles2/functional/es2fRandomShaderTests.cpp. A sparse checkout of those directories alone (no external/fetch_sources.py), in a directory of its own (DEQP_WORK takes any $DEPS/VK-GL-CTS/.git as a complete tree); DEQP_WORK's clone is the source when it has the commit, else one blobless commit from GitHub. Source to build, never committed"
+build = '''
+want=93bca01861b0e3ef3c387027a9791e6d065f900c
+part="$DEPS/VK-GL-CTS-rsg.part"
+rm -rf "$part"
+if git -C "$DEPS/VK-GL-CTS" cat-file -e "$want^{commit}" 2>/dev/null; then
+  git clone -q --no-checkout "$DEPS/VK-GL-CTS" "$part"
+else
+  git init -q "$part"
+  git -C "$part" remote add origin https://github.com/KhronosGroup/VK-GL-CTS
+  git -C "$part" fetch -q --depth 1 --filter=blob:none origin "$want"
+fi
+git -C "$part" sparse-checkout set --no-cone /framework/randomshaders/ /framework/common/ \
+  /framework/delibs/debase/ /framework/delibs/decpp/ /framework/delibs/deutil/ \
+  /framework/qphelper/ /framework/referencerenderer/ \
+  /modules/gles2/functional/es2fRandomShaderTests.cpp
+git -C "$part" checkout -q --detach "$want"
+mv "$part" "$DEPS/VK-GL-CTS-rsg"
+'''
+packages.apt = ["git", "g++"]
+packages.portage = ["dev-vcs/git", "sys-devel/gcc"]
+
+[[dep]]
 name = "SNIR_DEQP_MESA"
 board = "nanopc_t6"
 path = "snir-deqp-mesa"
