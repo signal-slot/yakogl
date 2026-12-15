@@ -122,6 +122,12 @@ pub struct Nir<'s> {
     /// Mesa computes the chain at 16 bits and folds each constant times a
     /// product with a constant there ([`vs_chain16`]).
     pub(super) chain16: bool,
+    /// The vertex shader multiplies a mediump vector local by a constant
+    /// again and again (`coords = coords.yzwx * 0.5` in a loop,
+    /// [`vs_chain16v_ok`]): the local is narrowed where it is assigned
+    /// ([`vs_chain16v_narrow`]) and the chain's products are fp16, each
+    /// constant times a product with a constant folded ([`vs_chain16v`]).
+    pub(super) chain16v: bool,
     /// The IR values no output of the vertex shader reads, one flag per
     /// value ([`vs_ir_dead`]; all false until the walk sets them): their
     /// precision class decides nothing ([`vs_class_of`]).
@@ -226,6 +232,7 @@ impl<'s> Nir<'s> {
             exact_medium: false,
             medium_build: false,
             chain16: false,
+            chain16v: false,
             ir_dead: scratch.alloc_filled(MAX_VALUES, false).map_err(oom)?,
             counted: 0,
             output_inputs: 0,

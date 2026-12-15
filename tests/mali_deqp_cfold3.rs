@@ -42,22 +42,34 @@ const LOWERED: &[&str] = &[
     /* G3: the mediump product of a two-lane local of a mediump attribute
      * is fp16, lane by lane (nir.rs `vs_fmul16_input_ok`) */
     "op_degrees_vec2",
+    /* G1: `coords = coords * 0.5` of a mediump vector local in a loop the
+     * walk unrolls is Mesa's fp16 chain, each pass's constants folded, the
+     * folded one first (plan #494 fix-idx1-chain16, nir/chain16.rs
+     * `vs_chain16v`); a matrix column or array element read at a run-time
+     * index is Mesa's bisection of fp16 pairs (`vs_chain16v_read`), a lane
+     * write at the unrolled counter a pair's select on the constant mask
+     * (`vs_chain16v_select`) */
+    "idx_mat3_static_static",
+    "idx_tmp_vec3_dyn_dyn",
+    "idx_tmp_vec4_static_static",
+    "idx_vecsub_vec3_direct",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* G1: the vertex regions are Mesa's ([`VS_LOWERED`]); the fragment
+     * shader's run-time read of the varying array is not Mesa's (the
+     * fragment indexing items, plan #494 IDX-3) */
+    "idx_varying_vec3_dyn_static",
+];
+
+/// The references of [`DIFFERS`] whose vertex regions (words, FAU words
+/// and facts) are Mesa's: only the fragment program differs.
+const VS_LOWERED: &[&str] = &["idx_varying_vec3_dyn_static"];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("fn_datatypes_mat3_vs", TEXT_CPROD),
-    ("idx_mat3_static_static", TEXT_CPROD),
-    ("idx_tmp_vec3_dyn_dyn", TEXT_CPROD),
-    ("idx_tmp_vec4_static_static", TEXT_CPROD),
-    ("idx_varying_vec3_dyn_static", TEXT_CPROD),
-    ("idx_vecsub_vec3_direct", TEXT_CPROD),
-    ("mat_sub_const_mat3", TEXT_CPROD),
-    ("rnd_basic_fs75", TEXT_CPROD),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("fn_datatypes_mat3_vs", TEXT_CPROD), ("mat_sub_const_mat3", TEXT_CPROD), ("rnd_basic_fs75", TEXT_CPROD)];
 
 const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 
@@ -94,7 +106,6 @@ fn fn_datatypes_mat3_vs() {
 /// `coords = coords * 0.5` over a mat3's columns
 /// (`indexing.matrix_subscript.mat3_static_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn idx_mat3_static_static() {
     mali_ref::assert_matches("deqp_cfold3_idx_mat3_static_static");
 }
@@ -102,7 +113,6 @@ fn idx_mat3_static_static() {
 /// The chain into a vec3 array, written and read at run-time indices
 /// (`indexing.tmp_array.vec3_dynamic_loop_write_dynamic_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn idx_tmp_vec3_dyn_dyn() {
     mali_ref::assert_matches("deqp_cfold3_idx_tmp_vec3_dyn_dyn");
 }
@@ -110,7 +120,6 @@ fn idx_tmp_vec3_dyn_dyn() {
 /// The chain into a vec4 array in a static loop
 /// (`indexing.tmp_array.vec4_static_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn idx_tmp_vec4_static_static() {
     mali_ref::assert_matches("deqp_cfold3_idx_tmp_vec4_static_static");
 }
@@ -118,7 +127,7 @@ fn idx_tmp_vec4_static_static() {
 /// The chain written to a varying vec3 array
 /// (`indexing.varying_array.vec3_dynamic_loop_write_static_read`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "the fragment shader differs (DIFFERS); its vertex regions are pinned by vertex_regions_lowered"]
 fn idx_varying_vec3_dyn_static() {
     mali_ref::assert_matches("deqp_cfold3_idx_varying_vec3_dyn_static");
 }
@@ -126,7 +135,6 @@ fn idx_varying_vec3_dyn_static() {
 /// The chain's lanes written by subscript into a vec3
 /// (`indexing.vector_subscript.vec3_static_loop_subscript_write_direct_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn idx_vecsub_vec3_direct() {
     mali_ref::assert_matches("deqp_cfold3_idx_vecsub_vec3_direct");
 }
@@ -232,6 +240,27 @@ fn references_parse() {
                     bad.push(format!("{name}: {reg} has {line:?} {n} times, MESA_WORDS says {count}"));
                 }
             }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Each of [`VS_LOWERED`] compiles and its vertex regions are byte-equal
+/// to the reference's (the words, the FAU words and the facts).
+#[test]
+fn vertex_regions_lowered() {
+    let mut bad = Vec::new();
+    for name in VS_LOWERED {
+        let r = mali_ref::Reference::load(&format!("deqp_cfold3_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) => {
+                for d in mali_ref::differences(&r, &pair) {
+                    if !d.starts_with("fs") {
+                        bad.push(format!("{name}: {d}"));
+                    }
+                }
+            }
+            Err(e) => bad.push(format!("{name}: now refused: {e}")),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
