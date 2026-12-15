@@ -127,8 +127,11 @@ fn texmisc_tk_rnd_bias_proj() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_proj");
 }
 
+/// `textureCube(a, vec3(e, int(true), d), c + b)`: the bias `c + b` of two
+/// raw varying lanes in fp32 (`FADD.f32 r0, r1^, r0^`), then the 8.8 pack
+/// and `cube.computed_bias` (fix-tex-bias, nir_fs/instr_tex.rs
+/// `bias_pair`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tk_rnd_cube_bias() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_cube_bias");
 }
@@ -178,6 +181,8 @@ const MATCHED: &[&str] = &[
     "deqp_texmisc_tv_rnd_2d",
     /* mali-train-5h-v, TV1c */
     "deqp_texmisc_tv_cube_compare",
+    /* fix-tex-bias: a raw pair's fp32 bias (instr_tex.rs `bias_pair`) */
+    "deqp_texmisc_tk_rnd_cube_bias",
 ];
 
 /// The references whose vertex shader a lowering step made byte-equal while

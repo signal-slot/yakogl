@@ -549,12 +549,16 @@ pub(super) fn conversion(
 /// No lane: the end of a load's conversion order ([`convert`]).
 pub(super) const NO_LANE: u8 = u8::MAX;
 
-/// The fp32 bias of look-up `x` ([`TexLookup::bias`]), or None: a
-/// varying's lane, the load's raw word ([`bias_lane`]); or a mediump
+/// The fp32 bias of look-up `x` ([`TexLookup::bias`], [`bias_taken`]), or
+/// None: a varying's lane, the load's raw word ([`bias_lane`]); a mediump
 /// uniform's half widened (`F16_TO_F32 r0, u4.w0.h0`), a row before the
 /// look-up's descriptor, as the bias argument's `f2f32` is an instruction
 /// before the look-up while `va_lower_tex` builds the descriptor and the
-/// 8.8 chain at the look-up (pan_nir_lower_tex.c:805, :827, :936-937).
+/// 8.8 chain at the look-up (pan_nir_lower_tex.c:805, :827, :936-937);
+/// two raw lanes' fp32 sum or product, a row on the loads' words
+/// ([`bias_pair`]); an fp16 tree, `widened` (the caller's `F16_TO_F32` of
+/// its lane, [`bias_fp16`]); or a constant, as it is ([`bias_word`] folds
+/// it).
 /// The uniform's fp32 word, live across the cube ops, makes the order's
 /// peak pressure 7 against the scheduler's 6, so `bi_pressure_schedule`
 /// keeps its own order, `CUBEFACE2_V9` first (fstex_cubebias_uni.expect
@@ -567,15 +571,28 @@ pub(super) fn bias_src(
     lv: &Leaves,
     rows: &mut u128,
     ubo: &UboLayout,
+    widened: Option<Src>,
 ) -> Result<Option<Src>, MaliError> {
     let defect = MaliError::Defect(Defect::IrIndex);
     let t = f.look_ups().get(x as usize).copied().ok_or(defect)?;
-    if t.bias == Val::Undef {
-        return Ok(None);
-    }
-    if let Some((loc, c)) = bias_lane(f, t.bias) {
+    let raw = |(loc, c): (u8, u8)| -> Result<Src, MaliError> {
         let (k, l) = index(f, loc, c)?;
-        return lv.raw[k as usize][l as usize & 3].map(|w| Some(Src::ssa(w))).ok_or(defect);
+        lv.raw[k as usize][l as usize & 3].map(Src::ssa).ok_or(defect)
+    };
+    match t.bias {
+        Val::Undef => return Ok(None),
+        Val::Const(c) => return Ok(Some(Src::of(Idx::Const(c)))),
+        _ => {}
+    }
+    if let Some(l) = bias_lane(f, t.bias) {
+        return raw(l).map(Some);
+    }
+    if let Some((op, [a, b])) = bias_pair(f, t.bias) {
+        let s = [raw(a)?, raw(b)?];
+        return Ok(Some(Src::ssa(row(p, rows, Row { op, bits: 32, width: 1 }, &s)?)));
+    }
+    if bias_fp16(f, t.bias) {
+        return widened.map(Some).ok_or(defect);
     }
     let d = f.uniform_dword(t.bias).ok_or(defect)?;
     let (w, half, base) = ubo.half(d).ok_or(MaliError::FsUniform)?;
@@ -587,8 +604,13 @@ pub(super) fn bias_src(
 /// The bias word of a `COMPUTED_BIAS` look-up: `build_lod_bias_clamp`'s
 /// `build_sfixed_8_8` of the fp32 bias `b` as rows (`FMA.f32 .clamp_m1_1`
 /// by 1/16, `FMA.f32` by 4096, `F32_TO_S32.rtz`, `U16_TO_U32 .h0`;
-/// pan_nir_lower_tex.c:144-149), the last staging word.
+/// pan_nir_lower_tex.c:144-149), the last staging word. A constant bias is
+/// the chain folded, one word the constant passes push
+/// (deqp_fmaloc_tk_rnd_bias: `MOV.i32 r2, u2.w0` of `0x00000400`, 4.0).
 pub(super) fn bias_word(p: &mut Prog<'_>, rows: &mut u128, b: Src) -> Result<Src, MaliError> {
+    if let Src { idx: Idx::Const(c), .. } = b {
+        return Ok(Src::of(Idx::Const(sfixed_8_8(c))));
+    }
     let mut r = |op: Alu, bits: u8, s: &[Src]| -> Result<Src, MaliError> {
         Ok(Src::ssa(row(p, rows, Row { op, bits, width: 1 }, s)?))
     };
@@ -597,6 +619,17 @@ pub(super) fn bias_word(p: &mut Prog<'_>, rows: &mut u128, b: Src) -> Result<Src
     let l = r(Alu::Fmul, 32, &[l, Src::of(Idx::Const(nir::LOD_8_8))])?;
     let l = r(Alu::F2i, 16, &[l])?;
     r(Alu::U2u32, 32, &[l])
+}
+
+/// `pack_32_2x16(build_sfixed_8_8(x), 0)` of the fp32 constant `x` as NIR's
+/// constant folding makes it: `fsat_signed(x * (1/16))`, by 4096, `f2i16`
+/// (toward zero), the low half (pan_nir_lower_tex.c:138-149). A NaN is 0,
+/// as `fsat_signed`'s `fmin(fmax(..))` of it.
+pub(super) fn sfixed_8_8(x: u32) -> u32 {
+    let d = f32::from_bits(x) * f32::from_bits(nir::LOD_DIV16);
+    let d = if d.is_nan() { 0.0 } else { d.clamp(-1.0, 1.0) };
+    let v = (d * f32::from_bits(nir::LOD_8_8)) as i16;
+    u32::from(v as u16)
 }
 
 /// Look-up `j` (`bi_emit_tex_valhall`): the coordinate's two fp32 lanes

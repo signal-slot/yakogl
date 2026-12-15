@@ -1339,7 +1339,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * and no fp16 arm but the product and the sum takes texels
          * (mali-vs-lookups.md §7) */
         (VS, "uniform sampler2D s; attribute vec4 p; varying vec4 v; void main(){ gl_Position = p; v = vec4(max(texture2DLod(s, p.xy, 0.0).x, 0.5)); }", MaliError::TexVertex),
-        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v, 1.0); }", MaliError::TexKind),
+        /* a biased look-up is lowered in a mediump shader, its bias computed
+         * or constant (deqp_fmaloc_tk_rnd_bias, deqp_texbias_tk_rnd_*); a
+         * highp shader's has no reference */
+        (FS, "precision highp float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v, 1.0); }", MaliError::TexKind),
         /* a projection of a mediump shader's varying is lowered
          * (deqp_texlook_tf_proj_vec3); a highp shader's has no reference */
         (FS, "precision highp float; uniform sampler2D s; varying vec3 v; void main(){ gl_FragColor = texture2DProj(s, v); }", MaliError::TexKind),

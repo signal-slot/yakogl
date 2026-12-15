@@ -191,8 +191,15 @@ pub fn order_keys(m: &Module<'_>, keys: &mut [u32]) {
             };
             match m.instrs[v] {
                 ir::Op::Alu(a, srcs) => srcs.iter().take(a.arity()).for_each(|s| child(s.val.0, pos)),
-                /* a look-up's coordinate is visited as its child */
-                ir::Op::Tex { coord, .. } => child(coord.val.0, pos),
+                /* a look-up's coordinate is visited as its child, and so
+                 * is its bias (`nir_tex_src_bias`; an fp16 bias tree is
+                 * computed before the look-up, [`bias_fp16`]) */
+                ir::Op::Tex { coord, lod, .. } => {
+                    child(coord.val.0, pos);
+                    if let ir::TexLod::Bias(b) = lod {
+                        child(b.val.0, pos);
+                    }
+                }
                 /* and an indexed uniform read's index (builtin_45's `idx +
                  * i`, an int sum the walk keeps as a node) */
                 ir::Op::LoadUniformIdx { index, .. } => child(index.val.0, pos),

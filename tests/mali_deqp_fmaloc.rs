@@ -182,8 +182,8 @@ fn fmaloc_tk_rnd_proj() {
 
 /// `texture2D(a, c, float(b))`, `b` a constant int 4: a constant bias,
 /// a FAU word (`0x00000400`, 4.0 in 8.8) as the `computed_bias` operand.
+/// Byte-equal since fix-tex-bias (leaves.rs `bias_word`'s folded word).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_tk_rnd_bias() {
     mali_ref::assert_matches("deqp_fmaloc_tk_rnd_bias");
 }
@@ -191,5 +191,14 @@ fn fmaloc_tk_rnd_bias() {
 /// The contract of every `deqp_fmaloc_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fmaloc_", &[], &[]);
+    mali_ref::assert_contract("deqp_fmaloc_", LOWERED, &[]);
 }
+
+/// The references a lowering step made byte-equal, listed since
+/// fix-tex-bias (the earlier ones are pinned by their own tests), without
+/// the `deqp_fmaloc_` prefix.
+const LOWERED: &[&str] = &[
+    /* fix-tex-bias: a constant bias's folded 8.8 word (leaves.rs
+     * `bias_word`) */
+    "tk_rnd_bias",
+];

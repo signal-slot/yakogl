@@ -507,8 +507,9 @@ pub fn layout(
         return Err(MaliError::FragOutput);
     }
     /* what the program reads: the colour's lanes, each `if`'s condition
-     * and each discard's */
-    let mut roots = [Val::Undef; 4 + nir::MAX_IFS + MAX_DISCARDS];
+     * and each discard's, and the fp16 bias of a look-up these read (no
+     * source of the look-up's node, [`bias_fp16`]) */
+    let mut roots = [Val::Undef; 4 + nir::MAX_IFS + MAX_DISCARDS + MAX_LOOK_UPS];
     roots[..4].copy_from_slice(&c);
     let mut nroots = 4;
     for r in f.nir.live_ifs() {
@@ -518,6 +519,14 @@ pub fn layout(
     for id in f.nir.discards() {
         roots[nroots] = f.nir.nodes[id as usize].src[0];
         nroots += 1;
+    }
+    let read_by = nroots;
+    for t in &f.look_ups[..f.nlook] {
+        let live = (0..4).any(|k| roots[..read_by].iter().any(|&r| reaches(f, r, Val::Lane(t.node, k))));
+        if live && bias_fp16(f, t.bias) {
+            roots[nroots] = t.bias;
+            nroots += 1;
+        }
     }
     let roots = &roots[..nroots];
     let c = roots;
@@ -582,9 +591,10 @@ pub fn layout(
         if let (true, TexCoord::Varying(loc)) = (f.look_ups[j].live(), f.look_ups[j].coord) {
             *read.get_mut(loc as usize).ok_or(MaliError::VaryingLocation)? |= 0b11;
         }
-        /* and a varying bias's lane, no source of the look-up's node
-         * ([`bias_lane`]) */
-        if let (true, Some((loc, k))) = (f.look_ups[j].live(), bias_lane(f, f.look_ups[j].bias)) {
+        /* and a varying bias's lanes, no source of the look-up's node
+         * ([`bias_raw_lanes`]) */
+        let raw = if f.look_ups[j].live() { bias_raw_lanes(f, f.look_ups[j].bias) } else { [None; 2] };
+        for (loc, k) in raw.into_iter().flatten() {
             *read.get_mut(loc as usize).ok_or(MaliError::VaryingLocation)? |= 1 << k;
         }
     }
