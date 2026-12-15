@@ -61,6 +61,8 @@ impl<'s> Fs<'s> {
                 if a == AluOp::Fmul && self.link_one {
                     if let Some(m) = self.b2f16(v).filter(|&m| self.chain_leaf(m).is_some()) {
                         self.chain_start(v, m);
+                    } else if let Some(m) = self.cmp_select(v) {
+                        self.mix_start(v, m, at);
                     }
                 }
                 Ok(v)

@@ -748,30 +748,54 @@ impl<'s> Fs<'s> {
     /// (deqp_fcf2c_random_42); a `vec3` compare, then two int or bool
     /// masks (deqp_vsuniarr2_bvec3_part); two `mat2` and a `mat3` compared
     /// with zeros, then an int or bool mask (deqp_vsuniarr2_mat2_struct).
-    /// The boolean masks are compares or their
-    /// logic, not one bool uniform's word (`bool == true`); a word's `inot`
-    /// (`bool == false`) is one of two masks only ([`Fs::mix_product`]).
-    /// None: `v` is no such product.
+    /// Measured on the dEQP-GLES2 cases that needed them and on constructed
+    /// programs of the same masks (both variants, the int and bool masks
+    /// each of `int`, `ivecN` and `bvecN`; note section 10.3): an int or
+    /// bool mask, a `vec4` compare, one bool uniform's word
+    /// (uniform_api.random.97); three `mat4` compares, then a word
+    /// (random.71); a `mat3` and a `mat2` compare, an int or bool mask, a
+    /// `vec3` compare, then an int or bool mask or a word (random.34). The
+    /// boolean masks are compares or their logic; one bool uniform's word
+    /// (`bool == true`) only where an arrangement names it, last; a word's
+    /// `inot` (`bool == false`) is one of two masks only
+    /// ([`Fs::mix_product`]). None: `v` is no such product.
     pub(super) fn mix_measured(&self, v: Val) -> Option<bool> {
         let e = self.mix_chain[..self.nmix_chain].iter().find(|e| e.0 == v)?;
         let l = &e.2[..e.3 as usize];
         if l.iter().all(|&m| self.mask16(m)) || !l.iter().any(|&m| self.mask16(m)) {
             return None;
         }
-        /* a 16-bit mask's lanes and zeros, None for a 32-bit one */
+        /* a 16-bit mask's lanes and zeros, None for a 32-bit one; and
+         * which masks are one bool uniform's word */
         let mut kind = [None::<(usize, bool)>; MAX_MIX_LEAVES];
-        for (k, &m) in kind.iter_mut().zip(l) {
+        let mut word = [false; MAX_MIX_LEAVES];
+        for ((k, w), &m) in kind.iter_mut().zip(word.iter_mut()).zip(l) {
             if self.mask16(m) {
                 match self.mix_lanes(m) {
                     Some(x) => *k = Some(x),
                     None => return Some(false),
                 }
-            } else if self.alu_of(m).is_none() {
-                return Some(false);
+            } else {
+                *w = self.alu_of(m).is_none();
             }
         }
         let f = |i: usize, lanes: usize| matches!(kind[i], Some((n, _)) if n == lanes);
-        let int = |i: usize| kind[i].is_none();
+        let int = |i: usize| kind[i].is_none() && !word[i];
+        /* a compare of `lanes` lanes with constants other than zeros */
+        let fk = |i: usize, lanes: usize| kind[i] == Some((lanes, false));
+        /* the arrangements that end in a word (a word elsewhere is none) */
+        let last = l.len() - 1;
+        if word[..last].iter().any(|&w| w) {
+            return Some(false);
+        }
+        if word[last] {
+            return Some(match l.len() {
+                3 => int(0) && fk(1, 4),
+                4 => (0..3).all(|i| fk(i, 16)),
+                5 => fk(0, 9) && fk(1, 4) && int(2) && fk(3, 3),
+                _ => false,
+            });
+        }
         Some(match l.len() {
             2 => (0..2).any(|i| {
                 int(1 - i) && matches!(kind[i], Some((n, zero)) if matches!(n, 1 | 2 | 3 | 4 | 9) || (n == 16 && zero))
@@ -790,9 +814,48 @@ impl<'s> Fs<'s> {
                         && kind[2] == Some((9, true))
                         && int(3))
             }
+            /* (or a `mat3` and a `mat2` compare, an int or bool mask, a
+             * `vec3` compare and an int or bool mask: random.34) */
+            5 => fk(0, 9) && fk(1, 4) && int(2) && fk(3, 3) && int(4),
             9 => (0..3).all(|i| f(i, 1)) && (3..9).all(int),
             _ => false,
         })
+    }
+
+    /// `v`, the float of the 16-bit mask `m` (a compare or a product of
+    /// compares, [`Fs::cmp_select`]), is the first factor of dEQP's uniform
+    /// check whose varying the link folded to 1.0 ([`Fs::link_one`]): the
+    /// start of a product [`Fs::mix_product`] reads with its masks in
+    /// source order. Mesa's rules made the shader object's tree with the
+    /// varying unknown and the link's 1.0 arrives after them, so the masks
+    /// pair as in the program that keeps the varying (note section 10.3),
+    /// not as [`Fs::cmp_product`] joins two compares' floats. A link of a
+    /// select chain is [`Fs::chain_start`]'s.
+    pub(super) fn mix_start(&mut self, v: Val, m: Val, at: usize) {
+        if self.link_one && self.chain_leaf(m).is_none() && !self.mix_chain[..self.nmix_chain].iter().any(|e| e.0 == v)
+        {
+            self.mix_note(v, Val::Const(F32_ONE), None, m, at);
+        }
+    }
+
+    /// `r`, the [`Fs::cmp_product`] of `x` and `y`, where one of them is a
+    /// product [`Fs::mix_start`] began: `r` is that product times the
+    /// other's mask, recorded with the masks apart, so that a later 32-bit
+    /// boolean factor pairs them as Mesa does ([`Fs::mix_product`];
+    /// uniform_api.random.34's `mat3`, `mat2`, `int`, `vec3`, `ivec2`: the
+    /// `mat2` mask pairs with the `int` one and the `mat3` one joins last,
+    /// no `fmax` of the `mat3` and `mat2` trees).
+    pub(super) fn mix_extend(&mut self, r: Val, x: Val, y: Val, at: usize) {
+        let started =
+            |f: &Self, v: Val| f.mix_chain[..f.nmix_chain].iter().any(|e| e.0 == v && e.1 == Val::Const(F32_ONE));
+        let (prev, other) = match (started(self, x), started(self, y)) {
+            (true, false) => (x, y),
+            (false, true) => (y, x),
+            _ => return,
+        };
+        if let Some(m) = self.cmp_select(other) {
+            self.mix_note(r, Val::Const(F32_ONE), Some(prev), m, at);
+        }
     }
 
     /// Records `r`, the select of lane `base` by the masks of `prev` (an

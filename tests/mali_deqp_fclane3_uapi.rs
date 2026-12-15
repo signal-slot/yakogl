@@ -38,7 +38,8 @@
 //! next step: a chain of a plain `mat4` array's elements checked against
 //! constants, nir_fs.rs `LINK_ARR_MAT4` on `bool_colour`'s route, each
 //! `compare_vec4`'s product after its own calls, `call_returns`);
-//! `unused_mat4_mat2` compiles to other words (`DIFFERS`). The others are
+//! `mat_int_array_elems` is byte-equal too since plan #494 fix-cf2a-mixmask
+//! (`MATCHED`). `unused_mat4_mat2` compiles to other words (`DIFFERS`). The others are
 //! refused: each test is ignored
 //! with its refusal quoted, and `refusals_pinned` asserts each one's exact
 //! current refusal and names every one that moved. A
@@ -94,8 +95,11 @@ fn uapi_unused_elems() {
     assert_matches("deqp_fclane3_uapi_unused_elems");
 }
 
+/// Byte-equal since plan #494 fix-cf2a-mixmask: the product's masks pair as
+/// in the program that keeps the varying (`Fs::mix_start`), and the
+/// arrangement `mat3`, `mat2`, int, `vec3`, int is measured
+/// (`Fs::mix_measured`; tests/mali_deqp_cf2a_mixmask.rs `random34`).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn uapi_mat_int_array_elems() {
     assert_matches("deqp_fclane3_uapi_mat_int_array_elems");
 }
@@ -125,14 +129,18 @@ const COLOUR_FORM: &str =
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fclane3_uapi_mixed_scalar_struct", COLOUR_FORM),
     ("deqp_fclane3_uapi_sampler_array_bvec", COLOUR_FORM),
-    ("deqp_fclane3_uapi_mat_int_array_elems", COLOUR_FORM),
     ("deqp_fclane3_uapi_sampler_struct_bvec_arrays", COLOUR_FORM),
     ("deqp_fclane3_uapi_struct_bvec_mat_arrays", COLOUR_FORM),
 ];
 
 /// The references that compile byte-equal to Mesa's (their tests run).
-const MATCHED: &[&str] =
-    &["deqp_fclane3_uapi_mat_array", "deqp_fclane3_uapi_mat_struct", "deqp_fclane3_uapi_unused_elems"];
+const MATCHED: &[&str] = &[
+    "deqp_fclane3_uapi_mat_array",
+    "deqp_fclane3_uapi_mat_struct",
+    "deqp_fclane3_uapi_unused_elems",
+    /* plan #494 fix-cf2a-mixmask */
+    "deqp_fclane3_uapi_mat_int_array_elems",
+];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &["deqp_fclane3_uapi_unused_mat4_mat2"];
