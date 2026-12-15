@@ -41,6 +41,16 @@ pub(super) fn uniform_load(m: &Module<'_>, dword: u16) -> Result<(u16, u16), Mal
     if let Some(load) = nir::element_load(u, dword) {
         return Ok(load);
     }
+    /* a mat3: a column of its own, three words at the front end's
+     * column stride of four, as the block lays it ([`UboLayout`]'s
+     * `push_uniform`: one row a column); its packed nine words are no
+     * front-end range (deqp_arithres_matdiv_hp_mat3_float's
+     * `u_in0[2]` at dword 8: `FADD.f32 r1, u5.w0, r1^`) */
+    if let (Some((_, rows, stride)), 1) = (nir::matrix_cols(u.gl_type), u.array_len.max(1)) {
+        if stride != rows {
+            return Ok((u.dword_off + (dword - u.dword_off) / stride * stride, rows));
+        }
+    }
     Ok(if total == 16 { (u.dword_off + (dword - u.dword_off) / 4 * 4, 4) } else { (u.dword_off, total) })
 }
 
