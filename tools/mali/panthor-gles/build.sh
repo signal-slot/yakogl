@@ -8,7 +8,8 @@
 #
 #   tools/mali/panthor-gles/build.sh [--debug] [--es3] <outdir>
 #
-#   --debug  the dev profile (default: release)
+#   --debug  the root workspace's dev profile (default: its profile
+#            mali-gles, the release build of this library)
 #   --es3    without `report-es2`: the pair reports OpenGL ES 3.0 (default:
 #            ES 2.0, what a dEQP-GLES2 run needs)
 #
@@ -35,15 +36,15 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 target=aarch64-unknown-linux-gnu
-profile=release
+profile=mali-gles
 features=
 out=
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--debug) profile=debug ;;
+	--debug) profile=dev ;;
 	--es3) features=--no-default-features ;;
 	-h | --help)
-		sed -n '5,30p' "$0"
+		sed -n '5,31p' "$0"
 		exit 0
 		;;
 	-*)
@@ -178,19 +179,23 @@ fi
 # The variables the panthor crate's build.rs takes a cross compiler from are
 # cleared: with none it does not compile gl_test.c, which this library does
 # not link.
-cargo_profile=
-[ "$profile" = release ] && cargo_profile=--release
-# shellcheck disable=SC2086 # $features and $cargo_profile are one word or none
+# The crate is a member of the root workspace (Cargo.toml beside this
+# script), so --locked checks against the root Cargo.lock, which every change
+# to a root crate's dependencies updates. The profile is the root's: dev puts
+# its output under debug/, a named profile under its own name.
+profile_dir=$profile
+[ "$profile" = dev ] && profile_dir=debug
+# shellcheck disable=SC2086 # $features is one word or none
 env -u CC_aarch64_unknown_linux_gnu -u CC_aarch64-unknown-linux-gnu -u TARGET_CC \
 	-u CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS \
-	CARGO_TARGET_DIR="$work" cargo rustc --manifest-path "$here/Cargo.toml" --locked $cargo_profile $features \
+	CARGO_TARGET_DIR="$work" cargo rustc --manifest-path "$here/Cargo.toml" --locked --profile "$profile" $features \
 	--target "$target" --lib --crate-type cdylib \
 	--config "target.$target.linker=\"$cc_driver\"" -- \
 	-C link-arg=-Wl,-soname,libGLESv2.so.2 \
 	-C link-arg=-Wl,-z,defs \
 	-C link-arg=-Wl,-Bsymbolic \
 	-C link-arg=-Wl,--build-id
-so=$work/$target/$profile/libyakogl_mali_gles.so
+so=$work/$target/$profile_dir/libyakogl_mali_gles.so
 [ -f "$so" ] || {
 	echo "build.sh: cargo finished but $so is not there" >&2
 	exit 1

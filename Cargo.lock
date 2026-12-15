@@ -519,6 +519,15 @@ name = "yakogl-mali-genxml"
 version = "0.1.0"
 
 [[package]]
+name = "yakogl-mali-gles"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "yakogl",
+ "yakogl-mali-panthor",
+]
+
+[[package]]
 name = "yakogl-mali-isa"
 version = "0.1.0"
 

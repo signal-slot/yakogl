@@ -51,6 +51,7 @@ members = [
     "tools/yakogl-tools",
     "tools/precompile",
     "tools/mali/panthor",
+    "tools/mali/panthor-gles",
     "src/shaderc/online/mali/isa",
     "src/mali/genxml",
     "src/core",
@@ -423,3 +424,16 @@ opt-level = 2
 lto = true
 codegen-units = 1
 debug = true
+
+# The release build of yakogl-mali-gles (tools/mali/panthor-gles/build.sh):
+# libGLESv2.so.2 for the NanoPC-T6's Armbian. cargo's default release
+# settings (opt-level 3, no LTO, 16 codegen units) with line tables, and the
+# library's own rule (capi): every panic is fatal; in a shared object an
+# unwinding panic across an extern "C" entry point aborts anyway. These were
+# the crate's own `[profile.release]` while it was a workspace of its own.
+[profile.mali-gles]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
+debug = 1
