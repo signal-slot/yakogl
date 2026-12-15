@@ -14,9 +14,8 @@
 #
 # The row regenerates build/glmark2-host/shaders, which
 # tests/glmark2_corpus.rs in every test row reads, so it runs alone
-# (w:tree). `tools` is among its scopes because it runs
-# tools/hostharness/glmark2/run.sh: a change there reaches it. A change of
-# its test target reaches it too (tests:).
+# (w:tree). It runs tools/hostharness/glmark2/run.sh: a change there
+# reaches it.
 #
 # When the corpus is generated the row leaves a mark in the run's row
 # directory: the V3D 7.1 corpus row (tools/gate/rows/v3d71-corpus.sh), which
@@ -26,7 +25,6 @@
 # gate-row: run: tools/gate/rows/tools-glmark2-corpus.sh
 # gate-row: gap-unless: tools/gate/rows/tools-glmark2-corpus.sh --probe
 # gate-row: quick: no
-# gate-row: scope: pvr vivante v3d tools
 # gate-row: uses: w:tree
 # gate-row: tests: glmark2_corpus
 set -u

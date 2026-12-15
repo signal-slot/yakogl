@@ -14,7 +14,6 @@
 # list.
 # gate-row: row: clippy  yakogl-drivers, each shipped feature arm (-D warnings)
 # gate-row: run: tools/gate/rows/drivers-clippy-arms.sh
-# gate-row: scope: drivers pvr vivante
 set -u
 . tools/gate/cargo.sh
 cargo_state row

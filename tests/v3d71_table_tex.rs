@@ -32,7 +32,7 @@
 //!   the sampler's wraps are CLAMP_TO_EDGE as Mesa's state tracker forces),
 //!   and an incomplete texture samples the table's black stand-in.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_table_rig;

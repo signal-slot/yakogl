@@ -16,8 +16,8 @@
 # the nightly", never as gaps. cargo fmt --check and every test row stay.
 # The nightly run (on main's tip) and a run by hand run every row, clippy
 # included: the nightly is clippy's gate (docs/ci.md). They are
-# the proof of the whole, and they catch a wrong `skip` of the scope map
-# (docs/ci.md). A nightly run whose commit already passed a full run (main
+# the proof of the whole, they catch a wrong `skip` of `--changed`, and the
+# nightly records the reads record pull requests select by (docs/ci.md). A nightly run whose commit already passed a full run (main
 # did not move that day) runs nothing: step `seen`.
 #
 # It needs what GitHub's hosted runners do not have: the PowerVR firmware
@@ -114,7 +114,7 @@ jobs:
     # work) is the order the runners serve. Each run sizes its compilers to
     # the host's free memory (tools/check.sh, compiler slots).
     runs-on: [self-hosted, Linux, X64, yakogl-gate, "connected-run-${{ github.run_id }}"]
-    # The full set (a diff that reaches every scope) takes about 2 h 45 min
+    # The full set (a diff that reaches every row) takes about 2 h 45 min
     # on a runner VM with 8 cores and 3 compiler slots when its host is quiet
     # (run 42599974888, 2026-11-09) and ran past 3 h when the host was busy
     # (run 42653322316, cancelled at 180 min with the test rows still going).
@@ -321,10 +321,8 @@ jobs:
       # The rows a pull request reaches are those that read what it changed,
       # by the record of the newest nightly on main (tools/check_reads.py,
       # issue #25328): a row the record does not answer for (new, changed,
-      # failed in that run, or reached by main's change since the record)
-      # and an added path it cannot answer for (a cargo target, a manifest)
-      # reach by their scopes, as without a record. No record found: every
-      # row by its scopes.
+      # failed in that run) runs. No record found, or the pull request changes the machinery
+      # itself: every row.
       - name: tools/check.sh --no-clippy --changed <merge base> (a pull request, the rows its diff reaches, clippy left to the nightly)
         if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
         env:

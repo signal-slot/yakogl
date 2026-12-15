@@ -61,7 +61,7 @@ PRUNE_FREE_BELOW=${YAKOGL_CHECK_PRUNE_FREE_BELOW:-16}
 # script, listing its row definitions (YAKOGL_CHECK_ROWS_AT,
 # script_rows_changed), sources the merge base's: so a change of one of them
 # changes the definitions or the machinery it changes when the same code is
-# in this script, and not only the scopes, which a reads record overrides.
+# in this script.
 for gate_file in tools/gate/lib.sh tools/gate/cargo.sh; do eval "$GATE_PART"; done
 # row_prune <n>: remove what row <n> listed (run_row, after it passed).
 row_prune() {

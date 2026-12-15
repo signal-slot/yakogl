@@ -7,7 +7,7 @@
 # are not judged here: the landing rules are `compare` of two trees.
 # gate-row: row: run     mali route.sh measure on tools/mali/testdata (one row per pair)
 # gate-row: run: tools/gate/rows/mali-route-measure.sh
-# gate-row: scope: mali local
+# gate-row: scope: local
 set -u
 out=$(tools/mali/route.sh measure tools/mali/testdata) || exit 1
 printf '%s\n' "$out" | cut -f2 | LC_ALL=C sort | uniq -c

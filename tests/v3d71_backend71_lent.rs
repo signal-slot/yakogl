@@ -23,7 +23,7 @@
 //! streams, attribute records and record descriptions. The lent form's own
 //! refusals (a pool or slots too small) are named and leave nothing built.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d", feature = "host-test"))]
 #![allow(dead_code)]
 

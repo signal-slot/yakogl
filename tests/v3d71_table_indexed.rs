@@ -32,7 +32,7 @@
 //! `backend71::REF_INDEX_TYPE`'s refusal (tests/v3d71_table_draw.rs): the
 //! GL core widens them to u16 before the back end.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(feature = "gpu-v3d71")]
 #![allow(dead_code)]
 

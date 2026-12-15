@@ -11,9 +11,7 @@ A self-test is a tracked file whose name ends in `selftest.sh` or
 tools/check.sh, a row script under tools/gate/rows/ (ROW_SCRIPTS: what it
 runs is its row's check), a row of a check.rows file or of a script's header
 (its `row:` and `run:` lines, tools/check_rows.py --blocks), or a self-test
-that runs others as its checks (RUNNERS). A comment names nothing, and neither does path_scopes() of
-tools/check.sh (the path-to-scope map that scope_of_path() reads): it maps a
-path to the rows a change of it reaches and runs none. A file is named by
+that runs others as its checks (RUNNERS). A comment names nothing. A file is named by
 the shortest end of its path that no other self-test shares: its file name,
 or `pr-configs/selftest.sh` for one of several `selftest.sh`.
 
@@ -21,9 +19,8 @@ Prints the self-tests no runner names, one path per line, sorted.
 tools/check.sh gives each of them a row, so a self-test is in the gate from the
 commit that adds it: --blocks prints those rows as tools/check_rows.py
 --blocks prints a declared row (the same fields), each labelled `tools
-<path>`, run by check.sh's selftest_row (no argument, a TMPDIR of its own)
-and under the scopes of its path (`@path`: check.sh's map of paths; `tools`
-where the path reaches every row). One that needs an argument, a lane or a host input
+<path>`, run by check.sh's selftest_row (no argument, a TMPDIR of its
+own). One that needs an argument, a lane or a host input
 has a row of its own, which names it. A self-test that runs others and is not in RUNNERS costs
 a second run of those; it never leaves one out.
 """
@@ -44,8 +41,6 @@ RUNNERS = (
 # the gate's row scripts: each runs its row's check, so what it names runs
 ROW_SCRIPTS = "tools/gate/rows/*.sh"
 SELFTEST = re.compile(r"selftest\.(sh|py)$")
-# the gate's function that names paths without running them, to its closing brace
-SCOPE_MAP = re.compile(r"^path_scopes\(\) \{\n.*?^\}\n", re.M | re.S)
 # a row in a script's header: its prefix, and the pathspecs of the scripts
 # that may carry one (tools/check_rows.py)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -103,17 +98,13 @@ def code(path):
     if path == GATE:
         # the gate is its script and the parts the script loads
         text += "".join(Path(part).read_text(errors="replace") for part in GATE_PART.findall(text))
-        text, maps = SCOPE_MAP.subn("", text)
-        if maps != 1:
-            sys.exit(f"check_selftests.py: {GATE} has {maps} path_scopes() functions, not 1")
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
 
 def row_blocks():
     """What the rows of the check.rows files and of the scripts' headers run
     (tools/check_rows.py --blocks): the text of their `row:` and `run:`
-    lines, with the lines that continue them. A claim's `paths:` names the
-    paths it claims and runs none."""
+    lines, with the lines that continue them."""
     out = subprocess.run(["git", "ls-files", "-z", "--", "check.rows", "*/check.rows"],
                          check=True, capture_output=True, text=True).stdout
     texts = [Path(p).read_text(errors="replace").splitlines() for p in sorted(p for p in out.split("\0") if p)]
@@ -152,11 +143,8 @@ def unnamed():
 
 
 def blocks(paths):
-    """The rows of the self-tests no runner names, as --blocks lines. The
-    scope is `@path`: check.sh gives the row the scopes of its path, by its
-    own map of paths (scopes_of there; `tools` where the path reaches every
-    row)."""
-    return [US.join(["row", p, "tools   " + p, "@path", "", "", "", "", "", "", "", "", "", "selftest_row", p])
+    """The rows of the self-tests no runner names, as --blocks lines."""
+    return [US.join(["row", p, "tools   " + p, "", "", "", "", "", "", "", "", "", "", "selftest_row", p])
             for p in paths]
 
 

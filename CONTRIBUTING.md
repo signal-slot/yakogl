@@ -55,8 +55,12 @@ pull request (step 1 above).
 - A red `cargo fmt --check` or a single warning is a defect.
 - The options (the usage text at the top of `tools/check.sh`):
   - no option: every row. This is the nightly run and a run started by hand.
-  - `--changed <base>`: the rows the diff from `<base>` can reach. A pull
-    request's run is `--no-clippy --changed <merge base>`.
+  - `--changed <base>`: the rows the diff from `<base>` reaches: a row
+    runs when the diff touches a path the nightly's reads record says it
+    reads, or the row's own definition, or when the record has no entry
+    for it (`YAKOGL_CHECK_READS`; without a record, every row;
+    `docs/ci.md`). A pull request's run is `--no-clippy --changed <merge
+    base>`.
   - `--no-clippy`: leave out every clippy row; the summary counts them as
     "left to the nightly", never as gaps. `YAKOGL_CHECK_NO_CLIPPY=1` does
     the same.
@@ -71,34 +75,32 @@ pull request (step 1 above).
 - The full run checks formatting, clippy (no warnings), the tests in every
   feature configuration, the C check programs, the generated files, the
   product archives, the Python tools, and the Zephyr image builds. On a CI
-  runner (8 cores, 12 GB) a run that reaches every scope takes
+  runner (8 cores, 12 GB) a run of every row takes
   about 2 h 45 min (`.github/workflows/gate.yml`, comment above
   `timeout-minutes`); `--quick` takes from tens of minutes to over an hour
   depending on the host and the tree (cold or warm). No file keeps the row
   counts: `YAKOGL_CHECK_PLAN=1 tools/check.sh --quick` lists the quick
   plan's rows and runs none, `YAKOGL_CHECK_PLAN=1 tools/check.sh` the full
   plan's, and each summary line's first number is that plan's row count. A
-  docs-only change reaches the shared rows and every `tools` row: the
-  tools rows read the documents (issue #25243).
+  docs-only change reaches the rows that read the documents (issue #25243).
 - A self-test (a tracked file named `*selftest.sh` or `*selftest.py`) needs
   no row of its own: the gate gives one to each that no row names
-  (`tools/check_selftests.py` lists them), under the scope of its path. The
+  (`tools/check_selftests.py` lists them). The
   row runs it with no argument and a `TMPDIR` of its own. A self-test that
   takes an argument needs a row that names it.
 - A test file (`tests/<name>.rs`) declares the gate rows that run it in its
   header, one line per feature set: `//! gate: test <features>`
   (`tools/check_rows.py`). The gate gives each the row `test <features>
-  (tests/<name>.rs)`, reached by a change of the file and by its GPU's
-  files. `every-declared` after the features makes every `#[test]` of the
-  file required to run and pass; `also <scope>...` adds scopes (`local`,
-  `v3d71`). So a new test row edits only the test file. The rows not moved
+  (tests/<name>.rs)`, reached by a change of what it reads. `every-declared`
+  after the features makes every `#[test]` of the file required to run and
+  pass; `also local` puts the row in the `--local` set. So a new test row edits only the test file. The rows not moved
   yet are still written in `tools/check.sh` (issue #25328).
 - A feature set the whole suite runs in is a block `suite: <features>` of
-  the top `check.rows` (`also: <scope>...` adds scopes); the gate makes
+  the top `check.rows` (`also: local` for the `--local` set); the gate makes
   its `clippy` and `test` rows.
 - Any other row that runs one tracked script (`*.sh`, `*.py`) is declared in
   that script's header: consecutive `# gate-row: <key>: <value>` lines with
-  the keys of a `check.rows` block (`row`, `run`, `scope`, `uses`,
+  the keys of a `check.rows` block (`row`, `run`, `scope: local`, `uses`,
   `rowkey`, `needs`, `weight`, `quick: no` for a row that is not in
   `--quick`, `for-readers: <lane>` for a row planned only before the first
   row that reads the lane it writes, `tests: <target>...` for the root test
@@ -118,9 +120,8 @@ pull request (step 1 above).
   the script reads the tests' output on stdin and `cargo_test`'s status in
   `CARGO_TEST_STATUS`, and decides the row. A row whose check is
   more than one command (a pipeline, a loop, a check of the output) is a
-  script of its own under `tools/gate/rows/`, with that header; its name
-  starts with the scope `tools/gate/rows/check.rows` gives it (`mali-`,
-  `pvr-`, ...), which its row has (or the row's scope is `all`). A row whose command is not a script (a
+  script of its own under `tools/gate/rows/`, with that header, named
+  after what it checks (`mali-`, `pvr-`, ...). A row whose command is not a script (a
   `cargo` or `cc` command) is a block of the `check.rows` file of the
   directory of what it checks (the rows of the workspace as a whole in the
   top `check.rows`; `kind: none` there is a label without a kind). So a new

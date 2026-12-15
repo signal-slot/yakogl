@@ -8,7 +8,6 @@
 # and the case list's syntax. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)
 # gate-row: run: tools/gate/rows/mali-pan-ref-diff.sh
-# gate-row: scope: mali
 set -u
 out=$(python3 tools/mali/test_pan_ref_diff.py 2>&1) || { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4

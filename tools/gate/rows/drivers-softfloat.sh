@@ -15,7 +15,6 @@
 # gate-row: row: check   yakogl-drivers (aarch64-unknown-none-softfloat)
 # gate-row: run: tools/gate/rows/drivers-softfloat.sh
 # gate-row: gap-unless: tools/gate/rows/drivers-softfloat.sh --probe
-# gate-row: scope: drivers pvr vivante
 set -u
 t=aarch64-unknown-none-softfloat
 if [ "${1-}" = --probe ]; then

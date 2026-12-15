@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: osal
-
 # The OSAL host C checks (tools/host_c_check.sh), each built from its own .c
 # with include/ and src/osal. The pending-free queue every deferring OSAL
 # shares (src/osal/pending_frees.h: zephyr.c and zephyr_gc.c / zephyr_v3d.c

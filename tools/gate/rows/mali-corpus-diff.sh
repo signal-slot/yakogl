@@ -10,7 +10,7 @@
 # header. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali corpus_diff self-test (four committed programs, no Mesa)
 # gate-row: run: tools/gate/rows/mali-corpus-diff.sh
-# gate-row: scope: mali local
+# gate-row: scope: local
 set -u
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py 2>&1) ||
   { printf '%s\n' "$out" | tail -30; exit 1; }

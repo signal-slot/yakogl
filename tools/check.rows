@@ -1,81 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The claims of tools/: the specific claims first, then every other path of
-# tools/ is the tools scope's (the last block); the directories with their
-# own check.rows claim theirs first. The rows of the tools at the top of tools/
-# are declared in the header of the script each runs (`# gate-row:` lines,
-# tools/check_rows.py --blocks).
-
-# NOTICE's per-file provenance (tools/notice.py) is made from the headers of
-# files anywhere in the tree, so its self-test, which ends with the check of
-# this tree's headers and NOTICE, is in the `licence` scope that every change
-# reaches (as the licence audit row is): a new file with upstream text and no
-# Upstream: lines, or malformed ones, fails the pull request that adds it.
-# The release tool's self-test (tools/release/make-snapshot.py, scope tools)
-# runs notice.py to write the released NOTICE.
-paths: notice.py notice_selftest.py
-scope: licence tools
-
-# check_live_tests.py decides which test targets the whole-suite rows build
-# (cargo_test), check_rows.py which rows the test files declare and what a
-# path reaches, check_reads.py which rows a change reaches by what they read;
-# every compiler of every row goes through check_rustc_slot.py
-paths: check_live_tests.py check_rows.py check_reads.py check_rustc_slot.py
-scope: all
-
-# The gate itself and its machinery reach every row: check.sh (its rows'
-# definitions are compared on their own, rows_changed_by_script), the reads
-# record's tracer every row runs under, and land.sh, which runs the gate.
-paths: check.sh reads/* land.sh
-scope: all
-
-# Read by rows outside tools/: the C library's version script
-# (CMakeLists.txt), the session library driver/tools/uboot-mp2/oneshot.sh
-# sources, and the card undo driver/tools/mp2-standalone/qemu-undo/run.sh
-# runs. They reach every row, as they did before the catch-all below.
-paths: yakogl.ver board-session-lib.sh mp2s_card_undo.sh
-scope: all
-
-# The licence audit's allowlist: the audit row (scope licence, reached by
-# every change) and the audit's self-tests (tools) read it.
-paths: license_audit.allow
-scope: tools licence
-
-paths: glsl2usc.sh
-scope: pvr
-
-# the host C checks' runner (build, run, require the result line): its users
-# are rows of the V3D, PowerVR, OSAL, GC7000, gl_test and tools scopes
-paths: host_c_check.sh
-scope: v3d pvr osal vivante gltest tools
-
-# the check helper the self-tests source (issue #25329): its users are the
-# self-tests of the tools rows and of tools/mali
-paths: selftest_checks.sh
-scope: tools mali
-
-# Every tracked file a row reads reaches that row through the scope map
-# (tools/check_scope_readers.py; c35b3702 changed docs/es3-cts-failures.md,
-# which a self-test's row read and the map did not send it to). A change of
-# any path can add a reader or move a path's scope, so the row is in the
-# `licence` scope that every change reaches. It plans check.sh once (nothing
-# runs) and reads the rows' scripts and tests: about 1.5 min, 2 cores. The
-# known unreached readers are in tools/check_scope_readers.allow.
-row: tools   scope readers: every tracked file a row reads reaches it (check_scope_readers.py)
-run: python3 -I tools/check_scope_readers.py
-scope: licence
-weight: 2
-
-# the checker's own self-test, on fixture trees
-row: tools   scope readers checker on fixtures (check_scope_readers_selftest.py)
-run: python3 -I tools/check_scope_readers_selftest.py
+# The rows of the tools at the top of tools/ are declared in the header of
+# the script each runs (`# gate-row:` lines, tools/check_rows.py --blocks).
 
 # The live dEQP image tables (tools/cts/baseline-tree.txt, am62p-full-tree.txt,
 # am62p-ms4-tree.txt, common-tree.txt): tools/board_selftest.sh dry-runs the
 # image builders on copies of them (tools/testdata/board_selftest/), so these
-# rows run the builders themselves on the tables as they are. They are tools/cts
-# files, so the tools scope (the catch-all below) reaches them when one changes.
+# rows run the builders themselves on the tables as they are.
 row: tools   am62p-deqp-images.sh --dry-run reads the live baseline, am62p-full and am62p-ms4 tables
 run: sh -c 'for t in baseline-tree am62p-full-tree am62p-ms4-tree; do tools/cts/am62p-deqp-images.sh --dry-run tools/cts/$t.txt "${TMPDIR:-/tmp}/live-tree-dry" t >/dev/null || exit 1; done'
 
@@ -91,18 +23,9 @@ run: bash tools/board_am62p_console_file_selftest.sh
 # board.sh am62p with the console from the image's RAM ring
 # (AM62P_IMAGE_CONSOLE=ramlog, no serial console): dry runs, the refusals,
 # and the ring functions against a fake ssh (boot_ids, a ring dump), then the
-# tally. No board. It decodes with the probes' ramlog_decode.py (scope
-# samples), so a change of the decoder reaches it too.
+# tally. No board. It decodes with the probes' ramlog_decode.py.
 row: tools   board.sh am62p ring console mode (AM62P_IMAGE_CONSOLE=ramlog; fake ssh, ring dumps)
 run: bash tools/board_am62p_ramlog_selftest.sh
-scope: tools samples
-
-# Everything else: the tools, their self-tests, fixtures and documents. A
-# new tool or self-test needs no line here. A change of one reaches the
-# tools rows (a self-test's own row is one of them), and, through the reads
-# record, every recorded row of another scope that read it; a file a row
-# outside tools/ reads is claimed above with that row's scope.
-scope: tools
 
 # The gl_test image with the multisample overlay (driver/samples/zephyr/gl_test/
 # msaa-fbo.conf, CONFIG_YAKOGL_MSAA_FBO=y: the crate's msaa-fbo feature,
@@ -113,27 +36,24 @@ scope: tools
 row: zephyr  am62p gl_test image with msaa-fbo.conf, -Werror on our C files
 run: zephyr_werror_image verdin_am62p/am62p54/a53 gl_test am62p-msaa
   -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n -DEXTRA_CONF_FILE=msaa-fbo.conf
-scope: pvr gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION,driver/src/fw/pvr_fw_blob.h set ZEPHYR_WS; make the blob with driver/tools/mkfwblob.sh
 
 row: zephyr  imx8mp gl_test image with msaa-fbo.conf, -Werror on our C files
 run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp-msaa
   -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y -DEXTRA_CONF_FILE=msaa-fbo.conf
-scope: vivante gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
 row: zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror on our C files
 run: zephyr_werror_image rpi_4b gl_test rpi4-msaa -DEXTRA_CONF_FILE=msaa-fbo.conf
-scope: v3d gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
 # The tree key scan (tree_key_scan, tools/check.sh): every path a literal
 # in the test code names is under TEST_TREE_PATHS. A file a test reads
 # outside them leaves the test cache blind to it. A file scan of a few
-# seconds, with no build. Every .rs file the scan reads reaches this row
-# (scope treekey, TREE_KEY_SCAN_DIRS), so a pull request that only adds a
-# test runs it. The test cache self-test keeps the control: a probe read
+# seconds, with no build. It reads every .rs file under TREE_KEY_SCAN_DIRS
+# and lists their directories, so a pull request that only adds a test
+# reaches it. The test cache self-test keeps the control: a probe read
 # outside the key is named.
 row: tools   tree key: every path a test names is under TEST_TREE_PATHS
 run: tree_key_scan
-scope: treekey local
+scope: local

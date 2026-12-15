@@ -6,7 +6,7 @@
 # that orders a writer before its reader.
 # gate-row: row: tools   check.sh --jobs: the log in order, the counts, a lane
 # gate-row: run: tools/check_pool_selftest.sh
-# gate-row: scope: tools local
+# gate-row: scope: local
 #
 # Pins tools/check.sh's row pool (--jobs). The same rows give the same log,
 # line for line, with one job and with four: the order is the script's, a

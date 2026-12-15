@@ -22,7 +22,6 @@
 # gate-row: row: test    pvr render pool (Rust; the C pool's golden trace replayed, 38 tests)
 # gate-row: run: cargo_test_judged tools/gate/rows/pvr-pool-tests.sh -- --no-fail-fast -p yakogl-drivers --all-features
 # gate-row:   gpu::pvr::pool::
-# gate-row: scope: pvr drivers
 set -u
 want=38
 out=$(cat)

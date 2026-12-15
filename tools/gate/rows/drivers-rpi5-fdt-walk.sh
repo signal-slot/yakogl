@@ -11,7 +11,6 @@
 # gate-row: row: test    rpi_5 fdt_walk host test (ASan/UBSan, dtc-built tree)
 # gate-row: run: tools/gate/rows/drivers-rpi5-fdt-walk.sh
 # gate-row: gap-unless: tools/gate/rows/drivers-rpi5-fdt-walk.sh --probe
-# gate-row: scope: drivers samples
 set -u
 if [ "${1-}" = --probe ]; then
   command -v dtc >/dev/null 2>&1 && exit 0

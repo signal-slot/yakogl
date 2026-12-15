@@ -63,7 +63,7 @@ and writes the record:
   trace has the target directory's paths too), and those cargo_test wrote in the deps file. A
   row that ran cargo with no unit found has no record. Cargo's discovery
   of a package's targets (a listing of tests/, examples/, ...) is not in the
-  record; plan answers a new file there by its scopes. A test binary's own
+  record; plan answers a new file there by the package's manifest. A test binary's own
   reads at run time are traced like any program's: the recording run runs
   every binary, the test cache does not skip one (tools/check.sh cargo_test);
 - a row has no record when it did not pass (a failed row's reads stop where
@@ -89,12 +89,19 @@ the run did not get there.
 plan: the rows a change of <path>... (the diff from <base>, the merge base,
 to the work tree) reaches by the record, for `tools/check.sh --changed`
 (YAKOGL_CHECK_READS). <stale file> lists the labels whose definition
-changed since the record's commit (or holds `ALL`). Prints, for every row
-of the record that is not stale and that the change from the record's
-commit to <base> does not reach, `valid <label>` (a row that change
-reaches may read other files at <base> than it did at the record's commit:
-it reaches by its scopes); and `drift <paths> <rows>`, how many. For each
-valid row the change reaches, `want <label>`. A row is reached by:
+changed since the record's commit. Prints `valid <label>` for every row
+of the record that is not stale, and for each valid row the change
+reaches, `want <label>`, and `tests <label>` when it reaches the row only
+through paths of tests/. The change's paths are taken against the record's
+commit: a path that existed there reaches by what the rows read of it, a
+path new since then as an added path. The change from the record's commit
+to <base> (the drift) reaches no row by itself: `drift <paths> <added>`
+counts it. When the change has a path new since the record, a file the
+drift modified may name it: the rows that read such a file are reached
+too (a whole word of the path, its basename or its stem, or for Rust
+`mod <stem>`, at <base>): `drift-new <new paths> <naming files> <rows>`. A row that started to read an existing
+file through the drift is not seen until the next record. A row is
+reached by:
 
 - a changed path among its `files`, or matched by an `ls_contents`
   pathspec, or any changed path when it reads every file (`contents`);
@@ -103,20 +110,24 @@ valid row the change reaches, `want <label>`. A row is reached by:
 - an added or removed path that changes the listing of a directory in its
   `dirs`: the directory that holds the path's first component that is new
   (added) or gone (removed);
-- an added path that is one of its `probes`, or under one.
+- an added path that is one of its `probes`, or under one;
+- an added path cargo would find as a target of a package (cargo's
+  discovery is not traced: a root tests/<t>.rs, tests/<t>/main.rs, the same
+  under examples/, benches/, src/bin/; a package's build.rs, src/main.rs,
+  src/lib.rs; any Cargo.toml or Cargo.lock): `wide <path>`. A target in a
+  directory reaches the rows that built every target there (they read the
+  roots of two or more of them: a whole-suite or `--all-targets` build);
+  the row that builds just that target is new and runs anyway. Any other
+  reaches the rows that read the package's Cargo.toml.
 
 Why a new file reaches no other row: a row's run can only differ when
 something it reads differs. A new file is read only by being listed (a
 directory listing, `git ls-files`), by being looked for by its name (a
 probe), or through a file the row already reads that names it, and that
 file then changes too, in this diff or in the change since the record
-(drift). So `wide <path>` is printed only for an added path the record
-cannot answer for: one cargo would find as a target of a package (cargo's
-discovery is not traced: a root tests/<t>.rs, tests/<t>/main.rs, the same
-under examples/, benches/, src/bin/; a package's build.rs, src/main.rs,
-src/lib.rs; any Cargo.toml or Cargo.lock), or one .gitignore ignores (its
-probes are not kept). check.sh gives every row reached by the wide paths'
-scopes, as without a record.
+(drift). An added path .gitignore ignores is the one the record cannot
+answer for (its probes are not kept): `every <path>`, and check.sh runs
+every row.
 """
 import fnmatch
 import glob
@@ -630,6 +641,67 @@ def cargo_target(path, packages):
     return False
 
 
+TARGET_DIR = re.compile(r"(tests|examples|benches|src/bin)/")
+
+
+def builds_all(read, target_dirs):
+    """Whether the files a row read hold the roots of two or more targets of
+    one of <target_dirs>: it built every target there."""
+    for td in target_dirs:
+        pat = re.compile(re.escape(td) + r"/[^/]+(?:\.rs|/main\.rs)")
+        if sum(1 for f in read if pat.fullmatch(f)) >= 2:
+            return True
+    return False
+
+
+def name_terms(path):
+    """The words a file names a path by: the path, its basename and its stem;
+    for a Rust file `mod <stem>`, and for <dir>/mod.rs the directory's name."""
+    base = os.path.basename(path)
+    stem, ext = os.path.splitext(base)
+    terms = {path, base}
+    if ext == ".rs" and base == "mod.rs":
+        parent = os.path.basename(os.path.dirname(path))
+        if parent:
+            terms |= {parent, "mod " + parent}
+    else:
+        terms.add(stem)
+        if ext == ".rs":
+            terms.add("mod " + stem)
+    return {t for t in terms if t}
+
+
+def naming_files(base, files, new_paths):
+    """The <files> whose text at <base> names one of <new_paths> as a whole
+    word (git grep -w -F)."""
+    terms = set()
+    for p in new_paths:
+        terms |= name_terms(p)
+    args = ["grep", "-l", "-I", "-w", "-F"]
+    for t in sorted(terms):
+        args += ["-e", t]
+    out = set()
+    files = sorted(files)
+    for i in range(0, len(files), 500):
+        res = subprocess.run(["git"] + args + [base, "--"] + [":(literal)" + f for f in files[i:i + 500]],
+                             capture_output=True, text=True)
+        if res.returncode > 1:  # 1: no file names one
+            sys.exit("check_reads.py: git grep at %s failed: %s" % (base, res.stderr.strip()))
+        out |= {line[len(base) + 1:] for line in res.stdout.split("\n") if line.startswith(base + ":")}
+    return out
+
+
+def reads_any(r, files):
+    """Whether the row read the contents of one of <files>."""
+    if not files:
+        return False
+    if "contents" in r.get("git", []):
+        return True
+    rf = set(r.get("files", []))
+    return not rf.isdisjoint(files) or \
+        any(spec_match(p, s) for s in r.get("ls_contents", []) for p in files)
+
+
 def plan(record_file, stale_file, base, paths):
     with open(record_file) as f:
         record = json.load(f)
@@ -638,32 +710,68 @@ def plan(record_file, stale_file, base, paths):
         return 0  # the record's commit is not here: no row is valid
     with open(stale_file) as f:
         stale = set(line.rstrip("\n") for line in f)
-    if "ALL" in stale:
-        return 0
     at_record = tree_at(commit)
-    # the change from the record's commit to the base: a row it reaches may
-    # read other files at the base than its record says (a script edited on
-    # main to read a new file); such a row reaches by its scopes
+    # the change's paths against the record's tree: a path that existed
+    # there reaches the rows that read it, one that did not the rows that
+    # list its directory, looked for it or match it by a pathspec
+    exists_now = set(git_lines("ls-files", "--", *paths)) | {p for p in paths if os.path.lexists(p)} if paths else set()
+    c = Change(at_record, paths, exists_now)
+    # the change from the record's commit to the base (drift) reaches no row
+    # by itself. A path new since the record is read by a row only through
+    # a listing, a lookup or a pathspec (c.reaches) or through a file that
+    # names it: the rows that read a file the drift modified and whose text
+    # at the base names the new path run too.
     before, drift = at_record, set()
     if base and git_lines("rev-parse", base + "^{commit}")[0] != git_lines("rev-parse", commit + "^{commit}")[0]:
         before = tree_at(base)
         moved = git_lines("diff", "--no-renames", "--name-only", commit, base)
         d = Change(at_record, moved, before[0])
-        drift = {label for label, r in record["rows"].items() if d.reaches(r)}
-        print("drift %d %d" % (len(moved), len(drift)))
-    exists_now = set(git_lines("ls-files", "--", *paths)) | {p for p in paths if os.path.lexists(p)} if paths else set()
-    c = Change(before, paths, exists_now)
+        print("drift %d %d" % (len(moved), len(d.add)))
+        if c.add and d.mod:
+            namers = naming_files(base, d.mod, c.add)
+            drift = {label for label, r in record["rows"].items() if reads_any(r, namers)}
+            print("drift-new %d %d %d" % (len(c.add), len(namers), len(drift)))
     packages = {os.path.dirname(p) for p in before[0] | c.after[0] if os.path.basename(p) == "Cargo.toml"}
     unignored = set(c.add) - ignored(c.add)
+    # an added target cargo finds (its discovery is not traced): a target of
+    # a directory (tests/, examples/, benches/, src/bin/) reaches the rows
+    # that built every target there (they read two or more of its targets'
+    # roots); a manifest, a lock file, build.rs, src/main.rs or src/lib.rs
+    # the rows that read the package's manifest. From the paths outside
+    # tests/ and from all of them.
+    manifests, manifests_out = set(), set()
+    target_dirs, target_dirs_out = set(), set()
     for p in c.add:
-        if p not in unignored or cargo_target(p, packages):
+        if p not in unignored:
+            print("every %s" % p)
+        elif cargo_target(p, packages):
             print("wide %s" % p)
+            pkg = max((k for k in packages if k == "" or p.startswith(k + "/")), key=len)
+            rest = p[len(pkg) + 1:] if pkg else p
+            m = TARGET_DIR.match(rest)
+            if m and os.path.basename(p) not in ("Cargo.toml", "Cargo.lock"):
+                td = os.path.join(pkg, m.group(1))
+                target_dirs.add(td)
+                if not p.startswith("tests/"):
+                    target_dirs_out.add(td)
+            else:
+                manifests.add(os.path.join(pkg, "Cargo.toml"))
+                if not p.startswith("tests/"):
+                    manifests_out.add(os.path.join(pkg, "Cargo.toml"))
+    outside = [p for p in paths if not p.startswith("tests/")]
+    c_out = Change(at_record, outside, exists_now) if len(outside) < len(paths) else None
     for label, r in sorted(record["rows"].items()):
-        if label in stale or label in drift:
+        if label in stale:
             continue
         print("valid %s" % label)
-        if c.reaches(r):
+        read = set(r.get("files", []))
+        builds = builds_all(read, target_dirs)
+        if c.reaches(r) or label in drift or not manifests.isdisjoint(read) or builds:
             print("want %s" % label)
+            # reached only through the paths of tests/
+            if c_out is not None and not c_out.reaches(r) and manifests_out.isdisjoint(read) and \
+                    not builds_all(read, target_dirs_out) and label not in drift:
+                print("tests %s" % label)
     return 0
 
 

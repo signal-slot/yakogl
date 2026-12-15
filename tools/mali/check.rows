@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: mali
-
 # tools/mali/deqp-defect-audit.sh: the classifier of the mali_deqp defect
 # audit, on canned test outputs (no cargo).
 row: tools   mali deqp-defect-audit classifier self-test
@@ -22,11 +20,9 @@ run: python3 -I tools/mali/host-rank.py --self-test
 # compiles gl_test.c (its build.rs) and links the gl_test runner.
 row: clippy  yakogl-mali-panthor
 run: cargo clippy -p yakogl-mali-panthor --all-targets
-scope: mali gltest
 
 row: test    yakogl-mali-panthor
 run: cargo_test -p yakogl-mali-panthor
-scope: mali gltest
 
 # The Mali library tests (mali_lib_tests, tools/check.sh: what they
 # compare is described there): `cargo test --lib` of each package that
@@ -36,7 +32,7 @@ scope: mali gltest
 # local set of a change that reaches everything.
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table (--lib mali::, every declared test: packers and ISA vs Mesa and the board)
 run: mali_lib_tests
-scope: mali local
+scope: local
 
 # tools/mali/snir_deqp.py: the dEQP measure of the shader NIR path, its
 # verdicts and case classes i to iv on synthetic SNIRDEQP lines (no cargo, no
@@ -54,8 +50,7 @@ run: tools/mali/route-selftest.sh
 # boards' multiply-add contraction), makes the boards' vertex text of
 # shaders.random.conditionals.vertex.41 (issue #28603). Reads DEQP_RSG_SRC
 # (tools/cts/deps.toml, built by the gate job); without it the row fails
-# with the reason. `tools`: a change of host-fma-flags.sh reaches it.
+# with the reason.
 row: tools   host dEQP random shader generator makes the boards' text (FMA contraction, conditionals.vertex.41)
 run: tools/mali/selftest-host-rsg-fma.sh
-scope: mali tools
 weight: 2

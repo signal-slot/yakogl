@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: pvr
-
 # Every firmware-interface number the PowerVR driver uses (sizes, offsets,
 # command numbers, flags, registers, MMU bits, heaps, the MH tags, the boot
 # alignment-check table), pinned to the board's value and proved against

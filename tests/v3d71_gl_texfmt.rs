@@ -23,7 +23,7 @@
 //! Vulkan, v3dvx_image.c:144-145), so it is 0 for every format, and the
 //! B-first channel order is carried by the type and swizzle.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_clif;

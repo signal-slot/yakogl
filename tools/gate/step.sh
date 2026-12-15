@@ -26,7 +26,6 @@ step() {
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
     pt=$ta
   done
-  local row_tests=$ROW_TESTS
   if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ]; then
     local -a kw=()
     read -r -a kw <<< "$row_key"
@@ -57,15 +56,6 @@ step() {
       case "$h" in w:tree) ;; w:?*) LANE_SKIPPED_ONLY[${h#w:}]=1 ;; esac
     done
     only_mark "$label"
-    return 0
-  fi
-  # YAKOGL_CHECK_PLAN=reach: each plan line also says what reaches the row,
-  # its scopes and its test targets (tools/check_scope_selftest.sh).
-  if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
-    local text
-    printf -v text 'plan  %s\treach %s; tests%s; uses%s' "$label" "$ROW_SCOPES" "$row_tests" "${row_uses:+ $row_uses}"
-    queue_line "$text"
-    oks=$((oks + 1))
     return 0
   fi
   # YAKOGL_CHECK_PLAN=weight: each plan line also gives the row's weight in
