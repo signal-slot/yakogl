@@ -2255,7 +2255,18 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     };
     /* A clear writes only the draw buffers `clear_target_mask` names
      * (glClearBuffer(GL_COLOR, n)): RT n's channels are its mask or none. */
-    let rt_mask = |rt: usize| if d.is_clear && !clear_takes(gl, rt) { 0 } else { color_mask };
+    /* ...and an R8 or RG8 texture held as RGBA8888 keeps the green and blue
+     * it lacks at 0 (`narrow_rt`): out of a draw's mask, and out of a clear's
+     * when the clear has several targets (one target's clear value has 0
+     * there, `narrow_rt::clear_value`) */
+    let targets = hw_target_list(gl).n;
+    let rt_mask = |rt: usize| {
+        if d.is_clear && !clear_takes(gl, rt) {
+            0
+        } else {
+            super::narrow_rt::components(color_mask, super::narrow_rt::slot_lacks(gl, rt as u8), d.is_clear, targets)
+        }
+    };
     let (format, ext_format) = pe_color_format(gl.target_format);
     /*
      * ONE / ZERO with ADD is what "no blending" computes, and Mesa's etnaviv
@@ -2883,6 +2894,9 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
             | u32::from(gl.stencil_id != 0) << 14,
     );
     k.u32(gl.depth_func);
+    /* the channels each target's image lacks (`narrow_rt`), which take its
+     * mask: the address alone does not say the format */
+    k.u32(super::narrow_rt::lacks_of(gl));
     k.u32(u32::from_le_bytes([gl.target_alpha_bits, gl.clear_color_mask, gl.clear_target_mask, gl.target_format]));
     k.u32(u32::from_le_bytes([gl.blend_src_rgb, gl.blend_dst_rgb, gl.blend_src_alpha, gl.blend_dst_alpha]));
     k.u32(u32::from_le_bytes([gl.blend_eq_rgb, gl.blend_eq_alpha, gl.color_mask, gl.clear_stencil]));
@@ -4078,6 +4092,11 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     if !g().inited {
         return -1;
     }
+    /* a colour clear of one R8 or RG8 texture held as RGBA8888 writes 0 in
+     * the green and blue it lacks (`narrow_rt`): the clear quad and the
+     * resolve engine's fill both take the value from here */
+    let narrowed = super::narrow_rt::clear_value(gl);
+    let gl = narrowed.as_ref().unwrap_or(gl);
     /* each part below is a step of draw_steps.rs */
     let mut clock = Timer::start();
     /* one instance of an instanced draw the GL core draws instance by
