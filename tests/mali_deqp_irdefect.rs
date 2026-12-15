@@ -19,11 +19,12 @@
 //!
 //! Mesa keeps that product fp32 (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^,
 //! r0^, 0x0.neg`, then the narrowing), a form the fp16 pair route has no
-//! lowering for. The site now refuses it by name as a gap; the
-//! byte-compares stay ignored until that fp32 product is lowered. `contract`
-//! checks every `deqp_defects_irindex_*` reference on disk
-//! (`mali_ref::assert_contract`): each compiles or is refused as a gap,
-//! never a back-end defect or a panic.
+//! lowering for. The site now refuses it by name as a gap; `cmp19`'s
+//! byte-compare stays ignored until that fp32 product is lowered, and
+//! `basic77` is byte-equal ([`MATCHED`]). `contract` checks every
+//! `deqp_defects_irindex_*` reference on disk (`mali_ref::assert_contract`):
+//! each of [`MATCHED`] stays byte-equal and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic.
 //!
 //! The references were drawn with `tools/mali/deqp_ref.sh <in>.vert <in>.frag
 //! tools/mali/testdata/deqp_defects_irindex_<name> --instrument shim`
