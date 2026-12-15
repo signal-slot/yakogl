@@ -73,7 +73,7 @@ impl<'s> Fs<'s> {
     /// u2.w0, 0x0.neg` a lane, then `FADD.f32 r0.h0, r0^, 0x0.neg` where
     /// `color.yz = res` stores it.
     pub(super) fn hp32(&self, v: Val, depth: u8) -> bool {
-        if self.hp_lane(v) {
+        if self.hp_lane(v) || self.sign32_lane(v) {
             return true;
         }
         let Val::Lane(n, _) = v else { return false };

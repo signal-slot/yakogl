@@ -1408,9 +1408,12 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
     /* or from a highp varying's island ([`Fs::hp32`]), narrowed the same
      * way where `color` takes it (deqp_fclane_op_pair_yz) */
     let island = (0..f.nir.n).any(|k| live(k) && f.hp32_float(Val::Lane(k as u16, 0)));
+    /* and a highp `sign` of it, its compares' `b2f`s ([`sign32`]) */
+    let sign = (0..f.nir.n).any(|k| live(k) && f.sign32_lane(Val::Lane(k as u16, 0)));
     let arith = |op: Alu| {
         matches!(op, Alu::I2f | Alu::U2f | Alu::Frcp | Alu::Fmul | Alu::Fadd | Alu::Ffma | Alu::Bcsel)
             || (island && float32_op(op))
+            || (sign && op == Alu::B2f)
     };
     narrowed_int
         && (0..f.nir.n).filter(|&k| live(k)).all(|k| match f.nir.nodes[k] {

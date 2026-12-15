@@ -241,10 +241,10 @@ pub(super) fn instr_builtin(
          * A highp `sign` is Mesa's fp32 one: of a highp value
          * (op_common_sign_fs_highp's `FCMP_OR.f32.lt.f1`), and `asin`'s
          * and `acos`'s, which the front end builds at 32 bits as Mesa
-         * does (lower.rs; op_angle_acos_fs_mediump's `FCMP_OR.f32`): no
-         * form here yet */
-        ir::Op::Alu(AluOp::Fsign, _) if super::super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High => {
-            return Err(MaliError::Arithmetic);
+         * does (lower.rs; op_angle_acos_fs_mediump's `FCMP_OR.f32`):
+         * [`sign32`] */
+        ir::Op::Alu(AluOp::Fsign, ref s) if super::super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High => {
+            out = sign32(f, m, id, s, vals)?;
         }
         ir::Op::Alu(AluOp::Fsign, s) => {
             let w = width_of(m, ir::ValueId(id.0));
