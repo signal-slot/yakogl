@@ -1438,6 +1438,16 @@ fn compile_stage<'s>(
                     is_float_uniform(u.gl_type) && !matches!(prec(u.name).or_else(member), Some(Precision::High));
             }
             nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo)
+        } else if nir_fs::select32(&f) {
+            /* a mediump shader's colour joined at 32 bits by a flattened
+             * `if` (walk_if.rs `sel32`): the varying lanes its fp16
+             * operations read converted as `nir_lower_mediump_io` does,
+             * then a highp shader's program, each lane narrowed at the
+             * store (deqp_ctrlflow_fs_cond28_link at the link) */
+            let highp = |name: &str| fp32(name);
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
+                .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
+                .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::mask_colour(&f) || nir_fs::array_look_ups(&f) {
             /* a mediump shader's colour of masks: the fp16 uniform block
              * (case 72's `u_in`, its fp16 half read by `F16_TO_S32`; case

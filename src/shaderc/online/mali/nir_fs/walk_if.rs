@@ -325,10 +325,15 @@ pub(super) fn walk_if16(
     /* `nir_opt_peephole_select` takes sides of ALU work alone, at most
      * [`nir::PEEPHOLE_LIMIT`] operations each (nir_opt_peephole_select.c:
      * 543-549): a look-up, a discard or a longer side keeps its branch, a
-     * form no mediump reference draws (cflow_148_texbranch's) */
+     * form no mediump reference draws (cflow_148_texbranch's). A varying's
+     * load at a constant offset is taken and not counted (`load_input`,
+     * :145-152; the count is of ALU operations, :291-306): a side that
+     * stores a varying's lanes to the colour (deqp_ctrlflow_fs_vec_cond's
+     * `gl_FragColor = a.bgra.arbg`) is flattened ([`join32`]) */
     let alu_only = |a: usize, b: usize| {
-        b - a <= nir::PEEPHOLE_LIMIT as usize
-            && f.nir.nodes[a..b].iter().all(|nd| matches!(nd.kind, Kind::Alu(_) | Kind::Uniform { .. }))
+        let nodes = &f.nir.nodes[a..b];
+        nodes.iter().filter(|nd| !matches!(nd.kind, Kind::Input { .. })).count() <= nir::PEEPHOLE_LIMIT as usize
+            && nodes.iter().all(|nd| matches!(nd.kind, Kind::Alu(_) | Kind::Uniform { .. } | Kind::Input { .. }))
     };
     if cmp16
         && (f.nlook != looks
@@ -441,6 +446,14 @@ pub(super) fn walk_if16(
      * undefined on the other ([`walk_if`]), else a select per lane
      * (cflow_74_ifoutput: `%6 = bcsel_pan %4, 0x3c00, 0x0`) */
     f.colour = match (then_colour, f.colour) {
+        (Some(a), Some(b)) if cmp16 && join32(f, &a, &b) => {
+            cond32(f, cond)?;
+            let mut c = [Val::Undef; 4];
+            for (k, v) in c.iter_mut().enumerate() {
+                *v = sel32(f, cond, a[k], b[k], join)?;
+            }
+            Some(c)
+        }
         (Some(a), Some(b)) => {
             let mut c = [Val::Undef; 4];
             for (k, v) in c.iter_mut().enumerate() {
@@ -451,6 +464,101 @@ pub(super) fn walk_if16(
         (a, b) => a.or(b),
     };
     Ok(Flow::Next)
+}
+
+/// A lane the colour holds at 32 bits: a varying's lane as loaded, or an
+/// fp32 value of a mediump shader (an integer's float, [`Fs::fp32_lane`]).
+/// Stored to `gl_FragColor` as it is, it is narrowed at the store alone
+/// (`nir_lower_mediump_io`), so an `if` whose side writes one joins the
+/// colour at 32 bits ([`sel32`]); a local takes such a lane narrowed
+/// (lower_precision), and joins at 16 (vbranch_1's `MUX.v2i16`).
+fn raw32(f: &Fs<'_>, v: Val) -> bool {
+    (f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)) || f.fp32_lane(v)
+}
+
+/// The two sides' colours `a` and `b` of a flattened `if` join at 32 bits
+/// ([`sel32`]): a lane that differs holds a [`raw32`] lane on a side.
+fn join32(f: &Fs<'_>, a: &[Val; 4], b: &[Val; 4]) -> bool {
+    (0..4).any(|k| a[k] != b[k] && a[k] != Val::Undef && b[k] != Val::Undef && (raw32(f, a[k]) || raw32(f, b[k])))
+}
+
+/// The condition `cond` of an `if` whose colour joins at 32 bits
+/// ([`join32`]) in the one form the references draw: one fp16 compare
+/// (`FCMP_OR.v2f16.ge.m1 r2, r2^.h00, u4.w0, 0x0`, then `S16_TO_S32 r2,
+/// r2^.h0`, deqp_ctrlflow_fs_float_cond_varying). A boolean operator of
+/// compares (a vector's `==`) is Mesa's chain of 32-bit `LSHIFT_AND.i32` on
+/// widened masks, with a lone lane's compare folded back to fp32
+/// (deqp_ctrlflow_fs_vec_cond's `FCMP_OR.f32.eq.m1 r2, r2^, r2^`), which
+/// the walk does not build: refused as the walk's `if` refusal
+/// ([`MaliError::ControlFlow`]), which the fragment shader's retry with its
+/// varyings as undefs takes (mod.rs `compile_linked_blocks_old`), so that a
+/// vertex shader that writes those varyings as constants folds the `if` at
+/// the link (deqp_ctrlflow_fs_cond28_link, Mesa's seven words), and one
+/// that writes them otherwise is refused there
+/// ([`MaliError::ControlFlowAtLink`]). A compare of a sum with
+/// a constant against a constant is folded by nir_opt_algebraic.py (:866-
+/// 871, `fge(fadd(a, #b), #c)` is `fge(a, c - b)`) before the join, which
+/// the GLSL rules (glsl.rs `sum_compares`) leave to a highp shader
+/// ([`MaliError::AlgebraicForm`]).
+fn cond32(f: &Fs<'_>, cond: Val) -> Result<(), MaliError> {
+    let Some((Alu::Fcmp(_), [x, y, _])) = f.alu_of(cond) else { return Err(MaliError::ControlFlow) };
+    let sum_const = |v: Val| {
+        matches!(f.alu_of(v), Some((Alu::Fadd, [a, b, _]))
+            if matches!(a, Val::Const(_)) != matches!(b, Val::Const(_)))
+    };
+    let konst = |v: Val| matches!(v, Val::Const(_));
+    if (sum_const(x) && konst(y)) || (konst(x) && sum_const(y)) {
+        return Err(MaliError::AlgebraicForm);
+    }
+    Ok(())
+}
+
+/// Lane `t` / `e` of the colour of an `if` on fp16 compare `cond`, joined
+/// at 32 bits ([`join32`]): no branch is left (`nir_opt_peephole_select`),
+/// the phi is a 32-bit `bcsel` of the raw lanes on the 16-bit mask, which
+/// `pan_nir_lower_bool_to_bitsize` widens (`S16_TO_S32`, then `CSEL.u32.eq`;
+/// [`select_highp`]), an fp16 side widened (`F16_TO_F32`), a constant as
+/// its fp32 word; each lane is narrowed at the colour store (`FADD.f32
+/// r.h0, r, 0x0.neg`, deqp_ctrlflow_fs_vec_cond, _fs_float_cond_varying).
+fn sel32(f: &mut Fs<'_>, cond: Val, t: Val, e: Val, at: usize) -> Result<Val, MaliError> {
+    match (t, e) {
+        _ if t == e => return Ok(t),
+        (t, Val::Undef) => return Ok(t),
+        (Val::Undef, e) => return Ok(e),
+        _ => {}
+    }
+    let mut side = |v: Val| -> Result<Val, MaliError> {
+        match v {
+            Val::Const(k) if k != u32::MAX => Ok(v),
+            _ if raw32(f, v) => Ok(v),
+            _ if f.is_f16(v) && !consts16(f, v, 0) => f.widen_store(v, at),
+            /* an fp16 side with an operation of constants alone (a
+             * varying lane the link made constant, `vec4(..) - d` of
+             * deqp_cflow2_fo_basic10): Mesa keeps it an fp16 operation on a
+             * `MKVEC.v2i16` of the varying's narrowed lane and the
+             * constant, which the pairing does not build */
+            _ if f.is_f16(v) => Err(MaliError::FsOperandForm),
+            _ => Err(MaliError::ControlFlow),
+        }
+    };
+    let (t, e) = (side(t)?, side(e)?);
+    let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [cond, t, e], bits: 32, width: 1 };
+    if let Some(i) = f.cse_node(&nd) {
+        return Ok(Val::Lane(i as u16, 0));
+    }
+    let id = f.nir.push_node(nd)?;
+    f.origin[id as usize] = at as u16;
+    Ok(Val::Lane(id, 0))
+}
+
+/// Lane `v`'s fp16 tree holds an operation whose operands are all
+/// constants ([`sel32`]).
+fn consts16(f: &Fs<'_>, v: Val, depth: u8) -> bool {
+    let Some((op, s)) = f.alu_of(v) else { return false };
+    let s = &s[..op.arity()];
+    depth < 8
+        && f.is_f16(v)
+        && (s.iter().all(|x| matches!(x, Val::Const(_))) || s.iter().any(|&x| consts16(f, x, depth + 1)))
 }
 
 /// What the sides of an `if` may end in ([`walk_if`]).

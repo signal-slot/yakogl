@@ -495,8 +495,11 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         !f.prec.highp
             && matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::B2f | Alu::Bcsel), bits: 32, .. })
             /* (a select of a varying's lane is a 32-bit `CSEL` narrowed at
-             * the store, [`bool_colour`]) */
-            && !matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::Bcsel), src: [_, Val::Lane(..), _], .. })
+             * the store, [`bool_colour`]; on either side, [`select32`]) */
+            && !matches!(
+                f.nir.nodes[id],
+                NirNode { kind: Kind::Alu(Alu::Bcsel), src: [_, Val::Lane(..), _] | [_, _, Val::Lane(..)], .. }
+            )
             && f.nir.uses(id as u16).all(|(u, _)| matches!(f.nir.nodes[u as usize].kind, Kind::Store { .. }))
     };
     /* an int's float the mediump colour alone reads: `f2fmp(i2f32(i))` is
@@ -1027,6 +1030,29 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         }
     }
     preloads(p)
+}
+
+/// The mediump shader `f`'s colour is joined at 32 bits by a flattened
+/// `if` on an fp16 compare (walk_if.rs `sel32`): a lane is a 32-bit
+/// `bcsel` of the compare's 16-bit mask over a varying's lane as loaded, an
+/// integer's float, an fp32 constant or a widened fp16 lane. Mesa's
+/// program is a highp shader's over these ([`select_highp`]): the mask
+/// widened once (`S16_TO_S32`), a `CSEL.u32.eq` per lane, each narrowed at
+/// the colour store (`FADD.f32 r.h0, r, 0x0.neg`, then `MKVEC.v2i16`;
+/// deqp_ctrlflow_fs_vec_cond's selects). No look-up, kept branch, loop or
+/// discard.
+pub fn select32(f: &Fs<'_>) -> bool {
+    if f.prec.highp || f.nlook != 0 || f.discards != 0 || f.nir.nifs != 0 || f.nir.nloops != 0 {
+        return false;
+    }
+    let Some(c) = f.colour else { return false };
+    let sel32 = |v: Val| {
+        matches!(v, Val::Lane(n, _) if matches!(
+            f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, ..] } if f.mask16(m)
+        ))
+    };
+    c.iter().any(|&v| sel32(v))
 }
 
 /// The outputs past location 0 the shader stores ([`Fs::targets`]), as
