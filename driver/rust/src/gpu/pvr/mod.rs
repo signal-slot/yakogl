@@ -31,3 +31,7 @@ pub mod pool;
 pub mod pr_diag;
 pub mod render;
 pub mod rgxlayer;
+// Experiment only (the transfer queue, issue #1199 candidate 8): never in a
+// product archive.
+#[cfg(feature = "test-knobs")]
+pub mod transfer;
