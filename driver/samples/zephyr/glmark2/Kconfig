@@ -36,6 +36,31 @@ config GLMARK2_PVR_ONE_KICK_IN_FLIGHT
 	  (docs/notes/pvr-fence-wait.md, "The next
 	  experiment"). A measurement knob: off for a score.
 
+config GLMARK2_PVR_HWPERF_SCENE
+	string "PowerVR HWPerf drain: the scene to drain"
+	default "terrain"
+	depends on YAKOGL_DRV_GPU_PVR_HWPERF
+	help
+	  The name of the one scene (glmark2's scene name, e.g. "terrain",
+	  "shadow", "refract"; GLMARK2_ARGS should run just it) whose first
+	  GLMARK2_PVR_HWPERF_FRAMES frames are followed by a drain of the
+	  firmware's HWPerf buffer (docs/notes/pvr-hwperf.md), the way gl_test
+	  case 216 drains it. Each drain prints the HWPerf lines of that frame
+	  and a "glmark2-hwperf:" line with the render re-post count
+	  (pvr_render_reposts) of the frame, so a frame with the 20 ms re-post
+	  lines up with the firmware's events around it. The drain's console
+	  time makes the frames slow: not a score.
+
+config GLMARK2_PVR_HWPERF_FRAMES
+	int "PowerVR HWPerf drain: frames to drain"
+	default 8
+	range 1 64
+	depends on YAKOGL_DRV_GPU_PVR_HWPERF
+	help
+	  How many frames of that scene are drained, counted from its first
+	  frame. Small, so the console stays within what tools/board.sh
+	  captures.
+
 config GLMARK2_GC_TILED_RT
 	bool "GC7000: tiled render targets and early depth (measurement)"
 	depends on YAKOGL_DRV_GPU_VIVANTE
