@@ -2216,6 +2216,29 @@ pub const WAIT_POLL_US: u32 = 20;
 pub const WAIT_POLL_US: u32 = 1000;
 const _: () = assert!(WAIT_POLL_US > 0 && 1000 % WAIT_POLL_US == 0);
 
+/// The millisecond of [`wait_for`] at which the waited kick is re-posted
+/// (`cfg.wait_repost`): 20. With the feature `pvr-repost-early` (an
+/// experiment arm, candidate 1 of docs/notes/am62p-slow-terrain.md) it is
+/// the build's `YAKOGL_PVR_REPOST_MS` (1-20; a Zephyr image passes
+/// CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_MS), 2 when the build names none.
+#[cfg(feature = "pvr-repost-early")]
+pub const WAIT_REPOST_MS: u32 = match option_env!("YAKOGL_PVR_REPOST_MS") {
+    Some(s) => {
+        let (b, mut i, mut v) = (s.as_bytes(), 0, 0u32);
+        assert!(!b.is_empty() && b.len() <= 2, "YAKOGL_PVR_REPOST_MS is 1-20");
+        while i < b.len() {
+            assert!(b[i].is_ascii_digit(), "YAKOGL_PVR_REPOST_MS is 1-20");
+            v = v * 10 + (b[i] - b'0') as u32;
+            i += 1;
+        }
+        v
+    }
+    None => 2,
+};
+#[cfg(not(feature = "pvr-repost-early"))]
+pub const WAIT_REPOST_MS: u32 = 20;
+const _: () = assert!(WAIT_REPOST_MS >= 1 && WAIT_REPOST_MS <= 20, "YAKOGL_PVR_REPOST_MS is 1-20");
+
 /// Has the firmware written fence `fence` (or a later one) to the fragment
 /// UFO? (With `pvr-kick-times`, every kick in flight is stamped first.)
 fn fence_reached(k: &YdPvrKm, r: &mut YdPvrRender, fence: u32) -> bool {
@@ -2560,15 +2583,24 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
             return stopped(k, fence, who);
         }
         // Re-ring the doorbell (wait_rering, a probe for a missed
-        // notification).
-        if r.cfg.wait_rering != 0 && (i & 0x7) == 0x7 {
+        // notification): every 8th millisecond. With the feature
+        // `pvr-rering-every-ms` (an experiment arm) every millisecond from
+        // the first, whatever wait_rering says.
+        let rering =
+            if cfg!(feature = "pvr-rering-every-ms") { i != 0 } else { r.cfg.wait_rering != 0 && (i & 0x7) == 0x7 };
+        if rering {
             kccb_doorbell(k);
         }
-        // Once, 20 ms in, send the same kick again, unchanged (wait_repost:
-        // ON by default as a mitigation, 2026-09-24: the firmware sits on a
-        // posted kick until another command arrives; 0 of 60 runs of gl_test
-        // case 13 stalled with it, about half without).
-        if r.cfg.wait_repost != 0 && i == 20 {
+        // Once, 20 ms in (WAIT_REPOST_MS), send the same kick again,
+        // unchanged (wait_repost: ON by default as a mitigation, 2026-09-24:
+        // the firmware sits on a posted kick until another command arrives;
+        // 0 of 60 runs of gl_test case 13 stalled with it, about half
+        // without). The command is the kick posted last with the same
+        // client-CCB write offsets, so it brings the firmware no new work;
+        // that a second copy is harmless is those runs' finding for a kick
+        // 20 ms old, not a property read from the firmware, and
+        // `pvr-repost-early` sends it to kicks that are still running.
+        if r.cfg.wait_repost != 0 && i == WAIT_REPOST_MS {
             for c in &r.last_kick[..r.last_kick_n as usize] {
                 kccb_post(k, c);
             }
@@ -2578,9 +2610,10 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
                 km_log!(
                     k,
                     Wrn,
-                    "render: fence {} ({}) not moved at 20 ms, re-posted {} kick(s) ({} so far) site={} last_posted={}",
+                    "render: fence {} ({}) not moved at {} ms, re-posted {} kick(s) ({} so far) site={} last_posted={}",
                     fence,
                     who,
+                    WAIT_REPOST_MS,
                     r.last_kick_n,
                     r.reposts,
                     site,
@@ -3316,6 +3349,11 @@ mod wait_tests {
         ufo: *mut u32,
         gufo: *mut u32,
         steps: RefCell<Vec<u32>>,
+        /// The rig's register block.
+        regs: usize,
+        /// The simulated time (us) of each write of the KCCB doorbell
+        /// register through the recording bus: a re-ring, or a post's ring.
+        rings: RefCell<Vec<u64>>,
         lines: RefCell<Vec<String>>,
         /// Write the fence to the fragment UFO when a line is said: the kick
         /// completes while the console prints (115200 baud on the AM62P).
@@ -3352,11 +3390,30 @@ mod wait_tests {
         }
     }
 
+    /// A recording register bus ([`Rig::record_rings`]): nothing is behind
+    /// it but the doorbell's record.
+    unsafe extern "C" fn bus_read(_: *mut c_void, _: usize) -> u32 {
+        0
+    }
+    unsafe extern "C" fn bus_write(ctx: *mut c_void, addr: usize, _: u32) {
+        // SAFETY: ctx is the test's Sim.
+        let s = unsafe { &*(ctx as *const Sim) };
+        if addr == s.regs + CR_MTS_SCHEDULE as usize {
+            s.rings.borrow_mut().push(s.now_us.get());
+        }
+    }
+    unsafe extern "C" fn bus_barrier(_: *mut c_void, _: usize) {}
+
     struct Rig {
         mem: Vec<u32>,
         sim: Box<Sim>,
         /// Kept alive for `k.ops`.
         _ops: Box<YdPvrKmOps>,
+        /// Kept alive for `k.bus` ([`Rig::record_rings`]).
+        bus: Box<super::super::rgxlayer::YdPvrBus>,
+        /// The register block `k.regs` points at: the doorbell register
+        /// is written by a re-ring and by a re-post.
+        _regs: Vec<u32>,
         k: Box<YdPvrKm>,
         r: Box<YdPvrRender>,
     }
@@ -3367,6 +3424,7 @@ mod wait_tests {
         let mut mem = vec![0u32; CARVEOUT_WORDS];
         mem[FUFO as usize / 4] = ufo0;
         let cpu = mem.as_mut_ptr() as *mut u8;
+        let mut regs = vec![0u32; 0x400];
         let sim = Box::new(Sim {
             now_us: Cell::new(0),
             done_at_us,
@@ -3375,8 +3433,16 @@ mod wait_tests {
             ufo: cpu.wrapping_add(FUFO as usize) as *mut u32,
             gufo: cpu.wrapping_add(GUFO as usize) as *mut u32,
             steps: RefCell::new(Vec::new()),
+            regs: regs.as_mut_ptr() as usize,
+            rings: RefCell::new(Vec::new()),
             lines: RefCell::new(Vec::new()),
             complete_on_log: Cell::new(false),
+        });
+        let bus = Box::new(super::super::rgxlayer::YdPvrBus {
+            ctx: &*sim as *const Sim as *mut c_void,
+            read32: bus_read,
+            write32: bus_write,
+            barrier: bus_barrier,
         });
         let ops = Box::new(YdPvrKmOps {
             ctx: &*sim as *const Sim as *mut c_void,
@@ -3393,6 +3459,7 @@ mod wait_tests {
         k.cpu = cpu;
         k.size = (CARVEOUT_WORDS * 4) as u64;
         k.ops = &*ops;
+        k.regs = sim.regs;
         k.fw_main_size = (CARVEOUT_WORDS * 4) as u32;
         k.fw_config_off = u32::MAX;
         k.fwccb_ctl_off = FWCCB_CTL;
@@ -3405,7 +3472,7 @@ mod wait_tests {
         // The first stall's register dump reads MMIO, which a host test
         // has not got: mark it done, so a timeout only logs.
         r.stall_dumped = 1;
-        Rig { mem, sim, _ops: ops, k, r }
+        Rig { mem, sim, _ops: ops, bus, _regs: regs, k, r }
     }
 
     impl Rig {
@@ -3415,6 +3482,13 @@ mod wait_tests {
         }
         fn waited_us(&self) -> u64 {
             self.sim.now_us.get()
+        }
+        /// From here the doorbell's writes are recorded (`sim.rings`)
+        /// instead of stored, and the KCCB a re-post writes is in place.
+        fn record_rings(&mut self) {
+            self.k.regs = self.sim.regs;
+            self.k.bus = &*self.bus;
+            (self.k.kccb_ctl_off, self.k.kccb_cmds_off, self.k.kccb_rtn_off) = (0x400, 0x500, 0x800);
         }
         fn ufo(&self) -> u32 {
             self.mem[FUFO as usize / 4]
@@ -3458,8 +3532,12 @@ mod wait_tests {
         let fence = t.sim.fence;
         assert_eq!(wait_for_at(&mut t.k, &mut t.r, fence, 100, "frame fence", "swap"), 0, "log:\n{}", t.log());
         assert_eq!(t.r.reposts, 1);
-        let want =
-            "render: fence 7 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=swap last_posted=9";
+        // 20 ms, the literal, in every build without `pvr-repost-early`.
+        #[cfg(not(feature = "pvr-repost-early"))]
+        assert_eq!(WAIT_REPOST_MS, 20);
+        let want = format!(
+            "render: fence 7 (frame fence) not moved at {WAIT_REPOST_MS} ms, re-posted 1 kick(s) (1 so far) site=swap last_posted=9"
+        );
         assert!(t.log().lines().any(|l| l == want), "log:\n{}", t.log());
         // `wait_for` keeps its caller's label as the site.
         let mut u = rig(7, 6, Some(30_000));
@@ -3469,8 +3547,78 @@ mod wait_tests {
         u.r.last_kick_n = 1;
         u.r.seq = 8;
         assert_eq!(u.wait(100), 0);
-        let want = "render: fence 7 (test) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=test last_posted=8";
+        let want = format!(
+            "render: fence 7 (test) not moved at {WAIT_REPOST_MS} ms, re-posted 1 kick(s) (1 so far) site=test last_posted=8"
+        );
         assert!(u.log().lines().any(|l| l == want), "log:\n{}", u.log());
+    }
+
+    /// The doorbell's writes of a wait that ends 30 ms in: without
+    /// `pvr-rering-every-ms` none with wait_rering off and one at 7, 15 and
+    /// 23 ms with it on; with the feature one at every millisecond from the
+    /// first, whatever wait_rering says.
+    #[test]
+    fn a_wait_rerings_every_8th_ms_under_wait_rering_or_every_ms_with_the_feature() {
+        for rering in [0, 1] {
+            let mut t = rig(7, 6, Some(30_000));
+            t.record_rings();
+            t.r.cfg.wait_rering = rering;
+            assert_eq!(t.wait(100), 0, "log:\n{}", t.log());
+            assert_eq!(t.waited_us(), 30_000);
+            let want: Vec<u64> = if cfg!(feature = "pvr-rering-every-ms") {
+                (1..30).map(|ms| ms * 1000).collect()
+            } else if rering != 0 {
+                vec![7000, 15_000, 23_000]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(*t.sim.rings.borrow(), want, "wait_rering={rering}");
+            assert!(t.log().is_empty(), "a re-ring logs nothing: {}", t.log());
+        }
+        // A wait that ends inside its first millisecond rings nothing.
+        let mut t = rig(7, 6, Some(900));
+        t.record_rings();
+        assert_eq!(t.wait(100), 0);
+        assert!(t.sim.rings.borrow().is_empty(), "rings {:?}", t.sim.rings.borrow());
+    }
+
+    /// The re-post is once a wait, at WAIT_REPOST_MS: 20 ms, or with
+    /// `pvr-repost-early` the build's value (2 when it names none). Its
+    /// kicks ring the doorbell at that millisecond; a wait that ends before
+    /// it re-posts nothing, and wait_repost off re-posts nothing at all.
+    #[test]
+    fn the_repost_is_once_at_wait_repost_ms() {
+        let at = u64::from(WAIT_REPOST_MS) * 1000;
+        #[cfg(feature = "pvr-repost-early")]
+        assert_eq!(WAIT_REPOST_MS, option_env!("YAKOGL_PVR_REPOST_MS").map_or(2, |s| s.parse().unwrap()));
+        let run = |repost: u32, done_ms: u64| {
+            let mut t = rig(7, 6, Some(done_ms * 1000));
+            t.record_rings();
+            t.r.cfg.wait_repost = repost;
+            t.r.last_kick_n = 2;
+            assert_eq!(t.wait(100), 0, "log:\n{}", t.log());
+            // The rings other than the every-millisecond re-rings: the posts'.
+            let mut posts = t.sim.rings.borrow().clone();
+            if cfg!(feature = "pvr-rering-every-ms") {
+                for ms in 1..done_ms {
+                    let i = posts.iter().position(|&us| us == ms * 1000).expect("a re-ring every ms");
+                    posts.remove(i);
+                }
+            }
+            (t.r.reposts, posts, t.log())
+        };
+        let (n, posts, log) = run(1, 30);
+        assert_eq!(n, 1);
+        assert_eq!(posts, [at; 2], "log:\n{log}");
+        assert_eq!(log.lines().filter(|l| l.contains("re-posted 2 kick(s) (1 so far)")).count(), 1, "log:\n{log}");
+        assert!(log.contains(&format!("not moved at {WAIT_REPOST_MS} ms")), "log:\n{log}");
+        // The fence moves in the millisecond before: no re-post.
+        let (n, posts, log) = run(1, u64::from(WAIT_REPOST_MS) - 1);
+        assert_eq!((n, posts.len()), (0, 0), "log:\n{log}");
+        assert!(log.is_empty(), "log:\n{log}");
+        // The run-time switch still decides.
+        let (n, posts, _) = run(0, 30);
+        assert_eq!((n, posts.len()), (0, 0));
     }
 
     #[test]

@@ -201,6 +201,16 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   if(CONFIG_YAKOGL_DRV_GPU_PVR_FINE_WAIT)
     list(APPEND _yd_features pvr-fine-wait)
   endif()
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS)
+    list(APPEND _yd_features pvr-rering-every-ms)
+  endif()
+  # The early re-post's millisecond reaches the crate through cargo's
+  # environment (gpu::pvr::render::WAIT_REPOST_MS, option_env!).
+  set(_yd_env "")
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_EARLY)
+    list(APPEND _yd_features pvr-repost-early)
+    list(APPEND _yd_env "YAKOGL_PVR_REPOST_MS=${CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_MS}")
+  endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)
     list(APPEND _yd_features pvr-kick-times)
   endif()
@@ -300,6 +310,7 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     MANIFEST "${YAKOGL_DRIVERS_CRATE_DIR}/Cargo.toml"
     LIB_NAME yakogl_drivers
     FEATURES ${_yd_features}
+    ENV ${_yd_env}
     TARGET "${YAKOGL_DRIVERS_RUST_TARGET}"
     RUSTUP_TOOLCHAIN "${YAKOGL_DRIVERS_RUSTUP_TOOLCHAIN}"
     CARGO_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cargo-drivers"
