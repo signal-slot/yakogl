@@ -165,3 +165,210 @@ beside the look-ups (`NormalEye - height_factor * dh.x * TangentEye`, then
 normalize, dot, max and pow). That form has no reference; admitting it as
 it is reaches a back-end defect (`IrIndex`), so it stays refused and is
 pinned in the test.
+
+## 6. 77c5's lit colour beside the taps (plan #508 study-tex-bump)
+
+Section 5 made 77c5's three taps byte-equal (gm2_hpmulti_2). The shader
+still stops at `TexCount` in `multi_forms` (`nir_fs/coords16.rs`), at the
+colour. The form of bump fs `77c5` (scene 11, `bump:bump-render=height`):
+
+- a mediump shader, its coordinate varying highp, the others mediump
+  `vec3` (a normal, a tangent and a bitangent);
+- three plain 2D look-ups of one texture: one at the varying, two at
+  `fadd(highp lane, 0.000977)`. The x texel of each is read, and two
+  differences `dx`, `dy` are taken;
+- a bent normal `n - 13.0 * dx * t - 13.0 * dy * b`, normalised;
+- two clamped dots with constant unit vectors: a light `normalize(20, 20,
+  10)` and a half vector. The second is raised to the constant power 100.0;
+- the colour: a constant base, plus a highlight colour that is a product
+  of two constants (`0.2 * 0.8`) times the highlight, plus `0.8` times the
+  Lambert term. No uniform other than the sampler.
+
+The references are Mesa 26.2.1 on drm-shim (`tools/mali/drm_shim_ref.sh`,
+`--uniform-values`). They are original reductions; no glmark2 text is
+committed:
+
+| Reference | What it adds | Words |
+|---|---|---|
+| gm2_bumph_1 | the taps and the bent normal, written as it is | 37 |
+| gm2_bumph_2 | normalised, one clamped Lambert dot, a constant base | 48 |
+| gm2_bumph_3 | the half-vector dot, `pow(.., 100.0)`, the two-constant colour: 77c5's whole form | 63 |
+
+gm2_bumph_3's fragment program is 77c5's. Mesa was drawn once with the
+corpus text of 77c5 and its vertex shader 270a
+(`tools/hostharness/glmark2/run.sh`, not committed). The fragment words,
+the FAU words, the register count and the preload are equal. So
+byte-equal on gm2_bumph_3 is byte-equal on 77c5.
+
+### 6.1 What Mesa draws (gm2_bumph_3, the fragment program)
+
+```
+ 0 LD_VAR_BUF_IMM.f32.slot0.v4 ... @r0:r1:r2:r3, index:0x0   uv.xy and n.xy: one packed fp32 load
+ 3 TEX_SINGLE.slot1 ... .r.2d.computed @r4, @r0:r1, ..      tap 0 at the load's words
+ 4 FADD_IMM.f32 r5, r0, #0x3A800EAE                         tap x: section 5's form
+ 9 TEX_SINGLE.slot2 ... @r5, @r6:r7, ..
+10 FADD.v2f16 r5, r5^.h00, r4.neg.h00                        dx at once after its look-up
+11 FADD_IMM.f32 r1, r1^, #0x3A800EAE                         tap y
+14 TEX_SINGLE.slot0 ... @r0, @r0:r1, ..
+15 FADD.v2f16.discard r0, r0^.h00, r4^.neg.h00               dy
+16 V2F32_TO_V2F16 r1, r2^, r3^                               (n.x, n.y)
+17 LD_VAR_BUF_IMM.f32.slot1.v4 ... index:0x10                n.z, t.xyz
+18 V2F32_TO_V2F16 r2, r6^, r7^                               (n.z, t.x)
+19 FMA.v2f16 r3, u2.w1, r5^.h00, 0x0.neg                     13.0 * dx, 13.0 a pushed pair (0x4A804A80)
+20 V2F32_TO_V2F16 r4, r8^, r9^                               (t.y, t.z)
+21 MKVEC.v2i16 r5, r2.h1, r4.h0                              (t.x, t.y) across two conversions
+22 FMA.v2f16 r1, r3.neg.h00, r5^, r1^                        n.xy - s * t.xy
+23 FMA.v2f16 r2, r3^.neg.h00, r4^.h11, r2^.h00               n.z  - s * t.z
+24 FMA.v2f16 r0, u2.w1, r0^.h00, 0x0.neg                     13.0 * dy
+25 LD_VAR_BUF_IMM.f32.slot2.v3 ... index:0x20                b.xyz
+26 V2F32_TO_V2F16 r3, r4^, r5^                               (b.x, b.y)
+27 FADD.f32 r4.h0, r6^, 0x0.neg                              b.z narrowed alone
+28 FMA.v2f16 r1, r0.neg.h00, r3^, r1^                        N.xy
+29 FMA.v2f16 r0, r0^.neg.h00, r4^.h00, r2^.h00               N.z
+30 FMA.v2f16 r2, r0.h00, r0.h00, 0x0.neg                     dot(N, N): z, then y, then x
+31 FMA.v2f16 r2, r1.h11, r1.h11, r2^.h00
+32 FMA.v2f16 r2, r1.h00, r1.h00, r2^.h00
+33 FRSQ.f16 r2, r2^.h00
+34 FMA.v2f16 r1, r1^, r2.h00, 0x0.neg                        N.xy * rsq
+35 FMA.v2f16 r0, r0^.h00, u3.w0, 0x0.neg                     N.z * (H.z, L.z) first ...
+36 FMA.v2f16 r0, r0^, r2^.h00, 0x0.neg                       ... then * rsq
+37 FMA.v2f16 r0, r1.h11, u3.w1, r0^                          both dots as one pair: .h0 H, .h1 L
+38 FMA.v2f16.clamp_0_inf r0, r1^.h00, u3.w1, r0^             max(.., 0.0) a clamp modifier
+39 F16_TO_F32 r1, r0.h0                                      pow(.h0, 100.0), fp32 ...
+40-48 FREXPE.f32.log, S32_TO_F32, FADD_LSCALE.f32, FLOGD.f32, FMA.f32,
+      MOV r2, u4.w1, FMA_RSCALE.f32 r1, u4.w0 (100.0), .., F32_TO_S32, FEXP.f32
+49 FADD.f32 r1.h0, r1^, 0x0.neg                              ... narrowed
+50 FMA.v2f16 r2, u5.w0, r1.h00, 0x2E660000.h11               rg: 0.16 * hl + 0.1
+52 FMA.v2f16 r1, u5.w1, r1^.h00, r3^                         ba: (0.16, 1.0) * hl + (0.1, 1.0)
+53 FMA.v2f16 r2, u6.w1, r0.h11, r2^                          + 0.8 * lam
+54 FMA.v2f16 r0, u7.w0, r0^.h11, r1^                         + (0.8, 1.0) * lam
+55 ATEST ... r0.h1                                           alpha from the colour's .h1
+```
+
+The parts, and what each one already matches:
+
+- **Taps, words 0-15.** These are gm2_hpmulti_2's words 0-15 with two
+  changes. The slot-0 load is `v4`, because Mesa packs the varyings
+  (`uv` 2 lanes, then `n`, `t` and `b` 3 lanes each, into three slots).
+  The registers move up two, because n.xy holds r2:r3. Our walk is
+  byte-equal on gm2_hpmulti_2 (section 5).
+- **The bend, words 16-29.** Each fp16 varying pair is converted where it
+  is first read, as Mesa's packed lanes: (n.x, n.y), (n.z, t.x), (t.y, t.z),
+  (b.x, b.y). The lone b.z is narrowed with `FADD.f32 rX.h0, .., 0x0.neg`.
+  Our walk's conversion nodes are these pairs already: for gm2_bumph_1 it
+  made `f2f16(n.x, n.y)`, `f2f16(n.z, t.x)`, `f2f16(b.x, b.y)` and lone
+  `f2f16` of t.y, t.z and b.z. In Mesa, t.y and t.z are one pair. `13.0 *
+  dx` is one product by the pushed pair `u2.w1`. `n - s * t` is one
+  `FMA.v2f16` with `.neg` on the scalar, for xy and for z. The t.xy pair
+  across two conversions is a `MKVEC.v2i16`.
+- **Normalise and the two dots, words 30-38.** These are word for word the
+  form of gm2_texswz_8's words 12-20 (bump-normals 487d's lighting,
+  `tests/mali_487d.rs`). Both dots are vectorised into one fp16 pair: the
+  half vector in .h0 and the light in .h1, their constants pushed as pairs.
+  `max(x, 0.0)` is `.clamp_0_inf` on the last `FMA`. Word 35-36 is
+  `(N.z * C) * rsq`, not `(N.z * rsq) * C`: nir_opt_algebraic.py:2394,
+  "Propagate constants up multiplication chains". This is the reorder at
+  which gm2_texswz_8 first differs on our side (word 17, the constant-product
+  family that `tests/mali_487d.rs` pins).
+- **pow and the colour, words 39-55.** The same instructions as gm2_texswz_8's
+  words 21-37, and the same FAU words except the highlight colour.
+  `0.2 * 0.8` folds in fp32 to `0x311E` (a literal 0.16 is `0x311F`).
+
+gm2_bumph_1 and gm2_bumph_2 are the steps toward this:
+
+- gm2_bumph_1 (no normalise) orders differently. The conversion of n.xy, the
+  slot-1 load and its conversion come between the first and second look-up,
+  and the y tap after the x term of the bend. This is the order of Mesa's
+  scheduler for that graph: the fix must reproduce it, not assume
+  gm2_bumph_3's order. Alpha is `MKVEC.v2i16 r2, r0^.h0, u3.w0.h0` of a
+  pushed `(1.0, 1.0)`.
+- gm2_bumph_2 (one dot) takes `normalize` out of the dot. The dot runs on
+  the unnormalised N, and rsq is the last product:
+  `FMA.v2f16.clamp_0_inf r0, r2^.h00, r0^.h00, 0x0.neg`. This is the same
+  constant propagation as above.
+
+### 6.2 Where our walk refuses
+
+77c5 takes the `multi16` route (`mod.rs` `compile_stage`: several plain
+2D look-ups, one computed, no `if`, loop or discard) and then
+`select_highp`, `pair_coords` and `multi_forms`. All three references are
+refused there with `TexCount`.
+
+The first node refused is `fmul(13.0 * dx, f2f16 lane of t.x)`. The
+`colour1` check of `multi_forms` admits only a constant, a texel, or an
+fp16 add or mul over those. A converted varying lane is not a colour
+operand. Past it, the route has none of the tail's forms:
+
+- an `ffma` with a negated product;
+- `frsq`;
+- a dot vectorised over two constant vectors;
+- `fmax(x, 0.0)` as a clamp;
+- the fp32 `fpow` island.
+
+Section 5 found that admitting the colour as it is reaches `IrIndex`. The
+`Alu::Fpow` arms of `nir_fs/operands.rs` take only a raw varying lane or
+a constant as their source.
+
+The lone-look-up route (`nir_fs::select`, the last arm of
+`compile_stage`) already draws this whole tail. On it, gm2_texswz_8 is
+byte-equal up to word 16. It does not take 77c5 because its guard
+(`nir_fs/selection.rs`, "more than one look-up ... a computed coordinate
+... has no reference") refuses several look-ups when one is computed.
+
+### 6.3 The rule the lowering needs
+
+A mediump shader is 77c5's form when:
+
+- it has several plain 2D look-ups;
+- every computed coordinate is section 5's highp form (each lane the
+  loaded word or `FADD_IMM.f32` of it and a constant, no fp16 coordinate
+  arithmetic);
+- it has no `if`, loop or discard.
+
+Such a shader needs nothing that `multi16` adds for fp16 coordinates:
+`convert_inputs16` placement for a coordinate, `coord_pair`, the
+tilt-shift step. Its look-ups are section 5's. Its colour is the
+lone-look-up route's fp16 arithmetic over texel lanes and converted
+varying lanes.
+
+The fix gives that colour to the arithmetic that already draws it. It
+should not make `multi_forms` a second list of every lit form. Concretely,
+it should do one of the following, decided by which one leaves gm2_hpmulti_1
+and _2 byte-equal:
+
+1. Let `nir_fs::select` take several look-ups whose computed coordinates
+   are all section 5's highp form. The look-ups stand in program order
+   among the nodes, each `FADD_IMM.f32` and its staging `MOV`s before its
+   look-up. gm2_hpmulti_1 and _2 then move to this route and must stay
+   byte-equal.
+2. Or keep `multi16` and widen `multi_forms` to the forms that the
+   gm2_bumph references show. For each, the route's emitters must draw
+   what `select` draws:
+   - a converted varying pair or lane as an fp16 operand, with the
+     cross-conversion `MKVEC.v2i16` pair;
+   - `ffma(fneg(s), v, n)` with the scalar's `.neg`;
+   - `frsq` of a dot of three lanes ordered z, y, x;
+   - two dots with constant vectors as one pair;
+   - `fmax(x, 0.0)` as `.clamp_0_inf`;
+   - `fpow` by a constant as the fp32 island.
+
+Either way:
+
+- **The constant up the chain.** gm2_bumph_2 and _3 need the
+  constant-up-the-chain reorder of `(x * rsq) * C` to `(x * C) * rsq`
+  (nir_opt_algebraic.py:2394), as gm2_texswz_8 does. Until that lands,
+  their test can only be "byte-equal up to that word", pinned like
+  `tests/mali_487d.rs`. 77c5 then compiles (scene 11's verdict moves),
+  with that one difference.
+- **The order of gm2_bumph_1.** gm2_bumph_1 does not reach that reorder.
+  It is the reference whose word order (section 6.1) decides how the
+  look-ups and the varying loads interleave.
+
+### 6.4 What stays refused
+
+These keep `TexCount` as today. No gm2_bumph reference draws them:
+
+- a fp16 (mediump) computed coordinate beside a lit colour;
+- a uniform in the colour beside several look-ups;
+- a cube or a bias among the look-ups;
+- several textures.
