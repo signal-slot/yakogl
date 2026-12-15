@@ -124,7 +124,7 @@ Notes on the steps:
    `preflight.sh <image-dir>` touches no board and no network and prints
    no environment value; one `ok` or `FAIL` line per check: (a) `T6_UART`
    (or `T6_CONSOLE=lease`: the lease's serial tools carry the console) and
-   `T6_HAND` (or `T6_HAND=none`: no one at the power switch) are set; (b) python3 imports what `prompt-go.py` and
+   `T6_HAND` (a person at the power switch; or `T6_HAND=none` with `T6_POWER=lease:<resource id>`, the farm's `nanopc-t6-power` leased with the session; `none` alone is a `FAIL`) are set; (b) python3 imports what `prompt-go.py` and
    `t6-uart-rfc2217.py` import; (c) the image directory (below); (d)
    `records/` is gitignored; (e) the `console-check.sh` command is printed,
    not run. Check (c) needs a local `origin/main` ref (`git fetch` is not
@@ -521,7 +521,14 @@ the runner asks the board over ssh, as it does after every run
   the login seen (`prompt-go.sh`: 6 becomes 8, and 10 becomes 0, 13 or 11 by
   the verdict; `prompt-reads.sh`: 6 becomes 0), and `record.txt` says so.
 - No answer within 180 s: no sign of Linux. 6 or 10 stays the exit, and the
-  board needs `T6_HAND`.
+  board needs a person at the switch (`T6_HAND`) or the leased power
+  switch: every U-Boot-route session leases `nanopc-t6-power` with
+  `nanopc-t6` and `nanopc-t6-console` (`T6_POWER=lease:nanopc-t6-power`).
+  Recovery is at most one power cycle through that switch, back to Armbian,
+  judged by a new boot_id over ssh, never a retry of the image; a board
+  that does not come back after it is reported as needing a person. A new
+  lease per image is disproven as a fix for the stream loss (sessions 6
+  and 7); the switch is only the recovery path.
 
 When Linux is back by boot_id and the capture lost the image's output after
 `go`, the missing output is not scored as a failure. `prompt-go.py judge
