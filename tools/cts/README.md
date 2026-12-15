@@ -1090,6 +1090,19 @@ The procedure, for a whole `board-stage.sh am62p gles3|deqp|common` or one `boar
 
 `console.ts` times are when `follow` read the bytes, as late as the agent's appends: append at least every few seconds and make no timing claim from such a run. Host check: `bash tools/board_am62p_console_file_selftest.sh`.
 
+### The console from the image's RAM ring (no serial console)
+
+When no serial console can be had, a row can take the image's console from its RAM ring (`driver/zephyr/lib/board/common/ramlog.c`): `AM62P_IMAGE_CONSOLE=ramlog` with `AM62P_RAMLOG_ADDR` and `AM62P_RAMLOG_SIZE` (the ring's physical address and its bytes, header included). The two have no default: a run without them is refused with rc 2. The image must be built with `CONFIG_YAKOGL_RAMLOG=y` at the same address and size; `board.sh` reads the image's `.config` beside `zephyr.bin` (or `AM62P_RAMLOG_CONFIG`) and refuses a mismatch with rc 2. Only `BOARD_BOOT=uboot-mmc` `run` and `tree` take the mode (the env route; `probe` and `uboot-tftp` are refused). `BOARD_UART` is not needed and not used. The run checks python3 on the board, clears the ring's magic through `/dev/mem`, arms `yako_once` and reboots as usual. It then waits up to `RUN_BOUND + RETURN_BOUND` s for ssh from a new boot (a changed `boot_id`), reads the region over ssh (python3 `mmap` of `/dev/mem`) and decodes it into the run's `console.txt` (`tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py`). The verdict line ends in `console=ramlog ramlog=<state>`, and `meta.txt` says `console_source=ramlog`. Several outcomes are failures and never `done`: a ring with the wrong magic or version (`verdict=ring_no_ring`), a wrong size, a truncated read, a ring that wrapped and lost its start (`ring_wrapped`), and a `boot_id` that never changed (`same_boot`, rc 5). One tree row, with `BOARD_HOST` from the board lease:
+
+```sh
+AM62P_IMAGE_CONSOLE=ramlog AM62P_RAMLOG_ADDR=<addr> AM62P_RAMLOG_SIZE=<size> \
+BOARD_BOOT=uboot-mmc BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt RUN_BOUND=900 RETURN_BOUND=240 \
+TREE_IMAGE_DIR=build/deqp/am62p-gles3-<sha8> TREE_TAG=<sha8> TREE_ROWS=<n> \
+  tools/board.sh am62p tree tools/cts/am62p-gles3-tree.txt records/am62p/deqp-gles3-<sha8>
+```
+
+`board-stage.sh` still asks for a console, so call `board.sh` directly as above. Add `--dry-run` after `board.sh` to see the steps first. Host check: `bash tools/board_am62p_ramlog_selftest.sh`.
+
 ### The console under a farm console lease (feed bridge)
 
 `board.sh am62p` takes the console file directly (above); the feed bridge below is for a client that needs a bridge address.
