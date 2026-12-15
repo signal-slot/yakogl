@@ -65,3 +65,8 @@ run: selftest_row tools/cts/ok3572-tree-selftest.sh
 # slices.py check accepts.
 row: tools   selftest_am62p_gltest_slice.sh (an AM62P gl_test record becomes a slice directory)
 run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
+
+# deqp-uart-tally.py rejoins a result line that the OK3572-C watchdog's
+# first-feed line split (images before 96414d004): a synthetic console.
+row: tools   deqp-uart-tally-split-selftest.sh (a result line split by the watchdog's first-feed line is one result)
+run: selftest_row tools/cts/deqp-uart-tally-split-selftest.sh

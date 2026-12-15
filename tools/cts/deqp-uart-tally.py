@@ -121,6 +121,46 @@ LINE = re.compile(r"^deqp: (Pass|Fail|NotSupported|QualityWarning|CompatibilityW
                   r"InternalError|ResourceError|Crash|Timeout) (\S+)")
 
 
+# The one known interleave: images built before 96414d004 (every 02d37ba7 OK3572-C image) print
+# the watchdog's first-feed line from the timer in the middle of a result line. The result line
+# ends in that line and its rest is the next line:
+#     deqp: Pyakogl-wdt: ok3572_c first feed at 1000 ms
+#     ass dEQP-GLES2.functional.x.y
+# A result line cut at only a fragment of the foreign line (at least "yakogl-wdt: ") is rejoined
+# too, when the next line is the rest of the foreign line and the one after it the rest of the
+# result. Nothing else is rejoined: no other line, no other position.
+WDT_FOREIGN = re.compile(r"yakogl-wdt: ok3572_c first feed at \d+ ms")
+WDT_EXAMPLE = "yakogl-wdt: ok3572_c first feed at 1000 ms"
+
+
+def rejoin_wdt(raw):
+    """raw lines with every result line split by the watchdog's first-feed line made whole again"""
+    out = []
+    i = 0
+    while i < len(raw):
+        l = raw[i]
+        body = STAMP.sub("", l, count=1)
+        pre = l[:len(l) - len(body)]
+        m = WDT_FOREIGN.search(body)
+        if m and m.end() == len(body) and body.startswith("deqp: ") and m.start() > 0 and i + 1 < len(raw):
+            out.append(pre + body[:m.start()] + STAMP.sub("", raw[i + 1], count=1))
+            i += 2
+            continue
+        # a fragment: the foreign line's start ends this line, its end is the next line
+        k = body.rfind("yakogl-wdt: ")
+        if k > 0 and body.startswith("deqp: ") and i + 2 < len(raw) and not m:
+            frag = body[k:]
+            rest = STAMP.sub("", raw[i + 1], count=1)
+            if WDT_EXAMPLE.startswith(frag[:len(WDT_EXAMPLE)]) and frag != WDT_EXAMPLE \
+                    and WDT_FOREIGN.fullmatch(frag + rest):
+                out.append(pre + body[:k] + STAMP.sub("", raw[i + 2], count=1))
+                i += 3
+                continue
+        out.append(l)
+        i += 1
+    return out
+
+
 HOLE_SECONDS = 5.0  # a silent stretch of the console worth naming (a case takes well under a second)
 
 
@@ -150,6 +190,7 @@ def scan(text):
     # whose case name may be cut: that name is not a case, so it is not read as one
     if raw and text[-1] not in "\r\n" and LINE.match(STAMP.sub("", raw[-1], count=1)):
         raw.pop()
+    raw = rejoin_wdt(raw)
     r = {"got": {}, "tail": [], "filters": [], "cases": {}, "done": None, "summary": None, "v3d": None}
     stamped = []  # (seconds, last case number seen, line is a result line)
     last_no = None
