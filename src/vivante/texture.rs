@@ -379,6 +379,30 @@ pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
     [config0, config1, GC_TEXDESC_CONFIG2_BASE | fmt.config2]
 }
 
+/// BASELOD's two fields of a binding ([`base_lod`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct BaseLod {
+    /// The level the sampler starts at: GL_TEXTURE_BASE_LEVEL as the GL
+    /// core binds it (`GlesTextureBind::base_level`, `bind_base_level`).
+    base: u32,
+    /// The last level it may reach: the chain the binding hands over
+    /// (`mip_levels`, already cut at GL_TEXTURE_MAX_LEVEL), never below
+    /// `base`.
+    max: u32,
+}
+
+/// BASELOD of `t` whose descriptor names `levels` levels from level 0, as
+/// Mesa's BASELOD(first_level) | MAXLOD(min(last_level, res last_level))
+/// (etnaviv_texture_desc.c:198-199). A base level past those levels is
+/// GL_TEXTURE_MAX_LEVEL below the base level, which only a filter without
+/// mipmaps reaches (a mipmap filter makes the texture incomplete, ES 3.0.6
+/// 3.8.14): that filter reads the base level alone, so the range is that
+/// one level. Both fields are four bits; the GL core keeps 16 levels.
+fn base_lod(t: &GlesTextureBind, levels: u32) -> BaseLod {
+    let base = u32::from(t.base_level).min(15);
+    BaseLod { base, max: levels.saturating_sub(1).clamp(base, 15) }
+}
+
 /// Build one descriptor in the frame arena. Returns its GPU address, or 0.
 /// `plane` 1 is the companion of a 128-bit binding: the same words, its
 /// level addresses each the level's second plane (Mesa's companion,
@@ -406,6 +430,14 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
      * layers do not filter into each other). A cube's six faces are not a
      * depth: 3D_CONFIG stays 1. */
     let depth = if volume { t.layers.max(1) as u32 } else { 1 };
+    /* GL_TEXTURE_BASE_LEVEL and the last level sampled
+     * (docs/notes/gc-texture-lod.md): BASELOD's two fields, and the extent
+     * the descriptor gives is the base level's, as Mesa's
+     * (etnaviv_texture_desc.c:155-158, 198-199); the level addresses below
+     * stay level 0's chain, all of it. */
+    let range = base_lod(t, levels as u32);
+    let (base_w, base_h) = ((t.width >> range.base).max(1), (t.height >> range.base).max(1));
+    let base_depth = if t.type_ == GLES_TEXTYPE_3D { (depth >> range.base).max(1) } else { depth };
 
     /* 64, not the descriptor's own 256 -- and the reason is "no measured
      * reason to change it", which is weaker than what this comment used to
@@ -514,11 +546,11 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
     } else {
         t.stride_texels * gles_texfmt_bytes(t.format)
     };
-    desc[GC_TEXDESC_SIZE as usize / 4] = texdesc_size_width(t.width) | texdesc_size_height(t.height);
+    desc[GC_TEXDESC_SIZE as usize / 4] = texdesc_size_width(base_w) | texdesc_size_height(base_h);
     desc[GC_TEXDESC_LOG_SIZE_EXT as usize / 4] =
-        texdesc_log_width(log2_fixp88(t.width)) | texdesc_log_height(log2_fixp88(t.height));
-    desc[GC_TEXDESC_BASELOD as usize / 4] = texdesc_baselod_base(0) | texdesc_baselod_max(levels as u32 - 1);
-    desc[GC_TEXDESC_VOLUME as usize / 4] = log2_fixp88(depth);
+        texdesc_log_width(log2_fixp88(base_w)) | texdesc_log_height(log2_fixp88(base_h));
+    desc[GC_TEXDESC_BASELOD as usize / 4] = texdesc_baselod_base(range.base) | texdesc_baselod_max(range.max);
+    desc[GC_TEXDESC_VOLUME as usize / 4] = log2_fixp88(base_depth);
     /* The step from one layer to the next is the whole image, and a block
      * format's rows are block rows: a 16x8 ETC1 texture is four blocks by two,
      * not by eight. Mesa writes SLICE 0x40 for that texture where height gave
@@ -534,7 +566,7 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
             desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * if fmt.compressed { t.height.div_ceil(4) } else { t.height }
         }
     };
-    desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(depth);
+    desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(base_depth);
 
     /* The mip chain, level 0 first.
      *
@@ -565,7 +597,10 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
     let layers = t.layers.max(1) as u32;
     let (mut level_w, mut level_h) = (t.width, t.height);
     let mut level_gpu = t.base_gpu;
-    for lod in 0..levels.min(16) {
+    /* through BASELOD's base level too where GL_TEXTURE_MAX_LEVEL cut the
+     * chain below it (`base_lod`): that level's address, placed as every
+     * other level is */
+    for lod in 0..(range.max as usize + 1).max(levels).min(16) {
         level_gpu = (level_gpu + GC_TEXDESC_LOD_ALIGN as u64 - 1) & !(GC_TEXDESC_LOD_ALIGN as u64 - 1);
         desc[texdesc_lod_addr(lod as u32) as usize / 4] = level_gpu as u32;
         let bytes = if fmt.compressed {
