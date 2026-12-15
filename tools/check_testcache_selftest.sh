@@ -7,7 +7,7 @@
 # the checkout, so it runs alone (w:tree).
 # gate-row: row: tools   check.sh test cache: record, skip, run again on a new key
 # gate-row: run: tools/check_testcache_selftest.sh
-# gate-row: scope: tools local
+# gate-row: scope: local
 # gate-row: uses: w:tree
 #
 # Pins tools/check.sh's test cache (cargo_test). A binary that passed in a
@@ -15,7 +15,7 @@
 # a new environment key or a changed run-time input runs it again; a
 # failing binary turns the row red, is named, and is never recorded. A
 # wrong skip hides a failure, so the cache is pinned here and run in the
-# gate (scope tools).
+# gate.
 #
 # And the input keys of the other rows (rowkey): a keyed row records, is
 # not run again with the same key, runs again when an input changes, and a

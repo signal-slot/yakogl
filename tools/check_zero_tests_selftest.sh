@@ -4,7 +4,7 @@
 #
 # gate-row: row: tools   check.sh: a named test target with 0 tests is a red row
 # gate-row: run: tools/check_zero_tests_selftest.sh
-# gate-row: scope: tools local
+# gate-row: scope: local
 #
 # Pins that a test row naming a test target (`--test X`) that holds no test is
 # red. bb08f1a4a7 made tests/es3_msaa_pvr.rs need `test-knobs` and updated one

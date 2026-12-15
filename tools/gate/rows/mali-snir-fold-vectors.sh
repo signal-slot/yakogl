@@ -13,7 +13,6 @@
 # gate-row: row: run     mali snir fold vectors == nir_fold_vectors.sh, the translator's tests (MESA_PAN_TREE)
 # gate-row: run: tools/gate/rows/mali-snir-fold-vectors.sh
 # gate-row: gap-unless: tools/gate/rows/mali-snir-fold-vectors.sh --probe
-# gate-row: scope: mali
 set -u
 if [ "${1-}" = --probe ]; then
   [ -n "${MESA_PAN_TREE:-}" ] && exit 0

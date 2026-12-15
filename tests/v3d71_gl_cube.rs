@@ -22,7 +22,7 @@
 //! type is the whole of it); the sampler's wraps are CLAMP_TO_EDGE as Mesa's
 //! state tracker forces. The copy holds six 64-byte faces.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_clif;

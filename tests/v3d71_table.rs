@@ -22,7 +22,7 @@
 //! (`yakogl::backend::draw` and friends) with the table installed. No test
 //! here builds a job, so none needs the C compiler.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(feature = "gpu-v3d71")]
 
 mod v3d71_table_rig;

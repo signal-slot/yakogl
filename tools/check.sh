@@ -65,20 +65,13 @@
 # an input key (rowkey below), and one that passed on main with the same key
 # is not run either; the summary counts those rows too.
 #
-# --changed maps each changed path to the parts it can break (scope_of_path
-# below: a GPU back end, gl_test, the tools, the precompiled tables, the
-# drivers crate, the samples, `tests` -- a change confined to tests/, which
-# runs the test rows of the integration targets it reaches
-# (tools/check_tests_reach.py) and what every change reaches -- or
-# everything) and skips the rows of the other
-# parts, printing `skip` for each so the log says what was not run. The
-# parts a path reaches are declared beside it: the nearest check.rows file
-# above the path that claims it (tools/check_rows.py --scopes), and the
-# documents' rule in path_scopes. A path no check.rows claims, and every
-# shared layer (src/gl, src/shaderc, the OSALs, capi, Cargo.toml), selects
-# every row (this script selects the rows
-# whose definition it changed: rows_changed_by_script) -- and --local then
-# runs the rows marked `local` only: fmt, clippy and the suite in the three
+# --changed runs the rows the change reaches by the reads record of main
+# (YAKOGL_CHECK_READS, tools/check_reads.py: the files each row read in
+# the last recording run) and every row the record does not answer for (a
+# new row, one whose definition the change edits, one that failed or was
+# not traced, or every row when there is no record), and prints `skip`
+# for each other row so the log says what was not run. --local then
+# runs the rows marked `local` of those only: fmt, clippy and the suite in the three
 # GPUs' compiler configurations, the gl_test.c arms and this script's own
 # self-test. Every other row (the report-es2 and tier pairs, the archive
 # symbol checks, the aarch64 arms, the Zephyr images, the table proofs) is
@@ -145,7 +138,7 @@ export LC_ALL=C
 # list, read from those lines. A part is this script to every rule about
 # it: a change of one reaches the rows whose definition it changes, or
 # every row when it changes the machinery (rows_changed_by_script,
-# row_defs_end), and its claim in tools/gate/check.rows reaches every row.
+# row_defs_end).
 # The merge base's script, listing its row definitions
 # (YAKOGL_CHECK_ROWS_AT, script_rows_changed), loads the merge base's
 # parts (gate_text), so both scripts are compared whole: gate_script_text
@@ -244,7 +237,6 @@ unset deps_lines deps_line deps_name
 # name it in `needs:` and build from inside it.
 if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
 
-gate_file=tools/gate/scope.sh; eval "$GATE_PART"
 # --jobs N, before the other arguments: up to N rows at once (the pool,
 # below; YAKOGL_CHECK_JOBS=N does the same). --no-clippy, likewise before the
 # mode: leave out every clippy row (YAKOGL_CHECK_NO_CLIPPY=1 does the same).
@@ -274,13 +266,6 @@ while :; do
 done
 QUICK=0
 [ "${1-}" = "--quick" ] && QUICK=1
-# --scope-of <path>...: print each path's scope and exit (tools/check_scope_selftest.sh).
-if [ "${1-}" = "--scope-of" ]; then
-  shift
-  owned_scopes_load "$@"
-  for sp in "$@"; do echo "$sp $(scope_of_path "$sp")"; done
-  exit 0
-fi
 CHANGED_BASE=
 LOCAL=0
 [ "${1-}" = "--local" ] && { LOCAL=1; set -- --changed "${2-}"; }
@@ -369,16 +354,15 @@ if [ -n "${YAKOGL_CHECK_CONFIGS-}" ]; then read -r -a CONFIGS <<< "$YAKOGL_CHECK
 # corpus cannot fail those rows in its place (#382). The gap belongs to the
 # rows that compile the test: a CONFIGS entry with shaderc-online and without
 # report-es2 (the file's cfg); --quick and a narrowed YAKOGL_CHECK_CONFIGS
-# may plan none, and then there is nothing to report. Its scopes are those
-# rows' (pvr, vivante, the precompile tier, and local for the two plain
-# shaderc-online rows).
+# may plan none, and then there is nothing to report. It is in the --local
+# set, as the two plain shaderc-online rows are.
 corpus_rows=0
 for f in "${CONFIGS[@]}"; do
   case "$f" in *report-es2*) ;; *shaderc-online*) corpus_rows=1 ;; esac
 done
 if ! ls "${DEQP_GLES3_TEST_DIR:-/nonexistent}"/*.test >/dev/null 2>&1; then
   if [ "$corpus_rows" -eq 1 ]; then
-    scope pvr vivante precompile local
+    scope local
     gap "es3_shaderc_corpus: no dEQP GLES3 corpus at DEQP_GLES3_TEST_DIR='${DEQP_GLES3_TEST_DIR-}' (tools/cts/deps-env.sh --build DEQP_GLES3_TEST_DIR): the corpus was NOT compiled"
   fi
   unset DEQP_GLES3_TEST_DIR
@@ -399,7 +383,7 @@ unset DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS
 # name neither the library nor a dependency, and no feature or environment
 # changes their text (tools/check_live_tests.py --same). Every row below
 # compiled and ran each of them again to the same result (docs/ci.md,
-# section 6.5), so the first row of the run that runs tests builds and runs
+# section 6.4), so the first row of the run that runs tests builds and runs
 # them and the later ones leave them out (SAME_RAN: those run so far). The
 # run on main (YAKOGL_CHECK_EMPTY_TARGETS=prove) still runs them in every
 # row: the proof of the reading on the real tree, as for the empty targets.
@@ -413,20 +397,20 @@ SAME_CODE=
 SAME_RAN=
 for f in "${CONFIGS[@]}"; do
   tier=()
-  config_scopes "$f"
-  scope "$CONFIG_SCOPES tests${SUITE_ALSO[$f]:+ ${SUITE_ALSO[$f]}}"
+  scope "${SUITE_ALSO[$f]}"
   case "$f" in
   *precompiled-shaders*gpu-vivante* | *gpu-vivante*precompiled-shaders*)
     tier=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-gc7000.rs") ;;
   *precompiled-shaders*) tier=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-powervr.rs") ;;
   esac
-  # A change confined to tests/ builds and runs the targets it reaches only
-  # (TEST_TARGETS, tools/check_tests_reach.py), and of those the ones that
+  # A change that reaches the row only through tests/ builds and runs the
+  # targets it reaches only (TEST_TARGETS, tools/check_tests_reach.py;
+  # tests_narrow_row), and of those the ones that
   # hold code in this feature set (tools/check_live_tests.py): a target whose
   # cfg is false here has no test to run, and the runner calls a run of no
   # test a failure. When the tool cannot tell, every target is named.
   pick=() clip=(--all-targets) none_live=0 narrow=0 left_same=0
-  if tests_narrow_row; then
+  if tests_narrow_row "test    $f"; then
     clip=()
     narrow=1
     for t in $TEST_TARGETS; do clip+=(--test "$t"); done
@@ -470,7 +454,7 @@ for f in "${CONFIGS[@]}"; do
     tier_pkgs="yakogl-shaderc yakogl-gl"
     case "$f" in *gpu-powervr*) tier_pkgs+=" yakogl-pvr" ;; *gpu-vivante*) tier_pkgs+=" yakogl-vivante" ;; esac
     for tier_pkg in $tier_pkgs; do
-      scope "$CONFIG_SCOPES"
+      scope
       uses r:tier-tables
       step "clippy  $tier_pkg $f" "${tier[@]}" cargo clippy -p "$tier_pkg" --no-default-features --features "$f" --all-targets
       uses r:tier-tables
@@ -535,37 +519,33 @@ mali_csffw_check() {
 }
 gate_file=tools/gate/declared.sh; eval "$GATE_PART"
 # The rows the test files declare in their headers, one line per feature set
-# (`//! gate: test <features> [every-declared] [also <scope>...]`,
+# (`//! gate: test <features> [every-declared] [also local]`,
 # tools/check_rows.py --test-blocks): each runs its file in that feature
-# set, under the scopes of the set and any `also` scopes, and reached by a
-# change of the target. So a row is added, changed or removed in its test
+# set (`also local` puts it in the --local set). So a row is added, changed or removed in its test
 # file alone. When the collector refuses the tree, it runs as a row of its
 # own: red, with its reasons.
 if test_rows=$(python3 -I tools/check_rows.py --test-blocks 2>/dev/null); then
   declared_rows "$test_rows"
 else
-  scope all
+  scope
   step "tools   tools/check_rows.py: the rows the test files declare" python3 -I tools/check_rows.py
 fi
 # The rows of the check.rows files and the scripts' headers.
 if [ "$ROWS_REFUSED" -eq 0 ]; then
   declared_rows "$block_rows"
 else
-  scope all
+  scope
   step "tools   tools/check_rows.py --blocks: the rows the check.rows files declare" python3 -I tools/check_rows.py --blocks
 fi
 # Every self-test no row names: tools/check_selftests.py --blocks prints a
-# row for each, labelled with its path and under the scope of its path (the
-# tools scope where the path reaches every row), with no argument and a
+# row for each, labelled with its path, with no argument and a
 # TMPDIR of its own (selftest_row). So a self-test is in the gate from the
 # commit that adds it, and adding, moving or removing one edits nothing
 # here. One that needs an argument, a lane or a host input has a row of its
 # own, which names it.
 if command -v python3 >/dev/null 2>&1; then
-  scope tools
+  scope
   if selftest_rows=$(python3 -I tools/check_selftests.py --blocks); then
-    # shellcheck disable=SC2046  # the paths are words
-    owned_scopes_load $(cut -d$'\x1f' -f2 <<< "$selftest_rows")
     declared_rows "$selftest_rows"
   else
     gap "tools/check_selftests.py did not list the self-tests no row names: none of them run"
@@ -580,7 +560,7 @@ gate_file=tools/gate/zephyr.sh; eval "$GATE_PART"
 # SDK, thousands of files outside the checkout, and a module edited in place
 # moves no revision check.sh could read; so the images are built every time.
 if [ "$QUICK" -eq 0 ]; then
-  scope pvr vivante v3d gltest drivers samples precompile
+  scope
   # The workspace by its real path: given through a symbolic link, Zephyr's
   # CMake sees linker snippets under the real ZEPHYR_BASE as foreign files
   # and writes them into the generated .ld as paths relative to the build
@@ -595,7 +575,7 @@ if [ "$QUICK" -eq 0 ]; then
   if [ -n "${ZEPHYR_WS-}" ] && [ -d "${ZEPHYR_WS-}/zephyr" ]; then
     # The rows of the zephyr kind the check.rows files and the scripts'
     # headers declare (`row: zephyr ...`, tools/check_rows.py --blocks,
-    # issue #25328), each with the scope, lanes, input key and needed file of
+    # issue #25328), each with the marks, lanes, input key and needed file of
     # its block: here, after the zephyr helpers, so their commands reach
     # zephyr_werror_image and the others, and without a west workspace they
     # are in the gap below. When the collector refuses the tree there are

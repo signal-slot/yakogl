@@ -11,7 +11,6 @@
 # reverses them: git is on every gate host, patch(1) need not be.
 # gate-row: row: sha256  driver/ Zephyr files for rpi_zero_2w are upstream's plus the recorded patches
 # gate-row: run: tools/gate/rows/drivers-zephyr-carried-upstream.sh
-# gate-row: scope: drivers
 set -u
 u="$PWD/driver/UPSTREAM.zephyr-rpi_zero_2w"
 listed=$(grep -oE 'patches/zephyr-rpi_zero_2w/[0-9]{4}-[^ ]+\.patch' "$u" | sort -u)

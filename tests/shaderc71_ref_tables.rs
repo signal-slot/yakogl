@@ -27,7 +27,7 @@
 //! Malformed rows are reported, never repaired here: the tables and their
 //! generators are not this test's to edit.
 //!
-//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(feature = "gpu-v3d")]
 
 use std::collections::HashSet;

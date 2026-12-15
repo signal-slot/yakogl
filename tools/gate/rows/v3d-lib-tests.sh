@@ -27,7 +27,7 @@
 # gate-row: run: cargo_test_judged tools/gate/rows/v3d-lib-tests.sh -- --no-fail-fast -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc
 # gate-row:   --no-default-features
 # gate-row:   --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib
-# gate-row: scope: v3d local
+# gate-row: scope: local
 set -u
 config=host-test,gpu-v3d,shaderc-online,no-shader-table
 min_tests=2460

@@ -99,6 +99,4 @@ output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
 aside), reads the log from stdin as well, checks `--core-mhz 720`, and checks
 the exit status of a log with no drain. The gate runs it as a tools row
 (`tools/check_selftests.py`). The fixture and the expected table live under
-`tools/testdata/` so that a change of them reaches only the tools rows
-(`path_scopes` in `tools/check.sh`); a data file under `tools/pvr-hwperf/`
-would reach every row.
+`tools/testdata/`.

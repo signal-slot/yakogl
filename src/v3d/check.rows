@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: v3d
-
 # The FFI pins of ffi.rs, asserted against the real headers with the host C
 # compiler: a header that moved fails here rather than in an image.
 row: cc      v3d FFI layout pins
@@ -53,27 +51,24 @@ run: cargo_test --no-fail-fast -p yakogl-v3d --no-default-features
 # tests/check.rows.
 row: clippy  host-test,gpu-v3d,shaderc-online,no-shader-table
 run: cargo clippy --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
-scope: v3d local
+scope: local
 
 # The same with `report-es2`, linted; its --lib row is below.
 row: clippy  host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 run: cargo clippy --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
   --all-targets
-scope: v3d
 
 # The library as an image takes it (no `host-test`, the bare-metal target):
 # see the GC7000's row in src/vivante/check.rows.
 row: clippy  osal-zephyr,gpu-v3d,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
 run: cargo clippy -p yakogl -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-v3d,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
-scope: v3d
 
 # The same for the Pi 5's V3D 7.1 back end (the product library of the
 # gpu-v3d71 image, P12 N5a).
 row: clippy  osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
 run: cargo clippy -p yakogl -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
-scope: v3d
 
 # yakogl-v3d is a package of its own, so its unit tests (the back end's:
 # `v3d::` and the hooks' `backend::tests`) are in no row of the library's
@@ -84,19 +79,16 @@ scope: v3d
 row: clippy  yakogl-v3d host-test,gpu-v3d,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
-scope: v3d local
+scope: local
 
 row: clippy  yakogl-v3d host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 run: cargo clippy -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --all-targets
-scope: v3d
 
 row: clippy  yakogl-v3d host-test,gpu-v3d71,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d71,shaderc-online,no-shader-table --all-targets
-scope: v3d
 
 row: clippy  yakogl-v3d host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 run: cargo clippy -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 --all-targets
-scope: v3d

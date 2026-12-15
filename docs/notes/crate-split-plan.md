@@ -152,9 +152,7 @@ arranges.
   `Cargo.toml`'s features; a `dep:` entry turns on no feature (stage 1), and
   a crate's own tests are under `src/`, never a `tests/` target, so its
   reading of `tests/` is unchanged. `tools/check_tests_reach.py` reads only
-  `tests/`. `tools/check_scope_readers.py` does not read `-p` rows or `--lib`
-  rows (their sources are under `src/`, which the scope map sends to the
-  GPU's rows or to every row). The reads record (`tools/check_reads.py`)
+  `tests/`. The reads record (`tools/check_reads.py`)
   takes the dep-info of every `path+` package and treats any new
   `Cargo.toml` as a wide path, so it needs no change.
 - From stage 4 on, a crate that reads GPU features has unit tests that

@@ -46,7 +46,7 @@ parses every target's file whatever its cfg.
 every feature set: a crate that never names the library or a dependency
 and whose text no feature can change. Each whole-suite row of the host-test
 feature sets (CONFIGS in tools/check.sh) compiled and ran such a target
-again, to the same result (docs/ci.md, section 6.5). A pull request's run builds and runs it in
+again, to the same result (docs/ci.md, section 6.4). A pull request's run builds and runs it in
 the first of those rows that runs at all; the run on main
 (YAKOGL_CHECK_EMPTY_TARGETS=prove) still runs it in every row. The reading
 can only err towards "not the same". The target's file and every file it

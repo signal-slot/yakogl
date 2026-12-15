@@ -1,26 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Zephyr sample files that host tests (tests/egl_*.rs,
-# tests/v3d71_*.rs, tests/es3_v3d_out_of_scratch.rs, tests/v3d_es2ctx_t5_mem.rs)
-# read through include_str! and check against the Rust side: a change reaches
-# the host-test rows of the GPUs those tests run in. The Kconfig and board
-# files that tools/cts self-tests compare with a tool's defaults reach the
-# tools rows too; boot_stage2.h's layout pins are compiled by the drivers rows.
-paths: zephyr/common/sample.cmake zephyr/deqp/CMakeLists.txt zephyr/deqp/prj.conf zephyr/deqp/texture-2048.conf zephyr/deqp/boards/rpi_4b.conf zephyr/deqp/boards/rpi_5.conf zephyr/deqp/boards/rpi_5.overlay zephyr/deqp/boards/verdin_am62p_am62p54_a53.conf zephyr/deqp/src/v3d_board.c zephyr/deqp/src/v3d71_board.c zephyr/gl_test/CMakeLists.txt zephyr/gl_test/prj.conf zephyr/gl_test/prj_sweep.conf zephyr/gl_test/boards/* zephyr/gl_test/src/main_rpi4.c zephyr/gl_test/src/main_rpi5.c zephyr/glmark2/CMakeLists.txt zephyr/glmark2/prj.conf zephyr/glmark2/boards/*
-scope: samples pvr vivante v3d
-
-paths: zephyr/deqp/Kconfig zephyr/gl_test/Kconfig
-scope: samples pvr vivante v3d tools
-
-paths: zephyr/deqp/boards/stm32mp257f_dk_stm32mp257fxx_a35.conf zephyr/glmark2/Kconfig zephyr/gl_test/src/main_stm32mp2.c
-scope: samples tools
-
-paths: zephyr/boot_stage2/loader/include/boot_stage2.h
-scope: samples drivers
-
-scope: samples
-
 # gl_test for the Raspberry Pi 5 (V3D 7.1), built with -DYAKOGL_WERROR=ON as
 # the other boards' gl_test images are: the 7.1 C files (driver/src/v3d/*71*)
 # and the suite compile for rpi_5 without a warning. A row of the zephyr
@@ -28,7 +8,6 @@ scope: samples
 # is defined, and without a west workspace it is in the zephyr images' gap.
 row: zephyr  rpi_5 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
-scope: v3d v3d71 gltest drivers samples
 
 # gl_test for the Forlinx OK3572-C (RK3572, Mali-G310; boards/ok3572_c.conf,
 # read-back only, no display), built with -DYAKOGL_WERROR=ON as the other
@@ -42,7 +21,6 @@ scope: v3d v3d71 gltest drivers samples
 # docs/notes/rk3572-gpu-power.md.
 row: zephyr  ok3572_c gl_test image (Mali), -Werror on our C files
 run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
-scope: mali gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
 # glmark2-es2 for the Forlinx OK3572-C (RK3572, Mali-G310; driver/samples/
@@ -52,7 +30,6 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 # does, and needs a glmark2 checkout (GLMARK2_SRC; the row is a gap without).
 row: zephyr  ok3572_c glmark2 image (Mali-G310, no screen, built only), -Werror on our C files
 run: zephyr_werror_image ok3572_c glmark2 ok3572_c-glmark2 -DGLMARK2_SRC=$GLMARK2_SRC
-scope: mali drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
@@ -64,15 +41,12 @@ needs: $GLMARK2_SRC/src/default-benchmarks.h
 # tools/gate/rows/tools-am62p-stage2.sh.
 row: clippy  yakogl-boot-stage2
 run: cargo clippy -p yakogl-boot-stage2 --all-targets
-scope: drivers pvr vivante
 
 row: test    yakogl-boot-stage2
 run: cargo test --no-fail-fast -p yakogl-boot-stage2
-scope: drivers pvr vivante
 
 row: cc      boot_stage2.h layout pins
 run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -x c driver/samples/zephyr/boot_stage2/loader/include/boot_stage2.h
-scope: drivers pvr vivante
 
 # One Zephyr image per GPU, built with -DYAKOGL_WERROR=ON: our C files (the
 # gl_test suite, the samples' main.c, the OSAL and the layout pins) compile
@@ -82,7 +56,6 @@ scope: drivers pvr vivante
 row: zephyr  am62p gl_test image, -Werror on our C files
 run: zephyr_werror_image verdin_am62p/am62p54/a53 gl_test am62p
   -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
-scope: pvr gltest drivers samples precompile
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 
 # The image without a compiler (the precompiled shaders of gl_test's ES 1.00
@@ -90,42 +63,34 @@ needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 # scratch region the OSAL lends it is in it.
 row: zephyr  am62p gl_test image without a compiler (precompiled shaders only), -Werror
 run: zephyr_precompiled_only_image
-scope: pvr gltest drivers samples precompile
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 
 row: zephyr  imx8mp gl_test image, -Werror on our C files
 run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
-scope: vivante gltest drivers samples
 
 # gc_triangle (the three-apex read-back check) for the i.MX8MP and the
 # STM32MP257F-DK, and the DK's gl_test image. gc_triangle makes no GL call,
 # so no present hook is linked: zephyr_triangle_image leaves that check out.
 row: zephyr  imx8mp gc_triangle image, -Werror on our C files
 run: zephyr_triangle_image verdin_imx8mp/mimx8ml8/a53 gc_triangle imx8mp-gc_triangle
-scope: vivante gltest drivers samples
 
 row: zephyr  stm32mp257f-dk gc_triangle image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_triangle stm32mp257f-dk-gc_triangle
-scope: vivante gltest drivers samples
 
 row: zephyr  stm32mp257f-dk gl_test image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 gl_test stm32mp257f-dk-gl_test
   -DCONFIG_GL_TEST_MP2_SET_HEAD=y
-scope: vivante gltest drivers samples
 
 # The DK's fence and clear samples (no GL call, as gc_triangle: no present
 # hook to check).
 row: zephyr  stm32mp257f_dk gc_fence image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_fence stm32mp257f_dk-gc_fence
-scope: vivante gltest drivers samples
 
 row: zephyr  stm32mp257f_dk gc_clear image, -Werror on our C files
 run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_clear stm32mp257f_dk-gc_clear
-scope: vivante gltest drivers samples
 
 row: zephyr  rpi4 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_4b gl_test rpi4
-scope: v3d gltest drivers samples
 
 # The direct-boot images (docs/notes/am62p-direct-boot.md,
 # docs/notes/imx8mp-direct-boot.md): examples/triangle for each board's
@@ -133,7 +98,6 @@ scope: v3d gltest drivers samples
 # board and for the Verdin iMX95 with a payload linked in.
 row: zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), boot_stage2 for both and for verdin_imx95, -Werror
 run: zephyr_direct_images
-scope: pvr vivante drivers samples tools
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 
 # gl_test on the Mali (the GL core, the online compiler, the Mali backend,
@@ -144,7 +108,6 @@ needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
 # gap naming the file.
 row: zephyr  nanopc_t6 gl_test image (Mali), -Werror on our C files, fits the kexec window
 run: zephyr_nanopc_t6_mali_image $MALI_CSFFW gl_test nanopc_t6-gl_test
-scope: mali gltest drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
 
@@ -152,7 +115,6 @@ needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
 # same firmware, the same gap.
 row: zephyr  verdin_imx95 gl_test image (Mali-G310, read-back, built only), -Werror on our C files
 run: zephyr_verdin_imx95_gltest_image $MALI_CSFFW
-scope: mali gltest drivers samples
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
 
@@ -162,7 +124,6 @@ needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
 # the row is a gap naming it (one gap at a time: the glmark2 tree wins).
 row: zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files
 run: zephyr_verdin_imx95_glmark2_image $MALI_CSFFW
-scope: mali drivers samples
 needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h

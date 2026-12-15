@@ -13,71 +13,54 @@
 # features it reads (`test-knobs`, `color-buffer-float`, the OSALs) change
 # no test of it; the library's rows of those feature sets compile it with
 # them.
-#
-# A file under src/core reaches every row, as every part of the library
-# reads it, but for the two claims at the end: the PowerVR's and the GC7000's
-# facts under gpu/ are compiled only in that GPU's builds
-# (`cfg(feature = "gpu-...")`, gpu/mod.rs), so a change there reaches that
-# GPU's rows, as it did in the back end's directory. The rows' own scopes are
-# for what the crate reads outside src/core: `drivers` (util.rs includes
-# driver/rust/src/errno_numbers.rs) and the GPU's (its gpu/ files; the
-# PowerVR's gpu/pvr/mrt_layout.rs tests read tools/pco_shc/usc_blobs.txt);
-# the OSAL's C files and include/gles_osal.h, which the osal tests read,
-# reach every row.
 row: test    yakogl-core host-test,gpu-powervr
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-powervr
-scope: pvr drivers local
+scope: local
 
 row: test    yakogl-core host-test,gpu-vivante
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-vivante
-scope: vivante drivers local
+scope: local
 
 row: test    yakogl-core host-test,gpu-v3d
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-v3d
-scope: v3d drivers local
+scope: local
 
 row: test    yakogl-core host-test,gpu-mali
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-mali
-scope: mali drivers local
+scope: local
 
 row: test    yakogl-core host-test,gpu-powervr,report-es2
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-powervr,report-es2
-scope: pvr drivers local
+scope: local
 
 row: test    yakogl-core host-test,gpu-vivante,report-es2
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-vivante,report-es2
-scope: vivante drivers local
+scope: local
 
 row: test    yakogl-core host-test,gpu-v3d,report-es2
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-v3d,report-es2
-scope: v3d drivers local
+scope: local
 
 row: test    yakogl-core host-test,gpu-mali,report-es2
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,gpu-mali,report-es2
-scope: mali drivers local
+scope: local
 
 row: test    yakogl-core host-test,vivante-st
 run: cargo_test --no-fail-fast -p yakogl-core --features host-test,vivante-st
-scope: vivante drivers local
+scope: local
 
 row: clippy  yakogl-core host-test,gpu-powervr
 run: cargo clippy -p yakogl-core --features host-test,gpu-powervr --all-targets
-scope: pvr drivers local
+scope: local
 
 row: clippy  yakogl-core host-test,gpu-vivante
 run: cargo clippy -p yakogl-core --features host-test,gpu-vivante --all-targets
-scope: vivante drivers local
+scope: local
 
 row: clippy  yakogl-core host-test,gpu-v3d
 run: cargo clippy -p yakogl-core --features host-test,gpu-v3d --all-targets
-scope: v3d drivers local
+scope: local
 
 row: clippy  yakogl-core host-test,gpu-mali
 run: cargo clippy -p yakogl-core --features host-test,gpu-mali --all-targets
-scope: mali drivers local
-
-paths: gpu/pvr.rs gpu/pvr/*
-scope: pvr
-
-paths: gpu/vivante.rs gpu/vivante/*
-scope: vivante
+scope: local

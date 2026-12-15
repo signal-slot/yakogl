@@ -32,25 +32,21 @@
 # gate-row: row: build   v3d mesa reference (tools/v3d/mesa_ref.sh)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh build
 # gate-row: plan-if: tools/gate/rows/v3d-mesa.sh --reference
-# gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
 #
 # gate-row: row: run     v3d tex_check (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh tex_check
 # gate-row: gap-unless: tools/gate/rows/v3d-mesa.sh --probe
-# gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
 #
 # gate-row: row: run     v3d cl_golden (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh cl_golden
 # gate-row: plan-if: tools/gate/rows/v3d-mesa.sh --tree
-# gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
 #
 # gate-row: row: run     v3d job_check (against Mesa 26.2.1)
 # gate-row: run: tools/gate/rows/v3d-mesa.sh job_check
 # gate-row: plan-if: tools/gate/rows/v3d-mesa.sh --tree
-# gate-row: scope: v3d
 # gate-row: uses: w:v3d-mesa
 set -u
 tree=${MESA_V3D_TREE:-}

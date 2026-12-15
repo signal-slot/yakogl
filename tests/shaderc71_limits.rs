@@ -23,7 +23,7 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test shaderc71_limits -- --nocapture
 //! ```
 //!
-//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d", feature = "shaderc-online"))]
 
 use core::ffi::c_char;

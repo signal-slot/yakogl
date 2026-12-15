@@ -19,7 +19,6 @@
 # gate-row: row: run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)
 # gate-row: run: tools/gate/rows/mali-pan-shc.sh
 # gate-row: gap-unless: tools/gate/rows/mali-pan-shc.sh --probe
-# gate-row: scope: mali
 set -u
 if [ "${1-}" = --probe ]; then
   [ -n "${MESA_PAN_TREE:-}" ] && exit 0

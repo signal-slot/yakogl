@@ -17,7 +17,6 @@
 # gate-row: row: test    host-test,gpu-powervr,shaderc-online,test-knobs (--lib, 10 knob tests by name)
 # gate-row: run: cargo_test_judged tools/gate/rows/pvr-knob-tests.sh -- --no-fail-fast -p yakogl-pvr -p yakogl-gl --no-default-features
 # gate-row:   --features host-test,gpu-powervr,shaderc-online,test-knobs --lib
-# gate-row: scope: pvr
 set -u
 tests=(
   pvr::backend::rig_tests::a_dump_switched_on_before_the_backend_starts_keeps_its_budget

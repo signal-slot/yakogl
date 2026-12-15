@@ -11,7 +11,6 @@
 # gate-row: row: clippy  yakogl-boot-stage2 (aarch64-unknown-none-softfloat)
 # gate-row: run: tools/gate/rows/drivers-boot-stage2-softfloat.sh
 # gate-row: gap-unless: tools/gate/rows/drivers-boot-stage2-softfloat.sh --probe
-# gate-row: scope: drivers pvr vivante
 set -u
 t=aarch64-unknown-none-softfloat
 if [ "${1-}" = --probe ]; then

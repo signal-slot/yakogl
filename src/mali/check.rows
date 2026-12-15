@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: mali
-
 # The NanoPC-T6 and Verdin iMX95 images report ES 2.0: yakogl-mali's tests
 # (the back end's), yakogl-gl's (the GL suite), yakogl-shaderc's (the
 # compiler's front end)
@@ -13,14 +11,14 @@ scope: mali
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (--lib)
 run: cargo_test --no-fail-fast -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali
   --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --lib
-scope: mali local
+scope: local
 
 # The Mali's crates of their own (yakogl-mali-isa, yakogl-mali-genxml: the
 # packages under MALI_TEST_SOURCES), linted with every target; they read no
 # feature.
 row: clippy  yakogl-mali-isa yakogl-mali-genxml
 run: cargo clippy -p yakogl-mali-isa -p yakogl-mali-genxml --all-targets
-scope: mali local
+scope: local
 
 # The NanoPC-T6's Mali-G610 (`gpu-mali`), linted with every target of its
 # host feature set: the library and tests/ here, the back end's crate
@@ -28,7 +26,7 @@ scope: mali local
 # tools/mali/gate.env declares).
 row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
-scope: mali local
+scope: local
 
 # The rest of the unit tests in the Mali feature set: the GL core's
 # (yakogl-gl's binary) and the shader compiler's (the front end's in
@@ -40,7 +38,7 @@ scope: mali local
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table (--lib, every test but the mali:: ones)
 run: cargo_test --no-fail-fast -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
   --lib -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
-scope: mali local
+scope: local
 
 # The Mali's shader NIR compile path in the product (the crate feature
 # mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
@@ -53,7 +51,7 @@ scope: mali local
 row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
   --all-targets
-scope: mali local
+scope: local
 
 # The library as an image takes it (no `host-test`, the bare-metal target),
 # without and with the shader NIR path: see the GC7000's row in
@@ -61,13 +59,11 @@ scope: mali local
 row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
 run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
-scope: mali
 
 row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir (aarch64-unknown-none, no host-test)
 run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features
   --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
   --target aarch64-unknown-none --lib
-scope: mali
 
 # yakogl-mali is a package of its own, so its unit tests (the back end's,
 # `mali::`) are in no row of the library's feature sets (`cargo test
@@ -77,14 +73,12 @@ scope: mali
 row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
-scope: mali local
+scope: local
 
 row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 run: cargo clippy -p yakogl-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --all-targets
-scope: mali
 
 row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 run: cargo clippy -p yakogl-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
-scope: mali

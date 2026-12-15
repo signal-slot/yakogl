@@ -3,25 +3,25 @@
 #
 # A cheap check of main between the nightly runs (docs/ci.md, "The scheduled
 # check of main"). The gate runs on pull requests and once a night; a change
-# that breaks a row outside its own scope (the gate's `--changed` runs only the
+# that breaks a row it did not reach (the gate's `--changed` runs only the
 # rows a diff reaches) stays on main until the next night's run, and every pull
 # request that reaches the row fails meanwhile (2026-11-30: 15.5 h). This
-# workflow runs the `tools` and `docs` rows, the ones such a break came from, a
-# few times a day, and only when main moved since the last green run:
+# workflow runs the rows main's commits since the nightly's reads record
+# reach, a few times a day, and only when main moved since the last green run:
 #
 #   - the first step (tools/ci/main_watch.py) asks the API for a successful
 #     run of gate.yml or main-watch.yml on main's tip; if there is one the job
 #     ends there, before the environment step;
 #   - else it checks the tip out and runs tools/ci/whole_tree.sh: the checks
-#     that read the whole tree and need python3 and git only (minutes, most
-#     of it the scope readers check). A break of the kind two pull requests
+#     that read the whole tree and need python3 and git only (seconds). A break of the kind two pull requests
 #     make together (each passed alone) is red here, before the environment
 #     step and whatever that step's state;
 #   - then it prepares the environment as gate.yml does and runs
-#     `tools/check.sh --no-clippy --changed HEAD` with YAKOGL_CHECK_PATHS naming
-#     one path of each scope wanted (tools, docs and the three one-document
-#     rows of the docs scope), so check.sh selects those rows and no GPU,
-#     test or archive row. No new option of check.sh is needed;
+#     `tools/check.sh --no-clippy --changed <the record's commit>` with the
+#     newest reads record (tools/ci/fetch_reads_record.py): the rows main's
+#     change since the record reaches, the rows whose definition changed
+#     since it and the rows the record has no entry for; every row when
+#     there is no record;
 #   - a red run calls tools/ci/red_main_issue.py, as the nightly does.
 #
 # It never runs a row the pull request path does not run, never raises a
@@ -108,20 +108,21 @@ jobs:
       - name: the gate host has every tool
         if: steps.seen.outputs.run == 'true'
         run: tools/setup-gate-host.sh --check
-      # YAKOGL_CHECK_PATHS stands in for the diff (check.sh): one path per
-      # scope wanted. tools/ci/main_watch.py is in the `tools` scope; the
-      # three documents are the docs scope's own rows (ctsdoc, gmverdicts,
-      # onecommit). `--changed HEAD` has an empty diff, so only these paths count.
-      - name: tools/check.sh, the tools and docs rows only
+      # The diff from the record's commit: the rows main's change since it
+      # reaches (tools/check_reads.py plan).
+      - name: tools/check.sh, the rows main's change since the nightly reaches
         if: steps.seen.outputs.run == 'true'
         env:
-          YAKOGL_CHECK_PATHS: >-
-            tools/ci/main_watch.py docs/ci.md docs/es2-cts-failures.md
-            docs/notes/imx8mp-glmark2-pictures-by-eye.md README.md
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p build
+          mkdir -p build/reads-main
+          base=HEAD
+          if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
+            export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
+            base=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$YAKOGL_CHECK_READS")
+          fi
           setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$RUNNER_TEMP/gate.pgid" \
-            tools/check.sh --no-clippy --changed HEAD 2>&1 | tee build/gate-ci.log
+            tools/check.sh --no-clippy --changed "$base" 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
       - name: end the check's process group (cancel or timeout)
         if: always() && steps.seen.outputs.run == 'true'

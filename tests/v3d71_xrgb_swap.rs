@@ -15,8 +15,7 @@
 //! otherwise equal to an RGB8 surface's, and the RGBA8888 path unchanged
 //! (no swap, its row and descriptors as before), and bit 20 of frame71's
 //! packed load and store. The C job's copy of the target's swap into its
-//! packets is not read here: this file's rows are not reached by a change
-//! to the C file (tools/check_scope_readers.py).
+//! packets is not read here.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_xrgb_swap

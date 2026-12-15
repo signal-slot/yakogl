@@ -8,8 +8,7 @@ Run from a path whose `pwd` differs from `pwd -P`, `tools/check.sh` fails the
 rows that compare cargo's dep-info with the repository root. The fix is one
 word. It is **applied**: the commit "check.sh: resolves its root with cd -P,
 exports LC_ALL=C, header points at the plan listing" makes the gate `cd -P`
-into the checkout, and `tools/check_scope_selftest.sh` compares the
-`--quick` plan from a symlinked path with the real one.
+into the checkout.
 
 ## 1. What was measured
 

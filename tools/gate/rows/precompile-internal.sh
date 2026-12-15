@@ -10,12 +10,10 @@
 # (and tests/internal_programs.rs runs the new programs against Mesa's).
 # gate-row: row: gen     src/pvr/internal.rs == yakogl-precompile --internal (our compiler)
 # gate-row: run: tools/gate/rows/precompile-internal.sh powervr
-# gate-row: scope: precompile pvr vivante
 # gate-row: uses: w:precompile-bin
 #
 # gate-row: row: gen     src/vivante/internal.rs == yakogl-precompile --internal (our compiler)
 # gate-row: run: tools/gate/rows/precompile-internal.sh vivante
-# gate-row: scope: precompile pvr vivante
 # gate-row: uses: w:precompile-bin
 set -u
 . tools/gate/cargo.sh

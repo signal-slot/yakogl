@@ -127,7 +127,9 @@ TEST_TREE_PATHS=(
 # tree_key_scan: the row that checks the list above against the test code
 # (tools/check_tree_key_scan.py over TREE_KEY_SCAN_DIRS). The row is
 # declared in tools/check.rows; TREE_KEY_ROW is its label for the
-# --tree-key-scan mode, which runs it alone.
+# --tree-key-scan mode, which runs it alone. TREE_KEY_SCAN_DIRS are the
+# directories whose .rs files it reads (a `*` is one path component).
+TREE_KEY_SCAN_DIRS=(src tests tools/yakogl-tools/src tools/precompile/src driver/rust/src 'driver/samples/zephyr/*/check/src')
 TREE_KEY_ROW="tools   tree key: every path a test names is under TEST_TREE_PATHS"
 tree_key_scan() {
   python3 -I tools/check_tree_key_scan.py --keyed "${TEST_TREE_PATHS[@]}" --scan "${TREE_KEY_SCAN_DIRS[@]}"

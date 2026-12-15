@@ -29,17 +29,14 @@
 # point lost and one gained without this pin moving are both a red row.
 # gate-row: row: build   yakogl-capi (no_std)
 # gate-row: run: tools/gate/rows/tools-capi.sh build
-# gate-row: scope: pvr tools
 # gate-row: uses: w:capi-debug
 #
 # gate-row: row: tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress
 # gate-row: run: tools/gate/rows/tools-capi.sh coverage
-# gate-row: scope: tools pvr
 # gate-row: uses: r:capi-debug
 #
 # gate-row: row: tools   api coverage: 0 ES 2.0 core + 0 EGL 1.x core entry points missing from the exports
 # gate-row: run: tools/gate/rows/tools-capi.sh pinned
-# gate-row: scope: tools pvr
 # gate-row: uses: r:capi-debug
 set -u
 . tools/gate/cargo.sh

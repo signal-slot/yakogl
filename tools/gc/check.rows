@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: vivante
-
 # The GC7000 Zephyr OSAL's rule for giving freed GPU memory back
 # (src/osal/gc_frees.h, which zephyr_gc.c uses and no host build reaches),
 # a host C check (tools/host_c_check.sh).

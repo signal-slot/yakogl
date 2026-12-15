@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: pvr
-
 # driver/compat/pvr_rgx_core.h spells out every feature, erratum and value of
 # the vendored DDK's rgx_bvnc_defs_km.h for the rgxlayer pins; generated.
 row: gen     driver/compat/pvr_rgx_core.h == gen_rgx_core.py
@@ -44,4 +42,3 @@ run: tools/host_c_check.sh build/pvr-check/render_regs_check
 row: run     am62p rti_arm_check (60 s preload per reported RTI clock rate)
 run: tools/host_c_check.sh build/pvr-check/rti_arm_check
   cc -std=c11 -O1 -Wall -Wextra -Werror tools/pvr/rti_arm_check.c
-scope: pvr tools

@@ -7,8 +7,8 @@
 
 # reads_reduce: a recording run's record.json, the rows' records merged
 # (each row's was made as it ended, run_row). A record that cannot be made
-# is said and fails no row: a pull request without a record reaches its
-# rows by their scopes, as before. The workflow merges them the same way
+# is said and fails no row: a pull request without a record runs every
+# row. The workflow merges them the same way
 # when the run did not get here (gate.yml, "the reads record (main)").
 reads_reduce() {
   [ -s "$READS_DIR/reduce.log" ] && sed 's/^/check.sh: reads record: /' "$READS_DIR/reduce.log"
@@ -105,8 +105,8 @@ summary() {
   lockwait_summary "$ROWS" "$([ "$JS_OWN" -eq 1 ] && echo "$SLOTS" || echo 0)"
   echo
   mode="every row"
-  [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE, scopes: $SCOPES"
-  [ "$LOCAL" -eq 1 ] && mode="--local $CHANGED_BASE, scopes: $SCOPES"
+  [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE"
+  [ "$LOCAL" -eq 1 ] && mode="--local $CHANGED_BASE"
   # The test binaries the rows ran and the ones they did not run because the
   # same binary passed on main (cargo_test), apart from the rows `--changed`
   # skipped.

@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Rows of the STM32MP257F-DK probes. This file claims no path: the probes'
-# scope stays that of tools/probes/check.rows.
+# Rows of the STM32MP257F-DK probes.
 
 # mp2_bootstate's console reader (verdicts.py) on canned logs: pass at each
 # level, a verdict that disagrees with its counts, FAIL, cut short, usage.
 # Host only, offline.
 row: tools   mp2_bootstate verdicts.py on canned consoles (offline)
 run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts_selftest.sh
-scope: samples
 
 # mp2_bootstate's image: the probe with the board layer's boot-state
 # readings (CONFIG_YAKOGL_STM32MP2_BOOTSTATE) and YakoGL's DK profile.
@@ -17,7 +15,6 @@ scope: samples
 row: zephyr  stm32mp257f_dk mp2_bootstate image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35
   tools/probes/stm32mp257f_dk/mp2_bootstate stm32mp257f_dk-mp2_bootstate
-scope: vivante drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
 # The DK's board-session images: the return trial (mp2_hello, built with the
@@ -25,26 +22,22 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 # identity and GPU power probes.
 row: zephyr  stm32mp257f_dk mp2_hello image (the return trial, the watchdog marker), -Werror on our C files
 run: zephyr_stm32mp2_hello_image
-scope: vivante gltest drivers samples
 
 row: zephyr  stm32mp257f_dk mp2_identify image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_identify
   stm32mp257f_dk-mp2_identify
-scope: vivante gltest drivers samples
 
 row: zephyr  stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_gpu
   stm32mp257f_dk-mp2_gpu
-scope: vivante gltest drivers samples
 
 # mp2_bootstate_sweep's console reader (verdicts.py) on canned logs: a whole
 # sweep, a level in one column parity, a step that disagrees with its
 # counts, counts that do not add up, steps out of order, a failed re-init,
 # cut short, usage. Host only, offline. It sources the check helper
-# tools/selftest_checks.sh (scope tools), so a change of the helper reaches it.
+# tools/selftest_checks.sh, so a change of the helper reaches it.
 row: tools   mp2_bootstate_sweep verdicts.py on canned consoles (offline)
 run: selftest_row tools/probes/stm32mp257f_dk/mp2_bootstate_sweep/verdicts_selftest.sh
-scope: samples tools
 
 # mp2_bootstate_sweep's image: mp2_bootstate's sources and configuration with
 # the driver's re-init entry (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP), which
@@ -54,5 +47,4 @@ scope: samples tools
 row: zephyr  stm32mp257f_dk mp2_bootstate_sweep image, -Werror on our C files
 run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35
   tools/probes/stm32mp257f_dk/mp2_bootstate_sweep stm32mp257f_dk-mp2_bootstate_sweep
-scope: vivante drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

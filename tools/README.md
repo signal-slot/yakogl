@@ -693,7 +693,7 @@ layer's `mp2: ...: PSCI SYSTEM_RESET` end line and the probe's `PASS`/`FAIL`
 line; the verdict line has board.sh's shape. `tools/board_stm32mp2_selftest.sh`
 runs every verb under `--dry-run` with the board tools stubbed, the
 environment edits on a synthetic image and synthetic consoles through the
-verdict (a `tools/check.sh` row, scope tools).
+verdict (a `tools/check.sh` row).
 
 ## board-stm32mp2-uboot.sh — the STM32MP257F-DK's typed U-Boot one-shot
 

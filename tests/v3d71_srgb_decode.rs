@@ -27,7 +27,7 @@
 //! the texture's, SKIP_DECODE on an RGBA8 texture (no change), and the
 //! default when the extension is not exposed.
 //!
-//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_table_rig;

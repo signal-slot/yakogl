@@ -8,7 +8,7 @@
 # on fixtures with known times. A few awk runs, no build.
 # gate-row: row: tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks
 # gate-row: run: tools/check_lockwait_selftest.sh
-# gate-row: scope: tools local
+# gate-row: scope: local
 #
 # Pins tools/check.sh's lock-wait summary (lockwait_summary), the lines every
 # run prints before its verdict: the row-minutes the rows waited on the pool,

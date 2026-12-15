@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-scope: mali
-
 # yakogl-shaderc-mali, the code generator, is a package of its own
 # (lib.rs), above yakogl-shaderc: these rows lint it with every target, in
 # the two feature sets the library is linted in on the Mali. Its test binary
@@ -14,9 +12,8 @@ scope: mali
 row: clippy  yakogl-shaderc-mali host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-shaderc-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
-scope: mali local
+scope: local
 
 row: clippy  yakogl-shaderc-mali host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 run: cargo clippy -p yakogl-shaderc-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
-scope: mali
