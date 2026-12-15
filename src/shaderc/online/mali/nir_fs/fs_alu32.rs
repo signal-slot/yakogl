@@ -552,11 +552,66 @@ impl<'s> Fs<'s> {
                 self.op32(Alu::Fneg, [v, Val::Undef, Val::Undef], id)?;
             }
         }
+        /* a vector sum of products that share a factor in every lane (a
+         * highp matrix over a float, its columns summed: `res[0] + res[1]
+         * + res[2]`): `fadd(fmul(a, b), fmul(a, c))` is `fmul(a, fadd(b,
+         * c))` (nir_opt_algebraic.py:246) on the vector, each operand
+         * bound in nir_search's order ([`Fs::shared_factor32`]), so a
+         * three-term sum is `fadd(c, fadd(a, b))`; every lane's sum, then
+         * every lane's product (deqp_arithres_matdiv_hp_mat3_float:
+         * `FADD.f32 r1, u5.w0, r1^` to `r3, u6.w0, r3^`, then three
+         * `FMA.f32 r, r0, r^, 0x0.neg`; deqp_ar4dyn_mat3_float the same of
+         * the varying's lanes) */
+        if a == AluOp::Fadd && w > 1 {
+            let mut terms = [(Val::Undef, Val::Undef, Val::Undef); 4];
+            if (0..w.min(4)).all(|i| self.shared_factor32(lane(0, i), lane(1, i)).is_some()) {
+                for (i, t) in terms.iter_mut().enumerate().take(w.min(4)) {
+                    *t = self.shared_factor32(lane(0, i), lane(1, i)).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                }
+                let u = Val::Undef;
+                let mut sums = [Val::Undef; 4];
+                for (s, &(_, b, c)) in sums.iter_mut().zip(&terms).take(w.min(4)) {
+                    *s = self.op32(Alu::Fadd, [b, c, u], id)?;
+                }
+                let mut out = [Val::Undef; 4];
+                for ((o, &(x, ..)), &s) in out.iter_mut().zip(&terms).zip(&sums).take(w.min(4)) {
+                    *o = self.op32(Alu::Fmul, [x, s, u], id)?;
+                }
+                return Ok(out);
+            }
+        }
         let saved = self.nir.nonuniform_const;
         self.nir.nonuniform_const = nonuniform;
         let r = self.alu32_lanes(m, a, srcs, vals, id, w);
         self.nir.nonuniform_const = saved;
         r
+    }
+
+    /// `x` and `y` are fp32 products that share a factor `a`, one of them
+    /// of no constant: Some((`a`, `b`, `c`)) of `fmul(a, fadd(b, c))`, the
+    /// operands bound in nir_search's order (nir_search.c:660-672, :360-376:
+    /// bit 0 of `comb` flips the `fadd`'s sources, bit 1 the first
+    /// product's, bit 2 the second's; the first `comb` that binds one `a`
+    /// in both wins), as [`Fs::shared_factor`] binds the fp16 ones.
+    pub(super) fn shared_factor32(&self, x: Val, y: Val) -> Option<(Val, Val, Val)> {
+        let prod = |v: Val| match v {
+            Val::Lane(n, _) => match self.nir.nodes[n as usize] {
+                NirNode { kind: Kind::Alu(Alu::Fmul), src: [a, b, _], bits: 32, width: 1 } => Some([a, b]),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (p, q) = (prod(x)?, prod(y)?);
+        let k = |v: Val| matches!(v, Val::Const(_));
+        if p.iter().any(|&a| k(a)) || q.iter().any(|&a| k(a)) {
+            return None;
+        }
+        (0..8u32).find_map(|comb| {
+            let (s0, s1) = if comb & 1 == 0 { (p, q) } else { (q, p) };
+            let f = |v: [Val; 2], bit: u32| if comb & bit == 0 { v } else { [v[1], v[0]] };
+            let ([a, b], [a2, c]) = (f(s0, 2), f(s1, 4));
+            (a == a2).then_some((a, b, c))
+        })
     }
 
     /// `m * v` by a constant `v` ([`const_mat_chain`]'s `terms`, column j

@@ -55,9 +55,9 @@ plain draw is the reference of these pairs too.
 
 | reference | `fs.fragment` words | tip |
 |---|---|---|
-| `mat3_float` | 24 (uniform sibling: 21) | **compiles, differs** in 6 words (DIFFERS) |
-| `mat3_mat3` | 30 (uniform sibling: 27) | refused, `MaliError::Arithmetic` |
-| `assign_mat3` | 30 | refused, `MaliError::Arithmetic` |
+| `mat3_float` | 24 (uniform sibling: 21) | byte-equal (`LOWERED`, plan #494 `fix-fs-frcp32-hp`) |
+| `mat3_mat3` | 30 (uniform sibling: 27) | byte-equal (`LOWERED`, plan #494 `fix-fs-frcp32-hp`) |
+| `assign_mat3` | 30 | byte-equal (`LOWERED`, plan #494 `fix-fs-frcp32-hp`) |
 
 `mat3_float`: `FRCP.f32.discard r0, u2.w0`, then the three varying loads
 `LD_VAR_BUF_IMM.f32.slot{0,1,2}` interleaved with the column sums. Mesa again
