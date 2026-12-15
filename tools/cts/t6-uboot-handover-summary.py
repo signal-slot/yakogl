@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """The measured U-Boot hand-over of the NanoPC-T6 as one plain-text block.
 
-    python3 -I tools/cts/t6-uboot-handover-summary.py READS GO [GO ...]
+    python3 -I tools/cts/t6-uboot-handover-summary.py [--handover-from PRIOR] READS GO [GO ...]
 
 READS is a prompt-reads record (driver/tools/uboot-t6/prompt-reads.sh): the
 directory, or its answers.txt ("## command" and the command's output, as
@@ -18,6 +18,14 @@ alone reads "not read" for every hand-over line. More than one GO may be
 given (t6_cold for its WDT0 and display lines, t6_gpu for the hand-over): each
 field is taken from the first record that has its line, and with more than
 one GO the line says "[from RECORD]". With one GO the output is as before.
+
+--handover-from PRIOR names an earlier go record (a directory or its image.log,
+normally a t6_gpu go record) that the hand-over lines (gpu_clock_set, supply,
+PD_GPU, CRU, GPU PLL, the clock stop) are taken from; a later session's records
+do not repeat them. Every such line then ends "[from PRIOR]", the records line
+and a header line name PRIOR, and its verdict is listed. The WDT0, stop, GIC,
+CNTFRQ and feeder lines still come from the GO records. Without the option
+nothing changes.
 
 The block gives
   - the prompt reads and what they say: PD_GPU (the PMU words, decided as
@@ -77,8 +85,9 @@ class Go:
     """The go records, searched in the order given. search() returns the
     match of the first record that has it; src() names that record."""
 
-    def __init__(self, recs):
+    def __init__(self, recs, force_src=False):
         self.recs = recs  # [(name, image.log text, verdict text or None)]
+        self.force_src = force_src  # --handover-from: every line names its record
         self.last = None
 
     def search(self, rx):
@@ -93,7 +102,9 @@ class Go:
     def src(self):
         """' [from NAME]' for the record of the last match when there are
         several records, else ''."""
-        return " [from %s]" % self.last if len(self.recs) > 1 and self.last else ""
+        if not self.last or (len(self.recs) < 2 and not self.force_src):
+            return ""
+        return " [from %s]" % self.last
 
 
 class Refused(Exception):
@@ -360,28 +371,34 @@ HINT = ("  hint: no hand-over line in the go record(s): t6_cold prints only the 
         "pass the t6_gpu go record (more than one GO is accepted)")
 
 
-def go_block(img):
+def go_block(img, ho=None):
+    """img: the go records (WDT0, stop, verdict); ho: where the hand-over lines
+    are searched (the --handover-from record, else the same as img)."""
+    ho = ho or img
     L = ["Hand-over as the image found and set it (go record)"]
+    if ho is not img:
+        L.append("hand-over lines (gpu_clock_set, supply, PD_GPU, CRU) are from the named record %s; "
+                 "each says so" % ho.recs[0][0])
     L.append("gpu_clock_set:")
-    L += clock_block(img)
+    L += clock_block(ho)
     L.append("GPU supply:")
-    L += supply_block(img)
+    L += supply_block(ho)
     L.append("PD_GPU:")
-    L += pd_block(img)
-    cru = img.search(CRU_RX)
+    L += pd_block(ho)
+    cru = ho.search(CRU_RX)
     L.append("CRU at hand-over: %s" % (NR if cru is None else "CLKSEL_CON(158) 0x%s (159) 0x%s CLKGATE_CON(66) 0x%s "
                                        "MODE_CON0 0x%s PLL_CON 0x%s 0x%s 0x%s: clk_gpu_src %s Hz%s" % (
-                                           cru.groups() + (img.src(),))))
-    if not any(img.search(r) for r in (CLK_RX, RK_RX, CRU_RX, EN_RX)) and not img.search(PD_RX):
+                                           cru.groups() + (ho.src(),))))
+    if not any(ho.search(r) for r in (CLK_RX, RK_RX, CRU_RX, EN_RX)) and not ho.search(PD_RX):
         L.append(HINT)
     L.append("WDT0 in the image:")
     L += wdt_block(img)
     st = img.search(STOP_RX)
     L.append("image stop: %s" % ("none printed" if st is None else "stop %s (%s), refusal %s, detail 0x%s%s" % (
         st.groups() + (img.src(),))))
-    for name, _, verdict in img.recs:
+    for name, _, verdict in img.recs + (ho.recs if ho is not img else []):
         last = [x for x in (verdict or "").splitlines() if x.strip()]
-        L.append("verdict%s: %s" % (" (%s)" % name if len(img.recs) > 1 else "", NR if not last else last[-1].strip()))
+        L.append("verdict%s: %s" % (" (%s)" % name if len(img.recs) > 1 or ho is not img else "", NR if not last else last[-1].strip()))
     return L
 
 
@@ -439,7 +456,7 @@ def tail_block(reads_text, img):
     return L
 
 
-def summary(reads_arg, go_args):
+def summary(reads_arg, go_args, prior_arg=None):
     rname, rf = locate(reads_arg, "answers.txt")
     recs = []
     for go_arg in go_args:
@@ -449,27 +466,45 @@ def summary(reads_arg, go_args):
             scan(gf["verdict.txt"], "verdict.txt")
         recs.append((gname, gf["image.log"], gf["verdict.txt"]))
     go = Go(recs)
+    ho = None
+    if prior_arg:
+        pname, pf = locate(prior_arg, "image.log", ("verdict.txt",))
+        scan(pf["image.log"], "image.log")
+        if pf["verdict.txt"]:
+            scan(pf["verdict.txt"], "verdict.txt")
+        ho = Go([(pname, pf["image.log"], pf["verdict.txt"])], force_src=True)
     ans, notes = sections(rf["answers.txt"])
     # Only the md.l answers are scanned: printenv and bdinfo carry the board's
     # own MAC and IP, and are never read here.
     scan("\n".join(v for k, v in ans.items() if k.startswith("md.l ")), "the md.l answers")
     out = ["NanoPC-T6 U-Boot hand-over, measured",
-           "records: prompt reads %s; go %s" % (rname, ", ".join(r[0] for r in recs)),
+           "records: prompt reads %s; go %s%s" % (rname, ", ".join(r[0] for r in recs),
+                                                  "; hand-over lines from %s" % ho.recs[0][0] if ho else ""),
            "",
            "Prompt reads (U-Boot's state before go)"]
     out += reads_block(ans, notes)
     out.append("")
-    out += go_block(go)
+    out += go_block(go, ho)
     out += tail_block(rf["answers.txt"], go)
     return "\n".join(out) + "\n"
 
 
 def main(argv):
-    if len(argv) < 3 or argv[1] in ("-h", "--help"):
+    args, prior = [], None
+    it = iter(argv[1:])
+    for a in it:
+        if a == "--handover-from":
+            prior = next(it, None)
+        elif a.startswith("--handover-from="):
+            prior = a.split("=", 1)[1]
+        else:
+            args.append(a)
+    if len(args) < 2 or args[0] in ("-h", "--help") or prior == "" or (
+            "--handover-from" in argv and prior is None):
         sys.stderr.write(__doc__)
         return 2
     try:
-        sys.stdout.write(summary(argv[1], argv[2:]))
+        sys.stdout.write(summary(args[0], args[1:], prior))
     except Refused as e:
         sys.stderr.write("t6-uboot-handover-summary: %s\n" % e)
         return 3

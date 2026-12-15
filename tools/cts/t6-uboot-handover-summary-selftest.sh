@@ -334,6 +334,43 @@ has "two records: second verdict" "verdict (20261125-1020-t6_gpu-move-0123abcd):
 hasnt "two records: no hint" "hint:"
 run "$R" "$RCold" "$W/nowhere"; rc_is "second go record unreadable: exit 4" 4
 
+# 8b. --handover-from: hand-over lines from a named earlier go record
+S6="$HERE/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu"
+S6N=$(basename "$S6")
+run --handover-from "$RC2" "$R" "$RCold"
+rc_is "handover-from: exit 0" 0
+has "handover-from: header names the record" "hand-over lines (gpu_clock_set, supply, PD_GPU, CRU) are from the named record 20261125-1020-t6_gpu-move-0123abcd"
+has "handover-from: records line" "; hand-over lines from 20261125-1020-t6_gpu-move-0123abcd"
+has "handover-from: clock line has its source" "both words read back [from 20261125-1020-t6_gpu-move-0123abcd]"
+has "handover-from: RK806 line has its source" "675000 uV [from 20261125-1020-t6_gpu-move-0123abcd]"
+has "handover-from: PD_GPU line has its source" ": off or idle [from 20261125-1020-t6_gpu-move-0123abcd]"
+has "handover-from: CRU line has its source" "clk_gpu_src 300000000 Hz [from 20261125-1020-t6_gpu-move-0123abcd]"
+has "handover-from: WDT0 arm stays with the go record" "rc 0, CR 0x00000009, period 22369 ms"
+hasnt "handover-from: WDT0 arm not tagged" "period 22369 ms [from"
+has "handover-from: prior verdict listed" "verdict (20261125-1020-t6_gpu-move-0123abcd): VERDICT t6_gpu PASS"
+hasnt "handover-from: no hint" "hint:"
+run --handover-from="$RC2" "$R" "$RCold"
+rc_is "handover-from=: exit 0" 0
+has "handover-from=: same source" "both words read back [from 20261125-1020-t6_gpu-move-0123abcd]"
+run "$R" "$RCold"
+has "no option: t6_cold alone still reads not read" "gpu_clock_set: not read"
+hasnt "no option: no source tags" "[from "
+if [ -d "$S6" ]; then
+	run --handover-from "$S6" "$R" "$RCold"
+	rc_is "s6 record as prior: exit 0" 0
+	has "s6 record as prior: names it" "hand-over lines from $S6N"
+	has "s6 record as prior: clock line sourced" "[from $S6N]"
+	hasnt "s6 record as prior: no hint" "hint:"
+	run --handover-from "$S6/image.log" "$R" "$RCold"
+	rc_is "s6 image.log as prior: exit 0" 0
+	has "s6 image.log as prior: sourced" "[from $S6N]"
+else
+	bad "s6 record missing: $S6"
+fi
+run --handover-from "$W/nowhere" "$R" "$RCold"; rc_is "prior unreadable: exit 4" 4
+run --handover-from; rc_is "handover-from without a value: exit 2" 2
+run --handover-from "$RC2" "$R"; rc_is "handover-from with no go record: exit 2" 2
+
 # 9. usage and unreadable
 run; rc_is "no arguments: exit 2" 2
 run "$W/nowhere" "$RC1"; rc_is "no answers.txt: exit 4" 4
