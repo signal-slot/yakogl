@@ -150,10 +150,12 @@ pub(super) type Rewritten<'s> = (&'s [IrOp], Shape<'s>);
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Shape<'s> {
     pub comps: &'s [u8],
-    /// The exact widths ([`Module::lanes_of`]) of a vertex shader's
-    /// instructions the passes left as they were, 0 for one they rewrote;
-    /// empty for a fragment shader, whose walk reads them everywhere
-    /// (nir_fs.rs `width_of`) and is built against none after the passes.
+    /// The exact widths ([`Module::lanes_of`]) of the instructions the
+    /// passes left as they were (renumbered by [`ilt_trees`] or not), 0
+    /// for one they rewrote or added; empty when the front end gave none.
+    /// A fragment shader's walk reads them everywhere (nir_fs/layout.rs
+    /// `width_of`, [`Module::comps_of`] where 0): a scalar built-in of a
+    /// stage the passes rewrote is one lane, as in one they did not.
     pub lanes: &'s [u8],
     pub nodes: Option<(&'s [IrNode], Range)>,
     pub prec: &'s [Prec],
@@ -177,9 +179,9 @@ impl<'s> Shape<'s> {
         /* The passes carry the precision tables entry for entry (ir.rs
          * `Module::prec`): each rewrite stays inside one tree, and a new
          * or moved instruction takes its tree's class. They add no local.
-         * The exact widths (`lanes`) are carried for a vertex shader's
-         * instructions the passes did not rewrite ([`Shape::lanes`]); a
-         * reader that needs one elsewhere refuses. */
+         * The exact widths (`lanes`) are carried for the instructions
+         * the passes did not rewrite ([`Shape::lanes`]); a reader that
+         * needs one elsewhere refuses. */
         Module {
             instrs,
             comps: self.comps,
@@ -244,7 +246,7 @@ fn run<'s>(
                 comps: t.comps,
                 nodes: t.nodes,
                 body: t.body,
-                lanes: &[],
+                lanes: t.lanes,
                 prec: t.prec,
                 local_prec,
                 origin: &[],
@@ -309,11 +311,15 @@ fn run<'s>(
     }
     let Tree { instrs, comps, prec, .. } = t;
     let local_prec = if prec.is_empty() { &[] } else { &*local_prec };
-    /* a vertex shader keeps the exact width of every instruction the passes
-     * left alone (same op, same sources, same width): the walk's constant
-     * folds ask it of a built-in's result (nir.rs, the libm fold of a lane
-     * past a `log` of a constant `vec2`) */
-    let keep = m.stage == crate::shaderc::SHC_STAGE_VERTEX && trees.is_none() && m.lanes.len() == n;
+    /* every instruction the passes left alone (same op, same sources, same
+     * width) keeps its exact width, as the stage without the passes has
+     * it: the vertex walk's constant folds ask it of a built-in's result
+     * (nir.rs, the libm fold of a lane past a `log` of a constant `vec2`),
+     * the fragment walk of every value (nir_fs/layout.rs `width_of`: a
+     * scalar `inversesqrt` of a constant is one lane, not the blanket
+     * four). After [`ilt_trees`], `m` is its renumbered stage and its
+     * table is carried there by the same rule. */
+    let keep = m.lanes.len() == n;
     let lanes = scratch.alloc_filled(if keep { n } else { 0 }, 0u8).map_err(oom)?;
     for (i, l) in lanes.iter_mut().enumerate() {
         if instrs[i] == m.instrs[i] && comps[i] == m.comps_of(ValueId(i as u32)) {
@@ -353,6 +359,10 @@ const NONE: u32 = u32::MAX;
 struct Trees<'s> {
     instrs: &'s [IrOp],
     comps: &'s [u8],
+    /// The exact widths of the instructions the ladders left as they were,
+    /// by their new numbers (0 for one rewritten or added); empty when the
+    /// stage had none ([`Shape::lanes`]).
+    lanes: &'s [u8],
     nodes: &'s [IrNode],
     body: Range,
     prec: &'s [Prec],
@@ -993,11 +1003,19 @@ fn ilt_trees<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<Option<Trees<'s>
     let fin = scratch.alloc_filled(total as usize, IrOp::ConstI32([0; 4])).map_err(oom)?;
     let fcomps = scratch.alloc_filled(total as usize, 4u8).map_err(oom)?;
     let fprec = scratch.alloc_filled(if prec.is_empty() { 0 } else { total as usize }, Prec::None).map_err(oom)?;
+    let laned = m.lanes.len() == n;
+    let flanes = scratch.alloc_filled(if laned { total as usize } else { 0 }, 0u8).map_err(oom)?;
     for (old, &new) in map.iter().enumerate() {
         if new == NONE {
             continue;
         }
         let mut op = instrs[old];
+        /* a width the ladder left alone: the old instruction as it was */
+        if let Some(l) = flanes.get_mut(new as usize) {
+            if old < n && op == m.instrs[old] && comps[old] == m.comps_of(ValueId(old as u32)) {
+                *l = m.lanes[old];
+            }
+        }
         let lost = core::cell::Cell::new(false);
         let to = |s: &mut Src| match map.get(s.val.0 as usize) {
             Some(&v) if v != NONE => s.val = ValueId(v),
@@ -1025,7 +1043,7 @@ fn ilt_trees<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<Option<Trees<'s>
             *p = q;
         }
     }
-    Ok(Some(Trees { instrs: fin, comps: fcomps, nodes: &out[..nout], body, prec: fprec }))
+    Ok(Some(Trees { instrs: fin, comps: fcomps, lanes: flanes, nodes: &out[..nout], body, prec: fprec }))
 }
 
 /// The stage's nodes with each ladder's span replaced by its new nodes.
