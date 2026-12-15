@@ -44,3 +44,9 @@ run: selftest_row tools/cts/deqp-uart-tally-split-selftest.sh
 # changes nothing, undo restores the bytes, a missing address or size is refused.
 row: tools   selftest_am62p_ramlog_reserve.sh (the AM62P RAM-ring reservation install/undo on a fake boot directory)
 run: selftest_row tools/cts/selftest_am62p_ramlog_reserve.sh
+
+# mali-refusal-family.py: each case of an OK3572 gles2 slice with the MaliError
+# family of its refusal, on a made-up slice (banner, probes, a cut message, a
+# link refusal, a result line split by the watchdog line).
+row: tools   mali-refusal-family selftest (refusal family per case, probes apart)
+run: python3 -I tools/cts/testdata/mali-refusal-family/selftest.py
