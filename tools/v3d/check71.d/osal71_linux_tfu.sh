@@ -487,7 +487,7 @@ fi
 
 # the checks' lines on stdout; the OSAL's log lines (osal(linux): ...) and
 # any sanitizer report on stderr, shown when the run fails
-ASAN_OPTIONS=detect_leaks=0 "$dir/check" "$@" >"$dir/run.log" 2>"$dir/stderr.log"
+ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}detect_leaks=0" "$dir/check" "$@" >"$dir/run.log" 2>"$dir/stderr.log"
 rc=$?
 last=$(tail -1 "$dir/run.log")
 if [ "$rc" != 0 ] || ! [[ "$last" =~ ^osal71_linux_tfu:\ ([0-9]+)\ of\ ([0-9]+)\ checks,\ 0\ failed$ ]] ||
