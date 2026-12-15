@@ -270,9 +270,10 @@ pub(super) fn instr_builtin(
          * select (deqp_arith_op_binary_not_equal_fs_{mediump,highp},
          * op_float_notequal_fs_*: `FCMP_OR.f32.ne.m1 r0, r4^, r0^`, then
          * `MUX.v2i16 r0, 0x0, 0x3C000000.h11, r0^.h00`). The lanes are
-         * read raw, so a highp varying does not make the shader mixed;
-         * another operand (a computed fp16 lane, a uniform) has no
-         * reference */
+         * read raw, so a highp varying does not make the shader mixed.
+         * A varying's lane against a constant or a uniform, or an
+         * integer's float against a constant, is [`super::fne_mixed`]'s;
+         * another operand (a computed fp16 lane) has no reference */
         ir::Op::Alu(AluOp::Fne, s) => {
             let w = width_of(m, ir::ValueId(id.0));
             let varying = |f: &Fs<'_>, v: Val| f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
@@ -285,7 +286,8 @@ pub(super) fn instr_builtin(
                     return Err(MaliError::ColourForm);
                 }
                 if !varying(f, x) || !varying(f, y) {
-                    return Err(MaliError::Arithmetic);
+                    *o = super::fne_mixed::fne_mixed(f, x, y, at)?.ok_or(MaliError::Arithmetic)?;
+                    continue;
                 }
                 *o = f.op32(Alu::Fcmp(Cmpf::Ne), [x, y, Val::Undef], at)?;
             }
