@@ -3,6 +3,7 @@
 //! Constant folding at fp16 and fp32 as Mesa's front end and NIR fold.
 
 use super::*;
+use crate::shaderc::online::mesa_fold;
 
 pub(super) const F32_ONE: u32 = 0x3f80_0000;
 pub(super) const F32_MINUS_ONE: u32 = 0xbf80_0000;
@@ -312,6 +313,14 @@ pub(super) fn const_tree32(m: &Module<'_>, s: ir::Src, i: usize, depth: u8) -> O
             let (v, _) = const_tree32(m, x[0], c, depth + 1)?;
             (f32::from_bits(crate::shaderc::online::fold::fold_float(AluOp::Frsq, v.to_bits(), 0, 0)?), true)
         }
+        /* `log2`, `exp2`: the folder's `log2f`, `exp2f`
+         * (ir_expression_operation.py :457-458, [`mesa_fold::fold_glsl`]);
+         * a result that is not zero or a normal float is refused below */
+        ir::Op::Alu(a @ (AluOp::Flog2 | AluOp::Fexp2), x) => {
+            let (v, _) = const_tree32(m, x[0], c, depth + 1)?;
+            let f = if a == AluOp::Flog2 { mesa_fold::Libm::Log2 } else { mesa_fold::Libm::Exp2 };
+            (mesa_fold::fold_glsl(f, v, 0.0), true)
+        }
         ir::Op::Alu(AluOp::Fsqrt, x) => {
             let (v, _) = const_tree32(m, x[0], c, depth + 1)?;
             if v < 0.0 {
@@ -330,22 +339,77 @@ pub(super) fn const_tree32(m: &Module<'_>, s: ir::Src, i: usize, depth: u8) -> O
             let (v, b) = const_tree32(m, x[0], c, depth + 1)?;
             (-v, b)
         }
-        /* a global `const` (glmark2's `const vec4 LightSourcePosition`):
-         * the front end's local, stored once, by a constant */
+        /* a global `const` (glmark2's `const vec4 LightSourcePosition`)
+         * or a constructor's temporary (`vec4(..)`, one store a lane):
+         * the front end's local, its lane stored once, by a constant */
         ir::Op::LoadLocal { local, index: None, .. } => {
-            let mut stores = m.instrs.iter().filter_map(|op| match *op {
-                ir::Op::StoreLocal { local: l, index, src, write_mask } if l == local => Some((index, src, write_mask)),
-                _ => None,
-            });
-            let (None, src, mask) = stores.next()? else { return None };
-            if stores.next().is_some() || mask >> c & 1 == 0 {
-                return None;
-            }
+            let src = lane_store(m, local, c, s.val)?;
             const_tree32(m, src, c, depth + 1)?
         }
+        /* a conversion of an int or bool constant expression
+         * (`float(int(2.0))`, `vec3(int(false) - int(2), ..)`) */
+        ir::Op::Alu(AluOp::I2f | AluOp::B2f, x) => (int_tree32(m, x[0], c, depth + 1)? as f32, false),
         _ => return None,
     };
     nir::plain(r.0.to_bits()).then_some(r)
+}
+
+/// The source of the one store to `local` that writes lane `c`, before
+/// the load `at`: None when the local is written at an index, or another
+/// store writes that lane too.
+fn lane_store(m: &Module<'_>, local: ir::LocalId, c: usize, at: ir::ValueId) -> Option<ir::Src> {
+    let mut lane = m.instrs.iter().enumerate().filter_map(|(k, op)| match *op {
+        ir::Op::StoreLocal { local: l, index: Some(_), .. } if l == local => Some(None),
+        ir::Op::StoreLocal { local: l, index: None, src, write_mask } if l == local && write_mask >> c & 1 != 0 => {
+            Some(Some((k, src)))
+        }
+        _ => None,
+    });
+    let (k, src) = lane.next()??;
+    if lane.next().is_some() || k >= at.0 as usize {
+        return None;
+    }
+    Some(src)
+}
+
+/// Lane `i` of the int or bool IR source `s` as the front end folds a
+/// constant expression of the GLSL source (a bool 1 or 0), for
+/// [`const_tree32`]'s conversions: None when a leaf is not a constant, an
+/// operation is not one of these or overflows, or the tree is deeper than 8.
+fn int_tree32(m: &Module<'_>, s: ir::Src, i: usize, depth: u8) -> Option<i32> {
+    if depth > 8 {
+        return None;
+    }
+    let c = s.swizzle[i] as usize & 3;
+    let int = |k: usize, x: &[ir::Src; 3]| int_tree32(m, x[k], c, depth + 1);
+    let float = |k: usize, x: &[ir::Src; 3]| const_tree32(m, x[k], c, depth + 1).map(|v| v.0);
+    Some(match *m.def(s.val)? {
+        ir::Op::ConstI32(v) => v[c],
+        ir::Op::ConstBool(v) => i32::from(v[c]),
+        ir::Op::Alu(AluOp::B2i, x) => int(0, &x)?,
+        ir::Op::Alu(AluOp::Iadd, x) => int(0, &x)?.checked_add(int(1, &x)?)?,
+        ir::Op::Alu(AluOp::Imul, x) => int(0, &x)?.checked_mul(int(1, &x)?)?,
+        ir::Op::Alu(AluOp::Ineg, x) => int(0, &x)?.checked_neg()?,
+        ir::Op::Alu(AluOp::Ilt, x) => i32::from(int(0, &x)? < int(1, &x)?),
+        ir::Op::Alu(AluOp::Ile, x) => i32::from(int(0, &x)? <= int(1, &x)?),
+        ir::Op::Alu(AluOp::Ieq, x) => i32::from(int(0, &x)? == int(1, &x)?),
+        ir::Op::Alu(AluOp::Ine, x) => i32::from(int(0, &x)? != int(1, &x)?),
+        ir::Op::Alu(AluOp::Flt, x) => i32::from(float(0, &x)? < float(1, &x)?),
+        ir::Op::Alu(AluOp::Fle, x) => i32::from(float(0, &x)? <= float(1, &x)?),
+        ir::Op::Alu(AluOp::Feq, x) => i32::from(float(0, &x)? == float(1, &x)?),
+        ir::Op::Alu(AluOp::Fne, x) => i32::from(float(0, &x)? != float(1, &x)?),
+        ir::Op::Alu(AluOp::F2b, x) => i32::from(float(0, &x)? != 0.0),
+        ir::Op::Alu(AluOp::I2b, x) => i32::from(int(0, &x)? != 0),
+        ir::Op::Alu(AluOp::F2i, x) => {
+            let v = crate::shaderc::online::fmath::trunc(float(0, &x)?);
+            if !(-2_147_483_648.0..2_147_483_648.0).contains(&v) {
+                return None;
+            }
+            v as i32
+        }
+        ir::Op::LoadLocal { local, index: None, .. } => int_tree32(m, lane_store(m, local, c, s.val)?, c, depth + 1)?,
+        _ => return None,
+    })
 }
 
 /// Lane `i` of IR source `s` in a mediump shader as Mesa folds a tree of
@@ -440,7 +504,7 @@ pub(super) fn tree_width(m: &Module<'_>, id: ir::ValueId, depth: u8) -> usize {
     }
     match m.def(id) {
         Some(ir::Op::LoadLocal { comps, .. }) => usize::from(*comps).min(w),
-        Some(ir::Op::Alu(_, x)) => x
+        Some(ir::Op::Alu(a, x)) => x[..ir_arity(*a)]
             .iter()
             .map(|s| if s.swizzle.iter().all(|&l| l == s.swizzle[0]) { 1 } else { tree_width(m, s.val, depth + 1) })
             .max()
@@ -506,7 +570,7 @@ pub(super) fn fold_const32(a: AluOp, x: Val, y: Val) -> Result<u32, MaliError> {
 /// the pair graph takes z's product as the x lane's half (so it does with
 /// the constant written out, a defect of its own).
 pub(super) fn builtin16(m: &Module<'_>, id: u32) -> Option<Result<[Val; 4], MaliError>> {
-    let w = width_of(m, ir::ValueId(id));
+    let w = tree_width(m, ir::ValueId(id), 0);
     let s = ir::Src::id(ir::ValueId(id));
     let mut out = [Val::Undef; 4];
     let mut any = false;
@@ -518,10 +582,35 @@ pub(super) fn builtin16(m: &Module<'_>, id: u32) -> Option<Result<[Val; 4], Mali
     if !any {
         return None;
     }
-    if (0..w).any(|i| (i + 1..w).any(|j| j / 2 != i / 2 && out[i] == out[j])) {
+    let read = read_lanes(m, ir::ValueId(id));
+    let both = |i: usize, j: usize| read >> i & read >> j & 1 != 0;
+    if (0..w).any(|i| (i + 1..w).any(|j| j / 2 != i / 2 && out[i] == out[j] && both(i, j))) {
         return Some(Err(MaliError::Arithmetic));
     }
     Some(Ok(out))
+}
+
+/// The lanes of value `v` some instruction reads, as a mask: a store's
+/// the lanes its mask writes from, every lane for any other reader (an
+/// ALU operation's pair graph, [`builtin16`]).
+fn read_lanes(m: &Module<'_>, v: ir::ValueId) -> u8 {
+    let mut read = 0u8;
+    for op in m.instrs.iter() {
+        if let ir::Op::StoreLocal { index: None, src, write_mask, .. } = *op {
+            if src.val == v {
+                for k in (0..4).filter(|&k| write_mask >> k & 1 != 0) {
+                    read |= 1 << (src.swizzle[k] & 3);
+                }
+                continue;
+            }
+        }
+        op.for_each_src(|x| {
+            if x.val == v {
+                read = 0xf;
+            }
+        });
+    }
+    read
 }
 
 /// An fp32 constant rounded once to fp16 (lower_precision's constant,

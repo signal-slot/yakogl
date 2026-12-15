@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A reduced shape of the -0.0 fold rule of plan #494 item negzero-fs (tools/mali/testdata/deqp_negzero_fs_allfeat_fragment_5/85); Mesa 26.2.1 reference drawn with tools/mali/deqp_ref.sh --instrument shim (G610 drm-shim).
