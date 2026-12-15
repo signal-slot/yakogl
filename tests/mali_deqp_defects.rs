@@ -28,15 +28,12 @@
 //!   (`state_query.shader.program_active_uniform_types`, its `float`
 //!   section), byte-equal since the fix.
 //!
-//! The `encode` and `lanecycle` references are not byte-equal at the tip:
-//! each of those tests is ignored with its outcome quoted. The `lanecycle`
-//! ones compile with other words than Mesa's ([`DIFFERS`]: the cycle is
-//! gone, plan #402 fix-irindex): the walk folds lane w's `(2.0 * b) * 0.0`
-//! to the constant 0.0 (the value but for the sign of a zero or a NaN),
-//! where Mesa keeps it a product of the pair (plan #494 fix-ba65-regress,
-//! which undid the refusal of plan #336's bx49-fold-fix;
-//! tests/mali_ba65_regress.rs). The lowering removes the `ignore` and the
-//! entry in `PINNED` or `DIFFERS` together.
+//! The `encode` references are not byte-equal at the tip: each of those
+//! tests is ignored with its outcome quoted. The `lanecycle` ones are
+//! byte-equal since plan #494's fix-zero-kept: lane w's `(2.0 * b) * 0.0`
+//! is kept a product of the pair as Mesa keeps it (the cycle went with
+//! plan #402 fix-irindex; tests/mali_deqp_zero_kept.rs). The lowering
+//! removes the `ignore` and the entry in `PINNED` or `DIFFERS` together.
 //! `defects_pinned` runs now: it asserts each pinned reference's refusal,
 //! that each of `DIFFERS` compiles and differs, and names every one that
 //! moved.
@@ -74,14 +71,12 @@ fn defects_encode_reduced() {
 }
 
 #[test]
-#[ignore = "differs: lane w's (2.0 * b) * 0.0 is the constant 0.0, Mesa keeps the pair's product (one FMA.v2f16); pinned by defects_pinned"]
 fn defects_lanecycle_fs() {
     let _one = one_at_a_time();
     mali_ref::assert_matches("deqp_defects_lanecycle_fs");
 }
 
 #[test]
-#[ignore = "differs: lane w's (2.0 * b) * 0.0 is the constant 0.0, Mesa keeps the pair's product (one FMA.v2f16); pinned by defects_pinned"]
 fn defects_lanecycle_reduced() {
     let _one = one_at_a_time();
     mali_ref::assert_matches("deqp_defects_lanecycle_reduced");
@@ -109,14 +104,15 @@ const ENCODE: &str = "a vertex shader whose active attributes take more than 16 
 const PINNED: &[(&str, &str)] =
     &[("deqp_defects_encode_max_cond_float", ENCODE), ("deqp_defects_encode_reduced", ENCODE)];
 
-/// The references that compile with other words than Mesa's: the
-/// `lanecycle` pair (it was `Defect(LaneCycle)`), lane w's `(2.0 * b) *
-/// 0.0` folded to 0.0 (nir_fs `const_product`) where Mesa keeps `2b * 0.0`
-/// a product of the pair (`U16_TO_U32 r0, r0^.h0`, then one `FMA.v2f16`).
-const DIFFERS: &[&str] = &["deqp_defects_lanecycle_fs", "deqp_defects_lanecycle_reduced"];
+/// The references that compile with other words than Mesa's.
+const DIFFERS: &[&str] = &[];
 
-/// The references that compile byte-equal (their tests run).
-const MATCHED: &[&str] = &["deqp_defects_widelane_uniftype_float"];
+/// The references that compile byte-equal (their tests run): in the
+/// `lanecycle` pair (it was `Defect(LaneCycle)`) lane w's product
+/// `(2.0 * b) * 0.0` stays a product of the pair as in Mesa's program
+/// (`U16_TO_U32 r0, r0^.h0`, then one `FMA.v2f16`).
+const MATCHED: &[&str] =
+    &["deqp_defects_widelane_uniftype_float", "deqp_defects_lanecycle_fs", "deqp_defects_lanecycle_reduced"];
 
 #[test]
 fn defects_pinned() {

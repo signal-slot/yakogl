@@ -163,11 +163,16 @@ impl<'s> Fs<'s> {
              * nir_opt_algebraic.py:277-278 on the vec2), so its link keeps
              * the varyings `b` reads ([`Fs::zero_kept`];
              * link_varyread_bx49's `(2.375 * e) * -0.0`: `e` laid out
-             * between `d` and `f`). The kept product itself is not lowered;
-             * its value differs from the constant only in the sign of a
-             * zero or a NaN, which GLSL ES 1.00 does not keep
-             * (random.scalar_conversion.fragment.96's `(b * 0.5) * 0.0`,
-             * deqp_ba65_regress_scf96) */
+             * between `d` and `f`). In the pair walk a product that folds
+             * to +0.0 is kept, `fmul(x, 0.0)`, its reads kept too: Mesa's
+             * program has the pair's product (random.scalar_conversion
+             * .fragment.96's `(b * 0.5) * 0.0` beside `-0.25 * b`, one
+             * `FMA.v2f16` of `U16_TO_U32 r0, r0^.h0`: deqp_ba65_regress
+             * _scf96, deqp_defects_lanecycle_*; the gate's
+             * `zero_kept_products`). One that folds to -0.0 is the
+             * constant (link_varyread_bx49's `(2.375 * e) * -0.0`,
+             * deqp_ba65_regress_bxc49): measured on these alone, the cause
+             * of the difference not established */
             (AluOp::Fmul, _)
                 if self.const_product(x, y).is_some_and(|(_, c1, c2)| {
                     f16_exact((f32::from_bits(c1) * f32::from_bits(c2)).to_bits()).is_some()
@@ -178,6 +183,10 @@ impl<'s> Fs<'s> {
                 match r {
                     F32_ONE => Ok(b),
                     F32_MINUS_ONE => self.neg(b, at),
+                    0 if pair.is_some() => {
+                        self.keep_zero_reads(b);
+                        self.node(Alu::Fmul, [x, y, Val::Undef], at)
+                    }
                     0 | F32_NEG_ZERO => {
                         self.keep_zero_reads(b);
                         Ok(Val::Const(r))
