@@ -5,6 +5,30 @@
 
 use super::*;
 
+/// Lane `v` is the fp16 product of an fp16 uniform's lane and a constant
+/// that [`instr_alu_forms`] builds beside the fp32 lanes of one vector
+/// product (deqp_lanefp16_cond_frag1's `0.25 * o`, `FMA.v2f16 r1,
+/// u2.w0.h00, 0x34000000.h11, r1^.neg`).
+pub(super) fn uniform_const16(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    let u16 = |x: Val| matches!(x, Val::Lane(u, _) if matches!(f.nir.nodes[u as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
+    match f.nir.nodes[n as usize] {
+        NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 1, src: [x, y, _] } => {
+            (u16(x) && matches!(y, Val::Const(_))) || (u16(y) && matches!(x, Val::Const(_)))
+        }
+        _ => false,
+    }
+}
+
+/// The fp16 uniform lane `v` is the `f2i32` of (`int(o)` of a mediump
+/// `uniform float o`), when it is one.
+pub(super) fn uniform_f2i32(f: &Fs<'_>, v: Val) -> Option<Val> {
+    let (Alu::F2i32, [o @ Val::Lane(u, _), ..]) = f.alu_of(v)? else { return None };
+    matches!(f.nir.nodes[u as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })
+        .then_some(o)
+        .filter(|_| !f.prec.highp)
+}
+
 /// The arms of [`walk_instr`] for arithmetic shapes taken before the per-
 /// operation arms (highp, mixed precision, cancelled sums, products and
 /// their forms), in their order: `None` when none takes the instruction.
@@ -415,6 +439,7 @@ pub(super) fn instr_alu_forms(
             let raw = |f: &Fs<'_>, v: Val| {
                 f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
             };
+            let mut lone16 = [None::<(Val, u32)>; 4];
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
                 let u16 = |f: &Fs<'_>, v: Val| matches!(v, Val::Lane(n, _) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
@@ -431,6 +456,7 @@ pub(super) fn instr_alu_forms(
                         || matches!(v, Val::Const(_))
                         || raw(f, v)
                         || (u16(f, v) && intish(f, o))
+                        || (op == Alu::Fmul && u16(f, v) && matches!(o, Val::Const(_)))
                 };
                 if !ok(x, y) || !ok(y, x) {
                     return Err(MaliError::MixedPrecision);
@@ -494,11 +520,32 @@ pub(super) fn instr_alu_forms(
                         Ok(v)
                     }
                 };
+                /* an fp16 uniform's lane by a constant, beside the
+                 * fp32 lanes of the same vector product, stays at fp16:
+                 * lower_precision lowers the scalarised lane whose
+                 * operands are both mediump (deqp_lanefp16_cond_frag1's
+                 * `vec4(..) * vec4(-1, o, int(o), p)`: `FMA.v2f16 r1,
+                 * u2.w0.h00, 0x34000000.h11, r1^.neg` for `0.25 * o`,
+                 * `FMA.f32` for the int's float). It is built after the
+                 * fp32 lanes, as Mesa's program has it; its constant is
+                 * lower_precision's 16-bit one ([`Fs::alu16`]) */
+                if op == Alu::Fmul {
+                    let (u, c) = if matches!(x, Val::Const(_)) { (y, x) } else { (x, y) };
+                    if let (true, Val::Const(c)) = (u16(f, u), c) {
+                        lone16[i] = Some((u, u32::from(f16_rtne(c).ok_or(MaliError::Fp16Inexact)?)));
+                        continue;
+                    }
+                }
                 let (x, y) = if intish(f, x) || intish(f, y) { (wide(f, x)?, wide(f, y)?) } else { (x, y) };
                 *o = match (pz(x), pz(y)) {
                     (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
                     (p, q) => f.op32(op, [p, q, Val::Undef], at)?,
                 };
+            }
+            for (o, l) in out.iter_mut().zip(lone16) {
+                if let Some((u, c)) = l {
+                    *o = f.node(Alu::Fmul, [u, Val::Const(c), Val::Undef], at)?;
+                }
             }
         }
         /* a sum or product of constants (an unrolled loop's `r +=
