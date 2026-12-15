@@ -7,7 +7,7 @@ commit 5b091df8e18fefc73b3ef67908c65072511328c5
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP.
 
 Run 2026-12-15, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2 (crash-route kexec): the slice
-`2026-12-15-x2-gles3-5b091df8-rows35`, rows 35 of `tools/cts/imx8mp-gles3-tree.txt` (entry 34, counted from 0 as the
+`2026-12-15-imx8mp-gles3-x2-5b091df8-rows35`, rows 35 of `tools/cts/imx8mp-gles3-tree.txt` (entry 34, counted from 0 as the
 selector does), one crash-route kexec per entry, from the campaign commit above. The Toradex Verdin iMX8M
 Plus is off the farm; by the owner's decision of 2026-11-27 these kexec-dev runs (board.sh's `DEV`, "never
 a row") are rows of this campaign. The procedure is `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3
@@ -19,7 +19,7 @@ Records (gitignored): `records/x2/20261215-0001-es3-5b091df8-rows35-35-3eecc25a`
 
 Run 2026-12-15, from 00:01:20 to 00:04:26 UTC (the host's clock): row 35 of `tools/cts/imx8mp-gles3-tree.txt`
 (`TREE_ROWS=34`, one call), one boot. Entry 34 is `shaders.matrix.mul` and `shaders.matrix.mul_assign`. Plan #321
-item c27 (entries 27-34): entries 27-33 are the slice `2026-12-14-x2-gles3-5b091df8-rows28-34`; this entry's
+item c27 (entries 27-34): entries 27-33 are the slice `2026-12-14-imx8mp-gles3-x2-5b091df8-rows28-34`; this entry's
 first run in that session (2026-12-14) ended `not_back` (the lease's ssh key was refused after the reset, no
 record read; that slice's README quotes its line), so it was run again here once ssh worked, and is its own
 slice because the records of entries 27-33 were not kept on the machine of this run.
