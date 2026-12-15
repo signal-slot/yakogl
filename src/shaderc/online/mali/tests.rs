@@ -1845,6 +1845,17 @@ macro_rules! td {
     };
 }
 
+/// A vertex shader refused for control flow is compiled again with no
+/// varying read (mod.rs `compile_lowered`); when that is refused too, its
+/// own refusal is the shader's, not `ControlFlow`: random.all_features
+/// vertex.8 stops at Arithmetic, vertex.15 at FusedMultiplyAdd
+/// (plan #494 mali-retry-error).
+#[test]
+fn a_refused_vertex_retry_reports_its_own_refusal() {
+    assert_eq!(gap(SHC_STAGE_VERTEX, td!("deqp_retry_allfeat_vs8.vert")), MaliError::Arithmetic);
+    assert_eq!(gap(SHC_STAGE_VERTEX, td!("deqp_retry_allfeat_vs15.vert")), MaliError::FusedMultiplyAdd);
+}
+
 /* ---- gl_PointSize: pan_shc's references ------------------------------ */
 
 /// One stage object of a pan_shc JSON (glsl2pan.py's stdout, its first line
