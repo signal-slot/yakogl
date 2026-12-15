@@ -156,17 +156,21 @@ impl<'s> Fs<'s> {
              * `* 0.04 + 0.5`, two `FMA.v2f16`): measured on these two only,
              * the cause not established (docs/notes/mali-deqp-constop.md
              * 10.5), so the product of two constants exact in fp16 is the
-             * criterion. A product of ±0.0 is left alone: the pair's
-             * `fmul(a, 0.0)` is 0.0 only where both its lanes are zero
-             * (`Rule::Zero` above, nir_opt_algebraic.py:277-278 on the
-             * vec2), and Mesa keeps a lane's product by 0.0 or -0.0 beside
-             * a computed lane, -0.0 or NaN at run time, not 0.0
-             * (link_varyread_bx49: `(2.375 * e) * -0.0`, `MKVEC.v2i16 r2,
-             * u2.w1.h0, ..` with the half `0x8000`) */
+             * criterion. A product of ±0.0 is that constant, `b`'s lanes
+             * still read: Mesa keeps a lane's product by 0.0 or -0.0 beside
+             * a computed lane (the pair's `fmul(a, 0.0)` is 0.0 only where
+             * both its lanes are zero, `Rule::Zero` above,
+             * nir_opt_algebraic.py:277-278 on the vec2), so its link keeps
+             * the varyings `b` reads ([`Fs::zero_kept`];
+             * link_varyread_bx49's `(2.375 * e) * -0.0`: `e` laid out
+             * between `d` and `f`). The kept product itself is not lowered;
+             * its value differs from the constant only in the sign of a
+             * zero or a NaN, which GLSL ES 1.00 does not keep
+             * (random.scalar_conversion.fragment.96's `(b * 0.5) * 0.0`,
+             * deqp_ba65_regress_scf96) */
             (AluOp::Fmul, _)
                 if self.const_product(x, y).is_some_and(|(_, c1, c2)| {
-                    let r = (f32::from_bits(c1) * f32::from_bits(c2)).to_bits();
-                    r & !F32_NEG_ZERO != 0 && f16_exact(r).is_some()
+                    f16_exact((f32::from_bits(c1) * f32::from_bits(c2)).to_bits()).is_some()
                 }) =>
             {
                 let (b, c1, c2) = self.const_product(x, y).ok_or(MaliError::Defect(Defect::IrIndex))?;
@@ -174,6 +178,10 @@ impl<'s> Fs<'s> {
                 match r {
                     F32_ONE => Ok(b),
                     F32_MINUS_ONE => self.neg(b, at),
+                    0 | F32_NEG_ZERO => {
+                        self.keep_zero_reads(b);
+                        Ok(Val::Const(r))
+                    }
                     /* the rule's folded constant first, as it stands in
                      * the `ffma` the sum fuses it into
                      * (deqp_loops2_fs_idx_tmp_float_dldl's `FMA.v2f16 r2,
@@ -659,6 +667,19 @@ impl<'s> Fs<'s> {
         let (Alu::Ffma, [Val::Const(F32_MINUS_TWO), t3, Val::Const(F32_THREE)]) = self.alu_of(y)? else { return None };
         let sat = matches!(self.alu_of(t), Some((Alu::Fclamp(clamp::ZERO_ONE), _)));
         (t == t2 && t == t3 && sat).then_some(t)
+    }
+
+    /// The varying lanes `b` reads, kept read ([`Fs::zero_kept`]): `b`'s
+    /// product by ±0.0 was folded to the constant ([`Fs::op`]).
+    fn keep_zero_reads(&mut self, b: Val) {
+        for loc in 0..MAX_VARYINGS {
+            let Some(node) = self.inputs[loc] else { continue };
+            for c in 0..4u8 {
+                if reaches(self, b, Val::Lane(node, c)) {
+                    self.zero_kept[loc] |= 1 << c;
+                }
+            }
+        }
     }
 
     /// One of `x` and `y` is a constant `c2` and the other a 16-bit product

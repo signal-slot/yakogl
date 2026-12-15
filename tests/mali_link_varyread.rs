@@ -20,10 +20,16 @@
 //!   keeps `e`). The fragment walk's constant-product rule (nir_fs.rs
 //!   `const_product`, `fmul(#a, fmul(b, #c))`) folded the lane to `2.375 *
 //!   -0.0 = 0.0`, a wrong value (Mesa's lane is -0.0 or NaN), dropped the
-//!   load of `e` and placed `f` at 8, which the link refused. The rule no
-//!   longer folds a product by ±0.0 (plan #336, item bx49-fold-fix); the
-//!   kept lane is a product the colour walk does not lower, so the
-//!   fragment shader is refused by name ([`BX49_REFUSAL`]): a fragment
+//!   load of `e` and placed `f` at 8, which the link refused. Plan #336's
+//!   bx49-fold-fix kept the product instead, a lane the colour walk does
+//!   not lower, and refused the fragment shader by name, which refused
+//!   three programs that had compiled (tests/mali_ba65_regress.rs). Since
+//!   plan #494's fix-ba65-regress the rule folds the lane to the constant
+//!   again, `-0.0`, and keeps the lanes of `b` read (`Fs::zero_kept`): `e`
+//!   is laid out between `d` and `f` as in Mesa's link, the four loaded as
+//!   one vec4 at 0, and the program links. It is not byte-equal: Mesa
+//!   computes `vec2(2.375 * e, 4.0 * d) * vec2(-0.0, f)` in one pair, the
+//!   walk builds the y lane alone beside the constant x; a fragment
 //!   lowering of that lane, not a fold, is what byte-equality waits for.
 //!
 //! ```text
@@ -35,11 +41,6 @@
 mod mali_ref;
 
 use yakogl::shaderc::online::mali::isa;
-
-/// The fragment refusal of `link_varyread_bx49` once the walk keeps the x
-/// lane's product `(2.375 * e) * -0.0` (see the module text): named, where
-/// the fold before gave a wrong 0.0 lane and a link refusal.
-const BX49_REFUSAL: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of `region` in an expect.json.
 fn region_words(json: &str, region: &str) -> Vec<u64> {
@@ -67,27 +68,28 @@ fn varying_loads(words: &[u64]) -> Vec<String> {
         .collect()
 }
 
-/// basic_expression.fragment.49 is refused with the text of
-/// [`BX49_REFUSAL`]: the fragment walk keeps the x lane's `(2.375 * e) *
-/// -0.0` as Mesa does, and does not lower that lane yet.
+/// basic_expression.fragment.49 links: the fragment shader loads the four
+/// varyings as one vec4 at 0, as Mesa's does (`e` in Mesa's layout,
+/// between `d` and `f`), and the program differs from Mesa's only in the
+/// x lane's pair (see the module text).
 #[test]
-fn bx49_refusal_pinned() {
+fn bx49_links_with_mesa_s_load() {
     let r = mali_ref::Reference::load("link_varyread_bx49");
-    match mali_ref::compile_pair(&r.vs, &r.fs) {
-        Ok(_) => panic!("link_varyread_bx49 links: move it to a byte-compare and drop BX49_REFUSAL"),
-        Err(e) => assert!(e.ends_with(BX49_REFUSAL), "link_varyread_bx49: another refusal: {e}"),
-    }
-    /* Mesa's fragment shader loads the four varyings as one vec4 at 0:
-     * `e` is in Mesa's layout, between `d` and `f` */
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("link_varyread_bx49: refused: {e}"));
     let theirs = varying_loads(&region_words(&r.json, "fs.fragment"));
     assert_eq!(theirs.len(), 1, "{theirs:#?}");
     assert!(theirs[0].contains(".v4.") && theirs[0].ends_with("index:0x0"), "{theirs:#?}");
+    assert_eq!(varying_loads(&pair.fs.code), theirs, "link_varyread_bx49: another varying load than Mesa's");
+    assert!(
+        !mali_ref::differences(&r, &pair).is_empty(),
+        "link_varyread_bx49 is byte-equal: remove bx49_matches_mesa's ignore"
+    );
 }
 
 /// basic_expression.fragment.49 byte-equal to Mesa: waits for a fragment
 /// lowering of the kept x lane (see the module text).
 #[test]
-#[ignore = "the fragment walk does not lower the kept lane (2.375 * e) * -0.0 (BX49_REFUSAL)"]
+#[ignore = "the walk folds the x lane (2.375 * e) * -0.0 to -0.0, Mesa keeps it in the pair's product"]
 fn bx49_matches_mesa() {
     mali_ref::assert_matches("link_varyread_bx49");
 }
