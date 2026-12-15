@@ -1,0 +1,1124 @@
+board.sh stm32mp257f-dk: board lease: ** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh <board-host>: shard-0046: build 2f540d984 boot uboot-sd image sha256 713710f1f7707205 footprint 200339456
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in /run/user/1000/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  yakogl-mp2: hook
+  yakogl-mp2: once=shard-0046-713710f1f7707205-1797307316
+  yakogl-mp2: cleared
+  yakogl-mp2: go 0xa0000000
+  MP2:A EL2
+  MP2:A1
+  MP2:B console up (USART2, polled)
+  mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa076e26c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+  mp2: system counter at PRE_KERNEL_1: 166859863 ticks
+  mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+  *** Booting Zephyr OS build af17c0c8aa2a ***
+  deqp: FAIL rc=-1
+  yk-record: 594b0201 00000002 00000000 00000000
+  mp2: board: run over: PSCI SYSTEM_RESET at 11099 ms
+board-stm32mp2.sh stm32mp257f-dk shard-0046 rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=record:APP back_after=77s resets=absent record=594b0201,00000002,00000000,00000000
+board-stm32mp2.sh <board-host>: record <sweep>/run/shard-0046/20261215-0401-shard-0046-713710f1/INDEX.txt
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mReal time performance monitoring[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mNetwork[0m.
+04:03:06          Stopping [0;1;39mNetwork Configuration[0m...
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Configuration[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Network[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mIPv6 Packet Filtering Framework[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mIPv4 Packet Filtering Framework[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mBasic System[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mPath Units[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mForward Password Requests to Wall Directory Watch[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mSlice Units[0m.
+04:03:06 [[0;32m  OK  [0m] Removed slice [0;1;39mUser and Session Slice[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mSocket Units[0m.
+04:03:06 [[0;32m  OK  [0m] Closed [0;1;39mAvahi mDNS/DNS-SD Stack Activation Socket[0m.
+04:03:06 [[0;32m  OK  [0m] Closed [0;1;39mD-Bus System Message Bus Socket[0m.
+04:03:06 [[0;32m  OK  [0m] Closed [0;1;39mdropbear.socket[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mSystem Initialization[0m.
+04:03:06 [[0;32m  OK  [0m] Closed [0;1;39mSyslog Socket[0m.
+04:03:06 [[0;32m  OK  [0m] Closed [0;1;39mNetwork Service Netlink Socket[0m.
+04:03:06          Stopping [0;1;39mHardware RNG Entropy Gatherer Daemon[0m...
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mAutomatic Boot Loader Update[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mGenerate network units from Kernel command line[0m.
+04:03:06          Stopping [0;1;39mNetwork Name Resolution[0m...
+04:03:06          Stopping [0;1;39mNetwork Time Synchronization[0m...
+04:03:06          Stopping [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Name Resolution[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mHardware RNG Entropy Gatherer Daemon[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mApply Kernel Variables[0m.
+04:03:06 [[0;32m  OK  [0m] Closed [0;1;39mProcess Core Dump Socket[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mLoad Kernel Modules[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Time Synchronization[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mCreate System Files and Directories[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mLocal File Systems[0m.
+04:03:06          Unmounting [0;1;39m/boot[0m...
+04:03:06          Unmounting [0;1;39mTemporary Directory /tmp[0m...
+04:03:06 [  953.489338] EXT4-fs (mmcblk0p8): unmounting filesystem 56a0347e-dc14-4f33-b71a-39cba4d394b7.
+04:03:06          Unmounting [0;1;39m/usr/local[0m...
+04:03:06 [  953.520054] EXT4-fs (mmcblk0p11): unmounting filesystem b87251a7-26c4-4a20-a129-4744138a6dd8.
+04:03:06          Unmounting [0;1;39m/var/volatile[0m...
+04:03:06          Unmounting [0;1;39m/vendor[0m...
+04:03:06 [  953.595244] EXT4-fs (mmcblk0p9): unmounting filesystem 5583d621-d71b-4fee-a421-2f9fe7de4d4c.
+04:03:06 [[0;32m  OK  [0m] Unmounted [0;1;39m/boot[0m.
+04:03:06 [[0;32m  OK  [0m] Unmounted [0;1;39mTemporary Directory /tmp[0m.
+04:03:06 [[0;32m  OK  [0m] Unmounted [0;1;39m/usr/local[0m.
+04:03:06 [[0;32m  OK  [0m] Unmounted [0;1;39m/var/volatile[0m.
+04:03:06 [[0;32m  OK  [0m] Unmounted [0;1;39m/vendor[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Local File Systems[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped target [0;1;39mSwaps[0m.
+04:03:06 [[0;32m  OK  [0m] Reached target [0;1;39mUnmount All Filesystems[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mRemount Root and Kernel File Systems[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev[0m.
+04:03:06 [[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
+04:03:06 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Shutdown[0m.
+04:03:06 [[0;32m  OK  [0m] Reached target [0;1;39mLate Shutdown Services[0m.
+04:03:06 [[0;32m  OK  [0m] Finished [0;1;39mSystem Reboot[0m.
+04:03:06 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Reboot[0m.
+04:03:06 [  953.931446] watchdog: watchdog0: watchdog did not stop!
+04:03:06 [  953.950331] systemd-shutdown[1]: Using hardware watchdog 'arm_smc_wdt', version 0, device /dev/watchdog0
+04:03:06 [  953.954791] systemd-shutdown[1]: Watchdog running with a hardware timeout of 32s.
+04:03:06 [  954.044424] systemd-shutdown[1]: Syncing filesystems and block devices.
+04:03:06 [  954.235207] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+04:03:06 [  954.258391] systemd-journald[335]: Received SIGTERM from PID 1 (systemd-shutdow).
+04:03:06 [  954.278970] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+04:03:06 [  954.298618] systemd-shutdown[1]: Unmounting file systems.
+04:03:06 [  954.301682] (sd-remount)[2843]: Remounting '/' read-only with options ''.
+04:03:06 [  954.335802] EXT4-fs (mmcblk0p10): re-mounted b18b558e-7a48-4cfd-a961-3f4c0f2d10cd ro.
+04:03:06 [  954.343199] systemd-shutdown[1]: All filesystems unmounted.
+04:03:06 [  954.343655] systemd-shutdown[1]: Deactivating swaps.
+04:03:06 [  954.348890] systemd-shutdown[1]: All swaps deactivated.
+04:03:06 [  954.353951] systemd-shutdown[1]: Detaching loop devices.
+04:03:06 [  954.367170] systemd-shutdown[1]: All loop devices detached.
+04:03:06 [  954.367217] systemd-shutdown[1]: Stopping MD devices.
+04:03:06 [  954.372767] systemd-shutdown[1]: All MD devices stopped.
+04:03:06 [  954.377632] systemd-shutdown[1]: Detaching DM devices.
+04:03:06 [  954.383172] systemd-shutdown[1]: All DM devices detached.
+04:03:06 [  954.388236] systemd-shutdown[1]: All filesystems, swaps, loop devices, MD devices and DM devices detached.
+04:03:06 [  954.425334] systemd-shutdown[1]: Syncing filesystems and block devices.
+04:03:06 [  954.427315] systemd-shutdown[1]: Rebooting.
+04:03:06 [  954.520886] stm32-dwmac 482c0000.eth1 end0: stmmac_dvr_remove: removing driver
+04:03:06 [  954.544294] stm32-dwmac 482c0000.eth1 end0: FPE workqueue stop
+04:03:06 [  954.623586] kvm: exiting hardware virtualization
+04:03:06 [  954.623641] reboot: Restarting system
+04:03:06 INFO:    PSCI Power Domain Map:
+04:03:06 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+04:03:06 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+04:03:06 INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+04:03:06 INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+04:03:06 INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+04:03:06 INFO:      CPU Node : MPID 0x1, parent_node 3, State ON (0x0)
+04:03:06 �NOTICE:  CPU: STM32MP257FAK Rev.Y
+04:03:06 NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+04:03:06 NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+04:03:06 NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+04:03:06 INFO:    PMIC2 version = 0x11
+04:03:06 INFO:    PMIC2 product ID = 0x20
+04:03:06 INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+04:03:06 INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+04:03:06 INFO:    FCONF: Reading firmware configuration information for: stm32mp_fuse
+04:03:06 INFO:    Using SDMMC
+04:03:06 INFO:      Instance 1
+04:03:06 INFO:    Boot used partition fsbl1
+04:03:06 NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+04:03:06 NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+04:03:06 INFO:    BL2: Loading image id 26
+04:03:06 INFO:    Loading image id=26 at address 0xe041000
+04:03:06 INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+04:03:06 INFO:    BL2: Doing platform setup
+04:03:06 INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+04:03:06 INFO:    Memory size = 0x100000000 (4096 MB)
+04:03:06 INFO:    BL2: Loading image id 1
+04:03:06 INFO:    Loading image id=1 at address 0xe000000
+04:03:06 INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+04:03:06 INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+04:03:06 INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+04:03:06 INFO:    FCONF: Reading firmware configuration information for: risaf_config
+04:03:06 INFO:    RISAF2: No configuration in DT, use default
+04:03:06 INFO:    BL31 max size = 0x17000 (94208B)
+04:03:06 INFO:    BL2: Loading image id 3
+04:03:06 INFO:    Loading image id=3 at address 0xe000000
+04:03:06 INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+04:03:06 INFO:    BL2: Loading image id 19
+04:03:06 INFO:    Loading image id=19 at address 0x81fc0000
+04:03:06 INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+04:03:06 INFO:    BL2: Loading image id 4
+04:03:06 INFO:    Loading image id=4 at address 0x82000000
+04:03:06 INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+04:03:06 INFO:    OPTEE ep=0x82000000
+04:03:06 INFO:    OPTEE header info:
+04:03:06 INFO:          magic=0x4554504f
+04:03:06 INFO:          version=0x2
+04:03:06 INFO:          arch=0x1
+04:03:06 INFO:          flags=0x0
+04:03:06 INFO:          nb_images=0x1
+04:03:06 INFO:    BL2: Loading image id 8
+04:03:06 INFO:    Loading image id=8 at address 0x82000000
+04:03:06 INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+04:03:06 INFO:    BL2: Loading image id 2
+04:03:06 INFO:    Loading image id=2 at address 0x84400000
+04:03:06 INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+04:03:06 INFO:    BL2: Loading image id 5
+04:03:06 INFO:    Loading image id=5 at address 0x84000000
+04:03:06 INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+04:03:06 NOTICE:  BL2: Booting BL31
+04:03:06 INFO:    Entry point address = 0xe000000
+04:03:06 INFO:    SPSR = 0x3cd
+04:03:06 INFO:    ARM GICv2 driver initialized
+04:03:06 NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+04:03:06 NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+04:03:06 INFO:    BL31: Initializing runtime services
+04:03:06 INFO:    BL31: Initializing BL32
+04:03:06 I/TC: Early console on UART#2
+04:03:06 I/TC: 
+04:03:06 I/TC: Embedded DTB found
+04:03:06 I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+04:03:06 I/TC: WARNING: This OP-TEE configuration might be insecure!
+04:03:06 I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+04:03:06 I/TC: Primary CPU initializing
+04:03:06 I/TC: WARNING: All debug access are allowed
+04:03:06 I/TC: Override the OTP 124: 0 to 0x18db6
+04:03:06 I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+04:03:06 I/TC: PMIC STPMIC REFID:2.@ V1.1
+04:03:06 I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+04:03:06 I/TC: OP-TEE ST profile: secure_and_system_services
+04:03:06 [    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+04:03:06 [    0.000000] 
+04:03:06 [    0.000000] [FWK] Module initialization complete!
+04:03:06 I/TC: Primary CPU switching to normal world boot
+04:03:06 INFO:    BL31: Preparing for EL3 exit to normal world
+04:03:06 INFO:    Entry point address = 0x84000000
+04:03:06 INFO:    SPSR = 0x3c9
+04:03:06 I/TC: Reserved shared memory is disabled
+04:03:06 I/TC: Dynamic shared memory is enabled
+04:03:06 I/TC: Normal World virtualization support is disabled
+04:03:06 I/TC: Asynchronous notifications are enabled
+04:03:06 
+04:03:06 
+04:03:06 U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+04:03:06 
+04:03:06 CPU: STM32MP257FAK Rev.Y
+04:03:06 Model: STMicroelectronics STM32MP257F-DK Discovery Board
+04:03:06 Board: stm32mp2 (st,<board-host>)
+04:03:06 Board: MB1605 Var1.0 Rev.C-01
+04:03:06 DRAM:  4 GiB
+04:03:06 optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+04:03:06 I/TC: Reserved shared memory is disabled
+04:03:06 I/TC: Dynamic shared memory is enabled
+04:03:06 I/TC: Normal World virtualization support is disabled
+04:03:06 I/TC: Asynchronous notifications are enabled
+04:03:06 Core:  420 devices, 42 uclasses, devicetree: board
+04:03:06 WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+04:03:06 NAND:  0 MiB
+04:03:06 MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+04:03:06 Loading Environment from MMC... OK
+04:03:06 In:    serial
+04:03:06 Out:   serial
+04:03:06 Err:   serial
+04:03:06 Net:   eth0: eth1@482c0000
+04:03:06 7[r[999;999H[6n8No EFI system partition
+04:03:06 No EFI system partition
+04:03:06 Failed to persist EFI variables
+04:03:06 yakogl-mp2: hook
+04:03:06 yakogl-mp2: once=shard-0046-713710f1f7707205-1797307316
+04:03:06 Saving Environment to MMC... Writing to redundant MMC(0)... OK
+04:03:06 yakogl-mp2: cleared
+04:03:06 10989520 bytes read in 667 ms (15.7 MiB/s)
+04:03:06 yakogl-mp2: go 0xa0000000
+04:03:06 ## Starting application at 0xA0000000 ...
+04:03:06 
+04:03:06 MP2:A EL2
+04:03:06 MP2:A1
+04:03:06 MP2:B console up (USART2, polled)
+04:03:06 mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa076e26c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+04:03:06 mp2: system counter at PRE_KERNEL_1: 166859863 ticks
+04:03:06 mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+04:03:06 gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 600000 ms of uptime
+04:03:06 sample: build tree=2f540d984 table=6c5b8a70
+04:03:06 gc_power: gpu at 0x48280000, rcc 0x44200000 at 0x44200000, shm pa 0xa0b7f000
+04:03:06 I/TC: Reserved shared memory is disabled
+04:03:06 I/TC: Dynamic shared memory is enabled
+04:03:06 I/TC: Normal World virtualization support is disabled
+04:03:06 I/TC: Asynchronous notifications are enabled
+04:03:06 gc_power: optee smc 0xb2000009 0x0 0x0 0x0 -> 0x0 0x8074 0x45 0x4
+04:03:06 gc_power: optee msg > 04000000000000000000000000000000000000000000000000000000010000000a020000000000000000b8a00000000000100000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 04000000000000000000000000000000000000000000000000000000010000000a020000000000000000b8a00000000000100000000000000100000000000000
+04:03:06 gc_power: optee msg > 00000000000000000000000000000000000000000000000000000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 00000000000000000100000000000000000000000000000004000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+04:03:06 gc_power: optee msg > 01000000030000000100000000000000000000000000000000000000010000000300000000000000000000000000000002000000000000000000000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 01000000030000000100000000000000000000000000000004000000010000000300000000000000000000000000000002000000000000000000000000000000
+04:03:06 gc_power: scmi > 004c0400
+04:03:06 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+04:03:06 gc_power: scmi < 004c04000000000000000200
+04:03:06 gc_power: scmi > 084c040001000000
+04:03:06 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+04:03:06 gc_power: scmi < 084c0400000000000008af2f
+04:03:06 gc_power: scmi > 074c0400010000000008af2f
+04:03:06 gc_power: optee msg > 01000000040000000100000000000000000000000000000000000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 01000000040000000100000000000000000000000000000004000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+04:03:06 gc_power: scmi < 074c040000000000
+04:03:06 gc_power: scmi > 084c040001000000
+04:03:06 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+04:03:06 gc_power: scmi < 084c0400000000000008af2f
+04:03:06 gc_power: scmi > 00440400
+04:03:06 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+04:03:06 gc_power: scmi < 004404000000000000000200
+04:03:06 gc_power: scmi > 04440400000000000000000000000000
+04:03:06 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 0100000004000000010000000000000000000000000000000400000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+04:03:06 gc_power: scmi < 0444040000000000
+04:03:06 gc_power: scmi > 0544040000000000
+04:03:06 gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+04:03:06 gc_power: scmi < 054404000000000000000000
+04:03:06 gc_power: rcc gpucfgr 0x00000006 at entry
+04:03:06 gc_power: rcc gpucfgr 0x00000007 (reset held)
+04:03:06 gc_power: rcc gpucfgr 0x00000006
+04:03:06 gc_power: rcc reset released after 1 reads
+04:03:06 gc_power: gpu idle 0x7fffffff after 1 reads
+04:03:06 gc_power: optee msg > 0200000000000000010000000000000000000000000000000000000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 0200000000000000010000000000000000000000000000000300000000000000
+04:03:06 gc_power: optee msg > 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+04:03:06 gc_power: optee smc 0x32000039 0x0 0xa0b7f000 0x0 -> 0x0 0x0 0x0 0x0
+04:03:06 gc_power: optee msg < 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+04:03:06 gc_power: powered: level 800000000 (found 800000000), rcc 0x00000006, idle 0x7fffffff after 1 reads
+04:03:06 gc_power: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+04:03:06 gc_power: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+04:03:06 gc_power: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+04:03:06 gc_power: model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 table=1
+04:03:06 gc_power: ahb-reset-release off
+04:03:06 I: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+04:03:06 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+04:03:06 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+04:03:06 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+04:03:06 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+04:03:06 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+04:03:06 I: GC8000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0xfa800000+64M)
+04:03:06 *** Booting Zephyr OS build af17c0c8aa2a ***
+04:03:06 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+04:03:06 deqp: slot filter, 12837 bytes
+04:03:06 deqp: case filter 'dEQP-GLES2.functional.shaders.indexing.varying_array.float_static_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_static_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_dynamic_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_dynamic_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_static_loop_read,dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_static_read,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_component_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_component_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_direct_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_component_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_component_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_direct_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_direct_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_component_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_component_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_direct_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_component_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_component_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_direct_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_loop_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_loop_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_subscript_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_subscript_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_component_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_component_read_vertex,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_fragment,dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_vertex'
+04:03:06 Writing test log into deqp.qpa
+04:03:06 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+04:03:06   target implementation = 'YakoGL-Zephyr'
+04:03:06 I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+04:03:06 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+04:03:06 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+04:03:06 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+04:03:06 I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+04:03:06 I: irq 215 connected
+04:03:06 gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+04:03:06 gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+04:03:06 I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+04:03:06 I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+04:03:06 I: render service up: 30 events, pool 65152 KiB free
+04:03:06 I: osal(gc): ready
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.float_static_write_static_read'..
+04:03:06 I: yakogl: program 2 has no uniform 'u_arr'
+04:03:06 I: yakogl: program 2 has no uniform 'ub_true'
+04:03:06 I: yakogl: program 2 has no uniform 'ub_false'
+04:03:06 I: yakogl: program 2 has no uniform 'ub4_true'
+04:03:06 I: yakogl: program 2 has no uniform 'ub4_false'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_three'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_six'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_seven'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_eight'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_five'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_three'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_four'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_five'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_six'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_seven'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_eight'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_third'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_fourth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_fifth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_sixth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_seventh'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_eighth'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_black'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_gray'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_white'
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.float_static_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_dynamic_loop_read'..
+04:03:06 I: yakogl: program 2 has no uniform 'u_arr'
+04:03:06 I: yakogl: program 2 has no uniform 'ub_true'
+04:03:06 I: yakogl: program 2 has no uniform 'ub_false'
+04:03:06 I: yakogl: program 2 has no uniform 'ub4_true'
+04:03:06 I: yakogl: program 2 has no uniform 'ub4_false'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_three'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_six'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_seven'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_eight'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_five'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_three'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_four'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_five'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_six'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_seven'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_eight'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_third'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_fourth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_fifth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_sixth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_seventh'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_eighth'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_black'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_gray'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_white'
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_dynamic_read'..
+04:03:06 I: yakogl: program 2 has no uniform 'u_arr'
+04:03:06 I: yakogl: program 2 has no uniform 'ub_true'
+04:03:06 I: yakogl: program 2 has no uniform 'ub_false'
+04:03:06 I: yakogl: program 2 has no uniform 'ub4_true'
+04:03:06 I: yakogl: program 2 has no uniform 'ub4_false'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_six'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_seven'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_eight'
+04:03:06 I: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui2_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui3_five'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_one'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_two'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_four'
+04:03:06 I: yakogl: program 2 has no uniform 'ui4_five'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_three'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_four'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_five'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_six'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_seven'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_eight'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_third'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_fourth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_fifth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_sixth'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_seventh'
+04:03:06 I: yakogl: program 2 has no uniform 'uf_eighth'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv2_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv3_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_minusOne'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_zero'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_half'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_one'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_two'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_black'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_gray'
+04:03:06 I: yakogl: program 2 has no uniform 'uv4_white'
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_static_loop_read'..
+04:03:06 I: yakogl: program 2 has no uniform 'u_arr'
+04:03:06 I: yakogl: program 2 has no uniform 'ub_true'
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_loop_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_dynamic_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_loop_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_dynamic_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_loop_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_dynamic_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_dynamic_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_dynamic_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_dynamic_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_static_loop_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_static_loop_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_static_read'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.varying_array.vec4_static_write_static_read
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_component_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_component_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_component_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_component_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_direct_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_direct_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_direct_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_direct_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_subscript_read_fragment'..
+04:03:06 deqp: Fail dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_subscript_read_fragment
+04:03:06   Fail (Fail)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_dynamic_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_component_write_static_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_component_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_component_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_component_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_component_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_direct_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_direct_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_direct_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_direct_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_dynamic_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_direct_write_static_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_direct_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_direct_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_direct_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_direct_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_dynamic_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_static_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_component_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_component_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_component_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_component_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_direct_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_direct_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_direct_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_direct_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_dynamic_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_loop_subscript_write_static_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_component_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_component_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_component_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_component_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_direct_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_direct_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_direct_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_direct_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_subscript_read_fragment'..
+04:03:06 deqp: Fail dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_subscript_read_fragment
+04:03:06   Fail (Fail)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_dynamic_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_loop_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_loop_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_loop_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_loop_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_subscript_read_fragment'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_subscript_read_fragment
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_subscript_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_static_subscript_write_static_subscript_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_component_read_fragment'..
+04:03:06 deqp: Fail dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_component_read_fragment
+04:03:06   Fail (Fail)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_component_read_vertex'..
+04:03:06 deqp: Pass dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_component_read_vertex
+04:03:06   Pass (Pass)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_fragment'..
+04:03:06 deqp: Fail dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_fragment
+04:03:06   Fail (Fail)
+04:03:06 
+04:03:06 Test case 'dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_vertex'..
+04:03:06 deqp: Fail dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec3_component_write_direct_read_vertex
+04:03:06   Fail (Fail)
+04:03:06 
+04:03:06 DONE!
+04:03:06 
+04:03:06 Test run totals:
+04:03:06   Passed:        120/125 (96.0%)
+04:03:06   Failed:        5/125 (4.0%)
+04:03:06   Not supported: 0/125 (0.0%)
+04:03:06   Warnings:      0/125 (0.0%)
+04:03:06   Waived:        0/125 (0.0%)
+04:03:06 deqp: done: 120 passed, 5 failed, 0 not supported, 0 warnings, complete=1
+04:03:06 deqp: summary: 125 cases begun, 125 with a result, 0 without
+04:03:06 shaderc: keep high-water 7936 of 1048576 bytes (0 held now)
+04:03:06 yakogl: draws refused 0
+04:03:06 deqp: FAIL rc=-1
+04:03:06 yk-record: 594b0201 00000002 00000000 00000000
+04:03:06 board: holding 0 s, then the reset
+04:03:06 mp2: board: run over: PSCI SYSTEM_RESET at 11099 ms
+04:03:06 INFO:    PSCI Power Domain Map:
+04:03:06 INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+04:03:06 INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+04:03:28 INFO:      Domain Node : Level 2, parent_nod
