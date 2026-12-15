@@ -2194,6 +2194,18 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
     c.state_fixp(GC_SE_CLIP_BOTTOM, ((clip[3] as u32) << 16) + GC_SE_CLIP_MARGIN);
 }
 
+/// The constant blend colour's B and G halves (PE_ALPHA_COLOR_EXT0, and each
+/// further target's PE_HALTI5_RT_ALPHA_COLOR_EXT0).
+fn blend_color_ext0(gl: &GlesDraw) -> u32 {
+    f2half(gl.blend_color[0]) | (f2half(gl.blend_color[1]) << 16)
+}
+
+/// The constant blend colour's R and A halves (PE_ALPHA_COLOR_EXT1, and each
+/// further target's PE_HALTI5_RT_ALPHA_COLOR_EXT1).
+fn blend_color_ext1(gl: &GlesDraw) -> u32 {
+    f2half(gl.blend_color[2]) | (f2half(gl.blend_color[3]) << 16)
+}
+
 /// Depth, stencil, blending and the colour surface: registers
 /// 0x01400..0x014bc.
 fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) {
@@ -2519,6 +2531,12 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
                 | if rt_color.overwrite { GC_PE_HALTI5_RT_COLORMASK_OVERWRITE } else { 0 },
         );
         c.state(pe_halti5_rt_alpha_config(rt as u32), if rt_blend { pe_alpha } else { 0 });
+        /* the constant blend colour is per target too: RT0's
+         * PE_ALPHA_COLOR_EXT0/1 below is RT0's alone, and a CONSTANT_COLOR
+         * or CONSTANT_ALPHA factor on this target reads this bank's words
+         * (etnaviv_blend.c, etnaviv_emit.c: every RT gets the same value) */
+        c.state(pe_halti5_rt_alpha_color_ext0(rt as u32), blend_color_ext0(gl));
+        c.state(pe_halti5_rt_alpha_color_ext1(rt as u32), blend_color_ext1(gl));
     }
     c.state(GC_PE_HDEPTH_CONTROL, 0); /* hierarchical depth off */
     /* one pixel pipe on this part: both pipe registers name the same surface */
@@ -2563,8 +2581,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     );
     c.state(pe_dither(0), 0xffff_ffff); /* dithering off */
     c.state(pe_dither(1), 0xffff_ffff);
-    c.state(GC_PE_ALPHA_COLOR_EXT0, f2half(gl.blend_color[0]) | (f2half(gl.blend_color[1]) << 16));
-    c.state(GC_PE_ALPHA_COLOR_EXT1, f2half(gl.blend_color[2]) | (f2half(gl.blend_color[3]) << 16));
+    c.state(GC_PE_ALPHA_COLOR_EXT0, blend_color_ext0(gl));
+    c.state(GC_PE_ALPHA_COLOR_EXT1, blend_color_ext1(gl));
     c.state(GC_PE_STENCIL_CONFIG_EXT2, pe_stencil_mask_back(cmp_back) | pe_stencil_write_mask_back(mask_back));
     c.state(GC_PE_MEM_CONFIG, 0); /* no tile status for either surface */
     c.state(GC_TS_MEM_CONFIG, 0);

@@ -91,7 +91,7 @@ const ROOM: [usize; GROUPS] = [
     64,   /* 22 registers x 2 */
     8,    /* 2 x 2 */
     48,   /* 18 x 2 */
-    128,  /* 38 x 2 with three more targets, plus the W7/W9 tile-status words the tests below count */
+    160,  /* 68 x 2 with seven more hardware targets, plus the W7/W9 tile-status words the tests below count */
     160,  /* about 80 */
     1408, /* 12 x 2 + 2 x 2 + the constant file (1280) in 256-dword pieces */
 ];
@@ -473,8 +473,9 @@ mod tests {
     /// sites inside its render-target loop written once per hardware target
     /// past the first (`hw_target_list`: up to eight, a 128-bit attachment
     /// taking two; the loop skips RT0). Today that is 26 single sites and
-    /// four in the loop: 26 + 7 x 4 = 54 LOAD_STATEs, 108 words (no draw
-    /// past four targets arrives while RGBA32I/UI targets are refused).
+    /// six in the loop (the last two each target's constant blend colour):
+    /// 26 + 7 x 6 = 68 LOAD_STATEs, 136 words (no draw past four targets
+    /// arrives while RGBA32I/UI targets are refused).
     fn pe_words_today(body: &str) -> usize {
         let single = code_sites(body, "c.state(");
         let batched = code_sites(body, "c.state_multi(") + code_sites(body, "c.state_fixp(");
@@ -504,7 +505,7 @@ mod tests {
     /// tile-status words W7/W9 have not wired yet. Wiring them moves a
     /// register from "to add" into today's emit and the sum stands; PE
     /// words beyond them raise it and trip this test, which is its point.
-    /// Today: 108 + 9 x 2 = 126 against a room of 128 — ROOM stands.
+    /// Today: 136 + 9 x 2 = 154 against a room of 160 — ROOM stands.
     #[test]
     fn the_pe_room_holds_the_tiled_target_ts_words() {
         let body = pe_state_body();
