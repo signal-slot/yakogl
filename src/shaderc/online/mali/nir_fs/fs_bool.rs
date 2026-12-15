@@ -1123,10 +1123,33 @@ impl<'s> Fs<'s> {
             }
         };
         let r = self.node(Alu::B2f, [mask, u, u], at)?;
-        if self.ncmp_chain < MAX_CMP_CHAIN && entry(self, r).is_none() {
-            self.cmp_chain[self.ncmp_chain] = (r, leaves, base);
-            self.cmp_level[self.ncmp_chain] = lv;
-            self.ncmp_chain += 1;
+        if entry(self, r).is_none() {
+            /* the products this one is made of give way to it: the table
+             * holds the chains still growing, not every product the walk
+             * made (dEQP's eight- and nine-link chains of struct `mat4` and
+             * `mat2` members make 64 and more, whose last ones then lost
+             * their entries and joined their columns out of Mesa's order,
+             * uniform_api.*.array_in_struct.mat4_mat2_fragment) */
+            let mut slot = None;
+            let mut i = 0;
+            while i < self.ncmp_chain {
+                if self.cmp_chain[i].0 != x && self.cmp_chain[i].0 != y {
+                    i += 1;
+                } else if slot.is_none() {
+                    slot = Some(i);
+                    i += 1;
+                } else {
+                    self.ncmp_chain -= 1;
+                    self.cmp_chain[i] = self.cmp_chain[self.ncmp_chain];
+                    self.cmp_level[i] = self.cmp_level[self.ncmp_chain];
+                }
+            }
+            let slot = slot.unwrap_or(self.ncmp_chain);
+            if slot < MAX_CMP_CHAIN {
+                self.cmp_chain[slot] = (r, leaves, base);
+                self.cmp_level[slot] = lv;
+                self.ncmp_chain = self.ncmp_chain.max(slot + 1);
+            }
         }
         Ok(r)
     }

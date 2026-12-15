@@ -37,8 +37,12 @@ mod mali_ref;
 
 /// The references the compiler makes byte-equal: `multi_basic_array` since
 /// plan #387 mali-train-5d, step F2C-5 (the product of three float
-/// compares and six int and bool masks, nir_fs.rs `Fs::mix_product`).
-const MATCHED: &[&str] = &["multi_basic_array"];
+/// compares and six int and bool masks, nir_fs.rs `Fs::mix_product`);
+/// `struct_mat_array` and `struct_mat_nested` since plan #494
+/// fix-cf2b-chainprod (the compare products of a long chain keep their
+/// entries, nir_fs/fs_bool.rs `Fs::cmp_product`, and a matrix array
+/// member's words are paired, nir_fs/vector16.rs `member_words`).
+const MATCHED: &[&str] = &["multi_basic_array", "struct_mat_array", "struct_mat_nested"];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -53,14 +57,12 @@ fn assert_matches_members(name: &str) {
 /// A struct of `mat4`, `mat2` and arrays of both; Mesa's FAU holds each
 /// leaf's words in member order (gl_ref.py set the members).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn struct_mat_array() {
     assert_matches_members("deqp_fsunif2_struct_mat_array");
 }
 
 /// The same members in nested structs.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn struct_mat_nested() {
     assert_matches_members("deqp_fsunif2_struct_mat_nested");
 }

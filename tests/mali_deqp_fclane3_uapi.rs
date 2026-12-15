@@ -37,9 +37,10 @@
 //! byte-equal and their tests run (`MATCHED`), and so is `mat_array` (the
 //! next step: a chain of a plain `mat4` array's elements checked against
 //! constants, nir_fs.rs `LINK_ARR_MAT4` on `bool_colour`'s route, each
-//! `compare_vec4`'s product after its own calls, `call_returns`);
-//! `unused_mat4_mat2` compiles to other words (`DIFFERS`). The others are
-//! refused: each test is ignored
+//! `compare_vec4`'s product after its own calls, `call_returns`), and so
+//! is `unused_mat4_mat2` since plan #494 fix-cf2b-chainprod (a matrix
+//! array member's words placed and paired, nir_fs/vector16.rs
+//! `member_words`). The others are refused: each test is ignored
 //! with its refusal quoted, and `refusals_pinned` asserts each one's exact
 //! current refusal and names every one that moved. A
 //! lowering removes the `ignore` and moves the reference from `REFUSALS` to
@@ -113,7 +114,6 @@ fn uapi_struct_bvec_mat_arrays() {
 }
 
 #[test]
-#[ignore = "differs: the mat2 array element m3[1] is converted per lane with FADD.f32 and compared with pushed constants, not V2F32_TO_V2F16 and FADD_IMM; pinned by refusals_pinned"]
 fn uapi_unused_mat4_mat2() {
     assert_matches("deqp_fclane3_uapi_unused_mat4_mat2");
 }
@@ -131,11 +131,15 @@ const REFUSALS: &[(&str, &str)] = &[
 ];
 
 /// The references that compile byte-equal to Mesa's (their tests run).
-const MATCHED: &[&str] =
-    &["deqp_fclane3_uapi_mat_array", "deqp_fclane3_uapi_mat_struct", "deqp_fclane3_uapi_unused_elems"];
+const MATCHED: &[&str] = &[
+    "deqp_fclane3_uapi_mat_array",
+    "deqp_fclane3_uapi_mat_struct",
+    "deqp_fclane3_uapi_unused_elems",
+    "deqp_fclane3_uapi_unused_mat4_mat2",
+];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &["deqp_fclane3_uapi_unused_mat4_mat2"];
+const DIFFERS: &[&str] = &[];
 
 fn on_disk() -> Vec<String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
