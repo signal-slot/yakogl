@@ -880,6 +880,15 @@ pub(super) fn walk_kept_loop(
             let v = match v {
                 Val::Const(k) if bits == 16 => Val::Const(u32::from(mesa_fold::f32_to_f16(f32::from_bits(k)))),
                 Val::Lane(n, _) if bits == 16 && f.nir.nodes[n as usize].bits == 16 => v,
+                /* a 32-bit lane (a varying's) entering the fp16 phi is
+                 * narrowed before the loop (Mesa's `f2f16`, `FADD.f32 r1.h0,
+                 * r2^, 0x0.neg`: deqp_loops_limits_vec3_direct's `coords.x`) */
+                Val::Lane(n, _) if bits == 16 && f.nir.nodes[n as usize].bits == 32 => {
+                    f.nir.cur = pre;
+                    let w = f.node16(Alu::F2f16, [v, Val::Undef, Val::Undef], 1, last);
+                    f.nir.cur = header;
+                    w?
+                }
                 _ if bits == 16 => return Err(MaliError::LoopMediump),
                 _ => v,
             };

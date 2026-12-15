@@ -521,6 +521,13 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     /* in the scratch arena: at [`MAX_LOCALS`] the table is 24 KiB */
     let late = scratch.alloc_filled(MAX_LOCALS * 4, (0u16, Val::Undef)).map_err(|_| MaliError::OutOfScratch)?;
     let mut nlate = 0;
+    /* a lone fp16 phi's latch value that is the high half of a pair (the
+     * pair's `FMA.v2f16` of a `coords.yzx`): its node and the word of its
+     * `U16_TO_U32 .h1`, made where the pair is (the phi's register holds its
+     * value in the low half; deqp_loops_limits_vec3_direct's `U16_TO_U32 r1,
+     * r5^.h1`) */
+    let mut hi = [(0u16, 0u16); 8];
+    let mut nhi = 0;
     let mut block = 0u8;
     for &(b, _, what, x) in events.iter() {
         while block < b {
@@ -736,7 +743,23 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                         }
                     }
                 }
-                val[id] = Some(Src::ssa(row(p, &mut rows, Row { op, bits: nd.bits, width: nd.width }, &s)?));
+                let r = row(p, &mut rows, Row { op, bits: nd.bits, width: nd.width }, &s)?;
+                val[id] = Some(Src::ssa(r));
+                /* the pair's high half, once the `vec2` that carries the
+                 * pair's other lane is made (Mesa's `MKVEC.v2i16`, then
+                 * `U16_TO_U32 .h1`) */
+                if nd.bits == 16 && nd.width == 2 {
+                    let lone = f.nir.order[..f.nir.len].iter().map(|&q| f.nir.nodes[q as usize]).any(|q| {
+                        q.kind == Kind::Phi && q.bits == 16 && q.width == 1 && q.src[1] == Val::Lane(id as u16, 1)
+                    });
+                    if lone {
+                        if nhi == hi.len() {
+                            return Err(MaliError::TooManyValues);
+                        }
+                        hi[nhi] = (id as u16, alu(p, Op::U16ToU32, &[Src::ssa(r).swz(Swz::H11)])?);
+                        nhi += 1;
+                    }
+                }
             }
         }
     }
@@ -752,7 +775,14 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         /* the register whole, as the pre-header's source (`PHI` above): a
          * 16-bit pair's phi whose latch value is another pair's phi
          * (deqp_loops2_fs_for_uni_compound_statement's `res.zwxy`) */
-        let s = src32(f, &lv, val, v)?.swz(Swz::H01);
+        let s = match v {
+            Val::Lane(n, 1) => match hi[..nhi].iter().find(|h| h.0 == n) {
+                Some(&(_, w)) if w != u16::MAX => Src::ssa(w),
+                Some(_) => return Err(defect),
+                None => src32(f, &lv, val, v)?.swz(Swz::H01),
+            },
+            _ => src32(f, &lv, val, v)?.swz(Swz::H01),
+        };
         let k = p.as_slice().iter().position(|i| i.op == Op::Phi && i.dest[0].idx == Idx::Ssa(r, 0)).ok_or(defect)?;
         p.ins[k].src[1] = s;
     }
