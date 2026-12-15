@@ -40,6 +40,10 @@
 #include "v3d_kick.h"
 #include "v3d_job.h"       /* v3d_job_pack_skip */
 #include "v3d_tex.h"       /* the TFU model: the layout, the tiling and the job packers */
+#if defined(YAKOGL_GPU_V3D71)
+#include <errno.h>
+#include "zephyr_v3d71.h"  /* the 7.1 TFU entry's declarations (and v3d_tfu71.h's job) */
+#endif
 #include "v3d_frees.h"
 #include "v3d_granules.h"
 #if defined(__SANITIZE_ADDRESS__)
@@ -539,6 +543,12 @@ static void l_reg_write(uint32_t off, uint32_t v) { (void)off; (void)v; }
  *              once), run on the CPU by a model of the
  *              unit ("the TFU" below), timed as GPU work, not as the
  *              caller's CPU time (osal_linux_gpu_time)
+ *   7.1 TFU    in a YAKOGL_GPU_V3D71 build, osal_v3d71_tfu and its
+ *              companions (zephyr_v3d71.h), the entry the 7.1 table's
+ *              glGenerateMipmap calls (src/v3d/table71tex.rs), run on the
+ *              CPU by a model of the 7.1 unit ("the 7.1 TFU" below), with
+ *              or without YAKOGL_V3D_TFU, as zephyr_v3d71.c offers it
+ *              without a Kconfig option
  *
  * What is not: no binner (OSAL_QUERY_V3D_BIN_POOL has no data), no hang and
  * no reset.
@@ -1045,22 +1055,13 @@ static void tfu_box_level(const uint8_t *src, uint32_t w, uint32_t h, uint32_t c
 	}
 }
 
-/* Levels 1 .. l->levels - 1 of the tiled image at `img` from its level 0. */
-static int tfu_mipmap(uint8_t *img, const struct v3d_tex_layout *l)
+/* Levels 1 .. l->levels - 1 of the tiled image at `img`, filtered down from
+ * level 0's texels in raster rows at `a` (l->width x l->height, tightly
+ * packed); `a` and `b` are scratch of that size, both overwritten. */
+static void tfu_chain(uint8_t *img, const struct v3d_tex_layout *l, uint8_t *a, uint8_t *b)
 {
-	const size_t bytes = (size_t)l->width * l->height * l->cpp;
-	uint8_t *a = malloc(bytes), *b = malloc(bytes);
 	uint32_t w = l->width, h = l->height, level;
-	int rc = 0;
 
-	if (!a || !b) {
-		rc = -12;
-		goto out;
-	}
-	if (!v3d_tex_load_box(img, l, 0, 0, 0, w, h, a, w * l->cpp)) {
-		rc = -22;
-		goto out;
-	}
 	for (level = 1; level < l->levels; level++) {
 		uint8_t *t;
 
@@ -1072,6 +1073,24 @@ static int tfu_mipmap(uint8_t *img, const struct v3d_tex_layout *l)
 		a = b;
 		b = t;
 	}
+}
+
+/* Levels 1 .. l->levels - 1 of the tiled image at `img` from its level 0. */
+static int tfu_mipmap(uint8_t *img, const struct v3d_tex_layout *l)
+{
+	const size_t bytes = (size_t)l->width * l->height * l->cpp;
+	uint8_t *a = malloc(bytes), *b = malloc(bytes);
+	int rc = 0;
+
+	if (!a || !b) {
+		rc = -12;
+		goto out;
+	}
+	if (!v3d_tex_load_box(img, l, 0, 0, 0, l->width, l->height, a, l->width * l->cpp)) {
+		rc = -22;
+		goto out;
+	}
+	tfu_chain(img, l, a, b);
 out:
 	free(a);
 	free(b);
@@ -1143,6 +1162,303 @@ static int tfu_query(struct osal_v3d_tfu *q)
 	q->us = (uint32_t)(dwall / 1000u);
 	return 0;
 }
+
+#if defined(YAKOGL_GPU_V3D71)
+/* ---- the 7.1 TFU -------------------------------------------------------------
+ *
+ * The Pi 5's table packs its jobs with v3d_tfu71_pack (driver/src/v3d/
+ * v3d_tfu71.c, Mesa 26.2.2's v3dX(tfu) for V3D_VERSION >= 71) and runs them
+ * through osal_v3d71_tfu (src/osal/zephyr_v3d71.h), which zephyr_v3d71.c
+ * writes into the 7.1 TFU block (0x700, IOC at 0x71c: driver/docs/
+ * rpi5-v3d71-facts.md, the TFU rows of section 2) and waits for. Here a
+ * model runs them on the CPU with the code the 4.2 model above uses, so a
+ * host run of a gpu-v3d71 build (tools/hostharness/glmark2, arm v3d71)
+ * reaches the 7.1 texture path:
+ *
+ *   decode  ICFG's data type (bits 16.., V3D_TFU71_ICFG_OTYPE_SHIFT) and
+ *           input format (bits 23..), IOC's DIMTW (bit 0), NUMMM (bits
+ *           4..), output format (bits 12..) and stride (bits 16..), IOS's
+ *           width and height (v3d_tfu71.h, after Mesa's v3d_tfu.h:56-78);
+ *           the job is repacked from those values with v3d_tfu71_pack and
+ *           a job whose words differ is not one the table makes: refused
+ *           (-EINVAL), as the 4.2 model refuses one
+ *   layout  the image the unit walks is v3d_tex_layout's of IOS's size
+ *           with NUMMM + 1 levels (Mesa's v3d_setup_slices, the layout
+ *           src/v3d/texture71.rs transcribes from the same v3d_tex.c):
+ *           the unit is given level 0's address (IOA) and finds the
+ *           smaller levels below it, each at its distance from level 0 in
+ *           that layout. A tiled side whose tiling, or UIF padded height,
+ *           is not that layout's level 0 is refused (-EINVAL): the model
+ *           does not know where the unit puts the levels then. A base
+ *           level other than the texture's level 0 of a non-power-of-two
+ *           texture is laid out from its own size here; whether the unit
+ *           and Mesa's layout agree there is the board's to say
+ *   copy    NUMMM 0: level 0 read from IIA (raster rows of IIS texels, or
+ *           the tiled level) and written at IOA in the output format
+ *           (v3d_tex_load_box / v3d_tex_store_level, Mesa's tiler), any
+ *           type v3d_tfu71_supports takes, as bytes
+ *   mipmap  NUMMM > 0 (DIMTW, which v3d_tfu71_pack sets with it): level 0
+ *           read from IIA, levels 1..NUMMM the 4.2 model's filter (the 2x2
+ *           box rounded half up per byte, the GL core's glGenerateMipmap
+ *           filter for 8-bit channels, src/gl/texture.rs mip_box_row_u8)
+ *           written below IOA; level 0 at IOA is not written (DIMTW). R8,
+ *           RG8 and RGBA8 only: another type is refused (-ENOTSUP); the
+ *           table asks for RGBA8 (table71tex.rs, "Mip chains")
+ *
+ * The answers are zephyr_v3d71.c's: -ENODEV before init or without a job,
+ * 0 when the job ran, -EFAULT for a buffer outside the carve-out and the
+ * windows (the board's MMU fault; nothing is written then), -ETIMEDOUT when
+ * the model's wall time passed the bound (`timeout_us`, 0 for the board
+ * OSAL's 4 s, zephyr_v3d71.c JOB_HANG_US): the bytes are written then, the
+ * answer is the board's wait that ended first. The status is what the
+ * board's registers would give: TFU_CS's conversion count (bits 16..23,
+ * v3d_regs.h V3D_TFU_CS_CVTCT_GET) before and after, moved by a job that
+ * ran; the hub's TFUC (bit 1) for a job that ran and MMU_PTI (bit 4) for a
+ * fault (rpi5-v3d71-facts.md, "Hub interrupt bits"); SU 0; `us` the wall
+ * time. No hang and no reset here: osal_v3d71_tfu_present is init done.
+ * The time is GPU work (osal_linux_gpu_time), as the 4.2 model's.
+ *
+ * Whether the board's TFU filters to these bytes is the board's to say,
+ * as for 4.2: the model is the GL core's CPU filter, which a refused or
+ * failed job falls back to. */
+
+#define TFU71_ICFG_OTYPE(icfg)   (((icfg) >> V3D_TFU71_ICFG_OTYPE_SHIFT) & 0x7fu)
+#define TFU71_ICFG_IFORMAT(icfg) (((icfg) >> V3D_TFU71_ICFG_IFORMAT_SHIFT) & 0xfu)
+#define TFU71_IOC_FORMAT(ioc)    (((ioc) >> V3D_TFU71_IOC_FORMAT_SHIFT) & 0xfu)
+#define TFU71_IOC_NUMMM(ioc)     (((ioc) >> V3D_TFU71_IOC_NUMMM_SHIFT) & 0xfu)
+#define TFU71_IOC_STRIDE(ioc)    ((ioc) >> V3D_TFU71_IOC_STRIDE_SHIFT)
+#define TFU71_CS_CVTCT_SHIFT     16u           /* v3d_regs.h V3D_TFU_CS_CVTCT_GET */
+#define TFU71_HUB_TFUC           (1u << 1)     /* V3D_HUB_CTL_INT_STS_INT_TFUC_SET */
+#define TFU71_HUB_MMU_PTI        (1u << 4)     /* rpi5-v3d71-facts.md, "Hub interrupt bits" */
+#define TFU71_BOUND_US           4000000u      /* zephyr_v3d71.c JOB_HANG_US */
+
+static struct {
+	uint32_t cvtct;              /* TFU_CS's conversion count, 8 bits on the board */
+	uint32_t ran, failed, us;    /* osal_v3d71_tfu_counts */
+} tfu71;
+
+/* The bytes of a texel of a 7.1 data type (the enum V3D71_Texture_Data_Formats
+ * numbers of v3d_tfu71.c's v3d_tfu71_supports, from Mesa's v3d_packet.xml:
+ * 333-369); 0 for one it does not take, and for R4 (half a byte). */
+static uint32_t tfu71_cpp(uint32_t ttype)
+{
+	switch (ttype) {
+	case 0: /* R8 */
+	case 1: /* R8_SNORM */
+		return 1;
+	case 2:  /* RG8 */
+	case 3:  /* RG8_SNORM */
+	case 6:  /* RGB565 */
+	case 7:  /* RGBA4 */
+	case 8:  /* RGB5_A1 */
+	case 10: /* R16 */
+	case 11: /* R16_SNORM */
+	case 16: /* R16F */
+		return 2;
+	case 4:  /* RGBA8 */
+	case 5:  /* RGBA8_SNORM */
+	case 9:  /* RGB10_A2 */
+	case 12: /* RG16 */
+	case 13: /* RG16_SNORM */
+	case 17: /* RG16F */
+	case 19: /* R11F_G11F_B10F */
+	case 20: /* RGB9_E5 */
+	case 29: /* R32F */
+		return 4;
+	case 14: /* RGBA16 */
+	case 15: /* RGBA16_SNORM */
+	case 18: /* RGBA16F */
+	case 30: /* RG32F */
+		return 8;
+	case 31: /* RGBA32F */
+		return 16;
+	default:
+		return 0;
+	}
+}
+
+/* v3d_utile_height (Mesa's v3d_tiling.c:55-70), the rows of a UIF block's
+ * half: a UIF side's stride field counts blocks of twice that */
+static uint32_t tfu71_utile_h(uint32_t cpp)
+{
+	return cpp == 1 ? 8u : cpp <= 4 ? 4u : 2u;
+}
+
+/* One side of a job back into v3d_tfu71_pack's input: the format code (the
+ * RASTER code 0, or LINEARTILE's code 3 plus the distance from LINEARTILE,
+ * the same in ICFG and IOC, v3d_tfu71.h) and the stride field (UIF: padded
+ * height in UIF blocks; raster: texels). False for a code past UIF_XOR. */
+static bool tfu71_side(uint32_t code, uint32_t field, uint32_t addr, uint32_t cpp, struct v3d_tfu71_surface *s)
+{
+	s->addr = addr;
+	if (code == V3D_TFU71_ICFG_FORMAT_RASTER) {
+		s->tiling = V3D_TFU71_TILING_RASTER;
+		s->stride_or_padded_height = field * cpp;
+		return true;
+	}
+	if (code < V3D_TFU71_ICFG_FORMAT_LINEARTILE ||
+	    code > V3D_TFU71_ICFG_FORMAT_LINEARTILE + (V3D_TFU71_TILING_UIF_XOR - V3D_TFU71_TILING_LINEARTILE))
+		return false;
+	s->tiling = (enum v3d_tfu71_tiling)(V3D_TFU71_TILING_LINEARTILE + (code - V3D_TFU71_ICFG_FORMAT_LINEARTILE));
+	s->stride_or_padded_height = s->tiling == V3D_TFU71_TILING_UIF_NO_XOR || s->tiling == V3D_TFU71_TILING_UIF_XOR
+					     ? field * 2u * tfu71_utile_h(cpp)
+					     : 0;
+	return true;
+}
+
+static bool tfu71_same_words(const struct v3d_tfu71_job *a, const struct v3d_tfu71_job *b)
+{
+	return a->icfg == b->icfg && a->iia == b->iia && a->iis == b->iis && a->ica == b->ica && a->iua == b->iua &&
+	       a->ioa == b->ioa && a->ios == b->ios && a->coef[0] == b->coef[0] && a->coef[1] == b->coef[1] &&
+	       a->coef[2] == b->coef[2] && a->coef[3] == b->coef[3] && a->ioc == b->ioc;
+}
+
+/* Is the tiled side `s` level 0 of `l`? enum v3d_tfu71_tiling and enum
+ * v3d_tex_tiling share Mesa's numbers from LINEARTILE (1) to UIF_XOR (5). */
+static bool tfu71_is_level0(const struct v3d_tfu71_surface *s, const struct v3d_tex_layout *l)
+{
+	const bool uif = s->tiling == V3D_TFU71_TILING_UIF_NO_XOR || s->tiling == V3D_TFU71_TILING_UIF_XOR;
+
+	return (uint32_t)s->tiling == (uint32_t)l->slices[0].tiling &&
+	       (!uif || s->stride_or_padded_height == l->slices[0].padded_height);
+}
+
+/* Run one 7.1 job (the comment above); 0 or the job's error. */
+static int tfu71_run(const struct v3d_tfu71_job *j)
+{
+	const uint32_t ttype = TFU71_ICFG_OTYPE(j->icfg), cpp = tfu71_cpp(ttype);
+	const uint32_t w = j->ios & 0xffffu, h = j->ios >> 16, num_mm = TFU71_IOC_NUMMM(j->ioc);
+	const bool src_raster = TFU71_ICFG_IFORMAT(j->icfg) == V3D_TFU71_ICFG_FORMAT_RASTER;
+	const bool dst_raster = TFU71_IOC_FORMAT(j->ioc) == V3D_TFU71_IOC_FORMAT_RASTER;
+	struct v3d_tfu71_args a = { .ttype = ttype, .cpp = cpp, .width = w, .height = h, .num_mm = num_mm };
+	struct v3d_tfu71_job re;
+	struct v3d_tex_layout l, l0;
+	const uint8_t *src;
+	uint8_t *dst, *x = NULL, *y = NULL;
+	uint32_t i, below;
+	int rc = 0;
+
+	if (cpp == 0 || !tfu71_side(TFU71_ICFG_IFORMAT(j->icfg), j->iis, j->iia, cpp, &a.src) ||
+	    !tfu71_side(TFU71_IOC_FORMAT(j->ioc), TFU71_IOC_STRIDE(j->ioc), j->ioa, cpp, &a.dst))
+		return -EINVAL;
+	if (!v3d_tfu71_pack(&a, &re) || !tfu71_same_words(&re, j))
+		return -EINVAL;
+	if (num_mm && ttype != V3D_TFU71_TTYPE_R8 && ttype != 2u /* RG8 */ && ttype != V3D_TFU71_TTYPE_RGBA8)
+		return -ENOTSUP; /* a filter not modelled */
+	if (!v3d_tex_layout(w, h, num_mm + 1u, cpp, &l))
+		return -EINVAL;
+	if ((!src_raster && !tfu71_is_level0(&a.src, &l)) || (!dst_raster && !tfu71_is_level0(&a.dst, &l)))
+		return -EINVAL;
+	/* the smallest level at 0: the image starts there, `below` bytes under
+	 * level 0's address */
+	below = l.slices[0].offset - l.slices[num_mm].offset;
+	for (i = 0; i <= num_mm; i++)
+		l.slices[i].offset -= l.slices[num_mm].offset;
+	/* level 0 alone, at its own address */
+	l0 = l;
+	l0.levels = 1;
+	l0.slices[0].offset = 0;
+
+	/* the buffers, before any byte moves: a fault writes nothing */
+	src = src_raster ? v_cpu_of(j->iia, (h - 1u) * a.src.stride_or_padded_height + w * cpp)
+			 : v_cpu_of(j->iia, l.slices[0].size);
+	if (num_mm)
+		dst = j->ioa >= below ? v_cpu_of(j->ioa - below, below + l.slices[0].size) : NULL;
+	else
+		dst = dst_raster ? v_cpu_of(j->ioa, (h - 1u) * a.dst.stride_or_padded_height + w * cpp)
+				 : v_cpu_of(j->ioa, l.slices[0].size);
+	if (!src || !dst)
+		return -EFAULT;
+
+	x = malloc((size_t)w * h * cpp);
+	y = num_mm ? malloc((size_t)w * h * cpp) : NULL;
+	if (!x || (num_mm && !y)) {
+		rc = -ENOMEM;
+		goto out;
+	}
+	/* level 0 in raster rows, read whole before anything is written (a
+	 * chain's IIA is its IOA) */
+	if (src_raster) {
+		for (i = 0; i < h; i++)
+			memcpy(x + (size_t)i * w * cpp, src + (size_t)i * a.src.stride_or_padded_height,
+			       (size_t)w * cpp);
+	} else if (!v3d_tex_load_box(src, &l0, 0, 0, 0, w, h, x, w * cpp)) {
+		rc = -EINVAL;
+		goto out;
+	}
+	if (num_mm) {
+		tfu_chain(dst, &l, x, y); /* level 0 not written: DIMTW */
+	} else if (dst_raster) {
+		for (i = 0; i < h; i++)
+			memcpy(dst + (size_t)i * a.dst.stride_or_padded_height, x + (size_t)i * w * cpp,
+			       (size_t)w * cpp);
+	} else {
+		v3d_tex_store_level(dst, &l0, 0, x, w * cpp);
+	}
+out:
+	free(x);
+	free(y);
+	return rc;
+}
+
+bool osal_v3d71_tfu_present(void)
+{
+	return v.inited;
+}
+
+void osal_v3d71_tfu_counts(uint32_t *ran, uint32_t *failed, uint32_t *us)
+{
+	if (ran)
+		*ran = tfu71.ran;
+	if (failed)
+		*failed = tfu71.failed;
+	if (us)
+		*us = tfu71.us;
+}
+
+int osal_v3d71_tfu(const struct v3d_tfu71_job *j, uint32_t timeout_us, struct osal_v3d71_tfu_status *st)
+{
+	struct osal_v3d71_tfu_status none;
+	uint64_t wall, cpu, dwall;
+	int rc;
+
+	if (!st)
+		st = &none;
+	*st = (struct osal_v3d71_tfu_status){ 0 };
+	if (!v.inited || !j)
+		return -ENODEV;
+	if (timeout_us == 0)
+		timeout_us = TFU71_BOUND_US;
+	st->cs_before = (tfu71.cvtct & 0xffu) << TFU71_CS_CVTCT_SHIFT;
+	wall = clock_ns(CLOCK_MONOTONIC);
+	cpu = clock_ns(CLOCK_THREAD_CPUTIME_ID);
+	rc = tfu71_run(j);
+	dwall = clock_ns(CLOCK_MONOTONIC) - wall;
+	tfu_time.cpu_ns += clock_ns(CLOCK_THREAD_CPUTIME_ID) - cpu;
+	tfu_time.wall_ns += dwall;
+	tfu_time.jobs++;
+	st->us = dwall / 1000u > UINT32_MAX ? UINT32_MAX : (uint32_t)(dwall / 1000u);
+	if (rc == 0 && st->us > timeout_us)
+		rc = -ETIMEDOUT; /* the board's wait would have ended first */
+	if (rc == 0) {
+		tfu71.cvtct++;
+		st->hub_int_sts = TFU71_HUB_TFUC;
+	} else if (rc == -EFAULT) {
+		st->hub_int_sts = TFU71_HUB_MMU_PTI;
+	}
+	st->cs_after = (tfu71.cvtct & 0xffu) << TFU71_CS_CVTCT_SHIFT;
+	tfu71.us += st->us;
+	if (rc) {
+		tfu71.failed++;
+		l_log("osal(linux): v3d71 TFU job not done (%d after %u us): iia 0x%08x ioa 0x%08x ioc 0x%08x "
+		      "icfg 0x%08x ios 0x%08x",
+		      rc, st->us, j->iia, j->ioa, j->ioc, j->icfg, j->ios);
+	} else {
+		tfu71.ran++;
+	}
+	return rc;
+}
+#endif /* YAKOGL_GPU_V3D71 */
 
 static int answer_u32(void *out, size_t out_sz, uint32_t value)
 {
