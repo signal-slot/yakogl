@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The host harness's rows (tools/check_rows.py --blocks). The claim is
+# tools/check.sh's scope map for tools/hostharness (tools); the glmark2
+# directory's own check.rows takes its paths first.
+
+# tools/hostharness/gltest71.sh: gl_test's next Pi 5 case set through the
+# V3D 7.1 table on the host, each case's verdict against the list in the
+# script. Builds the library (about a minute and a half) and runs ten cases.
+row: tools   hostharness gltest71.sh (Pi 5 gl_test cases through the 7.1 table)
+run: no_board_env tools/hostharness/gltest71.sh
+scope: tools v3d71
