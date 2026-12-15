@@ -475,6 +475,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
         _ => None,
     };
+    /* a bias that is an fp16 tree ([`bias_fp16`]): nodes of one lane, as
+     * the colour's lane alone ([`lane_tree`]), widened at the look-up
+     * (deqp_texmiscres_tk_rnd_cube_bias_const's `b + 0.75`: `FADD.v2f16 r0,
+     * r0^.h00, u2.w0`, `F16_TO_F32 r0, r0^.h0`) */
+    let bias16 = match lone {
+        Some(t) if bias_fp16(f, t.bias) => Some(CubeLane::Node(lane_tree(f, &mut pr, t.bias, 0, ubo)?, Swz::H00)),
+        _ => None,
+    };
     /* the discards' compares: one 16-bit lane each, its operands leaves
      * of one lane (a uniform's half, a constant, [`cmp_leaf`]), in
      * program order */
@@ -657,8 +665,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             used[k as usize] |= 1 << lane;
         }
     }
-    /* and a cube's bias read from a varying ([`bias_lane`]) */
-    let raw_bias = lone.and_then(|t| bias_lane(f, t.bias));
+    /* and a bias's lanes read from a varying ([`bias_raw_lanes`]) */
+    let raw_bias = lone.map_or([None; 2], |t| bias_raw_lanes(f, t.bias));
     /* a projection's raw lanes (s, t, the divisor; [`TexLookup::proj`]) */
     let proj = match lone {
         Some(t) if t.proj => {
@@ -681,7 +689,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     if lone.is_none() && f.live_look_ups().any(|(_, t)| t.bias != Val::Undef) {
         return Err(MaliError::TexCount);
     }
-    if let Some((loc, c)) = raw_bias {
+    for (loc, c) in raw_bias.into_iter().flatten() {
         let (k, lane) = index(f, loc, c)?;
         if used[k as usize] & (1 << lane) != 0 {
             return Err(MaliError::TexCoordShared);
@@ -711,7 +719,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         })
         .into_iter()
         .flatten()
-        .flatten();
+        .flatten()
+        .chain(bias16.and_then(CubeLane::node));
     let cmp_nodes = discards[..nd].iter().flat_map(|d| d.2.map(|x| x.0));
     for r in roots.into_iter().chain(coord.map(|c| c.0)).chain(cube_nodes).chain(cmp_nodes) {
         mark(&pr, r, &mut live);
@@ -753,11 +762,46 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let late_load = match lone {
         Some(TexLookup { coord: TexCoord::Varying(_), load: Some(k), bias, .. })
             if bias != Val::Undef
-                && raw_bias.is_none()
+                && raw_bias == [None; 2]
                 && conv_order.at_load[k as usize][0] == NO_LANE
                 && !conv_order.at_store[..conv_order.n].iter().any(|s| s.0 == k) =>
         {
             Some(k)
+        }
+        /* a projection's divisor whose load nothing else reads, after a
+         * computed bias: sunk to the reciprocal, after the bias's value
+         * (deqp_texmiscres_tk_rnd_proj_bias_whole: `FADD.f32 r0, r1^, r0^`,
+         * then `LD_VAR_BUF_IMM ... index:0x10` and `FRCP.f32`) */
+        Some(t) if t.proj && (bias_pair(f, t.bias).is_some() || bias_fp16(f, t.bias)) => {
+            let (loc, c) = proj.map(|l| l[2]).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let (k, _) = index(f, loc, c)?;
+            let other = raw_bias.into_iter().flatten().chain(proj.into_iter().flatten().take(2));
+            let shared = other.map(|(loc, c)| index(f, loc, c)).any(|j| j.is_ok_and(|(j, _)| j == k));
+            (!shared
+                && conv_order.at_load[k as usize][0] == NO_LANE
+                && !conv_order.at_store[..conv_order.n].iter().any(|s| s.0 == k))
+            .then_some(k)
+        }
+        /* a load only a bias's raw pair reads ([`bias_pair`]): sunk to the
+         * pair's row, after a cube direction's own rows
+         * (deqp_texmiscres_fcm_rnd_cube_bias_neg: the direction's
+         * `F16_TO_F32`s, then `LD_VAR_BUF_IMM` of `b` and `FMA.f32 r2, r2^,
+         * r2^`) */
+        Some(t) if bias_pair(f, t.bias).is_some() && !t.proj => {
+            let lanes = raw_bias.into_iter().flatten().map(|(loc, c)| index(f, loc, c));
+            let mut ks = lanes.map(|j| j.map(|(k, _)| k));
+            let k = ks.next().ok_or(MaliError::Defect(Defect::IrIndex))??;
+            let same = ks.all(|j| j.is_ok_and(|j| j == k));
+            let cube_raw = matches!(cube, Some(CubeDir::Raw(lanes)) if lanes.iter().any(|l| match *l {
+                RawLane::Input(loc, c) => index(f, loc, c).is_ok_and(|(j, _)| j == k),
+                RawLane::F32(_) => false,
+            }));
+            (same
+                && !cube_raw
+                && t.load != Some(k)
+                && conv_order.at_load[k as usize][0] == NO_LANE
+                && !conv_order.at_store[..conv_order.n].iter().any(|s| s.0 == k))
+            .then_some(k)
         }
         _ => None,
     };
@@ -769,6 +813,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             }))
             || raw_bias
                 .into_iter()
+                .flatten()
                 .chain(proj.into_iter().flatten())
                 .any(|(loc, c)| index(f, loc, c).is_ok_and(|(j, _)| j as usize == k))
     };
@@ -1023,6 +1068,15 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 let f2f32 = |p: &mut Prog<'_>, rows: &mut u128, s: Src| -> Result<Src, MaliError> {
                     Ok(Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &[s])?))
                 };
+                /* an fp16 bias's lane, widened where the bias argument's
+                 * `f2f32` stands: before the look-up's own rows */
+                let widen = |p: &mut Prog<'_>, rows: &mut u128| -> Result<Option<Src>, MaliError> {
+                    match bias16 {
+                        Some(CubeLane::Node(b, swz)) => Ok(Some(f2f32(p, rows, operand(&pr, b, &lv, &val)?.swz(swz))?)),
+                        Some(CubeLane::F32(c)) => Ok(Some(Src::of(Idx::Const(c)))),
+                        None => Ok(None),
+                    }
+                };
                 let mut staging = [Src::NULL; 3];
                 let n = match (coord, cube) {
                     (Some((r, false)), _) => {
@@ -1093,7 +1147,11 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                          * .json; the place is read from these bytes, not
                          * from a Mesa IR dump). varyconst_101_cubebias's
                          * order is the scheduler's either way */
-                        let bias = bias_src(p, f, x, &lv, &mut rows, ubo)?;
+                        let widened = widen(p, &mut rows)?;
+                        if let Some(k) = late_load {
+                            load(p, f, k as usize, &mut lv)?;
+                        }
+                        let bias = bias_src(p, f, x, &lv, &mut rows, ubo, widened)?;
                         let st = cube_rows(p, &mut rows, d)?;
                         staging[..2].copy_from_slice(&st);
                         /* the bias word after the descriptor
@@ -1107,10 +1165,18 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     }
                     /* a 2D look-up's bias word, the coordinate's words
                      * the look-up's own ([`tex`]) */
-                    /* a projection: the divisor's reciprocal, s and t
-                     * by it, then a bias's word ([`TexLookup::proj`]) */
+                    /* a projection: the bias's value (an instruction
+                     * before the look-up, deqp_texmiscres_tk_rnd_proj_bias
+                     * _whole's `FADD.f32 r0, r1^, r0^`), the divisor's
+                     * reciprocal, s and t by it, then the bias's word
+                     * ([`TexLookup::proj`]) */
                     (None, None) if proj.is_some() => {
                         let defect = MaliError::Defect(Defect::IrIndex);
+                        let widened = widen(p, &mut rows)?;
+                        let bias = bias_src(p, f, x, &lv, &mut rows, ubo, widened)?;
+                        if let Some(k) = late_load {
+                            load(p, f, k as usize, &mut lv)?;
+                        }
                         let mut w = [Src::NULL; 3];
                         for (s, &(loc, c)) in w.iter_mut().zip(proj.iter().flatten()) {
                             let (k, l) = index(f, loc, c)?;
@@ -1120,7 +1186,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         let rcp = Src::ssa(row(p, &mut rows, r32(Alu::Frcp), &[w[2]])?);
                         staging[0] = Src::ssa(row(p, &mut rows, r32(Alu::Fmul), &[w[0], rcp])?);
                         staging[1] = Src::ssa(row(p, &mut rows, r32(Alu::Fmul), &[w[1], rcp])?);
-                        match bias_src(p, f, x, &lv, &mut rows, ubo)? {
+                        match bias {
                             Some(b) => {
                                 staging[2] = bias_word(p, &mut rows, b)?;
                                 3
@@ -1128,16 +1194,19 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                             None => 2,
                         }
                     }
-                    (None, None) => match bias_src(p, f, x, &lv, &mut rows, ubo)? {
-                        Some(b) => {
-                            staging[0] = bias_word(p, &mut rows, b)?;
-                            if let Some(k) = late_load {
-                                load(p, f, k as usize, &mut lv)?;
+                    (None, None) => {
+                        let widened = widen(p, &mut rows)?;
+                        match bias_src(p, f, x, &lv, &mut rows, ubo, widened)? {
+                            Some(b) => {
+                                staging[0] = bias_word(p, &mut rows, b)?;
+                                if let Some(k) = late_load {
+                                    load(p, f, k as usize, &mut lv)?;
+                                }
+                                1
                             }
-                            1
+                            None => 0,
                         }
-                        None => 0,
-                    },
+                    }
                 };
                 tex(p, f, x as usize, &mut lv, (n > 0).then_some(&staging[..n]))?;
                 let t = f.look_ups().get(x as usize).copied().ok_or(MaliError::Defect(Defect::IrIndex))?;
