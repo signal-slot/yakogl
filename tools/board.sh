@@ -503,6 +503,13 @@
 #                      imx95 uboot-mmc: the same file, and the eMMC one-shot route;
 #                      am62p uboot-mmc and uboot-tftp: the same file mode ('The
 #                      am62p console file' above)
+#   AM62P_IMAGE_CONSOLE  am62p uboot-mmc run and tree: ramlog takes the image's
+#                      console from its RAM ring over ssh, no serial console
+#                      ('The am62p ring console' above am62p_ring_config); uart
+#                      (the default) is BOARD_UART or the console file
+#   AM62P_RAMLOG_ADDR, AM62P_RAMLOG_SIZE  the ring's physical address and bytes
+#                      (header included); required in ramlog mode, no default
+#   AM62P_RAMLOG_CONFIG  the image's Zephyr .config (default: beside the image)
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
 #                      also read; reterminal: RETERMINAL_END_RE); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
@@ -943,6 +950,56 @@ if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ]; then
         ;;
     esac
 fi
+# am62p, AM62P_IMAGE_CONSOLE=ramlog: the image's console from its RAM ring,
+# with no serial console ("The am62p ring console" above am62p_ring_config).
+# The ring's place is the runner's setting, with no default: AM62P_RAMLOG_ADDR
+# (the 32-byte header's physical address) and AM62P_RAMLOG_SIZE (header and
+# data, CONFIG_YAKOGL_RAMLOG_SIZE). Only the eMMC env route (BOARD_BOOT=
+# uboot-mmc, run and tree) takes it; probe is refused (it stages no image, so
+# no ring can be written), and so is every other route. BOARD_UART,
+# UART_ADDR and BOARD_CONSOLE_LOG are not used in this mode.
+AM62P_RING=0
+if [ "$BOARD" = am62p ]; then
+    case "${AM62P_IMAGE_CONSOLE:-uart}" in
+    uart) ;;
+    ramlog)
+        case "$VERB" in
+        run | tree)
+            if [ "$BOOT" != uboot-mmc ] || [ "${NETBOOT_ROUTE:-env}" != env ]; then
+                echo "board.sh am62p: AM62P_IMAGE_CONSOLE=ramlog is the eMMC env route's: set BOARD_BOOT=uboot-mmc (and no NETBOOT_ROUTE=typed); BOARD_BOOT=$BOOT was given" >&2
+                exit 2
+            fi
+            for v in AM62P_RAMLOG_ADDR AM62P_RAMLOG_SIZE; do
+                if ! [[ ${!v:-} =~ ^(0x[0-9a-fA-F]{1,9}|[0-9]{1,12})$ ]]; then
+                    echo "board.sh am62p: AM62P_IMAGE_CONSOLE=ramlog needs $v (hex or decimal; it has no default: the ring's DDR region is the probe's, and the image must be built with CONFIG_YAKOGL_RAMLOG at the same place); '${!v:-}' was given, nothing was done on the board" >&2
+                    exit 2
+                fi
+            done
+            AM62P_RING_ADDR=$((AM62P_RAMLOG_ADDR)); AM62P_RING_SIZE=$((AM62P_RAMLOG_SIZE))
+            if [ $((AM62P_RING_ADDR % 4)) != 0 ] || [ $((AM62P_RING_SIZE % 4)) != 0 ] ||
+                [ "$AM62P_RING_SIZE" -lt $((0x1000)) ] || [ "$AM62P_RING_SIZE" -gt $((0x10000000)) ]; then
+                echo "board.sh am62p: AM62P_RAMLOG_ADDR must be 4-byte aligned and AM62P_RAMLOG_SIZE a multiple of 4 in 0x1000..0x10000000 (the Kconfig range); nothing was done on the board" >&2
+                exit 2
+            fi
+            if [ "$AM62P_RING_ADDR" -lt $((LOAD_END)) ] && [ $((AM62P_RING_ADDR + AM62P_RING_SIZE)) -gt $((YAKO_ADDR)) ]; then
+                echo "board.sh am62p: the ring $AM62P_RAMLOG_ADDR+$AM62P_RAMLOG_SIZE overlaps the image's load window $YAKO_ADDR..$LOAD_END; nothing was done on the board" >&2
+                exit 2
+            fi
+            AM62P_RING=1
+            BOARD_UART= BOARD_CONSOLE_LOG=
+            ;;
+        probe)
+            echo "board.sh am62p: probe is refused with AM62P_IMAGE_CONSOLE=ramlog: a probe stages no image, so no ring is written and its verdict needs U-Boot's console; run the probe with the serial console" >&2
+            exit 2
+            ;;
+        esac
+        ;;
+    *)
+        echo "board.sh am62p: AM62P_IMAGE_CONSOLE='$AM62P_IMAGE_CONSOLE': uart (the default: BOARD_UART or the console file) or ramlog (the image's RAM ring read over ssh)" >&2
+        exit 2
+        ;;
+    esac
+fi
 # ok3572-c: the typed route stores nothing and stages on /userdata only
 if [ "$BOARD" = ok3572-c ]; then
     case "$VERB" in
@@ -1297,6 +1354,143 @@ am62p_file_capture() {
         [ "$1" = net ] && rm -f "$NETBOOT_TFTP_ROOT/$2"
         die "tools/am62p_netboot_uart.py follow ended at once (the console file <BOARD_UART>)"
     fi
+}
+
+# ---- The am62p ring console (AM62P_IMAGE_CONSOLE=ramlog) ------------------------------
+# Why: the AM62P's serial console reaches task machines only through a bridge
+# they cannot always reach, and every row's verdict came from it. The deqp
+# image can mirror its printk output into a RAM ring
+# (driver/zephyr/lib/board/common/ramlog.c, CONFIG_YAKOGL_RAMLOG; the format
+# and the decoder: tools/probes/stm32mp257f_dk/ramlog/README.md); after the
+# image's reset (its own end, or the RTI) the board boots Linux again, which
+# reads the ring through /dev/mem over ssh, as the Pi 4's ring sessions do
+# (tools/cts/pi4-ring-session.sh). The route is the eMMC env route's as it is
+# (the hook's one-shot armed with fw_setenv over ssh, nothing typed), with
+# these differences:
+#   - the image's Zephyr .config (beside zephyr.bin, or AM62P_RAMLOG_CONFIG)
+#     must say CONFIG_YAKOGL_RAMLOG=y at AM62P_RAMLOG_ADDR with
+#     AM62P_RAMLOG_SIZE, else rc 2 (am62p_ring_config);
+#   - before the arm, the board's python3 is checked and the ring's magic word
+#     cleared through /dev/mem, so no ring of an earlier run is read as this
+#     one's (am62p_ring_prep; a failure refuses, rc 3, nothing rebooted);
+#   - after the reboot the wait is for ssh from a new boot (its boot_id not
+#     the one read before the run), <= RUN_BOUND + RETURN_BOUND s from the
+#     reboot (am62p_ring_wait); an old boot_id until then is rc 5, never a pass;
+#   - the region is read raw over ssh (python3 mmap of /dev/mem, word loads)
+#     and decoded by ramlog_decode.py into console.txt (am62p_ring_read). A
+#     ring with the wrong magic or version (meta ramlog=no_ring), a header whose
+#     size is not the region's, a short read, or a ring that wrapped (its start
+#     lost) gives boot_verdict=ring_<that>, a failure; a whole ring gives
+#     complete or no_end_line by the image's end line, and the record, dEQP
+#     result, resets and lost counts read console.txt as they read a serial
+#     capture's. meta.txt says console_source=ramlog; the verdict line ends in
+#     console=ramlog. The ring itself is not kept (ramlog_sha256 names it).
+# The ring's region is the runner's setting, never defaulted here: a region
+# Linux uses would not keep the ring, and /dev/mem refuses System RAM.
+AM62P_RING_DECODE=$HERE/probes/stm32mp257f_dk/ramlog/ramlog_decode.py
+# the board side (python3 on the board's Linux, as root, on /dev/mem): word
+# accesses only (the region may be mapped as device memory); `clear` prints
+# the magic word before and after; `read` writes the region raw on stdout.
+# No mmap.flush: msync is not valid on a /dev/mem mapping.
+AM62P_RING_PY='
+import mmap, os, struct, sys
+op, addr, size = sys.argv[1], int(sys.argv[2], 0), int(sys.argv[3], 0)
+base = addr & ~(mmap.PAGESIZE - 1)
+off = addr - base
+fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
+m = mmap.mmap(fd, off + size, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE, offset=base)
+w = memoryview(m).cast("I")
+i = off // 4
+if op == "clear":
+    was = w[i]
+    w[i] = 0
+    print("was=%08x now=%08x" % (was, w[i]))
+elif op == "read":
+    sys.stdout.buffer.write(struct.pack("<%dI" % (size // 4), *w[i:i + size // 4].tolist()))
+else:
+    sys.exit(2)
+'
+am62p_ring_hex() { printf '0x%x' "$1"; }
+
+# am62p_ring_config IMG: the image carries the ring at the runner's region
+am62p_ring_config() {
+    local cfg=${AM62P_RAMLOG_CONFIG:-$(dirname "$1")/.config} a s
+    [ -f "$cfg" ] || die "AM62P_IMAGE_CONSOLE=ramlog needs the image's Zephyr .config, and $cfg is not there (AM62P_RAMLOG_CONFIG names it)" 2
+    grep -qx 'CONFIG_YAKOGL_RAMLOG=y' "$cfg" ||
+        die "AM62P_IMAGE_CONSOLE=ramlog, but the image was not built with CONFIG_YAKOGL_RAMLOG=y ($cfg): its console would not reach the ring" 2
+    a=$(sed -n 's/^CONFIG_YAKOGL_RAMLOG_ADDR=//p' "$cfg" | tail -1)
+    s=$(sed -n 's/^CONFIG_YAKOGL_RAMLOG_SIZE=//p' "$cfg" | tail -1)
+    [[ $a =~ ^(0x[0-9a-fA-F]{1,9}|[0-9]{1,12})$ ]] && [[ $s =~ ^(0x[0-9a-fA-F]{1,9}|[0-9]{1,12})$ ]] ||
+        die "the image's CONFIG_YAKOGL_RAMLOG_ADDR '${a:-unset}' or CONFIG_YAKOGL_RAMLOG_SIZE '${s:-unset}' ($cfg) is not a number" 2
+    [ $((a)) = "$AM62P_RING_ADDR" ] && [ $((s)) = "$AM62P_RING_SIZE" ] ||
+        die "the image's ring is at $a size $s ($cfg), not at AM62P_RAMLOG_ADDR $(am62p_ring_hex "$AM62P_RING_ADDR") size $(am62p_ring_hex "$AM62P_RING_SIZE"): the run would read another region" 2
+    [ -f "$AM62P_RING_DECODE" ] || die "no decoder $AM62P_RING_DECODE" 2
+}
+
+# am62p_ring_py OP: the board side over ssh (stdout as it comes)
+am62p_ring_py() {
+    timeout 300 ssh "${SSH_OPTS[@]}" "$BOARD_HOST" "sudo -n python3 - $1 $(am62p_ring_hex "$AM62P_RING_ADDR") $(am62p_ring_hex "$AM62P_RING_SIZE")" <<<"$AM62P_RING_PY"
+}
+
+# am62p_ring_prep: before the arm (nothing is changed when it refuses)
+am62p_ring_prep() {
+    local py out
+    meta console_source ramlog
+    meta console "RAM ring at $(am62p_ring_hex "$AM62P_RING_ADDR") size $(am62p_ring_hex "$AM62P_RING_SIZE") (CONFIG_YAKOGL_RAMLOG), read through /dev/mem over ssh after the image's reset and decoded by tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py into console.txt; no serial console"
+    meta boot_id_before "$BOOT0"
+    bget py 'command -v python3' /usr/bin/python3 || py=
+    [ -n "$py" ] || die "the board's Linux has no python3: the ring is read and cleared with python3's mmap of /dev/mem (nothing was changed)"
+    if [ "$DRY" = 1 ]; then
+        echo "DRY board\$ sudo -n python3 - clear $(am62p_ring_hex "$AM62P_RING_ADDR") $(am62p_ring_hex "$AM62P_RING_SIZE") < (the ring reader: mmap of /dev/mem)   # the magic word cleared: no earlier ring is read as this run's; must print 'now=00000000'"
+        return 0
+    fi
+    out=$(am62p_ring_py clear 2>"$TMP/ring.err") || true
+    [[ $out =~ ^was=([0-9a-f]{8})\ now=00000000$ ]] ||
+        die "clearing the ring's magic through /dev/mem failed ('$out'; $(head -c 200 "$TMP/ring.err" | tr '\n' ' ')): is the region outside Linux's RAM? (nothing was rebooted)"
+    meta ramlog_before "${BASH_REMATCH[1]}"
+}
+
+# am62p_ring_wait: after the reboot, ssh from a new boot; sets rcc=5 when none
+# came within RUN_BOUND + RETURN_BOUND s of the reboot
+am62p_ring_wait() {
+    local id seen=""
+    while :; do
+        id=$(timeout 8 ssh "${SSH_OPTS[@]}" -o ConnectTimeout=5 "$BOARD_HOST" 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null)
+        if [ -n "$id" ]; then
+            seen=$id
+            [ "$id" = "$BOOT0" ] || break
+        fi
+        if [ $(($(date +%s) - T_REBOOT)) -gt $((RUN_BOUND + RETURN_BOUND)) ]; then rcc=5; break; fi
+        sleep 5
+    done
+    if [ -z "$seen" ]; then meta boot_id_changed none
+    elif [ "$seen" = "$BOOT0" ]; then meta boot_id_changed no
+    else meta boot_id_changed yes; fi
+}
+
+# am62p_ring_read: the ring into console.txt; meta ramlog says what was read
+am62p_ring_read() {
+    local bin=$TMP/ramlog.bin hdr st=ok rc=0 lost
+    if ! am62p_ring_py read > "$bin" 2>"$TMP/ring.err"; then
+        meta ramlog unread
+        meta ramlog_error "$(head -c 200 "$TMP/ring.err" | tr '\n' ' ')"
+        return 0
+    fi
+    meta ramlog_bytes "$(stat -c %s "$bin")"
+    meta ramlog_sha256 "$(sha256sum "$bin" | cut -d' ' -f1)"
+    python3 -I "$AM62P_RING_DECODE" "$bin" > "$RD/console.txt" 2>"$TMP/ring.dec" || rc=$?
+    hdr=$(od -A n -t x4 -N 32 "$bin" 2>/dev/null | tr -s ' \n' ' ')
+    meta ramlog_header "${hdr# }"
+    case "$rc" in
+    0) ;;
+    3) st=no_ring ;;
+    4) st=truncated ;;
+    *) st=undecodable ;;
+    esac
+    if [ "$st" = ok ] && [ "$(od -A n -t u4 -j 8 -N 4 "$bin" | tr -d ' ')" != $((AM62P_RING_SIZE - 32)) ]; then st=size_mismatch; fi
+    lost=$(sed -n 's/^\[ramlog: \([0-9]*\) bytes lost\]$/\1/p' "$TMP/ring.dec" | tail -1)
+    if [ "$st" = ok ] && [ -n "$lost" ]; then st=wrapped; meta ramlog_lost "$lost"; fi
+    meta ramlog "$st"
 }
 # uart_cli_set: UART_CLI and UART_TAIL, the client of BOARD_UART's bridge and
 # what follows its arguments (CLI SUBCOMMAND ADDR ... TAIL)
@@ -1717,7 +1911,7 @@ single_case() {
 # message, else empty).
 verdict_line() {
     local dir=$1 name boot probe rcc bv="" verdict="" result=none resets=absent rec="" shown="" rec0 line cls kname unsup="" status t6p route cstop
-    local console=$dir/console.txt scan="" lost=0 tftp=none tl up="" ba=? recf=absent sc
+    local console=$dir/console.txt scan="" lost=0 tftp=none tl up="" ba=? recf=absent sc ring=""
     # a capture whose console.txt was never derived (an imported bridge log)
     [ -f "$console" ] || [ ! -f "$dir/console.ts" ] || console=$dir/console.ts
     name=$(mget name "$dir"); boot=$(mget boot "$dir"); probe=$(mget probe "$dir"); rcc=$(mget rc_cycle "$dir")
@@ -1739,7 +1933,17 @@ verdict_line() {
         else bv=no_end_line; fi
         ;;
     uboot-tftp | uboot-mmc)
-        if [ "$BOARD" = am62p ]; then
+        if [ "$BOARD" = am62p ] && [ "$(mget console_source "$dir")" = ramlog ]; then
+            # the ring console (AM62P_IMAGE_CONSOLE=ramlog): no phase scan, the
+            # boot from a new boot_id and a whole ring, then the image's end
+            ring=$(mget ramlog "$dir")
+            if [ "$rcc" = 5 ]; then
+                if [ "$(mget boot_id_changed "$dir")" = no ]; then bv=same_boot; else bv=no_answer; fi
+            elif [ "$(mget boot_id_changed "$dir")" != yes ]; then bv=same_boot; rcc=${rcc:-5}
+            elif [ "$ring" != ok ]; then bv=ring_${ring%%:*}
+            elif end_seen "$console"; then bv=complete
+            else bv=no_end_line; fi
+        elif [ "$BOARD" = am62p ]; then
             # the AM62P phase scan: tools/am62p_netboot_uart.py stays the one reader
             scan=$(python3 "$HERE/am62p_netboot_uart.py" scan "$dir/console.ts" --token "$(mget token "$dir")" 2>/dev/null)
             bv=$(sed -n 's/.*verdict=\([a-z_]*\).*/\1/p' <<<"$scan")
@@ -1950,6 +2154,8 @@ verdict_line() {
     [ -n "$shown" ] && recf=${shown// /,}
     V_VERDICT=$verdict
     V_LINE="board.sh $BOARD $name rc=$V_RC verdict=$verdict boot=$boot $ROW boot_verdict=$bv result=$result resets=$resets record=$recf back_after=${ba}s"
+    # the am62p ring console: the line names the console's source
+    if [ -n "$ring" ]; then V_LINE+=" console=ramlog ramlog=${ring// /_}"; fi
     # the reTerminal's line says where it was measured (a CM4, not the Pi 4)
     if [ "$BOARD" = reterminal ]; then V_LINE+=" measured_on=reTerminal(CM4)"; fi
     # what the run could not measure, its own outcome beside the verdict (kind GLMARK2)
@@ -2888,7 +3094,7 @@ run_uboot() {
     # the iMX95's console file is followed, never opened as a bridge or device
     if [ "$IMX95_HOOK" = 1 ]; then UCAP=0; fi
     if [ "$DRY" = 1 ]; then
-        case "$BOARD" in imx8mp | imx95 | x2) ;; *) BOARD_UART=${BOARD_UART:-BRIDGE:PORT} ;; esac
+        case "$BOARD" in imx8mp | imx95 | x2) ;; *) [ "$AM62P_RING" = 1 ] || BOARD_UART=${BOARD_UART:-BRIDGE:PORT} ;; esac
         if [ "$BOOT" = uboot-tftp ]; then
             NETBOOT_SERVER=${NETBOOT_SERVER:-HOST_IP}
             NETBOOT_TFTP_ROOT=${NETBOOT_TFTP_ROOT:-/TFTP_ROOT}; NETBOOT_TFTP_LOG=${NETBOOT_TFTP_LOG:-/TFTP_LOG}
@@ -2902,7 +3108,12 @@ run_uboot() {
         src=mmc
     fi
     if [ "$BOARD" = am62p ]; then
-        : "${BOARD_UART:?set BOARD_UART (or UART_ADDR)=host:port of the serial bridge, BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path> (the console file)}"
+        if [ "$AM62P_RING" = 1 ]; then
+            # the console is the image's RAM ring: no serial console is needed
+            am62p_ring_config "$IMG"
+        else
+            : "${BOARD_UART:?set BOARD_UART (or UART_ADDR)=host:port of the serial bridge, BOARD_UART=file:<path> or BOARD_CONSOLE_LOG=<path> (the console file), or AM62P_IMAGE_CONSOLE=ramlog with AM62P_RAMLOG_ADDR and AM62P_RAMLOG_SIZE (the RAM ring of the image)}"
+        fi
         # a dEQP image (its summary line is in the image) can run until the RTI's
         # 600 s bound (CONFIG_YAKOGL_AM62P_WDT_SECONDS, docs/notes/pvr-3d-mipmap-hang.md)
         # fires and the board reboots: the bound counts from the reboot, so it
@@ -2953,6 +3164,8 @@ run_uboot() {
     take_lock
     bget st 'systemctl is-system-running --wait >/dev/null 2>&1; cat /proc/uptime' || die "the board's Linux does not answer"
     common_prechecks
+    # am62p ring console: python3 on the board, the ring's magic cleared
+    [ "$AM62P_RING" = 1 ] && am62p_ring_prep
     # x2: no update on trial, the env saved and every UNDO line printed before any change
     [ "$BOARD" = x2 ] && x2_uboot_prechecks "$file"
     if [ "$BOARD" = imx8mp ]; then
@@ -3018,7 +3231,9 @@ run_uboot() {
     if [ "$UCAP" = 1 ]; then imx8mp_capture_start "$src" "$file"; fi
     # the iMX95's console file: its bytes from here on are this run's
     if [ "$IMX95_HOOK" = 1 ]; then console_file_start; fi
-    if [ "$BOARD" = am62p ] && uart_is_file; then
+    if [ "$AM62P_RING" = 1 ]; then
+        note "$NAME: no console capture: the console is the image's RAM ring, read after the cycle"
+    elif [ "$BOARD" = am62p ] && uart_is_file; then
         # the leased console's file: followed, no bridge opened (env route only)
         am62p_file_capture "$src" "$file"
     elif [ "$BOARD" = am62p ]; then
@@ -3101,7 +3316,9 @@ run_uboot() {
         exit 0
     fi
     if [ "$DRY" = 1 ]; then
-        if [ "$BOARD" = am62p ]; then
+        if [ "$AM62P_RING" = 1 ]; then
+            echo "DRY host\$ wait until ssh answers from a new boot (boot_id not the one read before the run), <= $((RUN_BOUND + RETURN_BOUND)) s from the reboot (RUN_BOUND $RUN_BOUND + RETURN_BOUND $RETURN_BOUND); an old boot_id until then is rc 5"
+        elif [ "$BOARD" = am62p ]; then
             echo "DRY host\$ wait until a kernel starts after the cycle in <rundir>/console.ts (<= $RUN_BOUND s from the reboot), then ssh (<= $RETURN_BOUND s more)$(uart_is_file && echo "; then follow stopped, reading $(uart_shown) once more")"
         else
             echo "DRY host\$ wait until ssh answers from a new boot (uptime < time since the reboot), <= $RUN_BOUND s"
@@ -3115,6 +3332,10 @@ run_uboot() {
         if [ "$BOARD" != am62p ] && [ "$src" = net ]; then
             echo "DRY host\$ grep ' file=$file ' $NETBOOT_TFTP_LOG > <rundir>/tftp.txt"
         fi
+        if [ "$AM62P_RING" = 1 ]; then
+            echo "DRY board\$ sudo -n python3 - read $(am62p_ring_hex "$AM62P_RING_ADDR") $(am62p_ring_hex "$AM62P_RING_SIZE") < (the ring reader: mmap of /dev/mem) > <tmp>/ramlog.bin   # the region raw"
+            echo "DRY host\$ python3 -I tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py <tmp>/ramlog.bin > <rundir>/console.txt   # exit 3 no ring (magic, version), 4 truncated; '[ramlog: N bytes lost]' wrapped: each a failure"
+        fi
         if [ "$src" = mmc ] && [ "$PROBE" = 0 ]; then
             b "sudo -n rm -f $STAGE_DIR/$file"
             [ "$STAGE_BOOT" = 1 ] && b "sudo -n rmdir $STAGE_DIR"
@@ -3124,7 +3345,10 @@ run_uboot() {
     fi
 
     # 8. the cycle is over
-    if [ "$BOARD" = am62p ]; then
+    if [ "$AM62P_RING" = 1 ]; then
+        # no console to scan: ssh from a new boot (boot_id changed)
+        am62p_ring_wait
+    elif [ "$BOARD" = am62p ]; then
         # the capture's scan says the log has a kernel start after the first SPL,
         # and either no image ran or the image's reset came before it
         until python3 "$HERE/am62p_netboot_uart.py" scan "$RD/console.ts" --back 2>/dev/null; do
@@ -3192,6 +3416,9 @@ run_uboot() {
         if [ "$BOARD" = imx8mp ]; then snvs_read > "$RD/$REC_FILE"; else bbm_read > "$RD/$REC_FILE"; fi
         [ -s "$RD/$REC_FILE" ] && [ "$(wc -w < "$RD/$REC_FILE")" = 4 ] || rm -f "$RD/$REC_FILE"
         if [ "$UCAP" = 1 ] && uart_is_bridge; then console_from_ts; fi
+    elif [ "$AM62P_RING" = 1 ]; then
+        # the ring, once Linux is back from a new boot
+        if [ "$rcc" != 5 ]; then am62p_ring_read; else meta ramlog not_read; fi
     else
         console_from_ts
     fi

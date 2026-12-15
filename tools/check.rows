@@ -88,6 +88,15 @@ run: sh -c 'for b in pi4 am62p imx8mp; do tools/cts/common-images.sh --dry-run $
 row: tools   board.sh am62p console file mode (BOARD_UART=file:, BOARD_CONSOLE_LOG; fake console)
 run: bash tools/board_am62p_console_file_selftest.sh
 
+# board.sh am62p with the console from the image's RAM ring
+# (AM62P_IMAGE_CONSOLE=ramlog, no serial console): dry runs, the refusals,
+# and the ring functions against a fake ssh (boot_ids, a ring dump), then the
+# tally. No board. It decodes with the probes' ramlog_decode.py (scope
+# samples), so a change of the decoder reaches it too.
+row: tools   board.sh am62p ring console mode (AM62P_IMAGE_CONSOLE=ramlog; fake ssh, ring dumps)
+run: bash tools/board_am62p_ramlog_selftest.sh
+scope: tools samples
+
 # Everything else: the tools, their self-tests, fixtures and documents. A
 # new tool or self-test needs no line here. A change of one reaches the
 # tools rows (a self-test's own row is one of them), and, through the reads
