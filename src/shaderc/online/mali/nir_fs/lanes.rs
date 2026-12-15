@@ -438,21 +438,69 @@ pub(super) fn splat_rcp(f: &Fs<'_>, v: Val) -> bool {
 /// either source `k` of both lanes' operations): the dividend `x` or `y`
 /// beside it must be an aligned pair of one load's lanes in order (Mesa
 /// vectorises the divide on the dividend's own lanes, gm2_nbshrf_3's
-/// `r0^` of `sc.xy`). A swizzled dividend (deqp_fclres_div_vec3_lp's
-/// `v_in0.zxy / v_in1.x`: Mesa divides the load's pairs in their order,
-/// then swizzles the quotients with `MKVEC.v2i16`) or a computed one has
+/// `r0^` of `sc.xy`), or one of the forms below. A computed dividend has
 /// no lowering here.
+///
+/// - Any aligned pair of the load, in order or swapped (plan #494 CF9,
+///   dEQP's operator harness `v_in0.yzwx / v_in1.x`): Mesa divides the
+///   load's pairs, the swapped one through `.h10`, and builds the colour's
+///   words with `MKVEC.v2i16` after (deqp_cf9_divpair_vec4_div_lp: `FMA
+///   .v2f16 r1, r1^.h10, r0.h00, 0x0.neg`, `FMA.v2f16 r0, r2^, r0^.h00,
+///   0x0.neg`). Not when a quotient is then multiplied by a constant
+///   (`res /= in1; color * 0.25 + 0.5`): Mesa moves the constant onto the
+///   dividend first (deqp_cf9_divpair_vec4_divae_lp: `FMA.v2f16 r1,
+///   r1^.h10, 0x34000000.h11, 0x0.neg` before the `FRCP.f16`), which this
+///   lowering does not draw.
+/// - The reciprocal first and a sum second: the factored sum of a
+///   matrix's columns over a float (`fadd(fmul(a, b), fmul(a, c))` is
+///   `fmul(a, fadd(b, c))`, [`Fs::shared_factor`]), the columns' sums on
+///   their pairs, then one product by the reciprocal's lane, for a varying
+///   matrix (deqp_fcr4_mat3_float_div_lp: `FRCP.f16 r5, u2.w0.h00`, the
+///   sums, `FMA.v2f16 r0, r5.h00, r0^, 0x0.neg`) and a uniform one
+///   (deqp_cf9_divpair_mat3_uniform_lp: `FMA.v2f16 r1, r0.h00, r1^,
+///   0x0.neg`).
+/// - The reciprocal first and a constant pair second: that sum of a
+///   constant matrix's columns, folded (deqp_cf9_divpair_mat3_const_lp:
+///   `FMA.v2f16 r1, r0.h00, u2.w1, 0x0.neg`). Not when a lane of the sum
+///   is a whole number of 2.0 or more: there the terms are `1.0 * r`,
+///   which Mesa folds to `r` before it factors, and it adds the bare
+///   reciprocals (deqp_cf9_divpair_mat4_const_lp: `FADD.v2f16 r2, r0.h00,
+///   r0.h00`).
 pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x: u8, y: u8) -> Result<(), MaliError> {
     let in_order = |n: u8| matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
-    /* the reciprocal first and a sum second is the factored sum of a
-     * matrix's columns over a float (`fadd(fmul(a, b), fmul(a, c))` is
-     * `fmul(a, fadd(b, c))`, [`Fs::shared_factor`]): the columns' sums on
-     * their pairs, then one product by the reciprocal's lane
-     * (deqp_fcr4_mat3_float_div_lp: `FRCP.f16 r5, u2.w0.h00`, the sums,
-     * `FMA.v2f16 r0, r5.h00, r0^, 0x0.neg`) */
-    let factored = |n: u8| f.mat_col != 0 && matches!(pr.nodes[n as usize], P::Op(Alu::Fadd, _));
+    let load_pair = |n: u8| matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { swz: Swz::H01 | Swz::H10, .. }));
+    /* a product by the reciprocal `r` read by a product by a constant */
+    let scaled = |r: Val| {
+        let Val::Lane(r, _) = r else { return false };
+        let live = |n: u16| f.live[n as usize / 64] >> (n % 64) & 1 != 0;
+        f.nir.uses(r).any(|(q, _)| {
+            live(q)
+                && f.nir.uses(q).any(|(m, _)| {
+                    live(m)
+                        && matches!(f.alu_of(Val::Lane(m, 0)), Some((Alu::Fmul | Alu::Ffma, s))
+                            if s[..2].iter().any(|v| matches!(v, Val::Const(_))))
+                })
+        })
+    };
+    let summed_ones = |v: Val| match v {
+        Val::Const(c) => {
+            let c = f32::from_bits(c);
+            c >= 2.0 && c == (c as i32) as f32
+        }
+        _ => false,
+    };
+    let factored = |n: u8, k: usize| match pr.nodes[n as usize] {
+        P::Op(Alu::Fadd, _) => true,
+        P::Leaf(Leaf::Const(_)) => !summed_ones(sa[1 - k]) && !summed_ones(sb[1 - k]),
+        _ => false,
+    };
     for (k, other) in [(1, x), (0, y)] {
-        if sa[k] == sb[k] && splat_rcp(f, sa[k]) && !in_order(other) && !(k == 0 && factored(other)) {
+        if sa[k] == sb[k]
+            && splat_rcp(f, sa[k])
+            && !in_order(other)
+            && !(load_pair(other) && !scaled(sa[k]))
+            && !(k == 0 && factored(other, k))
+        {
             return Err(MaliError::ColourForm);
         }
     }

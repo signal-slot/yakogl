@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vert shader of dEQP-GLES2.functional.shaders.matrix.div.const_lowp_mat3_float_fragment (VK-GL-CTS 93bca01), verbatim as deqp-gles2 logs it in its .qpa (host program ae84df61ca5f019e); a plan #494 item fix-cf9-divpair pair (tests/mali_deqp_cf9_divpair.rs).
