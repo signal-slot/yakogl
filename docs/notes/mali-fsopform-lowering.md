@@ -387,7 +387,7 @@ is a forecast, not a proof:
 
 | Step | Shapes | Site | Change | References that must become byte-equal | Forecast | dEQP groups |
 |---|---|---|---|---|--:|---|
-| **FO1** | MA 22, MB 11, MF 7, NS 4, SA 4, OB 2, MAOB 2, CN 1, NF 1 | gate `nir_fs.rs:15454` | **Admission only.** Admit the productions of section 2 where the walk already draws Mesa's words. The rule must admit the 54 and refuse the 63 of FO2/FO3. The production alone does not decide it: 22 MA cases are equal and 5 differ. The `combined`/`fragment` twins (section 2) show that the rule must read the linked IR. A first cut: admit when no lane chain carries two constants (FO2a), no pair is regrouped (FO2c) and no constant matrix is folded (FO3). Then check the result against the whole gate-off list. | **`ma_rnd_expr3`, `ma_inter_25`, `mb_div_float_vec3`, `mb_div_float_vec4`, `mbf_matdiv_mat3`, `ns_rnd_expr64`, `sa_add_float_vec4`**; `deqp_highpfs_m4_{postdec,postinc}`, `deqp_irdef_mat4_postdec`, `deqp_highpfs_pt_sub_float_vec4`, `deqp_arith_random_storeoutput_fs_mediump`, `deqp_intrnd_dead_cond_fs` | **54** (= 54) | `shaders.random` 33, `shaders.matrix` 10, `operator.binary_operator` 8, `fragment_ops.interaction` 3 |
+| **FO1** (done, section 5a) | MA 22, MB 11, MF 7, NS 4, SA 4, OB 2, MAOB 2, CN 1, NF 1 | gate `nir_fs.rs:15454` | **Admission only.** Admit the productions of section 2 where the walk already draws Mesa's words. The rule must admit the 54 and refuse the 63 of FO2/FO3. The production alone does not decide it: 22 MA cases are equal and 5 differ. The `combined`/`fragment` twins (section 2) show that the rule must read the linked IR. A first cut: admit when no lane chain carries two constants (FO2a), no pair is regrouped (FO2c) and no constant matrix is folded (FO3). Then check the result against the whole gate-off list. | **`ma_rnd_expr3`, `ma_inter_25`, `mb_div_float_vec3`, `mb_div_float_vec4`, `mbf_matdiv_mat3`, `ns_rnd_expr64`, `sa_add_float_vec4`**; `deqp_highpfs_m4_{postdec,postinc}`, `deqp_irdef_mat4_postdec`, `deqp_highpfs_pt_sub_float_vec4`, `deqp_arith_random_storeoutput_fs_mediump`, `deqp_intrnd_dead_cond_fs` | **54** (= 54) | `shaders.random` 33, `shaders.matrix` 10, `operator.binary_operator` 8, `fragment_ops.interaction` 3 |
 | **FO2a** | MA, MB, MF, OB, MAOB, CN | gate | Mesa's constant reassociation: one constant word per lane chain (`(a + #b) + #c` folded with Mesa's fp16 rounding, the `libm-fold` helper `mesa_fold.rs`), and a constant half read in place (`0x40000000.h11`) instead of a `MKVEC` | **`ob_rnd_expr0`, `maob_rnd_expr1`, `mafma_rnd_exp9`, `ma_inter_95`, `mbf_rnd_expr51`**; `deqp_opform_rnd_constneg85`, `deqp_kfold_k2_neglit_conv_fs`, `deqp_misc2_algebraic_random13` | **21** | `shaders.random` 19, `fragment_ops.interaction` 2 |
 | **FO2b** | MA, MB, AB | gate | Mesa's emission order: pair 0's `MKVEC` before pair 1's, and the FAU words in that order | **`ma_rnd_swz0`**; `deqp_arith_op_common_abs_fs_mediump` | **6** | `shaders.random` 4, `operator.common_functions.abs` 2 |
 | **FO2c** | MF, MB | gate | opform O1's per-read regrouping: single-half `FMA.v2f16`, one `MKVEC` last (`mix`, the `mat4` division) | **`mbf_mix_vec3`**; `deqp_arith_op_common_mix_fs_mediump`, `deqp_irindex4_u1_div{,assign}_mediump` | **10** | `operator.common_functions.mix` 4, `shaders.matrix.div{,_assign}` 4, `shaders.random` 1, `fragment_ops.interaction` 1 |
@@ -440,6 +440,55 @@ is a forecast, not a proof:
 - **Proposed placement:** FO1 (+FO4), FO6, FO7, FO9 and FO8 as one train
   after 5c (fragment only: 78 cases, 99 with FO4). FO2a with constres's K8/A8.
   FO2b/FO2c with opform O1. FO5 after 5e. FO2d and FO3 last.
+
+## 5a. FO1 done (plan #494, fix-fsopform-admit)
+
+FO1 has landed. The gate in `select` (`nir_fs/selection.rs`) adds
+`fo1_admitted` (`nir_fs/admitted.rs`) to its admitted set. It reads the
+pair graph of the IR the compile works on (the link's constant lanes are
+folded in when the link compiles the fragment shader) and admits a
+production only in the shape where a Mesa reference draws the same words:
+
+- **MA, `Mk@AddA`:** the `vec2` of a varying's lane and a constant half
+  (`Leaf::Mk`), of a one-lane sum of a lane and a constant and a constant
+  half (`Leaf::Lane`), or of such a sum and a varying's lane
+  (`Leaf::Pack`), first in a sum that is an output word. The second
+  operand is a constant pair with no ±0.0 half, a varying's pair, that pair
+  negated, or a uniform's pair. No two one-lane operations of one kind
+  stand in the colour (Mesa's vectoriser pairs them).
+- **MB, `Mk@MulB`:** that `vec2` second in a product that is an output
+  word, the first factor a uniform's pair or a varying's pair; or the
+  `vec2` of a compare's `b2f` and a constant half beside a constant pair.
+- **`float / vecN`, `Mk@MulB` and `Mk@FmaB`:** the `vec2` of two one-lane
+  reciprocals second in a product or an FMA, the first factor a splat, a
+  uniform's pair or a varying's pair, where no product's lanes are taken
+  apart (`Leaf::Part`, FO2c's regrouping).
+- **NS/NG, `Mk@NegSrc`:** that `vec2` negated, first in an FMA that is an
+  output word, by a constant pair, its addend a constant pair or a
+  varying's pair.
+- **SA, `Splat@AddA`:** a lane in both halves first in a sum that is an
+  output word, the second operand a varying's pair swapped.
+
+Every other place of these productions keeps the `FsOperandForm` text:
+`Op@AddB`, `Neg@FmaC`, `Const@NegSrc` and `HalfSwapped@Output` are not
+admitted by FO1, and the shapes FO2 and FO3 own stay refused.
+
+References pinned byte-equal in `tests/mali_deqp_fsopform.rs`: `ma_rnd_expr3`,
+`ma_inter_25`, `mb_cond4` (new: `shaders.random.conditionals.fragment.4`),
+`mb_div_float_vec3`, `mb_div_float_vec4`, `mbf_matdiv_mat3`,
+`ns_rnd_expr64` and `sa_add_float_vec4`.
+
+**What FO1 cannot reach.** glCompileShader compiles a fragment shader alone,
+before any link, and a refusal there is final. A `combined` dEQP case and
+its `fragment` twin have one fragment source (section 2's note), so the
+gate sees the same pair graph for both at glCompileShader. Where the
+`combined` twin's words are Mesa's only after the link folds its constant
+lanes and the `fragment` twin's are not, no gate rule can admit the one and
+refuse the other. Those `combined` cases keep `FsOperandForm` until a
+fragment shader refused at glCompileShader waits for the link and is
+compiled there with the link's constant lanes, as Mesa compiles at
+glLinkProgram (the vertex side has this in `online/backend.rs`
+`or_without_consts`; the shader NIR path has `MaliShader::awaits_program`).
 
 ## 6. Caveats
 

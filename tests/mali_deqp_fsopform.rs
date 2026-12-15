@@ -40,6 +40,18 @@ const LOWERED: &[&str] = &[
      * matrices folded at fp16, each product and sum rounded (nir_fs.rs
      * `walk_nodes`' `Ffma` arm of three constants). */
     "ob_matmul_const_mat4",
+    /* Plan #494 fix-fsopform-admit, step FO1: the gate admits the forms
+     * whose words are already Mesa's where they stand (nir_fs/admitted.rs
+     * `fo1_admitted`): MA, MB, NS/NG and SA, and `float / vecN`'s pair of
+     * reciprocals. */
+    "ma_inter_25",
+    "ma_rnd_expr3",
+    "mb_cond4",
+    "mb_div_float_vec3",
+    "mb_div_float_vec4",
+    "mbf_matdiv_mat3",
+    "ns_rnd_expr64",
+    "sa_add_float_vec4",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -62,6 +74,7 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("mafma_rnd_exp9", 14),
     ("maob_rnd_cond40", 11),
     ("maob_rnd_expr1", 14),
+    ("mb_cond4", 12),
     ("mb_div_float_vec3", 19),
     ("mb_div_float_vec4", 21),
     ("mb_inter_45", 9),
@@ -162,7 +175,6 @@ fn if_inter_21() {
 /// `vec2` of halves of two words first in a sum; byte-equal with the gate
 /// off. Shape MA, step FO1 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ma_inter_25() {
     assert_matches("ma_inter_25");
 }
@@ -179,7 +191,6 @@ fn ma_inter_95() {
 /// `shaders.random.basic_expression.fragment.3`: production `Mk@AddA`; byte-
 /// equal with the gate off. Shape MA, step FO1 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ma_rnd_expr3() {
     assert_matches("ma_rnd_expr3");
 }
@@ -220,12 +231,21 @@ fn maob_rnd_expr1() {
     assert_matches("maob_rnd_expr1");
 }
 
+/// `shaders.random.conditionals.fragment.4`: `a * vec4(e, -1, d + c, b -
+/// 4.5)`: production `Mk@MulB`, the `vec2` of a varying's lane and a
+/// constant half second in a product with a varying's pair (`MKVEC.v2i16
+/// r0, r0^.h0, u2.w0.h0`, `FMA.v2f16 r0, r1^, r0^, 0x0.neg`). Shape MB, step
+/// FO1 (plan #494 fix-fsopform-admit; drawn at f61773b34).
+#[test]
+fn mb_cond4() {
+    assert_matches("mb_cond4");
+}
+
 /// `shaders.operator.binary_operator.div.mediump_float_vec3_fragment`:
 /// `float / vec3`: production `Mk@MulB` (the reciprocals' `vec2` second in
 /// the product); byte-equal with the gate off. Shape MB, step FO1
 /// (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mb_div_float_vec3() {
     assert_matches("mb_div_float_vec3");
 }
@@ -234,7 +254,6 @@ fn mb_div_float_vec3() {
 /// `float / vec4`: production `Mk@MulB`; byte-equal with the gate off. Shape
 /// MB, step FO1 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mb_div_float_vec4() {
     assert_matches("mb_div_float_vec4");
 }
@@ -252,7 +271,6 @@ fn mb_inter_45() {
 /// uniforms: productions `Mk@MulB`, `Mk@FmaB`; byte-equal with the gate off.
 /// Shape MF, step FO1 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mbf_matdiv_mat3() {
     assert_matches("mbf_matdiv_mat3");
 }
@@ -314,7 +332,6 @@ fn ns_matsub_const_mat3() {
 /// `shaders.random.basic_expression.fragment.64`: production `Mk@NegSrc`;
 /// byte-equal with the gate off. Shape NS, step FO1 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ns_rnd_expr64() {
     assert_matches("ns_rnd_expr64");
 }
@@ -351,7 +368,6 @@ fn ob_rnd_expr0() {
 /// `float + vec4`: production `Splat@AddA`; byte-equal with the gate off.
 /// Shape SA, step FO1 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn sa_add_float_vec4() {
     assert_matches("sa_add_float_vec4");
 }

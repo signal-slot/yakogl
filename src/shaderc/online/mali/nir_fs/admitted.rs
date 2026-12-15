@@ -3,6 +3,8 @@
 //! The operand forms the selection admits at each place ([`ADMITTED`]), and
 //! the varying and read records.
 
+use super::{Alu, Leaf, Pairs, Swz, MAX_PAIRS, P};
+
 /// What a node of the colour is, as an operand or as an output word.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -182,6 +184,187 @@ pub const ADMITTED: u128 = {
          * `FADD.v2f16 r1, r4^, r2^` */
         | prod(Ubo, AddB)
 };
+
+/// fsopform FO1 (docs/notes/mali-fsopform-lowering.md): the productions
+/// outside [`ADMITTED`] whose words are already Mesa's, in the shapes where
+/// a reference shows it, admitted for the colour of `pr` (`roots`, its two
+/// output words); 0 where another shape has them. The same production in
+/// another shape keeps [`MaliError::FsOperandForm`]: Mesa reassociates a
+/// lane's constants, folds a constant lane or pairs lanes otherwise there
+/// (FO2/FO3). The pair graph is that of the IR this compile reads, the
+/// link's constant lanes folded in when the link compiles it.
+pub(super) fn fo1_admitted(pr: &Pairs, roots: [u8; 2]) -> u128 {
+    let mut reached = [false; MAX_PAIRS];
+    for r in roots {
+        reach(pr, r, &mut reached);
+    }
+    let reached = &reached[..pr.n];
+    let node = |x: u8| pr.nodes[x as usize];
+    let root = |i: usize| roots.contains(&(i as u8));
+    let ops = || {
+        (0..pr.n).filter(|&i| reached[i]).filter_map(|i| match pr.nodes[i] {
+            P::Op(op, s) => Some((i, op, s)),
+            P::Leaf(_) => None,
+        })
+    };
+    let pair = |x: u8| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H01, .. }));
+    let lone = |x: u8| pr.scalar[x as usize];
+    let uni_pair = |x: u8| matches!(node(x), P::Leaf(Leaf::Uniform { swz: Swz::H01, .. }));
+    /* a one-lane sum of a varying's lane and a constant */
+    let lane_sum = |x: u8| {
+        lone(x)
+            && matches!(node(x), P::Op(Alu::Fadd, [a, b, _])
+                if matches!(node(a), P::Leaf(Leaf::Half { .. } | Leaf::Splat { .. }))
+                    && matches!(node(b), P::Leaf(Leaf::Const(_))))
+    };
+    let zero_half = |c: u32| c & 0x7fff == 0 || c >> 16 & 0x7fff == 0;
+    let lone_half = |x: u8| lone(x) && matches!(node(x), P::Leaf(Leaf::Half { .. }));
+    /* Mesa's vectoriser pairs two one-lane operations of one kind into
+     * one two-lane operation (trigonometric.fragment.90's two sums of a
+     * varying's lane and a constant: `FADD.v2f16 r1, r0.h00, u2.w0`) */
+    let paired = ops().any(|(i, op, _)| lone(i as u8) && ops().any(|(j, o, _)| j != i && o == op && lone(j as u8)));
+    let mut admit = 0;
+
+    /* MA: the `vec2` of a varying's lane and a constant half, of a one-lane
+     * sum and a constant half, or of a one-lane sum and a varying's lane,
+     * first in a sum that is an output word, the second operand a
+     * constant pair, a varying's pair or that pair negated
+     * (deqp_fsopform_ma_rnd_expr3: `MKVEC.v2i16 r0, u2.w0.h0, r0^.h0`,
+     * `FADD.v2f16 r0, r0^, r1^.neg`). A sum another operation reads
+     * carries a second constant Mesa adds first (conditionals.fragment.17),
+     * a pack of a product is Mesa's FMA (exponential.fragment.9) and a
+     * uniform's pair negated second is ordered otherwise
+     * (basic_expression.fragment.98); a uniform's pair second is drawn
+     * (deqp_fsopform_ma_inter_25: `FADD.v2f16 r0, r0^, u3.w0`).
+     * A ±0.0 half of the constant pair is Mesa's `fadd(a, 0.0)` folded away,
+     * the other lane added alone (deqp_fsopform_ma_inter_95: `FADD.v2f16
+     * r0, r0^.h00, 0x40000000.h11`) */
+    let ma_first = |x: u8| match node(x) {
+        P::Leaf(Leaf::Mk { .. }) => true,
+        P::Leaf(Leaf::Lane { x: l, .. }) => lane_sum(l),
+        P::Leaf(Leaf::Pack { x: a, y: b }) => lane_sum(a) && lone_half(b),
+        _ => false,
+    };
+    let ma_second = |y: u8| match node(y) {
+        P::Leaf(Leaf::Const(c)) => !zero_half(c),
+        P::Op(Alu::Fneg, [h, ..]) => pair(h),
+        _ => pair(y) || uni_pair(y),
+    };
+    let ma = |i: usize, s: [u8; 3]| root(i) && !lone(i as u8) && ma_first(s[0]) && ma_second(s[1]);
+    let sums = || ops().filter(|&(i, op, s)| op == Alu::Fadd && !lone(i as u8) && pr.form(s[0]) == Form::Mk);
+    if sums().next().is_some() && !paired && sums().all(|(i, _, s)| ma(i, s)) {
+        admit |= prod(Form::Mk, Place::AddA);
+    }
+
+    /* MB: the `vec2` of a varying's lane and a constant half second in a
+     * product that is an output word, the first factor a uniform's pair or
+     * a varying's pair (deqp_fsopform_mb_cond4: `MKVEC.v2i16 r0, r0^.h0,
+     * u2.w0.h0`, `FMA.v2f16 r0, r1^, r0^, 0x0.neg`); or the `vec2` of a
+     * compare's `b2f` and a constant half second in a product with a
+     * constant pair (comparison_ops.fragment.28). Beside a constant pair
+     * Mesa folds a constant lane (basic_expression.fragment.19), a `vec2`
+     * first is ordered otherwise (scalar_conversion.fragment.70) */
+    let b2f_lane = |x: u8| {
+        matches!(node(x), P::Leaf(Leaf::Lane { x: l, first: false, .. })
+            if lone(l) && matches!(node(l), P::Op(Alu::B2f, ..)))
+    };
+    /* `x / vecN`: the `vec2` of two one-lane reciprocals second in a
+     * product or an FMA, the first factor a lane in both halves, a
+     * uniform's pair or a varying's pair, wherever it stands
+     * (deqp_fsopform_mb_div_float_vec4: `FRCP.f16 r3, r2.h11`, `FRCP.f16
+     * r2, r2^.h00`, `MKVEC.v2i16 r2, r3^.h0, r2^.h0`, `FMA.v2f16 r2,
+     * r0.h00, r2^, 0x0.neg`; deqp_fsopform_mbf_matdiv_mat3's FMA) */
+    let rcp = |x: u8| lone(x) && matches!(node(x), P::Op(Alu::Frcp, ..));
+    let rcp_pack = |x: u8| matches!(node(x), P::Leaf(Leaf::Pack { x: a, y: b }) if rcp(a) && rcp(b));
+    let splat = |x: u8| matches!(node(x), P::Leaf(Leaf::Splat { .. }));
+    /* a product's lanes taken apart and packed again is opform O1's
+     * regrouping (FO2c: the mat4 division, deqp_fsunires_mat4_div_mat4) */
+    let regrouped = (0..pr.n).any(|i| reached[i] && matches!(pr.nodes[i], P::Leaf(Leaf::Part { .. })));
+    let divisor = |s: [u8; 3]| !regrouped && rcp_pack(s[1]) && (splat(s[0]) || uni_pair(s[0]) || pair(s[0]));
+    let mb = |i: usize, s: [u8; 3]| {
+        divisor(s)
+            || root(i)
+                && !lone(i as u8)
+                && match (node(s[0]), node(s[1])) {
+                    (_, P::Leaf(Leaf::Mk { first: false, .. })) => uni_pair(s[0]) || pair(s[0]),
+                    (P::Leaf(Leaf::Const(_)), _) => b2f_lane(s[1]),
+                    _ => false,
+                }
+    };
+    let mk_mul = |(i, op, s): (usize, Alu, [u8; 3])| {
+        matches!(op, Alu::Fmul | Alu::Ffma)
+            && !lone(i as u8)
+            && pr.form(s[1]) == Form::Mk
+            && !matches!(node(s[1]), P::Leaf(Leaf::Mk { first: true, .. }))
+    };
+    let products = || ops().filter(|&o| mk_mul(o));
+    let fused = |op: Alu| products().any(|(_, o, _)| o == op);
+    if products().next().is_some() && products().all(|(i, op, s)| if op == Alu::Ffma { divisor(s) } else { mb(i, s) }) {
+        if fused(Alu::Fmul) {
+            admit |= prod(Form::Mk, Place::MulB);
+        }
+        if fused(Alu::Ffma) {
+            admit |= prod(Form::Mk, Place::FmaB);
+        }
+    }
+
+    /* SA: a lane in both halves first in a sum that is an output word, the
+     * second operand a varying's pair swapped (deqp_fsopform_sa_add_float
+     * _vec4: `FADD.v2f16 r2, r0.h00, r2^.h10`); the pair in order has no
+     * reference (mali/tests.rs, `f + v`) */
+    let swapped = |x: u8| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H10, .. }));
+    let splat_sums = || ops().filter(|&(i, op, s)| op == Alu::Fadd && !lone(i as u8) && pr.form(s[0]) == Form::Splat);
+    if splat_sums().next().is_some() && splat_sums().all(|(i, _, s)| root(i) && splat(s[0]) && swapped(s[1])) {
+        admit |= prod(Form::Splat, Place::AddA);
+    }
+
+    /* NG: the `vec2` of a varying's lane and a constant half negated, first
+     * in an FMA that is an output word by a constant pair, its addend a
+     * constant pair or a varying's pair: the negation a modifier of the
+     * operand (deqp_fsopform_ns_rnd_expr64: `FMA.v2f16 r0, r0^.neg, u2.w1,
+     * r2^`) */
+    let neg_mk = |x: u8| matches!(node(x), P::Op(Alu::Fneg, [m, ..]) if matches!(node(m), P::Leaf(Leaf::Mk { .. })));
+    let konst = |x: u8| matches!(node(x), P::Leaf(Leaf::Const(_)));
+    let negs = || ops().filter(|&(i, op, s)| op == Alu::Fneg && !lone(i as u8) && pr.form(s[0]) == Form::Mk);
+    let fma_of = |n: usize| {
+        ops().all(|(i, op, s)| {
+            !s[..op.arity()].contains(&(n as u8))
+                || (op == Alu::Ffma
+                    && root(i)
+                    && s[0] == n as u8
+                    && s[1] != n as u8
+                    && s[2] != n as u8
+                    && konst(s[1])
+                    && (konst(s[2]) || pair(s[2])))
+        }) && !root(n)
+    };
+    if negs().next().is_some() && negs().all(|(i, _, _)| neg_mk(i as u8) && fma_of(i)) {
+        admit |= prod(Form::Mk, Place::NegSrc);
+    }
+    admit
+}
+
+/// Mark the nodes under `x` in `seen`: an operation's sources and the
+/// nodes a leaf names.
+fn reach(pr: &Pairs, x: u8, seen: &mut [bool; MAX_PAIRS]) {
+    if seen[x as usize] {
+        return;
+    }
+    seen[x as usize] = true;
+    match pr.nodes[x as usize] {
+        P::Op(op, s) => {
+            for &y in &s[..op.arity()] {
+                reach(pr, y, seen);
+            }
+        }
+        P::Leaf(Leaf::Lane { x: y, .. } | Leaf::Zext(y) | Leaf::Part { x: y, .. }) => reach(pr, y, seen),
+        P::Leaf(Leaf::Pack { x: a, y: b }) => {
+            reach(pr, a, seen);
+            reach(pr, b, seen);
+        }
+        P::Leaf(_) => {}
+    }
+}
 
 /// One load of the fragment shader: a 16-byte slot of the compacted
 /// generic varyings (`slot`, its first `comps` components, at byte

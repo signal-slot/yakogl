@@ -313,6 +313,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if only_uni(Alu::Fadd, 0) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
+    /* fsopform FO1: the forms whose words are Mesa's where they stand */
+    let admitted = admitted | fo1_admitted(&pr, roots);
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }
