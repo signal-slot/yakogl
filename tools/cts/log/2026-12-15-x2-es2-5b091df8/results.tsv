@@ -1,0 +1,6 @@
+# index	filter	begun	passed	failed	notsup	other	noresult	failing names (';'-separated)
+0	dEQP-GLES2.info.*,dEQP-GLES2.functional.prerequisite.*	9	9	0	0	0	0	-
+1	dEQP-GLES2.functional.color_clear.*	19	19	0	0	0	0	-
+2	dEQP-GLES2.functional.shaders.struct.*,dEQP-GLES2.functional.shaders.keywords.*,dEQP-GLES2.functional.shaders.scoping.*,dEQP-GLES2.functional.shaders.linkage.*,dEQP-GLES2.functional.shaders.conditionals.*,dEQP-GLES2.functional.shaders.return.*,dEQP-GLES2.functional.shaders.qualification_order.*,dEQP-GLES2.functional.shaders.reserved_operators.*,dEQP-GLES2.functional.shaders.discard.*,dEQP-GLES2.functional.shaders.invariance.*,dEQP-GLES2.functional.shaders.builtin_variable.*,dEQP-GLES2.functional.shaders.texture_functions.*,dEQP-GLES2.functional.shaders.declarations.*,dEQP-GLES2.functional.shaders.function.*,dEQP-GLES2.functional.shaders.algorithm.*,dEQP-GLES2.functional.shaders.fragdata.*,dEQP-GLES2.functional.shaders.misc.*,dEQP-GLES2.functional.shaders.functions.*,dEQP-GLES2.functional.shaders.constant_expressions.*,dEQP-GLES2.functional.shaders.constants.*	1512	1512	0	0	0	-	-
+3	dEQP-GLES2.functional.shaders.matrix.*,dEQP-GLES2.functional.shaders.invalid_implicit_conversions.*	994	994	0	0	0	-	-
+4	dEQP-GLES2.functional.shaders.swizzles.*,dEQP-GLES2.functional.shaders.conversions.*	1172	1172	0	0	0	-	-
