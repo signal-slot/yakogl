@@ -189,6 +189,17 @@ impl<'s> Fs<'s> {
         matches!(self.alu_of(v), Some((Alu::Fadd, _))) && self.int_sum32(v, 0, &mut int) && int
     }
 
+    /// `v` is the fp32 sum of an [`Fs::int_sum`] and a texel of an fp32
+    /// look-up, in either order: lower_precision leaves the sum, and the
+    /// look-up it reads, at 32 bits (gl_test 226/227 negapi_uniformui(v),
+    /// `vec4_v + vec4(ivec4_f) + vec4(uvec4_f) + texture(sampler_f, ..)`
+    /// of a mediump shader: `TEX_SINGLE .. .32.2d` then `FADD.f32`).
+    pub(super) fn int_tex_sum(&self, v: Val) -> bool {
+        let Some((Alu::Fadd, [x, y, _])) = self.alu_of(v) else { return false };
+        let tex32 = |t: Val| self.texel(t).is_some_and(|(j, _)| !self.tex_f16(j));
+        !self.prec.highp && ((self.int_sum(x) && tex32(y)) || (tex32(x) && self.int_sum(y)))
+    }
+
     /// The `x` of the lanes `p + q` when they are `(x + d) + -d` or `(d +
     /// x) + -d` ([`walk`]'s cancelling arm), `d` the same lane in both.
     pub(super) fn add_sub_cancel(&self, p: Val, q: Val) -> Option<Val> {

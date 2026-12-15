@@ -48,6 +48,7 @@ use super::select::{
 use super::{Defect, FsPrecision, MaliError};
 use crate::gl::consts::{
     GL_BOOL, GL_BOOL_VEC2, GL_BOOL_VEC3, GL_BOOL_VEC4, GL_FLOAT, GL_INT, GL_INT_VEC2, GL_INT_VEC3, GL_INT_VEC4,
+    GL_UNSIGNED_INT, GL_UNSIGNED_INT_VEC2, GL_UNSIGNED_INT_VEC3, GL_UNSIGNED_INT_VEC4,
 };
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{self, AluOp, Es100Tex, IoKind, IoSlot, Module, Node};

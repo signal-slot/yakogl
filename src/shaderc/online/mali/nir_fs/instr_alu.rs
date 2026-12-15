@@ -426,7 +426,12 @@ pub(super) fn instr_alu_forms(
                 let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
                 let u16 = |f: &Fs<'_>, v: Val| matches!(v, Val::Lane(n, _) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
                 /* an fp16 uniform's lane beside an integer's float or
-                 * a sum of one ([`Fs::int_sum32`]) */
+                 * a sum of one ([`Fs::int_sum32`]); a texel beside one
+                 * too: the look-up is then fp32 ([`Fs::op32`], `tex32`)
+                 * and the sum an fp32 `FADD` (gl_test 226/227's `vec4_v
+                 * + vec4(ivec4_f) + vec4(uvec4_f) + texture(..)`:
+                 * `TEX_SINGLE .. .32.2d`, then `FADD.f32 r0, r0^, r4^`,
+                 * [`Fs::int_tex_sum`]) */
                 let intish = |f: &Fs<'_>, v: Val| {
                     let mut int = false;
                     f.int_sum32(v, 0, &mut int) && int
@@ -438,6 +443,7 @@ pub(super) fn instr_alu_forms(
                         || matches!(v, Val::Const(_))
                         || raw(f, v)
                         || (u16(f, v) && intish(f, o))
+                        || (f.texel(v).is_some() && intish(f, o))
                 };
                 if !ok(x, y) || !ok(y, x) {
                     return Err(MaliError::MixedPrecision);
@@ -501,7 +507,22 @@ pub(super) fn instr_alu_forms(
                         Ok(v)
                     }
                 };
+                /* a widened first operand beside an integer's float of the
+                 * same expression stands where that conversion does, before
+                 * it: GLSL's tree `f162f(u) + i2f(i)` is visited operand by
+                 * operand (gl_test 226/227's `vec4_v + vec4(ivec4_f)`: the
+                 * four `F16_TO_F32` then the four `S32_TO_F32`) */
+                let conv = |f: &Fs<'_>, v: Val| match (v, f.alu_of(v)) {
+                    (Val::Lane(n, _), Some((Alu::I2f | Alu::U2f, _))) => Some(n),
+                    _ => None,
+                };
+                let first = u16(f, x).then(|| conv(f, y)).flatten();
                 let (x, y) = if intish(f, x) || intish(f, y) { (wide(f, x)?, wide(f, y)?) } else { (x, y) };
+                if let (Some(c), Val::Lane(w, _)) = (first, x) {
+                    if w > c {
+                        f.origin[w as usize] = f.origin[c as usize];
+                    }
+                }
                 *o = match (pz(x), pz(y)) {
                     (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
                     (p, q) => f.op32(op, [p, q, Val::Undef], at)?,

@@ -322,10 +322,13 @@ pub(super) fn instr_io(
             /* a value of an integer's highp tree ([`Fs::int_island`])
              * stored to the mediump colour itself: lower_precision converts
              * it at the assignment, each lane narrowed (`FADD.f32 rN.h0,
-             * rN^, 0x0.neg`, deqp_dg_global_cond2) */
+             * rN^, 0x0.neg`, deqp_dg_global_cond2); so is an fp32 sum of
+             * integers' floats and a texel ([`Fs::int_tex_sum`]), each lane
+             * narrowed after the last sum (gl_test 226/227: `FADD.f32
+             * r0.h0, r0^, 0x0.neg` .. `r3.h0`) */
             if !prec.highp {
                 for t in lanes.iter_mut() {
-                    if f.int_island(*t, 0) {
+                    if f.int_island(*t, 0) || f.int_tex_sum(*t) {
                         *t = f.narrow_stored(*t, at)?;
                     }
                 }
