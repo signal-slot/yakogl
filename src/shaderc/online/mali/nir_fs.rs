@@ -57,6 +57,7 @@ mod admitted;
 mod builtins;
 mod conversions;
 mod coords16;
+mod ffwd_pow;
 mod fold;
 mod fs_alu32;
 mod fs_bool;

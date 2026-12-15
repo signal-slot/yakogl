@@ -73,7 +73,9 @@ pub fn order_keys(m: &Module<'_>, keys: &mut [u32]) {
      * intuni_ishr.expect.json, `s < 0 ? 1.0 : 0.0` the third lane, its
      * `ICMP_OR` and `CSEL` before the first lane's `U8_TO_F32`) */
     let ternaries = (0..n).filter_map(|i| match m.instrs[i] {
-        ir::Op::Alu(AluOp::Bcsel, s) if !matches!(m.def(s[0].val), Some(ir::Op::ConstBool(_))) => {
+        ir::Op::Alu(AluOp::Bcsel, s)
+            if !matches!(m.def(s[0].val), Some(ir::Op::ConstBool(_))) && !super::ffwd_pow::ffwd_ir(m, &s) =>
+        {
             let at = (i + 1..n)
                 .find(|&j| matches!(m.instrs[j], ir::Op::StoreLocal { src, .. } if src.val.0 as usize == i))?;
             let ir::Op::StoreLocal { local, write_mask, .. } = m.instrs[at] else { return None };
@@ -658,7 +660,7 @@ pub(super) fn bool_uniform32(m: &Module<'_>, s: ir::Src) -> bool {
 }
 
 pub(super) fn is_ternary(m: &Module<'_>, i: usize) -> bool {
-    matches!(m.instrs.get(i), Some(ir::Op::Alu(AluOp::Bcsel, s)) if !matches!(m.def(s[0].val), Some(ir::Op::ConstBool(_))))
+    matches!(m.instrs.get(i), Some(ir::Op::Alu(AluOp::Bcsel, s)) if !matches!(m.def(s[0].val), Some(ir::Op::ConstBool(_))) && !super::ffwd_pow::ffwd_ir(m, s))
 }
 
 /// `s` is a read of a local GLSL's `opt_tree_grafting` leaves in place
