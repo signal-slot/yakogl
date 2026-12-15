@@ -617,8 +617,11 @@ impl<'s> Fs<'s> {
              * rounded to fp16 (`nir_opt_constant_folding` of the `vec2` of
              * constants: deqp_intval_opfs_add_int_mediump's `vec4(float(res),
              * 0.0, 0.0, 1.0) * 0.1 + 0.5`, lanes z and w the constants 0x3800
-             * and 0x38cd). Two different constants against a pair, a product
-             * of two pairs, or an odd lane count have no reference */
+             * and 0x38cd). Two different constants against a pair are their
+             * `vec2`, one FAU word of the two halves (deqp_fs16const_
+             * texture_fragment_88's `FADD_IMM.v2f16 r0, r0^, #0x42004000`,
+             * scalar_conversion_fragment_40's `u4.w1 = 0xb800ba00`). A
+             * product of two pairs or an odd lane count has no reference */
             AluOp::Fmul | AluOp::Fadd if w % 2 == 0 => {
                 /* the constant side second (both commute) */
                 if matches!(x[0][0], Val::Const(_)) && !matches!(x[1][0], Val::Const(_)) {
@@ -636,12 +639,47 @@ impl<'s> Fs<'s> {
                     }
                     let own = |v: Val| self.texel16(v) || self.narrowed(v);
                     let ok = |v: Val| own(v) || konst(v) || self.is_f16(v);
+                    /* lanes of one-lane fp16 products of varying lanes
+                     * (`b * a` of a mediump varying, negated by a
+                     * subtraction) against constants or the island's pair:
+                     * each lane its own one-lane operation, as the walk
+                     * makes them, which the route of converted lanes pairs
+                     * ([`int_colour16_inputs`], [`vectorize16`]: the
+                     * two constants one word; the fused `FMA.v2f16 r0,
+                     * r0^.neg, u3.w0, u3.w1` and `FMA.v2f16 r1, r1^, u4.w1,
+                     * r2^.neg` of deqp_fs16const_scalar_conversion_
+                     * fragment_40). Their constants are fp32 bits, as the
+                     * walk's are */
+                    let varying16 = |v: Val| {
+                        let v = match self.alu_of(v) {
+                            Some((Alu::Fneg, [x, ..])) => x,
+                            _ => v,
+                        };
+                        matches!(v, Val::Lane(n, _) if matches!(self.nir.nodes[n as usize],
+                            NirNode { kind: Kind::Alu(Alu::Fmul | Alu::Fadd), bits: 16, width: 1, src }
+                                if src[..2].iter().any(|&s| self.input_lane(s).is_some())))
+                    };
+                    let side = |v: Val| own(v) || konst(v);
+                    if varying16(p) && varying16(q) && side(c) && side(d) {
+                        for (i, (y, z)) in [(p, c), (q, d)].into_iter().enumerate() {
+                            let f32_of = |v: Val| match v {
+                                Val::Const(h) => Val::Const(super::super::select::f16_bits(h as u16)),
+                                v => v,
+                            };
+                            let Val::Lane(n, _) = self.node16(op, [f32_of(y), f32_of(z), u], 1, at)? else {
+                                return Err(MaliError::Defect(Defect::IrIndex));
+                            };
+                            out[k + i] = Val::Lane(n, 0);
+                        }
+                        continue;
+                    }
                     if !(own(p) || own(q)) || !ok(p) || !ok(q) {
                         return Err(MaliError::FragCoordMediump);
                     }
                     let v = self.vec16_of(p, q, true, at)?;
                     let kk = match (c, d) {
                         (Val::Const(a), Val::Const(b)) if a == b => Val::Const(a),
+                        (Val::Const(_), Val::Const(_)) => self.node16(Alu::Vec2, [c, d, u], 2, at)?,
                         (Val::Const(_), _) | (_, Val::Const(_)) => return Err(MaliError::FragCoordMediump),
                         /* a second look-up's texels are its words too
                          * (gm2_texcoord_4) */

@@ -1472,7 +1472,11 @@ fn compile_stage<'s>(
              * shader's program; the block as the walk reads it, as above */
             let highp = |name: &str| fp32(name);
             let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
+            /* beside fp16 arithmetic on varying lanes, those converted
+             * first and the lanes paired ([`nir_fs::int_colour16_inputs`]) */
+            let inputs = nir_fs::int_colour16_inputs(&f);
             member
+                .and_then(|()| if inputs { nir_fs::convert_inputs16(&mut f, matrix_inputs(m)) } else { Ok(()) })
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::int_sum_colour16(&f) {
