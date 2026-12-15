@@ -25,6 +25,9 @@ copied here and the T6's own reader is not changed.
          or the board starting again (U-Boot, DDR training, Linux) with no
          end line before it
 
+In pstore mode (OK3572_IMAGE_CONSOLE=pstore) the image's console is the run
+directory's image-console.txt: it follows console.txt when that lacks the
+image's output (a result or end line) and starts with `OK3572:B console up`.
 The console of a run directory of `tools/board.sh ok3572-c run` is its
 console.txt ("HH:MM:SS line", derived from console.ts), else console.raw:
 the stamp is taken off every line before it is read. That capture holds the
@@ -123,13 +126,55 @@ def back_of(rd):
     return "back=1" in meta
 
 
+# the first line of the image's console copy in pstore (tools/ok3572_uboot_console.py's
+# IMAGE_FIRST): a file that starts otherwise is a Linux boot's console, not the image's
+IMAGE_FIRST = "OK3572:B console up"
+
+
+def serial_has_image(text):
+    """the serial copy holds the image's own output: a result line or an end line"""
+    for l in unstamp(text).split("\n"):
+        s = l.strip()
+        if row.RE_CASE.match(s) or row.RE_END_PSCI.search(s) or row.RE_END_RC.search(s):
+            return True
+    return False
+
+
+def with_image(text, image):
+    """text (the serial copy, or None) with the pstore copy of the image's console
+    (board.sh's image-console.txt, OK3572_IMAGE_CONSOLE=pstore) after it, when the
+    serial copy lacks the image's output and the file is the image's; else text"""
+    if image is None or (text is not None and serial_has_image(text)):
+        return text
+    img = image.replace("\x00", "").replace("\r", "")
+    if not img.lstrip().startswith(IMAGE_FIRST):
+        return text
+    if text is None:
+        return img
+    last = [l for l in unstamp(text).split("\n") if l.strip()]
+    if last and last[-1].strip().startswith(IMAGE_FIRST):
+        # the serial copy ends at the line the image's copy begins with
+        img = img.lstrip().partition("\n")[2]
+    return (text if text.endswith("\n") else text + "\n") + img
+
+
+def image_text(rd):
+    f = os.path.join(rd, "image-console.txt")
+    if os.path.isfile(f):
+        with open(f, "rb") as fh:
+            return fh.read().decode("utf-8", "replace")
+    return None
+
+
 def console_text(rd):
+    text = None
     for n in ("console.txt", "console.raw"):
         f = os.path.join(rd, n)
         if os.path.isfile(f):
             with open(f, "rb") as fh:
-                return fh.read().decode("utf-8", "replace")
-    return None
+                text = fh.read().decode("utf-8", "replace")
+            break
+    return with_image(text, image_text(rd))
 
 
 def read_capture(rd, back_default=None):
@@ -163,6 +208,8 @@ def main(argv):
     ap.add_argument("--back", action="store_true",
                     help="the board came back into Linux after the row: a capture with no end is console-lost")
     ap.add_argument("--merge", metavar="OUT.tsv", help="merge the per-case statuses of the records directories given as arguments")
+    ap.add_argument("--image", metavar="FILE",
+                    help="the image's console from pstore (image-console.txt), taken when CONSOLE lacks the image's output")
     ap.add_argument("console", nargs="*")
     a = ap.parse_args(argv)
     if a.header:
@@ -180,6 +227,12 @@ def main(argv):
     except OSError as e:
         print("ok3572_tree_row: %s: %s" % (a.console[0], e.strerror), file=sys.stderr)
         return 2
+    if a.image:
+        try:
+            with open(a.image, "rb") as f:
+                text = with_image(text, f.read().decode("utf-8", "replace"))
+        except OSError:
+            pass
     status, secs, result, line = classify(text, back=a.back)
     print("\t".join((a.label, status, secs, result, line)))
     return 0
