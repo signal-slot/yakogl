@@ -28,7 +28,7 @@ hook_am62p_facts() {
     LEGACY_RE='^(deqp: summary: |gl_test: all: )'
     BOARD_UART=${BOARD_UART:-${UART_ADDR:-}}
     # BOARD_CONSOLE_LOG: the console file mode (BOARD_UART=file:<path>), as
-    # the pi5's; it wins over BOARD_UART ("The am62p console file" above)
+    # the pi5's; it wins over BOARD_UART ("The am62p console file" in tools/board.sh's header)
     if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
     TREE_RETRIES_DEFAULT=0
 }
