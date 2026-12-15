@@ -20,6 +20,7 @@ P12 of `docs/notes/pre-study-rpi5.md` section 8 asks that every piece of the Pi 
 | The 7.1 integration tests (`tests/v3d71_*.rs`, `tests/shaderc71_*.rs`, `tests/gl_offscreen_depth24.rs`, and the others that name V3D 7.1) | `test <features> [also v3d71]` | each test's own `//! gate:` header |
 | The 7.1 shader front end's reach | scope `v3d v3d71 pvr vivante` for the V3D shader compiler, `v3d v3d71` for the V3D tool data | `src/shaderc/online/v3d/check.rows`, `tools/v3d/check.rows` |
 | The V3D 7.1 host checks (`tools/v3d/check71.sh`, one line per script of `check71.d`) | `run v3d71 host checks`, scope `v3d71`, in the Mesa-reference lane | `tools/gate/rows/v3d71-checks.sh` |
+| Clippy of the 7.1 library as the images build it (N5a): `osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table` on `aarch64-unknown-none`, `--lib`, no `host-test` | `clippy osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)`, scope `v3d` | `src/v3d/check.rows`, beside the `gpu-v3d` row of the same target |
 | The Mesa and glmark2 corpus checks through the 7.1 compiler (three rows, each with its own `--probe`) | `tools/gate/rows/v3d71-corpus.sh <glmark2\|es2\|programs>` | the script's `gate-row:` lines |
 | The `gl_test` Zephyr image for `rpi_5`, built `-Werror` on our C files | `zephyr rpi_5 gl_test image, -Werror on our C files`, scope `v3d v3d71 gltest drivers samples` | `driver/samples/check.rows` |
 | Every probe image under `tools/probes/rpi_5/`, built `-Werror` (a new probe with a `CMakeLists.txt` and `prj.conf` is in the row at once) | `zephyr rpi_5 probe images` | `tools/probes/rpi_5/check.rows` |
@@ -39,13 +40,12 @@ Each missing row is a separate pull request. None goes into `tools/check.sh`.
 |---|---|---|
 | **M1** the `glmark2` Zephyr image for `rpi_5`, built `-Werror` on our C files (the image builds; no row builds it) | `driver/samples/check.rows`, beside the other glmark2 image row: `zephyr_werror_image rpi_5 glmark2 rpi_5-glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC"`, scope `v3d drivers samples`, `needs: $GLMARK2_SRC/src/default-benchmarks.h` with the same message text as the i.MX95 row, so a missing glmark2 tree is one gap that names `GLMARK2_SRC`. The `needs:` mechanism makes the row declarable here | Nothing blocks it. It adds no gate input the other glmark2 row does not already need |
 | **M2** the `deqp` Zephyr image for `rpi_5` (one image of `tools/cts/pi5-full-tree.txt`, the smallest block, built `-Werror`) | `driver/samples/check.rows`, with `needs:` lines for the `rpi_5` stage-1 dEQP tree (`DEQP_WORK`) and `DEQP_SRC`/`DEQP_BUILD` | Needs a **planner decision**: the gate runners carry no stage-1 dEQP tree for `rpi_5`. Either the runner layout (`tools/env/yakogl-gate.yaml`) gains it, or the dEQP images stay a build of the board path (`board-stage.sh pi5 deqp`) and not of the gate, as the Pi 4's dEQP image is. Until decided, no row is added and the gate does not claim the image |
-| **M3** clippy of the 7.1 library as the images build it: `osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table` on `aarch64-unknown-none`, `--lib`, no `host-test` | `src/v3d/check.rows`, beside the `gpu-v3d` row of the same target. Nightly only, no new input (red only if the rustup target is missing, as for every row of that kind) | Nothing blocks it |
 | **M4** the "no test knob in the artefact" check for the 7.1 build: the product archive of `gpu-v3d71` defines no symbol of the `v3d_debug_`/`gl_test_` namespace and its `test-knobs` archive exactly the knobs | `tools/gate/artefact.sh` (`check_knobs_absent`: one `knob_sets` line beside the three that exist). The row itself is declared with the other artefact rows | It is the costliest of the missing pieces (two more release builds of the library) and the expected symbol set for the 7.1 archive is not yet known. Add it last |
 | **M5** the integration targets of `tests/` that need `gpu-v3d71` and `report-es2`, which fail on the tip | each test's own `//! gate:` header | Held by the issues named in the comments of `src/v3d/check.rows`; a test gets its row when it passes, in its own header |
 
 ### 3.1 Order of the pull requests
 
-M1 and M3 first (declaration only, no new input), then M4 (the artefact check, after its symbol set is measured), and M2 only after the planner's decision on the runner. Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green. After it lands, the next nightly's log carries the row's cost; this note names none.
+M1 first (declaration only, no new input), then M4 (the artefact check, after its symbol set is measured), and M2 only after the planner's decision on the runner. Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green. After it lands, the next nightly's log carries the row's cost; this note names none.
 
 ## 4. What the gate host needs
 
@@ -60,9 +60,9 @@ M1 and M3 first (declaration only, no new input), then M4 (the artefact check, a
 | `dtc` | the FDT walker row | that row is a gap |
 | `mtools` and `dosfstools` (`mkfs.vfat`, `mcopy`, `mdir`) | the boot partition self-test of `tools/rpi5` | that self-test reports a gap |
 | `V3D_SHC` (the Mesa V3D shader compiler tree) and the Mesa V3D reference tree | the 7.1 corpus rows and the Mesa-reference scripts; the host script warns what `gltest_mesa71` does without the compiler | those rows gap on the input they name |
-| rustup targets `aarch64-unknown-none` and its softfloat sibling, clippy, rustfmt | M3 and the existing aarch64 rows | the row fails or gaps as for every row of its kind |
+| rustup targets `aarch64-unknown-none` and its softfloat sibling, clippy, rustfmt | the N5a clippy row and the other aarch64 rows | the row fails or gaps as for every row of its kind |
 
-A prepared host is one where `setup-gate-host.sh --check` names none of these as missing. P12 is closed when a full nightly on such a host reports 0 failed and 0 gaps for every row of section 2, and M1, M3 and M4 are among them; M2 stays out of the gate until the planner decides.
+A prepared host is one where `setup-gate-host.sh --check` names none of these as missing. P12 is closed when a full nightly on such a host reports 0 failed and 0 gaps for every row of section 2, and M1 and M4 are among them; M2 stays out of the gate until the planner decides.
 
 ## 5. What this note does not do
 
