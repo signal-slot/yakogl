@@ -309,6 +309,7 @@ class Merge:
         self.rec = {}          # entry -> dict
         self.info = []         # per-row comments
         self.statuses = {}     # dir -> read_statuses(dir)
+        self.slice_status = {} # dir -> read_slice_cases(dir)
         self.dash = {}         # entry -> dir of an all-'-' row (board.sh tally's row for an entry not run)
         self.verdicts = {}     # dir -> {entry: (verdict, resets, rc)} from its README / INDEX verdict lines
         for d in dirs:
@@ -467,6 +468,9 @@ class Merge:
         An entry that began more cases than its mustpass has (a filter-only case such as uniform_api.random.23)
         is complete; a named extra counts as one of the fails, the others as passes (the record says no more)."""
         c = self.counts(i)
+        sc = self.slice_counts(i, c)
+        if sc is not None:
+            return sc
         if c is None or not isinstance(c[1], int) or c[1] <= c[0]:
             return c
         m, b, p, f, s, o, _ = c
@@ -474,6 +478,37 @@ class Merge:
         xf = min(extra, f, len(self.rec[i]['outnames']))
         f -= xf
         p = max(0, p - (extra - xf))
+        return m, b, p, f, s, o, max(0, m - p - f - s - o)
+
+    def slice_counts(self, i, c):
+        """counts() of entry i taken from the cases.tsv of the entry's slice (tools/cts/slices.py cases wrote it
+        from the same record), or None when the entry was not read from a console (no eNN.console.txt) or the
+        slice has no cases.tsv in that format. Only the entry's mustpass cases
+        count, so a row whose filter began cases outside the mustpass (its tally counts them) needs no guess
+        about which of them failed. A slice with `listed=notpass` names only the cases that are not Pass: the
+        cases it began and does not name passed. Fail is Fail; NotSupported is n.s.; every other status is other."""
+        if c is None:
+            return None
+        d = self.rec[i]['dir']
+        if not os.path.isfile(os.path.join(d, 'e%d.console.txt' % i)):
+            return None
+        if d not in self.slice_status:
+            self.slice_status[d] = read_slice_cases(d)
+        got = self.slice_status[d]
+        if got is None:
+            return None
+        listed, st = got
+        m, b = c[0], c[1]
+        cnt = {'Pass': 0, 'Fail': 0, 'NotSupported': 0, 'other': 0}
+        for case in self.per[i]:
+            s = st.get(case)
+            if s is not None:
+                cnt[s if s in cnt else 'other'] += 1
+        f, s, o = cnt['Fail'], cnt['NotSupported'], cnt['other']
+        if listed == 'notpass':
+            p = max(0, (min(b, m) if isinstance(b, int) else m) - f - s - o)
+        else:
+            p = cnt['Pass']
         return m, b, p, f, s, o, max(0, m - p - f - s - o)
 
     def extras(self):
@@ -530,6 +565,29 @@ def read_statuses(d):
             if m and m.group(1) in STATUSES:
                 out[m.group(2)] = m.group(1)
     return out
+
+
+def read_slice_cases(d):
+    """(listed, {case: Status}) of a slice directory's cases.tsv in the slice format (its header
+    `case<TAB>status<TAB>value<TAB>detail`), listed being `all` or `notpass` as slice.txt says; None without one."""
+    tsv = os.path.join(d, 'cases.tsv')
+    if not os.path.isfile(tsv):
+        return None
+    lines = open(tsv, errors='replace').read().splitlines()
+    if 'case\tstatus\tvalue\tdetail' not in lines:
+        return None
+    listed = 'all'
+    sl = os.path.join(d, 'slice.txt')
+    if os.path.isfile(sl):
+        for l in open(sl, errors='replace'):
+            if l.strip() == 'listed=notpass':
+                listed = 'notpass'
+    out = {}
+    for l in lines:
+        f = l.split('\t')
+        if len(f) >= 2 and f[1] in STATUSES and f[0].startswith('dEQP-'):
+            out[f[0]] = f[1]
+    return listed, out
 
 
 def sourced(m, i):
