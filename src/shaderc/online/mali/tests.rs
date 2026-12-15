@@ -1239,10 +1239,11 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * walk folds `d`'s lanes away, the numbering walk keeps them and
          * meets `fmul(fneg(a), fneg(b))` (nir.rs `build`) */
         (VS, "attribute vec4 p; attribute vec4 d; attribute vec4 b; varying vec4 v; void main(){ gl_Position = p; v = b + (-(d * vec4(0.0, -0.0, 0.0, 0.0))) * (-b); }", MaliError::AttributeNumbering),
-        /* a varying lane only that late fold makes a constant (dEQP
-         * 1405_0's shape): Mesa's link keeps it computed, ours would
-         * propagate it */
-        (VS, "attribute vec4 p; attribute float d; attribute float a; attribute float b; varying vec4 v; void main(){ gl_Position = p; v = vec4(0.5, d, 1.0, 1.0) * vec4(0.5, -0.0, b, a); }", MaliError::AttributeNumbering),
+        /* a varying lane only that late fold makes a lane of uniforms:
+         * Mesa's link keeps it computed and smooth, ours would make it
+         * flat (one it makes a constant is stored: dEQP 1405_0's shape,
+         * deqp_attrnum_be_v19) */
+        (VS, "attribute vec4 p; attribute vec4 d; uniform vec4 u; varying vec4 v; void main(){ gl_Position = p; v = u + d * vec4(0.0, -0.0, 0.0, 0.0); }", MaliError::AttributeNumbering),
         /* a -0.0 local two compares read (negzero_const_vector) */
         (FS, "precision highp float; varying vec2 a2; void main() { const vec2 z = vec2(-0.0); gl_FragColor = vec4(z.x == a2.x ? 1.0 : 0.25, a2.y == z.y ? 1.0 : 0.5, 0.0, 1.0); }", MaliError::NegZeroShared),
         /* (an int uniform read as a value: its words since plan #387
@@ -11419,19 +11420,22 @@ fn vertex_attribute_indices_count_the_locations_mesa_numbers() {
 
 /// A late fold (the `vsattr_latefold*` of
 /// [`vertex_attribute_indices_count_the_locations_mesa_numbers`]) that
-/// makes a varying lane a constant, a lane of uniforms or a lane equal to
-/// another, which our link then takes out of the vertex shader, is
-/// refused only where the attribute numbering depends on it: that lane of
-/// the walk without the late folds reads a location no output lane of the
-/// walk with them reads (nir.rs `build`; docs/notes/mali-builtin-inputs.md,
-/// "Attribute records").
-/// - Refused, `d` read only in such a lane: dEQP
+/// makes a varying lane a lane of uniforms or a lane equal to another,
+/// which our link then takes out of the vertex shader, is refused only
+/// where the attribute numbering depends on it: that lane of the walk
+/// without the late folds reads a location no output lane of the walk with
+/// them reads (nir/build.rs `build`; docs/notes/mali-builtin-inputs.md,
+/// "Attribute records"). A lane it makes a constant is stored and loaded,
+/// the numbering the walk's without the late folds.
+/// - Compiled, `d` read only in a lane made a constant: dEQP
 ///   `random.basic_expression.vertex.96` (`vec4(.., d, ..) * vec4(0.5,
-///   -0.0, b, a)`, a constant), `u + d * vec4(0.0, -0.0, 0.0, 0.0)` (a lane
-///   of uniforms, which our link makes flat) and `w = b + d * ..` after
-///   `v = b` (equal to `v`, so our link reads `w` from `v`). Mesa keeps
-///   each lane a computed varying of its own and counts `d` (measured on
-///   its drm-shim).
+///   -0.0, b, a)`): every lane stored, the constants too
+///   (tests/mali_deqp_attrnum.rs, basic_expression.vertex.19 byte-equal).
+/// - Refused, `d` read only in such a lane: `u + d * vec4(0.0, -0.0, 0.0,
+///   0.0)` (a lane of uniforms, which our link makes flat) and `w = b + d *
+///   ..` after `v = b` (equal to `v`, so our link reads `w` from `v`). Mesa
+///   keeps each lane a computed varying of its own and counts `d` (measured
+///   on its drm-shim: a smooth `MOV` of the uniform, `w` stored apart).
 /// - The factor of the folded zero is a uniform (`vslate_uniform`;
 ///   `vslate_v12`, the shape of dEQP `random.basic_expression.vertex.12`),
 ///   or an attribute the shader also reads in another lane, in
@@ -11458,8 +11462,12 @@ fn a_late_fold_is_refused_only_where_the_attribute_numbering_depends_on_it() {
         float c = float(float(-7.625)) + float(float(7.5)); attribute float a; attribute float b; \
         varying mediump vec4 v; void main() { gl_Position = p; \
         v = vec4(float(e) * 2.0, (float(d)), c * 2.0, float(c)); v = (v) * (vec4(0.5, -0.0, b, a)); }";
-    refused(vertex_96, fs, MaliError::AttributeNumbering, "vertex.96");
-    assert_eq!(gap(SHC_STAGE_VERTEX, vertex_96), MaliError::AttributeNumbering, "vertex.96 alone");
+    let v = linked(vertex_96, fs).unwrap_or_else(|e| panic!("vertex.96: refused, {e:?}"));
+    let (_, var) = vs_regions(&v);
+    assert_eq!(var.iter().filter(|w| text(**w).starts_with("STORE")).count(), 4, "vertex.96: lanes stored");
+    if let Err(e) = compile_alone(SHC_STAGE_VERTEX, vertex_96) {
+        panic!("vertex.96 alone: refused, {e:?}");
+    }
     for (decl, body, fs) in [
         ("uniform highp vec4 u;", "v = u + d * vec4(0.0, -0.0, 0.0, 0.0);", fs),
         (
