@@ -62,6 +62,8 @@ scope: mali drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
+reads: **/Cargo.toml .gitignore Cargo.lock build.rs capi/** driver/** examples/triangle/**
+  include/** src/** tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh zephyr/**
 
 # The AM62P second-stage loader's logic (zephyr/boot_stage2/loader, the
 # yakogl-boot-stage2 crate): lint and host tests (header, CRC-32, inflate),

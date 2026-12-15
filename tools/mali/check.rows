@@ -65,3 +65,4 @@ row: tools   host dEQP random shader generator makes the boards' text (FMA contr
 run: tools/mali/selftest-host-rsg-fma.sh
 scope: mali tools
 weight: 2
+reads: tools/cts/host-fma-flags.sh tools/mali/selftest-host-rsg-fma.sh
