@@ -155,17 +155,11 @@ pub struct Fs<'s> {
     /// `FMA.v2f16 .., 0x0.neg`, then `FADD_IMM.v2f16`).
     pub(super) unfused: [Val; 8],
     pub(super) nunfused: usize,
-    /// The walk took at fp16 a product or sum that lower_precision leaves
-    /// at fp32 (the front end's class) and that reads a varying's lane:
-    /// Mesa computes that lane at fp32 and narrows the result
-    /// (deqp_fsunif4_s3_conv_fs_4's `vec4(l, k, j, i) * h` of an `int k`,
-    /// a constructor with an int's float among its arguments: `FMA.f32 r0,
-    /// r0^, u2.w1, 0x0.neg`, then `FADD.f32 r0.h0, r0^, 0x0.neg`). The
-    /// programs drawn so do not all differ (the lane may fold away), so
-    /// the walk goes on; [`select`] refuses a program that reads a
-    /// uniform's half beside a constant with it, a shape no reference
-    /// draws.
-    pub(super) hp_at_fp16: bool,
+    /// The fp32 nodes of a mediump shader's product or sum that
+    /// lower_precision leaves highp for an integer's float among its leaves
+    /// ([`int_high`]): roots of a highp island ([`Fs::hp32`]), as a highp
+    /// varying's lane is.
+    pub(super) int_hi: [u64; MAX_NODES / 64],
     /// The lanes of a local vector a flattened `if` selects whole
     /// ([`walk_if16`]): `nir_opt_peephole_select` makes one vector
     /// `bcsel` of the local's phi, a lane the two sides agree on included,

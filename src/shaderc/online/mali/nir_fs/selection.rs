@@ -307,9 +307,6 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     if !drawn {
         return Err(MaliError::FsUniform);
     }
-    if fr1 && f.hp_at_fp16 {
-        return Err(MaliError::FsUniform);
-    }
     let admitted = if only_uni(Alu::Fadd, 0) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
