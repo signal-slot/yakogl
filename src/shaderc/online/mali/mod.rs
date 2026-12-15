@@ -1491,6 +1491,13 @@ fn compile_stage<'s>(
             nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
+        } else if nir_fs::int_product_colour16(&f) {
+            /* a mediump shader's colour lane of an int uniform's float
+             * times a varying's lane, kept fp32 (deqp_defects_irindex_cmp19):
+             * a highp shader's program, the varyings' words as loaded */
+            let highp = |name: &str| fp32(name);
+            select::UboLayout::fs16(m, &f.nir, &highp)
+                .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::loop16(&f) {
             /* a mediump shader's kept loop (docs/notes/mali-deqp-loops.md
              * section 10): a highp shader's blocks, its carried pairs two

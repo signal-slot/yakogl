@@ -1472,6 +1472,49 @@ pub(super) fn int_inputs16(f: &Fs<'_>) -> bool {
         })
 }
 
+/// The mediump shader `f`'s colour has a lane that is an int uniform's
+/// float times a varying's lane (dEQP's `d * vec4(.., float(f), ..)`,
+/// deqp_defects_irindex_cmp19, random.scalar_conversion.fragment.19), its
+/// other lanes constants or varying lanes as loaded. lower_precision lowers
+/// no conversion from an integer, so Mesa keeps that product fp32 on the
+/// load's word and narrows it where `gl_FragColor` takes it, as a highp
+/// shader's program does ([`select_highp`]: `S32_TO_F32 r0, u2.w0`,
+/// `FMA.f32 r0, r2^, r0^, 0x0.neg`, the `FADD.f32 .h0` narrowings, then
+/// `MKVEC.v2i16`). The pair graph ([`select`]) has no fp32 product of a
+/// lane ([`Leaf::IntLane`] read by an operation). No look-up, branch, loop
+/// or discard.
+pub fn int_product_colour16(f: &Fs<'_>) -> bool {
+    if f.prec.highp {
+        return false;
+    }
+    let Some(c) = f.colour else { return false };
+    let node = |v: Val| match v {
+        Val::Lane(n, _) => Some(f.nir.nodes[n as usize]),
+        _ => None,
+    };
+    let input = |v: Val| matches!(node(v), Some(NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. }) if (loc as usize) < MAX_VARYINGS);
+    let product = |v: Val| match node(v) {
+        Some(NirNode { kind: Kind::Alu(Alu::Fmul), bits: 32, width: 1, src: [a, b, _] }) => {
+            (f.int_uniform_float(a).is_some() && input(b)) || (input(a) && f.int_uniform_float(b).is_some())
+        }
+        _ => false,
+    };
+    if !c.iter().all(|&v| matches!(v, Val::Const(_)) || input(v) || product(v)) || !c.iter().any(|&v| product(v)) {
+        return false;
+    }
+    let live = |k: usize| f.live[k / 64] >> (k % 64) & 1 != 0;
+    (0..f.nir.n).filter(|&k| live(k)).all(|k| match f.nir.nodes[k] {
+        NirNode { kind: Kind::Uniform { .. }, .. } => true,
+        NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
+        NirNode { kind: Kind::Alu(Alu::I2f), bits: 32, .. } => true,
+        NirNode { kind: Kind::Alu(Alu::Fmul), .. } => product(Val::Lane(k as u16, 0)),
+        _ => false,
+    }) && f.nlook == 0
+        && f.discards == 0
+        && f.nir.nifs == 0
+        && f.nir.nloops == 0
+}
+
 /// The compares `lanes` (lane order) of an `all` / `any` of an equality in
 /// `lower_reduction`'s order ([`walk_nodes`]'s Bany/Ball arm): before merge
 /// `accs[0]` the last two lanes' (the last first), before each later merge
