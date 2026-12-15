@@ -11,6 +11,7 @@
 #   tools/cts/pi4-glmark2-dumps.sh scenes
 #   tools/cts/pi4-glmark2-dumps.sh [--dry-run] build <img-dir> [SCENE...]
 #   tools/cts/pi4-glmark2-dumps.sh [--dry-run] run <img-dir> <records-dir> [SCENE...]
+#   tools/cts/pi4-glmark2-dumps.sh [--dry-run] [--src DIR] ssh <img-dir> <records-dir> [SCENE...]
 #   tools/cts/pi4-glmark2-dumps.sh --self-test
 #
 # SCENE      a scene's number (1-33, as `scenes` lists them), its label
@@ -35,7 +36,44 @@
 #            never patch pixels; a PNG of a damaged dump is renamed
 #            <label>.damaged.png, so no bad PNG keeps the record's name.
 #            Hold the target:rpi4 and target:rpi4-console leases.
-# --dry-run  print what build or run would execute and run nothing.
+# ssh        the same pictures without the serial bridge: only ssh to the Pi
+#            4's Linux (target:rpi4 alone). The image mirrors its printk into
+#            the RAM ring (CONFIG_YAKOGL_RAMLOG, driver/zephyr/lib/board/common/
+#            ramlog.c) that tools/cts/pi4-ramlog/ reserves on the board, and
+#            Linux reads the ring back after the PM watchdog reset, as
+#            tools/cts/pi4-ring-session.sh does for the dEQP images. Per scene:
+#              1. build <img-dir>/<label>/ as `build` does, plus the ring's
+#                 three CONFIG_YAKOGL_RAMLOG* lines, when it does not exist;
+#                 an existing one is used only when its .config has the ring
+#                 at this address (a UART-only image is refused);
+#              2. over ssh, clear the ring's magic word (python3 on /dev/mem,
+#                 sudo -n);
+#              3. BOARD_UART=file:<empty file under $TMPDIR> tools/board.sh pi4
+#                 run <image> <records-dir> <label> (board.sh unchanged: it
+#                 stages the image for tryboot, reboots, waits at most its
+#                 RUN_BOUND + RETURN_BOUND for Linux and puts tryboot.txt
+#                 back; its record <records-dir>/<YYYYMMDD-HHMM>-<label>-<sha8>/);
+#              4. once ssh answers (at most PI4_DUMPS_SSH_WAIT s), read the
+#                 ring into <record>/ramlog.bin and decode it into
+#                 <record>/console-ring.txt (the image's own log), then
+#                 console-live.txt and <record>/<label>.png as `run` does.
+#            One line per scene in <record>/dump.txt and <records-dir>/
+#            dumps-ssh.txt: "pi4-glmark2-dumps ssh <label> verdict=<v> ...",
+#            v = png | damaged (the PNG, if any, is <label>.damaged.png) |
+#            no_ring (no magic after the run) | wrapped (the ring lost the
+#            log's start) | not_back. A board that does not come back
+#            (board.sh rc 5, or ssh silent after it) is written to
+#            <records-dir>/hang.txt with the scenes not run, and the chain
+#            stops: nothing is retried. The ssh destination is BOARD_HOST
+#            (or PI4_HOST, or the lease's RESOURCE_RPI4_SSH), from the
+#            environment only; the ring is PI4_RAMLOG_ADDR (0x30000000) and
+#            PI4_RAMLOG_SIZE (0x400000), tools/cts/pi4-ramlog/README.md.
+#            Exit 0 every scene png; 1 one or more not; 2 usage; 3 refused
+#            before a reboot (the chain stops); 5 the board did not come back.
+# --src DIR  build and ssh: build the images from the checkout DIR (an
+#            origin/main commit's worktree) instead of this one; the commit
+#            goes into <img-dir>/<label>.commit and the record's dump.txt.
+# --dry-run  print what build, run or ssh would execute and run nothing.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -80,11 +118,41 @@ selected() {
 }
 
 # build_args LABEL ARG OUT: the west command's words, one per line
+# (RING=1, the ssh verb: the RAM ring's three lines too)
 build_args() {
-    printf '%s\n' build -p always -b rpi_4b -d "$3/$1" "$REPO/driver/samples/zephyr/glmark2" -- \
-        "-DZEPHYR_MODULES=${MODS:-<zephyr-modules>}" "-DYAKOGL_DIR=$REPO" \
+    printf '%s\n' build -p always -b rpi_4b -d "$3/$1" "$SRC/driver/samples/zephyr/glmark2" -- \
+        "-DZEPHYR_MODULES=${MODS:-<zephyr-modules>}" "-DYAKOGL_DIR=$SRC" \
         "-DGLMARK2_SRC=${GLMARK2_SRC:-<GLMARK2_SRC>}" \
         -DCONFIG_GLMARK2_FRAME_DUMP=y "-DCONFIG_GLMARK2_ARGS=\"$2\""
+    if [ "$RING" = 1 ]; then
+        printf '%s\n' -DCONFIG_YAKOGL_RAMLOG=y "-DCONFIG_YAKOGL_RAMLOG_ADDR=$RAMLOG_ADDR" \
+            "-DCONFIG_YAKOGL_RAMLOG_SIZE=$RAMLOG_SIZE"
+    fi
+}
+
+# build_env: the west environment (ZEPHYR_BASE, PATH, MODS), checked
+build_env() {
+    : "${ZEPHYR_WS:?set ZEPHYR_WS to the west workspace (it holds zephyr/)}"
+    [ -d "$ZEPHYR_WS/zephyr" ] || die "$ZEPHYR_WS/zephyr does not exist"
+    [ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
+    command -v west > /dev/null || die "west not on PATH (set WEST_VENV)"
+    [ -f "${GLMARK2_SRC:-}/src/default-benchmarks.h" ] || die "set GLMARK2_SRC to the glmark2 checkout"
+    export ZEPHYR_BASE=$ZEPHYR_WS/zephyr
+    MODS=$("$HERE/zephyr-modules.sh" "$ZEPHYR_WS") || die "zephyr-modules.sh failed"
+    echo "pi4-glmark2-dumps: build $(git -C "$SRC" rev-parse HEAD) ($(git -C "$SRC" status --porcelain | wc -l) changed paths)"
+}
+
+# build_one OUT LABEL ARG: one scene's west build, OUT/LABEL/ (OUT absolute)
+build_one() {
+    local out=$1 l=$2 arg=$3 words
+    mapfile -t words < <(build_args "$l" "$arg" "$out")
+    if (cd "$ZEPHYR_WS" && west "${words[@]}") > "$out/$l.log" 2>&1 < /dev/null &&
+        [ -s "$out/$l/zephyr/zephyr.bin" ]; then
+        git -C "$SRC" rev-parse HEAD > "$out/$l.commit"
+        echo "$l rc=0 sha256=$(sha256sum "$out/$l/zephyr/zephyr.bin" | cut -d' ' -f1) args=$arg"
+    else
+        echo "$l rc=failed (see $out/$l.log)"; return 1
+    fi
 }
 
 cmd_build() {
@@ -99,25 +167,12 @@ cmd_build() {
         done <<< "$sel"
         return 0
     fi
-    : "${ZEPHYR_WS:?set ZEPHYR_WS to the west workspace (it holds zephyr/)}"
-    [ -d "$ZEPHYR_WS/zephyr" ] || die "$ZEPHYR_WS/zephyr does not exist"
-    [ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
-    command -v west > /dev/null || die "west not on PATH (set WEST_VENV)"
-    [ -f "${GLMARK2_SRC:-}/src/default-benchmarks.h" ] || die "set GLMARK2_SRC to the glmark2 checkout"
-    export ZEPHYR_BASE=$ZEPHYR_WS/zephyr
-    MODS=$("$HERE/zephyr-modules.sh" "$ZEPHYR_WS") || die "zephyr-modules.sh failed"
+    build_env
     mkdir -p "$out" || die "cannot create $out"
     out=$(cd "$out" && pwd)
-    echo "pi4-glmark2-dumps: build $(git -C "$REPO" rev-parse HEAD) ($(git -C "$REPO" status --porcelain | wc -l) changed paths)"
     while IFS=$'\t' read -r l arg; do
         if [ -e "$out/$l" ]; then echo "$l: $out/$l exists, not reused" >&2; rc=1; continue; fi
-        mapfile -t words < <(build_args "$l" "$arg" "$out")
-        if (cd "$ZEPHYR_WS" && west "${words[@]}") > "$out/$l.log" 2>&1 < /dev/null &&
-            [ -s "$out/$l/zephyr/zephyr.bin" ]; then
-            echo "$l rc=0 sha256=$(sha256sum "$out/$l/zephyr/zephyr.bin" | cut -d' ' -f1) args=$arg"
-        else
-            echo "$l rc=failed (see $out/$l.log)"; rc=1
-        fi
+        build_one "$out" "$l" "$arg" || rc=1
     done <<< "$sel"
     return $rc
 }
@@ -138,9 +193,10 @@ scene_name() {
 
 # decode_live RECORD LABEL ARG: RECORD/console-live.txt, then RECORD/LABEL.png
 # for that scene; a PNG of a refused dump is renamed LABEL.damaged.png
+# (from CONSOLE, the 4th argument, when given: the ssh verb's console-ring.txt)
 decode_live() {
     local r=$1 l=$2 rc
-    live_part "$r/console.txt" > "$r/console-live.txt"
+    live_part "${4:-$r/console.txt}" > "$r/console-live.txt"
     python3 "$HERE/glmark2-fb.py" "$r/console-live.txt" "$r/$l.png" --scene "$(scene_name "$3")"
     rc=$?
     if [ $rc -ne 0 ] && [ -e "$r/$l.png" ]; then mv -f "$r/$l.png" "$r/$l.damaged.png"; fi
@@ -164,6 +220,168 @@ cmd_run() {
         r=$(ls -d "$rec"/*-"$l"-* 2> /dev/null | tail -1)
         [ -s "$r/console.txt" ] || { echo "$l: no console.txt in the record" >&2; rc=1; continue; }
         decode_live "$r" "$l" "$arg" || { echo "$l: damaged or missing dump, rerun it ($r)" >&2; rc=1; }
+    done <<< "$sel"
+    return $rc
+}
+
+# ---- ssh: the RAM ring instead of the UART ----------------------------------
+# The board side, as root on /dev/mem with word accesses only (the code of
+# tools/cts/pi4-ring-session.sh's BOARD_PY): `clear` zeroes the ring's magic
+# word and prints it before and after, `read` writes the region raw on stdout.
+RING_PY='
+import mmap, os, struct, sys
+op, addr, size = sys.argv[1], int(sys.argv[2], 0), int(sys.argv[3], 0)
+base = addr & ~(mmap.PAGESIZE - 1)
+off = addr - base
+fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
+m = mmap.mmap(fd, off + size, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE, offset=base)
+w = memoryview(m).cast("I")
+i = off // 4
+if op == "clear":
+    was = w[i]
+    w[i] = 0
+    print("was=%08x now=%08x" % (was, w[i]))
+elif op == "read":
+    sys.stdout.buffer.write(struct.pack("<%dI" % (size // 4), *w[i:i + size // 4].tolist()))
+else:
+    sys.exit(2)
+'
+SSH=${PI4_DUMPS_SSH:-ssh}
+BOARD_SH=${PI4_DUMPS_BOARD_SH:-$REPO/tools/board.sh}
+SSH_WAIT=${PI4_DUMPS_SSH_WAIT:-300}
+ring_py() { "$SSH" -o BatchMode=yes -o ConnectTimeout=10 "$HOST" -- sudo -n python3 - "$@" <<< "$RING_PY"; }
+# ssh_up: Linux answers ssh within SSH_WAIT s
+ssh_up() {
+    local t0=$SECONDS
+    while :; do
+        "$SSH" -o BatchMode=yes -o ConnectTimeout=10 "$HOST" -- true < /dev/null > /dev/null 2>&1 && return 0
+        [ $((SECONDS - t0)) -lt "$SSH_WAIT" ] || return 1
+        sleep 5
+    done
+}
+
+# ring_image_ok IMG-DIR LABEL: the image's .config has the ring at this address
+ring_image_ok() {
+    local c=$1/$2/zephyr/.config
+    grep -qx 'CONFIG_YAKOGL_RAMLOG=y' "$c" 2> /dev/null &&
+        [ "$(($(sed -n 's/^CONFIG_YAKOGL_RAMLOG_ADDR=//p' "$c")))" = "$((RAMLOG_ADDR))" ] &&
+        [ "$(($(sed -n 's/^CONFIG_YAKOGL_RAMLOG_SIZE=//p' "$c")))" = "$((RAMLOG_SIZE))" ]
+}
+
+cmd_ssh() {
+    [ $# -ge 2 ] || die "usage: $0 [--dry-run] [--src DIR] ssh <img-dir> <records-dir> [SCENE...]"
+    local img=$1 rec=$2 sel rc=0 l arg r t brc out stale drc lost v line built need=0 left
+    local -a labels=()
+    shift 2
+    sel=$(selected "$@") || exit 2
+    RING=1
+    [[ $RAMLOG_ADDR =~ ^(0x[0-9a-fA-F]+|[0-9]+)$ ]] && [[ $RAMLOG_SIZE =~ ^(0x[0-9a-fA-F]+|[0-9]+)$ ]] &&
+        [ $((RAMLOG_ADDR % 4)) = 0 ] && [ $((RAMLOG_SIZE % 4)) = 0 ] && [ $((RAMLOG_SIZE)) -ge 32 ] ||
+        die "PI4_RAMLOG_ADDR / PI4_RAMLOG_SIZE: 4-byte aligned numbers, the size at least 32"
+    while IFS=$'\t' read -r l arg; do labels+=("$l"); done <<< "$sel"
+    if [ "$DRY" = 1 ]; then
+        while IFS=$'\t' read -r l arg; do
+            if [ -e "$img/$l" ]; then echo "$l: use $img/$l when its .config has the ring at $RAMLOG_ADDR"
+            else echo "west $(build_args "$l" "$arg" "$img" | paste -sd' ' -)"; fi
+            echo "ssh <BOARD_HOST> sudo -n python3 (clear the ring's magic at $RAMLOG_ADDR)"
+            echo "BOARD_UART=file:<empty file under \$TMPDIR> tools/board.sh pi4 run $img/$l/zephyr/zephyr.bin $rec $l"
+            echo "ssh <BOARD_HOST> sudo -n python3 (read $RAMLOG_SIZE bytes at $RAMLOG_ADDR) > $rec/<record of $l>/ramlog.bin"
+            echo "ramlog_decode.py $rec/<record of $l>/ramlog.bin > $rec/<record of $l>/console-ring.txt"
+            echo "tools/cts/glmark2-fb.py $rec/<record of $l>/console-live.txt $rec/<record of $l>/$l.png --scene $(scene_name "$arg")"
+        done <<< "$sel"
+        return 0
+    fi
+    HOST=${BOARD_HOST:-${PI4_HOST:-${RESOURCE_RPI4_SSH:-}}}
+    [ -n "$HOST" ] || die "set BOARD_HOST (or PI4_HOST; a lease gives RESOURCE_RPI4_SSH) to the Pi 4's user@host"
+    export BOARD_HOST=$HOST
+    [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ] || die "set TMPDIR to a directory outside the checkout (the empty console files go there)"
+    [ -f "$RAMLOG_DECODE" ] || die "no decoder $RAMLOG_DECODE"
+    [ ! -e "$rec/hang.txt" ] || { echo "pi4-glmark2-dumps: $rec/hang.txt exists: the board did not come back last time; look at it first" >&2; exit 3; }
+    mkdir -p "$img" "$rec" || die "cannot create $img or $rec"
+    img=$(cd "$img" && pwd)
+    # 1. the images, all before the first reboot
+    while IFS=$'\t' read -r l arg; do
+        if [ -e "$img/$l" ]; then
+            ring_image_ok "$img" "$l" || { echo "pi4-glmark2-dumps: $img/$l has no ring at $RAMLOG_ADDR (a UART image?); give another <img-dir>" >&2; exit 3; }
+            [ -s "$img/$l/zephyr/zephyr.bin" ] || { echo "pi4-glmark2-dumps: no image $img/$l/zephyr/zephyr.bin" >&2; exit 3; }
+        else
+            need=1
+        fi
+    done <<< "$sel"
+    if [ "$need" = 1 ]; then
+        build_env
+        while IFS=$'\t' read -r l arg; do
+            [ -e "$img/$l" ] && continue
+            build_one "$img" "$l" "$arg" || { echo "pi4-glmark2-dumps: $l did not build; nothing was rebooted" >&2; exit 3; }
+        done <<< "$sel"
+    fi
+    t=$(mktemp -d "$TMPDIR/pi4-glmark2-dumps.XXXXXX") || die "mktemp under \$TMPDIR failed"
+    # shellcheck disable=SC2064
+    trap "rm -rf '$t'" EXIT
+    local i=0
+    while IFS=$'\t' read -r l arg; do
+        i=$((i + 1))
+        left=${labels[*]:$i}
+        built=$(cat "$img/$l.commit" 2> /dev/null || echo unknown)
+        echo "pi4-glmark2-dumps: ssh $l: clear the ring, run, read the ring"
+        # 2. clear the ring's magic, so an earlier image's ring is never this one's
+        ssh_up || { echo "pi4-glmark2-dumps: $l: ssh did not answer within $SSH_WAIT s before the run; nothing was rebooted" >&2; exit 3; }
+        out=$(ring_py clear "$RAMLOG_ADDR" "$RAMLOG_SIZE" 2> "$t/clear.err") || true
+        [[ $out =~ ^was=([0-9a-f]{8})\ now=00000000$ ]] ||
+            { echo "pi4-glmark2-dumps: $l: clearing the ring failed ('$out'; $(head -c 200 "$t/clear.err")); nothing was rebooted" >&2; exit 3; }
+        stale=0; [ "${BASH_REMATCH[1]}" = 474c4b59 ] && stale=1
+        # 3. the run: board.sh unchanged, an empty console file
+        : > "$t/console.$l"
+        brc=0
+        BOARD_UART="file:$t/console.$l" "$BOARD_SH" pi4 run "$img/$l/zephyr/zephyr.bin" "$rec" "$l" > "$t/board.$l" 2>&1 || brc=$?
+        r=$(ls -d "$rec"/*-"$l"-* 2> /dev/null | tail -1)
+        line="pi4-glmark2-dumps ssh $l board_rc=$brc built_from=$built stale=$stale"
+        case "$brc" in
+        0 | 4) ;;
+        5)
+            {
+                echo "$l: board.sh rc=5: the board did not come back after this image; the chain stops here, nothing is retried"
+                echo "board.sh: $(grep -a '^board\.sh pi4 ' "$t/board.$l" | tail -1)"
+                echo "not run: ${left:-none}"
+            } > "$rec/hang.txt"
+            echo "$line verdict=not_back" | tee -a "$rec/dumps-ssh.txt"
+            [ -d "$r" ] && echo "$line verdict=not_back" > "$r/dump.txt"
+            echo "pi4-glmark2-dumps: $l: the board did not come back ($rec/hang.txt)" >&2
+            exit 5
+            ;;
+        *)
+            tail -5 "$t/board.$l" >&2
+            echo "pi4-glmark2-dumps: $l: board.sh rc=$brc; the chain stops" >&2
+            exit 3
+            ;;
+        esac
+        [ -d "$r" ] || { echo "pi4-glmark2-dumps: $l: no record of board.sh under $rec" >&2; exit 3; }
+        # 4. read the ring back once Linux answers
+        if ! ssh_up; then
+            { echo "$l: ssh did not answer within $SSH_WAIT s after board.sh rc=$brc; the chain stops here, nothing is retried"; echo "not run: ${left:-none}"; } > "$rec/hang.txt"
+            echo "$line verdict=not_back" | tee -a "$rec/dumps-ssh.txt" > "$r/dump.txt"
+            exit 5
+        fi
+        if ! ring_py read "$RAMLOG_ADDR" "$RAMLOG_SIZE" > "$r/ramlog.bin" 2> "$t/read.err" ||
+            [ "$(stat -c %s "$r/ramlog.bin")" != "$((RAMLOG_SIZE))" ]; then
+            echo "pi4-glmark2-dumps: $l: reading the ring failed ($(head -c 200 "$t/read.err"))" >&2
+            exit 3
+        fi
+        drc=0
+        python3 -I "$RAMLOG_DECODE" "$r/ramlog.bin" > "$t/dec" 2> "$t/dec.err" || drc=$?
+        tr -d '\r\0' < "$t/dec" > "$r/console-ring.txt"
+        lost=$(sed -nE 's/^\[ramlog: ([0-9]+) bytes lost\]$/\1/p' "$t/dec.err" | head -1)
+        if [ "$drc" != 0 ]; then v=no_ring
+        elif [ -n "$lost" ]; then v=wrapped
+        elif decode_live "$r" "$l" "$arg" "$r/console-ring.txt" > "$t/fb" 2>&1; then v=png
+        else v=damaged; fi
+        line="$line ring_rc=$drc lost=${lost:-0} verdict=$v"
+        [ "$v" = png ] && line="$line png=$l.png"
+        echo "$line" > "$r/dump.txt"
+        cat "$t/fb" >> "$r/dump.txt" 2> /dev/null
+        echo "$line" | tee -a "$rec/dumps-ssh.txt"
+        echo "pi4-glmark2-dumps: record $r"
+        [ "$v" = png ] || rc=1
     done <<< "$sel"
     return $rc
 }
@@ -231,20 +449,26 @@ self_test() {
     echo "pi4-glmark2-dumps self-test: ok"
 }
 
-DRY=0
+DRY=0 RING=0 SRC=$REPO
+RAMLOG_ADDR=${PI4_RAMLOG_ADDR:-0x30000000}
+RAMLOG_SIZE=${PI4_RAMLOG_SIZE:-0x400000}
+RAMLOG_DECODE=$REPO/tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py
 while [ $# -gt 0 ]; do
     case "$1" in
     --dry-run) DRY=1; shift ;;
+    --src) [ -d "${2:-}/driver/samples/zephyr/glmark2" ] || die "--src: '${2:-}' is not a yakogl checkout"
+        SRC=$(cd "$2" && pwd); shift 2 ;;
     --self-test) self_test; exit $? ;;
     *) break ;;
     esac
 done
-[ $# -ge 1 ] || die "usage: $0 scenes | [--dry-run] build|run ... | --self-test"
+[ $# -ge 1 ] || die "usage: $0 scenes | [--dry-run] [--src DIR] build|run|ssh ... | --self-test"
 verb=$1
 shift
 case "$verb" in
 scenes) cmd_scenes ;;
 build) cmd_build "$@" ;;
 run) cmd_run "$@" ;;
+ssh) cmd_ssh "$@" ;;
 *) die "unknown command '$verb'" ;;
 esac
