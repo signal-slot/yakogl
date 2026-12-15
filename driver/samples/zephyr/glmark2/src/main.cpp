@@ -170,6 +170,22 @@ extern "C" {
 #include <yakogl_drivers.h> /* struct yd_pvr_kick_us */
 #include "pvr_backend.h"    /* pvr_backend_set_option, PVR_BACKEND_OPT_ONE_IN_FLIGHT */
 }
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)
+/* driver/src/pvr_fw_boot.c, only under the HWPerf knob (the declarations of
+ * gl_test.c, case 216): the drain, and the clock pair that joins its lines to
+ * the kicks */
+extern "C" {
+struct pvr_hwperf_clock {
+    uint64_t cpu_count;
+    uint64_t cr_timer;
+    uint32_t cpu_hz;
+};
+int pvr_fw_hwperf_drain(void);
+void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c);
+int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c);
+}
+#define GM_HWPERF 1
+#endif
 #elif defined(CONFIG_YAKOGL_DRV_GPU_VIVANTE)
 /* the frame-breakdown record (YK_RECORD_PERF_SEL) */
 #define GM_PERF 1
@@ -1217,6 +1233,17 @@ public:
             perf_frame_start(t0);
         }
 #endif
+#if defined(GM_HWPERF)
+        /* the clock pair of this frame's drain, read last before its kicks */
+        const bool hwperf_frame = hwperf_frames_ < CONFIG_GLMARK2_PVR_HWPERF_FRAMES &&
+                                  scene_->name() == CONFIG_GLMARK2_PVR_HWPERF_SCENE;
+        struct pvr_hwperf_clock hwperf_clk = {};
+        uint32_t hwperf_rp0 = 0;
+        if (hwperf_frame) {
+            pvr_fw_hwperf_clock(&hwperf_clk);
+            hwperf_rp0 = pvr_render_reposts;
+        }
+#endif
         canvas_.clear();
         scene_->draw();
         scene_->update();
@@ -1250,6 +1277,13 @@ public:
 #endif
         canvas_.update();
         const uint64_t t2 = k_cycle_get_64();
+#if defined(GM_HWPERF)
+        if (hwperf_frame) {
+            /* one drain a frame (docs/notes/pvr-hwperf.md); its console time
+             * is not in the frame's cost: t2 is taken before it */
+            hwperf_drain_frame(hwperf_clk, hwperf_rp0);
+        }
+#endif
 #if defined(GM_PERF)
         /* page 2 v4: the frame's present, the swap (which shows the window
          * EGL double-buffers) and the flip */
@@ -1263,6 +1297,22 @@ public:
         s_cost.frame += t2 - t0 - readback;
         s_cost.frames++;
     }
+
+#if defined(GM_HWPERF)
+    /* After the frame's swap: drain, then the re-post delta of the frame (the
+     * library's own re-post line, which names the wait's site, is on the
+     * console just before it). */
+    void hwperf_drain_frame(const struct pvr_hwperf_clock &clk, uint32_t reposts_before)
+    {
+        const uint32_t rp = pvr_render_reposts - reposts_before;
+        printk("glmark2-hwperf: %s frame %u: reposts +%u (total %u): drain begin\n",
+               scene_->name().c_str(), hwperf_frames_, rp, pvr_render_reposts);
+        const int w = pvr_fw_hwperf_drain_join(&clk);
+        printk("glmark2-hwperf: %s frame %u: drain end (widx %d)\n", scene_->name().c_str(),
+               hwperf_frames_, w);
+        hwperf_frames_++;
+    }
+#endif
 
     /* The scene's setup is the window in which an error line says why. The
      * entry joins the list here with no end yet; a fatal error inside it
@@ -1301,6 +1351,16 @@ public:
         MainLoop::log_scene_info();
 #if defined(CONFIG_YAKOGL_DRV_GPU_PVR)
         pvr_render_scene_begin(); /* the grow line's scene (GROW_SCENE) */
+#endif
+#if defined(GM_HWPERF)
+        /* the scene's drains start here: this call only moves the drain's
+         * start mark (the boot, the set-up and the warm-up before it) */
+        hwperf_frames_ = 0;
+        if (scene_->name() == CONFIG_GLMARK2_PVR_HWPERF_SCENE) {
+            (void)pvr_fw_hwperf_drain();
+            printk("glmark2-hwperf: %s: drain mark set; %d frames drained, one drain a frame\n",
+                   scene_->name().c_str(), CONFIG_GLMARK2_PVR_HWPERF_FRAMES);
+        }
 #endif
         picture_ = Picture();
         const FrameCost fresh;
@@ -1666,6 +1726,9 @@ private:
 
     Outcomes &out_;
     size_t entry_base_;
+#if defined(GM_HWPERF)
+    uint32_t hwperf_frames_ = 0; /* the chosen scene's frames drained so far */
+#endif
     Picture picture_; /* the running scene's last frame */
     uint32_t setup_why_ = YK_RECORD_GLMARK2_WHY_NO_ERROR;
 };
