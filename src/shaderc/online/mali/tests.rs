@@ -3066,11 +3066,16 @@ fn vertex_ifs_no_reference_draws_are_refused() {
     assert_eq!(gap(SHC_STAGE_VERTEX, td!("vsarith_partial_varying.vert")), MaliError::VaryingForm);
     assert_eq!(gap(SHC_STAGE_VERTEX, td!("vsarith_psiz_if.vert")), MaliError::ControlFlow);
     let reads_v = "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v; }";
+    /* 65 operations on a side, past bifrost's peephole limit of 64 (a side
+     * past the GL front end's 8 is flattened: deqp_ctrlres_vs_side_over_limit) */
+    let long = (2..=33).fold(String::from("float a = u + 1.0;"), |s, k| s + &format!(" a = a * u + {k}.0;"));
+    let over = format!(
+        "attribute vec4 p; uniform float u; varying vec4 v; void main(){{ gl_Position = p; v = p; if (u > 0.0) {{ {long} v = vec4(a); }} }}"
+    );
     for src in [
         "attribute vec4 p; uniform sampler2D s; uniform float u; varying vec4 v; void main(){ gl_Position = p; if (u > 0.0) v = texture2DLod(s, p.xy, 0.0); else v = p; }",
         "attribute vec4 p; uniform float u; varying vec4 v; void main(){ gl_Position = p; v = p; if (u > 0.0) { if (u > 1.0) v = p * 2.0; } }",
-        /* nine operations on a side, past the peephole's eight */
-        "attribute vec4 p; uniform float u; varying vec4 v; void main(){ gl_Position = p; v = p; if (u > 0.0) { float a = u + 1.0; a = a * u + 2.0; a = a * u + 3.0; a = a * u + 4.0; a = a * u + 5.0; v = vec4(a); } }",
+        &over,
     ] {
         assert!(compile_alone(SHC_STAGE_VERTEX, src).is_ok(), "{src}: alone, the refusal waits for the link");
         assert!(try_compile_linked(src, reads_v).is_err(), "{src}: linked with a fragment shader that reads `v`");

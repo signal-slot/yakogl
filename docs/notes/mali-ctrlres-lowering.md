@@ -191,6 +191,35 @@ words. `vs_nested_int_bool` is refused earlier with `NegZeroShared`,
 `vs_one_side_lane` by its fragment shader (`FsOperandForm`), and
 `vs_side_over_limit` and `deqp_ctrlflow_vs_nested_hsl` at the peephole limit.
 
+ctrl-vs-peephole64 (plan #494) lifts that limit for a vertex `if`: a side is
+flattened up to `PEEPHOLE_LIMIT` (64, bifrost_nir.c:234, Mesa's second
+`nir_opt_peephole_select`), counted as before on the IR's operations
+(`nir/steps.rs` `vs_side_at`, `nir/ifs.rs` `vs_if_end`). The `i2i32` of a
+16-bit mask condition moves from the `if`'s place to the first select of the
+join (`vs_cond_at_select`): `pan_nir_lower_bool_to_bitsize` puts it before
+the `bcsel`, so the compare follows it there and its constant is pushed after
+the sides' constants. `vs_side_over_limit` and the new `vs_peep_allfeat_10`
+(`all_features.vertex.10`) are byte-equal. `vs_peep_cond_96`
+(`conditionals.vertex.96`) compiled before and still differs, with the same
+words, in a constant subtraction after its `if`s (`FADD.v2f16 -c, f` where
+Mesa has `c, -f`, the constants pushed in the other order).
+
+Where the program would then differ from Mesa's for a cause outside control
+flow, an `if` with a side over the GL front end's limit (8) stays refused,
+after the walk so that the walk's own refusals come first (`nir/build.rs`,
+`vs_if_over_gl`), until that cause's fold is Mesa's:
+
+- `log2(exp2(x))`, which Mesa folds to `x` and the walk computes
+  (`all_features.vertex.45`; `nir/steps.rs` `vs_fold_differs`);
+- a compare of `(x + c0) + c1` with a constant, which Mesa reassociates to a
+  compare of `x` and the walk to one of `x + (c0 + c1)`
+  (`all_features.vertex.90`; one sum, `x + c1 >= c2`, is equal);
+- an `if` the walk folds whose dropped side computes a varying lane its kept
+  side leaves a link constant (`Nir::dead_cf_const`): the fragment shader's
+  fold of that constant differs (`vs_peep_comb_10`,
+  `conditionals.combined.10`, and `deqp_constres_n3_cond_combined_10`: lanes
+  +0.0 where Mesa's `fmul(a, -1.0)`, an `fneg` before the link, gives -0.0).
+
 ## 5. Caveats
 
 - HOST-ONLY: a case that compiles on the host is not a board pass.
