@@ -339,7 +339,11 @@ pub(super) fn instr_alu_forms(
                 *o = match (f.cmp_select(x), f.cmp_select(y)) {
                     (Some(_), Some(_)) => match f.chain_product(x, y, at)? {
                         Some(r) => r,
-                        None => f.cmp_product(x, y, at)?,
+                        None => {
+                            let r = f.cmp_product(x, y, at)?;
+                            f.mix_extend(r, x, y, at);
+                            r
+                        }
                     },
                     (Some(a), None) | (None, Some(a)) => {
                         let other = if f.cmp_select(x).is_some() { y } else { x };
@@ -351,7 +355,10 @@ pub(super) fn instr_alu_forms(
                                 f.chain_start(b, a);
                                 b
                             }
-                            Val::Const(F32_ONE) => b,
+                            Val::Const(F32_ONE) => {
+                                f.mix_start(b, a, at);
+                                b
+                            }
                             _ => {
                                 let other = f.fp16_operand(other);
                                 f.op(AluOp::Fmul, other, b, at, Rule::None, None)?
