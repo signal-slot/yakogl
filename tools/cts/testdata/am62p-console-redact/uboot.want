@@ -3,6 +3,7 @@ U-Boot 2025.01 (Jan 13 2025 - 10:00:00 +0000)
 
 CPU:   K3 AM62Px SR1.0 HS-FS
 Model: Toradex 0098 Verdin AM62P Quad 4GB WB IT V1.0A
+Serial# <serial>
 Net:   eth0: ethernet@8000000port@1
 Hit any key to stop autoboot:  0
 ethaddr=<mac>
