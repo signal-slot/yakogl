@@ -57,7 +57,8 @@ BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
 #   exit 2.
 #
 # After every row tools/cts/ok3572_tree_row.py reads the row's console
-# (console.txt) and writes <run-dir>/console-row.txt, the header and one line
+# (console.txt; in pstore mode, OK3572_IMAGE_CONSOLE=pstore, image-console.txt
+# when the serial copy lacks the image's output) and writes <run-dir>/console-row.txt, the header and one line
 # "<label> <status> <seconds> <P/F/NS/W> <exit line>"; the statuses are
 # t6-console-row.py's: done (the image's own PSCI reset), reset (WDT0, a fatal
 # error, the board starting again before the end), hang, noboot (no line of
@@ -353,15 +354,18 @@ ok_row_dir() {
 
 # ok_row_classify RUNDIR LABEL: RUNDIR/console-row.txt
 ok_row_classify() {
-	local rd=$1 lab=$2 back= c tmp
+	local rd=$1 lab=$2 back= c tmp img=
 	grep -qx 'back=1' "$rd/meta.txt" 2>/dev/null && [ "$(sed -n 's/^rc_cycle=//p' "$rd/meta.txt" | tail -1)" != 5 ] && back=--back
 	tmp=$(mktemp "$rd/.console-row.XXXXXX") || return 1
 	python3 -I "$HERE/ok3572_tree_row.py" --header > "$tmp"
 	c=
+	[ -s "$rd/image-console.txt" ] && img=$rd/image-console.txt
 	[ -f "$rd/console.txt" ] && c=$rd/console.txt
 	[ -z "$c" ] && [ -f "$rd/console.raw" ] && c=$rd/console.raw
+	# pstore mode (OK3572_IMAGE_CONSOLE=pstore): the image's console is image-console.txt
+	[ -z "$c" ] && [ -s "$rd/image-console.txt" ] && { c=$rd/image-console.txt; img=; }
 	if [ -n "$c" ]; then
-		python3 -I "$HERE/ok3572_tree_row.py" --label "$lab" ${back:+$back} "$c" >> "$tmp"
+		python3 -I "$HERE/ok3572_tree_row.py" --label "$lab" ${back:+$back} ${img:+--image "$img"} "$c" >> "$tmp"
 	elif [ -n "$back" ]; then
 		printf '%s\tconsole-lost\t-\t-\tno console captured\n' "$lab" >> "$tmp"
 	else
