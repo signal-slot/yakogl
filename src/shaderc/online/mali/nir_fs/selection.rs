@@ -310,6 +310,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if only_uni(Alu::Fadd, 0) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
+    let admitted = admitted | zero_kept_products(f, &pr);
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }
@@ -1520,4 +1521,42 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     }
     f.rows = rows;
     preloads(p)
+}
+
+/// The productions of a lane's product by +0.0 kept beside a computed lane
+/// ([`Fs::op`]'s constant-product rule): the `vec2` of the lane and the
+/// constant 0.0 second in the pair's product, `U16_TO_U32 r0, r0^.h0`
+/// then `FMA.v2f16 r0, r1^, r0^, 0x0.neg` (deqp_defects_lanecycle_reduced),
+/// a constant pair times the `vec2` of a lane and a constant half beside
+/// it (deqp_ba65_regress_scf96's `MKVEC.v2i16 r1, u2.w0.h0, r0.h0`, then
+/// `FMA.v2f16 r1, u2.w1, r1^, 0x0.neg`), and the `x + x` of a lane alone
+/// that `2.0 * x` is there (`FADD.v2f16 r1, r0.h00, r0.h00`). Only where
+/// such a kept product is in the colour ([`Fs::zero_kept`]) and every
+/// `vec2` second in a product and every lane first in a sum is of those
+/// forms: another has no reference (`f + v` stays refused).
+fn zero_kept_products(f: &Fs<'_>, pr: &Pairs) -> u128 {
+    if f.zero_kept.iter().all(|&m| m == 0) {
+        return 0;
+    }
+    let ops = || {
+        pr.nodes[..pr.n].iter().filter_map(|n| match *n {
+            P::Op(op, s) => Some((op, s)),
+            P::Leaf(_) => None,
+        })
+    };
+    let zero_mk = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0, first: false, .. }));
+    if !ops().any(|(op, s)| op == Alu::Fmul && zero_mk(s[1])) {
+        return 0;
+    }
+    let konst = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
+    let mk_leaf = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { .. }));
+    let products = ops()
+        .filter(|&(op, s)| op == Alu::Fmul && pr.form(s[1]) == Form::Mk)
+        .all(|(_, s)| zero_mk(s[1]) || konst(s[0]) && mk_leaf(s[1]));
+    let doubled = ops().filter(|&(op, s)| op == Alu::Fadd && pr.form(s[0]) == Form::Splat).all(|(_, s)| s[0] == s[1]);
+    if products && doubled {
+        prod(Form::Mk, Place::MulB) | prod(Form::Splat, Place::AddA)
+    } else {
+        0
+    }
 }
