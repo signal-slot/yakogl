@@ -338,3 +338,32 @@ pub(super) fn vs_model_mixed(
         _ => Err(MaliError::IntValue),
     }
 }
+
+/// The second run of `nir_move_comparisons` on a vertex shader (the
+/// compile's, bifrost_nir.c:380-381, after `pan_nir_lower_bool_to_bitsize`)
+/// where it differs from the first ([`move_compares`]): a 16-bit mask
+/// operation reads a 32-bit compare second through the `i2i16` that pass
+/// puts right before the operation, so that compare keeps its place and a
+/// 16-bit compare the operation reads first sinks past it
+/// (deqp_intvalvs_rnd94: the `ivec2`'s `ICMP_OR.u32.eq`, then the
+/// products' `FCMP_OR.v2f16.lt`, then their `LSHIFT_AND.v2i16`).
+pub(super) fn move_compares16_late(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
+    move_before_users_by(vs, scratch, &|vs, id| {
+        let cmp32 = |v: Val| match v {
+            Val::Lane(n, _) => matches!(
+                vs.nodes[n as usize],
+                NirNode { kind: Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_)), bits: 32, .. }
+            ),
+            _ => false,
+        };
+        matches!(vs.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, .. })
+            && vs.uses(id).next().is_some()
+            && vs.uses(id).all(|(u, _)| {
+                let r = vs.nodes[u as usize];
+                matches!(r.kind, Kind::Alu(Alu::Iand | Alu::Ior))
+                    && r.bits == 16
+                    && r.src[0] == Val::Lane(id, 0)
+                    && cmp32(r.src[1])
+            })
+    })
+}
