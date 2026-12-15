@@ -402,6 +402,10 @@ struct Compiled {
     words: usize,
     preload: u64,
     work_reg_count: u8,
+    /// The program loads from the uniform block in memory (an `LD_PKA`
+    /// [`fau::push_ubo`] left, Mesa's `ubo_mask` bit 0): the frame uploads
+    /// it.
+    ubo_loaded: bool,
 }
 
 /// Run the passes after selection on `p`, writing the words into `out`.
@@ -429,12 +433,13 @@ fn finish_passes(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
-    fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo)?;
     /* bifrost_compile.c `bi_compile_variant_nir`, in its order */
     opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
     opt::dce(p);
-    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+    let c = finish_tail(p, fau_layout, fragment, scratch, out, marks)?;
+    Ok(Compiled { ubo_loaded, ..c })
 }
 
 /// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
@@ -454,7 +459,11 @@ fn finish_passes_nir(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
-    early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
+    /* a load past the FAU stays refused on this path (snir/product.rs
+     * keeps no block for it) */
+    if early_passes_nir(p, fau_layout, fragment, ubo, scratch)? {
+        return Err(MaliError::UboFallback);
+    }
     finish_tail(p, fau_layout, fragment, scratch, out, marks)
 }
 
@@ -463,7 +472,8 @@ fn finish_passes_nir(
 /// [`opt::lower_swizzle`], [`opt::copy_prop`] and [`opt::constant_fold`]),
 /// the propagation, and its first `bi_opt_cse` with a DCE on each side.
 /// Mesa's `optimize` is on, its `pushable_ubos` set, and the arch-7
-/// preload block does not run (arch 10).
+/// preload block does not run (arch 10). Returns [`fau::push_ubo`]'s
+/// answer: a load stayed in the uniform buffer.
 #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 fn early_passes_nir(
     p: &mut Prog<'_>,
@@ -471,9 +481,9 @@ fn early_passes_nir(
     fragment: bool,
     ubo: &select::UboLayout,
     scratch: &Arena<'_>,
-) -> Result<(), MaliError> {
+) -> Result<bool, MaliError> {
     opt::lower_swizzle(p)?;
-    fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo)?;
     opt::copy_prop(p, scratch, true)?;
     while opt::constant_fold(p)? {
         opt::copy_prop(p, scratch, false)?;
@@ -483,7 +493,7 @@ fn early_passes_nir(
     opt::dce(p);
     opt::cse(p);
     opt::dce(p);
-    Ok(())
+    Ok(ubo_loaded)
 }
 
 /// The passes from `bi_opt_reorder_push` on (bifrost_compile.c:4472 to
@@ -515,7 +525,7 @@ fn finish_tail(
     sched::iterator_schedule(p)?;
     sched::pressure_schedule(p, scratch)?;
     if p.n == 0 {
-        return Ok(Compiled { words: 0, preload: 0, work_reg_count: 0 });
+        return Ok(Compiled { words: 0, preload: 0, work_reg_count: 0, ubo_loaded: false });
     }
     let work_reg_count = ra::allocate(p, scratch)?;
     opt::control_flow(p);
@@ -528,7 +538,7 @@ fn finish_tail(
         pack::lower_blend(p)?;
     }
     let words = pack::pack(p, out)?;
-    Ok(Compiled { words, preload, work_reg_count })
+    Ok(Compiled { words, preload, work_reg_count, ubo_loaded: false })
 }
 
 /// The position program without its point size store, packed into `out`
@@ -1276,6 +1286,11 @@ fn compile_stage<'s>(
             sel?;
         }
         let var = finish(&mut p, &mut layout, false, &ubo, scratch, &mut out[pos_words..], marks)?;
+        /* a variant with a load past the FAU's 128 words reads the block
+         * from memory too (deqp_newtext_ubo_light_16dir) */
+        if pos.ubo_loaded || var.ubo_loaded {
+            sc.ubo = ubo.kept()?;
+        }
         sc.info.preload = pos.preload;
         sc.info.work_reg_count = pos.work_reg_count;
         /* the bindings by descriptor index (`nir::build` ranks them, as
@@ -1386,6 +1401,9 @@ fn compile_stage<'s>(
                 sel?;
                 marks.note(Table::UboRows, g.ubo.rows());
                 let c = finish(&mut p, &mut layout, true, &g.ubo, scratch, out, marks)?;
+                if c.ubo_loaded {
+                    sc.ubo = g.ubo.kept()?;
+                }
                 sc.info.preload = c.preload;
                 sc.info.work_reg_count = c.work_reg_count;
                 sc.info.colour_f16 = fs.colour_f16();
@@ -1564,8 +1582,9 @@ fn compile_stage<'s>(
             sc.info.cube_samplers |= 1u64.checked_shl(u32::from(t.index)).ok_or(MaliError::Defect(Defect::IrIndex))?;
         }
         /* a program with an `LD_PKA` reads the block from memory: the frame
-         * uploads it in this layout (Mesa's `ubo_mask` bit 0) */
-        if f.nubo > 0 {
+         * uploads it in this layout (Mesa's `ubo_mask` bit 0); so does one
+         * with a load past the FAU's 128 words ([`fau::push_ubo`]) */
+        if f.nubo > 0 || c.ubo_loaded {
             sc.ubo = ubo.kept()?;
         }
         /* a look-up takes its LOD from the derivatives, unless it is a

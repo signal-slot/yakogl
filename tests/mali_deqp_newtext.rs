@@ -84,6 +84,12 @@ const LOWERED: &[&str] = &[
     /* its constant float `if`-condition folds before the walks (issue
      * #11309, cfdead.rs through `nir::fold_f32`) */
     "link_cond47",
+    /* plan #494 ubo-ldpka (NT3): a load past the FAU's 128 words stays an
+     * `LD_PKA` from uniform buffer 0 (fau.rs `push_ubo`, `keep_loads`) */
+    "ubo_light_10omni",
+    "ubo_light_12omni",
+    "ubo_light_14omni",
+    "ubo_light_16dir",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -107,10 +113,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("ftl_struct_in_array_both", TEXT_FTL),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
-    ("ubo_light_10omni", TEXT_UBO),
-    ("ubo_light_12omni", TEXT_UBO),
-    ("ubo_light_14omni", TEXT_UBO),
-    ("ubo_light_16dir", TEXT_UBO),
     /* past the tables since plan #377 lower-irvalues (it was
      * TooManyValues); the vertex compare chain's integer value is next */
     ("values_random79", TEXT_INTVALUE),
@@ -123,7 +125,6 @@ const TEXT_FTL: &str =
     "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
 const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
 const TEXT_TEXHIGHP: &str = "Valhall: a highp sampler (Mesa keeps its look-up 32-bit) is not lowered yet";
-const TEXT_UBO: &str = "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 const TEXT_INTVALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -348,28 +349,24 @@ fn texlanes_tex55() {
 
 /// `light_amount.10omni`: past the FAU, Mesa loads from UBO 0 (`LD_PKA`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn ubo_light_10omni() {
     assert_matches("ubo_light_10omni");
 }
 
 /// `light_amount.12omni`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn ubo_light_12omni() {
     assert_matches("ubo_light_12omni");
 }
 
 /// `light_amount.14omni`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn ubo_light_14omni() {
     assert_matches("ubo_light_14omni");
 }
 
 /// `light_amount.16dir`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn ubo_light_16dir() {
     assert_matches("ubo_light_16dir");
 }

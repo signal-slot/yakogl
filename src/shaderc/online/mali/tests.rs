@@ -1129,7 +1129,7 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         E::IntColour => Some("ES 1.00 has no fragment output but gl_FragColor and gl_FragData, both vec4"),
         E::FauFull => Some(
             "the sysvals are at most 6 words (VS) and 4 (FS) of 128, pushed first; uniforms that do not fit are \
-             UboFallback",
+             loaded from the UBO (or UboFallback)",
         ),
         E::Spill | E::TooManyConstants | E::InstrTableFull | E::ValueTableFull | E::BlockTableFull => None,
         E::TooManyUniforms => {
@@ -1437,8 +1437,9 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         format!("precision highp float; varying vec4 v; void main(){{ float r = v.z; {ifs} gl_FragColor = vec4(r, 0.0, 0.0, 1.0); }}"),
         MaliError::BlockTableFull,
     ));
-    /* the references of the FAU's limits (tools/mali/testdata) */
-    v.push((VS, SEL_U_FAU130.to_string(), MaliError::UboFallback));
+    /* past the FAU's 128 words, a load Mesa keeps as other than whole fp32
+     * words (fau.rs `keep_loads`) */
+    v.push((VS, fp16_uniforms_past_the_fau(), MaliError::UboFallback));
     /* a mediump fragment shader's arrays, one block row an element, past
      * the layout's 256 rows (select.rs MAX_LAYOUT_ROWS) */
     v.push((
@@ -4401,13 +4402,38 @@ fn a_push_word_past_page_0_is_mesa_s_page_1() {
 }
 
 /// Past the FAU's 128 words Mesa loads the rest from the UBO (`LD_PKA` in
-/// the reference): refused.
+/// the reference): byte-equal, `u30`'s four words one `LD_PKA.i128` at
+/// byte 0x78 (fau.rs `keep_loads`), and the record keeps the block's
+/// layout for the frame to upload (Mesa's `ubo_mask` bit 0). A load of
+/// fp16 halves past the FAU has no reference and stays refused.
 #[test]
 fn a_uniform_past_128_words_is_mesa_s_ubo_load() {
     let r = region(td!("sel_u_fau130.expect.json"), "vs.position").expect("the region");
     let ops: Vec<_> = r.words.iter().map(|w| isa::decode(*w).expect("decodes").op.info().mnemonic).collect();
     assert!(ops.iter().any(|m| m.starts_with("LD_PKA")), "{ops:?}");
-    assert_eq!(gap(SHC_STAGE_VERTEX, SEL_U_FAU130), MaliError::UboFallback);
+    let (v, _) = check_program(SEL_U_FAU130, TRI_FS, td!("sel_u_fau130.expect.json"));
+    assert_eq!(v.info.fau.len(), 128, "the FAU is full: 6 sysval words, u0 to u29, the load's offset and a constant");
+    let rows: Vec<u16> = v.info.ubo.iter().map(|r| r.word).collect();
+    assert_eq!(rows, (0..31).map(|k| 4 * k).collect::<Vec<_>>(), "the block's rows are kept, a vec4 each");
+    /* a program whose uniforms all fit keeps none */
+    let v = compile_alone(SHC_STAGE_VERTEX, td!("sel_u_fau64.vert")).expect("compiles");
+    assert!(v.info.ubo.is_empty(), "sel_u_fau64 loads nothing from the block");
+    assert_eq!(gap(SHC_STAGE_VERTEX, &fp16_uniforms_past_the_fau()), MaliError::UboFallback);
+}
+
+/// A vertex shader of 62 mediump vec4 uniforms read in `.w`, two fp16
+/// words each: 124 words after the 6 sysval words do not fit the FAU, and
+/// what stays would be Mesa's `LD_PKA` of fp16 halves, which has no
+/// reference ([`MaliError::UboFallback`]).
+fn fp16_uniforms_past_the_fau() -> String {
+    let decl: String = (0..62).map(|i| format!("uniform mediump vec4 u{i}; ")).collect();
+    let chain = |x: &str, from: usize| {
+        (from + 1..from + 30)
+            .step_by(2)
+            .fold(format!("{x} * u{from}.w"), |c, i| format!("({c} + u{i}.w) * u{}.w", i + 1))
+    };
+    let (z, w) = (chain("a_pos.z", 0), chain("a_pos.w", 31));
+    format!("attribute vec4 a_pos; {decl} void main(){{ gl_Position = vec4(a_pos.xy, {z}, {w}); }}")
 }
 
 /// A chain of additions is reassociated by GLSL's do_rebalance_tree when
@@ -10501,7 +10527,7 @@ fn unitype_166c_is_byte_equal_to_mesa_26_2_1() {
 /// The layout's rows: one per element of a mediump vec4 array (64 and 70
 /// for case 166's arms, the element's two fp16 words at `2e`), up to
 /// select.rs `MAX_LAYOUT_ROWS`; past it is the table's own refusal, not
-/// the FAU's `UboFallback` (which sel_u_fau130 keeps).
+/// the FAU's `UboFallback` (which a load of fp16 halves past the FAU keeps).
 #[test]
 fn a_mediump_array_takes_one_layout_row_an_element_up_to_the_table() {
     let rows = |src: &str| {
@@ -10530,7 +10556,7 @@ fn a_mediump_array_takes_one_layout_row_an_element_up_to_the_table() {
      * frame (once 32: `loaded_blocks_of_more_than_32_rows_are_kept`) */
     let loaded = "precision mediump float; uniform vec4 c[40]; uniform int i; void main(){ gl_FragColor = c[i]; }";
     assert_eq!(compile_alone(SHC_STAGE_FRAGMENT, loaded).expect("compiles").info.ubo.len(), 41);
-    assert_eq!(gap(SHC_STAGE_VERTEX, SEL_U_FAU130), MaliError::UboFallback);
+    assert_eq!(gap(SHC_STAGE_VERTEX, &fp16_uniforms_past_the_fau()), MaliError::UboFallback);
 }
 
 /// A block the program loads from a run-time array index keeps every row of

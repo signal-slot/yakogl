@@ -41,6 +41,9 @@ const LOWERED: &[&str] = &[
     "c_int_lt",
     "c_int_two",
     "c_ivec4",
+    /* plan #494 ubo-ldpka: its uniforms past the FAU's 128 words are
+     * loaded from uniform buffer 0 (fau.rs `push_ubo`, `keep_loads`) */
+    "light_amount_0_16",
     "light_amount_2_2",
     "mask1632",
 ];
@@ -49,9 +52,7 @@ const LOWERED: &[&str] = &[
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("light_amount_0_16", TEXT_UBO)];
-
-const TEXT_UBO: &str = "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -133,7 +134,6 @@ fn c_ivec4() {
 
 /// `light_amount` with 0 directional and 16 omni lights.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn light_amount_0_16() {
     mali_ref::assert_matches("deqp_intval5_light_amount_0_16");
 }
