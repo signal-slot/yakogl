@@ -460,6 +460,29 @@ pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x
     Ok(())
 }
 
+/// Every negated addend of a fused product in `pr` is a quotient (a
+/// product by a divisor's reciprocal of one lane, [`divided_pair`]), and
+/// there is one: ideas c565's `b.xyz / b.w - a.xyz / a.w`, where Mesa fuses
+/// the uniform's quotient over the varying's negated one (gm2_ideasop_5:
+/// `FMA.v2f16 r0, u2.w0, r1^.h00, r0^.neg`). Another negated addend
+/// (nf_rnd_expr40's) keeps `Neg` at `FmaC` out of [`ADMITTED`].
+pub(super) fn neg_quotient_addends(pr: &Pairs) -> bool {
+    let quotient = |n: u8| match pr.nodes[n as usize] {
+        P::Op(Alu::Fneg, [m, ..]) => matches!(pr.nodes[m as usize], P::Op(Alu::Fmul, [_, r, _])
+            if pr.scalar[r as usize] && matches!(pr.nodes[r as usize], P::Op(Alu::Frcp, _))),
+        _ => true,
+    };
+    let addends = || {
+        pr.nodes[..pr.n].iter().enumerate().filter_map(|(i, n)| match *n {
+            P::Op(Alu::Ffma, [_, _, c]) if !pr.scalar[i] && matches!(pr.nodes[c as usize], P::Op(Alu::Fneg, _)) => {
+                Some(c)
+            }
+            _ => None,
+        })
+    };
+    addends().next().is_some() && addends().all(quotient)
+}
+
 /// Pair node `x` is a varying's first two lanes times the reciprocal of
 /// one of its lanes (`p = sc / sc.w; texture2D(m, p.st)`, shadow fs cf4b,
 /// gm2_nbshrf_3 and _5): `FRCP.f16` of the lane, then `FMA.v2f16 r0, r0^,

@@ -311,6 +311,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = admitted | zero_kept_products(f, &pr);
+    let admitted = if neg_quotient_addends(&pr) { admitted | prod(Form::Neg, Place::FmaC) } else { admitted };
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }

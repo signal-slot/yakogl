@@ -12,9 +12,10 @@
 //! (`tests/mali_deqp_intval3.rs`).
 //!
 //! Both shaders, and their smaller forms gm2_cf_earlyret_fs and
-//! gm2_cf_constloop_struct_fs, then stop at the selects of the flattened
-//! function: FS_OPERAND (c565) and FRAGCOLOR_LANE (1aca). Pinned below, so
-//! that the item that lowers them moves them to [`mali_ref::assert_matches`].
+//! gm2_cf_constloop_struct_fs, then stopped at the selects of the flattened
+//! function: FS_OPERAND (c565) and FRAGCOLOR_LANE (1aca). c565 compiles
+//! since plan #508 fix-op-ideas (`tests/mali_gm2_ideas_operand.rs`); 1aca's
+//! refusal is pinned below, so that the item that lowers it moves it.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_int_value_ideas
@@ -26,17 +27,20 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::isa;
 
-const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// ideas c565 (gm2_ideas_2) and the early returns alone (gm2_cf_earlyret_fs)
-/// are past INT_VALUE and refused at the operand form of the flattened
-/// function's selects.
+/// are past INT_VALUE and past the operand form of the flattened function's
+/// selects too (plan #508 fix-op-ideas): both compile, pinned in
+/// `tests/mali_gm2_ideas_operand.rs`.
 #[test]
-fn ideas_c565_is_past_int_value_at_its_operand_form() {
-    let moved: Vec<String> =
-        ["gm2_ideas_2", "gm2_cf_earlyret_fs"].iter().filter_map(|n| mali_ref::refusal_change(n, FS_OPERAND)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+fn ideas_c565_is_past_int_value_and_compiles() {
+    for n in ["gm2_ideas_2", "gm2_cf_earlyret_fs"] {
+        let r = mali_ref::Reference::load(n);
+        if let Err(e) = mali_ref::compile_pair(&r.vs, &r.fs) {
+            panic!("{n}: refused: {e}");
+        }
+    }
 }
 
 /// ideas 1aca (gm2_ideas_3) and its loop over a struct array alone
