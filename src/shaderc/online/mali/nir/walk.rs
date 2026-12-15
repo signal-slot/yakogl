@@ -962,6 +962,14 @@ pub(super) fn walk<'s>(
                     _ => return Err(MaliError::FragOutput),
                 }
             }
+            /* a sum the front end classed mediump of a mediump or lowp
+             * matrix attribute's narrowed columns: fp16, a pair whose
+             * swizzle crosses two cut into its lanes ([`vs_mat16_sum`]) */
+            IrOp::Alu(AluOp::Fadd, s)
+                if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_mat16_sum_ok(&vs, m, w, &s, width) =>
+            {
+                vs_mat16_sum(&mut vs, w, &s, width, &mut out)?;
+            }
             /* a product or sum the front end classed mediump over a
              * mediump local's narrowed lanes and constants: fp16, in lane
              * pairs ([`vs_alu16`]) */
@@ -982,14 +990,15 @@ pub(super) fn walk<'s>(
                 out[0] = vs_chain16(&mut vs, a, [lane(w, s[0], 0), lane(w, s[1], 0)])?;
             }
             /* a mediump product of a mediump local's lanes, one
-             * attribute's, and one constant: fp16 on the load's narrowed
-             * pairs ([`vs_fmul16_input`]) */
-            IrOp::Alu(AluOp::Fmul, s)
+             * attribute's, and one constant (or a sum, of a mediump
+             * matrix's column): fp16 on the load's narrowed pairs
+             * ([`vs_fmul16_input`]) */
+            IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
                 if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_fmul16_input_ok(&vs, m, w, &s, width)?.is_some() =>
+                    && vs_fmul16_input_ok(&vs, a, m, w, &s, width)?.is_some() =>
             {
-                let k = vs_fmul16_input_ok(&vs, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
-                vs_fmul16_input(&mut vs, w, &s, k, width, &mut out)?;
+                let k = vs_fmul16_input_ok(&vs, a, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
+                vs_fmul16_input(&mut vs, a, m, w, &s, k, width, &mut out)?;
             }
             /* one over fp16 uniforms and mediump attributes: fp16 too, the
              * uniform's words read whole ([`vs_alu16u`]) */
@@ -2853,6 +2862,7 @@ pub(super) fn walk<'s>(
             };
         }
     }
+    vs_mat16_shrink(&mut vs, m);
     shrink(&mut vs, m)?;
     move_members16(&mut vs);
     opt_move(&mut vs, scratch)?;

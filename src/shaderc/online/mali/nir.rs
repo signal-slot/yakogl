@@ -97,6 +97,7 @@ mod layout;
 mod liveness;
 mod mask_chain;
 mod mask_tree;
+mod matsum16;
 mod members16;
 mod model;
 mod model_mixed;
@@ -121,8 +122,8 @@ mod walk;
 
 use self::{
     alu16::*, alu16u::*, chain16::*, chain_step::*, cmp16::*, ffract16::*, fp16::*, ifs::*, ir_dead::*, kept::*,
-    kept_end::*, kept_head::*, kj::*, lanes16::*, mask_chain::*, mask_tree::*, model::*, model_mixed::*, ops16::*,
-    reduce::*, shrink::*, step_loops::*, vectorize16::*, walk::*,
+    kept_end::*, kept_head::*, kj::*, lanes16::*, mask_chain::*, mask_tree::*, matsum16::*, model::*, model_mixed::*,
+    ops16::*, reduce::*, shrink::*, step_loops::*, vectorize16::*, walk::*,
 };
 pub use self::{build::*, dce::*, narrowings::*, registration::*, state::*, types::*, uniforms::*};
 pub(super) use self::{

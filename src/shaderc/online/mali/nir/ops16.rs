@@ -81,6 +81,7 @@ pub(super) fn vs_fabs16(
 /// walk.
 pub(super) fn vs_fmul16_input_ok(
     vs: &Nir<'_>,
+    op: AluOp,
     m: &Module<'_>,
     w: &Walk<'_>,
     s: &[ir::Src; 3],
@@ -104,17 +105,54 @@ pub(super) fn vs_fmul16_input_ok(
          * vec3(a_coords)`, deqp_vscprod_idx_tmp_vec3_dynwrite) have no
          * byte-equal reference */
         let declared = load(0).is_some_and(|n| match vs.nodes[n as usize].kind {
-            Kind::Input { loc, .. } => m.instrs.iter().enumerate().any(|(i, op)| {
-                matches!(op, IrOp::LoadInput { slot: IoSlot::Attrib(l), .. } if *l == loc)
-                    && m.prec_of(ValueId(i as u32)) == Prec::Medium
-            }),
+            Kind::Input { loc, .. } => {
+                m.instrs.iter().enumerate().any(|(i, op)| {
+                    matches!(op, IrOp::LoadInput { slot: IoSlot::Attrib(l), .. } if *l == loc)
+                        && m.prec_of(ValueId(i as u32)) == Prec::Medium
+                }) || op == AluOp::Fadd && vs_mat16_column(m, loc)
+            }
             _ => false,
         });
+        /* a sum: only of a mediump matrix attribute's column and a
+         * constant other than zero (`++tmpValue`, deqp_vs_constpair_*);
+         * `x + 0.0` is `x` in Mesa, and a vector attribute's sum has no
+         * reference */
+        let column = load(0)
+            .is_some_and(|n| matches!(vs.nodes[n as usize].kind, Kind::Input { loc, .. } if vs_mat16_column(m, loc)));
+        if op == AluOp::Fadd && (c << 1 == 0 || !column) {
+            continue;
+        }
         if declared && (0..wd).all(|i| load(i) == load(0)) && distinct && medium_src(vs, m, s[1 - k])? {
             return Ok(Some(k));
         }
     }
     Ok(None)
+}
+
+/// Attribute location `loc` is a column of a mediump or lowp matrix
+/// attribute (`attribute mediump mat2 a_mat2`): the front end classes a
+/// column's load highp, and the declaration holds the precision. Its
+/// columns are its consecutive locations (GL ES 2.0 section 2.10.4).
+pub(super) fn vs_mat16_column(m: &Module<'_>, loc: u8) -> bool {
+    !vs_mat16_columns(m, loc).is_empty()
+}
+
+/// The locations of the mediump or lowp matrix attribute that location
+/// `loc` is a column of ([`vs_mat16_column`]); empty for any other.
+fn vs_mat16_columns(m: &Module<'_>, loc: u8) -> core::ops::Range<u8> {
+    for d in m.inputs.iter() {
+        let cols = match d.gl_type {
+            0x8B5A => 2, /* GL_FLOAT_MAT2 */
+            0x8B5B => 3, /* GL_FLOAT_MAT3 */
+            0x8B5C => 4, /* GL_FLOAT_MAT4 */
+            _ => 0,
+        };
+        let r = d.location..d.location + cols;
+        if d.kind == IoKind::Attribute && d.prec == Prec::Medium && r.contains(&loc) {
+            return r;
+        }
+    }
+    0..0
 }
 
 /// [`vs_fmul16_input_ok`]'s product as Mesa's NIR holds it: lower_precision
@@ -125,8 +163,11 @@ pub(super) fn vs_fmul16_input_ok(
 /// pair (`FMA.v2f16 r0, r0^, u5.w1, 0x0.neg`), the third a one-lane
 /// operation (`FMA.v2f16 r1, r1^.h00, u5.w1, 0x0.neg`). The value first, as
 /// the built-in writes it. CSE'd.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn vs_fmul16_input(
     vs: &mut Nir<'_>,
+    op: AluOp,
+    m: &Module<'_>,
     w: &Walk<'_>,
     s: &[ir::Src; 3],
     k: usize,
@@ -134,6 +175,7 @@ pub(super) fn vs_fmul16_input(
     out: &mut [Val; 4],
 ) -> Result<(), MaliError> {
     let u = Val::Undef;
+    let op = if op == AluOp::Fadd { Alu::Fadd } else { Alu::Fmul };
     let wd = vs_width16(w, s, 2, width);
     let Val::Const(c) = lane(w, s[k], 0) else { return Err(MaliError::Defect(Defect::IrIndex)) };
     let c = Val::Const(half(c)?);
@@ -148,6 +190,33 @@ pub(super) fn vs_fmul16_input(
         bits: 16,
         width: 2,
     };
+    /* a mediump matrix attribute's column: the local's assignment
+     * (`mediump mat3 tmpValue = a_mat3`) narrows every column, in column
+     * order, before the first operation on one (deqp_vs_constpair_
+     * pre_dec_mediump_mat3: each column's `V2F32_TO_V2F16` and `FADD.f32
+     * r.h0`, then the three `FADD_IMM.v2f16 .., #0xBC00BC00`) */
+    if let (Alu::Fadd, Val::Lane(n, _)) = (op, lane(w, s[1 - k], 0)) {
+        if let Kind::Input { loc, .. } = vs.nodes[n as usize].kind {
+            for c in vs_mat16_columns(m, loc) {
+                let Some(col) =
+                    vs.nodes[..vs.n].iter().position(|y| matches!(y.kind, Kind::Input { loc, .. } if loc == c))
+                else {
+                    continue;
+                };
+                let Kind::Input { comps, .. } = vs.nodes[col].kind else { continue };
+                let col = col as u16;
+                for l in (0..comps).step_by(2) {
+                    if l + 1 < comps {
+                        if !vs.nodes[..vs.n].contains(&pair_of(col, l)) {
+                            vs.push_node(pair_of(col, l))?;
+                        }
+                    } else {
+                        vs_node16w(vs, Alu::F2f16, [Val::Lane(col, l), u, u], 1)?;
+                    }
+                }
+            }
+        }
+    }
     let mut x = [u; 4];
     let mut whole = [false; 4];
     for (i, xi) in x.iter_mut().enumerate().take(wd) {
@@ -163,9 +232,9 @@ pub(super) fn vs_fmul16_input(
     for (i, o) in out.iter_mut().enumerate().take(wd) {
         let Val::Lane(f, h) = x[i] else { return Err(MaliError::Defect(Defect::IrIndex)) };
         *o = if whole[i] {
-            Val::Lane(vs_node16w(vs, Alu::Fmul, [Val::Lane(f, 0), c, u], 2)?, h)
+            Val::Lane(vs_node16w(vs, op, [Val::Lane(f, 0), c, u], 2)?, h)
         } else {
-            Val::Lane(vs_node16w(vs, Alu::Fmul, [x[i], c, u], 1)?, 0)
+            Val::Lane(vs_node16w(vs, op, [x[i], c, u], 1)?, 0)
         };
     }
     Ok(())
