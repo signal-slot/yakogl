@@ -47,7 +47,9 @@ pub(super) fn instr_uniform(
             /* an int or a bool: one 32-bit word (a bool's as GL stores
              * it, read as it is, intbig_case112.expect.json); an ivec's
              * lanes too (deqp_intval_reslib_mixed_fs's `ivec3 ref_out0`,
-             * `ICMP_OR.u32.eq.m1 r1, r1^, u2.w1, 0x0`) */
+             * `ICMP_OR.u32.eq.m1 r1, r1^, u2.w1, 0x0`); a uint's or a
+             * uvec's as well (gl_test 226/227's `uvec4 uvec4_f`, `U32_TO_F32
+             * r4, u5.w0`) */
             let int = decl.is_some_and(|u| {
                 matches!(
                     u.gl_type as u32,
@@ -55,6 +57,10 @@ pub(super) fn instr_uniform(
                         | GL_INT_VEC2
                         | GL_INT_VEC3
                         | GL_INT_VEC4
+                        | GL_UNSIGNED_INT
+                        | GL_UNSIGNED_INT_VEC2
+                        | GL_UNSIGNED_INT_VEC3
+                        | GL_UNSIGNED_INT_VEC4
                         | GL_BOOL
                         | GL_BOOL_VEC2
                         | GL_BOOL_VEC3

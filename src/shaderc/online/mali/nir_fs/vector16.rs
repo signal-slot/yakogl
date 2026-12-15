@@ -1322,12 +1322,20 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
 /// the varying's converted lanes). Mesa loads the varying at fp32 and
 /// converts the lanes the fp16 operations read (`nir_lower_mediump_io`,
 /// [`convert_inputs16`]); the program is a highp shader's over them
-/// ([`select_highp`]). No look-up, branch, loop or discard.
+/// ([`select_highp`]). No branch, loop or discard; no look-up but an
+/// fp32 one whose texel such a sum adds ([`Fs::int_tex_sum`], gl_test
+/// 226/227's `+ texture(sampler_f, vec2(0.5))`: `TEX_SINGLE .. .32.2d`, the
+/// colour narrowed at the output's store).
 pub fn int_sum_colour16(f: &Fs<'_>) -> bool {
-    if f.prec.highp || f.nlook != 0 || f.discards != 0 || f.nir.nifs != 0 || f.nir.nloops != 0 {
+    if f.prec.highp || f.discards != 0 || f.nir.nifs != 0 || f.nir.nloops != 0 {
         return false;
     }
     let Some(c) = f.colour else { return false };
+    let tex_sum = |v: Val| matches!(f.alu_of(v), Some((Alu::F2f16, [s, ..])) if f.int_tex_sum(s));
+    let tex32 = f.look_ups().iter().all(|t| f.nir.nodes[t.node as usize].bits == 32);
+    if f.nlook != 0 && !(tex32 && c.iter().any(|&v| tex_sum(v))) {
+        return false;
+    }
     let node = |v: Val| match v {
         Val::Lane(n, _) => Some(f.nir.nodes[n as usize]),
         _ => None,
@@ -1344,6 +1352,7 @@ pub fn int_sum_colour16(f: &Fs<'_>) -> bool {
     (0..f.nir.n).filter(|&k| live(k)).all(|k| match f.nir.nodes[k] {
         NirNode { kind: Kind::Preload { .. } | Kind::Uniform { .. }, .. } => true,
         NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
+        NirNode { kind: Kind::Tex, bits: 32, .. } => true,
         NirNode { kind: Kind::Alu(op), bits: 32, src, .. } => {
             op.is_int()
                 || matches!(op, Alu::I2f | Alu::U2f | Alu::Fadd | Alu::Fneg)
