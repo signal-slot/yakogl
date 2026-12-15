@@ -49,7 +49,13 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         branch_forms(f)?;
         revector_coords(f)?;
     }
-    if multi16(f) {
+    /* a chain of look-ups through `refract()` (gm2_refrtex_*) */
+    let chain = multi16(f) && coord_chain(f);
+    if chain {
+        pair_chain(f)?;
+        nir::dce(&mut f.nir, None);
+        chain_forms(f)?;
+    } else if multi16(f) {
         tilt_steps(f)?;
         pair_coords(f)?;
         nir::dce(&mut f.nir, None);

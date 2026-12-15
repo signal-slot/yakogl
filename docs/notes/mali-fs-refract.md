@@ -278,6 +278,54 @@ site (not committed):
    `coord_pair` at its depth limit (`depth > 8`). On the way they pair a
    compare for the *second* refract, which Mesa does not have.
 
+### Status (plan #508 fix-tex-refract)
+
+Lowered. gm2_refrtex_1, _2 and _3 are byte-equal in every region
+(`tests/mali_gm2_refract_tex.rs`), and so is gm2_cprod_3, the lone
+`refract(normalize(-vp.xyz), n, 1.2)` (`tests/mali_fea0.rs`). Refract fs
+`3fae` and gm2_refrtex_4 no longer stop at TEX_MULTI: their chain of
+look-ups pairs, and the next refusal is the specular term's arithmetic
+(`MaliError::Arithmetic`, "arithmetic other than +, -, * ..."), for `max`
+and `pow` beside the look-ups. The code is `nir_fs/coord_chain.rs`:
+
+- `coord_chain` picks the shaders: a computed coordinate that reads an
+  fp16 `frsq`, `frcp`, compare or select. Every other TEX_MULTI shader
+  keeps `pair_coords` and `multi_forms` as they were.
+- `pair_chain` / `chain_pair` are rules 1 to 3. The later of two lanes'
+  nodes becomes the operation of two lanes in place, and every reader of
+  either lane is moved to its lane of it. That is the memo of rule 3, and
+  it keeps the node's instruction, so the selection's order (by
+  instruction) holds. A node inserted anew would take the next node's
+  instruction in `select_highp`. `tree_order` runs after the pairing
+  (rule 7); before it, its walk separates the two lanes.
+- Rule 4 needs no code: the late fusion (`nir::fuse`) makes the `ffma` of
+  the pair product and the sum.
+- Rule 5 is `refract_never_total`, in the walk's `Bcsel` arm
+  (instr_int.rs), on the shape `1 - c * (1 - d * d)` with `0 < c < 1` at
+  fp16.
+- Rule 6 is `chain_forms`: the admitted operations under a coordinate, a
+  dot product of three terms only, the colour texels or sums and products
+  of texels and constants. Any other kind of operation is
+  `MaliError::Arithmetic`; an admitted one that no coordinate reads, or a
+  uniform, stays `TexCount`.
+
+Three things the references showed that the rules above did not name:
+
+- **A negated `I`.** `refract(normalize(-v), ..)` reaches the walk as
+  `ffma(fneg(t), N, fneg(fmul(eta, i)))`. Mesa has `t * N`, then
+  `ffma(fneg(i), eta, fneg(t * N))` (`FMA.v2f16 r3, r3^.neg, u2.w1,
+  r4^.neg`). The walk's `Ffma` arm (instr_float.rs) builds that, beside
+  rule 4 of the first section.
+- **A `const float` ratio.** `eta * eta` is then the square of one loaded
+  value, not a product of two literals. `const_square_step` (builtins.rs)
+  takes it too, so the value stands first (`FMA.v2f16 r7, r7^.neg.h00,
+  u2.w0, ..`).
+- **`1.0 / k` as a built-in's argument** is folded in `float` and rounded
+  once (0x3aab), where the same quotient in an expression is folded on
+  the halves (gm2_nbshrf_7's 0x3aaa). `call_arg_rcp` tells the two apart
+  by the quotient's reader, a built-in's scalar step. Which GLSL pass
+  folds the argument was not traced; the two references are the evidence.
+
 ### The rule (for fix-tex-refract)
 
 In the order of the references, each one a step:
@@ -323,10 +371,12 @@ In the order of the references, each one a step:
 
 - 3fae's specular term (gm2_refrtex_4: `reflect`, `max` as
   `.clamp_0_inf`, the fp32 `pow` sequence, the division by `vp.w` and the
-  constant light). It is not a look-up form. Once rules 1-7 pass
-  gm2_refrtex_3, measure gm2_refrtex_4 and 3fae again: the next refusal is
-  the walk's for those operations, beside look-ups. That family is
-  unmeasured; it may be ARITH or FS_OPERAND, not TEX_MULTI.
+  constant light). It is not a look-up form. Measured after the lowering:
+  both stop in `chain_forms` at `MaliError::Arithmetic` (ARITH), for the
+  `max` and the `pow`. To lower it, gm2_refrtex_4 needs, beside those two
+  operations on this route: the `xy` pairs of the vectors no coordinate
+  reads (`l`, the `reflect`), `vp` converted as two pairs when `vp.w` is
+  read, and the colour's two `FMA.v2f16` over the last look-up's words.
 - A coordinate through a refract whose ratio is not a constant, or a
   `refract` of `vec2` or `vec4`: no reference.
 - A cube map or a projected look-up beside another: unchanged (the
