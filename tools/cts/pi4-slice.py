@@ -259,7 +259,7 @@ def from_records(srcs, sha, date, suffix, set_="gltest"):
 # ------------------------------------------------------------ the slice itself
 
 def slice_txt(name, keys):
-    order = ("board", "set", "commit", "date", "result", "value", "listed", "scope")
+    order = ("board", "set", "commit", "date", "result", "value", "listed", "scope", "replaces")
     lines = list(LICENCE) + ["# %s: what ran, against which commit, when (tools/cts/log/README.md, "
                              "\"The slice format\"); %s" % (name, MEASURED)]
     lines += ["%s=%s" % (k, keys[k]) for k in order if keys.get(k)]
@@ -311,6 +311,27 @@ class Failed(Exception):
     pass
 
 
+def check_replaces(out_root, name, keys, names):
+    """the --replaces names, each an existing slice of the same board and set"""
+    seen = []
+    for r in names:
+        if not re.match(r"^20\d\d-[01]\d", r) or "/" in r or "," in r:
+            raise Refuse("--replaces %r: not a slice directory name" % r)
+        if r == name:
+            raise Refuse("--replaces %s: the slice itself" % r)
+        path = os.path.join(out_root, r, "slice.txt")
+        if not os.path.isfile(path):
+            raise Refuse("--replaces %s: no such slice under %s" % (r, out_root))
+        old = dict(l.split("=", 1) for l in read(path).splitlines()
+                   if "=" in l and not l.startswith("#"))
+        for k in ("board", "set"):
+            if old.get(k) != keys[k]:
+                raise Refuse("--replaces %s: %s=%s, not %s" % (r, k, old.get(k), keys[k]))
+        if r not in seen:
+            seen.append(r)
+    return seen
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -320,6 +341,11 @@ def main(argv=None):
     ap.add_argument("--commit", help="gltest, glmark2: the full sha the images were built from")
     ap.add_argument("--date", help="gltest, glmark2: the run day YYYY-MM-DD (default: the earliest record's)")
     ap.add_argument("--suffix", help="gltest, glmark2: a word that tells slices of one commit apart")
+    ap.add_argument("--replaces", action="append", default=[], metavar="SLICE",
+                    help="a rerun: the name of an older slice under --out (same board and set) "
+                         "this one replaces; repeatable; written as replaces= in slice.txt")
+    ap.add_argument("--scope", help="the scope= line of slice.txt (one line of text; "
+                                    "replaces the one the tool derives)")
     ap.add_argument("src", nargs="+")
     a = ap.parse_args(argv)
     try:
@@ -341,6 +367,13 @@ def main(argv=None):
             if not os.path.isdir(a.src[0]):
                 raise Refuse("%s: not a directory" % a.src[0])
             got = from_session(a.src[0], a.set)
+        name, keys = got[0], got[1]
+        if a.scope is not None:
+            if not a.scope.strip() or "\n" in a.scope or "\r" in a.scope:
+                raise Refuse("--scope: one non-empty line of text")
+            keys["scope"] = a.scope.strip()
+        if a.replaces:
+            keys["replaces"] = ",".join(check_replaces(a.out, name, keys, a.replaces))
         print(write(a.out, *got))
         return 0
     except Refuse as e:
