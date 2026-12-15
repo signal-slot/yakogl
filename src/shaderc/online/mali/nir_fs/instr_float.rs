@@ -141,10 +141,12 @@ pub(super) fn instr_float(
                 /* `floor` of a quotient, `mod`'s `x - y * floor(x / y)`
                  * (arith step 1a; deqp_arith_op_common_mod_fs_mediump:
                  * `FRCP.f16`, `FMA.v2f16`, `FROUND.v2f16.rtn`, then
-                 * `FMA.v2f16 r0, r1^.neg.h00, r2^.h00, r0^.h00`) */
+                 * `FMA.v2f16 r0, r1^.neg.h00, r2^.h00, r0^.h00`), or of
+                 * a sum, the `isOk` harness's `floor(a + 0.5)`
+                 * ([`swz_ivec::floor_of_sum`]) */
                 let quotient = matches!(f.alu_of(x), Some((Alu::Fmul, [p, q, _]))
                     if [p, q].iter().any(|&v| matches!(f.alu_of(v), Some((Alu::Frcp, _)))));
-                let computed = f.alu_of(x).is_some() && (a == AluOp::Fceil || quotient);
+                let computed = f.alu_of(x).is_some() && (a == AluOp::Fceil || quotient || swz_ivec::floor_of_sum(f, x));
                 /* the class is read where it decides: for a varying's
                  * lane that is no computed operand (a class the front
                  * end does not know is refused there, nir.rs `class_of`) */

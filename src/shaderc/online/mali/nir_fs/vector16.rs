@@ -1303,7 +1303,7 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
                     | Alu::Bcsel
                     | Alu::F2f16
                     | Alu::Vec2
-            )
+            ) || (op == Alu::Ffloor && swz_ivec::floor16(f, k)) /* `isOk`'s `floor(a + 0.5)` */
         }
         _ => false,
     }) && f.nlook == 0

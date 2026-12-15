@@ -90,6 +90,7 @@ mod select_highp;
 mod selection;
 mod sign32;
 mod state;
+mod swz_ivec;
 mod trips;
 mod types;
 mod uniforms;
