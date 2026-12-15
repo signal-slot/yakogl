@@ -2288,8 +2288,12 @@ pub(super) fn walk<'s>(
                          * components the link keys apart
                          * (deqp_varylink2_loop_bcast,
                          * deqp_vsloop4_idx_vec2_dl_static: `vec3(res)`
-                         * stored three times, `VAR0.xyz`) */
-                        if *t == 0 {
+                         * stored three times, `VAR0.xyz`); so is a lane of
+                         * one that an earlier lane of the store reads too
+                         * (deqp_fmares_k6_const_mediump_mat2_vec2's
+                         * `vec4(res.x, res.y, res.x, 1.0)`: `res.x`
+                         * stored twice) */
+                        if *t == 0 || (0..i).any(|j| origin(origins, src, j) == *t) {
                             let v = lane(w, src, i);
                             /* (a lane of uniforms alone the link merges
                              * and propagates as it is:

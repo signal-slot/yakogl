@@ -44,6 +44,12 @@ const LOWERED: &[&str] = &[
      * attributes narrowed whole in location order (plan #435
      * fmavs-lower-arith, nir.rs `is_attr_vec_mat_term`) */
     "k6_dyn_mediump_mat4_vec4",
+    /* K6a at 16 bits: a mediump or lowp `const` matrix times an attribute
+     * vector, each column pair an fp16 FAU word (plan #494 fix-vs-k6a,
+     * nir/const_mat16.rs `vs_const_mat16`) */
+    "k6_const_lowp_mat3_vec3",
+    "k6_const_lowp_mat4_vec4",
+    "k6_const_mediump_mat2_vec2",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -57,6 +63,7 @@ const DIFFERS: &[&str] = &[];
 /// (#25295, tools/mali/gl_ref.py).
 const WORDS: &[(&str, usize, usize)] = &[
     ("k6_const_highp_mat4_vec4", 15, 8),
+    ("k6_const_lowp_mat3_vec3", 23, 7),
     ("k6_const_lowp_mat4_vec4", 29, 7),
     ("k6_const_mediump_mat2_vec2", 21, 7),
     ("k6_dyn_highp_mat2_mat2", 20, 8),
@@ -78,16 +85,21 @@ fn k6_const_highp_mat4_vec4() {
     mali_ref::assert_matches("deqp_fmares_k6_const_highp_mat4_vec4");
 }
 
+/// `const lowp mat3 * attribute vec3` (K6a; Mesa: fp16, `FMA.v2f16` of x
+/// and y, `z` the attribute's own lane; plan #494 fix-vs-k6a).
+#[test]
+fn k6_const_lowp_mat3_vec3() {
+    mali_ref::assert_matches("deqp_fmares_k6_const_lowp_mat3_vec3");
+}
+
 /// `const lowp mat4 * attribute vec4` (K6a; Mesa: fp16, `FMA.v2f16` x6).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k6_const_lowp_mat4_vec4() {
     mali_ref::assert_matches("deqp_fmares_k6_const_lowp_mat4_vec4");
 }
 
 /// `const mediump mat2 * attribute vec2` (K6a: a `const` matrix column; Mesa: `FMA.v2f16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k6_const_mediump_mat2_vec2() {
     mali_ref::assert_matches("deqp_fmares_k6_const_mediump_mat2_vec2");
 }

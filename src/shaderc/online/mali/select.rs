@@ -1226,6 +1226,18 @@ pub fn vs_variant(
             }
             /* the register itself; [`preloads`] makes its `MOV.i32` */
             nir::Kind::Preload { reg } => lanes[id][0] = Src::of(Idx::Reg(reg)),
+            /* a 16-bit `vec2` of two constants: one word of the two halves,
+             * no instruction (`nir_opt_constant_folding`; nir.rs
+             * `vs_const_mat16`, deqp_fmares_k6_const_mediump_mat2_vec2's
+             * `FMA.v2f16 r1, u5.w1, r0.h11, 0x0.neg`, u5.w1 = 0x3666bc00) */
+            nir::Kind::Alu(nir::Alu::Vec2)
+                if nd.bits == 16 && matches!(nd.src, [nir::Val::Const(_), nir::Val::Const(_), _]) =>
+            {
+                let [nir::Val::Const(lo), nir::Val::Const(hi), _] = nd.src else {
+                    return Err(MaliError::Defect(super::Defect::IrIndex));
+                };
+                lanes[id][0] = Src::of(Idx::Const(lo & 0xffff | hi << 16));
+            }
             nir::Kind::Alu(op) => {
                 let mut s = [Src::NULL; 3];
                 /* an `f2f16` of two lanes reads both 32-bit words

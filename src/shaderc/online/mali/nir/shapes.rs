@@ -342,6 +342,29 @@ pub(super) fn is_const_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     col && splat && acc
 }
 
+/// A front-end `fmul` / `ffma` is a term of a mediump or lowp `const`
+/// matrix's product with an attribute vector (K6a at 16 bits, section 5a
+/// of docs/notes/mali-fmares-lowering.md): an `ffma` [`is_const_mat_term`],
+/// or the head `fmul` of the column and the splat lane such a term adds
+/// to. Mesa computes it on the attribute narrowed whole, each column's
+/// pair an fp16 FAU word (deqp_fmares_k6_const_mediump_mat2_vec2:
+/// `V2F32_TO_V2F16 r0, r0^, r1^`, `FMA.v2f16 r1, u5.w1, r0.h11, 0x0.neg`
+/// of column 1, `FMA.v2f16 r0, u6.w0, r0^.h00, r1^` of column 0).
+pub(super) fn is_const_vec_mat_term(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> bool {
+    match a {
+        AluOp::Ffma => is_const_mat_term(m, srcs),
+        /* the head: its reader is a term ([`is_mat_product_term`]) */
+        AluOp::Fmul => m.instrs.iter().enumerate().any(|(i, op)| {
+            matches!(op, IrOp::Alu(AluOp::Fmul, s) if s == srcs)
+                && m.instrs.iter().any(|t| {
+                    matches!(t, IrOp::Alu(AluOp::Ffma, ts)
+                    if ts[2].val == ValueId(i as u32) && is_const_mat_term(m, ts))
+                })
+        }),
+        _ => false,
+    }
+}
+
 /// A front-end `ffma` is a term of an attribute matrix's product with a
 /// uniform matrix (K6c of docs/notes/mali-fmares-lowering.md): the column
 /// an attribute load (or a local's, `res = a_mat; res *= u`), the scale a
