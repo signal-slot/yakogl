@@ -68,6 +68,13 @@ run: cargo clippy -p yakogl -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc --no-de
   --target aarch64-unknown-none --lib
 scope: v3d
 
+# The same for the Pi 5's V3D 7.1 back end (the product library of the
+# gpu-v3d71 image, P12 N5a).
+row: clippy  osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
+run: cargo clippy -p yakogl -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table
+  --target aarch64-unknown-none --lib
+scope: v3d
+
 # yakogl-v3d is a package of its own, so its unit tests (the back end's:
 # `v3d::` and the hooks' `backend::tests`) are in no row of the library's
 # feature sets (`cargo test --features ...` at the root builds and lints the
