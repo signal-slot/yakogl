@@ -175,6 +175,9 @@ has "check-row: a directory's name is not a glob of its files (git's :(glob))" \
   "reads data/one.txt, which its reads: lines do not declare (read)" "$out"
 out=$(check_row A 'tools/*.sh **/*.md data/**' 10.5 11.6 12.7)
 has "check-row: * stops at /, ** crosses it" "status 0" "$out"
+out=$(check_row A 'tools/a.sh **.md data/*' 10.5 11.6 12.7)
+has "check-row: ** that is not a whole component is a plain *, so **.md does not match docs/x.md" \
+  "status 1" "$out"
 out=$(check_row B 'tools/b.sh' 20.5)
 has "check-row: a row the trace did not see run is not judged, and why" \
   "its reads are not checked: the trace did not see the row's own program read" "$out"
