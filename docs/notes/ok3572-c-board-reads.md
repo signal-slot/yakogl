@@ -434,4 +434,8 @@ NanoKVM's USB, "not the OK3572-C board". Whether cutting that port also
 cuts the board was not tried here (the board came back from `reset` by
 itself), so it is not shown that the unit brings a hung board back; a
 session that needs it should find out with the KVM, not the board, in a
-quiet moment, and write the answer here.
+quiet moment, and write the answer here. Answered on 2026-12-15 by the
+standalone-reads session (`docs/notes/ok3572-c-standalone-boot.md`): a 5 s
+`power_cycle` of the unit's port with the board in Linux left Linux running
+(same `boot_id`, no SPL or U-Boot line on the console, only the NanoKVM's HDMI
+sink dropping and returning), so the unit does not power-cycle the board.
