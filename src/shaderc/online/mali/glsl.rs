@@ -2000,10 +2000,10 @@ impl Tree<'_, '_, '_> {
     /// needs neither, both forms make it `fneg(x)` (:292, :296). A product
     /// read by `fmin` or `fmax` may be
     /// GLSL's `clamp` that NIR sees as `fsat` (the rule's
-    /// `is_used_by_non_fsat`), and a product of a product (`x * u * -3.0`)
-    /// takes a reassociation next (`fmul(fmul(a, b), #c)`, measured: Mesa
-    /// computes `x * 3.0` first, then `* u`, negmul_three): both refused
-    /// the same way.
+    /// `is_used_by_non_fsat`): refused the same way. A product of a product
+    /// (`x * u * -3.0`) takes a reassociation next (`fmul(fmul(a, b), #c)`,
+    /// measured: Mesa computes `x * 3.0` first, then `* u`, negmul_three),
+    /// made by [`Tree::neg_chain`].
     fn neg_products(&mut self) -> Result<(), MaliError> {
         let n = self.instrs.len();
         let mut any = false;
@@ -2107,8 +2107,13 @@ impl Tree<'_, '_, '_> {
                     continue;
                 }
             }
-            if clamped || chain {
+            if clamped {
                 return Err(MaliError::ArithConstant);
+            }
+            if chain {
+                self.neg_chain(p, nid, c, swizzle, other)?;
+                any = true;
+                continue;
             }
             /* a literal first (`-3.0 * x`): the operand's instructions move
              * up one place, over the fneg's, and the place they leave
@@ -2130,6 +2135,110 @@ impl Tree<'_, '_, '_> {
             self.changed = true;
             self.count();
         }
+        Ok(())
+    }
+
+    /// A negated literal times a product, `fmul(fmul(a, b), fneg(#c))` in
+    /// either order (`x * u * -2.0`, `-2.0 * (x * u)`, `log(x) * -2.0`):
+    /// the rule of [`Tree::neg_products`] makes it `fneg(fmul(c, fmul(a,
+    /// b)))`, and the new product takes the next rule of the same pass
+    /// (nir_algebraic.c adds the instructions it builds to its worklist):
+    ///
+    /// - neither `a` nor `b` a constant and the inner product read once:
+    ///   "Propagate constants up multiplication chains"
+    ///   (nir_opt_algebraic.py:2394), `fneg(fmul(fmul(a, c), b))`, `a` the
+    ///   inner product's first operand (nir_search tries the operands as
+    ///   written first). Measured: `(e * j) * -2.0` and `-2.0 * (e * j)` in a
+    ///   mediump fragment shader are both `FADD.v2f16 r1, r0.h00, r0.h00`
+    ///   (`e * 2.0`), `FMA.v2f16 r0, r1^.h00, r0^.h11, 0x0.neg`, `FADD.v2f16
+    ///   r0, r0^.neg.h00, 0x0.neg` (deqp_negproducts_chain_*);
+    /// - one of them a constant `#k` (GLSL's `log(x)` is `flog2(x) *
+    ///   ln 2`): "Reassociate constants in add/mul chains" (:2406), `fneg(
+    ///   fmul(fmul(c, k), b))`, the constants folded in binary32 by
+    ///   `nir_opt_constant_folding` before the precision lowering
+    ///   (deqp_negproducts_log_*).
+    ///
+    /// The inner product's first lanes are the outer one's (read without a
+    /// swizzle, read by it alone). Its instructions are rewritten in the places the
+    /// shape already holds: the inner product's, the fneg's and the outer
+    /// product's (a literal first moves the operand's instructions up over
+    /// the fneg's place, [`Tree::hoist_operand`]; a literal second made
+    /// after the inner product moves the literal into the inner product's
+    /// place). Anything else is refused ([`MaliError::ArithConstant`]).
+    fn neg_chain(&mut self, p: usize, nid: usize, c: Src, swizzle: [u8; 4], other: Src) -> Result<(), MaliError> {
+        let refuse = Err(MaliError::ArithConstant);
+        let w = usize::from(self.comps[p]).clamp(1, 4);
+        let inner = other.val.0 as usize;
+        let cid = c.val.0 as usize;
+        let (IrOp::Alu(AluOp::Fmul, [a, b, _]), IrOp::ConstF32(v)) = (self.instrs[inner], self.instrs[cid]) else {
+            return refuse;
+        };
+        let once = |t: &Self, id: usize| t.uses[id] == Use::Alu(p as u32);
+        if !once(self, inner)
+            || !once(self, nid)
+            || usize::from(self.comps[inner]) < w
+            || other.swizzle[..w] != SWIZZLE_IDENTITY[..w]
+        {
+            return refuse;
+        }
+        let konst = |t: &Self, s: Src| match t.instrs.get(s.val.0 as usize) {
+            Some(IrOp::ConstF32(k)) => Some(*k),
+            _ => None,
+        };
+        let class = self.prec.get(p).copied();
+        let set = |t: &mut Self, at: usize, op: IrOp| {
+            t.instrs[at] = op;
+            t.comps[at] = t.comps[p];
+            if let Some(q) = class {
+                t.prec[at] = q;
+            }
+        };
+        let id = |at: usize| Src::id(ValueId(at as u32));
+        let r = match (konst(self, a), konst(self, b)) {
+            (None, None) => {
+                /* the places of `fmul(a, c)` and of its product with `b` */
+                let (q, r, a, b, lit) = if nid > inner {
+                    if cid < inner {
+                        (inner, nid, a, b, c.val)
+                    } else if self.uses[cid] == Use::Alu(nid as u32) {
+                        /* the literal, read by the fneg alone, moves to the
+                         * inner product's place, the product to its own */
+                        self.instrs[inner] = self.instrs[cid];
+                        self.comps[inner] = self.comps[cid];
+                        if let (Some(&k), Some(_)) = (self.prec.get(cid), class) {
+                            self.prec[inner] = k;
+                        }
+                        (cid, nid, a, b, ValueId(inner as u32))
+                    } else {
+                        return refuse;
+                    }
+                } else {
+                    let (x, moved) = self.hoist_operand(nid, other, p).ok_or(MaliError::ArithConstant)?;
+                    let at = moved.val.0 as usize;
+                    let IrOp::Alu(AluOp::Fmul, [a, b, _]) = self.instrs[at] else { return refuse };
+                    (at, x, a, b, c.val)
+                };
+                let lit = Src { val: lit, swizzle };
+                set(self, q, IrOp::Alu(AluOp::Fmul, [a, lit, lit]));
+                set(self, r, IrOp::Alu(AluOp::Fmul, [id(q), b, b]));
+                r
+            }
+            (Some(k), None) | (None, Some(k)) => {
+                let (ks, b) = if konst(self, a).is_some() { (a, b) } else { (b, a) };
+                let folded: [u32; 4] = core::array::from_fn(|i| {
+                    let x = f32::from_bits(v[swizzle[i] as usize & 3]);
+                    let y = f32::from_bits(k[ks.swizzle[i] as usize & 3]);
+                    (x * y).to_bits()
+                });
+                /* the folded constant before the product of it and `b` */
+                let (kat, r) = if nid > inner { (inner, nid) } else { (nid, inner) };
+                set(self, kat, IrOp::ConstF32(folded));
+                set(self, r, IrOp::Alu(AluOp::Fmul, [id(kat), b, b]));
+                r
+            }
+            (Some(_), Some(_)) => return refuse,
+        };
+        self.instrs[p] = IrOp::Alu(AluOp::Fneg, [id(r); 3]);
         Ok(())
     }
 

@@ -56,8 +56,13 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_varying_vec3_dyn_static", TEXT_CPROD),
     ("idx_vecsub_vec3_direct", TEXT_CPROD),
     ("mat_sub_const_mat3", TEXT_CPROD),
-    ("rnd_basic_fs75", TEXT_CPROD),
+    /* past the negated-literal chain (glsl.rs `Tree::neg_chain`), the
+     * link's varying offsets */
+    ("rnd_basic_fs75", TEXT_VARYING_OFFSETS),
 ];
+
+const TEXT_VARYING_OFFSETS: &str =
+    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('h')";
 
 const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 
