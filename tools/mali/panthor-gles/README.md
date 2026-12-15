@@ -13,7 +13,7 @@ the board's gl_test runs on (`yakogl-mali-panthor`,
 
 | file | what |
 | --- | --- |
-| `Cargo.toml`, `Cargo.lock` | the crate `yakogl-mali-gles`, a cdylib. Its own `[workspace]` table and lock file: the root workspace, its `Cargo.toml` and its `Cargo.lock` are not touched |
+| `Cargo.toml` | the crate `yakogl-mali-gles`, a cdylib. A member of the root workspace outside its `default-members`: it shares the root `Cargo.lock` (which every change to a root crate's dependencies updates, so `build.sh`'s `--locked` cannot go stale), and its release build is the root's profile `mali-gles`. A plain `cargo build` or `cargo test` at the root does not build it |
 | `src/lib.rs` | the library: the `yakogl` crate's GL and EGL entry points, the load-time constructor, the two contract lines |
 | `src/build.rs` | the `git describe` stamp of the loaded line |
 | `src/deqp-entry-points.txt` | the 44 EGL and 142 ES 2.0 names dEQP looks up, from VK-GL-CTS 93bca01 (the file says where each list comes from) |
@@ -101,7 +101,9 @@ and unpacked once into `$YAKOGL_MALI_SYSROOT`, else
 active Rust toolchain's `rust-lld`. `YAKOGL_MALI_CC=aarch64-linux-gnu-gcc`
 links with a cross gcc instead (`check.sh` still checks the ceiling).
 
-The cargo target directory is `target/` here (`CARGO_TARGET_DIR` moves it).
+`build.sh` builds with `--locked` against the root `Cargo.lock`, in the root
+workspace's profile `mali-gles` (`--debug`: its `dev`). Its cargo target
+directory is `target/` here (`CARGO_TARGET_DIR` moves it).
 The panthor crate compiles gl_test.c only when it is given a cross compiler;
 `build.sh` clears the variables it reads, so the library links no gl_test.
 
@@ -109,7 +111,7 @@ The panthor crate compiles gl_test.c only when it is given a cross compiler;
 
 ```sh
 tools/mali/panthor-gles/check.sh <outdir>
-cargo test --manifest-path tools/mali/panthor-gles/Cargo.toml
+cargo test -p yakogl-mali-gles
 ```
 
 `check.sh` (host, no board): both objects are AArch64 shared objects with
