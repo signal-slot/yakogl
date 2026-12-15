@@ -345,7 +345,7 @@ pub(super) fn walk_nodes(
                 walk_if(f, m, c, t, e, IfExit::Plain, vals, locals, prec, join)?;
                 continue;
             }
-            Node::Loop { body, .. } if kept_loop(f, m, body, locals) => {
+            Node::Loop { body, .. } if kept_loop(f, m, body, locals) || top_tested_loop(f, m, body, locals) => {
                 walk_kept_loop(f, m, body, vals, locals, prec, None)?;
                 continue;
             }
