@@ -605,6 +605,30 @@ impl<'s> Fs<'s> {
                 out[0] = Val::Lane(n, 0);
                 out[1] = Val::Lane(n, 1);
             }
+            /* a sum or product of one lane at a time of a narrowed
+             * integer's float against fp16 lanes, fp16 uniforms or
+             * constants (dEQP's `isOk(out0, ref_out0, 0.05)` of
+             * conversions.*_fragment, `a - b` of `float(in0)` and the
+             * uniform's lanes, a lane count the pairs above do not take):
+             * each lane its own one-lane operation, as the walk makes
+             * them, which the route of converted lanes pairs
+             * ([`vectorize16`]: deqp_fcfp16_int_to_float's `FADD.v2f16
+             * r0, r0^.h00, u2.w0.neg.h00`, int_to_vec3's pair of lanes x
+             * and y beside lane z). Their constants are fp32 bits, as the
+             * walk's are */
+            AluOp::Fmul | AluOp::Fadd if self.int_lanes16(&x, w) => {
+                let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
+                let f32_of = |v: Val| match v {
+                    Val::Const(h) => Val::Const(super::super::select::f16_bits(h as u16)),
+                    v => v,
+                };
+                for i in 0..w {
+                    let Val::Lane(n, _) = self.node16(op, [f32_of(x[0][i]), f32_of(x[1][i]), u], 1, at)? else {
+                        return Err(MaliError::Defect(Defect::IrIndex));
+                    };
+                    out[i] = Val::Lane(n, 0);
+                }
+            }
             /* a product or sum of the lanes in pairs, each one vector
              * operation of halves (`nir_lower_alu_width` with
              * `bi_vectorize_filter`'s width two): `FMA.v2f16 x, c, -0.0`,
@@ -745,6 +769,31 @@ impl<'s> Fs<'s> {
             out[i] = out[w - 1];
         }
         Ok(out)
+    }
+
+    /// The operands `x` of an [`Fs::alu16`] operation of `w` lanes are one
+    /// lane each of a narrowed integer's float (`f2f16(i2f32(a))`,
+    /// [`Fs::narrow_stored`]), of a one-lane fp16 operation, of an fp16
+    /// uniform, or constants, at least one lane the narrowed float.
+    pub(super) fn int_lanes16(&self, x: &[[Val; 4]; 3], w: usize) -> bool {
+        let int16 = |v: Val| {
+            matches!(v, Val::Lane(n, 0) if matches!(self.nir.nodes[n as usize],
+                NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src } if self.int_float(src[0])))
+        };
+        let lane16 = |v: Val| match v {
+            Val::Const(_) => true,
+            Val::Lane(n, 0) => {
+                matches!(self.nir.nodes[n as usize],
+                NirNode { kind: Kind::Alu(op), bits: 16, width: 1, .. } if !op.is_int())
+                    || matches!(self.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })
+            }
+            _ => false,
+        };
+        let other = |v: Val| !int16(v) && !matches!(v, Val::Const(_));
+        !self.prec.highp
+            && x[..2].iter().any(|l| l[..w].iter().any(|&v| int16(v)))
+            && x[..2].iter().any(|l| l[..w].iter().any(|&v| other(v)))
+            && x[..2].iter().all(|l| l[..w].iter().all(|&v| lane16(v)))
     }
 
     /// Mark a highp operand of the other width: gl_PointCoord is mediump,
