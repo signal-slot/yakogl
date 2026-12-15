@@ -1,0 +1,33 @@
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=300: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop in a vertex shader is not lowered yet)
+
+Test case 'dEQP-GLES2.functional.a.first'..
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Pass dEQP-GLES2.functional.a.first
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.a.ctrl'..
+glLinkProgram(2): online shaderc: fragment varying 'v_color' is not declared in the vertex shader
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=428: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: NotSupported dEQP-GLES2.functional.a.ctrl
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.a.cut'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=549: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: Fail dEQP-GLES2.functional.a.cut
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.a.offs'..
+yakogl-refusal: link errno=-134 program=2: online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('k')
+deqp: NotSupported dEQP-GLES2.functional.a.offs
+  NotSupported (x)
+
+Test case 'dEQP-GLES2.functional.a.bare'..
+deqp: Fail dEQP-GLES2.functional.a.bare
+  Fail (x)
+
+Test case 'dEQP-GLES2.functional.a.split'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=100: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop in a vertex shader is not lowered yet)
+deqp: Pyakogl-wdt: ok3572_c first feed at 1000 ms
+ass dEQP-GLES2.functional.a.split
+  Pass (Pass)

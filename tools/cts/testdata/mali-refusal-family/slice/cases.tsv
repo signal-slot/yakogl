@@ -1,0 +1,7 @@
+case	status	value	detail
+dEQP-GLES2.functional.a.first	Pass	-	
+dEQP-GLES2.functional.a.ctrl	NotSupported	-	Loop type is not supported
+dEQP-GLES2.functional.a.cut	Fail	-	Image comparison failed
+dEQP-GLES2.functional.a.offs	NotSupported	-	x
+dEQP-GLES2.functional.a.bare	Fail	-	x
+dEQP-GLES2.functional.a.split	Pass	-	
