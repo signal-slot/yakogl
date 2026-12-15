@@ -154,6 +154,10 @@ const LOWERED: &[&str] = &[
      * first factor (`FMA.f32 r0, r1^.neg, r2^, r0^`, nir_fs.rs
      * `walk_nodes`) */
     "op_common_mod_fs_highp",
+    /* plan #494 fix-fs-constbuiltin: a `sign` of constant lanes folds as
+     * Mesa does (nir_fs/fold.rs `sign_consts`; this pair's `atan(float(
+     * int(-1.0)))`, whose fp32 expansion's highp `sign` reads the constant) */
+    "random_flog2_fs_mediump",
 ];
 
 /// The references that compile with other words than Mesa's:
@@ -903,7 +907,6 @@ fn random_fexp2_vs_none() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn random_flog2_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_flog2_fs_mediump");
 }
