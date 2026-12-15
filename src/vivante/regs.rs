@@ -80,6 +80,16 @@ pub const GC_PE_HALTI5_RT_COLORMASK_OVERWRITE: u32 = 0x00000100;
 pub const fn pe_halti5_rt_alpha_config(rt: u32) -> u32 {
     0x00014960 + 4 * (rt - 1)
 }
+/// RT `rt`'s constant blend colour, B and G halves (PE_ALPHA_COLOR_EXT0's
+/// layout; rnndb PE_HALTI5_RT_ALPHA_COLOR_EXT0, index rt - 1).
+pub const fn pe_halti5_rt_alpha_color_ext0(rt: u32) -> u32 {
+    0x00014980 + 4 * (rt - 1)
+}
+/// RT `rt`'s constant blend colour, R and A halves (PE_ALPHA_COLOR_EXT1's
+/// layout; rnndb PE_HALTI5_RT_ALPHA_COLOR_EXT1, index rt - 1).
+pub const fn pe_halti5_rt_alpha_color_ext1(rt: u32) -> u32 {
+    0x000149a0 + 4 * (rt - 1)
+}
 /// The unorm saturate of render target `rt` (PS_CONTROL), RT0's bit shifted.
 pub const fn ps_control_saturate_rt(rt: u32) -> u32 {
     GC_PS_CONTROL_SATURATE_RT0 << rt
