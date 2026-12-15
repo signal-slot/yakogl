@@ -99,7 +99,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
   driver/samples/zephyr/common/** driver/samples/zephyr/gl_test/** driver/samples/zephyr/glmark2/** driver/soc/** driver/src/*
   driver/tools/mkmalifw.sh driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
-  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/** driver/zephyr/lib/board/include/**
   driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
   driver/zephyr/lib/board/ok3572_c/** driver/zephyr/lib/board/stm32mp2/Kconfig
   driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
@@ -107,7 +107,7 @@ reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml ca
   src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
   src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
   src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
-  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tests/reference/** tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
   tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 needs: $GLMARK2_SRC/src/default-benchmarks.h
