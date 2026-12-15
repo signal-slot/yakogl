@@ -1,6 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# unclassified-fbo-completeness-renderable: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
-# Cause: NOT YET KNOWN. fbo.completeness.renderable.texture.color0 cases Fail with 'Framebuffer checked as complete, expected incomplete': a texture format the GL should refuse as a colour attachment is accepted; which format is not in the slices.
-# issue: to be filed (proposed: 'fbo.completeness.renderable.texture.color0: framebuffer complete where incomplete expected'); run: #24
-dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.*	expected incomplete

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-astc-ext-absent: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-58 (Armadillo-X2).
+# Cause: texture.compressed.astc.* cases end NotSupported 'ASTC not supported': the board's GL advertises neither GL_KHR_texture_compression_astc_ldr nor _hdr (the GC7000UL has no ASTC decoder, so an absent optional extension, the same kind as gc-multiview-ext-absent).
+# issue: none (an optional extension the hardware cannot sample; not a defect)
+dEQP-GLES3.functional.texture.compressed.astc.*	ASTC not supported
