@@ -48,9 +48,9 @@
 //! targets), renders each into a shadow of its own (`backend::wide_targets`,
 //! [`prepare_targets`], [`bind_targets`]): the 8-RT bank's RT_CONFIG has no
 //! tiled bit of its own, SINGLE_BUFFER switches every target, so all of them
-//! go tiled or none does. It needs a CPU view of every attachment, which the
-//! GL core hands over for attachment 0 only today (`backend::attachment_view`),
-//! so until it hands over the others such a draw keeps the linear path.
+//! go tiled or none does. It needs a CPU view of every attachment: the GL
+//! core hands them over in `GlesDraw::target_cpus` (`backend::attachment_view`);
+//! a draw with one missing keeps the linear path.
 //!
 //! A draw that mixes a 64-bit target with narrower ones (dEQP's
 //! `fragment_out.random.*`: RG32I + R8I + RGB8) is the same draw with
