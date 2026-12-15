@@ -105,9 +105,9 @@ pub(super) fn instr_float(
                              * r0, r0^.h00, u2.w1`, `F16_TO_F32 r0,
                              * r0^.h0`, then `S32_TO_F32 r1, u2.w0` and
                              * `FCMP_OR.f32.ge.m1`). A varying's lane
-                             * narrowed alone (`f2f16`) stays refused */
+                             * narrowed alone (`f2f16`): [`cmp_int`] */
                             v if f.is_f16(v) && !matches!(f.alu_of(v), Some((Alu::F2f16, _))) => f.widen_local(v)?,
-                            _ => return Err(MaliError::IntValue),
+                            v => cmp_int::varying_lane(f, v, at)?.ok_or(MaliError::IntValue)?,
                         };
                     }
                     let [x, y] = xy;

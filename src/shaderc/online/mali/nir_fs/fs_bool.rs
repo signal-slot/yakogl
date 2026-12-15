@@ -1489,6 +1489,7 @@ impl<'s> Fs<'s> {
         let u = Val::Undef;
         match (a, b) {
             (Val::Const(x), Val::Const(y)) => Ok(Val::Const(if op == Alu::Ior { x | y } else { x & y })),
+            _ if cmp_int::and_false(op, a, b).is_some() => Ok(Val::Const(0)),
             /* `iand(inot(a), inot(b))` is `inot(ior(a, b))`
              * (nir_opt_algebraic.py, De Morgan): deqp_fsunif_arr_bvec4's
              * `u_var[0] == bvec4(true, true, false, false)`, its two false
