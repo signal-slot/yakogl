@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# console-slice: one line per case
+case	status	value	detail
+dEQP-GLES3.a.1	Fail	-	

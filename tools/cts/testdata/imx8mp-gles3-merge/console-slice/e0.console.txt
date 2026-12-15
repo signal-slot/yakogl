@@ -1,0 +1,6 @@
+0:00:01 deqp: Pass dEQP-GLES3.a.0
+0:00:02 deqp: Fail dEQP-GLES3.a.1
+0:00:03 deqp: Pass dEQP-GLES3.a.2
+0:00:04 deqp: Pass dEQP-GLES3.a.3
+0:00:05 deqp: Fail dEQP-GLES3.a.x
+0:00:06 deqp: Fail dEQP-GLES3.a.y

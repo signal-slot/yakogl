@@ -114,5 +114,12 @@ case $out in *'# e1: GPU recovered 23 times'*) expect "(d) --totals prints the r
 out=$(merge --causes "$FX/causes.tsv" --notpass "$L/rec/ok" 2>&1)
 case $out in *'# e1: GPU recovered 23 times'*) expect "(d) --notpass prints the resets" 0 ;; *) expect "(d) --notpass prints the resets" 1 ;; esac
 
+# (e) --totals counts a console-read entry from its slice's cases.tsv: the filter also began two cases outside
+# the mustpass (a.x, a.y, both Fail); the row's tally says 3 failed and names none (console read), cases.tsv names the one mustpass Fail.
+CS="$FX/console-slice"
+out=$(python3 "$MERGE" --table "$FX/table.txt" --mustpass "$FX/mustpass.txt" --totals "$CS" 2>&1)
+if printf '%s\n' "$out" | grep -Eq '^e0 +4 +6 +3 +1 +0 +0 +0$'; then expect "(e) --totals counts a console-read entry's mustpass split from cases.tsv" 0
+else expect "(e) --totals counts a console-read entry's mustpass split from cases.tsv" 1; echo "$out"; fi
+
 echo "merge-selftest x2 names: $([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]
