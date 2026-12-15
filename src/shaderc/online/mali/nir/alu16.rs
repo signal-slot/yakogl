@@ -147,6 +147,15 @@ pub(super) fn vs_alu16(
                      * would read as one half in both, which has no
                      * reference */
                     (Val::Const(a), Val::Const(b)) if half(b)? != 0 => Val::Const(half(a)? | (half(b)? << 16)),
+                    /* a computed lane beside a constant in a sum: one
+                     * vec2 of the lane and the constant's fp16 half
+                     * ([`vs_vec16`]), as the other side's pair is
+                     * (deqp_vs_constpair_pre_inc_mediump_mat2's `vec4(..,
+                     * z, 1.0) + vec4(.., z', 0.0)`: `MKVEC.v2i16 r2,
+                     * r2^.h0, u5.w1.h0`, then `FADD.v2f16 r1, r2^, r1^`) */
+                    (Val::Lane(..), Val::Const(_)) | (Val::Const(_), Val::Lane(..)) if op == Alu::Fadd => {
+                        vs_vec16(vs, c, d)?
+                    }
                     (Val::Const(_), _) | (_, Val::Const(_)) => return Err(MaliError::Fp16Inexact),
                     _ => vs_vec16(vs, c, d)?,
                 };

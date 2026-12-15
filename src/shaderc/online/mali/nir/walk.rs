@@ -982,14 +982,15 @@ pub(super) fn walk<'s>(
                 out[0] = vs_chain16(&mut vs, a, [lane(w, s[0], 0), lane(w, s[1], 0)])?;
             }
             /* a mediump product of a mediump local's lanes, one
-             * attribute's, and one constant: fp16 on the load's narrowed
-             * pairs ([`vs_fmul16_input`]) */
-            IrOp::Alu(AluOp::Fmul, s)
+             * attribute's, and one constant (or a sum, of a mediump
+             * matrix's column): fp16 on the load's narrowed pairs
+             * ([`vs_fmul16_input`]) */
+            IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
                 if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_fmul16_input_ok(&vs, m, w, &s, width)?.is_some() =>
+                    && vs_fmul16_input_ok(&vs, a, m, w, &s, width)?.is_some() =>
             {
-                let k = vs_fmul16_input_ok(&vs, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
-                vs_fmul16_input(&mut vs, w, &s, k, width, &mut out)?;
+                let k = vs_fmul16_input_ok(&vs, a, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
+                vs_fmul16_input(&mut vs, a, m, w, &s, k, width, &mut out)?;
             }
             /* one over fp16 uniforms and mediump attributes: fp16 too, the
              * uniform's words read whole ([`vs_alu16u`]) */
