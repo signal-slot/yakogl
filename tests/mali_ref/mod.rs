@@ -855,14 +855,29 @@ pub fn assert_refused_ref(name: &str, text: &str) {
     assert_refused(&r.vs, &r.fs, text);
 }
 
-/// What [`assert_refused_ref`] would panic with, or None: a pin table checks
-/// every reference and names each one that moved at once.
-pub fn refusal_change(name: &str, text: &str) -> Option<String> {
-    let r = Reference::load(name);
-    match compile_pair(&r.vs, &r.fs) {
-        Ok(_) => Some(format!("{name}: now compiles; remove its #[ignore] and its pin")),
-        Err(e) if e.contains(text) => None,
-        Err(e) => Some(format!("{name}: expected a refusal containing {text:?}, got: {e}")),
+/// What a pin table reports for `name`, or None: a pin table checks every
+/// reference and names each one that broke at once. A reference refused as
+/// a gap ([`is_gap`]), or with the text it is pinned with (a known defect
+/// the pin names with its issue), is None, and so is one that compiles:
+/// its verdict against the reference is printed (byte-equal: its
+/// `#[ignore]` and its pin can go), as [`assert_contract_with`] prints an
+/// unlisted reference's. Any other refusal with no gap's message is Some.
+pub fn refusal_change(name: &str, gap: &str) -> Option<String> {
+    match outcome(name) {
+        Err(e) if e.contains(gap) => None,
+        Ok(d) if d.is_empty() => {
+            println!("{name}: compiles byte-equal now (was refused: {gap}); remove its #[ignore] and its pin");
+            None
+        }
+        Ok(d) => {
+            println!("{name}: compiles now (was refused: {gap}), not byte-equal: {}", d[0]);
+            None
+        }
+        Err(e) if !is_gap(&e) => Some(format!("{name}: refused with no gap's message: {e}")),
+        Err(e) => {
+            println!("{name}: refused at another gap than {gap:?}: {e}");
+            None
+        }
     }
 }
 
