@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014-2025 Intel Corporation, Valve Corporation, Collabora Ltd.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_move.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_viewport_transform.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_algebraic.py (the fusion rules)
+// Upstream-Copyright: Copyright (C) 2014-2025 Intel Corporation, Valve Corporation, Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2019 Valve Corporation (nir_opt_move.c)
+// Upstream-Copyright: Copyright (C) 2019 Alyssa Rosenzweig (nir_lower_viewport_transform.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
+//! The steps of a program ([`vs_steps`]): kept and flattened `if`s.
+
+use super::*;
+
+/// How deep the vertex walk nests `if`s ([`vs_side`]): ideas vs 51b2's
+/// inlined `unitvec` is three.
+pub(super) const VS_IF_DEPTH: usize = 4;
+
+/// The value of an `if`'s condition that is a boolean constant: GLSL's
+/// `if (false)` and `if (true)`, which Mesa's GLSL optimizer removes
+/// before NIR (`opt_if_simplification.cpp`: the taken side replaces the
+/// `if`), so `nir_opt_peephole_select` never sees it
+/// (deqp_ctrlflow_vs_nested's `if (false)` under an `if` of a compare,
+/// byte-equal).
+pub(super) fn vs_const_cond(m: &Module<'_>, cond: ir::Src) -> Option<bool> {
+    ir_const_lane(m, cond.val, usize::from(cond.swizzle[0] & 3), 0).map(|c| c != 0)
+}
+
+/// Lane `l` of IR value `v` when it is a constant expression of ints,
+/// bools and fp32 sums and products: a constant, a `ball` / `bany` of
+/// constant lanes, or an operation [`fold_f32`] or [`fold_int`] folds on
+/// constant lanes
+/// (deqp_constrnd_int_bits_vs's `const bool l = int(1) * 1 ==
+/// int(int(1.0))`, which Mesa's GLSL front end makes a constant). `None`
+/// for anything else.
+pub(in super::super) fn ir_const_lane(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32) -> Option<u32> {
+    match m.def(v)? {
+        IrOp::ConstF32(c) => c.get(l).copied(),
+        IrOp::ConstI32(c) => c.get(l).map(|&x| x as u32),
+        IrOp::ConstBool(c) => c.get(l).map(|&b| if b { u32::MAX } else { 0 }),
+        /* a local whose lane is stored once in the stage (a global
+         * `const`, which the front end stores at the top of `main`, and a
+         * constructor's temporary, one store per lane: .37's `vec2(3.0,
+         * l)`): the stored lane */
+        &IrOp::LoadLocal { local, index: None, .. } if depth < 16 => {
+            let mut stores = m.instrs.iter().filter_map(|op| match op {
+                IrOp::StoreLocal { local: s, index, src, write_mask }
+                    if *s == local && (index.is_some() || write_mask & (1 << l) != 0) =>
+                {
+                    Some((*index, *src, *write_mask))
+                }
+                _ => None,
+            });
+            match (stores.next(), stores.next()) {
+                (Some((None, src, mask)), None) if mask & (1 << l) != 0 => {
+                    ir_const_lane(m, src.val, usize::from(src.swizzle[l] & 3), depth + 1)
+                }
+                _ => None,
+            }
+        }
+        /* GLSL's vector `==` / `!=` and `all` / `any`: the reduction of
+         * all four lanes of its source, the spare ones repeating the last
+         * real lane (lower.rs `compare_vector`); conditionals.fragment.37's
+         * `const bool e = vec3(..).zx == vec2(3.0, l) - vec2(-0.75, 6)` */
+        &IrOp::Alu(a @ (AluOp::Ball | AluOp::Bany), s) if depth < 16 => {
+            let all = a == AluOp::Ball;
+            let mut acc = all;
+            for k in 0..4 {
+                let b = ir_const_lane(m, s[0].val, usize::from(s[0].swizzle[k] & 3), depth + 1)? != 0;
+                acc = if all { acc && b } else { acc || b };
+            }
+            Some(if acc { u32::MAX } else { 0 })
+        }
+        &IrOp::Alu(a, s) if depth < 16 => {
+            let n = super::super::nir_fs::ir_arity(a);
+            if n > 2 {
+                return None;
+            }
+            let mut x = [Val::Undef; 2];
+            for (i, xi) in x.iter_mut().enumerate().take(n) {
+                let lane = usize::from(s[i].swizzle[l] & 3);
+                *xi = Val::Const(ir_const_lane(m, s[i].val, lane, depth + 1)?);
+            }
+            /* GLSL folds an expression whose operands are whole constants
+             * (`ir_constant_expression.cpp`), not a lane of a vector that
+             * is not one: route_if_condition's `(vec4(w.x, 2.0, 1.0, 1.0)
+             * * vec4(2.0, 3.0, 1.0, 1.0)).y > 6.5` stays an `if` at Mesa's
+             * link, `w` stored */
+            if matches!(a, AluOp::Fadd | AluOp::Fmul | AluOp::Fneg | AluOp::Fne) {
+                return if ir_const_whole(m, v, depth) { fold_f32(a, x[0], x[1]) } else { None };
+            }
+            match fold_int(a, x[0], x[1])? {
+                Val::Const(c) => Some(c),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The fp32 `fadd`, `fmul`, `fneg` and `fne` of the constant lanes `x` and `y`
+/// (the IR has no `fsub`: GLSL's `a - b` is `fadd(a, fneg(b))`), rounded to
+/// nearest even as IEEE 754 single precision. GLSL's front end folds a
+/// constant expression so (`ir_constant_expression.cpp`, C `float`
+/// arithmetic, whatever the declared precision), before NIR and before the
+/// link: conditionals.fragment.37's and .75's `const bool i =
+/// float(-1.25) * float(-1.75) <= float(-1) - float(-3) + 0.001` is the
+/// constant `false`, its `if (i)` is gone and the varyings only its side
+/// reads are dead (issue #11309). Only of whole constants
+/// ([`ir_const_whole`]). `None` for any other operation or operand.
+pub(super) fn fold_f32(a: AluOp, x: Val, y: Val) -> Option<u32> {
+    let (Val::Const(p), q) = (x, y) else { return None };
+    let f = f32::from_bits;
+    match (a, q) {
+        (AluOp::Fneg, _) => Some(p ^ 0x8000_0000),
+        (AluOp::Fadd, Val::Const(q)) => Some((f(p) + f(q)).to_bits()),
+        (AluOp::Fmul, Val::Const(q)) => Some((f(p) * f(q)).to_bits()),
+        /* the compare `fold_int` leaves out (`Flt`, `Fle` and `Feq` are
+         * its own) */
+        (AluOp::Fne, Val::Const(q)) => Some(if f(p) != f(q) { u32::MAX } else { 0 }),
+        _ => None,
+    }
+}
+
+/// Whether every lane of IR value `v` is a constant GLSL's front end makes
+/// (`ir_constant_expression.cpp`): a constant, an operation of such
+/// values, or a local each of whose read lanes is stored once, by such a
+/// value (a `const` global, a constructor's temporary). The gate of
+/// [`fold_f32`] in [`ir_const_lane`].
+pub(super) fn ir_const_whole(m: &Module<'_>, v: ir::ValueId, depth: u32) -> bool {
+    if depth >= 16 {
+        return false;
+    }
+    match m.def(v) {
+        Some(IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_)) => true,
+        Some(&IrOp::LoadLocal { local, index: None, comps }) => {
+            let want = (1u8 << comps.min(4)) - 1;
+            let mut seen = 0u8;
+            for op in m.instrs {
+                if let &IrOp::StoreLocal { local: s, index, src, write_mask } = op {
+                    if s != local {
+                        continue;
+                    }
+                    if index.is_some() || write_mask & seen & want != 0 {
+                        return false;
+                    }
+                    if write_mask & want != 0 && !ir_const_whole(m, src.val, depth + 1) {
+                        return false;
+                    }
+                    seen |= write_mask;
+                }
+            }
+            seen & want == want
+        }
+        Some(&IrOp::Alu(a, s)) => {
+            let n = super::super::nir_fs::ir_arity(a);
+            n <= 3 && s[..n].iter().all(|x| ir_const_whole(m, x.val, depth + 1))
+        }
+        _ => false,
+    }
+}
+
+/// Whether side `r` holds an `if` whose condition is not a constant
+/// ([`vs_const_cond`]), also under the taken side of a constant one.
+pub(super) fn vs_kept_if(m: &Module<'_>, r: ir::Range) -> bool {
+    m.nodes_of(r).iter().any(|nd| match *nd {
+        IrNode::If { cond, then_, else_ } => match vs_const_cond(m, cond) {
+            Some(t) => vs_kept_if(m, if t { then_ } else { else_ }),
+            None => true,
+        },
+        _ => false,
+    })
+}
+
+/// The steps of one side of a flattened vertex `if` ([`vs_steps`]), or
+/// its refusal. A side of straight code holds at most
+/// [`PEEPHOLE_LIMIT_GL`] operations (the GL front end's peephole limit),
+/// counted as the IR's ALU instructions. A side holding an `if` (the early
+/// returns of an inlined function, ideas vs 51b2's `unitvec`:
+/// docs/notes/mali-control-flow.md) is counted by the walk instead, on the
+/// sides its folded conditions leave ([`VsIf`]); its `if`s nest at most
+/// [`VS_IF_DEPTH`] deep. An `if` of a constant condition is its taken
+/// side ([`vs_const_cond`]).
+pub(super) fn vs_side(m: &Module<'_>, r: ir::Range, depth: usize) -> Result<usize, MaliError> {
+    let kept = vs_kept_if(m, r);
+    if kept && depth >= VS_IF_DEPTH {
+        return Err(MaliError::ControlFlow);
+    }
+    vs_side_at(m, r, &mut 0, Some((!kept, depth)))
+}
+
+/// The steps of side `r` ([`vs_side`]). `side` is `Some((cap, depth))`
+/// for a side of a flattened `if` at `depth`: a look-up refuses, and with
+/// `cap` so do more than [`PEEPHOLE_LIMIT_GL`] ALU instructions (counted
+/// in `alu`), as `nir_opt_peephole_select` keeps such an `if`. `None` is
+/// the taken side of a top-level `if` of a constant condition, which is
+/// no `if` in Mesa's NIR: only control flow refuses there.
+pub(super) fn vs_side_at(
+    m: &Module<'_>,
+    r: ir::Range,
+    alu: &mut u32,
+    side: Option<(bool, usize)>,
+) -> Result<usize, MaliError> {
+    let mut n = 0;
+    for nd in m.nodes_of(r) {
+        match *nd {
+            IrNode::Instr(id) => {
+                match (m.instr(id), side) {
+                    (Some(IrOp::Tex { .. } | IrOp::TexSize { .. } | IrOp::LoadUniformIdx { .. }), Some(_)) => {
+                        return Err(MaliError::ControlFlow)
+                    }
+                    (Some(IrOp::Alu(..)), Some((true, _))) if *alu == PEEPHOLE_LIMIT_GL => {
+                        return Err(MaliError::ControlFlow)
+                    }
+                    (Some(IrOp::Alu(..)), _) => *alu += 1,
+                    _ => {}
+                }
+                n += 1;
+            }
+            IrNode::If { cond, then_, else_ } => match (vs_const_cond(m, cond), side) {
+                (Some(t), _) => n += vs_side_at(m, if t { then_ } else { else_ }, alu, side)?,
+                (None, Some((_, depth))) => n += vs_side(m, then_, depth + 1)? + vs_side(m, else_, depth + 1)? + 3,
+                (None, None) => return Err(MaliError::ControlFlow),
+            },
+            IrNode::Loop { .. } => return Err(MaliError::LoopVertex),
+            _ => return Err(MaliError::ControlFlow),
+        }
+    }
+    Ok(n)
+}
+
+/// The steps of a side [`vs_side`] took, put at `steps[*k..]`: the taken
+/// side of an `if` of a constant condition inline, another `if` as its
+/// [`Step::If`], [`Step::Else`] and [`Step::EndIf`].
+pub(super) fn vs_put_side(m: &Module<'_>, r: ir::Range, steps: &mut [Step], k: &mut usize) {
+    for nd in m.nodes_of(r) {
+        match *nd {
+            IrNode::Instr(id) => {
+                steps[*k] = Step::Instr(id);
+                *k += 1;
+            }
+            IrNode::If { cond, then_, else_ } => match vs_const_cond(m, cond) {
+                Some(t) => vs_put_side(m, if t { then_ } else { else_ }, steps, k),
+                None => {
+                    steps[*k] = Step::If(cond);
+                    *k += 1;
+                    vs_put_side(m, then_, steps, k);
+                    steps[*k] = Step::Else;
+                    *k += 1;
+                    vs_put_side(m, else_, steps, k);
+                    steps[*k] = Step::EndIf;
+                    *k += 1;
+                }
+            },
+            _ => {}
+        }
+    }
+}
+
+/// The vertex shader's body as [`Step`]s. An `if` is flattened when each
+/// side is straight code without a look-up, or holds `if`s of the same
+/// kind ([`vs_side`]): `nir_opt_peephole_select` turns it into selects,
+/// vsarith_188_predif: docs/notes/mali-vs-abs-if.md; one whose condition
+/// folds in the walk is the side it picks (`nir_opt_dead_cf`), and one of
+/// a constant condition is its taken side, inline ([`vs_const_cond`]). A
+/// loop, a jump, a look-up or more than [`PEEPHOLE_LIMIT_GL`] operations
+/// under it stays refused, at the `if`'s place in the walk (an earlier
+/// refusal comes first).
+pub(super) fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], MaliError> {
+    let nodes = m.nodes_of(m.body);
+    let flat = |then_: ir::Range, else_: ir::Range| -> Result<usize, MaliError> {
+        Ok(vs_side(m, then_, 1)? + vs_side(m, else_, 1)?)
+    };
+    /* the taken side of a top-level `if` of a constant condition */
+    let taken = |cond: ir::Src, then_: ir::Range, else_: ir::Range| {
+        vs_const_cond(m, cond).map(|t| if t { then_ } else { else_ })
+    };
+    let mut n = 0;
+    for (j, nd) in nodes.iter().enumerate() {
+        n += match *nd {
+            IrNode::If { cond, then_, else_ } if taken(cond, then_, else_).is_some() => {
+                let r = taken(cond, then_, else_).unwrap_or(then_);
+                vs_side_at(m, r, &mut 0, None).map_or(1, |k| k.max(1))
+            }
+            IrNode::If { then_, else_, .. } => flat(then_, else_).map_or(1, |k| k + 3),
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => 0,
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
+                vs_loop_steps(m, vs_shape_body(m, body).unwrap_or(body))
+            }
+            IrNode::Loop { body, .. } => {
+                let mut c = 0;
+                vs_put_jloop(m, &nodes[..j], body, &mut [], &mut c);
+                c
+            }
+            _ => 1,
+        };
+    }
+    let steps = scratch.alloc_filled(n, Step::Else).map_err(|_| MaliError::OutOfScratch)?;
+    let mut k = 0;
+    macro_rules! put {
+        ($s:expr) => {{
+            steps[k] = $s;
+            k += 1;
+        }};
+    }
+    for (j, nd) in nodes.iter().enumerate() {
+        match *nd {
+            IrNode::Instr(id) => put!(Step::Instr(id)),
+            IrNode::Return if j + 1 == nodes.len() => {}
+            /* a counted or uniform-bounded `for` ([`vs_loop_shape`]) */
+            /* a loop with no effect is removed ([`vs_dead_loop`]) */
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => {}
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
+                put_loop(m, vs_shape_body(m, body).unwrap_or(body), steps, &mut k)
+            }
+            /* any other loop is unrolled with its jumps ([`vs_put_jloop`]);
+             * one Mesa keeps is refused there or in the walk
+             * (intloop_loop_nested_vs: Mesa keeps the loops as blocks) */
+            IrNode::Loop { body, .. } => vs_put_jloop(m, &nodes[..j], body, steps, &mut k),
+            /* an `if` of a constant condition is its taken side, inline
+             * ([`vs_const_cond`]): no select and no peephole limit */
+            IrNode::If { cond, then_, else_ } if taken(cond, then_, else_).is_some() => {
+                let r = taken(cond, then_, else_).unwrap_or(then_);
+                match vs_side_at(m, r, &mut 0, None) {
+                    Ok(_) => vs_put_side(m, r, steps, &mut k),
+                    Err(e) => put!(Step::Refuse(e)),
+                }
+            }
+            IrNode::If { then_, else_, .. } if flat(then_, else_).is_err() => {
+                put!(Step::Refuse(flat(then_, else_).err().unwrap_or(MaliError::ControlFlow)))
+            }
+            IrNode::If { cond, then_, else_ } => {
+                put!(Step::If(cond));
+                vs_put_side(m, then_, steps, &mut k);
+                put!(Step::Else);
+                vs_put_side(m, else_, steps, &mut k);
+                put!(Step::EndIf);
+            }
+            _ => put!(Step::Refuse(MaliError::ControlFlow)),
+        }
+    }
+    Ok(&mut steps[..k])
+}
