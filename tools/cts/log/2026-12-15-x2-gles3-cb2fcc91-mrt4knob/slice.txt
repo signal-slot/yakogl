@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-x2-gles3-cb2fcc91-mrt4knob: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with CONFIG_GC_DEQP_MRT4=y
+board=x2
+set=gles3
+commit=cb2fcc9128c485f53b1c795060ed1f915afce8e4
+date=2026-12-15
+result=cases
+listed=all
+variant=mrt4knob
+scope=all six entries of tools/cts/x2-mrt4-tree.txt (fragment_out.random; the draw-buffer and colour-attachment limits of state_query.integers and implementation_limits; shaders.matrix; the builtin_functions.precision matrix functions) from an image built with CONFIG_GC_DEQP_MRT4=y (gc_debug_set_draw_targets(4) before the first context), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the Verdin i.MX8MP
