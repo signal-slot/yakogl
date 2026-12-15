@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-srgb-r8-rg8-ext-absent: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 X2 campaign slices.
-# Cause: dEQP marks texture.format.sized.*.srgb_r8_* / srgb_rg8_* and texture.filtering.cube.formats.srgb_r8/rg8 NotSupported because GL_EXT_texture_sRGB_R8 / GL_EXT_texture_sRGB_RG8 is not advertised (es3fTextureFormatTests.cpp:75/:78, es3fTextureFilteringTests.cpp:75/:78); an absent optional extension, the same kind as gc-multiview-ext-absent.
+# Cause: dEQP marks texture.format.sized.*.srgb_r8_* / srgb_rg8_* and texture.filtering.{2d,2d_array,3d,cube}.formats.srgb_r8/rg8 NotSupported because GL_EXT_texture_sRGB_R8 / GL_EXT_texture_sRGB_RG8 is not advertised (es3fTextureFormatTests.cpp:75/:78, es3fTextureFilteringTests.cpp:75/:78); an absent optional extension, the same kind as gc-multiview-ext-absent.
 # issue: none yet (an optional extension; whether to expose it is a feature decision, not a defect)
 dEQP-GLES3.functional.texture.format.sized.*.srgb_r8_*	GL_EXT_texture_sRGB_R8 is not supported
 dEQP-GLES3.functional.texture.format.sized.*.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
@@ -11,3 +11,5 @@ dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_*	GL_EXT_texture_sRGB
 dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
 dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_*	GL_EXT_texture_sRGB_R8 is not supported
 dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_*	GL_EXT_texture_sRGB_R8 is not supported
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
