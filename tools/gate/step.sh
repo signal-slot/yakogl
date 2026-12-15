@@ -172,16 +172,18 @@ run_row() (
       shift $((i - 1))
     fi
   fi
-  # a recording run: the row's processes, this shell from here on included,
-  # write their trace into a directory of the row's own (the shim starts a
-  # file there when ROWTRACE_DIR changes), reduced when the row ends
-  if [ -n "$READS_DIR" ]; then
-    mkdir -p "$READS_DIR/trace/$n" && export ROWTRACE_DIR="$READS_DIR/trace/$n"
-  fi
   if [ -n "$key" ] && row_cached "$n" "$key" "$@"; then
     echo $((SECONDS - t0)) > "$ROWS/$n.time"
     : > "$ROWS/$n.done"
     exit 0
+  fi
+  # a recording run: the row's processes, this shell from here on included,
+  # write their trace into a directory of the row's own (the shim starts a
+  # file there when ROWTRACE_DIR changes), reduced when the row ends. It
+  # starts after the input key: the key's git reads are the gate's, not the
+  # command's.
+  if [ -n "$READS_DIR" ]; then
+    mkdir -p "$READS_DIR/trace/$n" && export ROWTRACE_DIR="$READS_DIR/trace/$n"
   fi
   if [ -e "$ROWS/$n.verdict" ]; then
     : # row_cached could not make the key: the verdict is written
