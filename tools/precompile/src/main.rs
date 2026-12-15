@@ -150,9 +150,12 @@ fn list_name(path: &str) -> String {
 }
 
 /// The toolchain mark: the crate version (the workspace's one version, which
-/// the library shares), the commit (`+dirty` when the tree is not that
-/// commit), and the build's GPU and ES level.
+/// the library shares), the commit (`+dirty` when the table's inputs are
+/// not that commit's: the library, the shader sources, this tool and the
+/// workspace's manifest, lock and build script), and the build's GPU and ES
+/// level.
 fn toolchain() -> String {
+    const INPUTS: [&str; 6] = ["src", "tools/shaders", "tools/precompile", "Cargo.toml", "Cargo.lock", "build.rs"];
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .arg("-C")
@@ -163,7 +166,8 @@ fn toolchain() -> String {
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
     };
-    let commit = match (git(&["rev-parse", "HEAD"]), git(&["status", "--porcelain"])) {
+    let status = [&["status", "--porcelain", "--"][..], &INPUTS[..]].concat();
+    let commit = match (git(&["rev-parse", "HEAD"]), git(&status)) {
         (Some(sha), Some(st)) => format!("{sha}{}", if st.is_empty() { "" } else { "+dirty" }),
         _ => "unknown".into(),
     };
