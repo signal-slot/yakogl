@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) gl_test image g245-mrt4knob at 7819eb3e: the console of the run (README.md)
+23:15:32 [!p]104[?7h[6n[32766;32766H[6n[18324.912334] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+23:15:32 [18324.920925] gpio-keys gpio_keys: failed to shutdown
+23:15:32 [18324.926900] reboot: Restarting system with command '0 tryboot'
+23:15:32  27.98 [sdcard] pieeprom.upd not found
+23:15:32  27.99 [sdcard] recover4.elf not found
+23:15:32  27.03 [sdcard] recovery.elf not found
+23:15:32  27.47 Read start4.elf bytes  2299008 hnd 0x64fb
+23:15:32  27.50 Read fixup4.dat bytes     5496 hnd 0x257
+23:15:32  27.53 0x00c03140 0x00000000 0x00001fff
+23:15:32  27.56 MEM GPU: 76 ARM: 948 TOTAL: 1024
+23:15:32  27.12 Starting start4.elf @ 0xfec00200 partition 0
+23:15:32  27.35 PCI0 reset
+23:15:32  27.85 +
+23:15:32 
+23:15:32 MESS:00:00:28.085766:0: arasan: arasan_emmc_open
+23:15:32 MESS:00:00:28.087428:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+23:15:32 MESS:00:00:28.207674:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+23:15:32 MESS:00:00:28.220546:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+23:15:32 MESS:00:00:28.271367:0: boot-part: 0 fs-type: 0
+23:15:32 MESS:00:00:28.272779:0: boot-part: 0 fs-type: 3
+23:15:32 MESS:00:00:28.277158:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+23:15:32 MESS:00:00:28.444140:0: brfs: File read: /mfs/sd/tryboot.txt
+23:15:32 MESS:00:00:28.446989:0: brfs: File read: 184 bytes
+23:15:32 MESS:00:00:28.531824:0: HDMI1:EDID error reading EDID block 0 attempt 0
+23:15:32 MESS:00:00:28.536332:0: HDMI1:EDID giving up on reading EDID block 0
+23:15:32 MESS:00:00:28.542668:0: brfs: File read: /mfs/sd/tryboot.txt
+23:15:32 MESS:00:00:28.547042:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+23:15:32 MESS:00:00:28.554001:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+23:15:32 MESS:00:00:29.056601:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+23:15:32 MESS:00:00:29.062240:0: *** Restart logging
+23:15:32 MESS:00:00:29.064885:0: brfs: File read: 184 bytes
+23:15:32 MESS:00:00:29.135228:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+23:15:32 MESS:00:00:29.140252:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+23:15:32 MESS:00:00:29.151383:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+23:15:32 MESS:00:00:29.161364:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+23:15:32 MESS:00:00:29.166467:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+23:15:32 MESS:00:00:29.173934:0: HDMI0: hdmi_pixel_encoding: 300000000
+23:15:32 MESS:00:00:29.179405:0: HDMI1: hdmi_pixel_encoding: 300000000
+23:15:32 MESS:00:00:29.196489:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+23:15:32 MESS:00:00:29.211746:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+23:15:32 MESS:00:00:29.215043:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+23:15:32 MESS:00:00:29.256314:0: brfs: File read: 56810 bytes
+23:15:32 MESS:00:00:29.273906:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+23:15:32 MESS:00:00:29.339370:0: brfs: File read: 5887 bytes
+23:15:32 MESS:00:00:29.344526:0: brfs: File read: /mfs/sd/tryboot.txt
+23:15:32 MESS:00:00:29.392171:0: brfs: File read: 184 bytes
+23:15:32 MESS:00:00:29.394850:0: brfs: File read: /mfs/sd/cmdline.txt
+23:15:32 MESS:00:00:29.399347:0: Read command line from file 'cmdline.txt':
+23:15:32 MESS:00:00:29.405182:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+23:15:32 MESS:00:00:29.555002:0: brfs: File read: 195 bytes
+23:15:32 MESS:00:00:30.059993:0: brfs: File read: /mfs/sd/yakogl-g245-mrt4knob.bin
+23:15:32 MESS:00:00:30.063676:0: Loaded 'yakogl-g245-mrt4knob.bin' to 0x200000 size 0x2e15d0
+23:15:32 MESS:00:00:30.071069:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+23:15:32 MESS:00:00:30.079840:0: uart: Set PL011 baud rate to 103448.300000 Hz
+23:15:32 MESS:00:00:30.086377:0: uart: Baud rate change done...
+23:15:32 MESS:00:00:30.088395:0:board: watchdog armed
+23:15:32 *** Booting Zephyr OS build af17c0c8aa2a ***
+23:15:32 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+23:15:32 v3d_gl_test: build 7819eb3e3 (the record at the end or at 75 s)
+23:15:32 board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+23:15:32 V3D clock 250000000 -> 500000000 Hz (0)
+23:15:32 v3d_gl_test: v3d_debug_set_draw_targets(4)=3 (the 4-target knob on)
+23:15:32 gl_test: start (case=245 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+23:15:32   fw clock 5 on: 0
+23:15:32   fw clock 5 off: 0
+23:15:32   fw clock 5 on: 0
+23:15:32 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+23:15:32 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+23:15:32 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+23:15:32 osal(v3d): UIFCFG 0x00000045
+23:15:32 osal(v3d): ready: carve-out 48 MiB at phys 0x275e000, GPU VA 0x181000..0x3100000
+23:15:32 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+23:15:32 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 8388608 bytes
+23:15:32 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+23:15:32 yakogl/v3d: clear program built: 400 bytes of code
+23:15:32 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+23:15:32 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x22308e ra 0x22308d qba 0x223000 qea 0x22308e
+23:15:32 gl_test:   mrt4 clear attachment 0 = 0xff808080  want 0xff808080
+23:15:32 gl_test:   mrt4 clear attachment 1 = 0xff8080ff  want 0xff8080ff
+23:15:32 gl_test:   mrt4 clear attachment 2 = 0xff80ff80  want 0xff80ff80
+23:15:32 gl_test:   mrt4 clear attachment 3 = 0xffff8080  want 0xffff8080
+23:15:52 gl_test:   mrt4 draw attachment 0 = 0xff0000ff  want 0xff0000ff
+23:15:52 gl_test:   mrt4 draw attachment 1 = 0xff00ff00  want 0xff00ff00
+23:15:52 gl_test:   mrt4 draw attachment 2 = 0xffff0000  want 0xffff0000
+23:15:52 gl_test:   mrt4 draw attachment 3 = 0xff00ffff  want 0xff00ffff
+23:15:52 gl_test:   mrt4 none-slot draw attachment 0 = 0xff0000ff  want 0xff0000ff
+23:15:52 gl_test:   mrt4 none-slot draw attachment 1 = 0xff8080ff  want 0xff8080ff
+23:15:52 gl_test:   mrt4 none-slot draw attachment 2 = 0xffff0000  want 0xffff0000
+23:15:52 gl_test:   mrt4 none-slot draw attachment 3 = 0xff00ffff  want 0xff00ffff
+23:15:52 yakogl/v3d: several-attachment clear program built: 408 bytes of code
+23:15:52 gl_test:   mrt4 scissor clear attachment 3 inside = 0xff00ffff  want 0xffff00ff
+23:15:52 gl_test:   mrt4 scissor clear attachment 3 outside = 0xff00ffff  want 0xff00ffff
+23:15:52 gl_test:   mrt4 scissor clear attachment 0 = 0xff0000ff  want 0xff0000ff
+23:15:52 yakogl/v3d: draw refused: a colour output with no attachment slot
+23:15:52 yakogl: glDrawArrays was not recorded (-134); the frame is missing it
+23:15:52 GL error 0x502 in glDrawArrays
+23:15:52 gl_test:   mrt4 pair 16F+8+8 status = 0x8cd5  want 0x8cd5
+23:15:52 gl_test:   mrt4 pair 16F+8+8 attachment 0 = 0x00000000  want 0xff0000ff
+23:15:52 gl_test:   mrt4 pair 16F+8+8 attachment 1 = 0x00000000  want 0xff00ff00
+23:15:52 gl_test:   mrt4 pair 16F+8+8 attachment 2 = 0x00000000  want 0xffff0000
+23:15:52 gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x8cd5  want 0x8cd5 (V3D)
+23:15:52 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 0 = 0xff0000ff  want 0xff0000ff
+23:15:52 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 1 = 0xff00ff00  want 0xff00ff00
+23:15:52 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 2 = 0xffff0000  want 0xffff0000
+23:15:52 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 3 = 0xff00ffff  want 0xff00ffff
+23:15:52 gl_test: GL error 0x502 after mrt4 teardown
+23:15:52 gl_test: case 245 mrt4: FAIL
+23:15:52 gl_test: done
+23:15:52 v3d_gl_test RECORD, build 7819eb3e3, 0 s after boot: DONE
+23:15:52 --- the last 22 lines of the run ---
+23:15:52 gl_test:   mrt4 none-slot draw attachment 1 = 0xff8080ff  want 0xff8080ff
+23:15:52 gl_test:   mrt4 none-slot draw attachment 2 = 0xffff0000  want 0xffff0000
+23:15:52 gl_test:   mrt4 none-slot draw attachment 3 = 0xff00ffff  want 0xff00ffff
+23:15:52 yakogl/v3d: several-attachment clear program built: 408 bytes of code
+23:15:52 gl_test:   mrt4 scissor clear attachment 3 inside = 0xff00ffff  want 0xffff00ff
+23:15:52 gl_test:   mrt4 scissor clear attachment 3 outside = 0xff00ffff  want 0xff00ffff
+23:15:52 gl_test:   mrt4 scissor clear attachment 0 = 0xff0000ff  want 0xff0000ff
+23:15:52 yakogl/v3d: draw refused: a colour output with no attachment slot
+23:15:52 yakogl: glDrawArrays was not recorded (-134); the frame is missing it
+23:15:52 GL error 0x502 in glDrawArrays
+23:16:06 gl_test:   mrt4 pair 16F+8+8 status = 0x8cd5  want 0x8cd5
+23:16:06 gl_test:   mrt4 pair 16F+8+8 attachment 0 = 0x00000000  want 0xff0000ff
+23:16:06 gl_test:   mrt4 pair 16F+8+8 attachment 1 = 0x00000000  want 0xff00ff00
+23:16:06 gl_test:   mrt4 pair 16F+8+8 attachment 2 = 0x00000000  want 0xffff0000
+23:16:06 gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x8cd5  want 0x8cd5 (V3D)
+23:16:06 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 0 = 0xff0000ff  want 0xff0000ff
+23:16:06 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 1 = 0xff00ff00  want 0xff00ff00
+23:16:06 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 2 = 0xffff0000  want 0xffff0000
+23:16:06 gl_test:   mrt4 over-budget 16F+16F+8+8 attachment 3 = 0xff00ffff  want 0xff00ffff
+23:16:06 gl_test: GL error 0x502 after mrt4 teardown
+23:16:06 gl_test: case 245 mrt4: FAIL
+23:16:06 gl_test: done
+23:16:06 --- the OSAL ---
+23:16:06 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x22308e ra 0x22308d qba 0x223000 qea 0x22308e
+23:16:06 FIRST FAILURE: none (no timeout)
+23:16:06 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+23:16:06 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+23:16:06 binning by interrupt (IRQ 106): 6 interrupts, 0 overflow blocks fed by the ISR
+23:16:06 carve-out: 20125696 bytes used now, 20257280 at most, of 49803264; 0 frees held
+23:16:06 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+23:16:06 carve-out find: 32 calls, 5133 map reads (160 a call, at most 1153 in one); free runs 3, longest 29576960 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+23:16:06 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 6 jobs ended; emitted 80, skipped 0; groups compared 0, mismatches 0
+23:16:06 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+23:16:06 UIFCFG 0x00000045 (read at init)
+23:16:06 log: 0 causes logged once, 0 repeats not printed
+23:16:06 --- the verdicts ---
+23:16:06 
+23:16:06 v3d_gl_test: case 245 FAIL
+23:16:06 v3d_gl_test: 0 of 1 cases passed (341 ms)
+23:16:06 v3d_gl_test: build 7819eb3e3
+23:16:06 v3d_gl_test RECORD end, build 7819eb3e3
