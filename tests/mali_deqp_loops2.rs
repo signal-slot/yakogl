@@ -50,10 +50,9 @@ mod mali_ref;
 /// the pre-RA scheduler schedules a capped block as Mesa's without the cap
 /// (sched.rs `schedule_capped`, spike-loops-rest3): the counter Mesa carries
 /// as `i + 1` leaves our step before the test and a phi copy, which the cap's
-/// pressure used to hide. `fs_wh_con_101_iterations` compiled as the counted
-/// loop past 32 passes rotated into a do-while (nir_fs.rs `rotated_loop`),
-/// which dropped the first pass's `i++`: Mesa does not peel that loop
-/// (nir_fs.rs `peels_initial_break`), and it is refused (issue #25309). `fs_do_uni_select_iteration_count`
+/// pressure used to hide. `fs_wh_con_101_iterations` is the counted loop
+/// past 32 passes Mesa does not peel (nir_fs.rs `peels_initial_break`): kept
+/// with its test at the top (`top_tested_loop`, issue #25309). `fs_do_uni_select_iteration_count`
 /// compiles since the `ub_true ? ui_three : 0` bound is a `CSEL.u32` on the
 /// bool's word (as loops' `fs_select`); it is `false`: our counter's step
 /// stands before the bound's `MOV`/`CSEL`, Mesa's after.
@@ -320,6 +319,35 @@ fn vs_wh_con_101_iterations_is_its_uniform_twin() {
         [(0x5110_c300_0000_66c0, 0x5110_c300_0010_00c0)],
         "only the cap's start differs (IADD_IMM.i32.reconverge r3, 0x0, #0x66 against #0x1000):\n{}",
         mali_ref::word_diff("vs", &c.vs.code, &u.vs.code).unwrap_or_default()
+    );
+}
+
+/// `fs_wh_con_101_iterations` (`while (i++ < 101)`, the fragment shader of
+/// `loops.while_constant_iterations.101_iterations_fragment`; issue #25309)
+/// is the program of `fs_wh_uni_unconditional_continue` with the bound 101:
+/// Mesa does not peel the counted loop's first test, so it stays at the top
+/// as its uniform twin's. Ours must be the same words but for the cap's
+/// start. The walk refused the loop (`LoopForm`) after unrolling it.
+#[test]
+fn fs_wh_con_101_iterations_is_its_uniform_twin() {
+    let con = mali_ref::Reference::load("deqp_loops2_fs_wh_con_101_iterations");
+    let uni = mali_ref::Reference::load("deqp_loops2_fs_wh_uni_unconditional_continue");
+    assert_eq!(con.vs, uni.vs);
+    let c = mali_ref::compile_pair(&con.vs, &con.fs).expect("fs_wh_con_101_iterations compiles");
+    let u = mali_ref::compile_pair(&uni.vs, &uni.fs).expect("fs_wh_uni_unconditional_continue compiles");
+    assert_eq!(
+        c.fs.code.len(),
+        u.fs.code.len(),
+        "{}",
+        mali_ref::word_diff("fs", &c.fs.code, &u.fs.code).unwrap_or_default()
+    );
+    let apart: Vec<(u64, u64)> =
+        c.fs.code.iter().zip(&u.fs.code).filter(|(x, y)| x != y).map(|(&x, &y)| (x, y)).collect();
+    assert_eq!(
+        apart,
+        [(0x5110_c300_0000_66c0, 0x5110_c300_0010_00c0)],
+        "only the cap's start differs (#0x66 against #0x1000):\n{}",
+        mali_ref::word_diff("fs", &c.fs.code, &u.fs.code).unwrap_or_default()
     );
 }
 

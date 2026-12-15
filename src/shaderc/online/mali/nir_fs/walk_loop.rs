@@ -293,6 +293,25 @@ pub(super) fn rotated_loop(
     body: ir::Range,
     locals: &[[Val; 4]; MAX_LOCALS],
 ) -> Option<usize> {
+    counted_past_limit(f, m, body, locals).and_then(|(k, peeled)| peeled.then_some(k))
+}
+
+/// A counted loop past [`MAX_UNROLL_ITERATIONS`] that Mesa does not peel
+/// (`while (i++ < 101) res = res.yzwx;`): kept as written, its test at the
+/// top as its uniform twin's (deqp_loops2_fs_wh_uni_unconditional_continue),
+/// the cap's start the only other word.
+pub(super) fn top_tested_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[Val; 4]; MAX_LOCALS]) -> bool {
+    counted_past_limit(f, m, body, locals).is_some_and(|(_, peeled)| !peeled)
+}
+
+/// The test's place in a counted loop past [`MAX_UNROLL_ITERATIONS`] and
+/// whether Mesa peels it into a do-while ([`rotated_loop`]).
+fn counted_past_limit(
+    f: &Fs<'_>,
+    m: &Module<'_>,
+    body: ir::Range,
+    locals: &[[Val; 4]; MAX_LOCALS],
+) -> Option<(usize, bool)> {
     let nodes = m.nodes_of(body);
     let k = nodes.iter().position(|n| !matches!(n, Node::Instr(_)))?;
     let Node::If { cond, then_, else_ } = nodes[k] else { return None };
@@ -322,7 +341,10 @@ pub(super) fn rotated_loop(
      * test is the body's last node: no step follows it, `peels_initial_break`
      * has nothing to peel and says `Some(false)`, yet the rotation is the
      * identity (b7b649fcd refused those; the vertex walk guards the same case) */
-    (k + 1 == nodes.len() || peels_initial_break(m, &nodes[..k], &nodes[k + 1..]) == Some(true)).then_some(k)
+    if k + 1 == nodes.len() {
+        return Some((k, true));
+    }
+    peels_initial_break(m, &nodes[..k], &nodes[k + 1..]).map(|p| (k, p))
 }
 
 /// Whether Mesa's `opt_loop_peel_initial_break` (nir_opt_loop.c:413-490)
