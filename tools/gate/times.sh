@@ -53,15 +53,14 @@ printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverd
 STALL_S=${YAKOGL_CHECK_STALL_S:-900}
 [[ $STALL_S =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: YAKOGL_CHECK_STALL_S '$STALL_S' is not a count of seconds"; exit 2; }
 WATCH_PID=
-# stop_watch ends the watcher with SIGTERM. Without a trap bash died at
-# once, also inside `$(date +%s)`: the substitution's pipe closed under the
-# running date, which then wrote "date: write error: Broken pipe" into the
-# run's log (SIGPIPE is ignored on the runners; PR #25255's gate, the --jobs
-# self-test's one-job log, issue #25616). bash runs a trap only after the
-# command it waits for has ended, so the watcher stops between commands.
+# The watcher stops by itself at its next look once summary has left
+# $ROWS/watch.stop (or check.sh has ended); nothing signals it. A signal
+# would cut it in the middle of a command: check.sh runs inside `eval`, and
+# inside a builtin bash runs a trap while it reads a command substitution,
+# so a TERM trap ended the watcher under a running `$(date +%s)`, whose
+# "date: write error: Broken pipe" then went to the run's log.
 watch_rows() {
   local main=$1 f n pid now last told label
-  trap 'exit 0' TERM
   declare -A told_at=()
   while kill -0 "$main" 2>/dev/null && [ ! -e "$ROWS/watch.stop" ]; do
     sleep 1 < /dev/null > /dev/null 2>&1
@@ -97,6 +96,5 @@ start_watch() {
 stop_watch() {
   [ -n "$WATCH_PID" ] || return 0
   : > "$ROWS/watch.stop"
-  kill "$WATCH_PID" 2>/dev/null
   WATCH_PID=
 }
