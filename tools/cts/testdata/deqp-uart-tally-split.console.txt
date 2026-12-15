@@ -1,0 +1,19 @@
+deqp: case filter 'dEQP-GLES2.functional.state_query.*'
+Test case 'dEQP-GLES2.functional.state_query.a.one'..
+deqp: Pass dEQP-GLES2.functional.state_query.a.one
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.state_query.a.two'..
+deqp: Pyakogl-wdt: ok3572_c first feed at 1000 ms
+ass dEQP-GLES2.functional.state_query.a.two
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.state_query.a.three'..
+deqp: Pass dEQP-GLES2.functional.state_query.a.thyakogl-wdt: ok3572_c first feed at 1001 ms
+ree
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.state_query.a.four'..
+deqp: Fail dEQP-GLES2.functional.state_query.a.fouyakogl-wdt: ok3572_c fir
+st feed at 1002 ms
+r
+  Fail (Fail)
+deqp: done: 3 passed, 1 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 4 cases begun, 4 with a result, 0 without
