@@ -294,7 +294,11 @@ pub(super) fn walk_if16(
         f.nir.nodes[n as usize],
         NirNode { kind: Kind::Alu(Alu::Fcmp(_) | Alu::Iand), bits: 16, width: 1, .. }
     ));
-    if !f.mask_lane(cond) && !cmp16 {
+    /* an integer compare's 32-bit mask, or the `ior` / `iand` chain of an
+     * `ivec`'s `!=` / `==` ([`Fs::mask32`]): flattened too, its colour
+     * joined at 32 bits ([`sel32`]) */
+    let int32 = !cmp16 && f.mask32(cond);
+    if !f.mask_lane(cond) && !cmp16 && !int32 {
         return Err(MaliError::ControlFlow);
     }
     let (saved_locals, saved_colour) = (f.push_locals(locals)?, f.colour);
@@ -319,7 +323,7 @@ pub(super) fn walk_if16(
         (Some(a), Some(b)) => (0..4).all(|k| a[k] == b[k] || a[k] == Val::Undef || b[k] == Val::Undef),
         (a, b) => a == b,
     };
-    if then_flow != Flow::Next || else_flow != Flow::Next || (!agree && !cmp16) {
+    if then_flow != Flow::Next || else_flow != Flow::Next || (!agree && !cmp16 && !int32) {
         return Err(MaliError::ControlFlow);
     }
     /* `nir_opt_peephole_select` takes sides of ALU work alone, at most
@@ -335,7 +339,7 @@ pub(super) fn walk_if16(
         nodes.iter().filter(|nd| !matches!(nd.kind, Kind::Input { .. })).count() <= nir::PEEPHOLE_LIMIT as usize
             && nodes.iter().all(|nd| matches!(nd.kind, Kind::Alu(_) | Kind::Uniform { .. } | Kind::Input { .. }))
     };
-    if cmp16
+    if (cmp16 || (int32 && !agree))
         && (f.nlook != looks
             || f.discards != discards
             || !alu_only(then_start, else_start)
@@ -392,6 +396,16 @@ pub(super) fn walk_if16(
          * each (cond_sequence's `out0` and `out1`: `MUX.v2i16 r1, 0x0,
          * 0x3C000000.h11, r0.h00`, `MUX.v2i16 r0, 0x3C000000.h11, 0x0,
          * r0^.h00`, then `MKVEC.v2i16`) */
+        /* the colour's own local (`gl_FragColor` read back, an `else if`'s
+         * `gl_FragColor = gl_FragColor`, layout.rs `ir_colour_local`) under
+         * an integer mask: an output temporary, joined at 32 bits as the
+         * colour is ([`sel32`]; deqp_cflow2_rnd_cond12's `CSEL.u32.eq` per
+         * lane, each narrowed at the store) */
+        if int32 && ir_colour_local(m, ir::LocalId(l as u32)) {
+            let t = f.table(then_locals)[l];
+            *lanes = sel32_lanes(f, cond, &t, lanes, join)?;
+            continue;
+        }
         let then_lanes = f.table(then_locals)[l];
         let float16 = |v: Val| matches!(v, Val::Const(k) if k != u32::MAX && f16_rtne(k).is_some()) || f.is_vsel(v);
         let whole = cmp16
@@ -446,6 +460,7 @@ pub(super) fn walk_if16(
      * undefined on the other ([`walk_if`]), else a select per lane
      * (cflow_74_ifoutput: `%6 = bcsel_pan %4, 0x3c00, 0x0`) */
     f.colour = match (then_colour, f.colour) {
+        (Some(a), Some(b)) if int32 && !agree => Some(sel32_lanes(f, cond, &a, &b, join)?),
         (Some(a), Some(b)) if cmp16 && join32(f, &a, &b) => {
             cond32(f, cond)?;
             let mut c = [Val::Undef; 4];
@@ -501,6 +516,9 @@ fn join32(f: &Fs<'_>, a: &[Val; 4], b: &[Val; 4]) -> bool {
 /// the GLSL rules (glsl.rs `sum_compares`) leave to a highp shader
 /// ([`MaliError::AlgebraicForm`]).
 fn cond32(f: &Fs<'_>, cond: Val) -> Result<(), MaliError> {
+    if f.mask32(cond) {
+        return Ok(());
+    }
     let Some((Alu::Fcmp(_), [x, y, _])) = f.alu_of(cond) else { return Err(MaliError::ControlFlow) };
     let sum_const = |v: Val| {
         matches!(f.alu_of(v), Some((Alu::Fadd, [a, b, _]))
@@ -527,21 +545,83 @@ fn sel32(f: &mut Fs<'_>, cond: Val, t: Val, e: Val, at: usize) -> Result<Val, Ma
         (Val::Undef, e) => return Ok(e),
         _ => {}
     }
-    let mut side = |v: Val| -> Result<Val, MaliError> {
-        match v {
-            Val::Const(k) if k != u32::MAX => Ok(v),
-            _ if raw32(f, v) => Ok(v),
-            _ if f.is_f16(v) && !consts16(f, v, 0) => f.widen_store(v, at),
-            /* an fp16 side with an operation of constants alone (a
-             * varying lane the link made constant, `vec4(..) - d` of
-             * deqp_cflow2_fo_basic10): Mesa keeps it an fp16 operation on a
-             * `MKVEC.v2i16` of the varying's narrowed lane and the
-             * constant, which the pairing does not build */
-            _ if f.is_f16(v) => Err(MaliError::FsOperandForm),
-            _ => Err(MaliError::ControlFlow),
-        }
+    let (t, e) = (side32(f, t, at)?, side32(f, e, at)?);
+    bcsel32(f, cond, t, e, at)
+}
+
+/// [`sel32`] of the four lanes of `t` and `e` under an integer mask
+/// ([`Fs::mask32`]), in Mesa's order: the `f2f32` of each side is one
+/// vector operation, scalarised in lane order (`nir_lower_alu_width`), the
+/// then side's before the else side's, and the `bcsel`s of the join's
+/// phis follow (deqp_ctrlres_fs_ivec_uniform_eq).
+fn sel32_lanes(f: &mut Fs<'_>, cond: Val, t: &[Val; 4], e: &[Val; 4], at: usize) -> Result<[Val; 4], MaliError> {
+    let joined = |k: usize| t[k] != e[k] && t[k] != Val::Undef && e[k] != Val::Undef;
+    /* each conversion stands at the store of the colour it converts, right
+     * after the value (comb23's `f2f32` of the else side's uniform lanes,
+     * stored before the `if`, ahead of the condition) */
+    let at_of = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, _) => usize::from(f.origin[n as usize]),
+        _ => at,
     };
-    let (t, e) = (side(t)?, side(e)?);
+    let (mut tw, mut ew) = (*t, *e);
+    for (k, v) in tw.iter_mut().enumerate() {
+        if joined(k) {
+            *v = side32(f, *v, at_of(f, *v))?;
+        }
+    }
+    for (k, v) in ew.iter_mut().enumerate() {
+        if joined(k) {
+            *v = side32(f, *v, at_of(f, *v))?;
+        }
+    }
+    let mut c = [Val::Undef; 4];
+    for (k, v) in c.iter_mut().enumerate() {
+        *v = match (t[k], e[k]) {
+            (a, b) if a == b => a,
+            (a, Val::Undef) => a,
+            (Val::Undef, b) => b,
+            _ => bcsel32(f, cond, tw[k], ew[k], at)?,
+        };
+    }
+    Ok(c)
+}
+
+/// One side's lane `v` of a [`sel32`] join, as the 32-bit `bcsel` reads it.
+fn side32(f: &mut Fs<'_>, v: Val, at: usize) -> Result<Val, MaliError> {
+    match v {
+        Val::Const(k) if k != u32::MAX => Ok(v),
+        /* an fp16 lane's product by 0.0 or -0.0: each side's lanes are
+         * scalars at the 32-bit join (`nir_lower_alu_width`), so
+         * `fmul(a, ±0.0)` is 0.0 (nir_opt_algebraic.py:277-278) where
+         * the walk's pair rule kept it beside a computed lane
+         * (deqp_ctrlres_fs_ivec_uniform_eq's `-0.0 * d.x`:
+         * `CSEL.u32.eq r0, r0^, 0x0, r4^, 0x0`) */
+        _ if f.is_f16(v)
+            && matches!(f.alu_of(v), Some((Alu::Fmul, [a, b, _]))
+                if [a, b].iter().any(|&x| matches!(x, Val::Const(0 | F32_NEG_ZERO)))) =>
+        {
+            Ok(Val::Const(0))
+        }
+        _ if raw32(f, v) => Ok(v),
+        _ if f.is_f16(v) && !consts16(f, v, 0) => f.widen_store(v, at),
+        /* an fp16 uniform's lane: `F16_TO_F32 r, u.wN.hM`
+         * (deqp_ctrlres_fs_ivec_uniform_eq's else side `l.bgra`) */
+        Val::Lane(n, _) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }) => {
+            f.widen_any(v, at)
+        }
+        /* an fp16 side with an operation of constants alone (a
+         * varying lane the link made constant, `vec4(..) - d` of
+         * deqp_cflow2_fo_basic10): Mesa keeps it an fp16 operation on a
+         * `MKVEC.v2i16` of the varying's narrowed lane and the
+         * constant, which the pairing does not build */
+        _ if f.is_f16(v) => Err(MaliError::FsOperandForm),
+        _ => Err(MaliError::ControlFlow),
+    }
+}
+
+/// The 32-bit `bcsel` of [`sel32`] over sides already as it reads them
+/// ([`side32`]), CSE'd.
+fn bcsel32(f: &mut Fs<'_>, cond: Val, t: Val, e: Val, at: usize) -> Result<Val, MaliError> {
     let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [cond, t, e], bits: 32, width: 1 };
     if let Some(i) = f.cse_node(&nd) {
         return Ok(Val::Lane(i as u16, 0));

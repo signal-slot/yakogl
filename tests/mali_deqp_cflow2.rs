@@ -52,6 +52,10 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 const LOOP_MEDIUMP: &str =
     "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)";
 
+/// The link's refusal of a varying the stages place apart
+/// (`link.rs` `MALI_LAYOUTS_DIFFER`), whole as the pair's log has it.
+const LINK_OFFSETS_B: &str =
+    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('b')";
 /// `MaliError::FsOperandForm`.
 const FS_OPERAND_FORM: &str =
     "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
@@ -67,7 +71,10 @@ const REFUSALS: &[(&str, &str)] = &[
      * operations on a `MKVEC.v2i16` of a varying's lane and the constant */
     ("fo_basic10", FS_OPERAND_FORM),
     ("rnd_cond79", CONTROL_FLOW),
-    ("rnd_cond12", CONTROL_FLOW),
+    /* the fragment `if` on `ivec2 !=` flattened since plan #494
+     * ctrl-fs-intcond (walk_if.rs `sel32_lanes`); Mesa's vertex shader
+     * stores only `b.z`, the lane the fragment shader reads, at offset 0 */
+    ("rnd_cond12", LINK_OFFSETS_B),
     /* G: a struct local's lanes carried as 32-bit phis (step 4) */
     ("kept_idx_struct", LOOP_MEDIUMP),
     /* J: two inner loops in sequence in the outer do-while (step 5) */
@@ -105,7 +112,8 @@ fn refusals_pinned() {
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(_) => moved.push(format!("{name} now compiles: add its byte compare and move it out of REFUSALS")),
             Err(e) => {
-                if e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet")) != Some(*text) {
+                let core = e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet"));
+                if core != Some(*text) && e != *text {
                     moved.push(format!("{name}: the refusal moved: {e}"));
                 }
             }
