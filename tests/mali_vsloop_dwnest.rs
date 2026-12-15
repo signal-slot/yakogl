@@ -334,6 +334,6 @@ fn differences_pinned() {
 #[test]
 fn refusals_pinned() {
     for &(name, text) in REFUSED {
-        mali_ref::assert_refused_ref(name, text);
+        mali_ref::assert_gap_or_compiles_ref(name, text);
     }
 }

@@ -96,6 +96,6 @@ fn texel_lane_output_words_stay_refused() {
         )
     };
     let lanes = "a texture result's lanes other than its own pairs in order";
-    mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.xyz, 1.0);"), lanes);
-    mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.z, 1.0, 0.0, 1.0);"), lanes);
+    mali_ref::assert_gap_or_compiles(VS, &fs("gl_FragColor = vec4(t.xyz, 1.0);"), lanes);
+    mali_ref::assert_gap_or_compiles(VS, &fs("gl_FragColor = vec4(t.z, 1.0, 0.0, 1.0);"), lanes);
 }

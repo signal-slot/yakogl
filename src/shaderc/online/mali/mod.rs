@@ -949,6 +949,12 @@ fn compile_module_on<'s>(
     order: Option<link::VaryingOrder>,
     scratch: &Arena<'s>,
 ) -> Result<StageCode<'s>, MaliError> {
+    /* a refusal a test sets, so that a test of what follows a refusal does
+     * not depend on which shapes are lowered */
+    #[cfg(test)]
+    if let Some(e) = tests::injected_refusal(m.stage) {
+        return Err(e);
+    }
     /* GLSL's do_rebalance_tree and do_algebraic, ahead of NIR (glsl.rs);
      * a mediump or lowp uniform is fp16 storage, as for the walks */
     let fp16 = |name: &str| {
@@ -2160,7 +2166,7 @@ fn compile_lowered<'s>(
          * program the shader links into, whatever its fragment shader
          * reads. `ControlFlow` names only the `if` a read keeps, and the
          * first compile stops there before it reaches the rest
-         * (random.all_features.vertex.8: Arithmetic at the fold) */
+         * (tests.rs `a_refused_vertex_retry_reports_its_own_refusal`) */
         Err(MaliError::ControlFlow) if stage == SHC_STAGE_VERTEX => {
             compile_module_on(&l.module, decls.uniforms, fs, Some(&[]), &[], order, scratch)
         }

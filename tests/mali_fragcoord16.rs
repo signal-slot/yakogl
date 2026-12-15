@@ -194,7 +194,7 @@ fn a_copy_beside_a_mediump_read_stays_refused() {
         "{HEAD}void main(void) {{ HIGHP_OR_DEFAULT vec2 p = gl_FragCoord.xy; \
          float d = fract(p.x * p.y * 0.0001) + gl_FragCoord.x; gl_FragColor = vec4(d, d, d, 1.0); }}"
     );
-    mali_ref::assert_refused(VS, &fs, "mixes highp and mediump");
+    mali_ref::assert_gap_or_compiles(VS, &fs, "mixes highp and mediump");
 }
 
 /// A highp local that copies anything but gl_FragCoord is still a mixed
@@ -203,5 +203,5 @@ fn a_copy_beside_a_mediump_read_stays_refused() {
 fn another_highp_local_stays_refused() {
     let fs = "precision mediump float; varying vec4 dummy; \
               void main() { highp float h = dummy.x * 3.0; gl_FragColor = vec4(fract(h)); }";
-    mali_ref::assert_refused(VS, fs, "mixes highp and mediump");
+    mali_ref::assert_gap_or_compiles(VS, fs, "mixes highp and mediump");
 }

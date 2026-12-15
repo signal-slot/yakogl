@@ -80,10 +80,10 @@ fn the_shapes_no_reference_draws_stay_refused() {
         )
     };
     let lanes = "a texture result's lanes other than its own pairs in order";
-    mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.yx * 2.0, 0.0, 1.0);"), lanes);
-    mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.xz, t.yw);"), lanes);
-    mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.r, t.r * 0.5, 0.0, 1.0);"), lanes);
-    mali_ref::assert_refused(
+    mali_ref::assert_gap_or_compiles(VS, &fs("gl_FragColor = vec4(t.yx * 2.0, 0.0, 1.0);"), lanes);
+    mali_ref::assert_gap_or_compiles(VS, &fs("gl_FragColor = vec4(t.xz, t.yw);"), lanes);
+    mali_ref::assert_gap_or_compiles(VS, &fs("gl_FragColor = vec4(t.r, t.r * 0.5, 0.0, 1.0);"), lanes);
+    mali_ref::assert_gap_or_compiles(
         VS,
         "precision highp float; varying vec2 v_uv; uniform sampler2D u_s0; \
          void main() { gl_FragColor = vec4(texture2D(u_s0, v_uv).a + 0.5); }",

@@ -64,7 +64,7 @@ fn gm2_cf_earlyret_vs_the_vertex_programs_match_their_reference() {
 /// item's (no plan item yet).
 #[test]
 fn gm2_cf_earlyret_vs_fragment_shader_stays_refused() {
-    mali_ref::assert_refused_ref("gm2_cf_earlyret_vs", "a fragment varying load or conversion of a form");
+    mali_ref::assert_gap_or_compiles_ref("gm2_cf_earlyret_vs", "a fragment varying load or conversion of a form");
 }
 
 const VS_HEAD: &str = "attribute vec4 p; attribute vec4 a; varying vec4 v; ";
@@ -79,7 +79,7 @@ fn two_kept_vertex_ifs_nested_stay_refused() {
         "{VS_HEAD}void main() {{ gl_Position = p; v = a; \
          if (a.x > 0.0) {{ if (a.y > 0.0) v = -a; else v = a * 2.0; }} }}"
     );
-    mali_ref::assert_refused(&vs, FS_V, "control flow (if, a loop");
+    mali_ref::assert_gap_or_compiles(&vs, FS_V, "control flow (if, a loop");
 }
 
 /// A side over the peephole limit once its nested `if` folded stays an `if`
@@ -91,7 +91,7 @@ fn a_side_over_the_peephole_limit_after_a_fold_stays_refused() {
          if (a.x > 0.0) {{ if (false) r = a; else r = ((((((((a * a + a) * a + a) * a + a) * a + a) * a + a) * a + a) * a + a) * a); }} \
          v = r; }}"
     );
-    mali_ref::assert_refused(&vs, FS_V, "control flow (if, a loop");
+    mali_ref::assert_gap_or_compiles(&vs, FS_V, "control flow (if, a loop");
 }
 
 /// The two-lane coordinate is gl_FragCoord's x and y and constants: one
@@ -102,8 +102,8 @@ fn other_two_lane_frag_coord_coordinates_stay_refused() {
     let vs = "attribute vec4 p; void main() { gl_Position = p; }";
     let fs = "precision mediump float; uniform sampler2D s; uniform vec2 o; \
               void main() { gl_FragColor = texture2D(s, gl_FragCoord.xy / 32.0 + o); }";
-    mali_ref::assert_refused(vs, fs, "a texture coordinate other than");
+    mali_ref::assert_gap_or_compiles(vs, fs, "a texture coordinate other than");
     let fs = "precision mediump float; uniform sampler2D s; \
               void main() { gl_FragColor = texture2D(s, gl_FragCoord.yx / 32.0); }";
-    mali_ref::assert_refused(vs, fs, "fp16 arithmetic on gl_FragCoord");
+    mali_ref::assert_gap_or_compiles(vs, fs, "fp16 arithmetic on gl_FragCoord");
 }

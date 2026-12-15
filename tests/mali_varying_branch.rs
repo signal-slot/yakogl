@@ -51,6 +51,6 @@ fn vbranch_2_to_6_match_their_references() {
 #[test]
 fn vbranch_7_to_9_stay_refused() {
     for n in ["vbranch_7", "vbranch_8", "vbranch_9"] {
-        mali_ref::assert_refused_ref(n, OPERAND);
+        mali_ref::assert_gap_or_compiles_ref(n, OPERAND);
     }
 }

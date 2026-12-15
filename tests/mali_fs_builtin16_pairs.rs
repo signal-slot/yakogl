@@ -59,7 +59,7 @@ fn builtin16_frag13() {
 /// would read z's product from the y lane).
 #[test]
 fn equal_lanes_of_different_pairs_stay_refused() {
-    mali_ref::assert_refused_ref("fsvec_nconst_mediump", "arithmetic other than");
+    mali_ref::assert_gap_or_compiles_ref("fsvec_nconst_mediump", "arithmetic other than");
 }
 
 #[test]

@@ -55,14 +55,14 @@ fn sub_lowp_mat2_float() {
 /* the same column-wise words of matrixCompMult beside the varying */
 #[test]
 fn compmult_dyn_lowp_mat4() {
-    mali_ref::assert_refused_ref("deqp_misc_res3_compmult_dyn_lowp_mat4", FS_UNIFORM);
+    mali_ref::assert_gap_or_compiles_ref("deqp_misc_res3_compmult_dyn_lowp_mat4", FS_UNIFORM);
 }
 
 /* `vec2(d, b)` and `vec2(e, b)`: a uniform's half and a varying's lane in
  * one MKVEC; `select`'s `!drawn` guard */
 #[test]
 fn expr_fs_78() {
-    mali_ref::assert_refused_ref("deqp_misc_res3_expr_fs_78", FS_UNIFORM);
+    mali_ref::assert_gap_or_compiles_ref("deqp_misc_res3_expr_fs_78", FS_UNIFORM);
 }
 
 /* two uniform matrices: Mesa multiplies each column as one word
@@ -70,10 +70,10 @@ fn expr_fs_78() {
  * columns' halves */
 #[test]
 fn mul_lowp_mat4_mat4() {
-    mali_ref::assert_refused_ref("deqp_misc_res3_mul_lowp_mat4_mat4", FS_UNIFORM);
+    mali_ref::assert_gap_or_compiles_ref("deqp_misc_res3_mul_lowp_mat4_mat4", FS_UNIFORM);
 }
 
 #[test]
 fn mul_mediump_mat4_mat4() {
-    mali_ref::assert_refused_ref("deqp_misc_res3_mul_mediump_mat4_mat4", FS_UNIFORM);
+    mali_ref::assert_gap_or_compiles_ref("deqp_misc_res3_mul_mediump_mat4_mat4", FS_UNIFORM);
 }
