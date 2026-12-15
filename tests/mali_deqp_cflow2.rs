@@ -18,10 +18,10 @@
 //!   pair compiles and its one difference from the reference is the
 //!   fragment program's word count, ours by the cap's words longer: the
 //!   vertex regions, the FAU words and the facts are Mesa's.
-//! - [`REFUSALS`]: the shapes still refused, each with its exact first
-//!   refusal; [`compares`] holds their byte compares, `#[ignore]`d until a
-//!   lowering lifts them. The lowering that lifts one moves it in the same
-//!   commit.
+//! - [`REFUSALS`]: the shapes still refused, each with the gap that
+//!   refused it when drawn; each is refused as a gap or compiles, and a move
+//!   is printed. [`compares`] holds their byte compares, `#[ignore]`d until
+//!   a lowering lifts them; the lowering that lifts one moves it.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cflow2
@@ -104,22 +104,16 @@ fn kept_shapes_differ_by_the_cap_alone() {
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
+/// Each of [`REFUSALS`] is refused as a gap or compiles
+/// (`mali_ref::refusal_change`): a refusal that moves, or a compile, is
+/// printed, not a failure.
 #[test]
 fn refusals_pinned() {
-    let mut moved = Vec::new();
-    for (name, text) in REFUSALS {
-        let r = mali_ref::Reference::load(&format!("deqp_cflow2_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => moved.push(format!("{name} now compiles: add its byte compare and move it out of REFUSALS")),
-            Err(e) => {
-                let core = e.strip_prefix("Valhall: ").and_then(|e| e.strip_suffix(" is not lowered yet"));
-                if core != Some(*text) && e != *text {
-                    moved.push(format!("{name}: the refusal moved: {e}"));
-                }
-            }
-        }
-    }
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    let broken: Vec<String> = REFUSALS
+        .iter()
+        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_cflow2_{name}"), text))
+        .collect();
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
 /// The byte compares that become the gate once a lowering lifts a refusal

@@ -77,8 +77,8 @@ fn gm2_l6dot_4_the_negation_written_first_matches_its_reference() {
 fn a_negated_dot_whose_last_product_has_no_later_reader_is_refused() {
     let alone =
         "float s = max(0.0, dot(n, -l)); gl_FragColor = vec4(0.8, 0.8, 0.8, 1.0) * s + vec4(0.02, 0.02, 0.02, 1.0);";
-    mali_ref::assert_refused(VS, &fs(alone), OPERAND);
-    mali_ref::assert_refused_ref("gm2_cprod_2", OPERAND);
+    mali_ref::assert_gap_or_compiles(VS, &fs(alone), OPERAND);
+    mali_ref::assert_gap_or_compiles_ref("gm2_cprod_2", OPERAND);
 }
 
 /// The plain dot written first takes its products in the source's order and

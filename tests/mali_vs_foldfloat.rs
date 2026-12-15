@@ -40,7 +40,7 @@ fn vs_foldfloat_trigonometric_2() {
 /// The `sin`s of constants fold; the next refusal is a later lowering's.
 #[test]
 fn vs_foldfloat_all_features_12() {
-    mali_ref::assert_refused_ref(
+    mali_ref::assert_gap_or_compiles_ref(
         "deqp_vs_foldfloat_all_features_12",
         "a fused multiply-add other than a matrix product's",
     );

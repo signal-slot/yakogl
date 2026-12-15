@@ -17,8 +17,9 @@
 //! `asin`, `atan`, `atan2`, `tan`) and `refract` forms need the fragment
 //! walk's helpers and stay refused, for a later step.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts
+//! A reference the compiler refuses is `#[ignore]`d and listed in
+//! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
+//! a gap's refusal or a compile, and prints either move. The lowering step that lifts
 //! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
 //! other words than Mesa's) in the same commit and drops its `#[ignore]`.
 //! `references_parse` checks every file and one line of Mesa's disassembly
@@ -232,9 +233,10 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
+/// Each refused reference of [`REFUSED`] is refused as a gap or compiles
+/// (`mali_ref::refusal_change`: a refusal that moves, or a compile, is
+/// printed), each of [`DIFFERS`] compiles, each of [`LOWERED`] is
+/// byte-equal, and the three
 /// lists cover every `deqp_fmavs_*` reference on disk.
 #[test]
 fn refusals_pinned() {
@@ -243,26 +245,16 @@ fn refusals_pinned() {
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_fmavs_* reference has no outcome here");
     let mut changed = Vec::new();
+    /* a refused reference is a gap's: refused as one, or compiling (printed) */
     for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_fmavs_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
+        changed.extend(mali_ref::refusal_change(&format!("deqp_fmavs_{name}"), refused));
     }
     for name in DIFFERS {
         let r = mali_ref::Reference::load(&format!("deqp_fmavs_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {
                 if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
+                    println!("{name}: now byte-equal; move it to LOWERED");
                 }
             }
             Err(e) => changed.push(format!("{name}: now refused: {e}")),

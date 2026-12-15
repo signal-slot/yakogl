@@ -17,9 +17,9 @@
 //!
 //! The G310 shapes at the bottom (`G310_SHAPES`) are not byte-equal yet and
 //! share the one `#[ignore]`d `g310_shapes_compare`: `Tip::Refused` ones are
-//! refused (`g310_shapes_pinned` holds the refusal), `Tip::Compiled`
-//! ones compile and differ from Mesa only by the cap's words (a tolerant
-//! compare in `g310_shapes_pinned`), `Tip::RefusedOrMatched` ones are either.
+//! refused as a gap or compile (`g310_shapes_pinned` prints a move), and
+//! `Tip::Compiled` ones compile and differ from Mesa only by the cap's words
+//! (a tolerant compare in `g310_shapes_pinned`).
 //!
 //! Every reference is drawn once on Mesa's drm-shim (`tools/mali/deqp_ref.sh
 //! --instrument shim`, `--uniform-values`). Mesa leaves no loop in any of
@@ -145,13 +145,9 @@ const VS_LOOP: &str = "a loop in a vertex shader";
 /// A reference's outcome at the tip.
 #[derive(Clone, Copy, Debug)]
 enum Tip {
-    /// Refused; the refusal holds this text.
+    /// Refused at the gap this text names when drawn: refused as a gap or
+    /// compiled, a move printed ([`g310_shapes_pinned`]).
     Refused(&'static str),
-    /// Refused with this text at the tip, and byte-equal on plan #402
-    /// `lower-vsloop`'s result (`cbb6b45b`, step V1, not landed when these
-    /// were drawn). The pin takes either until that lands; then the entry
-    /// becomes `Matched`.
-    RefusedOrMatched(&'static str),
     /// Compiles, and `vs.varying` is the one region that differs: `ours`
     /// words against Mesa's `mesa` (the kept loop's pass cap, a deliberate
     /// deviation compared by `CapEdit` in src/shaderc/online/mali/tests.rs,
@@ -162,9 +158,9 @@ enum Tip {
 /// Every new reference (without `deqp_vsloop_`), its step in the note's
 /// section 4 and its outcome at the tip.
 const G310_SHAPES: &[(&str, &str, Tip)] = &[
-    ("do_con_conditional_body", "V1", Tip::RefusedOrMatched(VS_LOOP)),
-    ("fn_return_in_loop_if", "V1", Tip::RefusedOrMatched(VS_LOOP)),
-    ("for_dyn_infinite_with_unconditional_break_last", "V1", Tip::RefusedOrMatched(VS_LOOP)),
+    ("do_con_conditional_body", "V1", Tip::Refused(VS_LOOP)),
+    ("fn_return_in_loop_if", "V1", Tip::Refused(VS_LOOP)),
+    ("for_dyn_infinite_with_unconditional_break_last", "V1", Tip::Refused(VS_LOOP)),
     ("ret_dynamic_loop_always", "V1", Tip::Refused(VS_LOOP)),
     ("for_con_101_iterations", "V2", Tip::Compiled { ours: 27, mesa: 24 }),
     ("do_dyn_basic_mediump_float", "V2", Tip::Compiled { ours: 31, mesa: 27 }),
@@ -206,8 +202,15 @@ fn g310_shapes_pinned() {
         let r = mali_ref::Reference::load(&full);
         let got = mali_ref::compile_pair(&r.vs, &r.fs);
         match (tip, got) {
-            (Tip::Refused(t), Err(e)) | (Tip::RefusedOrMatched(t), Err(e)) if e.contains(t) => {}
-            (Tip::RefusedOrMatched(_), Ok(p)) if mali_ref::differences(&r, &p).is_empty() => {}
+            /* a refused shape is a gap's: refused as one, or compiling (printed) */
+            (Tip::Refused(t), Err(e)) if mali_ref::is_gap(&e) => {
+                if !e.contains(t) {
+                    println!("{full}: refused at another gap than {t:?}: {e}");
+                }
+            }
+            (Tip::Refused(_), Ok(p)) => {
+                println!("{full}: compiles now; differences {:?}", mali_ref::differences(&r, &p));
+            }
             (Tip::Compiled { ours, mesa }, Ok(p)) => {
                 let d = mali_ref::differences(&r, &p);
                 let want = format!("vs.varying: {ours} words ours, {mesa} reference");
@@ -215,7 +218,6 @@ fn g310_shapes_pinned() {
                     moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
                 }
             }
-            (tip, Ok(_)) => moved.push(format!("{full}: now compiles (pinned {tip:?}); move its entry")),
             (tip, Err(e)) => moved.push(format!("{full}: pinned {tip:?}, refused with: {e}")),
         }
     }

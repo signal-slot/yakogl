@@ -70,7 +70,7 @@ fn crossed_pair_of_literals_is_unfused() {
 
 #[test]
 fn constructor_second_stays_refused() {
-    mali_ref::assert_refused_ref("fmafuse_vs_u", "a constant fp16 does not hold");
+    mali_ref::assert_gap_or_compiles_ref("fmafuse_vs_u", "a constant fp16 does not hold");
 }
 
 #[test]

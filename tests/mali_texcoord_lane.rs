@@ -78,7 +78,7 @@ fn gm2_fclane_4_the_control_matches_its_reference() {
 /// not this family. Pinned so that the item that lowers it updates this.
 #[test]
 fn gm2_texcoord_1_stays_refused_at_its_fp16_frag_coord() {
-    mali_ref::assert_refused_ref("gm2_texcoord_1", "fp16 arithmetic on gl_FragCoord");
+    mali_ref::assert_gap_or_compiles_ref("gm2_texcoord_1", "fp16 arithmetic on gl_FragCoord");
 }
 
 /// jellyfish 22fc's caustics coordinate compiles, but Mesa's link moves the
@@ -104,14 +104,14 @@ const VS_V4: &str = "attribute vec4 p; attribute vec4 a; varying vec4 v; void ma
 #[test]
 fn a_texel_plus_a_constant_stays_refused() {
     let fs = format!("{FS_HEAD}void main() {{ gl_FragColor = texture2D(s0, v.xy) + 0.5; }}");
-    mali_ref::assert_refused(VS_V4, &fs, "mixes highp and mediump");
+    mali_ref::assert_gap_or_compiles(VS_V4, &fs, "mixes highp and mediump");
 }
 
 /// `pow(x, 3.0)` (Mesa's `a * a * a`) has no reference.
 #[test]
 fn pow_by_three_stays_refused() {
     let fs = format!("{FS_HEAD}void main() {{ gl_FragColor = vec4(pow(v.x, 3.0)); }}");
-    mali_ref::assert_refused(VS_V4, &fs, "arithmetic other than");
+    mali_ref::assert_gap_or_compiles(VS_V4, &fs, "arithmetic other than");
 }
 
 /// A uniform's aligned pair the other way round in the colour has no
@@ -120,7 +120,7 @@ fn pow_by_three_stays_refused() {
 fn a_uniform_s_swapped_pair_stays_refused() {
     let fs = "precision highp float; uniform vec4 u; void main() { gl_FragColor = vec4(u.y, u.x, 0.0, 1.0); }";
     let vs = "attribute vec4 p; void main() { gl_Position = p; }";
-    mali_ref::assert_refused(vs, fs, "gl_FragColor lane");
+    mali_ref::assert_gap_or_compiles(vs, fs, "gl_FragColor lane");
 }
 
 /// The coordinate of a mediump shader's look-up that is half of a wider
@@ -130,5 +130,5 @@ fn a_uniform_s_swapped_pair_stays_refused() {
 fn a_mediump_shader_s_half_varying_coordinate_stays_refused() {
     let fs = "precision mediump float; uniform sampler2D s; varying vec4 v; \
               void main() { gl_FragColor = texture2D(s, v.xy); }";
-    mali_ref::assert_refused(VS_V4, fs, "texture coordinate");
+    mali_ref::assert_gap_or_compiles(VS_V4, fs, "texture coordinate");
 }

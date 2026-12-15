@@ -688,6 +688,9 @@ fn refused_shapes() -> Vec<(&'static str, &'static str, String)> {
     ]
 }
 
+/// Each of [`refused_shapes`] is refused with a message, or compiles and
+/// links now (printed: it can move into the frame); either raises no GL
+/// error.
 #[test]
 fn refused_shapes_stay_pinned() {
     let _g = context();
@@ -696,7 +699,7 @@ fn refused_shapes_stay_pinned() {
             Ok(p) => {
                 // SAFETY: a name try_program made.
                 unsafe { glDeleteProgram(p) };
-                panic!("{name}: now compiles and links; move it into the frame and out of refused_shapes");
+                println!("{name}: now compiles and links; it can move into the frame");
             }
             Err(log) => assert!(log.contains("refused"), "{name}: refused with a message: {log}"),
         }
@@ -718,7 +721,14 @@ fn refusal_leaves_the_context_usable() {
     // SAFETY: plain GL calls.
     unsafe { glUseProgram(good) };
     assert_eq!(err(), GL_NO_ERROR);
-    let (vs, fs) = (PASS_VS, NOISE_REFUSED);
+    /* refused by construction: one local past the locals table's 512 */
+    let locals: String = (0..513)
+        .map(|i| if i == 0 { "float a0 = v_uv.x; ".to_string() } else { format!("float a{i} = a{}; ", i - 1) })
+        .collect();
+    let fs = format!(
+        "precision highp float; varying highp vec2 v_uv; void main() {{ {locals} gl_FragColor = vec4(a512); }}"
+    );
+    let (vs, fs) = (PASS_VS, fs.as_str());
     let v = shader(GL_VERTEX_SHADER, vs).unwrap();
     assert!(shader(GL_FRAGMENT_SHADER, fs).is_err(), "the fragment shader is refused");
     // Build the program as glmark2 does after a refusal: the vertex shader

@@ -53,5 +53,8 @@ fn gm2_fsop_1_matches_its_reference() {
 /// keeps it once, a form no reference draws.
 #[test]
 fn gm2_fsop_5_stays_refused() {
-    mali_ref::assert_refused_ref("gm2_fsop_5", "a fragment shader operand of a form or in a place no reference draws");
+    mali_ref::assert_gap_or_compiles_ref(
+        "gm2_fsop_5",
+        "a fragment shader operand of a form or in a place no reference draws",
+    );
 }

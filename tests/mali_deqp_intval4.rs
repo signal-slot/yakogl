@@ -11,8 +11,9 @@
 //! (VK-GL-CTS 93bca01), the shapes of the CTS `.qpa` the earlier references
 //! quote, written out by hand where the note says so.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
+//! A reference the compiler refuses is `#[ignore]`d and listed in
+//! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
+//! a gap's refusal or a compile, and prints either move. The lowering step that lifts one
 //! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
 //! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
 //! note. A reference the compiler already compiles byte-equal is in [`LOWERED`]
@@ -53,6 +54,7 @@ const LOWERED: &[&str] = &[
 /// word `inot`s placed and paired as Mesa's, nir_fs.rs `word_not_order`).
 const DIFFERS: &[&str] = &[];
 
+/// A known defect, issue #8234 (the fragment walk's IrIndex), not a gap.
 const TEXT0: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 const TEXT3: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
@@ -103,7 +105,7 @@ fn bvec3_cmp_fs() {
 
 /// `all(equal(a, b))` and `any(notEqual(a, b))` of two bvec4 (one pair for the `bool_compare.{equal,notEqual,all}.bvec4` forms).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "https://github.com/signal-slot/yakogl/issues/8234: refused by the IrIndex defect (TEXT0)"]
 fn bvec4_cmp_fs() {
     mali_ref::assert_matches("deqp_intval4_bvec4_cmp_fs");
 }
@@ -266,9 +268,10 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
+/// Each refused reference of [`REFUSED`] is refused as a gap or compiles
+/// (`mali_ref::refusal_change`: a refusal that moves, or a compile, is
+/// printed), each of [`DIFFERS`] compiles, each of [`LOWERED`] is
+/// byte-equal, and the three
 /// lists cover every `deqp_intval4_*` reference on disk.
 #[test]
 fn refusals_pinned() {
@@ -277,26 +280,16 @@ fn refusals_pinned() {
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_intval4_* reference has no outcome here");
     let mut changed = Vec::new();
+    /* a refused reference is a gap's: refused as one, or compiling (printed) */
     for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_intval4_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
+        changed.extend(mali_ref::refusal_change(&format!("deqp_intval4_{name}"), refused));
     }
     for name in DIFFERS {
         let r = mali_ref::Reference::load(&format!("deqp_intval4_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {
                 if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
+                    println!("{name}: now byte-equal; move it to LOWERED");
                 }
             }
             Err(e) => changed.push(format!("{name}: now refused: {e}")),

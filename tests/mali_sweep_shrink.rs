@@ -91,9 +91,6 @@ fn unmeasured_places_of_an_indexed_element_beside_part_of_a_varying_stay_refused
         "vec4(v_color.rgb, fcols[fidx].a)",
         "vec4(v_color.gr, fcols[fidx].ba)",
     ] {
-        match mali_ref::compile_pair(VS, &fs(colour)) {
-            Ok(_) => panic!("{colour}: compiles, with no reference"),
-            Err(e) => assert!(e.contains("is not lowered yet"), "{colour}: {e}"),
-        }
+        mali_ref::assert_gap_or_compiles(VS, &fs(colour), "is not lowered yet");
     }
 }

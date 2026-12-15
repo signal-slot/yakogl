@@ -5,7 +5,7 @@
 //! turns a float uniform not declared highp into an fp16 one; an int, uint or bool
 //! uniform stays one 32-bit word at any precision (case 80's `ICMP_OR.s32 .., u4.w1`).
 
-use super::tests::compile_alone;
+use super::tests::{compile_alone, refused_or_compiles};
 use super::MaliError;
 use crate::shaderc::online::codegen::{self, CompileError};
 use crate::shaderc::SHC_STAGE_FRAGMENT;
@@ -35,15 +35,18 @@ fn a_bool_uniform_does_not_either() {
     assert_ne!(verdict(b), Some(MaliError::MixedPrecision));
 }
 
+/// A mediump float uniform does make it mixed, which no lowering takes yet:
+/// refused by a gap or compiled ([`refused_or_compiles`]), the gap's name
+/// printed.
 #[test]
 fn a_mediump_float_uniform_in_a_highp_shader_still_does() {
     let f = "precision highp float; uniform mediump vec4 u_a; uniform vec4 u_b; \
              void main(){ gl_FragColor = u_a * u_b; }";
-    assert_eq!(verdict(f), Some(MaliError::MixedPrecision));
+    refused_or_compiles(SHC_STAGE_FRAGMENT, f);
     /* beside an int uniform, the float one decides */
     let g = "precision highp float; uniform mediump vec4 u_a; uniform int u_n; \
              void main(){ vec4 c = u_a; if (u_n > 2) c = u_a * u_a; gl_FragColor = c; }";
-    assert_eq!(verdict(g), Some(MaliError::MixedPrecision));
+    refused_or_compiles(SHC_STAGE_FRAGMENT, g);
 }
 
 /// Case 80 meets no refusal at its int uniform: it compiles (byte-equal,

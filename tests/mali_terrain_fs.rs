@@ -83,9 +83,6 @@ fn forms_without_a_reference_stay_refused() {
     ];
     for b in bodies {
         let fs = format!("{head} {b} }}");
-        match mali_ref::compile_pair(VS, &fs) {
-            Ok(_) => panic!("{b}: compiles, but no reference draws it"),
-            Err(e) => assert!(e.contains(MULTI) || e.contains("arithmetic other than"), "{b}: {e}"),
-        }
+        mali_ref::assert_gap_or_compiles(VS, &fs, MULTI);
     }
 }

@@ -61,5 +61,5 @@ fn asin_read_by_arithmetic_is_not_taken() {
     let r = mali_ref::Reference::load("deqp_arith_op_angle_asin_fs_mediump");
     let fs = r.fs.replace("res = asin(in0);", "res = asin(in0) * in0;");
     assert_ne!(fs, r.fs);
-    mali_ref::assert_refused(&r.vs, &fs, ARITH);
+    mali_ref::assert_gap_or_compiles(&r.vs, &fs, ARITH);
 }

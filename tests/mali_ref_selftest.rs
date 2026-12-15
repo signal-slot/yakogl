@@ -4,8 +4,9 @@
 //! program against an expect.json reference. Two references the compiler
 //! already matches (`tools/mali/testdata/cases.txt`: `tri` and
 //! `tri_varying`, every region `equal`), a changed shader that must differ,
-//! one refused shape, the uniform words of each GL type, and the struct
-//! member values of the `deqp_fclane2_*` references against gl_ref.py's
+//! one refused shape and the gap-or-compile check, the uniform words of
+//! each GL type, and the struct member values of the `deqp_fclane2_*`
+//! references against gl_ref.py's
 //! (python3, a `GAP` without it) and against the words of their FAU.
 //!
 //! ```text
@@ -51,12 +52,29 @@ fn a_point_size_shader_is_compared_by_its_no_psiz_program() {
     assert!(d.is_empty(), "{}", d.join("\n"));
 }
 
+/// A shape refused by construction: one local past the locals table's
+/// 512 (nir.rs `MAX_LOCALS`), whatever the back end lowers.
 #[test]
 fn a_refused_shape_stays_refused() {
-    /* a vertex loop of a run-time bound that stores an output */
+    let locals: String = (0..513)
+        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
+        .collect();
+    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
+    let fs = "precision mediump float; void main(){ gl_FragColor = vec4(1.0); }";
+    mali_ref::assert_refused(&vs, fs, "a shader with more than 256 local variables");
+}
+
+/// A gap's shape passes [`mali_ref::assert_gap_or_compiles`] refused or
+/// compiled: a vertex loop of a run-time bound that stores an output, and a
+/// pair that compiles.
+#[test]
+fn a_gap_or_a_compile_both_pass() {
     let vs = "attribute vec2 pos; uniform int n; void main(){ for (int i = 0; i < n; i++) gl_Position = vec4(pos, 0.0, 1.0); }";
     let fs = "precision mediump float; void main(){ gl_FragColor = vec4(1.0); }";
-    mali_ref::assert_refused(vs, fs, "a loop in a vertex shader");
+    mali_ref::assert_gap_or_compiles(vs, fs, "a loop in a vertex shader");
+    let r = mali_ref::Reference::load("tri");
+    mali_ref::assert_gap_or_compiles(&r.vs, &r.fs, "anything");
+    mali_ref::assert_gap_or_compiles_ref("tri", "anything");
 }
 
 #[test]
