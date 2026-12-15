@@ -605,6 +605,82 @@ pub(super) fn floats_whole(m: &Module<'_>, nodes: &[Node]) -> bool {
     })
 }
 
+impl Fs<'_> {
+    /// The `vec2` of a carried pair whose second lane is dead
+    /// ([`walk_kept_loop`]'s `dead_high`): the pair `x`, `y` as the live
+    /// code has it ([`Fs::pair16`], one conversion of an input's two lanes
+    /// shared with the body's `res = coords`), its first half beside a zero
+    /// (`U16_TO_U32 r2, r1.h0`).
+    fn live_half16(&mut self, x: Val, y: Val, at: usize) -> Result<Val, MaliError> {
+        let Val::Lane(p, _) = self.pair16(x, y, at)? else { return Err(MaliError::LoopMediump) };
+        self.pair16(Val::Lane(p, 0), Val::Const(0), at)
+    }
+}
+
+/// Kept loop `body` stands in no other loop: what runs after it is the
+/// instructions after its own (an unrolled loop around it would run the
+/// earlier ones again).
+fn top_level_loop(m: &Module<'_>, body: ir::Range) -> bool {
+    let Some(k) = m.nodes.iter().position(|n| matches!(*n, Node::Loop { body: b, .. } if b == body)) else {
+        return false;
+    };
+    let k = k as u32;
+    !m.nodes
+        .iter()
+        .any(|n| matches!(*n, Node::Loop { body: b, .. } if b != body && (b.first..b.first + b.len).contains(&k)))
+}
+
+/// The last IR instruction of run `nodes`, the runs it holds included
+/// (a `while` body's inner loop comes after its own instructions).
+fn last_instr(m: &Module<'_>, nodes: &[Node]) -> Option<usize> {
+    nodes
+        .iter()
+        .filter_map(|n| match *n {
+            Node::Instr(id) => Some(id.0 as usize),
+            Node::If { then_, else_, .. } => last_instr(m, m.nodes_of(then_)).max(last_instr(m, m.nodes_of(else_))),
+            Node::Loop { body, .. } => last_instr(m, m.nodes_of(body)),
+            _ => None,
+        })
+        .max()
+}
+
+/// The lanes of local `l` an instruction after loop `body` reads, over
+/// every read of the whole local (an indexed one, or a reader other than
+/// a store or a lane-wise operation, reads all four).
+fn lanes_read_after(m: &Module<'_>, l: usize, body: ir::Range) -> u8 {
+    let Some(last) = last_instr(m, m.nodes_of(body)) else { return 0xf };
+    let mut seen = 0u8;
+    for (i, op) in m.instrs.iter().enumerate().skip(last + 1) {
+        let ir::Op::LoadLocal { local, index, .. } = *op else { continue };
+        if local.0 as usize != l {
+            continue;
+        }
+        if index.is_some() {
+            return 0xf;
+        }
+        let v = ir::ValueId(i as u32);
+        for (j, op) in m.instrs.iter().enumerate() {
+            let w = match *op {
+                ir::Op::StoreLocal { write_mask, .. } => write_mask,
+                /* a reduction (`dot`, `any`, `all`) reads more lanes than
+                 * it makes: all four */
+                ir::Op::Alu(a, _) if a.result_comps(4) == 4 => ((1u16 << m.comps_of(ir::ValueId(j as u32))) - 1) as u8,
+                _ => 0xf,
+            };
+            op.for_each_src(|s| {
+                if s.val == v {
+                    for c in 0..4 {
+                        if w >> c & 1 != 0 {
+                            seen |= 1 << (s.swizzle[c] & 3);
+                        }
+                    }
+                }
+            });
+        }
+    }
+    seen
+}
+
 /// A loop stands in a side of one of the `if`s of run `nodes`.
 pub(super) fn loops_under_ifs(m: &Module<'_>, nodes: &[Node]) -> bool {
     nodes.iter().any(|n| match *n {
@@ -710,7 +786,10 @@ pub(super) fn walk_kept_loop(
      * do-whiles in sequence (Mesa's out-of-SSA copies between them differ:
      * deqp_loops2_fs_do_uni_sequence, deqp_cflow2_kept_dw_seq) and an outer
      * body storing a float beside its inner loop (the `tricky_dataflow`
-     * forms, [`stores_float`]) are not lowered, nor one reading a local
+     * forms, [`stores_float`]) are not lowered, but for whole `vec4`s
+     * stored before the only inner loop (`res = coords`:
+     * deqp_loops2_fs_*_nested_tricky_dataflow_1, the outer phis' copies
+     * the live halves, `dead_high` below), nor one reading a local
      * array by its counter (Mesa unrolls it by the array's length with
      * guards on the bound, [`guessed_trips`];
      * deqp_loops2_fs_idx_tmp_float_dldl) */
@@ -728,10 +807,17 @@ pub(super) fn walk_kept_loop(
             };
             let seq = inner().count() > 1;
             /* a float stored before the inner loop only where the body
-             * opens with it (a do-while's, dw_tricky1's `res = coords`) */
+             * opens with it (a do-while's, dw_tricky1's `res = coords`), or
+             * whole `vec4`s before the only inner loop and none after it
+             * (a `for`'s or `while`'s `res = coords` after its test:
+             * deqp_loops2_fs_for_uni_nested_tricky_dataflow_1) */
             let stores = || {
                 let k = nodes.iter().position(|n| !matches!(n, Node::Instr(_))).unwrap_or(0);
                 let opens = matches!(nodes[k], Node::Loop { .. });
+                let at = nodes.iter().position(|n| matches!(n, Node::Loop { .. })).unwrap_or(0);
+                if !seq && !opens && floats_whole(m, &nodes[..at]) && !stores_float(m, &nodes[at..]) {
+                    return false;
+                }
                 stores_float(m, if opens { &nodes[k..] } else { nodes })
             };
             (f.nir.nloops > 0 && do_while(body))
@@ -794,6 +880,20 @@ pub(super) fn walk_kept_loop(
     order[..nl].sort_unstable();
     let mut phis = [(0u16, 0u16, 0u8); MAX_LOCALS * 4];
     let mut nphi = 0;
+    /* a pair's second lane the header's value never reaches a reader of:
+     * the body stores it before any read of the local, and nothing after
+     * a loop no other loop holds reads it. `nir_opt_shrink_vectors` makes
+     * the phi's `vec2` sources `vec2(x, undef)`, the undef zero
+     * (`nir_lower_undef_to_zero`), so the copies into the header are
+     * `U16_TO_U32` of the live half (`bi_lower_mkvec_swz`), not a whole
+     * `MOV.i32` (deqp_loops2_fs_{for_uni,for_dyn,wh_uni}_nested_tricky_dataflow_1:
+     * `res = coords` before the inner loop, `res.rgb` after the outer one,
+     * `U16_TO_U32 r2, r1.h0` before it, `U16_TO_U32 r2, r2^.h0` after the
+     * inner loop) */
+    let top = top_level_loop(m, body);
+    let dead_high =
+        |l: usize, c: usize| top && declared_in(m, nodes, l, c + 1) && lanes_read_after(m, l, body) & (2 << c) == 0;
+    let mut dead = [0u8; MAX_LOCALS];
     for &(_, l) in &order[..nl] {
         let l = usize::from(l);
         let undef = undef_lanes[l];
@@ -830,10 +930,14 @@ pub(super) fn walk_kept_loop(
             let pair = bits == 16 && c % 2 == 0 && masks[l] & (2 << c) != 0 && locals[l][c + 1] != Val::Undef;
             if pair {
                 f.nir.cur = pre;
+                if dead_high(l, c) {
+                    dead[l] |= 2 << c;
+                }
                 /* a pair of undefined lanes (zero, above): the 32-bit
                  * zero word (`IADD_IMM.i32 r1, 0x0, #0x0`) */
                 let w = match (v, locals[l][c + 1]) {
                     (Val::Const(0), Val::Const(0)) if undef & (3 << c) == 3 << c => Ok(Val::Const(0)),
+                    (x, y) if dead[l] & (2 << c) != 0 => f.live_half16(x, y, last),
                     (x, y) => f.pair16(x, y, last),
                 };
                 f.nir.cur = header;
@@ -921,7 +1025,8 @@ pub(super) fn walk_kept_loop(
                     }
                 }
             }
-            let w = f.pair16(v0, v1, at)?;
+            let w =
+                if dead[usize::from(l)] & (2 << c) != 0 { f.live_half16(v0, v1, at)? } else { f.pair16(v0, v1, at)? };
             f.nir.nodes[id as usize].src[1] = w;
         }
     }

@@ -159,6 +159,14 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_uni_sequence", true),
     ("fs_wh_uni_nested_sequence", true),
     ("fs_wh_uni_sequence", true),
+    /* plan #494 fix-lp3-tricky1 (LP3 G2): `nested_tricky_dataflow_1`, a
+     * `for`/`while` outer body resetting the pair before its only inner
+     * loop, the outer phi's copies the live halves (`U16_TO_U32`), compared
+     * with `CapEdit` in src/shaderc/online/mali/cflow2_tests.rs (with
+     * deqp_loops_l2_wh_dyn_nested_tricky_dataflow_1) */
+    ("fs_for_dyn_nested_tricky_dataflow_1", true),
+    ("fs_for_uni_nested_tricky_dataflow_1", true),
+    ("fs_wh_uni_nested_tricky_dataflow_1", true),
     ("vs_do_con_101_iterations", true),
     ("vs_do_dyn_basic_highp_float", false),
     ("vs_do_dyn_sequence", true),
@@ -356,8 +364,6 @@ const OPEN_STEPS: &[(&str, &str)] = &[
     ("fs_do_dyn_mixed_break_continue", "LP2"),
     ("fs_do_uni_sequence", "LP3"),
     ("fs_do_uni_nested_sequence", "LP3"),
-    ("fs_for_dyn_nested_tricky_dataflow_1", "LP3"),
-    ("fs_wh_uni_nested_tricky_dataflow_1", "LP3"),
     ("fs_wh_uni_nested_tricky_dataflow_2", "LP3"),
     ("fs_do_uni_nested_tricky_dataflow_2", "LP3"),
     ("fs_do_dyn_nested_tricky_dataflow_2", "LP3"),

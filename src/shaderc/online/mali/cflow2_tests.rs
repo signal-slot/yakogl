@@ -791,3 +791,132 @@ fn loops2_fs_wh_uni_nested_sequence_is_mesa_26_2_1_with_the_loop_cap() {
         ],
     );
 }
+
+/* LP3 G2 (plan #494 fix-lp3-tricky1; docs/notes/mali-loops2-lowering.md):
+ * `nested_tricky_dataflow_1`, a `for`/`while` outer body resetting the
+ * pair (`res = coords`) before its only inner loop (nir_fs/walk_loop.rs
+ * `walk_kept_loop`'s gate and its `dead_high`). The outer phi of `res.zw`
+ * carries `res.z` alone (`res.rgb` read after the loop): the copies into
+ * the outer header are `U16_TO_U32` of the live half, `res.xy`'s a whole
+ * `MOV.i32` */
+
+/// `for (i < ui_three) { res = coords; for (j < ui_two) res = res.yzwx; }`:
+/// `U16_TO_U32 r2, r1.h0` and `MOV.i32 r3, r0` before the outer loop,
+/// `MOV.i32 r2, r0`, `MOV.i32 r3, r1` for `res = coords`, the inner
+/// header's two copies, `U16_TO_U32 r2, r2^.h0` and `MOV.i32 r3, r6^` on the
+/// outer back edge. Each loop has its own cap.
+#[test]
+fn loops2_fs_for_uni_nested_tricky_dataflow_1_is_mesa_26_2_1_with_the_loop_cap() {
+    check(
+        reference!("deqp_loops2_fs_for_uni_nested_tricky_dataflow_1"),
+        &[
+            CapEdit::Fix(5, 0x0110c400000000c0), // IADD_IMM.i32 r4, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r4, 0x0, #0x0)
+            CapEdit::Add(6, 0x5110c500001000c0), // IADD_IMM.i32.reconverge r5, 0x0, #0x1000
+            CapEdit::Add(7, 0x0110c5ffffffff45), // IADD_IMM.i32 r5, r5^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c60480c0c005), // ICMP_OR.s32.lt.m1 r6, r5, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f8c60280468504), // ICMP_OR.s32.ge.m1 r6, r4, u2.w1, r6^ (Mesa: ICMP_OR.s32.ge.m1 r5, r4, u2.w1, 0x0)
+            CapEdit::Fix(10, 0x501fc02000001246), // BRANCHZ.reconverge r6^.h0, offset:18 (Mesa: BRANCHZ.reconverge r5^.h0, offset:15)
+            CapEdit::Fix(13, 0x0110c600000000c0), // IADD_IMM.i32 r6, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r5, 0x0, #0x0)
+            CapEdit::Add(14, 0x5110c700001000c0), // IADD_IMM.i32.reconverge r7, 0x0, #0x1000
+            CapEdit::Fix(15, 0x0091c80000000042), // MOV.i32 r8, r2^ (Mesa: MOV.i32 r6, r2^)
+            CapEdit::Add(17, 0x0110c7ffffffff47), // IADD_IMM.i32 r7, r7^, #0xFFFFFFFF
+            CapEdit::Add(18, 0x00f8c30480c0c007), // ICMP_OR.s32.lt.m1 r3, r7, 0x0, 0x0
+            CapEdit::Fix(19, 0x00f8c30280438406), // ICMP_OR.s32.ge.m1 r3, r6, u2.w0, r3^ (Mesa: ICMP_OR.s32.ge.m1 r3, r5, u2.w0, 0x0)
+            CapEdit::Fix(21, 0x00a1c30010050802), // MKVEC.v2i16 r3, r2.h1, r8.h0 (Mesa: MKVEC.v2i16 r3, r2.h1, r6.h0)
+            CapEdit::Fix(22, 0x00a1c20010054248), // MKVEC.v2i16 r2, r8^.h1, r2^.h0 (Mesa: MKVEC.v2i16 r2, r6^.h1, r2^.h0)
+            CapEdit::Fix(23, 0x0110c60000000146), // IADD_IMM.i32 r6, r6^, #0x1 (Mesa: IADD_IMM.i32 r5, r5^, #0x1)
+            CapEdit::Fix(24, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(27, 0x0091c30000000048), // MOV.i32 r3, r8^ (Mesa: MOV.i32 r3, r6^)
+            CapEdit::Fix(28, 0x501fc017ffffeac0), // BRANCHZ.eq.reconverge 0x0, offset:-22 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-17)
+        ],
+    );
+}
+
+/// The run-time-bound twin of `fs_for_uni_nested_tricky_dataflow_1` (the
+/// bounds' `IMUL.i32` of `one` and the uniform in each header).
+#[test]
+fn loops2_fs_for_dyn_nested_tricky_dataflow_1_is_mesa_26_2_1_with_the_loop_cap() {
+    check(
+        reference!("deqp_loops2_fs_for_dyn_nested_tricky_dataflow_1"),
+        &[
+            CapEdit::Fix(9, 0x0110c500000000c0), // IADD_IMM.i32 r5, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r5, 0x0, #0x0)
+            CapEdit::Add(10, 0x5110c600001000c0), // IADD_IMM.i32.reconverge r6, 0x0, #0x1000
+            CapEdit::Fix(11, 0x00a0c700000a8500), // IMUL.i32 r7, r0, u2.w1 (Mesa: IMUL.i32 r6, r0, u2.w1)
+            CapEdit::Add(12, 0x0110c6ffffffff46), // IADD_IMM.i32 r6, r6^, #0xFFFFFFFF
+            CapEdit::Add(13, 0x00f8c80480c0c006), // ICMP_OR.s32.lt.m1 r8, r6, 0x0, 0x0
+            CapEdit::Fix(14, 0x00f8c70280484705), // ICMP_OR.s32.ge.m1 r7, r5, r7^, r8^ (Mesa: ICMP_OR.s32.ge.m1 r6, r5, r6^, 0x0)
+            CapEdit::Fix(15, 0x501fc02000001347), // BRANCHZ.reconverge r7^.h0, offset:19 (Mesa: BRANCHZ.reconverge r6^.h0, offset:16)
+            CapEdit::Fix(18, 0x0110c700000000c0), // IADD_IMM.i32 r7, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r6, 0x0, #0x0)
+            CapEdit::Add(19, 0x5110c800001000c0), // IADD_IMM.i32.reconverge r8, 0x0, #0x1000
+            CapEdit::Fix(20, 0x0091c90000000043), // MOV.i32 r9, r3^ (Mesa: MOV.i32 r7, r3^)
+            CapEdit::Add(23, 0x0110c8ffffffff48), // IADD_IMM.i32 r8, r8^, #0xFFFFFFFF
+            CapEdit::Add(24, 0x00f8ca0480c0c008), // ICMP_OR.s32.lt.m1 r10, r8, 0x0, 0x0
+            CapEdit::Fix(25, 0x00f8c402804a4407), // ICMP_OR.s32.ge.m1 r4, r7, r4^, r10^ (Mesa: ICMP_OR.s32.ge.m1 r4, r6, r4^, 0x0)
+            CapEdit::Fix(27, 0x00a1c40010050903), // MKVEC.v2i16 r4, r3.h1, r9.h0 (Mesa: MKVEC.v2i16 r4, r3.h1, r7.h0)
+            CapEdit::Fix(28, 0x00a1c30010054349), // MKVEC.v2i16 r3, r9^.h1, r3^.h0 (Mesa: MKVEC.v2i16 r3, r7^.h1, r3^.h0)
+            CapEdit::Fix(29, 0x0110c70000000147), // IADD_IMM.i32 r7, r7^, #0x1 (Mesa: IADD_IMM.i32 r6, r6^, #0x1)
+            CapEdit::Fix(30, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-9)
+            CapEdit::Fix(33, 0x0091c40000000049), // MOV.i32 r4, r9^ (Mesa: MOV.i32 r4, r7^)
+            CapEdit::Fix(34, 0x501fc017ffffe8c0), // BRANCHZ.eq.reconverge 0x0, offset:-24 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-19)
+        ],
+    );
+}
+
+/// The `while (i++ < n)` form of `fs_for_uni_nested_tricky_dataflow_1`.
+#[test]
+fn loops2_fs_wh_uni_nested_tricky_dataflow_1_is_mesa_26_2_1_with_the_loop_cap() {
+    check(
+        reference!("deqp_loops2_fs_wh_uni_nested_tricky_dataflow_1"),
+        &[
+            CapEdit::Fix(5, 0x0110c400000000c0), // IADD_IMM.i32 r4, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r4, 0x0, #0x0)
+            CapEdit::Add(6, 0x5110c500001000c0), // IADD_IMM.i32.reconverge r5, 0x0, #0x1000
+            CapEdit::Add(7, 0x0110c5ffffffff45), // IADD_IMM.i32 r5, r5^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c60480c0c005), // ICMP_OR.s32.lt.m1 r6, r5, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f8c60280468504), // ICMP_OR.s32.ge.m1 r6, r4, u2.w1, r6^ (Mesa: ICMP_OR.s32.ge.m1 r5, r4, u2.w1, 0x0)
+            CapEdit::Fix(11, 0x501fc02000001146), // BRANCHZ.reconverge r6^.h0, offset:17 (Mesa: BRANCHZ.reconverge r5^.h0, offset:14)
+            CapEdit::Fix(14, 0x0110c600000000c0), // IADD_IMM.i32 r6, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r5, 0x0, #0x0)
+            CapEdit::Add(15, 0x5110c700001000c0), // IADD_IMM.i32.reconverge r7, 0x0, #0x1000
+            CapEdit::Fix(16, 0x0091c80000000042), // MOV.i32 r8, r2^ (Mesa: MOV.i32 r6, r2^)
+            CapEdit::Add(18, 0x0110c7ffffffff47), // IADD_IMM.i32 r7, r7^, #0xFFFFFFFF
+            CapEdit::Add(19, 0x00f8c30480c0c007), // ICMP_OR.s32.lt.m1 r3, r7, 0x0, 0x0
+            CapEdit::Fix(20, 0x00f8c30280438406), // ICMP_OR.s32.ge.m1 r3, r6, u2.w0, r3^ (Mesa: ICMP_OR.s32.ge.m1 r3, r5, u2.w0, 0x0)
+            CapEdit::Fix(21, 0x0110c60000000146), // IADD_IMM.i32 r6, r6^, #0x1 (Mesa: IADD_IMM.i32 r5, r5^, #0x1)
+            CapEdit::Fix(23, 0x00a1c30010050802), // MKVEC.v2i16 r3, r2.h1, r8.h0 (Mesa: MKVEC.v2i16 r3, r2.h1, r6.h0)
+            CapEdit::Fix(24, 0x00a1c20010054248), // MKVEC.v2i16 r2, r8^.h1, r2^.h0 (Mesa: MKVEC.v2i16 r2, r6^.h1, r2^.h0)
+            CapEdit::Fix(25, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(27, 0x0091c30000000048), // MOV.i32 r3, r8^ (Mesa: MOV.i32 r3, r6^)
+            CapEdit::Fix(28, 0x501fc017ffffeac0), // BRANCHZ.eq.reconverge 0x0, offset:-22 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-17)
+        ],
+    );
+}
+
+/// The run-time-bound `while` form (`loops.while_dynamic_iterations.
+/// nested_tricky_dataflow_1_fragment`, the reference of the deqp_loops_l2
+/// family).
+#[test]
+fn loops_l2_wh_dyn_nested_tricky_dataflow_1_is_mesa_26_2_1_with_the_loop_cap() {
+    check(
+        reference!("deqp_loops_l2_wh_dyn_nested_tricky_dataflow_1"),
+        &[
+            CapEdit::Fix(9, 0x0110c500000000c0), // IADD_IMM.i32 r5, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r5, 0x0, #0x0)
+            CapEdit::Add(10, 0x5110c600001000c0), // IADD_IMM.i32.reconverge r6, 0x0, #0x1000
+            CapEdit::Fix(11, 0x00a0c700000a8500), // IMUL.i32 r7, r0, u2.w1 (Mesa: IMUL.i32 r6, r0, u2.w1)
+            CapEdit::Add(12, 0x0110c6ffffffff46), // IADD_IMM.i32 r6, r6^, #0xFFFFFFFF
+            CapEdit::Add(13, 0x00f8c80480c0c006), // ICMP_OR.s32.lt.m1 r8, r6, 0x0, 0x0
+            CapEdit::Fix(14, 0x00f8c70280484705), // ICMP_OR.s32.ge.m1 r7, r5, r7^, r8^ (Mesa: ICMP_OR.s32.ge.m1 r6, r5, r6^, 0x0)
+            CapEdit::Fix(16, 0x501fc02000001247), // BRANCHZ.reconverge r7^.h0, offset:18 (Mesa: BRANCHZ.reconverge r6^.h0, offset:15)
+            CapEdit::Fix(19, 0x0110c700000000c0), // IADD_IMM.i32 r7, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r6, 0x0, #0x0)
+            CapEdit::Add(20, 0x5110c800001000c0), // IADD_IMM.i32.reconverge r8, 0x0, #0x1000
+            CapEdit::Fix(21, 0x0091c90000000043), // MOV.i32 r9, r3^ (Mesa: MOV.i32 r7, r3^)
+            CapEdit::Add(24, 0x0110c8ffffffff48), // IADD_IMM.i32 r8, r8^, #0xFFFFFFFF
+            CapEdit::Add(25, 0x00f8ca0480c0c008), // ICMP_OR.s32.lt.m1 r10, r8, 0x0, 0x0
+            CapEdit::Fix(26, 0x00f8c402804a4407), // ICMP_OR.s32.ge.m1 r4, r7, r4^, r10^ (Mesa: ICMP_OR.s32.ge.m1 r4, r6, r4^, 0x0)
+            CapEdit::Fix(27, 0x0110c70000000147), // IADD_IMM.i32 r7, r7^, #0x1 (Mesa: IADD_IMM.i32 r6, r6^, #0x1)
+            CapEdit::Fix(29, 0x00a1c40010050903), // MKVEC.v2i16 r4, r3.h1, r9.h0 (Mesa: MKVEC.v2i16 r4, r3.h1, r7.h0)
+            CapEdit::Fix(30, 0x00a1c30010054349), // MKVEC.v2i16 r3, r9^.h1, r3^.h0 (Mesa: MKVEC.v2i16 r3, r7^.h1, r3^.h0)
+            CapEdit::Fix(31, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-9)
+            CapEdit::Fix(33, 0x0091c40000000049), // MOV.i32 r4, r9^ (Mesa: MOV.i32 r4, r7^)
+            CapEdit::Fix(34, 0x501fc017ffffe8c0), // BRANCHZ.eq.reconverge 0x0, offset:-24 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-19)
+        ],
+    );
+}
