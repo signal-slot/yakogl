@@ -167,7 +167,14 @@ pub(super) fn kept_whole(
             && reads(&nd.src)
             && reached(id, 1)
     });
-    if fp16_op || int_of || vector_int || fne || fp32_op {
+    /* an fp32 `sin` or `cos` of the lanes a highp local took
+     * ([`Fs::hp_root`]): dEQP's flush_finish `highp vec4 color = v_coord;
+     * color = sin(color)` loads `.v4` (deqp_flush_finish.expect.json) */
+    let transc32 = order.iter().any(|&id| {
+        let nd = f.nir.nodes[id as usize];
+        matches!(nd.kind, Kind::Alu(Alu::Fsin | Alu::Fcos)) && nd.bits == 32 && reads(&nd.src[..1]) && reached(id, 1)
+    });
+    if fp16_op || int_of || vector_int || fne || fp32_op || transc32 {
         return Ok(true);
     }
     /* the colour takes a lane as it is: converted with the colour's tree

@@ -319,7 +319,17 @@ pub(super) fn instr_io(
              * (`gl_FragColor = a + b` of highp varyings): the store's
              * narrowing of such a lane has no reference */
             if !prec.highp && lanes.iter().any(|&t| f.hp32_float(t)) {
-                f.mixed = true;
+                if lanes.iter().all(|&t| island_transc(f, t)) {
+                    /* but every lane an fp32 `sin` or `cos` of the island
+                     * ([`island_transc`]): narrowed one by one where the
+                     * colour takes them, `FADD.f32 rN.h0, rN^, 0x0.neg`
+                     * (deqp_flush_finish.expect.json) */
+                    for t in lanes.iter_mut() {
+                        *t = f.narrow_stored(*t, at)?;
+                    }
+                } else {
+                    f.mixed = true;
+                }
             }
             match slot {
                 IoSlot::FragColor(0) => {

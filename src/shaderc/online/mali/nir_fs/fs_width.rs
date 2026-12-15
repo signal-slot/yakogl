@@ -65,6 +65,14 @@ impl<'s> Fs<'s> {
             })
     }
 
+    /// `v` is a mediump varying's lane a highp local took ([`Fs::hp_root`]).
+    pub(super) fn hp_root_lane(&self, v: Val) -> bool {
+        !self.prec.highp
+            && self
+                .input_lane(v)
+                .is_some_and(|(loc, c)| loc < 32 && self.hp_root >> (4 * u32::from(loc) + u32::from(c & 3)) & 1 != 0)
+    }
+
     /// `v` is such a lane ([`Fs::hp_lane`]) or fp32 float arithmetic on
     /// one: the highp varying's island, as [`Fs::fc32`] is the highp
     /// gl_FragCoord's. Every operation on it stays fp32 until its value

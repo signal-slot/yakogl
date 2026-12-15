@@ -134,6 +134,14 @@ const LOWERED: &[&str] = &[
      * first factor (`FMA.f32 r0, r1^.neg, r2^, r0^`, nir_fs.rs
      * `walk_nodes`) */
     "op_common_mod_fs_highp",
+    /* plan #494 fix-fs-transc-chain: `sin`, `cos` (and `tan`'s) of a
+     * highp value in a mediump shader, the fp32 kernel on it (nir_fs
+     * `walk_instr`'s `sin` / `cos` / `log2` arm); `other_fsin_fs_none` is
+     * flush_finish's chain of ten (tests/mali_fs_transc_chain.rs) */
+    "op_angle_cos_fs_highp",
+    "op_angle_sin_fs_highp",
+    "op_angle_tan_fs_highp",
+    "other_fsin_fs_none",
 ];
 
 /// The references that compile with other words than Mesa's:
@@ -301,7 +309,6 @@ fn op_angle_atan_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_cos_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_cos_fs_highp");
 }
@@ -322,7 +329,6 @@ fn op_angle_cos_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_sin_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_sin_fs_highp");
 }
@@ -343,7 +349,6 @@ fn op_angle_sin_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_tan_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_tan_fs_highp");
 }
@@ -842,7 +847,6 @@ fn other_frcp_fs_none() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn other_fsin_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_fsin_fs_none");
 }
