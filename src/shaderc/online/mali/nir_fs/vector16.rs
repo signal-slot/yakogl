@@ -316,7 +316,8 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let Kind::Alu(op) = x.kind else { return false };
         x.kind == y.kind
             && b2f(f, a) == b2f(f, b)
-            && ((0..op.arity()).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
+            && ((0..op.arity())
+                .all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || int_pair16(f, x.src[s], y.src[s]))
                 || (phi_store(f, a)
                     && phi_store(f, b)
                     && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
@@ -397,9 +398,12 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                     };
                     Val::Pair(id, swz(lo, hi))
                 }
-                /* the masks of a [`phi_store`] pair: their `vec2`, right
+                /* the masks of a [`phi_store`] pair, or two narrowed
+                 * integers' floats ([`int_pair16`]): their `vec2`, right
                  * before the pair */
-                (Val::Lane(n, 0), Val::Lane(m, 0)) if s == 0 && n != m && phi_store(f, a) => {
+                (Val::Lane(n, 0), Val::Lane(m, 0))
+                    if n != m && ((s == 0 && phi_store(f, a)) || int_pair16(f, x.src[s], y.src[s])) =>
+                {
                     let v = NirNode {
                         kind: Kind::Alu(Alu::Vec2),
                         src: [Val::Lane(n, 0), Val::Lane(m, 0), Val::Undef],
@@ -453,6 +457,20 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
     }
     Ok(())
+}
+
+/// `p` and `q` are two different integers' floats narrowed where a mediump
+/// variable takes them (`f2f16(i2f32(a))`, [`Fs::narrow_stored`]), the
+/// same operand of two one-lane fp16 operations [`Fs::int_lanes16`] made:
+/// `nir_opt_vectorize` pairs the operations over the `vec2` of the two
+/// (deqp_fcfp16_ivec4_to_vec2: `MKVEC.v2i16 r0, r1^.h0, r0^.h0` then
+/// `FADD.v2f16 r0, r0^, u2.w0.neg` of `vec2(in0) - ref_out0`).
+fn int_pair16(f: &Fs<'_>, p: Val, q: Val) -> bool {
+    let int16 = |v: Val| {
+        matches!(v, Val::Lane(n, 0) if matches!(f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src } if f.int_float(src[0])))
+    };
+    p != q && int16(p) && int16(q)
 }
 
 /// Mesa's packed dword of each struct-member word the chain of member
@@ -1278,10 +1296,38 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
         readers.clone().next().is_some()
             && readers.all(|j| matches!(f.nir.nodes[j], NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 32, .. }))
     };
+    /* or an integer's float narrowed where a mediump variable takes it
+     * ([`Fs::narrow_stored`]), read by that narrowing alone: dEQP's
+     * `out0 = float(in0)` before `isOk(out0, ref_out0, 0.05)` of
+     * conversions.*_fragment (deqp_fcfp16_int_to_float: `S32_TO_F32`,
+     * `FADD.f32 r0.h0`, then the `FADD.v2f16` and `FCMP_OR.v2f16.ge` of the
+     * check). Or the `ftrunc` such a float of an fp16 value's integer is
+     * when a constructor's temporary takes it, and that `ftrunc`'s
+     * `f2f32` ([`Fs::int_float`]; deqp_fcfp16_vcomb_int_ivec2_int_vec4:
+     * `F16_TO_F32`, `FROUND.f32.rtz`, `FADD.f32 r1.h0`) */
+    let readers = |k: usize| {
+        (0..f.nir.n).filter(|&j| live(j)).filter(move |&j| {
+            let nd = f.nir.nodes[j];
+            matches!(nd.kind, Kind::Alu(_)) && nd.src.iter().any(|s| matches!(*s, Val::Lane(n, _) if n as usize == k))
+        })
+    };
+    let narrowed_int = |k: usize| {
+        matches!(f.nir.nodes[k], NirNode { kind: Kind::Alu(_), bits: 32, width: 1, .. })
+            && f.int_float(Val::Lane(k as u16, 0))
+            && readers(k).next().is_some()
+            && readers(k)
+                .all(|j| matches!(f.nir.nodes[j], NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, .. }))
+    };
+    let trunc_operand = |k: usize| {
+        readers(k).next().is_some()
+            && readers(k).all(|j| matches!(f.nir.nodes[j].kind, Kind::Alu(Alu::Ftrunc)) && narrowed_int(j))
+    };
     (0..f.nir.n).filter(|&k| live(k)).all(|k| match f.nir.nodes[k] {
         NirNode { kind: Kind::Preload { .. } | Kind::Uniform { .. }, .. } => true,
         NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
-        NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f | Alu::F2f32), bits: 32, .. } => cmp_operand(k),
+        NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f | Alu::F2f32 | Alu::Ftrunc), bits: 32, .. } => {
+            cmp_operand(k) || narrowed_int(k) || trunc_operand(k)
+        }
         NirNode { kind: Kind::Alu(op), bits: 32, .. } => {
             op.is_int()
                 || matches!(op, Alu::B2f | Alu::Bcsel)
