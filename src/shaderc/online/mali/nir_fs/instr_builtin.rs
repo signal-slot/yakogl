@@ -87,7 +87,10 @@ pub(super) fn instr_builtin(
                 let varying = f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
                 match x {
                     Val::Undef => return Err(MaliError::ColourForm),
-                    Val::Const(_) => return Err(MaliError::Arithmetic),
+                    Val::Const(c) => {
+                        *o = Val::Const(fold_libm16(m, mesa_fold::Libm::Exp2, s[0], i, c)?);
+                        continue;
+                    }
                     _ if varying || f.uniform_dword(x).is_some() || f.is_f16(x) => {}
                     _ => return Err(MaliError::Arithmetic),
                 }
@@ -197,6 +200,10 @@ pub(super) fn instr_builtin(
                     *o = Val::Const(fold_rsq16(b)?);
                     continue;
                 }
+                if let (AluOp::Fsqrt, Val::Const(b)) = (a, x) {
+                    *o = Val::Const(fold_libm16(m, mesa_fold::Libm::Sqrt, s[0], i, b)?);
+                    continue;
+                }
                 if f.alu_of(x).is_none() && f.input_lane(x).is_none() && f.uniform_dword(x).is_none() {
                     return Err(MaliError::Arithmetic);
                 }
@@ -206,7 +213,7 @@ pub(super) fn instr_builtin(
              * split: every lane's `frsq`, then every lane's `frcp`
              * (gm2_fsmisc_1's four `FRSQ.f16`, then four `FRCP.f16`) */
             if a == AluOp::Fsqrt {
-                for o in out.iter_mut().take(w) {
+                for o in out.iter_mut().take(w).filter(|o| !matches!(o, Val::Const(_))) {
                     *o = f.node(Alu::Frcp, [*o, Val::Undef, Val::Undef], at)?;
                 }
             }
@@ -242,7 +249,10 @@ pub(super) fn instr_builtin(
          * does (lower.rs; op_angle_acos_fs_mediump's `FCMP_OR.f32`):
          * [`sign32`] */
         ir::Op::Alu(AluOp::Fsign, ref s) if super::super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High => {
-            out = sign32(f, m, id, s, vals)?;
+            out = match sign_consts(m, s[0], vals, width_of(m, ir::ValueId(id.0))) {
+                Some(r) => r?,
+                None => sign32(f, m, id, s, vals)?,
+            };
         }
         ir::Op::Alu(AluOp::Fsign, s) => {
             let w = width_of(m, ir::ValueId(id.0));
@@ -251,7 +261,10 @@ pub(super) fn instr_builtin(
                 let x = f.fp16_operand(lane(vals, s[0], i));
                 match x {
                     Val::Undef => return Err(MaliError::ColourForm),
-                    Val::Const(_) => return Err(MaliError::Arithmetic),
+                    Val::Const(c) => {
+                        *o = Val::Const(fold_sign(m, s[0], i, c)?);
+                        continue;
+                    }
                     _ => {}
                 }
                 let p = f.node(Alu::Fcmp(Cmpf::Lt), [Val::Const(0), x, u], at)?;
@@ -282,6 +295,10 @@ pub(super) fn instr_builtin(
                         break;
                     }
                     return Err(MaliError::ColourForm);
+                }
+                if let (Val::Const(p), Val::Const(q)) = (x, y) {
+                    *o = fold_fne(m, s[0], s[1], i, p, q)?;
+                    continue;
                 }
                 if !varying(f, x) || !varying(f, y) {
                     *o = match super::fne_mixed::fne_mixed(f, x, y, at)? {
