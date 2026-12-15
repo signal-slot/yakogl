@@ -453,7 +453,9 @@ check_zephyr_sdk() {
 }
 
 # V3D_SHC: Mesa's v3d_shc, the V3D 7.1 shader tool tools/v3d/check71.d/
-# gltest_mesa71.sh runs (a gap without it). Resolved as that script does:
+# gltest_mesa71.sh runs (without it the row still passes: it skips the
+# regeneration, line 171 of the script; only a V3D_SHC naming a non-executable
+# is a gap, line 63). Resolved as that script does:
 # V3D_SHC, else MESA_V3D_TREE/build-v3d/src/broadcom/v3d_shc.
 check_v3d_shc() {
   local shc=${V3D_SHC:-} tree=${MESA_V3D_TREE:-}
@@ -463,7 +465,7 @@ check_v3d_shc() {
   if [ -n "$shc" ] && [ -x "$shc" ]; then
     line ok V3D_SHC "$shc"
   else
-    line warn V3D_SHC "missing: no executable v3d_shc (V3D_SHC or MESA_V3D_TREE): build it in a Mesa 26.2.1 tree and export V3D_SHC (tools/v3d/README.md, Set up once: ninja -C build-v3d src/broadcom/v3d_shc); the gltest_mesa71 row would gap"
+    line warn V3D_SHC "missing: no executable v3d_shc (V3D_SHC or MESA_V3D_TREE): build it in a Mesa 26.2.1 tree and export V3D_SHC (tools/v3d/README.md, Set up once: ninja -C build-v3d src/broadcom/v3d_shc); without it the gltest_mesa71 row is not a gap: it checks the committed files against Mesa's packer and disassembler and does not run the regeneration and the control (a V3D_SHC set to something that is not an executable v3d_shc is a gap)"
   fi
 }
 
