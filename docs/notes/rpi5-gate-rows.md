@@ -34,18 +34,18 @@ P12 of `docs/notes/pre-study-rpi5.md` section 8 asks that every piece of the Pi 
 
 ## 3. What has no row
 
-Each missing row is a separate pull request. None goes into `tools/check.sh`.
+Each missing row is a separate pull request. None goes into `tools/check.sh`. M2 is listed for the record: it is closed by design and gets no row.
 
 | Missing | Declared in | Why it is missing, what decides it |
 |---|---|---|
 | **M1** the `glmark2` Zephyr image for `rpi_5`, built `-Werror` on our C files (the image builds; no row builds it) | `driver/samples/check.rows`, beside the other glmark2 image row: `zephyr_werror_image rpi_5 glmark2 rpi_5-glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC"`, scope `v3d drivers samples`, `needs: $GLMARK2_SRC/src/default-benchmarks.h` with the same message text as the i.MX95 row, so a missing glmark2 tree is one gap that names `GLMARK2_SRC`. The `needs:` mechanism makes the row declarable here | Nothing blocks it. It adds no gate input the other glmark2 row does not already need |
-| **M2** the `deqp` Zephyr image for `rpi_5` (one image of `tools/cts/pi5-full-tree.txt`, the smallest block, built `-Werror`) | `driver/samples/check.rows`, with `needs:` lines for the `rpi_5` stage-1 dEQP tree (`DEQP_WORK`) and `DEQP_SRC`/`DEQP_BUILD` | Needs a **planner decision**: the gate runners carry no stage-1 dEQP tree for `rpi_5`. Either the runner layout (`tools/env/yakogl-gate.yaml`) gains it, or the dEQP images stay a build of the board path (`board-stage.sh pi5 deqp`) and not of the gate, as the Pi 4's dEQP image is. Until decided, no row is added and the gate does not claim the image |
+| **M2** the `deqp` Zephyr images for `rpi_5` (the blocks of `tools/cts/pi5-full-tree.txt`, built `-Werror`) | No row: closed by design | **Decided by the planner: the Pi 5 dEQP images stay a build of the board path, not of the gate**, as the Pi 4's dEQP image is. `tools/cts/board-stage.sh pi5 deqp` builds each image from an origin/main commit before every run, with `-Werror`, so a warning in our C files already stops a board run. The gate does not build them because the gate runners carry no `rpi_5` stage-1 dEQP tree, and giving them one would put a heavy cold input on every runner, against the owner's aim that CI finish quickly (2026-12-02). `tools/env/yakogl-gate.yaml` stays as it is and no row is declared |
 | **M4** the "no test knob in the artefact" check for the 7.1 build: the product archive of `gpu-v3d71` defines no symbol of the `v3d_debug_`/`gl_test_` namespace and its `test-knobs` archive exactly the knobs | `tools/gate/artefact.sh` (`check_knobs_absent`: one `knob_sets` line beside the three that exist). The row itself is declared with the other artefact rows | It is the costliest of the missing pieces (two more release builds of the library) and the expected symbol set for the 7.1 archive is not yet known. Add it last |
 | **M5** the integration targets of `tests/` that need `gpu-v3d71` and `report-es2`, which fail on the tip | each test's own `//! gate:` header | Held by the issues named in the comments of `src/v3d/check.rows`; a test gets its row when it passes, in its own header |
 
 ### 3.1 Order of the pull requests
 
-M1 first (declaration only, no new input), then M4 (the artefact check, after its symbol set is measured), and M2 only after the planner's decision on the runner. Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green. After it lands, the next nightly's log carries the row's cost; this note names none.
+M1 first (declaration only, no new input), then M4 (the artefact check, after its symbol set is measured). M2 needs no pull request: the dEQP images stay a build of the board path (`board-stage.sh pi5 deqp`). Each is reviewable alone and can be reverted alone. Before a row lands, confirm that main is green. After it lands, the next nightly's log carries the row's cost; this note names none.
 
 ## 4. What the gate host needs
 
@@ -53,16 +53,16 @@ M1 first (declaration only, no new input), then M4 (the artefact check, after it
 
 | Input | Needed by | Without it |
 |---|---|---|
-| `ZEPHYR_WS` (a west workspace with the Zephyr SDK, `ZEPHYR_SDK_INSTALL_DIR`) | the `rpi_5` gl_test image row, the probe image row and, once added, M1 and M2 | the Zephyr images' gap |
+| `ZEPHYR_WS` (a west workspace with the Zephyr SDK, `ZEPHYR_SDK_INSTALL_DIR`) | the `rpi_5` gl_test image row, the probe image row and, once added, M1 | the Zephyr images' gap |
 | `GLMARK2_SRC` (a glmark2 checkout, `tools/cts/deps-env.sh --build GLMARK2_SRC`) | M1 | one gap naming `GLMARK2_SRC` |
-| the `rpi_5` stage-1 dEQP tree (`DEQP_WORK`, `DEQP_SRC`) | M2 only | a gap; not on the runners today |
+| the `rpi_5` stage-1 dEQP tree (`DEQP_WORK`, `DEQP_SRC`) | no gate row; only the board path's host (`board-stage.sh pi5 deqp`) | not a gate input: the runners do not carry it (M2 is closed by design) |
 | an aarch64 C compiler (`aarch64-zephyr-elf-gcc`, or `clang --target=aarch64-none-elf` with a C library, or `aarch64-linux-gnu-gcc`) | `tools/v3d/check71.d/xbuild71.sh`, so the one v3d71 row | the v3d71 row is one gap naming it |
 | `dtc` | the FDT walker row | that row is a gap |
 | `mtools` and `dosfstools` (`mkfs.vfat`, `mcopy`, `mdir`) | the boot partition self-test of `tools/rpi5` | that self-test reports a gap |
 | `V3D_SHC` (the Mesa V3D shader compiler tree) and the Mesa V3D reference tree | the 7.1 corpus rows and the Mesa-reference scripts; the host script warns what `gltest_mesa71` does without the compiler | those rows gap on the input they name |
 | rustup targets `aarch64-unknown-none` and its softfloat sibling, clippy, rustfmt | the N5a clippy row and the other aarch64 rows | the row fails or gaps as for every row of its kind |
 
-A prepared host is one where `setup-gate-host.sh --check` names none of these as missing. P12 is closed when a full nightly on such a host reports 0 failed and 0 gaps for every row of section 2, and M1 and M4 are among them; M2 stays out of the gate until the planner decides.
+A prepared host is one where `setup-gate-host.sh --check` names none of these as missing. P12 is closed when a full nightly on such a host reports 0 failed and 0 gaps for every row of section 2, and M1 and M4 are among them. M2 is closed by design (the dEQP images are built by the board path) and is not waited for.
 
 ## 5. What this note does not do
 
