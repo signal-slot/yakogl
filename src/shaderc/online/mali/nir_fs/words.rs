@@ -400,16 +400,26 @@ pub fn mask_colour(f: &Fs<'_>) -> bool {
         pairs.iter().flatten().flatten().any(|&(a, b)| a as usize == id || b as usize == id) || lone_abs(f, id)
     };
     /* the integer arithmetic of a division, and its fp32 results */
-    let arith = |op: Alu| op.is_int() || matches!(op, Alu::I2f | Alu::U2f | Alu::Frcp | Alu::Fmul | Alu::Fadd);
+    let arith = |op: Alu| {
+        op.is_int() || matches!(op, Alu::I2f | Alu::U2f | Alu::Frcp | Alu::Fmul | Alu::Fadd | Alu::Ftrunc | Alu::F2f32)
+    };
     let divides = f.colour.is_some_and(|c| c.iter().any(fp32));
     let masks = masks16(f);
-    f.colour.is_some_and(|c| c.iter().all(|v| lane(v) || fp32(v)) && !c.iter().all(|v| matches!(v, Val::Const(_))))
-        && pairs.is_some()
+    /* and an fp16 uniform lane's product by a constant beside them
+     * ([`super::instr_alu::uniform_const16`]) */
+    let lane16 = |v: &Val| divides && super::instr_alu::uniform_const16(f, *v);
+    f.colour.is_some_and(|c| {
+        c.iter().all(|v| lane(v) || fp32(v) || lane16(v)) && !c.iter().all(|v| matches!(v, Val::Const(_)))
+    }) && pairs.is_some()
         && nodes.iter().enumerate().all(|(id, nd)| match nd.kind {
             Kind::Preload { .. } | Kind::Uniform { .. } => true,
             Kind::Input { loc, .. } => (loc as usize) < MAX_VARYINGS && nd.bits == 32,
             Kind::Alu(Alu::Fcmp(_) | Alu::Ior | Alu::Iand) if nd.bits == 16 && masks => true,
-            Kind::Alu(op) => (nd.bits == 32 && (int(op) || (divides && arith(op)))) || paired(id),
+            Kind::Alu(op) => {
+                (nd.bits == 32 && (int(op) || (divides && arith(op))))
+                    || paired(id)
+                    || (divides && super::instr_alu::uniform_const16(f, Val::Lane(id as u16, 0)))
+            }
             _ => false,
         })
 }
