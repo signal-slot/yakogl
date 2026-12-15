@@ -319,6 +319,17 @@ pub(super) fn instr_io(
                 f.mixed |=
                     lanes.iter().any(|&t| f.texel16_product(t, 0) && !f.lone_texel_product(t) && !f.texel_pair_sum(t));
             }
+            /* an fp32 sum of integers' floats and a texel ([`Fs::int_tex_sum`])
+             * stored to a mediump output: lower_precision's `f2fmp` at the
+             * assignment, each lane narrowed after the last sum (gl_test
+             * 226/227: `FADD.f32 r0.h0, r0^, 0x0.neg` .. `r3.h0`) */
+            if !prec.highp {
+                for t in lanes.iter_mut() {
+                    if f.int_tex_sum(*t) {
+                        *t = f.narrow_stored(*t, at)?;
+                    }
+                }
+            }
             /* a value of a highp varying's island ([`Fs::hp32`]) stored
              * to the mediump colour itself, no mediump variable between
              * (`gl_FragColor = a + b` of highp varyings): the store's
