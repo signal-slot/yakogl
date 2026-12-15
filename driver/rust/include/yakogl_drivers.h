@@ -2113,6 +2113,68 @@ uint32_t yd_pvr_fl_audit(const struct yd_pvr_km *km);
 void yd_pvr_fwinit_build(struct yd_pvr_km *km, const struct yd_pvr_fwinit *cfg);
 int yd_pvr_fw_wait_started(struct yd_pvr_km *km);
 
+#ifdef CONFIG_YAKOGL_TEST_KNOBS
+/* gpu::pvr::transfer (the crate's feature test-knobs; the PowerVR debug
+ * namespace, docs/notes/pvr-test-knobs.md): an experiment-only transfer-queue
+ * (TQ3D) context and one TQ_3D job on it, to time a transfer job against a
+ * render kick (issue #1199 candidate 8, docs/notes/pvr-tq-mipmap.md arm 2).
+ * Not for a product image.
+ *
+ * struct pvr_debug_tq is the caller's, zeroed before the first create; only
+ * `params` is the caller's to read: `params.gpu` the device address of the
+ * block in the TQ3DPARAMETERS heap, `params.cpu` where the job's ISP input is
+ * written (NULL: no block was asked for). */
+struct pvr_debug_tq {
+	uint32_t live;
+	uint32_t built;
+	uint32_t tc_off;
+	uint32_t cccb_off;
+	uint32_t cccbctl_off;
+	uint32_t state_off;
+	uint32_t ufo_off;
+	uint32_t mc_sync_off;
+	uint32_t mc_seq;
+	uint32_t wo;
+	uint32_t seq;
+	uint32_t params_bump;
+	uint32_t params_bytes;
+	uint32_t kicks;
+	uint32_t params_acked;
+	struct yd_pvr_bo params;
+};
+/* The most bytes of one command (pvr_debug_tq_submit). */
+#define PVR_DEBUG_TQ_CMD_MAX_BYTES 4096u
+
+struct yd_pvr_render;
+/* Build the context (its client CCB, control and state, its fence word) on
+ * the render service's memory context and, the first time, map a block of
+ * `params_bytes` (0: none) in the TQ3DPARAMETERS heap. 0; -EINVAL before the
+ * render service is up, on a live context, or for a bigger block than the
+ * first create's; -ESHUTDOWN on a stopped render service; -ENOMEM; -ETIMEDOUT
+ * when the firmware did not acknowledge the mapping. */
+int pvr_debug_tq_create(struct yd_pvr_km *km, const struct yd_pvr_render *r, struct pvr_debug_tq *tq,
+			uint32_t params_bytes);
+/* Queue one RGXFWIF_CCB_CMD_TYPE_TQ_3D command and the UPDATE of the fence
+ * word, and kick the context. `cmd` is the command's body, `cmd_bytes` of
+ * whole dwords, written as it is: its layout (the DDK 25.2 firmware's
+ * RGXFWIF_CMDTRANSFER) is not in the vendored headers, so the caller brings
+ * the words of a DDK capture (gpu/pvr/transfer.rs says what is missing).
+ * `*fence_out` is the number pvr_debug_tq_wait takes. 0, -EINVAL, -ESHUTDOWN. */
+int pvr_debug_tq_submit(struct yd_pvr_km *km, struct pvr_debug_tq *tq, const uint32_t *cmd,
+			uint32_t cmd_bytes, uint32_t *fence_out);
+/* Wait for `fence`, reading the fence word every 20 us and doing nothing
+ * else (no doorbell, no re-post). 0, -ETIMEDOUT after `timeout_us`, -EINVAL. */
+int pvr_debug_tq_wait(struct yd_pvr_km *km, const struct pvr_debug_tq *tq, uint32_t fence,
+		      uint32_t timeout_us);
+/* The last fence the firmware wrote (0: none). */
+uint32_t pvr_debug_tq_completed(const struct yd_pvr_km *km, const struct pvr_debug_tq *tq);
+/* Have the firmware let go of the context (a CLEANUP of the common context).
+ * 0: released, and a later create builds it again in the same memory; -EBUSY:
+ * a job is still running (wait for its fence and call again); -ETIMEDOUT: no
+ * answer in 100 ms; -EINVAL: not live. */
+int pvr_debug_tq_destroy(struct yd_pvr_km *km, struct pvr_debug_tq *tq);
+#endif /* CONFIG_YAKOGL_TEST_KNOBS */
+
 /* gpu::pvr::hwperf: summarise the HWPerf packets the firmware wrote from byte
  * `from` of its buffer to its write index, as record lines in the driver's
  * log ("pvr-hwperf: ..." and one "pvr-hwperf lane=..." per lane). Read only
@@ -3174,6 +3236,11 @@ _Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
 _Static_assert(sizeof(struct yd_pvr_bo) == 24, "struct yd_pvr_bo");
 _Static_assert(offsetof(struct yd_pvr_bo, heap_off) == 16, "yd_pvr_bo.heap_off");
 _Static_assert(sizeof(struct yd_pvr_pool) == YD_PVR_POOL_BYTES, "struct yd_pvr_pool");
+#ifdef CONFIG_YAKOGL_TEST_KNOBS
+_Static_assert(sizeof(struct pvr_debug_tq) == 88, "struct pvr_debug_tq");
+_Static_assert(offsetof(struct pvr_debug_tq, kicks) == 52, "pvr_debug_tq.kicks");
+_Static_assert(offsetof(struct pvr_debug_tq, params) == 64, "pvr_debug_tq.params");
+#endif
 
 _Static_assert(sizeof(struct yd_imx8mp_media_data) == 48, "struct yd_imx8mp_media_data");
 _Static_assert(offsetof(struct yd_imx8mp_media_data, anatop_base) == 24, "yd_imx8mp_media_data.anatop_base");

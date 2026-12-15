@@ -109,6 +109,12 @@ pvr-grow-scene = ["pvr"]
 # (yd_pvr_hwperf_drain_join). A Zephyr image takes it from
 # CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF.
 pvr-hwperf = ["pvr"]
+# The PowerVR experiment entry points of the debug namespace (pvr_debug_tq_*,
+# gpu::pvr::transfer: a transfer-queue context and one TQ_3D job, issue
+# #1199 candidate 8). Never in a product archive: only an image built with
+# CONFIG_YAKOGL_TEST_KNOBS may pass it (docs/notes/pvr-test-knobs.md). It
+# selects no SoC: the module also needs `pvr`.
+test-knobs = []
 # The Vivante GC7000 kernel side (gpu::vivante): power, identify, reset, MMU,
 # ring, interrupt; i.MX 8M Plus images with YAKOGL_DRV_GPU_VIVANTE, and the
 # STM32MP2's GPU power (YAKOGL_STM32MP2_GPU, over its identity table).
