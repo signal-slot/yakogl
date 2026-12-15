@@ -115,3 +115,7 @@ drop | tailnet-dns | tools/mp2s_redact_check_selftest.sh | \bzzhost9\.tail1234\.
 drop | tailnet-dns | tools/mp2s_redact_check_selftest.sh | \bzzh9\.tail1\.ts\.net\b | fake tailnet host name input of the same self-test (--fix)
 drop | password | tools/mp2s_redact_check_selftest.sh | \bhunter2\b | fake secret value input of the redact check's self-test
 drop | password | tools/mp2s_redact_check_selftest.sh | \bs3cret\b | fake secret value input of the same self-test
+# Fake board serials in the redaction tools' own self-test fixtures (not a board's).
+drop | usb-serial | tools/cts/imx95-redact-check-selftest.sh | 99000001 | fixture: a fake serial the checker must refuse
+drop | usb-serial | tools/mp2s_env_diff_selftest.sh | SECRET123 | fixture: a fake serial in an env dump
+drop | usb-serial | tools/mp2_uboot_redact_selftest.py | 002B00253232511639353236 | fixture: a fake serial the U-Boot redaction must blank
