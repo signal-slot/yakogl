@@ -200,13 +200,39 @@ slices `tools/cts/log/*-t6-*` (`python3 -I tools/cts/slices.py state
   starting the image has not run): the bring-up steps Z1 to Z4 and
   `gl_test`'s regression set have run.
 
-Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10; issue #7): the bring-up under
-Zephyr, booted by the Pi firmware's tryboot through `tools/board.sh pi5`
-(the slices `tools/cts/log/*-pi5-*`; `python3 -I tools/cts/slices.py
-state --board pi5`).
-The start state, the V3D identity and the first clear (M1 to M4) have run on
-the board (`tools/v3d/pi5/`). The first triangle (M5), `gl_test`,
-dEQP-GLES2, the display and the benchmarks have not run on the board.
+Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10, back end feature `gpu-v3d71`;
+issue #7): the bring-up under Zephyr, booted by the Pi firmware's tryboot
+through `tools/board.sh pi5` (the slices `tools/cts/log/*-pi5-*`;
+`python3 -I tools/cts/slices.py state --board pi5`). In place:
+
+- The start state, the V3D identity and the first clear and triangle
+  (`tools/v3d/pi5/`), and `gl_test` through the 7.1 table (the
+  `*-pi5-gltest-*` slices).
+- `tools/cts/board-stage.sh pi5 common|deqp`: the `gl_test` image and the
+  dEQP-GLES2 image tree (`tools/cts/pi5-full-tree.txt`, built by
+  `tools/cts/pi5-deqp-images.sh`), with the expected refusals and cause
+  families in `tools/cts/pi5-family-refusals.txt`. The whole tree has run
+  on the board; its slices are the `*-pi5-gles2-*` directories (the whole
+  tree: `*-pi5-gles2-02d37ba7-rows01-16` and `-rows17-31`). The state and
+  each image's cause are in `docs/notes/rpi5-deqp-glmark2.md` section 7.
+- The rendered-frame scanout: the probe `tools/probes/rpi_5/rpi5_gl_scanout/`
+  (one V3D 7.1 frame in our own HVS plane), recorded in the
+  `*-pi5-ref-*` slice; design in `docs/notes/rpi5-gl-scanout.md`.
+- Gate rows for the Pi 5 in the `check.rows` files of `tools/cts`,
+  `tools/rpi5`, `tools/v3d` and `tools/probes/rpi_5`
+  (`docs/notes/rpi5-gate-rows.md`).
+- The standalone boot partition is built from the repository
+  (`tools/rpi5`, the Pi 5 section of `docs/standalone-boot.md`). The one
+  attempt from the board's own storage has not booted (slice
+  `*-pi5-uboot-*`); a retry waits on the owner's choice of recovery
+  path, not on code.
+
+Named waits: plan #384's P10 texture wiring and its `gl_FragCoord` y fix.
+Until both are on main the texture-sampling dEQP images (T1 to T5, TV, TF,
+RT and the like) and glmark2 (the glmark2 image is built, the GM and GT
+board rows are not run) keep their refusals, named in section 7 of
+`docs/notes/rpi5-deqp-glmark2.md`. Stage 5 needs 0 Fail on the whole tree
+and the three benchmarks; neither is met yet.
 
 STM32MP257F-DK (STM32MP257F, 2x Cortex-A35, Vivante GCNANOULTRA31_VIP2;
 issues #7 and #1281): the bring-up under Zephyr, our image started by the
