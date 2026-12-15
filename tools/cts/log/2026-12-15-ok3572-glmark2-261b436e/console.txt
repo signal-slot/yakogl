@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Forlinx OK3572-C console, glmark2 at 261b436e: U-Boot's banner and the prompt to the image's first pstore line, as appended from the console's serial server (host time, UTC)
+08:19:52 
+08:19:52 U-Boot v5 (Jun 03 2026 - 17:21:06 +0800)
+08:19:52 
+08:19:52 Model: Forlinx OK3572-C board
+08:19:52 => ext4load mmc 0:8 0x60000000 /yakogl/once-glmark2-2-c3f2f66bdad09d4b-1797322733.bin
+08:19:52 15941960 bytes read in 54 ms (281.5 MiB/s)
+08:19:52 => md5sum 0x60000000 0xf34148
+08:19:52 md5 for 60000000 ... 60f34147 ==> a5a258dfc2ff5eaaebeebfbf8ed114d6
+08:19:52 => go 0x60000000
+08:19:52 ## Starting application at 0x60000000 ...
+08:19:52 OK3572:A1 EL1, MMU off: arming WDT0
+08:19:52 OK3572:A2 WDT0 refusal 00000000 CR 00000009
+08:19:52 OK3572:B console up

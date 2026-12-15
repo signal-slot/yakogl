@@ -1,0 +1,23 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build 261b436e8
+board: ok3572-c
+boot: uboot-mmc (a row)
+name: glmark2-2
+image: zephyr.bin sha256 c3f2f66bdad09d4bd8c543f8a4c3f8b6f8a6067bc50fc1dae49d3b7a1d28832d size 15941960 footprint 267403264
+image build: YAKOGL_SAMPLE_TABLE=6c5b8a70 YAKOGL_SAMPLE_TREE=261b436e8
+image zephyr: af17c0c8aa2a
+build line printed at boot: absent (the console has no build line)
+started: 2026-12-15 08:18:53
+ended: 2026-12-15 08:25:30
+verdict: board.sh ok3572-c glmark2-2 rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=console:image_end resets=absent record=absent back_after=372s uptime=19s
+phase scan: ok3572-scan: verdict=done phases=uboot,stopped,loaded,md5,go,armed,image_end cycles=2 back=1
+records:
+  none (the console has no yk-record line: the image prints none)
+files (sha256, lines):
+2ab5c1001c247789d6725f1f011b069598fbf219b4e63f50940a7ad67b743d7c  13  console.raw
+b25394528b01291215299094613a4fd52e2a8876b1d0b57b59043359fb3bee16  13  console.ts
+572dccf7363d5d530bc35b8df5ee41167cc624bef384b97aa151c882d0521256  13  console.txt
+996b3e57f023c01f0e72974e7b9e31cca0e09a59cf66868d65cb41f9311eab09  449  image-console.txt
+ef0f67f0bc961c6b2111090818c8c2007be9890269d2c7fb30c1d9b01bb76514  32  meta.txt
+1e326c660c3730013b4f5247a5300d46dc1ffb3b6705d4287c8a319e271ac644  4  typed-lines.txt
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  0  typed.log
