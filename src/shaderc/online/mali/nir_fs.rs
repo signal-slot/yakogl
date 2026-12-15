@@ -1450,6 +1450,8 @@ const F16X2_TWO: u32 = 0x4000_4000;
 /// `FRCP.f32`), so they stay out of the island and are refused; but
 /// `mod`'s `ffma` is taken where the walk meets it, with Mesa's negation
 /// on the first factor (deqp_mixprec5_mod_vec2_float, nir.rs `is_fmod`).
+/// `sin` and `cos` of an island value are [`walk_instr`]'s own arm's (the
+/// fp32 kernel, deqp_flush_finish's chain).
 const fn hp32_op(a: AluOp) -> bool {
     matches!(
         a,
@@ -1542,7 +1544,17 @@ const fn float32_op(op: Alu) -> bool {
             | Alu::Fmin
             | Alu::Fmax
             | Alu::Fclamp(_)
+            | Alu::Fsin
+            | Alu::Fcos
     )
+}
+
+/// `v` is an fp32 `sin` or `cos` of a mediump shader's highp island
+/// ([`Fs::hp32`]), the walk's fp32 kernel on the value itself
+/// ([`walk_instr`]'s `sin` / `cos` / `log2` arm).
+fn island_transc(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::Fsin | Alu::Fcos), bits: 32, .. }) && f.hp32(v, 0)
 }
 
 /// `nir_opt_constant_folding` of a 16-bit `fmul` or `fadd` of two constants
@@ -5576,6 +5588,14 @@ impl<'s> Fs<'s> {
                     && (self.prec.other >> (self.mat_base(loc) & 31) & 1 != 0
                         || (loc < 32 && self.hp_root >> (4 * u32::from(loc) + u32::from(c & 3)) & 1 != 0))
             })
+    }
+
+    /// `v` is a mediump varying's lane a highp local took ([`Fs::hp_root`]).
+    fn hp_root_lane(&self, v: Val) -> bool {
+        !self.prec.highp
+            && self
+                .input_lane(v)
+                .is_some_and(|(loc, c)| loc < 32 && self.hp_root >> (4 * u32::from(loc) + u32::from(c & 3)) & 1 != 0)
     }
 
     /// `v` is such a lane ([`Fs::hp_lane`]) or fp32 float arithmetic on
@@ -10328,7 +10348,17 @@ fn walk_instr(
              * (`gl_FragColor = a + b` of highp varyings): the store's
              * narrowing of such a lane has no reference */
             if !prec.highp && lanes.iter().any(|&t| f.hp32_float(t)) {
-                f.mixed = true;
+                if lanes.iter().all(|&t| island_transc(f, t)) {
+                    /* but every lane an fp32 `sin` or `cos` of the island
+                     * ([`island_transc`]): narrowed one by one where the
+                     * colour takes them, `FADD.f32 rN.h0, rN^, 0x0.neg`
+                     * (deqp_flush_finish.expect.json) */
+                    for t in lanes.iter_mut() {
+                        *t = f.narrow_stored(*t, at)?;
+                    }
+                } else {
+                    f.mixed = true;
+                }
             }
             match slot {
                 IoSlot::FragColor(0) => {
@@ -11766,6 +11796,21 @@ fn walk_instr(
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let x = lane(vals, s[0], i);
+                /* of an fp32 value of a mediump shader: a mediump
+                 * varying's lane a highp local took ([`Fs::hp_root`]) or
+                 * float arithmetic of the island ([`Fs::hp32_float`], the
+                 * previous `sin` of a chain). lower_precision leaves the
+                 * operation at fp32 (its operand is highp), so it is the
+                 * fp32 kernel on the value itself, no narrowing between
+                 * (dEQP's flush_finish `color = sin(color)` ten times,
+                 * deqp_flush_finish.expect.json: `FMA.f32 r4, r0, u2.w0,
+                 * u2.w1` .. `FADD.f32 r0, r0^, r5^` a lane, the next `sin`
+                 * on r0). Not `log2`: a lone fp32 `log2` has no
+                 * reference ([`walk`]'s `lone_log`) */
+                if !prec.highp && op != Alu::Flog2 && (f.hp32_float(x) || f.hp_root_lane(x)) {
+                    *o = f.op32(op, [x, Val::Undef, Val::Undef], at)?;
+                    continue;
+                }
                 /* `log2` of a computed fp16 lane too (`pow`'s, gm2_fsarith_1:
                  * `F16_TO_F32 r0, r0^.h0`, then `FREXPE.f32.log`) */
                 let computed = op == Alu::Flog2 && f.is_f16(x);
@@ -14109,7 +14154,14 @@ fn kept_whole(
             && reads(&nd.src)
             && reached(id, 1)
     });
-    if fp16_op || int_of || vector_int || fne || fp32_op {
+    /* an fp32 `sin` or `cos` of the lanes a highp local took
+     * ([`Fs::hp_root`]): dEQP's flush_finish `highp vec4 color = v_coord;
+     * color = sin(color)` loads `.v4` (deqp_flush_finish.expect.json) */
+    let transc32 = order.iter().any(|&id| {
+        let nd = f.nir.nodes[id as usize];
+        matches!(nd.kind, Kind::Alu(Alu::Fsin | Alu::Fcos)) && nd.bits == 32 && reads(&nd.src[..1]) && reached(id, 1)
+    });
+    if fp16_op || int_of || vector_int || fne || fp32_op || transc32 {
         return Ok(true);
     }
     /* the colour takes a lane as it is: converted with the colour's tree

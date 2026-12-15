@@ -132,6 +132,14 @@ const LOWERED: &[&str] = &[
      * first factor (`FMA.f32 r0, r1^.neg, r2^, r0^`, nir_fs.rs
      * `walk_nodes`) */
     "op_common_mod_fs_highp",
+    /* plan #494 fix-fs-transc-chain: `sin`, `cos` (and `tan`'s) of a
+     * highp value in a mediump shader, the fp32 kernel on it (nir_fs.rs
+     * `walk_instr`'s `sin` / `cos` / `log2` arm); `other_fsin_fs_none` is
+     * flush_finish's chain of ten (tests/mali_fs_transc_chain.rs) */
+    "op_angle_cos_fs_highp",
+    "op_angle_sin_fs_highp",
+    "op_angle_tan_fs_highp",
+    "other_fsin_fs_none",
 ];
 
 /// The references that compile with other words than Mesa's:
@@ -217,17 +225,14 @@ const REFUSED: &[(&str, &str)] = &[
     /* op.angle.atan fs mediump: 4 cases of shaders.operator.angle_and_trigonometry.atan.mediump_float_fragment */
     ("op_angle_atan_fs_mediump", ARITH),
     /* op.angle.cos fs highp: 4 cases of shaders.operator.angle_and_trigonometry.cos.highp_float_fragment */
-    ("op_angle_cos_fs_highp", MIXED),
     /* op.angle.cos fs mediump: 8 cases of shaders.operator.angle_and_trigonometry.cos.mediump_float_fragment */
     /* op.angle.cos vs highp: 4 cases of shaders.operator.angle_and_trigonometry.cos.highp_float_vertex */
     /* op.angle.cos vs mediump: 8 cases of shaders.operator.angle_and_trigonometry.cos.mediump_float_vertex */
     /* op.angle.sin fs highp: 4 cases of shaders.operator.angle_and_trigonometry.sin.highp_float_fragment */
-    ("op_angle_sin_fs_highp", MIXED),
     /* op.angle.sin fs mediump: 8 cases of shaders.operator.angle_and_trigonometry.sin.mediump_float_fragment */
     /* op.angle.sin vs highp: 4 cases of shaders.operator.angle_and_trigonometry.sin.highp_float_vertex */
     /* op.angle.sin vs mediump: 8 cases of shaders.operator.angle_and_trigonometry.sin.mediump_float_vertex */
     /* op.angle.tan fs highp: 4 cases of shaders.operator.angle_and_trigonometry.tan.highp_float_fragment */
-    ("op_angle_tan_fs_highp", MIXED),
     /* op.angle.tan fs mediump: 8 cases of shaders.operator.angle_and_trigonometry.tan.mediump_float_fragment */
     /* op.angle.tan vs highp: 4 cases of shaders.operator.angle_and_trigonometry.tan.highp_float_vertex */
     /* op.angle.tan vs mediump: 8 cases of shaders.operator.angle_and_trigonometry.tan.mediump_float_vertex */
@@ -344,7 +349,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* other.frcp fs none: 3 cases of shaders.builtin_variable.fragcoord_w */
     ("other_frcp_fs_none", ARITH),
     /* other.fsin fs none: 5 cases of flush_finish.finish */
-    ("other_fsin_fs_none", ARITH),
     /* other.storeoutput fs mediump: 10 cases of shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_fragment */
     ("other_storeoutput_fs_mediump", OPERAND),
     /* other.storeoutput fs none: 9 cases of attribute_location.bind.vec2 */
@@ -544,7 +548,6 @@ fn op_angle_atan_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.angle.cos, fs, highp; 4 cases)"]
 fn op_angle_cos_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_cos_fs_highp");
 }
@@ -565,7 +568,6 @@ fn op_angle_cos_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.angle.sin, fs, highp; 4 cases)"]
 fn op_angle_sin_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_sin_fs_highp");
 }
@@ -586,7 +588,6 @@ fn op_angle_sin_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.angle.tan, fs, highp; 4 cases)"]
 fn op_angle_tan_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_tan_fs_highp");
 }
@@ -1085,7 +1086,6 @@ fn other_frcp_fs_none() {
 }
 
 #[test]
-#[ignore = "refused: arith (other.fsin, fs, none; 5 cases)"]
 fn other_fsin_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_fsin_fs_none");
 }

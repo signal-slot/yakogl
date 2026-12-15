@@ -56,7 +56,7 @@ use Outcome::{Differs, Lowered, Refused};
 /// any of them passes.
 const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_bin_eq_vec3", Refused(MIX), &[Lowered]),
-    ("hp_cos", Refused(MIX), &[]),
+    ("hp_cos", Lowered, &[]),
     /* compiles since plan #377 lower-mixprec2-4c (M2-4c), other words:
      * Mesa's fragment program is `|in1 - in0|` (`sqrt(d * d)` folded to
      * `fabs`, `FADD.f32 r0.h0, r0^.abs, 0x0.neg`) where ours keeps `FMA`,
@@ -83,14 +83,14 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
      * the grafting, nir_fs.rs `grafted_locals`) */
     ("hp_seq_bvec4", Lowered, &[]),
     ("hp_seq_vec4", Lowered, &[]),
-    ("hp_sin", Refused(MIX), &[]),
+    ("hp_sin", Lowered, &[]),
     /* byte-equal since plan #377 lower-mixprec2-4c (M2-4c: `sqrt` of a
      * highp varying stays fp32, every lane's `FRSQ.f32` then `FRCP.f32`) */
     ("hp_sqrt_float", Lowered, &[]),
     ("hp_sqrt_vec4", Lowered, &[]),
     /* plan #377 item lower-intval-fs-rest */
     ("hp_step", Lowered, &[]),
-    ("hp_tan", Refused(MIX), &[]),
+    ("hp_tan", Lowered, &[]),
     /* byte-equal since plan #387 mali-train-fsunires, step FR1: cfdead.rs
      * folds its `if (c > c)` (`flt a, a` is false, nir_opt_algebraic.py:1710),
      * the side that read the mediump uniform */
@@ -142,7 +142,6 @@ fn hp_bin_eq_vec3() {
 /// `cos(in0)` of a highp float (`operator.angle_and_trigonometry.cos.highp_float_fragment`,
 /// step MR2): the fp32 `FSIN_TABLE`/`FCOS_TABLE` kernel, narrowed once.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_cos() {
     mali_ref::assert_matches("deqp_mixres_hp_cos");
 }
@@ -275,7 +274,6 @@ fn hp_seq_vec4() {
 
 /// `sin(in0)` of a highp float (`operator.angle_and_trigonometry.sin.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin() {
     mali_ref::assert_matches("deqp_mixres_hp_sin");
 }
@@ -304,7 +302,6 @@ fn hp_step() {
 /// `tan(in0)` of a highp float (`operator.angle_and_trigonometry.tan.highp_float_fragment`,
 /// step MR2): the sine and cosine tables, `FRCP.f32` and the product.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_tan() {
     mali_ref::assert_matches("deqp_mixres_hp_tan");
 }

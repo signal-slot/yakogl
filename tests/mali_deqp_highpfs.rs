@@ -64,6 +64,14 @@ const LOWERED: &[&str] = &[
      * `walk_nodes`) */
     "hp_mod_vec3",
     "hp_mod_vec3_float",
+    /* plan #494 fix-fs-transc-chain: `sin`, `cos` (and `tan`'s) of highp
+     * lanes in a mediump shader, the fp32 kernel on each (nir_fs.rs
+     * `walk_instr`'s `sin` / `cos` / `log2` arm) */
+    "hp_cos_vec3",
+    "hp_sin_vec2",
+    "hp_sin_vec3",
+    "hp_sin_vec4",
+    "hp_tan_vec3",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
@@ -85,7 +93,6 @@ const DIFFERS: &[&str] = &[
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("hp_cos_vec3", MIXED),
     ("hp_exp2_float", FORM),
     ("hp_exp2_vec2", FORM),
     ("hp_exp_float", ARITH),
@@ -94,13 +101,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("hp_log_vec3", MIXED),
     ("hp_pow_vec3", ARITH),
     ("hp_sign_vec3", ARITH),
-    ("hp_sin_vec2", MIXED),
-    ("hp_sin_vec3", MIXED),
-    ("hp_sin_vec4", MIXED),
     /* past its varying load since plan #402's lower-mixprec5 */
     ("hp_smoothstep_float_float_vec3", FORM),
     ("hp_smoothstep_vec3", FORM),
-    ("hp_tan_vec3", ARITH),
     ("m4_add_lowp_float", OPERAND),
     ("m4_mul_float", OPERAND),
     ("m4_postdec", OPERAND),
@@ -178,7 +181,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.cos.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_cos_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_cos_vec3");
 }
@@ -253,21 +255,18 @@ fn hp_sign_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec2_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin_vec2() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec2");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec3");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec4_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin_vec4() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec4");
 }
@@ -288,7 +287,6 @@ fn hp_smoothstep_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.tan.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_tan_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_tan_vec3");
 }
