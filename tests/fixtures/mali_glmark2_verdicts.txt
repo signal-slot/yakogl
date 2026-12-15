@@ -16,7 +16,7 @@
 6 shading:shading=blinn-phong-inf vs 78e3: ok
 7 shading:shading=phong fs 8a64: ok
 7 shading:shading=phong vs e5f2: ok
-8 shading:shading=cel fs fea0: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
+8 shading:shading=cel fs fea0: ok
 8 shading:shading=cel vs e5f2: ok
 9 bump:bump-render=high-poly fs d442: ok
 9 bump:bump-render=high-poly vs 78e3: ok

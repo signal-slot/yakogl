@@ -19,7 +19,7 @@
 //!
 //! gm2_nonfin_1 compiles one instruction longer than Mesa's (20 words
 //! against 19: the reordering of `(v * r) * L`, nir_opt_algebraic.py:2394,
-//! is lower-constprod-rest's); gm2_nonfin_3 and 5 stop at later families.
+//! is lower-constprod-rest's); gm2_nonfin_3 stops at a later family.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_nonfinite_const
@@ -52,15 +52,13 @@ fn gm2_nonfin_1_matches_its_reference() {
     mali_ref::assert_matches("gm2_nonfin_1");
 }
 
-/// gm2_nonfin_3 (blinn-phong-inf 994f's whole shape) and 5 (bump 77c5's
-/// `if`-selected colour lane) are past the constants now, at the families
-/// behind them: pinned, so the item that lowers them updates this file.
+/// gm2_nonfin_3 (blinn-phong-inf 994f's whole shape) is past the constants
+/// now, at the family behind them: pinned, so the item that lowers it
+/// updates this file. (gm2_nonfin_5 is byte-equal since plan #508
+/// fix-op-cel: tests/mali_gm2_cel_operand.rs.)
 #[test]
-fn gm2_nonfin_3_and_5_stop_at_their_next_families() {
-    let pins = [
-        ("gm2_nonfin_3", "a fragment shader operand of a form or in a place no reference draws"),
-        ("gm2_nonfin_5", "a gl_FragColor lane other than the varying's own lane or a constant"),
-    ];
+fn gm2_nonfin_3_stops_at_its_next_family() {
+    let pins = [("gm2_nonfin_3", "a fragment shader operand of a form or in a place no reference draws")];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }

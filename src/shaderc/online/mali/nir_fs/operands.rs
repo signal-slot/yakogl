@@ -480,6 +480,16 @@ pub(super) fn op(
         }
         s[0] = s[0].swz(Swz::H01);
     }
+    /* a one-lane `max(x, 0.0)` or saturate left apart from its producer
+     * (`x` read again elsewhere) reads `x` whole: `bi_lower_swizzle` moves
+     * an `FCLAMP.v2f16`'s swizzle into a `SWZ.v2i16` after it
+     * (bi_lower_swizzle.c:112-122), which copy propagation folds into its
+     * readers, each reading the low half (cel fs fea0's `max(dot(N, L),
+     * 0.0)` beside `dot(N, L) > 0.0`, gm2_fsarith_5: `FADD.v2f16.clamp_0_inf
+     * r4, r0, 0x0.neg`, then `FMA.v2f16 r3, r3^.h00, r4.h00, 0x0.neg`) */
+    if matches!(a, Alu::Fclamp(clamp::ZERO_ONE | clamp::ZERO_INF)) && pr.scalar[x as usize] && s[0].swz == Swz::H00 {
+        s[0] = s[0].swz(Swz::H01);
+    }
     let width = if pr.scalar[x as usize] { 1 } else { 2 };
     val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 16, width }, &s)?));
     Ok(())
