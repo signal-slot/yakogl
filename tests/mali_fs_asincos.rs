@@ -11,12 +11,9 @@
 //! `tools/mali/deqp_ref.sh --instrument shim` (the `deqp_arith_op_angle_*`
 //! scalars, `deqp_fsarx_g_acos_vec2`, and `deqp_asincos_*_mediump_vec3`,
 //! the vec3 cases from `tools/cts/deqp-es2-programs.sh`'s program set).
-//! None is byte-equal yet: the next refusal is the colour's
-//! (`MaliError::ColourForm`). The fp32 graph with its compare masks, narrowed
-//! where `res` is stored, has no route among the mediump colour routes of
-//! `mali/mod.rs` (`int_colour16` takes a highp varying's island of float
-//! operations only), and the plain lane selection refuses it. Each pin below
-//! names that refusal, so the step that adds the route moves them.
+//! Each must get past the walk. What stops it later, if anything, is another
+//! item's gap and moves with that item, so it is not named here; a pair that
+//! compiles must be byte-equal.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fs_asincos
@@ -26,14 +23,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::ColourForm`'s text: the colour route's refusal, the next one
-/// after the walk.
-const COLOUR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-
 /// `MaliError::Arithmetic`'s text: the walk's refusal before this item.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 
-/// The references whose walk this item lowers, each refused at the colour.
+/// The references whose walk this item lowers.
 const PINNED: &[&str] = &[
     "deqp_arith_op_angle_acos_fs_highp",
     "deqp_arith_op_angle_acos_fs_mediump",
@@ -44,12 +37,20 @@ const PINNED: &[&str] = &[
     "deqp_asincos_acos_mediump_vec3",
 ];
 
-/// Every pinned reference is refused at the colour, not in the walk: the
-/// first that moves is named with what it gives now.
+/// No pinned reference is refused in the walk: each is byte-equal to its
+/// reference, or stopped by a later gap. All that fail are named at once.
 #[test]
 fn walk_takes_asin_acos() {
-    let moved: Vec<String> = PINNED.iter().filter_map(|n| mali_ref::refusal_change(n, COLOUR)).collect();
-    assert!(moved.is_empty(), "references whose refusal moved:\n{}", moved.join("\n"));
+    let bad: Vec<String> = PINNED
+        .iter()
+        .filter_map(|n| match mali_ref::outcome(n) {
+            Ok(d) if d.is_empty() => None,
+            Ok(d) => Some(format!("{n}: compiles, but differs from its reference:\n{}", d.join("\n"))),
+            Err(e) if e.contains(ARITH) || !mali_ref::is_gap(&e) => Some(format!("{n}: {e}")),
+            Err(_) => None,
+        })
+        .collect();
+    assert!(bad.is_empty(), "references the walk does not take:\n{}", bad.join("\n"));
 }
 
 /// An `asin` whose result is read by arithmetic (not only stored) is not
