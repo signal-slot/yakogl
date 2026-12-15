@@ -147,6 +147,7 @@ extern "C" {
 #include <yakogl_drivers.h> /* yd_record_glmark2_words, yd_record_glmark2_why, yd_record_gm_page_words */
 }
 #include "osal_internal.h" /* YakoGL src/osal: osal_mem_line (its own extern "C") */
+#include "gm_hwperf_scene.h" /* GM_HWPERF_SCENE: the HWPerf drains of one scene, the re-ring switch */
 extern "C" {
 /* the GL core's counters for the record (issue #13), totals since start */
 uint32_t yakogl_gl_errors_raised(void);         /* src/gl/context.rs */
@@ -1227,6 +1228,9 @@ public:
             perf_hi_sample();
         }
 #endif
+#if defined(GM_HWPERF_SCENE)
+        gm_hwperf_scene_frame_begin(); /* before t0: its reads are not the frame's */
+#endif
         const uint64_t t0 = k_cycle_get_64();
 #if defined(GM_PERF)
         if (s_perf.asked) {
@@ -1290,6 +1294,11 @@ public:
         if (s_perf.asked && cyc_to_us(s_cost.swap + s_cost.show - present0) >= 1000u) {
             s_perf.s.slow_presents++;
         }
+#endif
+#if defined(GM_HWPERF_SCENE)
+        /* after t2: the stamps' line and the drain's console time are not in
+         * the frame's cost (they are in the next update's elapsed time) */
+        gm_hwperf_scene_frame_end();
 #endif
         s_cost.g = s_cost.t_upd_prev != 0 ? t1 - s_cost.t_upd_prev : 0;
         s_cost.t_upd_prev = t1;
@@ -1380,6 +1389,9 @@ public:
         if (s_perf.asked) {
             perf_scene_begin();
         }
+#endif
+#if defined(GM_HWPERF_SCENE)
+        gm_hwperf_scene_begin(scene_->name().c_str()); /* last: the frames follow */
 #endif
     }
 
@@ -1815,6 +1827,9 @@ int run()
 
     printk("glmark2: upstream %s (%s), size %s, args \"%s\"\n", GLMARK2_COMMIT,
            GLMARK_VERSION, CONFIG_GLMARK2_SIZE, CONFIG_GLMARK2_ARGS);
+#if defined(GM_HWPERF_SCENE)
+    gm_hwperf_scene_startup(); /* the arm's line; the re-ring knob before any kick of the run */
+#endif
     /* a GL error before the first entry's setup (EGL, the canvas) is no entry's */
     yakogl_gl_error_tag(YK_RECORD_GL_ERROR_TAG_NONE);
     if (parse_size(CONFIG_GLMARK2_SIZE, &w, &h) != 0) {
