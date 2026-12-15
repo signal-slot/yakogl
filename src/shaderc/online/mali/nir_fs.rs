@@ -17191,8 +17191,11 @@ fn conversion_order(
          * r0^`, then `MOV.i32` of it). Only where no tree and no other
          * leaf reads the pair's lanes: a pair read in order first keeps
          * the even lane low (deqp_fsopform_ho_attrloc_vec2's `vec4(a.xy,
-         * a.yx)`), and one read in order after it has no reference */
-        for g in mesa[..nm].iter_mut() {
+         * a.yx)`), and one read in order after it has no reference. Nor
+         * has one beside an indexed uniform element's word
+         * (sweep128_uniidxj reads its pair in order; `vec4(v.gr,
+         * fcols[fidx].ba)` stays refused, tests/mali_sweep_shrink.rs) */
+        for g in mesa[..nm].iter_mut().filter(|_| f.nubo == 0) {
             let (c, Some(d)) = (g.0, g.1) else { continue };
             let swapped =
                 |x: &P| matches!(*x, P::Leaf(Leaf::Half { k: j, h, swz: Swz::H10 }) if j as usize == k && 2 * h == d);
