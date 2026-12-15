@@ -172,14 +172,14 @@ fn a_counted_loop_of_33_passes_stays_refused() {
     mali_ref::assert_refused(vs, FS, "a loop in a vertex shader");
 }
 
-/// A loop that writes gl_Position in its body, and one nested in another
-/// (`intloop_loop_nested_vs`): no vertex reference.
+/// A loop that writes gl_Position in its body: no vertex reference. (The
+/// nested loops of `intloop_loop_nested_vs` compile since plan #494
+/// `fix-vsloop-tricky`, compared in tests/mali_vsloop_tricky.rs.)
 #[test]
-fn a_loop_storing_an_output_or_nested_stays_refused() {
+fn a_loop_storing_an_output_stays_refused() {
     let vs = "attribute vec3 p; uniform int n; void main() {
         for (int i = 0; i < n; i++) gl_Position = vec4(p, 1.0); }";
     mali_ref::assert_refused(vs, FS, "a loop in a vertex shader");
-    mali_ref::assert_refused_ref("intloop_loop_nested_vs", "a loop in a vertex shader");
 }
 
 /// An `int` uniform in arithmetic is read as its word since plan #387

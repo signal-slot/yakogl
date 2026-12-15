@@ -240,8 +240,22 @@ pub(super) fn vs_kept_begin(
                     } else {
                         [locals[l][a], locals[l][b], Val::Undef]
                     };
-                    let w = vs.push_node(NirNode { kind: Kind::Alu(Alu::F2f16), src, bits: 16, width })?;
-                    vs.block[w as usize] = pre;
+                    let nd = NirNode { kind: Kind::Alu(Alu::F2f16), src, bits: 16, width };
+                    /* the same lanes narrowed before a loop around this
+                     * one (a nest whose outer body sets the pair from a
+                     * local it does not store, deqp_loops2_vs_for_uni_nested_tricky_dataflow_1's
+                     * `res = coords;`): `nir_opt_cse` reuses that `f2f16`,
+                     * Mesa's `MOV.i32` copies of its pairs in the outer
+                     * header, no second `V2F32_TO_V2F16` */
+                    let outer = (0..vs.n).find(|&j| vs.nodes[j] == nd && vs.dominates(vs.block[j], pre));
+                    let w = match outer {
+                        Some(j) => j as u16,
+                        None => {
+                            let w = vs.push_node(nd)?;
+                            vs.block[w as usize] = pre;
+                            w
+                        }
+                    };
                     Val::Lane(w, 0)
                 };
                 let src = [entry, Val::Undef, Val::Undef];

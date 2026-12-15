@@ -175,8 +175,8 @@ const G310_SHAPES: &[(&str, &str, Tip)] = &[
     ("wh_dyn_mixed_break_continue", "V4", Tip::Compiled { ours: 38, mesa: 38 }),
     ("do_uni_mixed_break_continue", "V4", Tip::Refused(VS_LOOP)),
     ("do_uni_nested_sequence", "V5", Tip::Compiled { ours: 48, mesa: 39 }),
-    ("wh_uni_nested_tricky_dataflow_1", "V5", Tip::Refused(VS_LOOP)),
-    ("for_dyn_nested_tricky_dataflow_1", "V5", Tip::Refused(VS_LOOP)),
+    ("wh_uni_nested_tricky_dataflow_1", "V5", Tip::Compiled { ours: 42, mesa: 36 }),
+    ("for_dyn_nested_tricky_dataflow_1", "V5", Tip::Compiled { ours: 48, mesa: 42 }),
     ("do_dyn_nested_tricky_dataflow_2", "V5", Tip::Refused(VS_LOOP)),
 ];
 
