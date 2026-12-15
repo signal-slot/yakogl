@@ -175,6 +175,9 @@ pub(super) fn instr_arith(
                 return Err(MaliError::FsUniform);
             }
             let straddles = |pair: usize| straddles(pair) || cut[pair / 2];
+            /* a product pair cut across a constructor's packed constant
+             * that no rule folds: no fusion into its sum (unfused.rs) */
+            let crossed = if a == AluOp::Fmul { crossed_pairs(m, vals, &s, w, at) } else { [false; 2] };
             let mut groups = [(0usize, 0usize, false); 4];
             let mut ng = 0;
             for pair in (0..w).step_by(2) {
@@ -383,6 +386,10 @@ pub(super) fn instr_arith(
                         (x, y) = (y, x);
                     }
                     out[i] = f.op(a, x, y, at, rule, Some(vec_neg))?;
+                    if !split && rule == Rule::None && crossed[g0 / 2] && f.nunfused < f.unfused.len() {
+                        f.unfused[f.nunfused] = out[i];
+                        f.nunfused += 1;
+                    }
                     if split && f.nsplit < f.split.len() {
                         f.split[f.nsplit] = out[i];
                         f.nsplit += 1;
