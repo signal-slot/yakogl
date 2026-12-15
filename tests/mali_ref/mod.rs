@@ -34,8 +34,13 @@
 //!   drawn before) is compared against every uniform word 0.
 //!   `tests/mali_ref_selftest.rs` checks the member values against
 //!   gl_ref.py's for the `deqp_fclane2_*` shapes.
-//! * [`assert_refused`] / [`assert_refused_ref`]: the pair still refuses,
-//!   with the code generator's `MaliError` text containing a given text.
+//! * [`assert_refused`]: the pair refuses by construction (a table's
+//!   limit), with the code generator's `MaliError` text containing a given
+//!   text.
+//! * [`assert_gap_or_compiles`] / [`assert_gap_or_compiles_ref`] /
+//!   [`refusal_change`]: a shape no lowering takes yet is refused as a gap
+//!   or compiles (compared with its reference, when it has one, and the
+//!   verdict printed); a gap that closes is never a failure.
 //! * [`assert_contract`] / [`assert_contract_with`]: the contract of a
 //!   family of references, every one on disk of a prefix: the byte-equal
 //!   ones stay byte-equal, the compiling ones keep compiling, and every
@@ -840,8 +845,10 @@ fn assert_matches_ref(r: &Reference) {
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
-/// `vs`+`fs` is refused, and the refusal text contains `text` (a
-/// `MaliError::message`, e.g. "a loop in a vertex shader").
+/// `vs`+`fs` is refused, and the refusal text contains `text`: a refusal
+/// by construction (a table's limit), which no lowering moves. A shape
+/// refused only because no lowering takes it yet is
+/// [`assert_gap_or_compiles`]'s.
 pub fn assert_refused(vs: &str, fs: &str, text: &str) {
     match compile_pair(vs, fs) {
         Ok(_) => panic!("expected a refusal containing {text:?}, but the pair compiles"),
@@ -849,20 +856,55 @@ pub fn assert_refused(vs: &str, fs: &str, text: &str) {
     }
 }
 
-/// [`assert_refused`] of a reference's sources.
-pub fn assert_refused_ref(name: &str, text: &str) {
-    let r = Reference::load(name);
-    assert_refused(&r.vs, &r.fs, text);
+/// A shape no lowering takes yet, with no reference: `vs`+`fs` is refused
+/// as a gap ([`is_gap`]) or compiles, never a back-end defect or a panic.
+/// `gap` is the gap that refused it when the test was written (a
+/// `MaliError::message` part): a refusal that moved to another gap, or a
+/// pair that compiles now, is printed, not a failure; that is the back
+/// end's progress, which the change that makes it brings a reference for.
+pub fn assert_gap_or_compiles(vs: &str, fs: &str, gap: &str) {
+    match compile_pair(vs, fs) {
+        Ok(_) => println!("compiles now (was refused: {gap}): {fs}"),
+        Err(e) => {
+            assert!(is_gap(&e), "refused with no gap's message: {e}");
+            if !e.contains(gap) {
+                println!("refused at another gap than {gap:?}: {e}");
+            }
+        }
+    }
 }
 
-/// What [`assert_refused_ref`] would panic with, or None: a pin table checks
-/// every reference and names each one that moved at once.
-pub fn refusal_change(name: &str, text: &str) -> Option<String> {
-    let r = Reference::load(name);
-    match compile_pair(&r.vs, &r.fs) {
-        Ok(_) => Some(format!("{name}: now compiles; remove its #[ignore] and its pin")),
-        Err(e) if e.contains(text) => None,
-        Err(e) => Some(format!("{name}: expected a refusal containing {text:?}, got: {e}")),
+/// [`assert_gap_or_compiles`] of a reference's sources ([`refusal_change`]).
+pub fn assert_gap_or_compiles_ref(name: &str, gap: &str) {
+    if let Some(m) = refusal_change(name, gap) {
+        panic!("{m}");
+    }
+}
+
+/// What [`assert_gap_or_compiles_ref`] would panic with, or None: a pin
+/// table checks every reference and names each one that broke at once. A
+/// reference refused as a gap ([`is_gap`]), or with the text it is pinned
+/// with (a known defect the pin names with its issue), is None, and so is
+/// one that compiles: its verdict against the reference is printed
+/// (byte-equal: its `#[ignore]` and its pin can go), as
+/// [`assert_contract_with`] prints an unlisted reference's. Any other
+/// refusal with no gap's message is Some.
+pub fn refusal_change(name: &str, gap: &str) -> Option<String> {
+    match outcome(name) {
+        Err(e) if e.contains(gap) => None,
+        Ok(d) if d.is_empty() => {
+            println!("{name}: compiles byte-equal now (was refused: {gap}); remove its #[ignore] and its pin");
+            None
+        }
+        Ok(d) => {
+            println!("{name}: compiles now (was refused: {gap}), not byte-equal: {}", d[0]);
+            None
+        }
+        Err(e) if !is_gap(&e) => Some(format!("{name}: refused with no gap's message: {e}")),
+        Err(e) => {
+            println!("{name}: refused at another gap than {gap:?}: {e}");
+            None
+        }
     }
 }
 

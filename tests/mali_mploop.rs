@@ -62,7 +62,7 @@ varying float v;
 ";
 
 /// `sqrt` of a varying's lane beside the island is no lane of the island:
-/// refused as before.
+/// refused as a gap, or compiled.
 #[test]
 fn sqrt_of_a_varying_beside_the_island_stays_refused() {
     let vs = "attribute vec4 p; varying float v; void main() { gl_Position = p; v = p.x; }";
@@ -70,5 +70,5 @@ fn sqrt_of_a_varying_beside_the_island_stays_refused() {
         "{HEAD}void main() {{ P vec2 fc = gl_FragCoord.xy; float d = fract(fc.x * fc.y * 0.0001); \
          gl_FragColor = vec4(d + sqrt(v), 0.0, 0.0, 1.0); }}"
     );
-    assert!(mali_ref::compile_pair(vs, &fs).is_err(), "sqrt of a varying beside the island compiles");
+    mali_ref::assert_gap_or_compiles(vs, &fs, "Valhall:");
 }

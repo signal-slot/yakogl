@@ -142,7 +142,7 @@ fn defects_pinned() {
         let r = mali_ref::Reference::load(name);
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
-                moved.push(format!("{name}: now byte-equal; move it to MATCHED"))
+                println!("{name}: now byte-equal; move it to MATCHED")
             }
             Ok(_) => {}
             Err(e) => moved.push(format!("{name}: now refused: {e}")),

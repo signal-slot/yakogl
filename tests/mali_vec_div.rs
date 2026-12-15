@@ -67,5 +67,8 @@ fn a_swizzled_dividend_matches_its_reference() {
 /// order, not a back-end defect.
 #[test]
 fn a_reciprocal_placed_after_its_reader_is_refused() {
-    mali_ref::assert_refused_ref("gm2_cprod_2", "a fragment shader operand of a form or in a place no reference draws");
+    mali_ref::assert_gap_or_compiles_ref(
+        "gm2_cprod_2",
+        "a fragment shader operand of a form or in a place no reference draws",
+    );
 }

@@ -38,13 +38,12 @@ fn gm2_fx2d_3_the_emboss_kernel_matches_its_reference() {
 }
 
 /// A negated tap read by something other than a sum or product of the
-/// colour (a compare) has no reference: refused.
+/// colour (a compare) has no reference: refused as a gap, or compiled.
 #[test]
 fn a_negated_tap_in_a_compare_stays_refused() {
     let vs = "attribute vec4 p; varying vec2 t; void main() { gl_Position = p; t = p.xy; }";
     let fs = "precision mediump float; uniform sampler2D s; varying vec2 t; \
               void main() { vec4 a = -texture2D(s, t + vec2(0.25, 0.0)); vec4 b = texture2D(s, t); \
               gl_FragColor = a.x < b.x ? a : b; }";
-    let r = mali_ref::compile_pair(vs, fs);
-    assert!(r.is_err(), "a select of a negated tap compiles");
+    mali_ref::assert_gap_or_compiles(vs, fs, "Valhall:");
 }

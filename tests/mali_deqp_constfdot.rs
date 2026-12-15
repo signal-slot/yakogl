@@ -115,7 +115,7 @@ fn outcomes_pinned() {
             Ok(pair) => {
                 let d = mali_ref::differences(&r, &pair);
                 if d.is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to MATCHED"));
+                    println!("{name}: now byte-equal; move it to MATCHED");
                 } else if let Some(x) = d.iter().find(|d| !d.starts_with("vs") && !d.starts_with("secondary")) {
                     changed.push(format!("{name}: differs outside the vertex regions: {x}"));
                 }

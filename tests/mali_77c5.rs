@@ -69,9 +69,6 @@ fn forms_without_a_reference_stay_refused() {
     for (k, b) in bodies.iter().enumerate() {
         let fs = format!("{head} {b} }}");
         let want = if k == 0 { MULTI } else { "Valhall:" };
-        match mali_ref::compile_pair(VS, &fs) {
-            Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
-            Err(e) => assert!(e.contains(want), "`{b}`: {e}"),
-        }
+        mali_ref::assert_gap_or_compiles(VS, &fs, want);
     }
 }

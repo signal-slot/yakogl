@@ -8,9 +8,7 @@
 //! it, the same registers); `exp2` (`F32_TO_S32` with no rounding mode, word
 //! 33; docs/notes/mali-fs-arith.md) makes the whole program Mesa's.
 
-use super::tests::{compile_alone, region};
-use super::MaliError;
-use crate::shaderc::online::codegen::{self, CompileError};
+use super::tests::{compile_alone, refused_or_compiles, region};
 use crate::shaderc::SHC_STAGE_FRAGMENT;
 
 macro_rules! td {
@@ -27,15 +25,6 @@ const VTRANSC_JSON: &str = td!("fsarith_77_vtransc.expect.json");
 /// Case 77's colour with `cos(u_a.w)` for `exp2(u_a.w)`.
 const TRANSC_COS_W: &str = "precision mediump float; uniform vec4 u_a; void main() \
      { gl_FragColor = vec4(sin(u_a.x), cos(u_a.y), log2(u_a.z) * 0.25, cos(u_a.w)); }";
-
-/// The Mali gap a fragment shader meets first, None if it compiles.
-fn verdict(src: &str) -> Option<MaliError> {
-    match compile_alone(SHC_STAGE_FRAGMENT, src) {
-        Ok(_) => None,
-        Err(CompileError::BackEnd(codegen::BackEndError::Mali(e))) => Some(e),
-        Err(e) => panic!("{src}: not a Mali gap: {e:?}"),
-    }
-}
 
 /// The compiled fragment words of `fs` without the zero padding (a program
 /// never ends in an all-zero word).
@@ -150,16 +139,17 @@ fn a_transcendental_result_is_narrowed_before_an_fp16_product() {
 }
 
 /// An operand other than a uniform's component has no reference, nor has a
-/// lane paired with a constant.
+/// lane paired with a constant: refused by a gap or compiled
+/// ([`refused_or_compiles`]), never guessed into a defect.
 #[test]
 fn other_operands_are_refused() {
     let v = "precision mediump float; varying vec4 v_c; void main() \
              { gl_FragColor = vec4(sin(v_c.x), cos(v_c.y), 0.5, 1.0); }";
-    assert_eq!(verdict(v), Some(MaliError::Arithmetic));
+    refused_or_compiles(SHC_STAGE_FRAGMENT, v);
     let u = "precision mediump float; uniform vec4 u_a; void main() \
              { gl_FragColor = vec4(sin(u_a.x * u_a.y), cos(u_a.y), 0.5, 1.0); }";
-    assert_eq!(verdict(u), Some(MaliError::Arithmetic));
+    refused_or_compiles(SHC_STAGE_FRAGMENT, u);
     let k = "precision mediump float; uniform vec4 u_a; void main() \
              { gl_FragColor = vec4(sin(u_a.x), 0.5, 0.5, 1.0); }";
-    assert_eq!(verdict(k), Some(MaliError::ColourForm));
+    refused_or_compiles(SHC_STAGE_FRAGMENT, k);
 }

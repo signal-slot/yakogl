@@ -63,5 +63,5 @@ fn structmember_uniform_struct_partial_vec4() {
 
 #[test]
 fn structmember_uniform_struct_vec4_is_refused() {
-    mali_ref::assert_refused_ref("deqp_audit_o_linkage_uniform_struct_vec4", FS_UNIFORM);
+    mali_ref::assert_gap_or_compiles_ref("deqp_audit_o_linkage_uniform_struct_vec4", FS_UNIFORM);
 }

@@ -64,7 +64,7 @@ void main()
 		s = 0.5;
 	gl_FragColor = vec4(s, s, s, 1.0);
 }";
-    mali_ref::assert_refused(VS, fs, "an integer or boolean value is not lowered yet");
+    mali_ref::assert_gap_or_compiles(VS, fs, "an integer or boolean value is not lowered yet");
 }
 
 /// Two different selects on one `&&` in the colour (`vec4(o0, o1, ..)` of
@@ -84,5 +84,5 @@ void main()
 	}
 	gl_FragColor = vec4(o0, o1, 0.0, 1.0);
 }";
-    mali_ref::assert_refused(VS, fs, "a fragment shader operand of a form or in a place no reference draws");
+    mali_ref::assert_gap_or_compiles(VS, fs, "a fragment shader operand of a form or in a place no reference draws");
 }

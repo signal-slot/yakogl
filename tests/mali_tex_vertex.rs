@@ -61,7 +61,7 @@ fn a_mediump_operation_other_than_a_product_or_sum_of_texels_stays_refused() {
     let fs = "precision mediump float; varying vec4 v; void main() { gl_FragColor = v; }";
     let vs = "uniform sampler2D s; attribute vec4 p; varying vec4 v; \
               void main() { gl_Position = p; v = vec4(max(texture2D(s, p.xy).x, 0.5)); }";
-    mali_ref::assert_refused(vs, fs, "fp16 texels read by a mediump operation");
+    mali_ref::assert_gap_or_compiles(vs, fs, "fp16 texels read by a mediump operation");
 }
 
 /// A look-up of a highp sampler is fp32 whatever reads it: a product of

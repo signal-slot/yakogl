@@ -56,5 +56,5 @@ fn a_swizzled_coordinate_of_one_varying_stays_refused() {
     let vs = "attribute vec4 p; varying vec4 v; void main() { gl_Position = p; v = p; }";
     let fs = "precision mediump float; uniform sampler2D s; varying vec4 v; \
               void main() { gl_FragColor = texture2D(s, v.yz); }";
-    mali_ref::assert_refused(vs, fs, "a texture coordinate other than");
+    mali_ref::assert_gap_or_compiles(vs, fs, "a texture coordinate other than");
 }

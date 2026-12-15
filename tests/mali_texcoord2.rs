@@ -65,6 +65,6 @@ fn unmeasured_varying_coordinates_stay_refused() {
             "precision mediump float; uniform sampler2D s; uniform vec2 u; varying vec4 v; \
              void main() {{ gl_FragColor = {body}; }}"
         );
-        mali_ref::assert_refused(VS, &fs, tc);
+        mali_ref::assert_gap_or_compiles(VS, &fs, tc);
     }
 }

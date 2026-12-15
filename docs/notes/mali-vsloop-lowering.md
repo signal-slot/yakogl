@@ -358,14 +358,12 @@ has already taken 21.
 `tests/mali_deqp_vsloop.rs` (plan #402 `ref-vsloop`) gains:
 
 - `G310_SHAPES`: the 16 references, each with its step and its tip outcome.
-  An outcome is `Refused(text)`, `RefusedOrMatched(text)` or
-  `Compiled { ours, mesa }`. `RefusedOrMatched` marks the three V1 shapes
-  that `cbb6b45b` makes byte-equal. The pin takes both outcomes until that
-  commit lands. Then the entry becomes a match. That is how the test passes
-  in either landing order: checked at the tip, and with this diff applied to
-  `cbb6b45b`.
-- `g310_shapes_pinned` (runs): each outcome, exactly. A `Compiled` entry
-  must differ only in `vs.varying`, by the pinned word counts.
+  An outcome is `Refused(text)` or `Compiled { ours, mesa }`. A `Refused`
+  entry is a gap's: refused as one or compiled, so the test passes in any
+  landing order of the lowerings that lift them.
+- `g310_shapes_pinned` (runs): a `Refused` entry is refused as a gap or
+  compiles (a move is printed); a `Compiled` entry must differ only in
+  `vs.varying`, by the pinned word counts.
 - `g310_same_words` (runs): the six `SAME_WORDS` pairs are one Mesa program.
 - `g310_shapes_compare` (`#[ignore]`): the byte compare of all 16.
 - `refusals_pinned` counts the new files with the old tables.

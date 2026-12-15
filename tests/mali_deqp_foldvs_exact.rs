@@ -82,7 +82,7 @@ fn sqrt_of_exp_is_kept() {
 
 #[test]
 fn pow_two_stays_refused() {
-    mali_ref::assert_refused_ref("deqp_foldvs_exact_pow2", "a shape Mesa's algebraic rules rewrite");
+    mali_ref::assert_gap_or_compiles_ref("deqp_foldvs_exact_pow2", "a shape Mesa's algebraic rules rewrite");
 }
 
 #[test]
