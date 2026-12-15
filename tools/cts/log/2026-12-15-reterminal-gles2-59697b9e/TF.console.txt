@@ -1,0 +1,474 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image TF at 59697b9e: the console of the run (README.md)
+03:56:23 [!p]104[?7h[6n[32766;32766H[6n[   39.718576] ------------[ cut here ]------------
+03:56:23 [   39.724242] WARNING: CPU: 3 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+03:56:23 [   39.736635] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc hci_uart brcmfmac btbcm bluetooth als_ltr30x(O) brcmutil v3d industrialio_triggered_buffer ecdh_generic ecc libaes gpu_sched drm_shmem_helper cfg80211 raspberrypi_hwmon kfifo_buf rpi_hevc_dec bcm2835_v4l2(C) rfkill industrialio bcm2835_codec(C) bcm2835_isp(C) bcm2835_mmal_vchiq(C) lis331dlh_i2c(O) i2c_brcmstb vc_sm_cma(C) videobuf2_vmalloc v4l2_mem2mem videobuf2_dma_contig videobuf2_memops videobuf2_v4l2 videodev videobuf2_common snd_bcm2835(C) raspberrypi_gpiomem gpio_keys joydev mc nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core mipi_dsi(O) gpio_pca953x pinctrl_mcp23s08_i2c pinctrl_mcp23s08 rtc_pcf8563 regmap_i2c
+03:56:23 [   39.736827]  snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+03:56:23 [   39.859981] CPU: 3 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+03:56:23 [   39.874015] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+03:56:23 [   39.880360] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+03:56:23 [   39.887944] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+03:56:23 [   39.896067] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+03:56:23 [   39.902628] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+03:56:23 [   39.909087] sp : ffffffc08002b8b0
+03:56:23 [   39.913476] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8040f99000
+03:56:23 [   39.921749] x26: ffffffdd4619ebb8 x25: 000000093de3aeb3 x24: ffffff8046869000
+03:56:23 [   39.930012] x23: ffffff8040cd5e00 x22: 0000000000000001 x21: ffffff8046862508
+03:56:23 [   39.938276] x20: ffffff80442b8080 x19: 0000000000000001 x18: ffffffffffffffff
+03:56:23 [   39.946523] x17: 656e2f74656e7265 x16: ffffffdd7593fff0 x15: 0000000000000000
+03:56:23 [   39.954763] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000306
+03:56:23 [   39.962999] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffdd45f41124
+03:56:23 [   39.971230] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 000000093f421100
+03:56:23 [   39.979458] x5 : 0000000000000019 x4 : 0000000000000000 x3 : 0000000040000000
+03:56:23 [   39.987684] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+03:56:23 [   39.995895] Call trace:
+03:56:23 [   39.999326]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+03:56:23 [   40.005440]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+03:56:23 [   40.011195]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+03:56:23 [   40.016770]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+03:56:23 [   40.022776]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+03:56:23 [   40.029243]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+03:56:23 [   40.037819]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+03:56:23 [   40.043832]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+03:56:23 [   40.049839]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+03:56:23 [   40.057076]  drm_atomic_commit+0xc0/0x110 [drm]
+03:56:23 [   40.062728]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+03:56:23 [   40.070401]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+03:56:23 [   40.077713]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+03:56:23 [   40.083877]  platform_shutdown+0x2c/0x48
+03:56:23 [   40.088771]  device_shutdown+0x150/0x278
+03:56:23 [   40.093662]  kernel_restart+0x48/0xc0
+03:56:23 [   40.098280]  __do_sys_reboot+0x1a8/0x240
+03:56:23 [   40.103156]  __arm64_sys_reboot+0x2c/0x40
+03:56:23 [   40.108109]  invoke_syscall+0x50/0x120
+03:56:23 [   40.112790]  el0_svc_common.constprop.0+0x48/0xf0
+03:56:23 [   40.118426]  do_el0_svc+0x24/0x38
+03:56:23 [   40.122633]  el0_svc+0x30/0xf8
+03:56:23 [   40.126564]  el0t_64_sync_handler+0x120/0x130
+03:56:23 [   40.131815]  el0t_64_sync+0x190/0x198
+03:56:23 [   40.136352] ---[ end trace 0000000000000000 ]---
+03:56:23 [   40.167923] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+03:56:23 [   40.176365] gpio-keys gpio_keys: failed to shutdown
+03:56:52 [   40.182251] reboot: Restarting system with command '0 tryboot'
+03:56:52  27.95 [sdcard] pieeprom.upd not found
+03:56:52  27.96 [sdcard] recover4.elf not found
+03:56:52  27.00 [sdcard] recovery.elf not found
+03:56:52  27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+03:56:52  27.47 Read fixup4.dat bytes     5496 hnd 0x257
+03:56:52  27.50 0x00c03140 0x00000000 0x00001fff
+03:56:52  27.53 MEM GPU: 76 ARM: 948 TOTAL: 1024
+03:56:52  27.09 Starting start4.elf @ 0xfec00200 partition 0
+03:56:52  27.32 PCI0 reset
+03:56:52  27.82 +
+03:56:52 
+03:56:52 MESS:00:00:28.082816:0: arasan: arasan_emmc_open
+03:56:52 MESS:00:00:28.084478:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+03:56:52 MESS:00:00:28.204724:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+03:56:52 MESS:00:00:28.217595:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+03:56:52 MESS:00:00:28.268418:0: boot-part: 0 fs-type: 0
+03:56:52 MESS:00:00:28.269830:0: boot-part: 0 fs-type: 3
+03:56:52 MESS:00:00:28.274209:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+03:56:52 MESS:00:00:28.440953:0: brfs: File read: /mfs/sd/tryboot.txt
+03:56:52 MESS:00:00:28.443796:0: brfs: File read: 162 bytes
+03:56:52 MESS:00:00:28.528641:0: HDMI1:EDID error reading EDID block 0 attempt 0
+03:56:52 MESS:00:00:28.533149:0: HDMI1:EDID giving up on reading EDID block 0
+03:56:52 MESS:00:00:28.539481:0: brfs: File read: /mfs/sd/tryboot.txt
+03:56:52 MESS:00:00:28.543854:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+03:56:52 MESS:00:00:28.550817:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+03:56:52 MESS:00:00:29.053411:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+03:56:52 MESS:00:00:29.059051:0: *** Restart logging
+03:56:52 MESS:00:00:29.061695:0: brfs: File read: 162 bytes
+03:56:52 MESS:00:00:29.132038:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+03:56:52 MESS:00:00:29.137062:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+03:56:52 MESS:00:00:29.148435:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+03:56:52 MESS:00:00:29.158417:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+03:56:52 MESS:00:00:29.163102:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+03:56:52 MESS:00:00:29.170987:0: HDMI0: hdmi_pixel_encoding: 300000000
+03:56:52 MESS:00:00:29.176458:0: HDMI1: hdmi_pixel_encoding: 300000000
+03:56:52 MESS:00:00:29.192802:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+03:56:52 MESS:00:00:29.208058:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+03:56:52 MESS:00:00:29.211354:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+03:56:52 MESS:00:00:29.252201:0: brfs: File read: 56810 bytes
+03:56:52 MESS:00:00:29.269659:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+03:56:52 MESS:00:00:29.335117:0: brfs: File read: 5887 bytes
+03:56:52 MESS:00:00:29.340207:0: brfs: File read: /mfs/sd/tryboot.txt
+03:56:52 MESS:00:00:29.387868:0: brfs: File read: 162 bytes
+03:56:52 MESS:00:00:29.390531:0: brfs: File read: /mfs/sd/cmdline.txt
+03:56:52 MESS:00:00:29.395043:0: Read command line from file 'cmdline.txt':
+03:56:52 MESS:00:00:29.400877:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+03:56:52 MESS:00:00:29.550361:0: brfs: File read: 195 bytes
+03:56:54 MESS:00:00:31.377232:0: brfs: File read: /mfs/sd/yakogl-TF.bin
+03:56:54 MESS:00:00:31.379959:0: Loaded 'yakogl-TF.bin' to 0x200000 size 0xa78a58
+03:56:54 MESS:00:00:31.386397:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+03:56:54 MESS:00:00:31.395179:0: uart: Set PL011 baud rate to 103448.300000 Hz
+03:56:54 MESS:00:00:31.401704:0: uart: Baud rate change done...
+03:56:54 MESS:00:00:31.403724:0:board: watchdog armed
+03:56:54 *** Booting Zephyr OS build af17c0c8aa2a ***
+03:56:54 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+03:56:54 v3d_deqp: build 59697b9e0
+03:56:54 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+03:56:54 v3d_deqp: the record at 210 s after boot at the latest
+03:56:54 V3D clock 250000000 -> 500000000 Hz (0)
+03:56:54 deqp: case filter 'dEQP-GLES2.functional.shaders.texture_functions.*'
+03:56:54 Writing test log into deqp.qpa
+03:56:54 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+03:56:54   target implementation = 'YakoGL-Zephyr'
+03:56:54 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+03:56:54 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+03:56:54 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+03:56:54 osal(v3d): UIFCFG 0x00000045
+03:56:54 osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+03:56:54 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+03:56:54 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+03:56:54 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+03:56:54 yakogl/v3d: clear program built: 400 bytes of code
+03:56:54 GL error 0x500 in glGetIntegerv
+03:56:54 
+03:56:54 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d'..
+03:56:54 yakogl/v3d: tiled copies high-water 266240 of 16777216 bytes
+03:56:54 yakogl: program 2 has no uniform 'ub_true'
+03:56:54 yakogl: program 2 has no uniform 'ub_false'
+03:56:54 yakogl: program 2 has no uniform 'ub4_true'
+03:56:54 yakogl: program 2 has no uniform 'ub4_false'
+03:56:54 yakogl: program 2 has no uniform 'ui_minusOne'
+03:56:54 yakogl: program 2 has no uniform 'ui_zero'
+03:56:54 yakogl: program 2 has no uniform 'ui_one'
+03:56:54 yakogl: program 2 has no uniform 'ui_two'
+03:56:54 yakogl: program 2 has no uniform 'ui_three'
+03:56:54 yakogl: program 2 has no uniform 'ui_four'
+03:56:54 yakogl: program 2 has no uniform 'ui_five'
+03:56:54 yakogl: program 2 has no uniform 'ui_six'
+03:56:54 yakogl: program 2 has no uniform 'ui_seven'
+03:56:54 yakogl: program 2 has no uniform 'ui_eight'
+03:56:54 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+03:56:54 yakogl: program 2 has no uniform 'ui2_minusOne'
+03:56:54 yakogl: program 2 has no uniform 'ui2_zero'
+03:56:54 yakogl: program 2 has no uniform 'ui2_one'
+03:56:54 yakogl: program 2 has no uniform 'ui2_two'
+03:56:54 yakogl: program 2 has no uniform 'ui2_four'
+03:56:54 yakogl: program 2 has no uniform 'ui2_five'
+03:56:54 yakogl: program 2 has no uniform 'ui3_minusOne'
+03:56:54 yakogl: program 2 has no uniform 'ui3_zero'
+03:56:54 yakogl: program 2 has no uniform 'ui3_one'
+03:56:54 yakogl: program 2 has no uniform 'ui3_two'
+03:56:54 yakogl: program 2 has no uniform 'ui3_four'
+03:56:54 yakogl: program 2 has no uniform 'ui3_five'
+03:56:54 yakogl: program 2 has no uniform 'ui4_minusOne'
+03:56:54 yakogl: program 2 has no uniform 'ui4_zero'
+03:56:54 yakogl: program 2 has no uniform 'ui4_one'
+03:56:54 yakogl: program 2 has no uniform 'ui4_two'
+03:56:54 yakogl: program 2 has no uniform 'ui4_four'
+03:56:54 yakogl: program 2 has no uniform 'ui4_five'
+03:56:54 yakogl: program 2 has no uniform 'uf_zero'
+03:56:54 yakogl: program 2 has no uniform 'uf_one'
+03:56:54 yakogl: program 2 has no uniform 'uf_two'
+03:56:54 yakogl: program 2 has no uniform 'uf_three'
+03:56:54 yakogl: program 2 has no uniform 'uf_four'
+03:56:54 yakogl: program 2 has no uniform 'uf_five'
+03:56:54 yakogl: program 2 has no uniform 'uf_six'
+03:56:54 yakogl: program 2 has no uniform 'uf_seven'
+03:56:54 yakogl: program 2 has no uniform 'uf_eight'
+03:56:54 yakogl: program 2 has no uniform 'uf_half'
+03:56:54 yakogl: program 2 has no uniform 'uf_third'
+03:56:54 yakogl: program 2 has no uniform 'uf_fourth'
+03:56:54 yakogl: program 2 has no uniform 'uf_fifth'
+03:56:54 yakogl: program 2 has no uniform 'uf_sixth'
+03:56:54 yakogl: program 2 has no uniform 'uf_seventh'
+03:56:54 yakogl: program 2 has no uniform 'uf_eighth'
+03:56:54 yakogl: program 2 has no uniform 'uv2_minusOne'
+03:56:54 yakogl: program 2 has no uniform 'uv2_zero'
+03:56:54 yakogl: program 2 has no uniform 'uv2_half'
+03:56:54 yakogl: program 2 has no uniform 'uv2_one'
+03:56:54 yakogl: program 2 has no uniform 'uv2_two'
+03:56:54 yakogl: program 2 has no uniform 'uv3_minusOne'
+03:56:54 yakogl: program 2 has no uniform 'uv3_zero'
+03:56:54 yakogl: program 2 has no uniform 'uv3_half'
+03:56:54 yakogl: program 2 has no uniform 'uv3_one'
+03:56:54 yakogl: program 2 has no uniform 'uv3_two'
+03:56:54 yakogl: program 2 has no uniform 'uv4_minusOne'
+03:56:54 yakogl: program 2 has no uniform 'uv4_zero'
+03:56:54 yakogl: program 2 has no uniform 'uv4_half'
+03:56:54 yakogl: program 2 has no uniform 'uv4_one'
+03:56:54 yakogl: program 2 has no uniform 'uv4_two'
+03:56:54 yakogl: program 2 has no uniform 'uv4_black'
+03:56:54 yakogl: program 2 has no uniform 'uv4_gray'
+03:56:54 yakogl: program 2 has no uniform 'uv4_white'
+03:56:56 yakogl/v3d: a stale tiled copy of 266240 bytes given back before the job opened (the first; later ones are counted)
+03:56:56 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d
+03:56:56 v3d_deqp: case #0 P 446ms k2/8 c20141/20843 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias'..
+03:56:56 yakogl: program 2 has no uniform 'ub_true'
+03:56:56 yakogl: program 2 has no uniform 'ub_false'
+03:56:56 yakogl: program 2 has no uniform 'ub4_true'
+03:56:56 yakogl: program 2 has no uniform 'ub4_false'
+03:56:56 yakogl: program 2 has no uniform 'ui_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui_one'
+03:56:56 yakogl: program 2 has no uniform 'ui_two'
+03:56:56 yakogl: program 2 has no uniform 'ui_three'
+03:56:56 yakogl: program 2 has no uniform 'ui_four'
+03:56:56 yakogl: program 2 has no uniform 'ui_five'
+03:56:56 yakogl: program 2 has no uniform 'ui_six'
+03:56:56 yakogl: program 2 has no uniform 'ui_seven'
+03:56:56 yakogl: program 2 has no uniform 'ui_eight'
+03:56:56 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+03:56:56 yakogl: program 2 has no uniform 'ui2_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui2_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui2_one'
+03:56:56 yakogl: program 2 has no uniform 'ui2_two'
+03:56:56 yakogl: program 2 has no uniform 'ui2_four'
+03:56:56 yakogl: program 2 has no uniform 'ui2_five'
+03:56:56 yakogl: program 2 has no uniform 'ui3_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui3_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui3_one'
+03:56:56 yakogl: program 2 has no uniform 'ui3_two'
+03:56:56 yakogl: program 2 has no uniform 'ui3_four'
+03:56:56 yakogl: program 2 has no uniform 'ui3_five'
+03:56:56 yakogl: program 2 has no uniform 'ui4_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui4_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui4_one'
+03:56:56 yakogl: program 2 has no uniform 'ui4_two'
+03:56:56 yakogl: program 2 has no uniform 'ui4_four'
+03:56:56 yakogl: program 2 has no uniform 'ui4_five'
+03:56:56 yakogl: program 2 has no uniform 'uf_zero'
+03:56:56 yakogl: program 2 has no uniform 'uf_one'
+03:56:56 yakogl: program 2 has no uniform 'uf_two'
+03:56:56 yakogl: program 2 has no uniform 'uf_three'
+03:56:56 yakogl: program 2 has no uniform 'uf_four'
+03:56:56 yakogl: program 2 has no uniform 'uf_five'
+03:56:56 yakogl: program 2 has no uniform 'uf_six'
+03:56:56 yakogl: program 2 has no uniform 'uf_seven'
+03:56:56 yakogl: program 2 has no uniform 'uf_eight'
+03:56:56 yakogl: program 2 has no uniform 'uf_half'
+03:56:56 yakogl: program 2 has no uniform 'uf_third'
+03:56:56 yakogl: program 2 has no uniform 'uf_fourth'
+03:56:56 yakogl: program 2 has no uniform 'uf_fifth'
+03:56:56 yakogl: program 2 has no uniform 'uf_sixth'
+03:56:56 yakogl: program 2 has no uniform 'uf_seventh'
+03:56:56 yakogl: program 2 has no uniform 'uf_eighth'
+03:56:56 yakogl: program 2 has no uniform 'uv2_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'uv2_zero'
+03:56:56 yakogl: program 2 has no uniform 'uv2_half'
+03:56:56 yakogl: program 2 has no uniform 'uv2_one'
+03:56:56 yakogl: program 2 has no uniform 'uv2_two'
+03:56:56 yakogl: program 2 has no uniform 'uv3_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'uv3_zero'
+03:56:56 yakogl: program 2 has no uniform 'uv3_half'
+03:56:56 yakogl: program 2 has no uniform 'uv3_one'
+03:56:56 yakogl: program 2 has no uniform 'uv3_two'
+03:56:56 yakogl: program 2 has no uniform 'uv4_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'uv4_zero'
+03:56:56 yakogl: program 2 has no uniform 'uv4_half'
+03:56:56 yakogl: program 2 has no uniform 'uv4_one'
+03:56:56 yakogl: program 2 has no uniform 'uv4_two'
+03:56:56 yakogl: program 2 has no uniform 'uv4_black'
+03:56:56 yakogl: program 2 has no uniform 'uv4_gray'
+03:56:56 yakogl: program 2 has no uniform 'uv4_white'
+03:56:56 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias
+03:56:56 v3d_deqp: case #1 P 332ms k2/9 c20141/20844 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3'..
+03:56:56 yakogl: program 2 has no uniform 'ub_true'
+03:56:56 yakogl: program 2 has no uniform 'ub_false'
+03:56:56 yakogl: program 2 has no uniform 'ub4_true'
+03:56:56 yakogl: program 2 has no uniform 'ub4_false'
+03:56:56 yakogl: program 2 has no uniform 'ui_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui_one'
+03:56:56 yakogl: program 2 has no uniform 'ui_two'
+03:56:56 yakogl: program 2 has no uniform 'ui_three'
+03:56:56 yakogl: program 2 has no uniform 'ui_four'
+03:56:56 yakogl: program 2 has no uniform 'ui_five'
+03:56:56 yakogl: program 2 has no uniform 'ui_six'
+03:56:56 yakogl: program 2 has no uniform 'ui_seven'
+03:56:56 yakogl: program 2 has no uniform 'ui_eight'
+03:56:56 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+03:56:56 yakogl: program 2 has no uniform 'ui2_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui2_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui2_one'
+03:56:56 yakogl: program 2 has no uniform 'ui2_two'
+03:56:56 yakogl: program 2 has no uniform 'ui2_four'
+03:56:56 yakogl: program 2 has no uniform 'ui2_five'
+03:56:56 yakogl: program 2 has no uniform 'ui3_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui3_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui3_one'
+03:56:56 yakogl: program 2 has no uniform 'ui3_two'
+03:56:56 yakogl: program 2 has no uniform 'ui3_four'
+03:56:56 yakogl: program 2 has no uniform 'ui3_five'
+03:56:56 yakogl: program 2 has no uniform 'ui4_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'ui4_zero'
+03:56:56 yakogl: program 2 has no uniform 'ui4_one'
+03:56:56 yakogl: program 2 has no uniform 'ui4_two'
+03:56:56 yakogl: program 2 has no uniform 'ui4_four'
+03:56:56 yakogl: program 2 has no uniform 'ui4_five'
+03:56:56 yakogl: program 2 has no uniform 'uf_zero'
+03:56:56 yakogl: program 2 has no uniform 'uf_one'
+03:56:56 yakogl: program 2 has no uniform 'uf_two'
+03:56:56 yakogl: program 2 has no uniform 'uf_three'
+03:56:56 yakogl: program 2 has no uniform 'uf_four'
+03:56:56 yakogl: program 2 has no uniform 'uf_five'
+03:56:56 yakogl: program 2 has no uniform 'uf_six'
+03:56:56 yakogl: program 2 has no uniform 'uf_seven'
+03:56:56 yakogl: program 2 has no uniform 'uf_eight'
+03:56:56 yakogl: program 2 has no uniform 'uf_half'
+03:56:56 yakogl: program 2 has no uniform 'uf_third'
+03:56:56 yakogl: program 2 has no uniform 'uf_fourth'
+03:56:56 yakogl: program 2 has no uniform 'uf_fifth'
+03:56:56 yakogl: program 2 has no uniform 'uf_sixth'
+03:56:56 yakogl: program 2 has no uniform 'uf_seventh'
+03:56:56 yakogl: program 2 has no uniform 'uf_eighth'
+03:56:56 yakogl: program 2 has no uniform 'uv2_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'uv2_zero'
+03:56:56 yakogl: program 2 has no uniform 'uv2_half'
+03:56:56 yakogl: program 2 has no uniform 'uv2_one'
+03:56:56 yakogl: program 2 has no uniform 'uv2_two'
+03:56:56 yakogl: program 2 has no uniform 'uv3_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'uv3_zero'
+03:56:56 yakogl: program 2 has no uniform 'uv3_half'
+03:56:56 yakogl: program 2 has no uniform 'uv3_one'
+03:56:56 yakogl: program 2 has no uniform 'uv3_two'
+03:56:56 yakogl: program 2 has no uniform 'uv4_minusOne'
+03:56:56 yakogl: program 2 has no uniform 'uv4_zero'
+03:56:56 yakogl: program 2 has no uniform 'uv4_half'
+03:56:56 yakogl: program 2 has no uniform 'uv4_one'
+03:56:56 yakogl: program 2 has no uniform 'uv4_two'
+03:56:56 yakogl: program 2 has no uniform 'uv4_black'
+03:56:56 yakogl: program 2 has no uniform 'uv4_gray'
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3
+03:56:56 v3d_deqp: case #2 P 316ms k2/9 c20142/20844 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias
+03:56:56 v3d_deqp: case #3 P 56ms k2/9 c20142/20844 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4
+03:56:56 v3d_deqp: case #4 P 56ms k2/9 c20142/20844 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias
+03:56:56 v3d_deqp: case #5 P 56ms k2/9 c20142/20844 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube'..
+03:56:56 yakogl/v3d: tiled copies high-water 2117632 of 16777216 bytes
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube
+03:56:56 v3d_deqp: case #6 P 134ms k2/14 c20142/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias
+03:56:56 v3d_deqp: case #7 P 130ms k2/14 c20142/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex'..
+03:56:56 yakogl-refusal: form=1
+03:56:56 glCompileShader(3): 0:0: 'texture2D' : a texture lookup with a bias is only allowed in a fragment shader [vertex stage, 157 bytes]
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex
+03:56:56 v3d_deqp: case #8 P 43ms k2/14 c20142/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment'..
+03:56:56 glCompileShader(5): 0:0: 'texture2DLod' : a 'Lod' texture lookup is only allowed in a vertex shader [fragment stage, 114 bytes]
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment
+03:56:56 v3d_deqp: case #9 P 40ms k2/14 c20142/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex'..
+03:56:56 glCompileShader(3): 0:0: 'textureCube' : a texture lookup with a bias is only allowed in a fragment shader [vertex stage, 161 bytes]
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex
+03:56:56 v3d_deqp: case #10 P 42ms k2/14 c20142/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment'..
+03:56:56 glCompileShader(5): 0:0: 'textureCubeLod' : a 'Lod' texture lookup is only allowed in a vertex shader [fragment stage, 118 bytes]
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment
+03:56:56 v3d_deqp: case #11 P 41ms k2/14 c20142/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d
+03:56:56 v3d_deqp: case #12 P 54ms k2/14 c20443/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod
+03:56:56 v3d_deqp: case #13 P 55ms k2/14 c20476/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3
+03:56:56 v3d_deqp: case #14 P 55ms k2/14 c20510/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4
+03:56:56 v3d_deqp: case #15 P 55ms k2/14 c20544/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3
+03:56:56 v3d_deqp: case #16 P 56ms k2/14 c20544/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4
+03:56:56 v3d_deqp: case #17 P 56ms k2/14 c20544/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube
+03:56:56 v3d_deqp: case #18 P 105ms k2/14 c20544/24272 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod'..
+03:56:56 deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod
+03:56:56 v3d_deqp: case #19 P 112ms k2/14 c20544/24674 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod
+03:56:56   Pass (Pass)
+03:56:56 
+03:56:56 DONE!
+03:56:56 
+03:56:56 Test run totals:
+03:56:56   Passed:        20/20 (100.0%)
+03:56:56   Failed:        0/20 (0.0%)
+03:56:56   Not supported: 0/20 (0.0%)
+03:56:56   Warnings:      0/20 (0.0%)
+03:56:56   Waived:        0/20 (0.0%)
+03:56:56 deqp: done: 20 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+03:56:56 deqp: summary: 20 cases begun, 20 with a result, 0 without
+03:56:56 v3d_deqp DONE, all passed: build 59697b9e0, filter 'dEQP-GLES2.functional.shaders.texture_functions.*'
+03:56:56   20 cases in 2240 ms, record at 2 s after boot, reset at ~250 s
+03:57:01   totals: P 20  (R: not passed, a draw was refused in it; passed with one refused: 0)
+03:57:01   done: 20 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+03:57:01   summary: 20 cases begun, 20 with a result, 0 without
+03:57:01   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 14; slowest #0 446 ms
+03:57:01   carve-out (KiB, of 48636): after #0 20141, last 20544, high-water 24674
+03:57:01   jobs: slow in 0 cases; no job hung or timed out
+03:57:01 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+03:57:01 FIRST FAILURE: none (no timeout)
+03:57:01 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+03:57:01 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+03:57:01 binning by interrupt (IRQ 106): 20 interrupts, 0 overflow blocks fed by the ISR
+03:57:01 carve-out: 20508928 bytes used now, 25266688 at most, of 49803264; 0 frees held
+03:57:01 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+03:57:01 carve-out find: 105 calls, 16609 map reads (158 a call, at most 1153 in one); free runs 5, longest 28054272 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+03:57:01 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 20 jobs ended; emitted 336, skipped 0; groups compared 0, mismatches 0
+03:57:01 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+03:57:01 UIFCFG 0x00000045 (read at init)
+03:57:01 log: 0 causes logged once, 0 repeats not printed
+03:57:01 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+03:57:01     0 PPPPPPPPPPPPPPPPPPPP
+03:57:01 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+03:57:01 driver: osal(v3d): UIFCFG 0x00000045
+03:57:01 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+03:57:01 driver: ... 210 more lines (UART)
+03:57:01 v3d_deqp: build 59697b9e0 DONE, all passed: 20 cases, P 20 F 0 R 0 N 0 other 0

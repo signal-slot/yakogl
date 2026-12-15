@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reterminal (CM4, V3D 4.2) dEQP-GLES2 whole tree at 59697b9e: the prediction, written before the run
+written=2026-12-15T01:27Z (before the images were built; the first tryboot of the session is later)
+commit=59697b9e09d6fa1ef80b359b02ecd68fbfaafa8d
+against=tools/cts/log/2026-12-13-reterminal-gles2-fd155f8f (reterminal-tree-2, the last whole reTerminal tree)
+table=tools/cts/pi4-full-tree.txt (29 rows)
+
+Predicted, whole tree: Fail 0, crashes 0, NoResult (cases without a result) 0,
+NotSupported 34 (the names of tools/cts/es2-accepted.txt: MISC 16, NS 9, XT 9),
+Pass 17127, other 4 (FF 1, H 3: the same non-Fail results as fd155f8f).
+Every row gives fd155f8f's counts, except S2: the two Fail of fd155f8f,
+  dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_fragment
+  dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_ivec2_to_ivec3_fragment
+now Pass (281d80a66: no uniform load into r5 while an ldvary's C term is
+unread; tests/es2_v3d_conv_cterm.rs). S2: 1910 Pass, 0 Fail.
+
+Read for it: git log fd155f8f..59697b9e -- src/gl src/v3d (9 commits; the
+commits after 4a5a7b59 touch only shaderc mali, mali and docs).
+- 281d80a66 (v3d r5 C term): the two S2 cases above, Fail -> Pass.
+- 5a8b902c6 (glGenerateMipmap bilinear on odd steps of an RGBA8 chain):
+  texture.mipmap.*.generate.* could move; it brings the chain closer to the
+  reference filter, so no Fail is predicted.
+- 738257e5e (unsized red/rg float colour-renderable only with
+  EXT_color_buffer_float): not listed on the ES 2.0 surface; fbo.completeness
+  answers predicted unchanged.
+- b59d466df (R32I/R32UI targets): ES 3.0 integer formats; no ES 2.0 case.
+- 2138b8a9d, 0198ce921, 093b4bc75, 5e1141358, 85dc7f327: v3d71 (V3D 7.1)
+  only; not in an rpi_4b build.
