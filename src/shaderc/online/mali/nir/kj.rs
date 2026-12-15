@@ -399,3 +399,59 @@ pub(super) fn vs_jloop_kept(
     });
     !super::super::nir_fs::ir_folds(m, cond.val, &l, 0)
 }
+
+/// The [`Step::JLoop`] at `steps[k - 1]`, its [`Step::LoopEnd`] at
+/// `steps[end]`, is a `do .. while` whose only jump is its trailing exit
+/// test (`if (c) {} else break;`: a [`Step::JIf`], an empty then side, a
+/// [`Step::Brk`]) and whose body holds jump-free kept loops
+/// ([`Step::LoopBegin`]) among its instructions, the test reading a value
+/// no pass folds: Mesa keeps it with its test at the bottom
+/// (deqp_loops2_vs_do_uni_nested: the outer loop's `IADD_IMM.i32` step,
+/// `ICMP_OR.s32.ge.m1 .. u5.w1`, `BRANCHZ` after the inner loop). [`walk`]
+/// takes it as a kept loop around the inner ones (its `outer_kept`), the
+/// test [`vs_kept_head`]'s at the end of the body.
+#[inline(never)]
+pub(super) fn vs_dw_nest_kept(
+    m: &Module<'_>,
+    steps: &[Step],
+    k: usize,
+    end: usize,
+    body: ir::Range,
+    locals: &[[Val; 4]; MAX_LOCALS],
+) -> bool {
+    if end < k + 3 || end >= steps.len() {
+        return false;
+    }
+    let (Step::JIf(cond, at), Step::JElse(x), Step::Brk) = (steps[end - 3], steps[end - 2], steps[end - 1]) else {
+        return false;
+    };
+    if at as usize != end - 1 || x as usize != end {
+        return false;
+    }
+    let mut j = k;
+    let mut inner = false;
+    while j < end - 3 {
+        match steps[j] {
+            Step::Instr(_) => j += 1,
+            Step::LoopBegin(_, e) if (e as usize) < end - 3 => {
+                inner = true;
+                j = e as usize + 1;
+            }
+            _ => return false,
+        }
+    }
+    if !inner {
+        return false;
+    }
+    let mut l = *locals;
+    vs_visit(m, m.nodes_of(body), None, &mut |nd| {
+        if let IrNode::Instr(id) = *nd {
+            if let Some(&IrOp::StoreLocal { local, .. }) = m.instr(id) {
+                if let Some(x) = l.get_mut(local.0 as usize) {
+                    *x = [Val::Const(0); 4];
+                }
+            }
+        }
+    });
+    !super::super::nir_fs::ir_folds(m, cond.val, &l, 0)
+}
