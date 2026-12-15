@@ -46,6 +46,33 @@ pub fn build<'s>(
         r => (r, reads),
     };
     let mut vs = walked?;
+    /* a side over the GL front end's peephole limit that bifrost's limit
+     * flattens ([`vs_side_at`]), or an `if` the walk folds (Mesa's
+     * `nir_opt_dead_cf`), stays refused as before bifrost's limit was
+     * taken where the program then differs from Mesa's for a cause outside
+     * control flow (route.sh compare rule 2), each until its fold is
+     * Mesa's. Here, after the walk, so that its own refusals come first:
+     * a fold of the vertex shader's ([`vs_fold_differs`]), or a varying
+     * lane the folded `if`'s dropped side computes and its kept side
+     * leaves a link constant ([`Nir::dead_cf_const`]): the link propagates
+     * it into the fragment shader, whose fold of it differs
+     * (conditionals.combined.10: link constant lanes +0.0 where Mesa's
+     * `fmul(a, -1.0)`, an `fneg` before the link, gives -0.0) */
+    if vs_if_over_gl(m, m.body) {
+        let to_const = m.instrs.iter().any(|op| match *op {
+            IrOp::StoreOutput { slot: ir::IoSlot::Varying(_), src } => match m.def(src.val) {
+                Some(&IrOp::LoadLocal { local, index: None, .. }) => {
+                    let i = local.0 as usize;
+                    vs.dead_cf_const.get(i / 64).is_some_and(|b| b & (1 << (i % 64)) != 0)
+                }
+                _ => false,
+            },
+            _ => false,
+        });
+        if vs_fold_differs(m) || (to_const && !vs.consts.as_slice().is_empty()) {
+            return Err(MaliError::ControlFlow);
+        }
+    }
     vs.counted = vs.inputs_read()?;
     /* Mesa numbers the attribute locations a load still reads where its
      * IR is vectors (`nir_recompute_io_bases` at the end of

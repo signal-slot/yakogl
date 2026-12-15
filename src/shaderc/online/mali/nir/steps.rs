@@ -175,10 +175,13 @@ pub(super) fn vs_kept_if(m: &Module<'_>, r: ir::Range) -> bool {
 }
 
 /// The steps of one side of a flattened vertex `if` ([`vs_steps`]), or
-/// its refusal. A side of straight code holds at most
-/// [`PEEPHOLE_LIMIT_GL`] operations (the GL front end's peephole limit),
-/// counted as the IR's ALU instructions. A side holding an `if` (the early
-/// returns of an inlined function, ideas vs 51b2's `unitvec`:
+/// its refusal. A side of straight code holds at most [`PEEPHOLE_LIMIT`]
+/// operations, counted as the IR's ALU instructions: a side the GL front
+/// end's call ([`PEEPHOLE_LIMIT_GL`]) keeps is flattened by bifrost's
+/// second `nir_opt_peephole_select` (bifrost_nir.c:234;
+/// deqp_ctrlres_vs_side_over_limit, conditionals.combined.30). A side
+/// holding an `if` (the early returns of an inlined function, ideas vs
+/// 51b2's `unitvec`:
 /// docs/notes/mali-control-flow.md) is counted by the walk instead, on the
 /// sides its folded conditions leave ([`VsIf`]); its `if`s nest at most
 /// [`VS_IF_DEPTH`] deep. An `if` of a constant condition is its taken
@@ -191,9 +194,82 @@ pub(super) fn vs_side(m: &Module<'_>, r: ir::Range, depth: usize) -> Result<usiz
     vs_side_at(m, r, &mut 0, Some((!kept, depth)))
 }
 
+/// Whether vertex shader `m` holds a shape whose fold outside control flow
+/// differs from Mesa's, so that a side over [`PEEPHOLE_LIMIT_GL`]
+/// ([`vs_if_over_gl`]) stays refused, as before bifrost's limit was taken
+/// ([`build`]): flattened, such a program compiles with other words than
+/// Mesa's (route.sh compare rule 2). Each shape comes off with the fold it
+/// waits for:
+///
+/// - `log2(exp2(x))` (GLSL's `log2(exp(a))`), which Mesa folds to `x`
+///   (nir_opt_algebraic.py `('flog2', ('fexp2', a))`) and the walk computes
+///   (all_features.vertex.45);
+/// - a float compare of `(x + c0) + c1` with a constant `c2`, which Mesa
+///   reassociates to a compare of `x` with `c2 - c1 - c0` (`fge(a + #b,
+///   #c)` twice) and the walk to a compare of `x + (c0 + c1)` with `c2`
+///   (all_features.vertex.90; one sum, `x + c1 >= c2`, is equal:
+///   all_features.vertex.10).
+pub(super) fn vs_fold_differs(m: &Module<'_>) -> bool {
+    /* the operand `x` of a sum `x + c` with one constant operand */
+    let sum_of_const = |v: ir::ValueId| match m.def(v) {
+        Some(&IrOp::Alu(AluOp::Fadd, s)) => match (ir_const_whole(m, s[0].val, 0), ir_const_whole(m, s[1].val, 0)) {
+            (true, false) => Some(s[1].val),
+            (false, true) => Some(s[0].val),
+            _ => None,
+        },
+        _ => None,
+    };
+    let twice = |v: ir::ValueId| sum_of_const(v).and_then(sum_of_const).is_some();
+    m.instrs.iter().any(|op| match *op {
+        IrOp::Alu(AluOp::Flog2, s) => matches!(m.def(s[0].val), Some(IrOp::Alu(AluOp::Fexp2, _))),
+        IrOp::Alu(AluOp::Flt | AluOp::Fle, s) => {
+            (twice(s[0].val) && ir_const_whole(m, s[1].val, 0)) || (twice(s[1].val) && ir_const_whole(m, s[0].val, 0))
+        }
+        _ => false,
+    })
+}
+
+/// The ALU instructions of side `r`, those of its `if`s' taken sides
+/// ([`vs_const_cond`]) or both sides included.
+fn vs_side_alu(m: &Module<'_>, r: ir::Range) -> u32 {
+    m.nodes_of(r)
+        .iter()
+        .map(|nd| match *nd {
+            IrNode::Instr(id) => u32::from(matches!(m.instr(id), Some(IrOp::Alu(..)))),
+            IrNode::If { cond, then_, else_ } => match vs_const_cond(m, cond) {
+                Some(t) => vs_side_alu(m, if t { then_ } else { else_ }),
+                None => vs_side_alu(m, then_) + vs_side_alu(m, else_),
+            },
+            IrNode::Loop { body, .. } => vs_side_alu(m, body),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Whether range `r` holds an `if` of a condition that is no IR constant
+/// with a side of more than [`PEEPHOLE_LIMIT_GL`] ALU instructions, one
+/// the front end's `nir_opt_peephole_select` keeps and bifrost's flattens
+/// ([`vs_side_at`]), or which the walk folds: [`build`]'s refusals of
+/// [`vs_fold_differs`] and [`Nir::dead_cf_const`].
+pub(super) fn vs_if_over_gl(m: &Module<'_>, r: ir::Range) -> bool {
+    m.nodes_of(r).iter().any(|nd| match *nd {
+        IrNode::If { cond, then_, else_ } => match vs_const_cond(m, cond) {
+            Some(t) => vs_if_over_gl(m, if t { then_ } else { else_ }),
+            None => {
+                vs_side_alu(m, then_) > PEEPHOLE_LIMIT_GL
+                    || vs_side_alu(m, else_) > PEEPHOLE_LIMIT_GL
+                    || vs_if_over_gl(m, then_)
+                    || vs_if_over_gl(m, else_)
+            }
+        },
+        IrNode::Loop { body, .. } => vs_if_over_gl(m, body),
+        _ => false,
+    })
+}
+
 /// The steps of side `r` ([`vs_side`]). `side` is `Some((cap, depth))`
 /// for a side of a flattened `if` at `depth`: a look-up refuses, and with
-/// `cap` so do more than [`PEEPHOLE_LIMIT_GL`] ALU instructions (counted
+/// `cap` so do more than [`PEEPHOLE_LIMIT`] ALU instructions (counted
 /// in `alu`), as `nir_opt_peephole_select` keeps such an `if`. `None` is
 /// the taken side of a top-level `if` of a constant condition, which is
 /// no `if` in Mesa's NIR: only control flow refuses there.
@@ -211,7 +287,7 @@ pub(super) fn vs_side_at(
                     (Some(IrOp::Tex { .. } | IrOp::TexSize { .. } | IrOp::LoadUniformIdx { .. }), Some(_)) => {
                         return Err(MaliError::ControlFlow)
                     }
-                    (Some(IrOp::Alu(..)), Some((true, _))) if *alu == PEEPHOLE_LIMIT_GL => {
+                    (Some(IrOp::Alu(..)), Some((true, _))) if *alu == PEEPHOLE_LIMIT => {
                         return Err(MaliError::ControlFlow)
                     }
                     (Some(IrOp::Alu(..)), _) => *alu += 1,
@@ -265,7 +341,7 @@ pub(super) fn vs_put_side(m: &Module<'_>, r: ir::Range, steps: &mut [Step], k: &
 /// vsarith_188_predif: docs/notes/mali-vs-abs-if.md; one whose condition
 /// folds in the walk is the side it picks (`nir_opt_dead_cf`), and one of
 /// a constant condition is its taken side, inline ([`vs_const_cond`]). A
-/// loop, a jump, a look-up or more than [`PEEPHOLE_LIMIT_GL`] operations
+/// loop, a jump, a look-up or more than [`PEEPHOLE_LIMIT`] operations
 /// under it stays refused, at the `if`'s place in the walk (an earlier
 /// refusal comes first).
 pub(super) fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], MaliError> {
