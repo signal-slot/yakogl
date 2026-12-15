@@ -2614,6 +2614,14 @@ pub(super) fn walk<'s>(
      * (no reference draws the pair, mali_draw_oom's
      * `conditionals_attribute_select`), so the pair stays refused */
     let mut const_flat = false;
+    /* the convergent lanes behind a kept loop's phi (`loop_convergent`) */
+    let mut loop_flat = 0u64;
+    /* an interpolated lane with a phi and no attribute behind it: the
+     * vector operation's lanes that `divergent` takes as interpolated for
+     * their phi, which Mesa's analysis may find convergent (no reference
+     * beside a `loop_flat` lane: mali_glmark2_cfl_draw's `vec3(d, 0.5, 1.0
+     * - d)` of a loop on a constant stays refused) */
+    let mut phi_smooth = false;
     for k in 0..vs.nvar {
         let v = vs.varyings[k];
         if vs.masks[k] != (1 << v.comps) - 1 {
@@ -2689,6 +2697,21 @@ pub(super) fn walk<'s>(
                 /* a look-up or a run-time indexed read with no attribute
                  * behind it: convergent too (the conversion below) */
                 Val::Lane(n, _) if !vs.reads_attribute(n) && vs.convergent(n) => flat = true,
+                /* no attribute behind it but a kept loop's header phi of
+                 * uniforms and constants, the loop left on tests of such
+                 * values alone: convergent (`visit_loop_header_phi` and
+                 * `visit_loop_exit_phi`, nir_divergence_analysis.c:1450-1519,
+                 * with no divergent source and no divergent break). Measured
+                 * where it takes an interpolated vec4's free word
+                 * (deqp_vsloopvary_*: `vec4(s.a, s.b.xy, s.c)`, the int
+                 * member's `S32_TO_F32` stored as it is in the smooth
+                 * `.v4`); a vec4 of its own has no reference and stays
+                 * refused, as does one beside a `phi_smooth` lane
+                 * (`loop_flat`, after [`fill`]) */
+                Val::Lane(n, _) if loop_convergent(&vs, n) => {
+                    flat = true;
+                    loop_flat |= 1 << (v.location as usize * 4 + c);
+                }
                 /* no attribute behind it, and no reference of its form
                  * (a phi of uniforms) */
                 Val::Lane(n, _) if !vs.reads_attribute(n) && !vs.reads_tex(n) && !vs.reads_indexed(n) => {
@@ -2698,6 +2721,9 @@ pub(super) fn walk<'s>(
                 Val::Pair(..) => return Err(MaliError::Defect(Defect::IrIndex)),
             }
             debug_assert!(flat != smooth);
+            if let (true, Val::Lane(n, _)) = (smooth, l) {
+                phi_smooth |= !vs.reads_attribute(n) && vs.reads(n, |k| k == Kind::Phi);
+            }
             classes[nclasses] = (v.location, c as u8, flat);
             nclasses += 1;
             let key = (varying_origins[v.location as usize & (MAX_VARYINGS - 1)][c], l);
@@ -2723,6 +2749,9 @@ pub(super) fn walk<'s>(
      * stored as they are, no conversion */
     let mut words = [0u8; 4 * MAX_VARYINGS];
     let filled = fill(&classes[..nclasses], &mut words)?;
+    if loop_flat != 0 && (loop_flat & !filled != 0 || phi_smooth) {
+        return Err(MaliError::VaryingNotFromAttribute);
+    }
     for (&(loc, c, _), &w) in classes[..nclasses].iter().zip(&words) {
         if let Some(k) = vs.varyings[..vs.nvar].iter().position(|v| v.location == loc) {
             vs.lane_words[k][c as usize & 3] = w;
@@ -3009,4 +3038,51 @@ pub(super) fn walk<'s>(
     vs_mask_compares(&mut vs);
     move_compares16_late(&mut vs, scratch)?;
     Ok(vs)
+}
+
+/// Node `n` is convergent though a phi is behind it
+/// (`nir_vertex_divergence_analysis`): it reads no attribute, look-up or
+/// run-time indexed element, every phi behind it is a kept loop's header
+/// phi, and every `break` of those loops tests such a value too. A header
+/// phi is divergent by a divergent source or a divergent continue alone
+/// (`visit_loop_header_phi`, nir_divergence_analysis.c:1450-1479), the
+/// value after the loop by a divergent break (`visit_loop_exit_phi`,
+/// :1488-1519).
+fn loop_convergent(vs: &Nir<'_>, n: u16) -> bool {
+    let header = |x: u16| vs.loops[..vs.nloops].iter().position(|r| r.header == vs.block[x as usize]);
+    let quiet = |n: u16| {
+        !vs.reads_node(n, |x, k| match k {
+            Kind::Uniform { .. } | Kind::Alu(_) => false,
+            Kind::Phi => header(x).is_none(),
+            _ => true,
+        })
+    };
+    if !quiet(n) {
+        return false;
+    }
+    /* the loops whose phis are behind it; a break's test may bring another
+     * loop's phi, whose breaks are looked at in their turn */
+    let todo = core::cell::Cell::new(0u64);
+    let mut done = 0u64;
+    let marks = |n: u16| {
+        vs.reads_node(n, |x, k| {
+            if let (Kind::Phi, Some(l)) = (k, header(x)) {
+                todo.set(todo.get() | 1u64.checked_shl(l as u32).unwrap_or(0));
+            }
+            false
+        });
+    };
+    marks(n);
+    while todo.get() & !done != 0 {
+        let l = (todo.get() & !done).trailing_zeros();
+        done |= 1 << l;
+        for r in vs.ifs[..vs.nifs].iter().filter(|r| r.live && r.brk == Some(l as u8)) {
+            match r.cond {
+                Val::Const(_) => {}
+                Val::Lane(c, _) | Val::Pair(c, _) if quiet(c) => marks(c),
+                _ => return false,
+            }
+        }
+    }
+    true
 }
