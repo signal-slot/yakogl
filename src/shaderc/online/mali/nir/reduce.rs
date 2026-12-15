@@ -292,6 +292,9 @@ pub(super) fn vs_reduce(
         }
         return Ok(acc);
     }
+    if let Some(v) = bs_reduce::vs_feq_chain(vs, w, a, op, cs, s, n)? {
+        return Ok(v);
+    }
     match (a, op, n) {
         (AluOp::Ball, AluOp::Feq, 2) => {
             let v = side(0).or_else(|| side(1)).ok_or(MaliError::Arithmetic)?;
