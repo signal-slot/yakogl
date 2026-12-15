@@ -28,7 +28,7 @@
 # only) that the board runs Armbian and holds the same bytes as
 # /boot/yakogl/<name of zephyr.bin>, prints the commands and what each
 # answer must be, and changes nothing anywhere.
-# With --go it checks T6_HAND, T6_RECORD_DIR and T6_UART, runs prompt-go.py's
+# With --go it checks T6_POWER=lease:<id> or T6_HAND, T6_RECORD_DIR and T6_UART, runs prompt-go.py's
 # self-test (a fake board on a pty), takes the board lock (../kexec-zephyr/board_lock.sh; it
 # refuses, never waits, while anyone holds it: see LOCK_WAIT), reads the
 # board's state again under the lock, starts prompt-go.py on the UART,
@@ -42,7 +42,7 @@
 #
 # From `go` until the image arms WDT0 (T6:A3) nothing resets the board if
 # the image stops: U-Boot runs no watchdog and Linux's is gone. A stop
-# there holds the board until its power is cut, hence T6_HAND.
+# there holds the board until its power is cut, hence T6_HAND or T6_POWER=lease:<id>.
 #
 # The record: one directory per --go run under $T6_RECORD_DIR, printed at
 # the start and at the end. record.txt (this script's lines), uart.log
@@ -60,7 +60,7 @@
 # cut; 6 refused at the prompt, `reset` entered, and no sign of Linux; 7 a
 # command made U-Boot reset the board; 8 an answer differed: no `go`,
 # `reset` entered, Armbian back; 9 `go` not answered; 10 the image
-# started, and no sign of Linux: the board needs T6_HAND; 11 the verdict
+# started, and no sign of Linux: the board needs a person or the leased power switch; 11 the verdict
 # FAIL, Armbian back: for gl_test also a case failed or timed out, for
 # deqp no "deqp: done:" or "deqp: summary:" line; 13 the image started and
 # Linux is back by boot_id (the UART's BACK sign, or ssh), and the image's
@@ -208,7 +208,7 @@ fi
 
 
 # ---- 3. the run -------------------------------------------------------------
-[ -n "${T6_HAND:-}" ] || refuse "--go needs T6_HAND=<who can cut the board's power>: an image that stops before it arms WDT0, or a run that stops at the U-Boot prompt, leaves the board there"
+t6_power_form || refuse "--go needs a power lease or a person at the switch: $T6_POWER_WHY (an image that stops before it arms WDT0, or a run that stops at the U-Boot prompt, leaves the board there)"
 { [ -n "${T6_RECORD_DIR:-}" ] && [ -d "$T6_RECORD_DIR" ]; } ||
 	refuse "--go needs T6_RECORD_DIR=<an existing directory outside the checkout> for the run's record"
 uart_ready
@@ -254,7 +254,7 @@ rec "build $(git -C "$HERE" describe --always --dirty 2>/dev/null || echo unknow
 rec "prompt-go.py sha256 $(sha256sum "$PY" | cut -d' ' -f1); $selftest"
 rec "image $IMG as $STAGE_DIR/$NAME, $size bytes, crc32 $crc, sha256 $sha: $markers"
 rec "probe $PROBE; the image ends by $image_wait s after go at the latest"
-rec "board boot_id $old_boot, up $(fresh_fact uptime) s; hand at the power switch: $T6_HAND"
+rec "board boot_id $old_boot, up $(fresh_fact uptime) s; power: $T6_POWER_FORM (hand at the power switch: ${T6_HAND:-none})"
 uart_record
 
 python3 -I "$PY" run "$T6_UART" "$REC" "$NAME" "$size" "$crc" "$PROBE" "$image_wait" "$tmp/linux-back" >"$tmp/py.out" 2>&1 &

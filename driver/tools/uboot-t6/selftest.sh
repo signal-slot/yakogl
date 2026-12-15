@@ -20,7 +20,7 @@
 # - prompt-go.sh's dry run on a made-up image: refuses an image whose entry
 #   lacks T6:G, refuses one that is not staged, and on a staged one prints
 #   the commands and exits 0 without a reboot; takes gl_test and deqp, and
-#   a dEQP image's wait is its own WDT0 bound; --go refuses without T6_HAND
+#   a dEQP image's wait is its own WDT0 bound; --go refuses without T6_HAND or T6_POWER=lease:<id>
 #   and with a T6_UART that is no tty.
 # - prompt-reads.sh (prompt-lib.sh is shared): its dry run and the same two
 #   refusals, with its own self-test answered by a fake python3.
@@ -199,7 +199,7 @@ check "prompt-go: an unknown probe is usage (rc $rc)" "$([ "$rc" = 2 ]; echo $?)
 # them), and never a reboot
 out=$(fake_go "$tmp/t6_hello.bin" t6_hello --go)
 rc=$?
-check "prompt-go --go: refused without T6_HAND (rc $rc)" "$([ "$rc" = 3 ] && grep -qF 'needs T6_HAND' <<<"$out"; echo $?)"
+check "prompt-go --go: refused without T6_HAND (rc $rc)" "$([ "$rc" = 3 ] && grep -qF 'needs a power lease or a person' <<<"$out"; echo $?)"
 : >"$tmp/not-a-tty"
 out=$(T6_HAND=test T6_RECORD_DIR=$tmp T6_UART=$tmp/not-a-tty fake_go "$tmp/t6_hello.bin" t6_hello --go)
 rc=$?
@@ -224,11 +224,45 @@ check "prompt-reads dry run: exit 0, the plan, the state read (rc $rc)" \
 		grep -qF 'dry run: nothing was written' <<<"$out"; echo $?)"
 out=$(fake_reads --go)
 rc=$?
-check "prompt-reads --go: refused without T6_HAND (rc $rc)" "$([ "$rc" = 3 ] && grep -qF 'needs T6_HAND' <<<"$out"; echo $?)"
+check "prompt-reads --go: refused without T6_HAND or T6_POWER (rc $rc)" "$([ "$rc" = 3 ] && grep -qF 'needs a power lease or a person' <<<"$out"; echo $?)"
 out=$(T6_HAND=test T6_RECORD_DIR=$tmp T6_UART=$tmp/not-a-tty fake_reads --go)
 rc=$?
 check "prompt-reads --go: a T6_UART that is no character device is refused (rc $rc)" \
 	"$([ "$rc" = 3 ] && grep -qF 'is not a character device' <<<"$out"; echo $?)"
+
+# The power rule both runners and preflight.sh share (prompt-lib.sh's
+# t6_power_form): refused with neither set or a malformed T6_POWER, accepted
+# with a lease or a person; the record line says which form held.
+for who in prompt-go prompt-reads; do
+	if [ $who = prompt-go ]; then run_who() { fake_go "$tmp/t6_hello.bin" t6_hello --go; }
+	else run_who() { fake_reads --go; }; fi
+	: >"$tmp/not-a-tty"
+	out=$(T6_RECORD_DIR=$tmp T6_UART=$tmp/not-a-tty run_who)
+	rc=$?
+	check "$who --go: neither T6_POWER nor T6_HAND is refused (rc $rc)" "$([ "$rc" = 3 ] && grep -qF 'needs a power lease or a person' <<<"$out"; echo $?)"
+	out=$(T6_POWER=lease-x T6_HAND=test T6_RECORD_DIR=$tmp T6_UART=$tmp/not-a-tty run_who)
+	rc=$?
+	check "$who --go: a malformed T6_POWER is refused (rc $rc)" "$([ "$rc" = 3 ] && grep -qF 'not lease:<resource id>' <<<"$out"; echo $?)"
+	out=$(T6_POWER=lease:x T6_RECORD_DIR=$tmp T6_UART=$tmp/not-a-tty run_who)
+	rc=$?
+	check "$who --go: T6_POWER=lease:x passes the power rule (rc $rc)" "$([ "$rc" = 3 ] && ! grep -qF 'needs a power lease' <<<"$out" && grep -qF 'is not a character device' <<<"$out"; echo $?)"
+	out=$(T6_HAND=test T6_RECORD_DIR=$tmp T6_UART=$tmp/not-a-tty run_who)
+	rc=$?
+	check "$who --go: T6_HAND passes the power rule (rc $rc)" "$([ "$rc" = 3 ] && ! grep -qF 'needs a power lease' <<<"$out" && grep -qF 'is not a character device' <<<"$out"; echo $?)"
+done
+(
+	# shellcheck source=prompt-lib.sh
+	. "$here/prompt-lib.sh"
+	unset T6_HAND T6_POWER
+	t6_power_form; a=$?
+	T6_POWER=lease:x t6_power_form; b=$?; fb=$T6_POWER_FORM
+	T6_HAND=test t6_power_form; c=$?; fc=$T6_POWER_FORM
+	T6_HAND=none t6_power_form; d=$?
+	T6_POWER=lease: t6_power_form; e=$?
+	echo "$a $b $c $d $e $fb $fc"
+) >"$tmp/form.out"
+check "t6_power_form: the forms it reports (neither 1, lease 0, hand 0, none 1, bare lease: 1)" \
+	"$([ "$(cat "$tmp/form.out")" = '1 0 0 1 1 lease:x hand:test' ]; echo $?)"
 
 # T6_UART=rfc2217://<host>:<port> (issue #11611). A listener on 127.0.0.1
 # stands for the adapter: it logs each connection and closes it at once. The

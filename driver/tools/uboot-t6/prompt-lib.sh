@@ -6,7 +6,7 @@
 # for Armbian). Sourced, not run.
 #
 # The caller defines, before it calls these: BOARD_HOST, SSH_OPTS (array),
-# refuse() and die(); for the run also T6_UART, T6_HAND, tmp, REC, rec(),
+# refuse() and die(); for the run also T6_UART, T6_HAND or T6_POWER, tmp, REC, rec(),
 # old_boot, and starts its tool in the background with its output in
 # $tmp/py.out and its pid in py_pid, and with $tmp/linux-back as the tool's
 # last argument (the file reboot_and_wait_tool makes when Armbian is back).
@@ -14,6 +14,47 @@
 
 # One ssh command to the board, 30 s at most, no stdin.
 board() { timeout 30 ssh "${SSH_OPTS[@]}" -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" "$@" </dev/null; }
+
+# The rule for a reboot-to-U-Boot session, shared with preflight.sh: a person
+# at the power switch (T6_HAND=<who>) or the switch leased with the session
+# (T6_POWER=lease:<resource id>, with T6_HAND unset or none). Returns 0 and
+# sets T6_POWER_FORM ("hand:<who>" or "lease:<id>") and T6_POWER_WHO (the
+# words for "it needs ..." in a stop message); returns 1 and sets
+# T6_POWER_WHY. A T6_POWER that is set but not lease:<id> is malformed and is
+# refused whatever T6_HAND is; T6_HAND=none without a lease is refused.
+t6_power_form() {
+	T6_POWER_FORM= T6_POWER_WHO= T6_POWER_WHY=
+	local hand=${T6_HAND:-}
+	case "${T6_POWER-}" in
+	"") ;;
+	lease:?*) ;;
+	*)
+		if [ "$hand" = none ]; then
+			T6_POWER_WHY="T6_HAND=none and no T6_POWER=lease:<resource id>: a reboot session needs a person at the switch (T6_HAND=<who>) or the power switch leased with the session"
+			return 1
+		fi
+		T6_POWER_WHY="T6_POWER is not lease:<resource id>: a reboot session needs T6_POWER=lease:<resource id> or T6_HAND=<who can cut the board's power>"
+		return 1
+		;;
+	esac
+	if [ -n "${T6_POWER-}" ]; then
+		T6_POWER_FORM=$T6_POWER
+		T6_POWER_WHO="a power cycle through the leased switch ($T6_POWER)"
+		[ -n "$hand" ] && [ "$hand" != none ] && T6_POWER_WHO="$hand at its power switch, or a power cycle through the leased switch ($T6_POWER)"
+		return 0
+	fi
+	if [ -n "$hand" ] && [ "$hand" != none ]; then
+		T6_POWER_FORM="hand:$hand"
+		T6_POWER_WHO="$hand at its power switch"
+		return 0
+	fi
+	if [ "$hand" = none ]; then
+		T6_POWER_WHY="T6_HAND=none and no T6_POWER=lease:<resource id>: a reboot session needs a person at the switch (T6_HAND=<who>) or the power switch leased with the session"
+	else
+		T6_POWER_WHY="neither T6_POWER=lease:<resource id> nor T6_HAND=<who can cut the board's power> is set"
+	fi
+	return 1
+}
 
 # The facts both runners read (each adds its own lines). who_remote is
 # defined ahead of them on the board (../kexec-zephyr/who_remote.sh): the
@@ -126,7 +167,7 @@ reboot_and_wait_tool() {
 # back with a new boot_id. When it is not back within BACK_WAIT_S (default
 # 180; the self-test sets 0): 5 when the tool stopped at the prompt; the
 # tool's own code when that is one of the codes given (neither the UART nor
-# ssh shows Linux: the board needs T6_HAND); otherwise 1.
+# ssh shows Linux: the board needs a person or the leased switch); otherwise 1.
 exit_when_back() {
 	local deadline now_boot= code=$py_rc pair
 	deadline=$(( $(date +%s) + ${BACK_WAIT_S:-180} ))
@@ -147,17 +188,17 @@ exit_when_back() {
 	if [ -n "$now_boot" ]; then
 		rec "the same Linux still runs (boot_id unchanged): the reboot did not happen" >&2
 	elif [ "$py_rc" = 5 ]; then
-		rec "the board is at its U-Boot prompt and stays there: it needs $T6_HAND at its power switch" >&2
+		rec "the board is at its U-Boot prompt and stays there: it needs ${T6_POWER_WHO:-${T6_HAND:-a person} at its power switch}" >&2
 		echo "$TOOL.sh: record $REC"
 		exit 5
 	else
 		for pair in "$@"; do
 			[ "${pair%%:*}" = "$py_rc" ] || continue
-			rec "no Linux login on the UART (exit $py_rc) and no Armbian over ssh $(( $(date +%s) - t0 )) s after the reboot command: no sign of Linux; the board needs $T6_HAND at its power switch" >&2
+			rec "no Linux login on the UART (exit $py_rc) and no Armbian over ssh $(( $(date +%s) - t0 )) s after the reboot command: no sign of Linux; the board needs ${T6_POWER_WHO:-${T6_HAND:-a person} at its power switch}" >&2
 			echo "$TOOL.sh: record $REC"
 			exit "$py_rc"
 		done
-		rec "no Armbian $(( $(date +%s) - t0 )) s after the reboot command: the board needs $T6_HAND at its power switch" >&2
+		rec "no Armbian $(( $(date +%s) - t0 )) s after the reboot command: the board needs ${T6_POWER_WHO:-${T6_HAND:-a person} at its power switch}" >&2
 	fi
 	echo "$TOOL.sh: record $REC"
 	exit 1
