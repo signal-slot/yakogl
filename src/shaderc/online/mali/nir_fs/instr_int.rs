@@ -134,6 +134,31 @@ pub(super) fn instr_int(
                     (_, y, z) if f.kept.is_some() && f.mask_lane(c) && f.is_f16(y) && f.is_f16(z) => {
                         f.node(Alu::Bcsel, [c, y, z], at)?
                     }
+                    /* a read at a run-time index of a mediump local
+                     * array, matrix or vector: the ladder of selects Mesa's
+                     * indirect-deref lowering makes on 32-bit compares of
+                     * the index (`ilt(idx, 1)`, `ilt(idx, 3)`, `ilt(idx,
+                     * 2)`), each an fp16 select of the elements' lanes, a
+                     * lane the local copied from a mediump varying being
+                     * that varying's (deqp_idx_read16_tmp_vec4_sd:
+                     * `ICMP_OR.s32.lt.m1 r9, u2.w0, 0x1000000.b3, r8`, then
+                     * `MUX.v2i16 r10, r2, r0, r9.h00`; [`int_mask`]). A
+                     * side that is a phi (a lane a kept loop wrote, read
+                     * after it: vector_subscript.vec2_dynamic_loop_subscript
+                     * _write_dynamic_subscript_read_fragment) has no value
+                     * once the loop's phis pair (nir_fs/words.rs `src32`'s
+                     * phi arm): refused as before */
+                    (_, y, z)
+                        if f.mask_lane(c)
+                            && !f.prec.highp
+                            && [y, z].iter().all(|&v| f.is_f16(v) || f.varying_lane(v))
+                            && [y, z].iter().any(|&v| f.is_f16(v))
+                            && ![y, z].iter().any(
+                                |&v| matches!(v, Val::Lane(n, _) if f.nir.nodes[n as usize].kind == Kind::Phi),
+                            ) =>
+                    {
+                        f.node(Alu::Bcsel, [c, y, z], at)?
+                    }
                     _ => super::ffwd_pow::ffwd_select(f, c, y, z, at)?.ok_or(MaliError::Arithmetic)?,
                 };
             }

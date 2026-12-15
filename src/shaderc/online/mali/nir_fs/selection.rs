@@ -165,6 +165,15 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Fadd, [x, y, _]) if uniform(x) && uniform_pair_sum(y)));
     let admitted =
         if factored { admitted | prod(Form::Uniform, Place::AddA) | prod(Form::Op, Place::AddB) } else { admitted };
+    /* the sums of the selects of a run-time index's ladder ([`int_mask`]):
+     * each read's ladder second in the sum of the reads before it
+     * (deqp_idx_read16_tmp_vec4_sd: `FADD.v2f16 r10, r10^, r12^`); every
+     * operation second in a sum is such a select */
+    let ladder = |y: u8| matches!(pr.nodes[y as usize], P::Op(Alu::Bcsel, [m, ..]) if matches!(pr.nodes[m as usize], P::Op(Alu::Icmp(_), _)));
+    let op_second = |n: &P| matches!(*n, P::Op(Alu::Fadd, [_, y, _]) if pr.form(y) == Form::Op);
+    let ladder_sums = pr.nodes[..pr.n].iter().any(op_second)
+        && pr.nodes[..pr.n].iter().filter(|n| op_second(n)).all(|n| matches!(*n, P::Op(_, [_, y, _]) if ladder(y)));
+    let admitted = if ladder_sums { admitted | prod(Form::Op, Place::AddB) } else { admitted };
     /* the negated `vec2` of a constant and a lane ([`vectorise`]) second in
      * a sum, and a lane alone first in that sum and no other
      * (deqp_fclres_kneg_random: `FADD.v2f16 r1, u4.w1, r1^.neg`, the first
