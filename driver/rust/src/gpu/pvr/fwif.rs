@@ -411,6 +411,15 @@ pins! {
     HWRINFO_RECOVERY_FLAGS: usize = 68 => "offsetof(RGX_HWRINFO, ui32HWRRecoveryFlags)";
     HWRINFO_HWR_TYPE: usize = 72 => "offsetof(RGX_HWRINFO, eHWRType)";
     HWRINFO_DM: usize = 76 => "offsetof(RGX_HWRINFO, eDM)";
+
+    // ---- the transfer (TQ3D) context (feature `test-knobs`, [`super::transfer`])
+    FWTRANSFERCONTEXT_SIZE: usize = 456 => "sizeof(RGXFWIF_FWTRANSFERCONTEXT)";
+    FWTRANSFERCONTEXT_TQ_CONTEXT: usize = 0 => "offsetof(RGXFWIF_FWTRANSFERCONTEXT, sTQContext)";
+    CCB_CMD_TYPE_TQ_3D: u32 = 0x2ABC_80CA => "RGXFWIF_CCB_CMD_TYPE_TQ_3D";
+    /// The DDK's size of a TQ3D client CCB (16 KiB) in this configuration.
+    TQ3D_CCCB_LOG2_SIZE: u32 = 14 => "PVRSRV_RGX_LOG2_CLIENT_CCB_SIZE_TQ3D";
+    TQ3DPARAMETERS_HEAP_BASE: u64 = 0xE4_0000_0000 => "RGX_TQ3DPARAMETERS_HEAP_BASE";
+    CLEANUP_FWCOMMONCONTEXT: u32 = 0 => "RGXFWIF_CLEANUP_FWCOMMONCONTEXT";
 }
 
 /// `RGXFW_ALIGN_CHECKS_INIT_KM` (rgx_fwif_alignchecks.h): the host's
