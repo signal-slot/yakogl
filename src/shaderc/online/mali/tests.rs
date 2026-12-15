@@ -1307,11 +1307,12 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * uniform's only uniforms (cflow_68_armselect) */
         (FS, "precision mediump float; varying vec4 v; varying vec2 uv; uniform sampler2D s; void main(){ vec4 c = v; if (v.x > 0.5) c = texture2D(s, uv); gl_FragColor = c; }", MaliError::ControlFlow),
         (FS, "precision mediump float; uniform vec4 u; varying vec4 v; void main(){ vec4 c = v; if (u.x > 0.5) c = v * v; gl_FragColor = c; }", MaliError::FsOperandForm),
-        /* the three intloop references no lowering takes yet, each at its
-         * own gap (docs/notes/mali-loop-break.md, Part 2 status) */
+        /* the intloop references no lowering takes yet, each at its own
+         * gap (docs/notes/mali-loop-break.md, Part 2 status; the vertex
+         * intloop_loop_nested_vs compiles since plan #494
+         * fix-vsloop-tricky, tests/mali_vsloop_tricky.rs) */
         (FS, include_str!("../../../../tools/mali/testdata/intloop_loop_nested.frag"), MaliError::LoopMediump),
         (FS, include_str!("../../../../tools/mali/testdata/intloop_contloops.frag"), MaliError::GuardMediump),
-        (VS, include_str!("../../../../tools/mali/testdata/intloop_loop_nested_vs.vert"), MaliError::LoopVertex),
         /* an integer product compiles since plan #377's lower-intval-2
          * (the vertex stage's `IMUL.i32`); the stage's IntValue is left to
          * `%` by other than a power of two and the unsigned forms (ES 3.00,
