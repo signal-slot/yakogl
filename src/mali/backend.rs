@@ -97,7 +97,7 @@ use crate::osal::mali::{
     OSAL_QUERY_MALI_TILER_HEAP,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_MEM_GPU_EXEC};
-use crate::shaderc::online::mali::MaliShader;
+use crate::shaderc::online::mali::{MaliShader, Table};
 use crate::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use crate::util::{Global, EBUSY, EINVAL, EIO, ENODEV, ENOMEM, ENOTSUP};
 use core::ffi::c_void;
@@ -955,6 +955,8 @@ struct MaliState {
     high_water: [usize; 6],
     /// The most depth/stencil buffers held at once.
     zs_high_water: usize,
+    /// The compiler's table marks last logged ([`note_table_marks`]).
+    table_high_water: [usize; Table::ALL.len()],
     /// Draws that sampled a copy of an imported image whose rows are not
     /// [`TEXTURE_ROW_ALIGN`] bytes ([`needs_copy`]). Printed with the
     /// arenas' high-water lines when a frame ends and the count has reached
@@ -993,6 +995,7 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     waits: 0,
     high_water: [0; 6],
     zs_high_water: 0,
+    table_high_water: [0; Table::ALL.len()],
     row_copies: 0,
     row_copies_noted: 0,
 });
@@ -1001,6 +1004,21 @@ fn note_high_water(slot: &mut usize, label: &str, now: usize, capacity: usize) {
     if now > *slot {
         *slot = now;
         glog!("mali arena '{}': high-water {} of {} bytes", label, now, capacity);
+    }
+}
+
+/// A line for each of the compiler's tables whose high-water mark
+/// ([`crate::shaderc::online::mali::high_water`]) rose since the last call:
+/// the compiles only raise the marks, the back end logs them with its
+/// arenas' lines, at bring-up and at each frame's end.
+fn note_table_marks(g: &mut MaliState) {
+    for t in Table::ALL {
+        let now = crate::shaderc::online::mali::high_water(t);
+        let slot = &mut g.table_high_water[t as usize];
+        if now > *slot {
+            *slot = now;
+            glog!("mali shaderc table '{}': high-water {} of {}", t.label(), now, t.capacity());
+        }
     }
 }
 
@@ -1381,6 +1399,7 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
             crate::shaderc::online::mali::preload::colour_targets(out, sc, mask as u8)
         });
     }
+    note_table_marks(g);
     Ok(())
 }
 
@@ -3521,6 +3540,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
         // SAFETY: the slot's buffer; `used` is within it.
         unsafe { osal::cache_flush(slot.mem[r].cpu, used[r]) };
     }
+    note_table_marks(g);
     for (m, &n) in slot.data_chunks.iter().zip(&tops.data.tops[1..]) {
         if n != 0 {
             // SAFETY: a grown data chunk of the slot; its top is within it.
