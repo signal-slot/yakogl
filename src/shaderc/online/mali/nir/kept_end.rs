@@ -201,3 +201,119 @@ pub(super) fn vs_is_icmp32(vs: &Nir<'_>, v: Val) -> bool {
     matches!(v, Val::Lane(n, 0) if matches!(vs.nodes[n as usize],
         NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. }))
 }
+
+/// `nir_opt_shrink_vectors` on the 16-bit pair phis `phis` of the outer
+/// loop of a kept nest (each with its loop): a pair whose high lane nothing
+/// reads is one 16-bit half (deqp_loops2_vs_for_uni_nested_tricky_dataflow_1's
+/// `res`, whose `w` the outer body sets again before any read and
+/// `v_color = res.rgb` does not read: Mesa's outer phis are `res.xy` and
+/// `res.z` alone). A phi source takes no swizzle, so each source that is
+/// the low lane of a pair is a `mov` of it (`U16_TO_U32 r2, r1.h0` at the
+/// end of the pre-header, `U16_TO_U32 r2, r2^.h0` at the start of the
+/// latch; the vec3 lone half of [`vs_kept_end`]).
+pub(super) fn vs_shrink_pair_phis(vs: &mut Nir<'_>, phis: &[(u16, u8)]) -> Result<(), MaliError> {
+    for &(id, lp) in phis {
+        let nd = vs.nodes[id as usize];
+        if !matches!(nd, NirNode { kind: Kind::Phi, bits: 16, width: 2, .. }) {
+            continue;
+        }
+        /* a two-lane reader of the low lane reads the pair whole (an inner
+         * loop's phi entering with it), a `vec2` one half of it */
+        let high = vs.uses(id).any(|(u, s)| {
+            let nu = vs.nodes[u as usize];
+            !matches!(nu.src[s], Val::Lane(_, 0)) || (nu.width != 1 && nu.kind != Kind::Alu(Alu::Vec2))
+        });
+        if high {
+            continue;
+        }
+        let r = vs.loops[usize::from(lp)];
+        vs.nodes[id as usize].width = 1;
+        for (s, block) in [(0, r.pre), (1, r.latch)] {
+            let v = nd.src[s];
+            let Val::Lane(n, 0) = v else { return Err(MaliError::LoopVertex) };
+            if vs.nodes[n as usize].width != 2 {
+                continue;
+            }
+            /* at the end of the pre-header, at the start of the latch (after
+             * the value it reads, if that stands there); in an empty latch
+             * (a `while (i++ < n)` outer loop's) the order's end */
+            let at = if s == 0 {
+                (0..vs.len).rev().find(|&k| vs.block[vs.order[k] as usize] == block).map(|k| k + 1)
+            } else {
+                let after = vs.order[..vs.len].iter().position(|&o| o == n).map_or(0, |k| k + 1);
+                (0..vs.len).find(|&k| vs.block[vs.order[k] as usize] == block).map(|k| k.max(after))
+            };
+            let at = at.unwrap_or(vs.len);
+            let mov = NirNode { kind: Kind::Alu(Alu::Vec2), src: [v, Val::Const(0), Val::Undef], bits: 16, width: 2 };
+            let m = if at < vs.len { vs.insert_before(at, mov)? } else { vs.push_node(mov)? };
+            vs.block[m as usize] = block;
+            vs.nodes[id as usize].src[s] = Val::Lane(m, 0);
+        }
+    }
+    Ok(())
+}
+
+/// `nir_opt_cse` of the 16-bit pair phis of the outer loop `s` of a kept
+/// nest: two phis of one entry and one latch value (the same pair, or
+/// `vec2`s of the same halves) are one, its readers and the locals there
+/// reading the first. deqp_loops2_vs_for_uni_nested_tricky_dataflow_2's
+/// `res` and `coords` enter as `coords` and leave each pass as the inner
+/// loop's `res`, so Mesa carries one pair of phis (`F16_TO_F32 r2, r0.h0`
+/// after the loop reads `coords`' phi for `res.x`).
+pub(super) fn vs_merge_pair_phis(vs: &mut Nir<'_>, s: &mut KeptLoop, locals: &mut [[Val; 4]; MAX_LOCALS]) {
+    let same = |vs: &Nir<'_>, a: Val, b: Val| match (a, b) {
+        _ if a == b => true,
+        (Val::Lane(x, 0), Val::Lane(y, 0)) => {
+            let (p, q) = (vs.nodes[x as usize], vs.nodes[y as usize]);
+            p.kind == Kind::Alu(Alu::Vec2) && p == q
+        }
+        _ => false,
+    };
+    let mut i = 0;
+    while i < s.nphi {
+        let (a, ca) = (s.phis[i].0, s.phis[i].2);
+        let mut j = i + 1;
+        while j < s.nphi {
+            let (b, cb) = (s.phis[j].0, s.phis[j].2);
+            let (na, nb) = (vs.nodes[a as usize], vs.nodes[b as usize]);
+            let pairs = ca & VS_PAIR != 0 && cb & VS_PAIR != 0 && ca & VS_LONE == 0 && cb & VS_LONE == 0;
+            if !pairs || na.width != nb.width || !same(vs, na.src[1], nb.src[1]) {
+                j += 1;
+                continue;
+            }
+            /* of other entries (a local set from another before the loop):
+             * two phis, one latch `vec2` (intloop_loop_nested_vs's second
+             * nest, `res` entering as the first nest's) */
+            if !same(vs, na.src[0], nb.src[0]) {
+                vs.nodes[b as usize].src[1] = na.src[1];
+                j += 1;
+                continue;
+            }
+            for k in 0..vs.n {
+                for x in vs.nodes[k].src.iter_mut() {
+                    if let Val::Lane(n, c) = *x {
+                        if n == b {
+                            *x = Val::Lane(a, c);
+                        }
+                    }
+                }
+            }
+            for l in locals.iter_mut().chain(s.brk_locals.iter_mut()) {
+                for x in l.iter_mut() {
+                    if let Val::Lane(n, c) = *x {
+                        if n == b {
+                            *x = Val::Lane(a, c);
+                        }
+                    }
+                }
+            }
+            if let Some(k) = vs.order[..vs.len].iter().position(|&o| o == b) {
+                vs.order.copy_within(k + 1..vs.len, k);
+                vs.len -= 1;
+            }
+            s.phis.copy_within(j + 1..s.nphi, j);
+            s.nphi -= 1;
+        }
+        i += 1;
+    }
+}

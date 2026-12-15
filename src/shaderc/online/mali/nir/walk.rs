@@ -133,6 +133,14 @@ pub(super) fn walk<'s>(
     /* the kept loop (the outer one of a nest) is a `do .. while` whose
      * test is at the bottom of its body ([`vs_dw_nest_kept`]) */
     let mut dw_outer = false;
+    /* the 16-bit pair phis of the outer loops of kept nests, each with its
+     * loop ([`vs_shrink_pair_phis`]) */
+    let mut nest_pairs = [(0u16, 0u8); 2 * VS_PAIR_LOCALS];
+    let mut nnest_pairs = 0;
+    /* the outer loop of the kept nest being walked stores a float local in
+     * its own body besides the inner loop (the `nested_tricky_dataflow`
+     * shapes) */
+    let mut nest_stores = false;
     /* the product of compare results the walk is in ([`vs_chain_step`]) */
     let mut mask_chains = [MaskChain::NONE; MAX_MASK_CHAINS];
     /* a guarded unroll ([`VsLadder`]), and each node's IR instruction and
@@ -284,24 +292,23 @@ pub(super) fn walk<'s>(
                 {
                     /* the outer body storing a float local besides the
                      * inner loop (deqp_loops2_vs_for_uni_nested_tricky_dataflow_1's
-                     * `res = coords;`): Mesa's words differ in form (its
-                     * `U16_TO_U32` copies), no reference of ours */
-                    /* in a `do .. while` nest ([`vs_dw_nest_kept`]) it
-                     * compiles: Mesa narrows the stored vector once before
-                     * the outer loop and copies it in the outer header, we
-                     * narrow it there (deqp_loops2_vs_do_uni_nested_tricky_dataflow_1,
-                     * tests/mali_vsloop_dwnest.rs `DIFFERS`) */
-                    let stores_float = kept_body.is_some_and(|b| {
-                        m.nodes_of(b).iter().any(|nd| match *nd {
-                            IrNode::Instr(id) => matches!(m.instr(id),
+                     * `res = coords;`, _2's `res = coords.wxyz; .. coords =
+                     * res;`): Mesa narrows the stored vector once before the
+                     * outer loop ([`vs_kept_begin`]'s CSE), carries one phi
+                     * per pair of equal values ([`vs_merge_pair_phis`]) and
+                     * only the halves read past the loop
+                     * ([`vs_shrink_pair_phis`]); tests/mali_vsloop_tricky.rs.
+                     * In a `do .. while` nest ([`vs_dw_nest_kept`]) it
+                     * compiles too (tests/mali_vsloop_dwnest.rs) */
+                    nest_stores = !dw_outer
+                        && kept_body.is_some_and(|b| {
+                            m.nodes_of(b).iter().any(|nd| match *nd {
+                                IrNode::Instr(id) => matches!(m.instr(id),
                                 Some(IrOp::StoreLocal { local, .. })
                                     if m.locals.get(local.0 as usize).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32)),
-                            _ => false,
-                        })
-                    });
-                    if stores_float && !dw_outer {
-                        return Err(MaliError::LoopVertex);
-                    }
+                                _ => false,
+                            })
+                        });
                     outer_kept = kept_loop.take();
                     nested_seen = true;
                     vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
@@ -644,13 +651,41 @@ pub(super) fn walk<'s>(
                          * there is nothing to split (deqp_loops2_vs_do_uni_nested's
                          * inner `++j < ui_three`) */
                         let bottom = dw_outer && matches!(steps.get(k.wrapping_sub(2)), Some(Step::Head(_)));
-                        vs_kept_end(&mut vs, &mut s, w.locals, true, nested_seen && !bottom)?;
+                        /* nor a `while (j++ < n)` loop in an outer body
+                         * storing the vector it carries: its latch holds no
+                         * work either, and Mesa's words of every
+                         * `nested_tricky_dataflow` while nest are those of
+                         * the unsplit header (tests/mali_vsloop_tricky.rs) */
+                        let unsplit = bottom || nest_stores;
+                        vs_kept_end(&mut vs, &mut s, w.locals, true, nested_seen && !unsplit)?;
                         lp = VsLoop::None;
                         if outer_kept.is_some() {
                             kept_loop = outer_kept.take();
                             lp = VsLoop::Kept;
+                            /* a pair the outer body stored before the inner
+                             * loop and the inner loop carries: the outer
+                             * latch's `vec2`s read the inner exit's halves,
+                             * so they stand after it (deqp_loops2_vs_for_uni_nested_tricky_dataflow_2's
+                             * `coords = res;`) */
+                            if let Some(o) = kept_loop.as_mut() {
+                                for p in o.pair_at[..o.npair].iter_mut().filter(|p| p.1 != u16::MAX) {
+                                    if s.phis[..s.nphi].iter().any(|q| q.1 == p.0 && q.2 & VS_PAIR != 0) {
+                                        p.1 = vs.len as u16;
+                                    }
+                                }
+                            }
                         } else {
+                            if nested_seen {
+                                vs_merge_pair_phis(&mut vs, &mut s, w.locals);
+                                for p in s.phis[..s.nphi].iter().filter(|p| p.2 & VS_PAIR != 0 && p.2 & VS_LONE == 0) {
+                                    if let Some(e) = nest_pairs.get_mut(nnest_pairs) {
+                                        *e = (p.0, s.lp);
+                                        nnest_pairs += 1;
+                                    }
+                                }
+                            }
                             nested_seen = false;
+                            nest_stores = false;
                             dw_outer = false;
                         }
                     }
@@ -2884,6 +2919,7 @@ pub(super) fn walk<'s>(
     if vs.chain16 {
         dce(&mut vs, None);
     }
+    vs_shrink_pair_phis(&mut vs, &nest_pairs[..nnest_pairs])?;
     fuse(&mut vs);
     late_rules(&mut vs);
     dce(&mut vs, None);
