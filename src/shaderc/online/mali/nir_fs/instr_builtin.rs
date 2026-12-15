@@ -84,6 +84,11 @@ pub(super) fn instr_builtin(
                     *o = f.node(Alu::Fpow, [a, Val::Const(b), Val::Undef], at)?;
                     continue;
                 }
+                /* of a lane that is not fp16 ([`super::exp_wide`]) */
+                if let Some(v) = super::exp_wide::exp_wide(f, x, at)? {
+                    *o = v;
+                    continue;
+                }
                 let varying = f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
                 match x {
                     Val::Undef => return Err(MaliError::ColourForm),
