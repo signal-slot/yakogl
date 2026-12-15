@@ -200,7 +200,9 @@ pub(super) fn move_loads(f: &Fs<'_>, events: &mut [(u8, u32, u8, u16)], scratch:
 
 /// The colour word of lanes `a` and `b` (a pair of the colour).
 pub(super) fn word_of(f: &Fs<'_>, a: Val, b: Val) -> Result<Word, MaliError> {
-    let half = |bits: u32| f16_exact(bits).ok_or(MaliError::Fp16Inexact);
+    /* a folded colour constant is rounded as Mesa's `f2fmp` of it folds
+     * (`_mesa_float_to_half`, round to nearest even) */
+    let half = |bits: u32| super::super::select::f16_round(bits).ok_or(MaliError::Fp16Inexact);
     /* the fp16 look-up's words are the colour's; an fp32 texel is a lane
      * like any other ([`Fs::look_up`]) */
     let f16 = |v: Val| f.texel(v).is_some_and(|(j, _)| f.tex_f16(j));

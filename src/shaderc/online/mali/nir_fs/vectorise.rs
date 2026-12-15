@@ -15,8 +15,10 @@ pub(super) fn vectorise(
     pair: u8,
     ubo: &UboLayout,
 ) -> Result<u8, MaliError> {
-    /* a mediump tree's constant is rounded to fp16 ([`f16_rtne`]) */
-    let f16 = |bits: u32| f16_rtne(bits).ok_or(MaliError::Fp16Inexact);
+    /* a mediump tree's constant is rounded to fp16 as Mesa folds it, an
+     * underflow to a subnormal or a signed zero
+     * ([`super::super::select::f16_round`]) */
+    let f16 = |bits: u32| super::super::select::f16_round(bits).ok_or(MaliError::Fp16Inexact);
     /* a pair [`vector_mates`] made stands where its first lane's component
      * does ([`lane_tree`]) */
     let pair = match (a, b) {

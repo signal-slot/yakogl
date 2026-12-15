@@ -101,6 +101,38 @@ pub fn f16_rtne(bits: u32) -> Option<u16> {
     (q < 0x7c00).then_some(sign | q as u16)
 }
 
+/// `_mesa_float_to_half` (round to nearest even) of a folded constant
+/// whatever its size: [`f16_rtne`], and a value below fp16's normal range
+/// rounded to an fp16 subnormal or a signed zero, an fp32 subnormal made a
+/// signed zero (half_float.c `_mesa_float_to_half_slow`). None for an
+/// infinity, a NaN or an overflow, unless fp16 holds it exactly. The colour
+/// constants Mesa folds take it (`matrix.sub.const_highp_mat3_mat3_vertex`'s
+/// tiny negative lane is `0x8000`); [`f16_rtne`] keeps its refusal of an
+/// underflow for the folds that have no reference of one.
+pub fn f16_round(bits: u32) -> Option<u16> {
+    if let Some(h) = f16_rtne(bits) {
+        return Some(h);
+    }
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    if exp == 0 {
+        return Some(sign);
+    }
+    let e = exp - 127;
+    if e >= -14 {
+        return None;
+    }
+    /* `_mesa_lroundevenf((1 << 24) * fabsf(f))`: the subnormal's mantissa,
+     * 0x400 (the smallest normal) when it rounds up to it */
+    let full = u64::from(bits & 0x7f_ffff | 0x80_0000);
+    let shift = (-1 - e) as u32;
+    if shift > 63 {
+        return Some(sign);
+    }
+    let (q, r, half) = (full >> shift, full & ((1 << shift) - 1), 1u64 << (shift - 1));
+    Some(sign | (q + u64::from(r > half || (r == half && q & 1 == 1))) as u16)
+}
+
 /// The fp32 bits of the normal (or zero) fp16 value `h` ([`f16_rtne`]'s
 /// results are such), exact.
 pub fn f16_bits(h: u16) -> u32 {
