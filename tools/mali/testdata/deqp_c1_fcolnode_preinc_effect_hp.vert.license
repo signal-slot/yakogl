@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of a plan #494 item fix-c1-fcolnode pair: dEQP-GLES2.functional.shaders.operator.unary_operator.pre_increment_effect.highp_float_fragment (VK-GL-CTS 93bca01), the program the host dEQP run compiled (deqp-es2-programs).
