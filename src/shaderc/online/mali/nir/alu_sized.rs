@@ -460,7 +460,13 @@ impl<'s> Nir<'s> {
              * invariance.highp.loop_0: each `value *= 1.9` its own `FMA.f32
              * r, r, u3.w0, 0x0.neg`, `/ 1e2` a product by 0.01). An exact
              * mediump one stays refused: Mesa narrows it, the fp32 walk does
-             * not ([`Nir::exact_medium`], deqp_vscprod_inv_cse2_mediump) */
+             * not ([`Nir::exact_medium`], deqp_vscprod_inv_cse2_mediump).
+             * The guard stays: lifting it gives fp32 words where Mesa has
+             * fp16 pairs. A mediump local multiplied by a constant again
+             * and again (`coords = coords.yzwx * 0.5` in a loop) takes
+             * the fp16 chain before this fp32 walk, a scalar's
+             * ([`vs_chain16`]) and, out of a kept loop, a vector's
+             * ([`vs_chain16v`]; deqp_cfold3_idx_*, deqp_cfold4_idx_*) */
             Alu::Fmul
                 if self.user
                     && !(self.exact_build && !self.exact_medium)

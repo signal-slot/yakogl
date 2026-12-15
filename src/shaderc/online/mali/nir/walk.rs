@@ -146,6 +146,7 @@ pub(super) fn walk<'s>(
     let exact_values = invariant_values(m, scratch)?;
     vs.medium_build = (0..m.instrs.len()).any(|i| m.prec_of(ValueId(i as u32)) == Prec::Medium);
     vs.chain16 = vs_chain16_ok(m);
+    vs.chain16v = vs_chain16v_ok(m);
     let live = vs_ir_live(m, scratch)?;
     let mut k = 0;
     while k < steps.len() {
@@ -842,6 +843,13 @@ pub(super) fn walk<'s>(
                 }
             }
             IrOp::LoadLocal { local, index: None, comps } => {
+                /* the local of a vector chain out of a kept loop (one the
+                 * walk unrolls) holds the narrowed lanes ([`vs_chain16v_narrow`]) */
+                if vs.chain16v && kept_loop.is_none() && vs_chain16v_local(m, local) {
+                    let n = m.locals.get(local.0 as usize).map_or(4, |d| usize::from(d.ty.comps));
+                    let s = w.locals.get_mut(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    vs_chain16v_narrow(&mut vs, s, n)?;
+                }
                 let s = w.locals.get(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 out[..comps as usize].copy_from_slice(&s[..comps as usize]);
             }
@@ -947,6 +955,11 @@ pub(super) fn walk<'s>(
                                 kept_uniform |= 1 << (loc as usize * 4 + i);
                             }
                         }
+                        /* a vector chain's narrowed attribute lane is the
+                         * lane itself ([`vs_chain16v_wide`]) */
+                        _ if vs.chain16v && vs_chain16v_wide(&vs, *t).is_some() => {
+                            *t = vs_chain16v_wide(&vs, *t).ok_or(MaliError::Defect(Defect::IrIndex))?
+                        }
                         _ => *t = vs_widen(&mut vs, *t)?,
                     }
                 }
@@ -961,6 +974,38 @@ pub(super) fn walk<'s>(
                     }
                     _ => return Err(MaliError::FragOutput),
                 }
+            }
+            /* a mediump vector product with a constant of a shader that
+             * multiplies a mediump vector local by a constant again and
+             * again: fp16, its constant chains folded ([`vs_chain16v`]) */
+            IrOp::Alu(AluOp::Fmul, s)
+                if vs.chain16v
+                    && kept_loop.is_none()
+                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
+                    && vs_chain16v_operands(&vs, w, &s, width)?.is_some() =>
+            {
+                let k = vs_chain16v_operands(&vs, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
+                vs_chain16v(&mut vs, w, &s, k, width, &mut out)?;
+            }
+            /* a run-time element read of such a shader's fp16 array or
+             * matrix: Mesa's bisection of the index ([`vs_chain16v_read`]) */
+            IrOp::Alu(AluOp::Bcsel, s)
+                if vs.chain16v && kept_loop.is_none() && vs_chain16v_read_ok(&vs, w, &s, width) =>
+            {
+                vs_chain16v_read(&mut vs, w, &s, width, &mut out)?;
+            }
+            /* a select on a constant of such a shader (the front end's
+             * `bcsel(i == k, x, old)` of a store into a matrix or array at
+             * an unrolled loop's counter): the arm it picks, as it is
+             * (GLSL IR's unrolling makes the index a constant, so Mesa's
+             * store is the element's own and its 16-bit lanes stay
+             * 16-bit) */
+            IrOp::Alu(AluOp::Bcsel, s)
+                if vs.chain16v
+                    && kept_loop.is_none()
+                    && (0..width.max(1)).all(|i| matches!(lane(w, s[0], i), Val::Const(_))) =>
+            {
+                vs_chain16v_select(&mut vs, w, &s, width.max(1), &mut out)?;
             }
             /* a product or sum the front end classed mediump over a
              * mediump local's narrowed lanes and constants: fp16, in lane
@@ -2821,13 +2866,18 @@ pub(super) fn walk<'s>(
      * its products from fusing (Mesa's `nir_opt_dce` runs before
      * `nir_opt_algebraic_late`); its two products of one value left
      * unfused are one two-lane product ([`vectorize_cprod16`]) */
-    if vs.chain16 {
+    if vs.chain16 || vs.chain16v {
         dce(&mut vs, None);
+    }
+    /* a kept loop's carried pairs are [`vs_kept_begin`]'s, their products
+     * as they are */
+    if vs.chain16v && vs.nloops == 0 {
+        shrink_cprod16(&mut vs);
     }
     fuse(&mut vs);
     late_rules(&mut vs);
     dce(&mut vs, None);
-    if vs.chain16 {
+    if vs.chain16 || vs.chain16v {
         vectorize_cprod16(&mut vs);
     }
     /* each live look-up's descriptor index: its sampler's rank by binding
