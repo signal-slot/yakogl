@@ -224,5 +224,19 @@ set +e; python3 "$S" "$T/dclean" >/dev/null 2>&1; rc=$?; set -e
 set +e; python3 "$S" "$T/no-such-dir" >/dev/null 2>&1; rc=$?; set -e
 [ "$rc" = 2 ] && ok "missing path stays a bad range: exit 2" || bad "missing path: rc=$rc"
 
+# 8. An existing regular file given as a positional argument is scanned.
+echo "clean line" > "$T/pclean.txt"
+printf 'ok\nhost %s\n' "10.1.${E}2.3" > "$T/pdirty.txt"
+set +e; out=$(python3 "$S" "$T/pclean.txt" 2>&1); rc=$?; set -e
+[ "$rc" = 0 ] && [ -z "$out" ] && ok "clean file argument: exit 0" || { bad "clean file: rc=$rc"; echo "$out"; }
+set +e; out=$(python3 "$S" "$T/pdirty.txt" 2>&1); rc=$?; set -e
+[ "$rc" = 1 ] && grep -q "^$T/pdirty.txt:2: " <<<"$out" \
+  && ok "file argument with an address: exit 1 with path:line" || { bad "dirty file: rc=$rc"; echo "$out"; }
+set +e; out=$(python3 "$S" "$T/pclean.txt" "$T/ddirty" 2>&1); rc=$?; set -e
+[ "$rc" = 1 ] && grep -q "^$T/ddirty/a/b/y.log:2: " <<<"$out" \
+  && ok "file and directory in one call: exit 1" || { bad "file+dir: rc=$rc"; echo "$out"; }
+set +e; out=$(python3 "$S" "$T/pclean.txt" "$T/dclean" 2>&1); rc=$?; set -e
+[ "$rc" = 0 ] && ok "clean file and directory in one call: exit 0" || { bad "file+dir clean: rc=$rc"; echo "$out"; }
+
 if [ "$fail" = 0 ]; then echo "check-redaction selftest: all ok"; else echo "check-redaction selftest: FAILED"; fi
 exit "$fail"

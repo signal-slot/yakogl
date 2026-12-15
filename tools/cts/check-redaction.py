@@ -5,10 +5,15 @@
 
     tools/cts/check-redaction.py [RANGE]          (default origin/main...HEAD)
     tools/cts/check-redaction.py --files F...     (every line of the files)
-    tools/cts/check-redaction.py DIR...           (every line of every regular
-                                                   file under each existing
-                                                   directory, sorted, symlinks
-                                                   not followed)
+    tools/cts/check-redaction.py PATH...          (every line of each existing
+                                                   regular file, and of every
+                                                   regular file under each
+                                                   existing directory, sorted,
+                                                   symlinks not followed in a
+                                                   directory; files and
+                                                   directories may be mixed)
+
+An argument that is neither an existing file nor a directory is a git RANGE.
 
 It is tools/redact-diff-scan.py (imported, not copied: IPv4 outside the
 documentation ranges, tailnet 100.64/10 and *.ts.net, /dev/tty* and
@@ -222,10 +227,11 @@ def main(argv):
         return 0
     if len(argv) >= 2 and argv[1] == "--files":
         return scan_files(argv[2:])
-    if len(argv) >= 2 and all(os.path.isdir(a) for a in argv[1:]):
+    if len(argv) >= 2 and all(os.path.isdir(a) or os.path.isfile(a)
+                              for a in argv[1:]):
         files = []
         for d in argv[1:]:
-            files.extend(dir_files(d))
+            files.extend(dir_files(d) if os.path.isdir(d) else [d])
         return scan_files(files)
     if len(argv) > 2:
         print(__doc__.strip())
