@@ -58,6 +58,7 @@ mod asincos;
 mod builtins;
 mod conversions;
 mod coords16;
+mod ffwd_pow;
 mod fne_mixed;
 mod fold;
 mod fs_alu32;
