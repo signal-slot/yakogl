@@ -1495,7 +1495,20 @@ impl Tree<'_, '_, '_> {
             let Some(IrOp::Alu(_, s)) = self.op(v) else { return Reduction::Unknown };
             for c in &s[..2] {
                 if matches!(self.op(c.val), Some(IrOp::Alu(..))) {
-                    if !self.inline(c.val) {
+                    if self.uses(c.val) == Use::Many {
+                        /* a value of several uses is a variable in GLSL
+                         * (an inlined parameter's copy, a temporary): a
+                         * dereference leaf. lower_precision runs before
+                         * the inlining and does not lower its storage, so
+                         * a Medium tree reads it converted (`f2fmp`),
+                         * which ends the reduction (multi_arg_float's
+                         * `sum(v)` stays Mesa's left chain) */
+                        match Self::read_at(Prec::High, class) {
+                            Ok(_) => {}
+                            Err(Reduction::Not) => return Reduction::Not,
+                            Err(_) => unknown = true,
+                        }
+                    } else if !self.inline(c.val) {
                         unknown = true;
                     } else if self.direct(v, *c) {
                         if sp == MAX_TREE {
@@ -1618,14 +1631,11 @@ impl Tree<'_, '_, '_> {
             }
             let handled = match self.uses(v) {
                 Use::None => continue,
-                Use::Many => {
-                    /* a value of several uses: what GLSL had there (a
-                     * temporary, a copy) is not kept */
-                    if self.chain(v) >= 3 {
-                        return Err(MaliError::Rebalance);
-                    }
-                    continue;
-                }
+                /* a value of several uses is a call's argument in
+                 * GLSL (an inlined parameter's value, `sq(a * b * c)`),
+                 * an rvalue the visitor handles before the inlining
+                 * makes it a copy's right-hand side */
+                Use::Many => true,
                 _ => !self.whole_rhs(v),
             };
             self.visit(v, handled, 0)?;
