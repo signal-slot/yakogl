@@ -211,6 +211,9 @@ out=$(printf 'bootargs root=PARTUUID=%s rw\nboot_id=%s\nid %s\n' "$u1" "$u1" "$u
 if [ "$out" = "$(printf 'bootargs root=PARTUUID=<uuid> rw\nboot_id=%s\nid %s' "$u1" "$u1")" ]; then ok "PARTUUID replaced; boot id and bare UUIDs elsewhere kept"; else bad "partuuid: $out"; fi
 out=$(printf '%s\nserial#: abc123\nserial#=<serial>\nfoo_serial#=1\n' "$sn" | python3 -I "$tool")
 if [ "$out" = "$(printf 'serial#=<serial>\nserial#: <serial>\nserial#=<serial>\nfoo_serial#=1')" ]; then ok "serial# value replaced"; else bad "serial#: $out"; fi
+# the Toradex banner's 'Serial# VALUE' (no colon), fake value; prose and placeholders stay
+out=$(printf 'Model: X V1.0A, Serial# FAKE0001\nSerial#   FAKE0002\nSerial#: FAKE0003\nthe Serial# value\nSerial# <serial>\n' | python3 -I "$tool")
+if [ "$out" = "$(printf 'Model: X V1.0A, Serial# <serial>\nSerial#   <serial>\nSerial#: <serial>\nthe Serial# value\nSerial# <serial>')" ]; then ok "Serial# without a colon replaced, prose kept"; else bad "Serial# no colon: $out"; fi
 
 # --- this file and the tool carry nothing the acceptance grep matches
 if grep -nE -- "$acc" "$tool" "$0" >/dev/null; then
