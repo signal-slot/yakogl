@@ -96,6 +96,25 @@ scope: mali drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
+reads: .gitignore Cargo.lock Cargo.toml build.rs capi/*.cmake capi/Cargo.toml capi/src/*
+  driver/.gitignore driver/boards/** driver/drivers/common/*
+  driver/drivers/interrupt_controller/Kconfig.brcm driver/dts/** driver/include/yakogl_drv/**
+  driver/rust/Cargo.toml driver/rust/include/** driver/rust/src/* driver/rust/src/board/*
+  driver/rust/src/ffi/** driver/rust/src/firmware/** driver/rust/src/gpu/*
+  driver/rust/src/gpu/mali/** driver/rust/src/ip/* driver/rust/src/soc/*
+  driver/rust/src/soc/rk3588_display_chain/** driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/samples/zephyr/common/** driver/samples/zephyr/glmark2/** driver/soc/** driver/src/*
+  driver/tools/mkmalifw.sh driver/tools/pvrlab/** driver/zephyr/* driver/zephyr/lib/board/*
+  driver/zephyr/lib/board/am62p/Kconfig driver/zephyr/lib/board/common/**
+  driver/zephyr/lib/board/imx8mp/Kconfig driver/zephyr/lib/board/nanopc_t6/Kconfig
+  driver/zephyr/lib/board/ok3572_c/** driver/zephyr/lib/board/stm32mp2/Kconfig
+  driver/zephyr/lib/board/verdin_imx95/Kconfig examples/femtovg/check/Cargo.toml
+  examples/slint/check/Cargo.toml examples/triangle-rust/Cargo.toml examples/triangle/** include/**
+  src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/** src/shaderc/*
+  src/shaderc/online/* src/shaderc/online/mali/* src/shaderc/online/mali/isa/**
+  src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tools/check_rustc_slot.py tools/cts/zephyr-modules.sh tools/mali/panthor/Cargo.toml
+  tools/precompile/Cargo.toml tools/yakogl-tools/Cargo.toml zephyr/**
 
 # The AM62P second-stage loader's logic (zephyr/boot_stage2/loader, the
 # yakogl-boot-stage2 crate): lint and host tests (header, CRC-32, inflate),
