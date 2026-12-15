@@ -70,3 +70,9 @@ run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
 # first-feed line split (images before 96414d004): a synthetic console.
 row: tools   deqp-uart-tally-split-selftest.sh (a result line split by the watchdog's first-feed line is one result)
 run: selftest_row tools/cts/deqp-uart-tally-split-selftest.sh
+
+# The AM62P RAM-ring reservation (am62p-ramlog/install.sh and undo.sh) on a
+# fake boot directory: the overlay names the given region, a second install
+# changes nothing, undo restores the bytes, a missing address or size is refused.
+row: tools   selftest_am62p_ramlog_reserve.sh (the AM62P RAM-ring reservation install/undo on a fake boot directory)
+run: selftest_row tools/cts/selftest_am62p_ramlog_reserve.sh
