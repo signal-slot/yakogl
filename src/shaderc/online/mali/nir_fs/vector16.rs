@@ -1060,6 +1060,13 @@ pub(super) fn int_source_pairs(f: &Fs<'_>) -> Option<[Option<(u16, u16)>; 4]> {
         if nd.bits != 16 || op.is_int() || lone_abs(f, id) {
             continue;
         }
+        /* a colour lane's own fp16 product of a uniform lane and a
+         * constant ([`super::instr_alu::uniform_const16`]) is no source */
+        if super::instr_alu::uniform_const16(f, Val::Lane(id as u16, 0))
+            && f.colour.is_some_and(|c| c.contains(&Val::Lane(id as u16, 0)))
+        {
+            continue;
+        }
         /* a product [`fuse16`] fused into its sum reads nothing now */
         if f.nir.uses(id as u16).next().is_none() && array_look_ups(f) {
             continue;

@@ -279,7 +279,11 @@ impl<'s> Fs<'s> {
         let Val::Lane(n, _) = v else { return false };
         matches!(
             self.nir.nodes[n as usize],
-            NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f | Alu::Fmul | Alu::Fadd | Alu::Ffma), bits: 32, .. }
+            NirNode {
+                kind: Kind::Alu(Alu::I2f | Alu::U2f | Alu::Ftrunc | Alu::Fmul | Alu::Fadd | Alu::Ffma),
+                bits: 32,
+                ..
+            }
         ) && !self.prec.highp
     }
 

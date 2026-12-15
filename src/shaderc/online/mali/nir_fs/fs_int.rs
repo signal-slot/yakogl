@@ -371,6 +371,16 @@ impl<'s> Fs<'s> {
              * of the word, its `MUX.v2i16`, then `S32_TO_F32` and `FADD.f32
              * .h0`; select_highp.rs emits the float at the store, after
              * the `MUX`, tests/mali_deqp_i2fbool.rs) */
+            /* `float(int(o))` of an fp16 uniform's lane: lower_precision
+             * converts the operand of the `f2i32` it leaves at 32 bits,
+             * and `i2f32(f2i32(a@32))` is `ftrunc(a)` (nir_opt_algebraic.py:
+             * 1250; deqp_lanefp16_cond_frag1: `F16_TO_F32 r0, u2.w0.h0`,
+             * then `FROUND.f32.rtz r0, r0^`) */
+            AluOp::I2f if super::instr_alu::uniform_f2i32(self, p).is_some() => {
+                let o = super::instr_alu::uniform_f2i32(self, p).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let w = self.widen_any(o, at)?;
+                self.op32(Alu::Ftrunc, [w, u, u], at)
+            }
             AluOp::I2f if int(self, p) => self.op32(Alu::I2f, [p, u, u], at),
             /* `float(v_idx)` of a flat `uint` varying (case 89), fp32 as
              * `i2f32` is; motion.rs moves it into the vertex shader */
