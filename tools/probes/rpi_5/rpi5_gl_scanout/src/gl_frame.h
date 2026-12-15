@@ -5,7 +5,9 @@
  * docs/notes/rpi5-gl-scanout.md): the GPU brought up as rpi5_triangle does,
  * the two 32 bpp buffers A and B with their guard rows, and one full-screen
  * frame (rpi5_triangle's clear-then-triangle job at 1920x1080, Mesa's
- * shaders, the y0_top viewport) rendered into one of them and read back.
+ * shaders, the y0_top viewport; or, built with RPI5_GL_SCANOUT_FRAME=textured,
+ * rpi5_tex's textured quad, gl_frame.c's header) rendered into one of them
+ * and read back.
  */
 #ifndef RPI5_GL_SCANOUT_GL_FRAME_H
 #define RPI5_GL_SCANOUT_GL_FRAME_H

@@ -7,7 +7,7 @@
 # rpi5_triangle's job and shaders. See README.md.
 #
 #   west build -p always -b rpi_5 -d build/rpi5_gl_scanout yakogl/tools/probes/rpi_5/rpi5_gl_scanout \
-#     -- -DYAKOGL_WERROR=ON
+#     -- -DYAKOGL_WERROR=ON [-DRPI5_GL_SCANOUT_FRAME=textured]
 cmake_minimum_required(VERSION 3.20.0)
 
 # driver/ is a Zephyr module (the board layer: the watchdog and the mailbox).
@@ -20,6 +20,7 @@ project(rpi5_gl_scanout)
 get_filename_component(GLS_ROOT "${PVR_REPO}/.." ABSOLUTE)
 set(GLS_S32 "${CMAKE_CURRENT_SOURCE_DIR}/../rpi5_scanout32")
 set(GLS_TRI "${CMAKE_CURRENT_SOURCE_DIR}/../rpi5_triangle")
+set(GLS_TEX "${CMAKE_CURRENT_SOURCE_DIR}/../rpi5_tex")
 
 # The build prints its own commit first (a result row names its build).
 execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
@@ -61,20 +62,47 @@ if(NOT RPI5_GL_SCANOUT_HW_WORDS STREQUAL "")
 endif()
 message(STATUS "rpi5_gl_scanout hardware-written words: '${RPI5_GL_SCANOUT_HW_WORDS}'")
 
+# What each frame draws (src/gl_frame.c): "triangle", rpi5_triangle's
+# clear-then-triangle with Mesa's shaders (the default, the G4 record's), or
+# "textured", rpi5_tex's T1 textured quad (its tex2d program, rpi5_tex's
+# src/shaders_ours.h; the driver's v3d_tex71.c records, v3d_tex.c and
+# v3d_tiling_mesa.c layout and tiling) over the plane's middle.
+set(RPI5_GL_SCANOUT_FRAME "triangle" CACHE STRING "frame contents: triangle or textured")
+if(RPI5_GL_SCANOUT_FRAME STREQUAL "triangle")
+  set(gls_textured 0)
+elseif(RPI5_GL_SCANOUT_FRAME STREQUAL "textured")
+  set(gls_textured 1)
+else()
+  message(FATAL_ERROR "RPI5_GL_SCANOUT_FRAME '${RPI5_GL_SCANOUT_FRAME}': want triangle or textured")
+endif()
+message(STATUS "rpi5_gl_scanout frame: ${RPI5_GL_SCANOUT_FRAME}")
+
 # The V3D half is built at V3D_CL_VER 71 (the 7.1 struct v3d_triangle_layout,
 # rpi5_triangle's probe.cmake) with Mesa's shaders (RPI5_TRI_OURS 0).
 target_compile_definitions(app PRIVATE
   RPI5_GL_SCANOUT_BUILD="${RPI5_GL_SCANOUT_BUILD}"
   RPI5_GL_SCANOUT_HW_WORDS="${RPI5_GL_SCANOUT_HW_WORDS}"
-  V3D_CL_VER=71
-  RPI5_TRI_OURS=0)
-target_sources(app PRIVATE
+  RPI5_TRI_OURS=0
+  RPI5_GL_SCANOUT_TEXTURED=${gls_textured})
+set(gls_v71
   src/main.c
   src/gl_frame.c
   ${GLS_TRI}/src/shaders.c
   ${PVR_REPO}/src/v3d/v3d_hw.c
   ${PVR_REPO}/src/v3d/v3d_frame.c
   ${PVR_REPO}/src/v3d/v3d_frame71_tri.c)
+target_sources(app PRIVATE ${gls_v71})
+set_source_files_properties(${gls_v71} PROPERTIES COMPILE_DEFINITIONS V3D_CL_VER=71)
+if(gls_textured)
+  # rpi5_tex's split: v3d_tex71.c is its own 7.1 unit; v3d_tex.c and
+  # v3d_tiling_mesa.c are built at the default 4.2, as rpi5_tex and rpi5_tfu
+  # build them (v3d_tex.c's 4.2 record packers need the 4.2 packets)
+  target_sources(app PRIVATE
+    ${PVR_REPO}/src/v3d/v3d_tex71.c
+    ${PVR_REPO}/src/v3d/v3d_tex.c
+    ${PVR_REPO}/src/v3d/v3d_tiling_mesa.c)
+  target_include_directories(app PRIVATE ${GLS_TEX}/src)
+endif()
 # rpi_wdog.h and rpi_mbox.h live with the rpi4 board code; the header-only
 # decoders in rpi5_scanout (hvs6_dlist.h, ...) have no source of their own;
 # swap_check.h and io_filter.h are rpi5_scanout32's, shaders.h rpi5_triangle's.
