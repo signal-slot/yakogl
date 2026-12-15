@@ -284,10 +284,9 @@ impl<'s> Fs<'s> {
              * docs/notes/mali-intval-rest-lowering.md 4.1:
              * deqp_intval4_ne_int_fs), and `bool(i)`, `ine(i, 0)` */
             AluOp::Ine if int(self, p) && int(self, q) => self.int32(Alu::Icmp(Cmpf::Ne), [p, q, u], at),
-            /* an int that is both tested and converted (`vec4(bool(h), ..,
-             * float(h))`) has Mesa's words in another order
-             * (deqp_intrnd_int_uniform_lanes_fs: the `MUX.v2i16` before
-             * the `S32_TO_F32`): not lowered, here and at `I2f` below */
+            /* an int converted before it is tested (`float(h)` then
+             * `bool(h)`): no reference draws that order, not lowered. The
+             * other order compiles ([`AluOp::I2f`] below) */
             AluOp::I2b if int(self, p) && has32(self, Alu::I2f, [p, u, u]) => Err(MaliError::IntValue),
             AluOp::I2b if int(self, p) => self.int32(Alu::Icmp(Cmpf::Ne), [p, Val::Const(0), u], at),
             /* case 79's `int(abs(u_d.z)) + 1` (`IADD_IMM.i32 r1, r1^, #0x2`
@@ -345,9 +344,12 @@ impl<'s> Fs<'s> {
              * ivec4_highp: `IMUL.i32` per lane; a `-i` alone `ISUB.s32 0, a`) */
             AluOp::Imul if int(self, p) && int(self, q) => self.int32(Alu::Imul, [p, q, u], at),
             AluOp::Ineg if int(self, p) => self.int32(Alu::Ineg, [p, u, u], at),
-            AluOp::I2f if int(self, p) && has32(self, Alu::Icmp(Cmpf::Ne), [p, Val::Const(0), u]) => {
-                Err(MaliError::IntValue)
-            }
+            /* `float(i)`, of an int tested as a bool before it too
+             * (`vec4(bool(h), .., float(h))` of a `uniform int`, dEQP's
+             * scalar_conversion.{fragment,combined}.58: `ICMP_OR.u32.ne.m1`
+             * of the word, its `MUX.v2i16`, then `S32_TO_F32` and `FADD.f32
+             * .h0`; select_highp.rs emits the float at the store, after
+             * the `MUX`, tests/mali_deqp_i2fbool.rs) */
             AluOp::I2f if int(self, p) => self.op32(Alu::I2f, [p, u, u], at),
             /* `float(v_idx)` of a flat `uint` varying (case 89), fp32 as
              * `i2f32` is; motion.rs moves it into the vertex shader */
