@@ -135,6 +135,12 @@ impl<'s> Fs<'s> {
         v != Val::Undef && self.split[..self.nsplit].contains(&v)
     }
 
+    /// Lane `v` is a product the late fusion leaves apart from its sum
+    /// ([`Fs::unfused`]).
+    pub(super) fn is_unfused(&self, v: Val) -> bool {
+        v != Val::Undef && self.unfused[..self.nunfused].contains(&v)
+    }
+
     /// Lane `v` is a lane of a local vector's select ([`Fs::vsel`]).
     pub(super) fn is_vsel(&self, v: Val) -> bool {
         v != Val::Undef && self.vsel[..self.nvsel].contains(&v)

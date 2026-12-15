@@ -715,7 +715,10 @@ pub(super) fn vectorise(
                     _ => Ok(m),
                 }
             };
-            let once = |k: usize| f.used_once(sa[k]) && f.used_once(sb[k]);
+            /* (a product pair kept apart until after the fusion,
+             * [`Fs::unfused`], stays a product: `fadd`) */
+            let once =
+                |k: usize| f.used_once(sa[k]) && f.used_once(sb[k]) && !f.is_unfused(sa[k]) && !f.is_unfused(sb[k]);
             match (pr.nodes[x as usize], pr.nodes[y as usize]) {
                 (P::Op(Alu::Fmul, [m0, m1, _]), _) if once(0) => {
                     P::Op(Alu::Ffma, [wide(pr, m0, x)?, wide(pr, m1, x)?, y])
