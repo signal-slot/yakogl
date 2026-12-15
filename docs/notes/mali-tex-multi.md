@@ -3,7 +3,8 @@
 # Mali (Valhall): look-ups beside another at a mediump computed coordinate (TEX_MULTI)
 
 **Status: gm2_texmulti_1..3, _5, _6 and gm2_constfold_1..3 byte-equal;
-gm2_texmulti_4 stays refused** (_5 and _6, terrain's tilt-shift:
+gm2_texmulti_4 stays refused; gm2_bumph_1..3 (bump fs 77c5) compile, not
+yet byte-equal (section 6.5)** (_5 and _6, terrain's tilt-shift:
 mali-tilt-shift.md) (plan #367 lower-fma, issues #32/#33). The TEX_MULTI family of
 docs/notes/mali-glmark2-forecast.md: the Mali online compiler
 (`src/shaderc/online/mali/`) took several fragment look-ups only at a vec2
@@ -372,3 +373,60 @@ These keep `TexCount` as today. No gm2_bumph reference draws them:
 - a uniform in the colour beside several look-ups;
 - a cube or a bias among the look-ups;
 - several textures.
+
+### 6.5 What is lowered (plan #508 fix-tex-bump)
+
+Option 1 of section 6.3. `nir_fs::hp_multi` (`nir_fs/hp_multi.rs`) is
+77c5's form: a mediump shader with several plain 2D look-ups of one
+texture, every computed coordinate section 5's highp lanes (the loaded
+word, or its sum with a constant), no `if`, loop or discard, and a
+colour that reads a varying other than the coordinate. `multi16` leaves
+such a shader alone, and it takes the last arm of `compile_stage`
+(`nir_fs::select`):
+
+- the guard against several look-ups at a computed coordinate lets
+  `hp_multi` through;
+- at each look-up's event, `hp_staging` makes the staging words: the
+  load's word, or one fp32 `fadd` of it and the constant
+  (`FADD_IMM.f32 r5, r0, #0x3A800EAE`). The `+ 0.0` lane is the loaded
+  word;
+- the coordinate's load shares its slot with the normal's x and y (the
+  `.v4`), so the look-up claims its own two lanes, not the whole load.
+  The colour may convert the other two;
+- the `vec2` of the tangent's x and y across two conversions
+  (`Leaf::Lanes`) is admitted second in a multiply-add, as Mesa draws it
+  (`MKVEC.v2i16 r7, r3.h1, r6.h0`, then `FMA.v2f16 r2, r5.neg.h00, r7^,
+  r2^`). It is admitted there for this form only.
+
+gm2_hpmulti_1 and _2 read no other varying, so they keep the `multi16`
+route and stay byte-equal. On `select`, gm2_hpmulti_2's two differences
+would become one pair over two look-ups' texels (`TexLanes`), where Mesa
+keeps each one lane.
+
+Results (`tests/mali_gm2_bump_height.rs`): gm2_bumph_1, _2 and _3
+compile. Every region except `fs.fragment` is Mesa's, and the fragment
+programs hold Mesa's instructions: the taps, the bend, `FRSQ.f16`,
+`.clamp_0_inf` and the `pow` island. glmark2 fs `77c5` compiles and
+links, so scene 11 is compile-clean. Of the 3004 references of
+`tools/mali/testdata`, only gm2_bumph_1..3 change.
+
+They are not byte-equal yet. The test pins where each one first differs:
+
+- **gm2_bumph_1, word 7 (37 words, as Mesa's).** The walk gives the bend's
+  whole statement one key, with the taps grafted into it (`dx` and `dy`
+  are read once). So `select` puts every load and conversion of the
+  statement before the second and third taps. Mesa keeps GLSL's
+  tree-visit order (v_n's conversion, tap 1, then v_t's), and our
+  `bi_pressure_schedule` then moves more. The fix is a key per node of
+  the grafted tree, as `tree_order` gives TEX_DEPENDENT on the `multi16`
+  route.
+- **gm2_bumph_2 and _3, word 4.** Our program order before the scheduler is
+  Mesa's gm2_bumph_1 order. Mesa's scheduler moves the three taps before
+  the bend's conversions; ours keeps the order. Their tails differ in
+  section 6.3's constant up the chain, `(N.z * rsq) * C` against Mesa's
+  `(N.z * C) * rsq`. That is the family `tests/mali_487d.rs` pins for
+  gm2_texswz_8. In _3 the two dots are also made apart (two clamped `FMA`
+  chains with splat constants), not as one pair, and N.z is made twice
+  (a lane and a pair). The tails' register pressure is what Mesa's
+  scheduler weighs, so the order is expected to follow once the tails
+  are Mesa's.

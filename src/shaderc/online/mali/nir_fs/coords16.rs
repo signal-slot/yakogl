@@ -46,6 +46,7 @@ pub fn multi16(f: &Fs<'_>) -> bool {
         && f.nir.nifs == 0
         && f.nir.nloops == 0
         && f.discards == 0
+        && !hp_multi(f)
 }
 
 /// The pair of fp16 lanes `(a, b)` as one source of a two-lane node: two

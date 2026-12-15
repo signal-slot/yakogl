@@ -313,6 +313,18 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if only_uni(Alu::Fadd, 0) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
+    /* bump fs 77c5's bend ([`hp_multi`]): a varying's lanes across two
+     * conversions second in a multiply-add (gm2_bumph_1's `MKVEC.v2i16 r7,
+     * r3.h1, r6.h0` of the tangent's x and y, then `FMA.v2f16 r2, r5.neg
+     * .h00, r7^, r2^`); no other `vec2` there */
+    let lanes_b = |n: &P| match *n {
+        P::Op(Alu::Ffma, [_, y, _]) if pr.form(y) == Form::Mk => {
+            Some(matches!(pr.nodes[y as usize], P::Leaf(Leaf::Lanes { .. })))
+        }
+        _ => None,
+    };
+    let bend = hp_multi(f) && pr.nodes[..pr.n].iter().filter_map(lanes_b).all(|x| x);
+    let admitted = if bend { admitted | prod(Form::Mk, Place::FmaB) } else { admitted };
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }
@@ -338,7 +350,11 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * reference */
     let lone = match f.live_look_ups().count() {
         1 => f.live_look_ups().next().map(|(_, t)| *t),
-        _ if f.live_look_ups().any(|(_, t)| t.coord == TexCoord::Computed) => return Err(MaliError::TexCount),
+        /* (bump fs 77c5's highp coordinates, [`hp_multi`]: each lane
+         * the load's word or its `FADD_IMM.f32`, made at the look-up) */
+        _ if f.live_look_ups().any(|(_, t)| t.coord == TexCoord::Computed) && !hp_multi(f) => {
+            return Err(MaliError::TexCount)
+        }
         _ => None,
     };
     /* a computed coordinate: one fp16 lane in both (case 121's `vec2(c.w *
@@ -635,7 +651,19 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * the colour converts (gm2_tc425_1: `FADD.f32 r0.h0, r0^, 0x0.neg` of
      * Color's one component beside the coordinate's `MOV.i32 r4, r1^`,
      * `MOV.i32 r5, r2^`): only its own lanes must stay unconverted */
-    let own = |t: &TexLookup| if t.load_lane == 1 { 6u8 } else { 0xf };
+    /* (a highp coordinate beside other varyings, [`hp_multi`]: the link
+     * packs them into its slot, gm2_bumph_3's `.v4` of uv and n.xy, the
+     * look-up at its first two words) */
+    let hp = hp_multi(f);
+    let own = |t: &TexLookup| {
+        if t.load_lane == 1 {
+            6u8
+        } else if hp {
+            3
+        } else {
+            0xf
+        }
+    };
     if f.live_look_ups().any(|(_, t)| t.load.is_some_and(|k| used[k as usize] & own(t) != 0)) {
         return Err(MaliError::TexCoordShared);
     }
@@ -643,9 +671,22 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         if let Some(k) = t.load {
             if t.load_lane == 1 {
                 used[k as usize] |= 6;
+            } else if hp {
+                used[k as usize] |= 3;
             } else {
                 used[k as usize] = 3;
             }
+        }
+    }
+    /* so are a highp coordinate's lanes ([`hp_multi`]) */
+    for (_, t) in f.live_look_ups().filter(|(_, t)| lone.is_none() && t.coord == TexCoord::Computed) {
+        for &v in &f.nir.nodes[t.node as usize].src[..2] {
+            let (loc, c, _) = hp_coord_lane(f, v).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let (k, lane) = index(f, loc, c)?;
+            if conv_form[k as usize][lane as usize & 3].is_some() {
+                return Err(MaliError::TexCoordShared);
+            }
+            used[k as usize] |= 1 << lane;
         }
     }
     /* so are a cube direction's raw lanes (varyconst_101_cubebias) */
@@ -773,6 +814,11 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 .into_iter()
                 .chain(proj.into_iter().flatten())
                 .any(|(loc, c)| index(f, loc, c).is_ok_and(|(j, _)| j as usize == k))
+            || f.live_look_ups().filter(|(_, t)| lone.is_none() && t.coord == TexCoord::Computed).any(|(_, t)| {
+                f.nir.nodes[t.node as usize].src[..2].iter().any(|&v| {
+                    hp_coord_lane(f, v).is_some_and(|(loc, c, _)| index(f, loc, c).is_ok_and(|(j, _)| j as usize == k))
+                })
+            })
     };
     for (k, v) in f.varyings[..f.nvar].iter().enumerate() {
         let at_store = conv_order.at_store[..conv_order.n].iter().any(|s| s.0 as usize == k);
@@ -1129,6 +1175,15 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                             }
                             None => 2,
                         }
+                    }
+                    /* a highp coordinate's lanes ([`hp_multi`]) */
+                    (None, None)
+                        if lone.is_none()
+                            && f.look_ups().get(x as usize).is_some_and(|t| t.coord == TexCoord::Computed) =>
+                    {
+                        let t = f.look_ups()[x as usize];
+                        staging[..2].copy_from_slice(&hp_staging(p, f, &t, &lv, &mut rows)?);
+                        2
                     }
                     (None, None) => match bias_src(p, f, x, &lv, &mut rows, ubo)? {
                         Some(b) => {

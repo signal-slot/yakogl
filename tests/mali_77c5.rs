@@ -14,7 +14,8 @@
 //! 32-bit vectors are scalars by then), the look-up reading the words as
 //! they are; the texels are fp16 and the colour is fp16 pairs over them.
 //! The lit arithmetic of 77c5 beside its look-ups (the colour reading other
-//! varyings) has no lowering yet and stays refused (TEX_MULTI).
+//! varyings) compiles on the lone-look-up route since plan #508 fix-tex-bump
+//! (`tests/mali_gm2_bump_height.rs`, docs/notes/mali-tex-multi.md section 6).
 //!
 //! Each pair is built as glCompileShader and glLinkProgram build it
 //! (`tests/mali_ref/mod.rs`) and compared in every region. The references
@@ -27,8 +28,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-const MULTI: &str = "a fragment shader texture look-up beside another";
 
 /// `texture2D(s, v) + texture2D(s, v + vec2(0.25, 0.0))` with `v` highp:
 /// the first look-up at the load (`TEX_SINGLE ... @r0:r1`), then
@@ -53,22 +52,21 @@ const VS: &str = "attribute vec4 a_pos; attribute vec2 a_uv; attribute vec3 a_n;
                   void main() { v_uv = a_uv; n = a_n; t = a_t; gl_Position = a_pos; }";
 
 /// Forms beside a highp coordinate that no reference draws stay refused:
-/// the colour reading another varying (77c5's `NormalEye - height_factor *
-/// dh.x * TangentEye`, the next refusal of scene 11), a highp coordinate of
-/// a product, and a highp coordinate whose sum reads a uniform.
+/// a highp coordinate of a product, and a highp coordinate whose sum reads
+/// a uniform. (The colour reading another varying, 77c5's `NormalEye -
+/// height_factor * dh.x * TangentEye`, compiles since fix-tex-bump:
+/// gm2_bumph_1, `tests/mali_gm2_bump_height.rs`.)
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let head = "precision mediump float; uniform sampler2D s; uniform highp vec2 u; varying highp vec2 v_uv; \
                 varying vec3 n; varying vec3 t; void main() {";
     let bodies = [
-        "float h = texture2D(s, v_uv).x; float hx = texture2D(s, v_uv + vec2(0.125, 0.0)).x; \
-         gl_FragColor = vec4(n - 5.0 * (hx - h) * t, 1.0);",
         "gl_FragColor = texture2D(s, v_uv) + texture2D(s, v_uv * 0.5);",
         "gl_FragColor = texture2D(s, v_uv) + texture2D(s, v_uv + u);",
     ];
-    for (k, b) in bodies.iter().enumerate() {
+    for b in bodies {
         let fs = format!("{head} {b} }}");
-        let want = if k == 0 { MULTI } else { "Valhall:" };
+        let want = "Valhall:";
         match mali_ref::compile_pair(VS, &fs) {
             Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
             Err(e) => assert!(e.contains(want), "`{b}`: {e}"),

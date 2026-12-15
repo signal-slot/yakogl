@@ -67,6 +67,7 @@ mod fs_node;
 mod fs_reads;
 mod fs_rules;
 mod fs_width;
+mod hp_multi;
 mod instr;
 mod instr_alu;
 mod instr_arith;
@@ -104,8 +105,8 @@ mod words;
 
 use self::unfused::crossed_pairs;
 pub use self::{
-    admitted::*, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*, state::*, types::*,
-    uniforms::*, vector16::*, walk::*, words::*,
+    admitted::*, coords16::*, hp_multi::*, layout::*, order::*, pairs::*, select_highp::*, selection::*, state::*,
+    types::*, uniforms::*, vector16::*, walk::*, words::*,
 };
 pub(super) use self::{builtins::*, fold::*, leaves::*, trips::*, walk_loop::*};
 use self::{
