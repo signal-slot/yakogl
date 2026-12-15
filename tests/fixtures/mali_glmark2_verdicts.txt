@@ -75,7 +75,7 @@
 23 shadow vs 37f4: ok
 23 shadow vs 6964: ok
 23 shadow vs b9d1: ok
-24 refract fs 3fae: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
+24 refract fs 3fae: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
 24 refract fs 928e: ok
 24 refract vs 37f4: ok
 24 refract vs 7215: ok

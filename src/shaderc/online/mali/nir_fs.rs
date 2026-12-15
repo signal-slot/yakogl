@@ -59,6 +59,9 @@ mod builtins;
 mod colnode;
 mod conversions;
 mod coords16;
+/* TEX_MULTI's chain of look-ups through refract() (glmark2 refract fs 3fae) */
+mod coord_chain;
+use self::coord_chain::*;
 mod ffwd_pow;
 mod fne_mixed;
 mod fold;
