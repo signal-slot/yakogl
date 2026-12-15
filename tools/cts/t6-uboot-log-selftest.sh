@@ -186,6 +186,66 @@ if [ "$(find "$LOG" | sort)" = "$before" ]; then ok "the failed runs wrote nothi
 if bash "$tool" --help | grep -qF 't6-uboot-log.sh [--exclude NAME]... RECORD-DIR DATE NAME SHA8'; then ok "--help prints the usage"
 else bad "--help"; fi
 
+# --- --slice: one command makes the whole session slice
+S1=$T/srec/20261215-100000-t6-uboot-streamcheck
+S2=$T/srec/20261215-101000-t6-uboot-go-t6_gpu
+mkdir -p "$S1" "$S2"
+printf 'streamcheck\nconsole on %s\n' "$UA" > "$S1/record.txt"
+printf 'console on %s\nT6:G\n' "$UA" > "$S2/uart.log"
+printf 'PASS\n' > "$S2/verdict.txt"
+printf 'ethaddr=%s\n' "$MAC" > "$S2/answers.txt"
+C40=0123abcd''0123456789abcdef0123456789abcdef
+printf '%s\n' "$(printf 'ab%.0s' $(seq 32))  t6_gpu.bin" > "$T/sums.in"
+cp -a "$T/srec" "$T/srec.orig"
+out=$(run --slice --commit "$C40" --note "session note about $UA" --sums "$T/sums.in" 2026-12-15 s9 0123abcd "$S1" "$S2" 2>&1); rc=$?
+SD=$LOG/2026-12-15-t6-uboot-s9-0123abcd
+if [ $rc -eq 0 ] && [ -d "$SD" ]; then ok "--slice makes a slice (exit 0)"; else bad "--slice: rc=$rc out=$out"; fi
+if [ -f "$SD/20261215-100000-t6-uboot-streamcheck/record.txt" ] && [ -f "$SD/20261215-101000-t6-uboot-go-t6_gpu/uart.log" ] &&
+  [ -f "$SD/COMMIT" ] && [ -f "$SD/README.txt" ] && [ -f "$SD/SHA256SUMS" ] && [ -f "$SD/slice.txt" ]; then
+  ok "the slice has its own files and one directory per record"
+else bad "slice tree: $(cd "$SD" 2>/dev/null && find . -type f | sort | tr '\n' ' ')"; fi
+miss=""
+while IFS= read -r f; do
+  case $f in *.license | ./slice.txt) continue ;; esac
+  [ -f "$SD/$f.license" ] || miss="$miss $f"
+done < <(cd "$SD" && find . -type f | sort)
+if [ -z "$miss" ] && [ -f "$SD/COMMIT.license" ] && grep -qx 'SPDX-License-Identifier: Apache-2.0' "$SD/SHA256SUMS.license"; then
+  ok "a .license sits beside every file but slice.txt"
+else bad "licence files missing:$miss"; fi
+if python3 -I "$here/slices.py" check "$SD" >/dev/null 2>&1; then ok "the slice passes slices.py check"; else bad "slices.py check: $(python3 -I "$here/slices.py" check "$SD" 2>&1)"; fi
+if bash "$here/t6-redact-check.sh" "$SD" >/dev/null 2>&1 && ! grep -rEiq -- "$acc|$uuid_re" "$SD"; then ok "the slice passes t6-redact-check and the acceptance grep"
+else bad "the slice trips a redaction check"; fi
+if [ "$(cat "$SD/COMMIT")" = "$C40" ] && grep -qx "commit=$C40" "$SD/slice.txt" && grep -qF 'session note about <uart>' "$SD/README.txt"; then
+  ok "COMMIT, slice.txt and the redacted note agree"
+else bad "COMMIT/slice.txt/README: $(cat "$SD/COMMIT" "$SD/README.txt")"; fi
+if cmp -s "$SD/SHA256SUMS" <(python3 -I "$here/console-redact.py" < "$T/sums.in"); then ok "--sums text becomes SHA256SUMS"; else bad "--sums"; fi
+if diff -r "$T/srec" "$T/srec.orig" >/dev/null; then ok "the records are unchanged"; else bad "a record changed"; fi
+# default SHA256SUMS: the record files, and the sums verify
+out=$(run --slice --commit "$C40" 2026-12-15 s10 0123abcd "$S1" "$S2" 2>&1); rc=$?
+SD2=$LOG/2026-12-15-t6-uboot-s10-0123abcd
+if [ $rc -eq 0 ] && (cd "$SD2" && sha256sum -c SHA256SUMS >/dev/null 2>&1) && [ -s "$SD2/SHA256SUMS" ]; then ok "the default SHA256SUMS verifies the record files"
+else bad "default sums: rc=$rc $(cat "$SD2/SHA256SUMS" 2>&1)"; fi
+# an existing slice is refused untouched; a refused record leaves nothing
+run --slice --commit "$C40" 2026-12-15 s9 0123abcd "$S1" >/dev/null 2>&1; rc=$?
+if [ $rc -eq 3 ]; then ok "an existing slice is refused (exit 3)"; else bad "existing slice: rc=$rc"; fi
+S3=$T/srec/20261215-102000-t6-uboot-bad
+mkdir -p "$S3"
+printf 'disk id %s\n' "$UUID" > "$S3/record.txt"
+out=$(run --slice --commit "$C40" 2026-12-15 s11 0123abcd "$S1" "$S3" 2>&1); rc=$?
+if [ $rc -eq 1 ] && grep -qF 'REFUSED 20261215-102000-t6-uboot-bad/record.txt: uuid' <<<"$out" &&
+  [ ! -e "$LOG/2026-12-15-t6-uboot-s11-0123abcd" ] && [ -z "$(find "$LOG" -mindepth 1 -maxdepth 1 -name '.*')" ]; then
+  ok "a slice with a surviving secret is refused and leaves nothing"
+else bad "refused slice: rc=$rc out=$out"; fi
+# bad arguments
+for args in "--slice 2026-12-15 s12 0123abcd $S1" "--slice --commit $C40 2026-12-15 s12 0123abcd" \
+  "--slice --commit ${C40/0123abcd/ffffffff} 2026-12-15 s12 0123abcd $S1" "--slice --commit $C40 2026-12 s12 0123abcd $S1" \
+  "--slice --commit $C40 2026-12-15 s12 0123abcd $S1 $S1" "--commit $C40 $S1 2026-12-15 s12 0123abcd"; do
+  # shellcheck disable=SC2086
+  run $args >/dev/null 2>&1; rc=$?
+  if [ $rc -eq 2 ]; then ok "bad --slice arguments exit 2"; else bad "args '$args': rc=$rc"; fi
+done
+if [ ! -e "$LOG/2026-12-15-t6-uboot-s12-0123abcd" ]; then ok "the failed --slice runs wrote nothing"; else bad "s12 written"; fi
+
 # --- the tool and this file trip neither the acceptance grep nor t6-redact-check
 for f in "$tool" "$self"; do
   if grep -Eiq -- "$acc" "$f"; then bad "$(basename "$f") trips the acceptance grep"
