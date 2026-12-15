@@ -88,6 +88,7 @@ mod pairs;
 mod passes;
 mod select_highp;
 mod selection;
+mod sign32;
 mod state;
 mod trips;
 mod types;
@@ -108,5 +109,5 @@ pub(super) use self::{builtins::*, fold::*, leaves::*, trips::*, walk_loop::*};
 use self::{
     conversions::*, instr::*, instr_alu::*, instr_arith::*, instr_builtin::*, instr_float::*, instr_int::*,
     instr_tex::*, instr_uniform::*, lane_tree::*, lanes::*, mat_sum::*, mates::*, operands::*, pair_forms::*,
-    passes::*, vectorise::*, walk_if::*, walk_nodes::*,
+    passes::*, sign32::*, vectorise::*, walk_if::*, walk_nodes::*,
 };
