@@ -1376,8 +1376,13 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
         return false;
     }
     let Some(c) = f.colour else { return false };
+    let reads16 = int_colour16_inputs(f);
+    /* (or, beside fp16 products of varying lanes, a one-lane fp16
+     * operation [`vectorize16`] pairs: deqp_fs16const_scalar_conversion_
+     * fragment_40's `vec4(.., f) * vec4(..) - b * a`) */
     let pair_lane = |v: Val| match v {
-        Val::Lane(n, _) => matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(_), bits: 16, width: 2, .. }),
+        Val::Lane(n, _) => matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(op), bits: 16, width, .. }
+            if width == 2 || (reads16 && !op.is_int())),
         _ => false,
     };
     /* or a lane of a highp varying's island narrowed where `color` took
@@ -1423,6 +1428,7 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
                  * res` of `res = +in0`: `FADD.f32 r0.h0, r3^, 0x0.neg`) */
                 matches!(op, Alu::F2f16 | Alu::Vec2 | Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg)
                     && (src[..op.arity()].iter().all(|&v| f.input_lane(v).is_none())
+                        || (reads16 && op != Alu::F2f16 && op != Alu::Vec2)
                         || (op == Alu::F2f16 && f.hp_lane(src[0]) && f.nmoved == 0))
             }
             _ => false,
@@ -1431,6 +1437,36 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
         && f.discards == 0
         && f.nir.nifs == 0
         && f.nir.nloops == 0
+}
+
+/// An [`int_colour16`] shader whose fp16 arithmetic also reads varying
+/// lanes (`b * a` of a `mediump vec4 b` beside the narrowed `float(g)`,
+/// deqp_fs16const_scalar_conversion_fragment_40): Mesa converts the lanes
+/// read (`nir_lower_mediump_io`, `V2F32_TO_V2F16`) and pairs the one-lane
+/// operations (`nir_opt_vectorize`), as [`convert_inputs16`] and
+/// [`vectorize16`] do (mod.rs). A pair of two narrowed lanes and one of
+/// varying products meet in one `FMA.v2f16`.
+pub fn int_colour16_inputs(f: &Fs<'_>) -> bool {
+    let live = |k: usize| f.live[k / 64] >> (k % 64) & 1 != 0;
+    !f.prec.highp
+        && (0..f.nir.n).any(|k| {
+            live(k)
+                && matches!(f.nir.nodes[k], NirNode { kind: Kind::Alu(Alu::Fmul | Alu::Fadd | Alu::Ffma), bits: 16, width: 1, src }
+                    if src[..2].iter().any(|&v| f.input_lane(v).is_some()))
+        })
+}
+
+/// The route of [`int_colour16_inputs`] once its lanes are converted
+/// ([`convert_inputs16`]): an integer's float narrowed beside them.
+pub(super) fn int_inputs16(f: &Fs<'_>) -> bool {
+    let live = |k: usize| f.live[k / 64] >> (k % 64) & 1 != 0;
+    f.inputs16
+        && !f.prec.highp
+        && (0..f.nir.n).any(|k| {
+            live(k)
+                && matches!(f.nir.nodes[k], NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src }
+                    if f.int_float(src[0]))
+        })
 }
 
 /// The compares `lanes` (lane order) of an `all` / `any` of an equality in

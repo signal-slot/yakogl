@@ -282,6 +282,30 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         *lb = block.unwrap_or(0);
         load_local[k] = readers & (1 << (*lb & 31)) != 0;
     }
+    /* `nir_opt_move`'s `nir_move_copies` puts a `vec2` of fp16 halves
+     * right before its first user, not merely among the nodes of that
+     * user's key ([`int_colour16`]'s `moved_key` below): of the two
+     * `FMA.v2f16` one IR subtraction makes, the `MKVEC.v2i16` the second
+     * reads stands between them (deqp_fs16const_scalar_conversion_
+     * fragment_40: the first's two constants are pushed before the
+     * vector's, `u3.w0`, `u3.w1`, then `u4.w0`) */
+    if int_inputs16(f) {
+        /* the pass walks the block backwards: the last `vec2` first, each
+         * one moved once */
+        for k in (0..f.nir.len).rev() {
+            let id = f.nir.order[k];
+            let nd = f.nir.nodes[id as usize];
+            if nd.kind != Kind::Alu(Alu::Vec2) || nd.bits != 16 {
+                continue;
+            }
+            let Some(u) = f.nir.uses(id).next().map(|(u, _)| u) else { continue };
+            let Some(at) = f.nir.order[..f.nir.len].iter().position(|&x| x == u) else { continue };
+            if at > k + 1 && f.nir.block[u as usize] == f.nir.block[id as usize] {
+                f.nir.order.copy_within(k + 1..at, k);
+                f.nir.order[at - 1] = id;
+            }
+        }
+    }
     /* the condition a block's live `if` tests, and its key */
     let cond_of = |b: u8| -> Option<u16> {
         f.nir.live_ifs().find(|r| r.before == b).and_then(|r| match r.cond {
@@ -586,6 +610,10 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 }
                 /* the `vec2` of an fp16 look-up's two texels is its word
                  * ([`Fs::vec16`]): no instruction, the readers take it whole */
+                if let (Alu::Vec2, 16, 2, [Val::Const(a), Val::Const(b), _]) = (op, nd.bits, nd.width, nd.src) {
+                    val[id] = Some(Src::of(Idx::Const(a & 0xffff | (b & 0xffff) << 16)).swz(Swz::H01));
+                    continue;
+                }
                 if op == Alu::Vec2 && nd.bits == 16 && nd.width == 2 {
                     let (x, y) = (src32(f, &lv, val, nd.src[0])?, src32(f, &lv, val, nd.src[1])?);
                     if f.texel(nd.src[0]).is_some()
@@ -615,8 +643,12 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                             *y = y.swz(Swz::H01);
                         } else if matches!(v, Val::Const(_)) {
                             /* a pair [`vectorize16`] made holds a word of two
-                             * halves */
-                            *y = y.swz(if pairs16 && nd.width == 2 { Swz::H01 } else { Swz::H00 });
+                             * halves; a `vec2`'s constant is one half
+                             * ([`Fs::alu16`]'s `vec2(1.75, f)`, `MKVEC.v2i16
+                             * r1, u4.w0.h0, r1^.h0` of the word 0x3f003f00:
+                             * deqp_fs16const_scalar_conversion_fragment_40) */
+                            let word = pairs16 && nd.width == 2 && op != Alu::Vec2;
+                            *y = y.swz(if word { Swz::H01 } else { Swz::H00 });
                         } else if op == Alu::Vec2
                             && matches!(v, Val::Lane(m, _) if matches!(
                                 f.nir.nodes[m as usize],
