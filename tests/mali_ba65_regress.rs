@@ -12,7 +12,10 @@
 //! folds a lane whose two constants multiply to ±0.0 to that constant
 //! again, and keeps the varyings `b` reads in the layout as Mesa's link
 //! does (`Fs::zero_kept`): ba65d86b3 left the lane's product in place,
-//! a form the walk does not lower, so the shaders were refused.
+//! a form the walk did not lower then, so the shaders were refused. Since
+//! fix-zero-kept a pair's product that folds to +0.0 is kept again, with
+//! the gate admitting its operand forms; one that folds to -0.0 is still
+//! the constant.
 //!
 //! * `bxc49`, random.basic_expression.combined.49: the fragment shader of
 //!   basic_expression.fragment.49 (link_varyread_bx49), which its own
@@ -24,9 +27,10 @@
 //!   not this rule).
 //! * `scf96`, random.scalar_conversion.fragment.96: refused as
 //!   FsOperandForm; compiles. Mesa keeps `(b * 0.5) * 0.0` beside the
-//!   computed `-0.25 * b` in one `FMA.v2f16`; the walk takes the lane as
-//!   the constant 0.0 (the same value but for the sign of a zero or a
-//!   NaN, which GLSL ES 1.00 does not keep), so the program differs.
+//!   computed `-0.25 * b` in one `FMA.v2f16`, and so does the walk since
+//!   plan #494's fix-zero-kept (a pair's product that folds to +0.0 is
+//!   kept): the program is Mesa's to the byte
+//!   (tests/mali_deqp_zero_kept.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_ba65_regress
@@ -37,10 +41,10 @@
 mod mali_ref;
 
 /// Byte-equal to Mesa's program.
-const LOWERED: &[&str] = &["bxc49"];
+const LOWERED: &[&str] = &["bxc49", "scf96"];
 
 /// Compiling, not byte-equal (see the module text).
-const DIFFERS: &[&str] = &["scc96", "scf96"];
+const DIFFERS: &[&str] = &["scc96"];
 
 /// Every `deqp_ba65_regress_*` pair compiles: [`LOWERED`] byte-equal to
 /// its reference, [`DIFFERS`] compiling.
