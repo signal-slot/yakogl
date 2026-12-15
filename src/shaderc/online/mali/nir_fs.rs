@@ -76,6 +76,7 @@ mod instr_float;
 mod instr_int;
 mod instr_tex;
 mod instr_uniform;
+mod int_high;
 mod lane_tree;
 mod lanes;
 mod layout;
