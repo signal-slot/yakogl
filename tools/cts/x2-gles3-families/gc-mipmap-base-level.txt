@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-mipmap-base-level: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 (measured on the Armadillo-X2).
-# Cause: the GC7000UL texture descriptor always names base level 0 (texdesc_baselod_base(0) in src/vivante/texture.rs) and nothing in src/vivante reads GlesTextureBind::base_level, which the GL core fills from GL_TEXTURE_BASE_LEVEL (bind_base_level, src/gl/draw.rs). A texture whose base level is above 0 samples the whole chain from level 0. Source-derived; not host-reproducible (black read-back).
+# Cause: the GC7000UL texture descriptor always names base level 0 (2D, cube and 3D; still so at the 5b091df8 campaign commit, whose rows81-88 slice fails mipmap.{2d,cube,3d}.base_level) (texdesc_baselod_base(0) in src/vivante/texture.rs) and nothing in src/vivante reads GlesTextureBind::base_level, which the GL core fills from GL_TEXTURE_BASE_LEVEL (bind_base_level, src/gl/draw.rs). A texture whose base level is above 0 samples the whole chain from level 0. Source-derived; not host-reproducible (black read-back).
 # issue: #24
 dEQP-GLES3.functional.texture.mipmap.2d.base_level.*
 dEQP-GLES3.functional.texture.mipmap.cube.base_level.*
+dEQP-GLES3.functional.texture.mipmap.3d.base_level.*
