@@ -55,9 +55,30 @@ Two forms, with different writes:
   `/userdata`).
 - **R1b, a boot script on `/userdata` found by the existing `bootflow scan
   -bl`**: the default `bootcmd` already ends in `bootflow scan -bl`, which
-  may find a script or extlinux entry on a scanned partition. Whether it scans
-  `mmc 0:8`, and in which order against `boot_android` and `boot_fit`
-  (which would succeed first and never reach the scan), is **unknown**. On
+  may find a script or extlinux entry on a scanned partition. Read at the
+  prompt on 2026-12-15 (farm resources ok3572-c, ok3572-c-console and
+  ok3572-c-kvm-power; list commands only, no `-b`, ended in `reset`):
+  the order is `boot_android` first, then `boot_fit`, and the stock autoboot
+  never reaches the scan: every autoboot of the session printed `No valid
+  android hdr`, `Android boot failed, error -1.`, then `## Booting FIT
+  Image` and `Starting kernel`. `bootmeth list` gives `extlinux`, `script`,
+  `pxe` (and `vbe_simple` global); `bootdev list` gives 7 bootdevs, the eMMC
+  `mmc@2a010000.bootdev` among them; `bootdev hunt -l` gives the hunters
+  `mmc` (prio 2), `scsi` (4), `usb` (5) and `ethernet` (6). `bootflow scan
+  -l` scanned `mmc@2a090000.bootdev` (`Card did not respond to voltage
+  select! : -110`), then `mmc@2a010000.bootdev`, then UFS and USB, then PXE
+  on both ethernet bootdevs (each TFTP file name about a minute of retries,
+  stopped file by file with Ctrl-C), and ended `(0 bootflows, 0 valid)`.
+  `bootflow scan -lae mmc@2a010000.bootdev` shows that it does enumerate
+  `mmc 0:8` but refuses it: partition 1 (`uboot`) reaches the filesystem
+  step (`No filesystem found, err=-1`), while partitions 2 to 8, `userdata`
+  included, end at `** No partition found, err=-22: Invalid argument` for
+  both `extlinux` and `script`, before any file is looked for; partitions
+  9 and up do not exist (`err=-2`). `ext4ls mmc 0:8 /` in the same session
+  lists the ext4 root of `/userdata` (`lost+found/`, `yakogl/`), so the
+  refusal is not a missing filesystem. So a script or extlinux file on
+  `/userdata` is not found by this U-Boot's scan as it stands, and the scan
+  runs only after `boot_fit` has failed. On
   the facts in B1 the stock Linux boot comes from `boot_android` or
   `boot_fit` first, so R1b would not take over without a change of the
   environment, which is R1a. Writes: a file on `/userdata` only, if it
@@ -84,8 +105,16 @@ FIT is put back, which also removes the `/userdata` staging that the
 one-shot relies on. Whether U-Boot's `boot_fit` accepts a FIT without a
 kernel entry for an image of ours, and how it passes control (a loadable
 with an entry address?) is **unknown**. The eMMC's partition map as U-Boot
-sees it was not read: `mmc part` failed in B1's run and the map is only
-known from `partitions` (B1).
+sees it (read on 2026-12-15 with `part list mmc 0`, after `mmc part` failed
+in B1's run; `mmc list` gave `mmc@2a010000: 0 (eMMC)`, `mmc@2a090000: 1`,
+`mmc@2a000000: 2`, and `mmc dev 0; mmc info` an MMC 5.1 device of 58.3 GiB in
+HS400ES with 4 MiB boot areas and 16 MiB RPMB): `Partition Type: EFI`,
+1 `uboot` 0x4000-0x7fff, 2 `misc` 0x8000-0x9fff, 3 `boot` 0xa000-0x29fff,
+4 `recovery` 0x2a000-0x69fff, 5 `backup` 0x6a000-0x79fff, 6 `rootfs`
+0x7a000-0x1c79fff, 7 `oem` 0x1c7a000-0x1cb9fff, 8 `userdata`
+0x1cba000-0x748ffde (start and end LBA), every one with `attrs: 0` (no
+bootable attribute). So the `boot` FIT is partition 3 and `/userdata` is
+partition 8, as the one-shot's `mmc 0:8` assumes.
 
 Undo: write the original boot FIT back. That needs a copy of it (a backup
 read of partition 3 from Linux, not yet taken, and a write needs Linux or
@@ -122,7 +151,7 @@ Needs a person at the board, since the farm has no card switching.
 | --- | --- | --- | --- | --- | --- |
 | R0 one-shot | kept | kept | kept | `/userdata` file | none needed |
 | R1a env | broken | broken | kept in the image; the boot loop risk above | the environment block | a second saveenv via the typed prompt session |
-| R1b script on `/userdata` | kept | kept | kept | `/userdata` file | delete it; **unknown** whether it can work |
+| R1b script on `/userdata` | kept | kept | kept | `/userdata` file | delete it; as read on 2026-12-15 it does not work: the scan refuses `mmc 0:8` (`err=-22`) and runs only after `boot_fit` fails |
 | R2 boot FIT / partition | broken | kept | at risk: no prompt route if the image hangs | an eMMC partition | write the backed-up FIT; recovery route **unknown** |
 | R3 SD card | arguable | kept | kept | the card | remove the card (a person) |
 
@@ -134,10 +163,17 @@ Needs a person at the board, since the farm has no card switching.
 - The pstore console route needs Linux's ramoops after the reset
   (`ok3572-c-uboot-route.md`, "The image's console through pstore"), so with
   R2 (no Linux) the image's output reads only from the serial console.
-- Recovery by the farm's power unit `ok3572-c-kvm-power`: whether cutting its
-  port power-cycles the board is not shown (B1, "Remote power"). Every route
-  that can leave the board without Linux depends on that answer, and on a way
-  back to Linux that does not need the board's own Linux (R1a, R2).
+- Recovery by the farm's power unit `ok3572-c-kvm-power`: cutting its port
+  does not power-cycle the board. On 2026-12-15, with the board in Linux,
+  `power_cycle` (5 s off) answered `on, after being off`; the console showed
+  no boot ROM, SPL or `U-Boot v5 (` line within 60 s, only weston losing and
+  regaining the NanoKVM as HDMI sink (`connector 230 is disconnected`, then
+  `connected, EDID ... model 'NanoKVM'`, kernel time 31.17 s to 36.74 s), and
+  Linux's `boot_id` and uptime ran on unchanged. The unit switches the
+  NanoKVM only; the farm has no power control of the board itself. Every
+  route that can leave the board without Linux depends on that, and on a way
+  back to Linux that does not need the board's own Linux (R1a, R2): today
+  that way is a person at switch S1.
 
 ## Recommendation of the author, not a decision
 
