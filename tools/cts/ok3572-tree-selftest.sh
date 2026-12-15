@@ -125,6 +125,7 @@ rd=$out/$(date +%Y%m%d-%H%M)-$lab-$sha8
 mkdir -p "$rd"
 src=$FAKE_CON/$lab${FAKE_SUFFIX:-}
 cp "$src" "$rd/console.txt"
+[ ! -f "$src.image" ] || cp "$src.image" "$rd/image-console.txt"   # pstore mode: the image's console
 rc=0 back=1
 case "$lab" in R2) [ -n "${FAKE_SUFFIX:-}" ] || rc=4 ;; R3) rc=4 ;; R4) rc=5 back=0 ;; esac
 if [ "$back" = 1 ]; then echo back=1 > "$rd/meta.txt"; else printf 'rc_cycle=5\nneeds_person=x\n' > "$rd/meta.txt"; fi
@@ -289,6 +290,37 @@ chk "board.sh chain dry run: nothing written on the host" '[ ! -e "$W/rec5" ]'
 d=$(OK3572_BOARD_SH="$HERE/../board.sh" BOARD_UART="file:$W/con.file" bash "$S" --run --chain --dry-run "$T3" "$W/img3" "$W/rec5" 2>&1); rc=$?
 chk "board.sh chain dry run, file mode: one follower for the chain, the agent types each row's typed-lines.txt, no helper types" \
 	'[ $rc = 0 ] && [ "$(grep -c "ok3572_uboot_console.py follow <BOARD_UART> <chaindir>" <<<"$d")" = 1 ] && [ "$(grep -c "types <rundir>/typed-lines.txt" <<<"$d")" = 3 ] && ! grep -q "oneshot" <<<"$d" && ! grep -qF "$W/con.file" <<<"$d"'
+
+# 11. pstore mode (OK3572_IMAGE_CONSOLE=pstore): console.txt holds U-Boot's part up to
+# the image's first line, image-console.txt the image's console (no stamps)
+pst=$W/recp
+{ linux_down 0; printf '08:00:04 ## Starting application at 0x60000000 ...\n08:00:04 OK3572:B console up (uart0 through the ns16550 driver)\n'; } > "$W/con/P1"
+cp "$W/con/P1" "$W/con/P2"; cp "$W/con/P1" "$W/con/P3"
+{
+	printf 'OK3572:B console up (uart0 through the ns16550 driver)\nok3572_deqp: build selftest\n'
+	printf 'deqp: Pass dEQP-GLES2.functional.p1.one\ndeqp: Fail dEQP-GLES2.functional.p1.two\n'
+	printf 'deqp: done: 1 passed, 1 failed, 0 not supported, 0 warnings, complete=1\ndeqp: OK (rc=0)\n'
+	printf 'ok3572_c: deqp done: PSCI SYSTEM_RESET at 3100 ms (3 feeds)\n'
+} > "$W/con/P1.image"
+printf '[    0.000000] Booting Linux on physical CPU 0x0\n' > "$W/con/P3.image"   # the image never ran: Linux's console
+cp "$W/con/R1" "$W/con/P4"; cp "$W/con/P3.image" "$W/con/P4.image"   # a serial row with a stray pstore file
+TP=$W/treep.txt; mkdir -p "$W/imgp"
+for l in P1 P2 P3 P4; do printf '# image %s:\ndEQP-GLES2.functional.%s.*\n' "$l" "${l,,}"; done > "$TP"
+for l in P1 P2 P3 P4; do mkdir -p "$W/imgp/$l/zephyr"; printf 'image %s\n' "$l" > "$W/imgp/$l/zephyr/zephyr.bin"; done
+: > "$FAKE_LOG"
+BOARD_UART=h:1 bash "$S" --run "$TP" "$W/imgp" "$pst" > "$W/p.out" 2>&1; rc=$?
+pst_st() { sed -n 2p "$(ls -d "$pst"/*-"$1"-*/)console-row.txt" | cut -f2; }
+chk "pstore row with its image output in image-console.txt: not console-lost (done, 3 s, 1/1/0/0)" \
+	'[ $rc = 0 ] && [ "$(sed -n 2p "$(ls -d "$pst"/*-P1-*/)console-row.txt" | cut -f2,3,4)" = "done	3	1/1/0/0" ]'
+chk "pstore row without image-console.txt (truly lost): console-lost" '[ "$(pst_st P2)" = console-lost ]'
+chk "pstore row whose image-console.txt is a Linux boot's console: left out, console-lost" '[ "$(pst_st P3)" = console-lost ]'
+chk "console-rows.tsv: P1 done, P2 and P3 console-lost" \
+	'[ "$(tail -n +2 "$pst/console-rows.tsv" | cut -f1,2 | tr "\t\n" ": " | cut -d" " -f1-3)" = "P1:done P2:console-lost P3:console-lost" ]'
+chk "the serial console is unchanged: a serial row with image output ignores a stray image-console.txt (P4 done)" '[ "$(pst_st P4)" = done ]'
+sdp=$W/log/2026-12-14-ok3572-gles2-S9p-${C:0:8}
+python3 -I "$SL" --part S9p --commit "$C" --date 2026-12-14 --out "$sdp" "$pst" > "$W/sp.out" 2> "$W/sp.err"; rc=$?
+chk "the slice writer takes the pstore row P1 (its results from image-console.txt), leaves the lost rows P2 and P3 out" \
+	'[ $rc = 1 ] && grep -q "P1 <- .*-P1-.*(done, 2 results)" "$W/sp.out" && [ -f "$sdp/P1.console.txt" ] && [ ! -e "$sdp/P2.console.txt" ] && grep -q "functional.p1.two" "$sdp/P1.console.txt" && ! grep -q "Booting Linux" "$sdp/P1.console.txt"'
 
 checks_end || fail=1
 echo "ok3572-tree-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
