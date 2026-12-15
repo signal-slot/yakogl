@@ -27,6 +27,17 @@
 //!   `nir_opt_dead_cf` deletes it (`for (..) { continue; }`). An `if`
 //!   inside a kept loop is never touched.
 //!
+//! * **A loop's guards** (loops2 LP2, fragment stage): the two forms GLSL
+//!   and NIR leave no trace of in a loop Mesa keeps. A loop's test on the
+//!   literal `true` (`while (true)`, `do .. while (true)`: the front end's
+//!   `if (true) {} else break;`) is removed, which leaves the `for (;;)`
+//!   form (deqp_loops_guard_fs_{wh,do}_*_infinite_with_conditional_break:
+//!   the words of deqp_loops_fs_inf_break). And a `do`-`while` body's `if
+//!   (c) continue;`, which the front end lowers with a copy of the loop's
+//!   test before the `continue`, becomes `if (c) {} else { rest }` before
+//!   the body's own test, as `nir_lower_continue_constructs` and
+//!   `opt_if_simplification` leave it ([`Pass::cont_rest`]).
+//!
 //! The liveness is a backward walk of the node tree: a local is live when a
 //! needed value loads it before a whole store replaces it, an output when
 //! the end of `main` is reached before another store of it. A loop is
@@ -42,6 +53,7 @@ use super::nir;
 use super::MaliError;
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{AluOp, IoSlot, Module, Node as IrNode, Op as IrOp, Range, Src, ValueId};
+use crate::shaderc::SHC_STAGE_FRAGMENT;
 
 /// How deep the blocks of a stage may nest for the pass to look at it.
 const MAX_DEPTH: usize = 48;
@@ -70,6 +82,9 @@ const KEEP: u8 = 0;
 const DROP: u8 = 1;
 const THEN: u8 = 2;
 const ELSE: u8 = 3;
+/// A `do`-`while` body's `if (c) continue;`: the rest of the body is its
+/// else side ([`Pass::cont_rest`]).
+const CONT: u8 = 4;
 
 /// The outputs that are read after a point, one bit per slot
 /// ([`out_bit`]).
@@ -221,6 +236,111 @@ impl<'s> Pass<'_, '_, 's> {
         }
     }
 
+    /// A loop's test on the literal `true`, `if (true) {} else break;`
+    /// (`while (true)`, `do .. while (true)` and the copy of such a test
+    /// before a `continue`): no test at all, the `for (;;)` form. The
+    /// fragment stage's only (the vertex walk takes the loops as written).
+    fn true_test(&self, cond: Src, then_: Range, else_: Range) -> bool {
+        self.m.stage == SHC_STAGE_FRAGMENT
+            && then_.len == 0
+            && self.m.nodes_of(else_) == [IrNode::Break]
+            && matches!(self.m.def(cond.val), Some(IrOp::ConstBool(c)) if c[usize::from(cond.swizzle[0] & 3)])
+    }
+
+    /// Runs `a` and `b` are one `do`-`while` test, the front end's copies
+    /// (`Lower::lower_continue`): the same instructions but for the values
+    /// each run defines, read in the same places, then the test's `if (t)
+    /// {} else break;`.
+    fn same_test(&self, a: &[IrNode], b: &[IrNode]) -> bool {
+        if a.len() != b.len() {
+            return false;
+        }
+        let pos = |r: &[IrNode], v: ValueId| r.iter().position(|n| matches!(*n, IrNode::Instr(id) if id.0 == v.0));
+        let src = |x: Src, y: Src| {
+            x.swizzle == y.swizzle
+                && match (pos(a, x.val), pos(b, y.val)) {
+                    (Some(p), Some(q)) => p == q,
+                    (None, None) => x.val == y.val,
+                    _ => false,
+                }
+        };
+        let brk = |r: Range| self.m.nodes_of(r) == [IrNode::Break];
+        (0..a.len()).all(|k| match (a[k], b[k]) {
+            (IrNode::Instr(x), IrNode::Instr(y)) => match (self.m.instr(x), self.m.instr(y)) {
+                (
+                    Some(&IrOp::LoadLocal { local: p, index: None, comps: c }),
+                    Some(&IrOp::LoadLocal { local: q, index: None, comps: d }),
+                ) => p == q && c == d,
+                (
+                    Some(&IrOp::StoreLocal { local: p, index: None, src: s, write_mask: w }),
+                    Some(&IrOp::StoreLocal { local: q, index: None, src: t, write_mask: v }),
+                ) => p == q && w == v && src(s, t),
+                (
+                    Some(&IrOp::LoadUniform { dword_off: p, comps: c }),
+                    Some(&IrOp::LoadUniform { dword_off: q, comps: d }),
+                ) => p == q && c == d,
+                (Some(IrOp::ConstI32(p)), Some(IrOp::ConstI32(q))) => p == q,
+                (Some(IrOp::ConstF32(p)), Some(IrOp::ConstF32(q))) => p == q,
+                (Some(IrOp::ConstBool(p)), Some(IrOp::ConstBool(q))) => p == q,
+                (Some(&IrOp::Alu(p, s)), Some(&IrOp::Alu(q, t))) => p == q && (0..p.arity()).all(|i| src(s[i], t[i])),
+                _ => false,
+            },
+            (IrNode::If { cond: c, then_: ct, else_: ce }, IrNode::If { cond: d, then_: dt, else_: de }) => {
+                k + 1 == a.len() && src(c, d) && ct.len == 0 && dt.len == 0 && brk(ce) && brk(de)
+            }
+            _ => false,
+        })
+    }
+
+    /// Block `r` holds no jump and no loop, itself or in a nested `if`.
+    fn jump_free(&self, r: Range, depth: usize) -> bool {
+        depth <= MAX_DEPTH
+            && self.m.nodes_of(r).iter().all(|nd| match *nd {
+                IrNode::Instr(_) => true,
+                IrNode::If { then_, else_, .. } => self.jump_free(then_, depth + 1) && self.jump_free(else_, depth + 1),
+                _ => false,
+            })
+    }
+
+    /// Node `j` of block `r` is a fragment `do`-`while` body's `if (c)
+    /// continue;`: the nodes after it that the `continue` skips, how many.
+    ///
+    /// The front end writes the `continue` of a `do`-`while` as a copy of
+    /// the loop's test and then the jump (`Lower::lower_continue`): `do {
+    /// A; if (c) { test; continue; } R; test; }`. Mesa's NIR has the test
+    /// once, in the loop's continue construct, which
+    /// `nir_lower_continue_constructs` inlines at the body's end after
+    /// moving the code that follows the `continue`'s `if` into its other
+    /// side (`lower_jumps_in_if`, nir_lower_continue_constructs.c:91-140):
+    /// `do { A; if (c) {} else { R } test; }`, a `do`-`while` whose body
+    /// holds a plain `if`, which the peephole flattens into selects on `c`
+    /// ahead of the step (deqp_loops_guard_fs_do_dyn_conditional_continue:
+    /// `ICMP_OR.u32.eq.m1` of the user's `i`, `IADD_IMM`, the bound's
+    /// compare, four `MUX.v2i16`). `R` holds no jump and no loop. A
+    /// `continue` of the body itself after it (`double_continue`: `R;
+    /// test; continue; test`) ends the body with the test before it
+    /// ([`Pass::put`]), so the two forms are one, as their Mesa words are.
+    fn cont_rest(&self, r: Range, j: usize) -> Option<usize> {
+        if self.m.stage != SHC_STAGE_FRAGMENT {
+            return None;
+        }
+        let nodes = self.m.nodes_of(r);
+        let IrNode::If { then_, else_, .. } = *nodes.get(j)? else { return None };
+        if else_.len != 0 || !self.m.nodes.iter().any(|n| *n == IrNode::Loop { body: r, do_while: true }) {
+            return None;
+        }
+        let (&IrNode::Continue, test) = self.m.nodes_of(then_).split_last()? else { return None };
+        let (IrNode::If { .. }, instrs) = test.split_last()? else { return None };
+        if !instrs.iter().all(|n| matches!(n, IrNode::Instr(_))) {
+            return None;
+        }
+        /* the body's live end: its own `continue`, or its last node */
+        let end = nodes.iter().position(|n| *n == IrNode::Continue).unwrap_or(nodes.len());
+        let tail = end.checked_sub(test.len()).filter(|&t| t > j + 1)?;
+        let rest = Range { first: r.first + j as u32 + 1, len: (tail - j - 1) as u32 };
+        (self.same_test(test, &nodes[tail..end]) && self.jump_free(rest, 0)).then_some(tail - j - 1)
+    }
+
     /// Nothing block `r` does is seen after it, `live` being read there.
     /// `in_loop`: the block is of a loop's body, whose jumps stay inside
     /// what is judged.
@@ -290,8 +410,12 @@ impl<'s> Pass<'_, '_, 's> {
                 IrNode::If { cond, then_, else_ } => {
                     /* an `if` of a loop's body stays: which loops Mesa
                      * unrolls, keeps or deletes is the loop steps' to
-                     * decide, on the body as written */
+                     * decide, on the body as written; but a test on the
+                     * literal `true` and a `do`-`while`'s `if (c) continue;`,
+                     * whose NIR has neither form (LP2) */
                     let v = match self.const_lane(cond, 0, 0) {
+                        _ if lp.is_some() && self.true_test(cond, then_, else_) => THEN,
+                        _ if lp.is_some() && self.cont_rest(r, j).is_some() => CONT,
                         _ if lp.is_some() || self.banned.get(at) == Some(&true) => KEEP,
                         Some(true) => THEN,
                         Some(false) => ELSE,
@@ -610,9 +734,44 @@ impl<'s> Pass<'_, '_, 's> {
         if depth > MAX_DEPTH {
             return None;
         }
+        /* the nodes a `continue`'s `if` took as its else side */
+        let mut moved = 0;
+        /* where such a body's own `continue` stands: it and the dead copy
+         * of the test after it go (the body's end is the loop's back
+         * edge), the live copy before it the body's test */
+        let mut end = usize::MAX;
         for (j, nd) in self.m.nodes_of(r).iter().enumerate() {
-            if let IrNode::If { then_, else_, .. } = *nd {
+            if j < moved {
+                continue;
+            }
+            if j >= end {
+                match *nd {
+                    IrNode::Instr(id) => {
+                        if let Some(op) = instrs.get_mut(id.0 as usize) {
+                            *op = IrOp::ConstF32([0; 4]);
+                        }
+                    }
+                    IrNode::If { then_, else_, .. } => {
+                        self.clear(then_, instrs, depth + 1);
+                        self.clear(else_, instrs, depth + 1);
+                    }
+                    IrNode::Loop { body, .. } => self.clear(body, instrs, depth + 1),
+                    _ => {}
+                }
+                continue;
+            }
+            if let IrNode::If { cond, then_, else_ } = *nd {
                 match self.verdict.get(r.first as usize + j).copied().unwrap_or(KEEP) {
+                    CONT => {
+                        let rest = self.cont_rest(r, j)?;
+                        self.clear(then_, instrs, depth + 1);
+                        let else_ = Range { first: r.first + j as u32 + 1, len: rest as u32 };
+                        *out.get_mut(*n)? = IrNode::If { cond, then_: Range::EMPTY, else_ };
+                        *n += 1;
+                        moved = j + 1 + rest;
+                        end = self.m.nodes_of(r).iter().position(|n| *n == IrNode::Continue).unwrap_or(usize::MAX);
+                        continue;
+                    }
                     DROP => {
                         self.clear(then_, instrs, depth + 1);
                         self.clear(else_, instrs, depth + 1);
