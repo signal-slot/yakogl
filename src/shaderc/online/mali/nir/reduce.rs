@@ -252,9 +252,16 @@ pub(super) fn vs_reduce(
      * compare meets no second one in an `iand`, so no `umax` is made
      * (deqp_arithres_vsmixz_struct_ivec4's `ivec4(0, 3, 7, 8)`:
      * `ICMP_OR.u32.eq.m1 r2, u6.w0, 0x0, 0x0` after y's compare;
-     * deqp_arithres_vsmixz_random77's `ivec3(2, -9, 0)`). Two or three
-     * zero lanes beside a non-zero one have no reference: whether a pair
-     * of them folds into a `umax` depends on where they sit in the chain */
+     * deqp_arithres_vsmixz_random77's `ivec3(2, -9, 0)`). The chain is
+     * `iand(iand(ieq(w), ieq(z)), ieq(y))..`, so only the zero lanes that
+     * open it, the last lanes, meet as the two sources of one `iand`: that
+     * run (two lanes or more) is the `umax` chain and its one compare, and
+     * every lane after it, a zero one too, is its own `ieq` in the chain
+     * (deqp_vs_reduce_zeros2_3z's `ivec4(0, 5, 0, 0)`: `umax(w, z) == 0`,
+     * then y's and x's compares; dEQP's `ivec4(0, 0, 2, -2)` of
+     * uniform_api's multiple_nested_structs_arrays.both, in
+     * deqp_vs_reduce_zeros2_nested, has no such run: its two zero
+     * compares are `ICMP_OR.u32.eq.m1 .., 0x0, 0x0` and `LSHIFT_AND`) */
     let int_lane = |i: usize| -> Option<(Val, u32)> {
         let j = s.swizzle[i] as usize;
         match (lane(w, cs[0], j), lane(w, cs[1], j)) {
@@ -272,20 +279,19 @@ pub(super) fn vs_reduce(
     }
     if a == AluOp::Ball && op == AluOp::Ieq && (2..=4).contains(&n) && ints[..n].iter().all(|b| b.is_some()) {
         let l = |i: usize| ints[i].ok_or(MaliError::Defect(Defect::IrIndex));
-        let zeros = ints[..n].iter().filter(|b| matches!(b, Some((_, 0)))).count();
-        if zeros == n {
+        /* the zero lanes that open the chain: lanes n-1, n-2, .. */
+        let run = ints[..n].iter().rev().take_while(|b| matches!(b, Some((_, 0)))).count();
+        let mut acc = if run >= 2 {
             let mut mx = l(n - 1)?.0;
-            for i in (0..n - 1).rev() {
+            for i in (n - run..n - 1).rev() {
                 mx = vs.alu(Alu::Umax, mx, l(i)?.0, u)?;
             }
-            return vs.alu(Alu::Icmp(Cmpf::Eq), mx, Val::Const(0), u);
-        }
-        if zeros > 1 {
-            return Err(MaliError::Arithmetic);
-        }
-        let (p, c) = l(n - 1)?;
-        let mut acc = vs.alu(Alu::Icmp(Cmpf::Eq), p, Val::Const(c), u)?;
-        for i in (0..n - 1).rev() {
+            vs.alu(Alu::Icmp(Cmpf::Eq), mx, Val::Const(0), u)?
+        } else {
+            let (p, c) = l(n - 1)?;
+            vs.alu(Alu::Icmp(Cmpf::Eq), p, Val::Const(c), u)?
+        };
+        for i in (0..n - run.max(1)).rev() {
             let (p, c) = l(i)?;
             let e = vs.alu(Alu::Icmp(Cmpf::Eq), p, Val::Const(c), u)?;
             acc = vs.alu(Alu::Iand, acc, e, u)?;
