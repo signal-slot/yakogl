@@ -94,6 +94,10 @@ pub struct Nir<'s> {
     pub ncap_head: u8,
     /// The walk made such a fold ([`vs_fmul`]).
     pub(super) late_fold: bool,
+    /// The locals, one bit each, an `if` whose condition the walk folds
+    /// leaves constant where its dropped side computes them
+    /// ([`vs_if_end`]; refused in [`build`] with [`vs_if_over_gl`]).
+    pub(super) dead_cf_const: [u64; MAX_LOCALS / 64],
     /// The nodes whose arithmetic is exact, one flag per node id: those an
     /// invariant output's value reads ([`Nir::mark_exact`], [`build`]); no
     /// late fusion of them ([`fuse`]).
@@ -221,6 +225,7 @@ impl<'s> Nir<'s> {
             cap_head: [0; 3 * MAX_LOOPS],
             ncap_head: 0,
             late_fold: false,
+            dead_cf_const: [0; MAX_LOCALS / 64],
             exact: scratch.alloc_filled(MAX_NODES, false).map_err(oom)?,
             exact_build: false,
             exact_medium: false,
