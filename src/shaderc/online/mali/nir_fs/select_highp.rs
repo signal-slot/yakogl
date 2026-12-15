@@ -475,8 +475,21 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
             && !matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::Bcsel), src: [_, Val::Lane(..), _], .. })
             && f.nir.uses(id as u16).all(|(u, _)| matches!(f.nir.nodes[u as usize].kind, Kind::Store { .. }))
     };
+    /* an int's float the mediump colour alone reads: `f2fmp(i2f32(i))` is
+     * `i2f16(i)` (nir_opt_algebraic.py), made at the store after the
+     * compares and their `MUX` before it (deqp_i2fbool_fragment_58: the
+     * `MUX.v2i16`, then `S32_TO_F32` and `FADD.f32 .h0`) */
+    let store_i2f = |id: usize| {
+        !f.prec.highp
+            && !f.prec.colour_f32
+            && f.prec.colour_int.is_none()
+            && matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::I2f), bits: 32, width: 1, .. })
+            && f.nir.uses(id as u16).count() > 0
+            && f.nir.uses(id as u16).all(|(u, _)| matches!(f.nir.nodes[u as usize].kind, Kind::Store { .. }))
+    };
     let at_store = |id: usize| {
         store_select(id)
+            || store_i2f(id)
             || (matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::Icmp(_) | Alu::Fcmp(_)), bits: 32, .. })
                 && f.nir.uses(id as u16).count() > 0
                 && f.nir.uses(id as u16).all(|(u, _)| store_select(u as usize)))
@@ -888,6 +901,14 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                      * then `FADD.f32 r0.h0`) */
                     if let Some((Alu::B2f | Alu::Bcsel, [Val::Lane(c, _), ..])) = f.alu_of(x) {
                         store_cmp(p, f, &lv, val, &mut rows, c as usize)?;
+                    }
+                    /* the int's float left to the store ([`store_i2f`]) */
+                    if let Val::Lane(n, _) = x {
+                        if store_i2f(n as usize) && val[n as usize].is_none() {
+                            let s = [src32(f, &lv, val, f.nir.nodes[n as usize].src[0])?];
+                            let r = row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?;
+                            val[n as usize] = Some(Src::ssa(r));
+                        }
                     }
                     let h00 = |r: u16| Src::ssa(r).swz(Swz::H00);
                     let r = match f.alu_of(x) {
