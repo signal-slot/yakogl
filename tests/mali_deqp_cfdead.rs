@@ -40,8 +40,6 @@ mod mali_ref;
 
 /// `MaliError::Arithmetic`.
 const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-/// `MaliError::FsOperandForm`.
-const OPERAND_FORM: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 /// `MaliError::ColourForm`.
 const COLOUR_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
