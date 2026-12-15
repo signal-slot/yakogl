@@ -133,7 +133,8 @@ pub(crate) fn fold_nir(f: Libm, x: f32, y: f32) -> f32 {
 /// expansion's `fmul`, `tan`'s `fmul(fsin, frcp(fcos))`, `nir_atan`'s
 /// polynomial with f16 constants) rounds after every op. `asin`/`acos` are
 /// evaluated at f32 and converted (`nir_asin`'s promotion).
-pub(crate) fn fold_nir_f16(f: Libm, x: u16, y: u16) -> u16 {
+#[doc(hidden)]
+pub fn fold_nir_f16(f: Libm, x: u16, y: u16) -> u16 {
     let (a, b) = (f16_to_f32(x), f16_to_f32(y));
     let h = Width::F16;
     let r = |v: f32| f32_to_f16(v);

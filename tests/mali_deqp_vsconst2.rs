@@ -30,8 +30,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal. None yet.
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal: the two minimal `atan`
+/// pairs once `atan`'s `sign` of a constant lane folds (plan #494
+/// fix-fs-constbuiltin, nir_fs/fold.rs `fold_sign`).
+const MATCHED: &[&str] = &["deqp_vsconst2_rcp0_atan_vec4_lanes", "deqp_vsconst2_rcp0_atan_zero"];
 
 /// The contract of every `deqp_vsconst2_*` reference (`mali_ref::assert_contract`).
 #[test]
@@ -44,14 +46,12 @@ fn contract() {
 /// #377 lower-rcp16-zero). `atan(0.5)`, `atan(2.0)` and `asin` of
 /// the same lanes do not reach it.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rcp0_atan_zero() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_zero");
 }
 
 /// `atan(vec4(0.3, 0.0, -6.0, 0.0))`: the zero lanes beside non-zero ones.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rcp0_atan_vec4_lanes() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_vec4_lanes");
 }

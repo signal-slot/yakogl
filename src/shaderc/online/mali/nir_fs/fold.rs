@@ -609,3 +609,96 @@ pub(super) fn round16(bits: u32) -> Result<u32, MaliError> {
     }
     Ok(super::super::select::f16_bits(h))
 }
+
+/// Lane `i` of IR source `s` as Mesa's GLSL front end folds it when it is
+/// a whole constant expression ([`const_tree32`], fp32 before
+/// lower_precision); None when it is not one.
+fn front_end_lane(m: &Module<'_>, s: ir::Src, i: usize) -> Option<f32> {
+    const_tree32(m, s, i, 0).map(|(v, _)| v)
+}
+
+/// A constant lane `x` (fp32 bits) of a mediump fragment `exp2` or `sqrt`
+/// (`f`; lane `i` of IR source `s`) as Mesa folds it, returned as the fp32
+/// bits of the half: of a whole GLSL constant expression, the front end's
+/// libm call at fp32 ([`mesa_fold::fold_glsl`], `ir_expression_operation.py`)
+/// rounded once by lower_precision ([`round16`]); of a constant lane of a
+/// value that is not one (a vector of constants and varyings, a constant
+/// the walk made), NIR's 16-bit fold, the operand rounded to fp16 first
+/// ([`mesa_fold::fold_nir_f16`]). Mesa keeps the result as a FAU half, no
+/// instruction. A result that is no normal half or zero (a NaN, an
+/// infinity) has no reference: refused.
+pub(super) fn fold_libm16(m: &Module<'_>, f: mesa_fold::Libm, s: ir::Src, i: usize, x: u32) -> Result<u32, MaliError> {
+    if let Some(v) = front_end_lane(m, s, i) {
+        let r = mesa_fold::fold_glsl(f, v, 0.0).to_bits();
+        if !nir::plain(r) {
+            return Err(MaliError::ConstantFold);
+        }
+        return round16(r);
+    }
+    let h = f16_rtne(x).ok_or(MaliError::ConstantFold)?;
+    let r = mesa_fold::fold_nir_f16(f, h, 0);
+    /* a NaN, an infinity or a subnormal half */
+    if r & 0x7c00 == 0x7c00 || (r & 0x7c00 == 0 && r & 0x3ff != 0) {
+        return Err(MaliError::ConstantFold);
+    }
+    Ok(super::super::select::f16_bits(r))
+}
+
+/// A constant lane `x` (fp32 bits) of a fragment `sign` (lane `i` of IR
+/// source `s`), as both of Mesa's folders give it: 1.0, -1.0, or +0.0 of
+/// either zero (`ir_expression_operation.py` `sign`, nir_opcodes.py
+/// `fsign`), exact at either width. The sign is that of the front end's
+/// fp32 value for a whole constant expression, else that of the lane
+/// rounded to fp16 (a value that rounds to zero is zero). A NaN or an
+/// infinity has no reference: refused.
+pub(super) fn fold_sign(m: &Module<'_>, s: ir::Src, i: usize, x: u32) -> Result<u32, MaliError> {
+    let v = match front_end_lane(m, s, i) {
+        Some(v) => v,
+        None => f32::from_bits(super::super::select::f16_bits(f16_rtne(x).ok_or(MaliError::ConstantFold)?)),
+    };
+    Ok(if v > 0.0 {
+        F32_ONE
+    } else if v < 0.0 {
+        F32_MINUS_ONE
+    } else {
+        0
+    })
+}
+
+/// Two constant lanes `x` and `y` (fp32 bits) of a fragment float `!=`
+/// (lane `i` of IR sources `s` and `t`), as Mesa folds it: of two whole
+/// GLSL constant expressions, the front end's fp32 compare; else NIR's
+/// 16-bit `fneu` on both operands rounded to fp16. The boolean mask
+/// (`~0` or `0`) as the walk's other folded compares ([`nir::fold_int`]).
+/// An operand that is no normal half or zero has no reference: refused.
+pub(super) fn fold_fne(m: &Module<'_>, s: ir::Src, t: ir::Src, i: usize, x: u32, y: u32) -> Result<Val, MaliError> {
+    let ne = match (front_end_lane(m, s, i), front_end_lane(m, t, i)) {
+        (Some(p), Some(q)) => p != q,
+        _ => {
+            let h = |b: u32| f16_rtne(b).ok_or(MaliError::ConstantFold);
+            let (p, q) = (h(x)?, h(y)?);
+            f32::from_bits(super::super::select::f16_bits(p)) != f32::from_bits(super::super::select::f16_bits(q))
+        }
+    };
+    Ok(Val::Const(if ne { u32::MAX } else { 0 }))
+}
+
+/// A highp `sign` (in a mediump shader) of `w` lanes that are all
+/// constants: each [`fold_sign`]'s, exact at fp32 and fp16 alike. None when
+/// a lane is not a constant ([`sign32`]'s compare pair).
+pub(super) fn sign_consts(
+    m: &Module<'_>,
+    s: ir::Src,
+    vals: &[[Val; 4]],
+    w: usize,
+) -> Option<Result<[Val; 4], MaliError>> {
+    let mut out = [Val::Undef; 4];
+    for (i, o) in out.iter_mut().enumerate().take(w) {
+        let Val::Const(c) = lane(vals, s, i) else { return None };
+        *o = match fold_sign(m, s, i, c) {
+            Ok(r) => Val::Const(r),
+            Err(e) => return Some(Err(e)),
+        };
+    }
+    Some(Ok(out))
+}
