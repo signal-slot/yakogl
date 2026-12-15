@@ -4614,7 +4614,11 @@ fn gl_test_case_194_off_arm_series_on_the_host() {
     let _scratch = scratch_lock();
     for &n in &series {
         let text = src(n);
-        let (ours, peak) = store::with_scratch(|a| {
+        /* the compile and its peak under one hold of the compiler's lock: the
+         * peak is written when the compile returns, and a compile of another
+         * thread's test in between would be read as this one's */
+        let _serial = store::test_lock();
+        let ours = store::with_scratch(|a| {
             let _keep = store::begin_keep().expect("keep");
             let t = a.alloc_str(&text).unwrap();
             let l = lower::compile_to_ir(a, Stage::Fragment, t).map_err(|e| e.msg).unwrap();
@@ -4624,9 +4628,10 @@ fn gl_test_case_194_off_arm_series_on_the_host() {
             let code = unsafe { core::slice::from_raw_parts(rec.usc, rec.usc_dw as usize) };
             let image: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
             let s = offarm_shape(&image).unwrap_or_else(|| panic!("offarm{n}, ours: the `if` is not predicated"));
-            ((s, rec.temps), store::last_scratch_peak())
+            (s, rec.temps)
         })
         .unwrap();
+        let peak = store::last_scratch_peak();
         /* this binary lends four times the product's region (`scratch_lock`) */
         assert!(
             peak <= store::SCRATCH_BYTES,
@@ -9309,6 +9314,9 @@ void main (void)
 fn the_default_scratch_compiles_the_pre_runs_two_largest_shaders() {
     let _scratch = scratch_lock();
     for (stage, src) in [(Stage::Vertex, PRE_RUN_16OMNI_VS), (Stage::Fragment, PRE_RUN_RANDOM23_FS)] {
+        /* the compile and the peak read after it under one hold of the
+         * compiler's lock, so no other thread's compile comes between */
+        let _serial = store::test_lock();
         let r = store::with_scratch(|a| {
             let _keep = store::begin_keep().expect("keep");
             let text = a.alloc_str(src).unwrap();
