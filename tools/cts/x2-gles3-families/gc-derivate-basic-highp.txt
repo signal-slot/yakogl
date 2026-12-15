@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-derivate-basic-highp: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 X2 campaign slices.
+# Cause: unexplained. shaders.derivate.{dfdx,dfdy,fwidth}.texture.basic.{float,vec2}_highp Fail with no message on the default surface; the causes table calls these 'unexplained-e29-unnamed' (not an RGBA32UI or multisample case). Needs a trace of the rendered values.
+# issue: new (see report): GC7000UL shaders.derivate texture.basic.{float,vec2}_highp Fail on the X2, unexplained
+dEQP-GLES3.functional.shaders.derivate.*.texture.basic.*_highp
