@@ -903,6 +903,12 @@ milestones (Zephyr booted by U-Boot), as on every board.
   was left outside Linux needing a person; no `go` was entered. gl_test,
   triangle and the dEQP rows have not run from U-Boot, so the sign-off is
   still open. Detail: docs/notes/nanopc-t6-uboot-handover.md, "Session 7".
+  Session 8 (uboot-s8 2026-12-15, images at main 4d948036; slice
+  `tools/cts/log/2026-12-15-t6-uboot-s8-4d948036/`, result none): no image ran.
+  The stream check stopped the session before the first reboot on two
+  connections (the adapter first refused the connection, then carried no byte);
+  the board stayed in Armbian, `/boot` stock (issue #11874). Detail:
+  docs/notes/nanopc-t6-uboot-handover.md, "Session 8".
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
@@ -3052,6 +3058,12 @@ What is left needs a run from U-Boot or a job from Zephyr:
   ramp. Cause of the stop: issue #11874; without a leased power-cycle resource a
   stall before `go` strands the board, so the next session needs a console that
   carries bytes and a way to recover the board without a person.
+- **Session 8 (uboot-s8 2026-12-15, `tools/cts/log/2026-12-15-t6-uboot-s8-4d948036/`).**
+  Stopped at step 2.0 on two console connections (no connection, then no byte
+  from offset 0), before any reboot; no go record. Still open from U-Boot:
+  t6_submit, gl_test, triangle and the dEQP rows, the WDT0 gates, a return by
+  WDT0, the DCDC1 ramp. Cause: the serial adapter behind `nanopc-t6-console`
+  (issue #11874); the next session waits for the farm's fix.
 - **The QoS words' effect.** The choice is made in code: `soc::rk3588::QosPolicy`
   holds the two candidates — `Reset`, the hardware reset values (`MODE` 3,
   `BANDWIDTH` 0x12d, `SATURATION` 0x40), and `LinuxZero`, what Linux reads with the
