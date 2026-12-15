@@ -18,7 +18,7 @@ use super::*;
 /// the state before it and its then side's, and the operations walked on
 /// each side (`alu[0]` then, `alu[1]` else; a nested `if` adds the side
 /// its folded condition picks, or both and its selects). A side over
-/// [`PEEPHOLE_LIMIT_GL`] when the condition does not fold is refused.
+/// [`PEEPHOLE_LIMIT`] when the condition does not fold is refused.
 #[derive(Clone, Copy)]
 pub(super) struct VsIf {
     pub(super) cond: Val,
@@ -136,16 +136,18 @@ pub(super) fn vs_if_end(
         _ => {
             /* a side over the peephole limit stays an `if` Mesa keeps, as
              * does one under another kept `if` (no reference flattens two) */
-            if f.alu.iter().any(|&a| a > PEEPHOLE_LIMIT_GL) {
+            if f.alu.iter().any(|&a| a > PEEPHOLE_LIMIT) {
                 return Err(MaliError::ControlFlow);
             }
             /* one under another kept `if`: its selects are noted, and
              * refused at the end of the walk when an output reads one */
             let under = around.iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
             let first = vs.n;
+            let at = vs.len;
             let e = vs_state_slot(join);
             live.save(e);
             vs_join(vs, f.cond, &f.pre, t, e, phis)?;
+            vs_cond_at_select(vs, f.cond, at);
             if under && vs.n > first {
                 nested = Some((first as u16, vs.n as u16));
             }
@@ -169,6 +171,37 @@ pub(super) fn vs_if_end(
         o.alu[usize::from(o.then.is_some())] += left;
     }
     Ok((joined, nested))
+}
+
+/// The `i2i32` of a flattened `if`'s 16-bit mask `cond` ([`vs_widen`])
+/// moved from the `if`'s place to right before the first select of its
+/// join (the selects stand from `vs.order[at]` on): Mesa computes the
+/// condition at its select, after the sides' work.
+/// `pan_nir_lower_bool_to_bitsize` puts an `i2i32` before each `bcsel`
+/// that reads the mask and `nir_opt_cse` keeps the first, after
+/// `nir_move_comparisons` put the compare before that `bcsel`; the compare
+/// then follows the `i2i32` ([`move_compares`]). Its constant is pushed
+/// after the sides' (deqp_ctrlres_vs_side_over_limit: `FCMP_OR.v2f16.lt`
+/// after the then side's `FMA.v2f16`, its 1.5 in `u6.w1`). An `i2i32`
+/// something before the selects reads stays.
+pub(super) fn vs_cond_at_select(vs: &mut Nir<'_>, cond: Val, at: usize) {
+    let Val::Lane(k, 0) = cond else { return };
+    if !matches!(vs.nodes[k as usize].kind, Kind::Alu(Alu::I2i32)) {
+        return;
+    }
+    let reads = |vs: &Nir<'_>, u: u16| {
+        let nd = vs.nodes[u as usize];
+        nd.src[..nd.arity()].iter().any(|v| matches!(*v, Val::Lane(n, _) | Val::Pair(n, _) if n == k))
+    };
+    let Some(p) = vs.order[..at.min(vs.len)].iter().position(|&o| o == k) else { return };
+    if vs.order[p + 1..at].iter().any(|&u| reads(vs, u)) {
+        return;
+    }
+    let Some(q) = (at..vs.len).find(|&j| reads(vs, vs.order[j])) else { return };
+    if vs.block[vs.order[q] as usize] != vs.block[k as usize] {
+        return;
+    }
+    vs.order[p..q].rotate_left(1);
 }
 
 /// An empty [`VsState`], built in the arena slot it fills (never on the
