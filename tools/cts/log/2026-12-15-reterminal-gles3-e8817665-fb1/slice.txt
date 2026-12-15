@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-reterminal-gles3-e8817665-fb1: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=e8817665eaf01471635cc7f86fd1ccc46bcf878a
+date=2026-12-15
+result=cases
+listed=all
+scope=fb1: image FB1 of tools/cts/pi4-gles3-tree.txt (dEQP-GLES3.functional.fbo.api.*, dEQP-GLES3.functional.fbo.completeness.*) at origin/main with the unsized-float fix 738257e5e (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4
