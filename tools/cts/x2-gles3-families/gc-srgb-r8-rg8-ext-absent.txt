@@ -7,3 +7,7 @@ dEQP-GLES3.functional.texture.format.sized.*.srgb_r8_*	GL_EXT_texture_sRGB_R8 is
 dEQP-GLES3.functional.texture.format.sized.*.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
 dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_*	GL_EXT_texture_sRGB_R8 is not supported
 dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_*	GL_EXT_texture_sRGB_R8 is not supported
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_*	GL_EXT_texture_sRGB_R8 is not supported
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_*	GL_EXT_texture_sRGB_RG8 is not supported
