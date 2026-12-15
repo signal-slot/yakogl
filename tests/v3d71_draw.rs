@@ -291,6 +291,41 @@ fn pack_roundtrips_and_anchors() {
     assert_eq!((dof.factor_f187, dof.units_f187), (0x4000, f187(-1.5)));
     // translate x = -50: coarse -1, fine 64 - 50 = 14 pixels
     assert_eq!(p.viewport_offset.fine_x, 14 * 256);
+    // the Z clipper: glDepthRangef(0, 1) is the guardband packet (111), Z
+    // scale 0.5 then offset 0.5; a |Z scale| under 0.01 is the no-guardband
+    // packet (112) with the same fields (v3dx_emit.c:464-488)
+    let half = 0.5f32.to_bits().to_le_bytes();
+    assert!(!def.clipper_z_no_guardband);
+    assert_eq!(def.clipper_z_packet(), ClipperZ71::Guardband(def.clipper_z));
+    let mut want = vec![111u8];
+    want.extend(half);
+    want.extend(half);
+    assert_eq!(def.clipper_z_packet().pack().to_vec(), want);
+    assert_eq!(def.clipper_z_packet().clif_name(), "CLIPPER_Z");
+    for range in [[0.5f32, 0.505f32], [0.5, 0.5], [1.0, 1.0], [0.0, 0.0], [0.7, 0.69]] {
+        // _mesa_get_viewport_xform (main/viewport.c:554-556), in double
+        let (n, f) = (f64::from(range[0]), f64::from(range[1]));
+        let (scale, offset) = ((0.5 * (f - n)) as f32, (0.5 * (n + f)) as f32);
+        let mut s = fbo(1);
+        s.depth_range = range;
+        let q = translate(&s).unwrap();
+        assert!(q.clipper_z_no_guardband, "{range:?}");
+        let ng = ClipperZNoGuardband { z_offset: offset, z_scale: scale };
+        assert_eq!(q.clipper_z_packet(), ClipperZ71::NoGuardband(ng), "{range:?}");
+        roundtrip(&ng, &ng.pack());
+        let mut want = vec![112u8];
+        want.extend(scale.to_bits().to_le_bytes());
+        want.extend(offset.to_bits().to_le_bytes());
+        assert_eq!(q.clipper_z_packet().pack().to_vec(), want, "{range:?}");
+        assert_eq!(q.clipper_z_packet().clif_name(), "CLIPPER_Z_NO_GUARDBAND");
+        // CLIPZ is computed as for the guardband packet
+        let (za, zb) = (offset - scale, offset + scale);
+        assert_eq!((q.clipper_z_min_max.minimum_zw, q.clipper_z_min_max.maximum_zw), (za.min(zb), za.max(zb)));
+    }
+    // the 0.01 edge: 0.01 itself is the guardband packet, as Mesa's `<`
+    let mut s = fbo(1);
+    s.depth_range = [0.0, 0.02];
+    assert!(!translate(&s).unwrap().clipper_z_no_guardband);
 }
 
 #[test]
@@ -385,9 +420,12 @@ fn every_refusal_has_an_anchor() {
     let mut d = fbo(1);
     d.viewport[3] = -1.0;
     hit(d, Refusal71::ViewportNotFinite);
-    let mut d = fbo(1);
-    d.depth_range = [0.5, 0.505];
-    hit(d, Refusal71::DepthScaleTooSmall);
+    // a depth range that is not finite has no Z scale: the viewport refusal
+    for range in [[f32::NAN, 1.0], [0.5, f32::NAN], [f32::INFINITY, 0.0], [0.0, f32::NEG_INFINITY]] {
+        let mut d = fbo(1);
+        d.depth_range = range;
+        hit(d, Refusal71::ViewportNotFinite);
+    }
     let mut d = fbo(1);
     d.polygon_offset = true;
     d.offset_units = f32::INFINITY;
@@ -488,7 +526,10 @@ fn module_sets(draws: &[StatePackets71]) -> Vec<(&'static str, BTreeSet<Decoded>
             add("DEPTH_OFFSET", module_values(o));
         }
         add("CLIPPER_XY", module_values(&p.clipper_xy));
-        add("CLIPPER_Z", module_values(&p.clipper_z));
+        match p.clipper_z_packet() {
+            ClipperZ71::Guardband(z) => add("CLIPPER_Z", module_values(&z)),
+            ClipperZ71::NoGuardband(z) => add("CLIPPER_Z_NO_GUARDBAND", module_values(&z)),
+        }
         add("CLIPZ", module_values(&p.clipper_z_min_max));
         add("VIEWPORT_OFFSET", module_values(&p.viewport_offset));
         add("BLEND_ENABLES", module_values(&p.blend_enables));

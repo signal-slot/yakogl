@@ -127,14 +127,16 @@ check "--check names a text no source has" grep -q "^pi5-refusals: x: the text '
 check "--check names an image the tree lacks" grep -q "^pi5-refusals: y: image NOPE is not in the tree table$" "$tmp/chk2.txt"
 check "--check names a count beyond the matching cases" grep -q "^pi5-refusals: z: =99 but only [0-9]* case(s) of image SMALL match$" "$tmp/chk2.txt"
 
-# the real file's measured cases: the six depth_range cases and the 16 multisample cases
+# the real file's measured cases: the multisample cases of image MISC, from
+# the mustpass list, each dEQP's NotSupported
+mapfile -t msa < <(grep -E "^$P\.multisample\." "$HERE/gles2-mustpass.txt")
 {
-  for c in compare write; do for k in half_to_half one_to_one zero_to_zero; do
-    echo "Test case '$P.depth_range.$c.$k'.."; echo "yakogl/v3d71: draw refused: V3D 7.1: a depth range whose Z scale is under 0.01 (it needs the no-guardband clipper packet)"; echo "deqp: Fail $P.depth_range.$c.$k"
-  done; done
-} > "$tmp/small.txt"
-python3 -I "$TOOL" SMALL="$tmp/small.txt" > "$tmp/outs.txt" 2>&1
-check "the measured SMALL record (6 DepthScaleTooSmall) is entirely expected" bash -c '[ $1 -eq 0 ] && grep -q "expected  DepthScaleTooSmall \[depth-scale\]: 6 case(s)" "$2"' _ $? "$tmp/outs.txt"
+  for c in "${msa[@]}"; do
+    echo "Test case '$c'.."; echo "deqp: NotSupported $c"; echo "  NotSupported (No multisample buffers)"
+  done
+} > "$tmp/misc.txt"
+python3 -I "$TOOL" MISC="$tmp/misc.txt" > "$tmp/outs.txt" 2>&1
+check "the measured MISC record (the multisample cases) is entirely expected" bash -c '[ $1 -eq 0 ] && [ $3 -gt 0 ] && grep -q "expected  NoMultisampleBuffers \[multisample\]: $3 case(s)" "$2"' _ $? "$tmp/outs.txt" "${#msa[@]}"
 
 # The real file on the images of item 12, with case names from the mustpass
 # list. A product build logs a refusal kind once: the first case of a kind

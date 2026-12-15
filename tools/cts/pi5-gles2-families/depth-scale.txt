@@ -2,8 +2,12 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # depth-scale: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
 #
-# Fail, GL_INVALID_OPERATION. Cause DepthScaleTooSmall: the 7.1 table refuses a
-# depth range whose Z scale is under 0.01 (src/v3d, "draw refused: a depth range
-# whose Z scale is under 0.01"; tools/cts/pi5-family-refusals.txt depth-scale).
-# Not yet taken by the table (P10 wiring, plan #384).
+# Fail, GL_INVALID_OPERATION in the slices that hold it: the 7.1 table then
+# refused a depth range whose Z scale is under 0.01 ("draw refused: ... a depth
+# range whose Z scale is under 0.01"). The table now writes Mesa's
+# CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND packet for it (src/v3d/draw71.rs,
+# driver/src/v3d/v3d_job71.c; tests/v3d71_depth_noguardband.rs), so the family
+# has no refusal in tools/cts/pi5-family-refusals.txt any more. The board
+# recheck comes from plan #379's post-texture whole tree on the Pi 5; this rule
+# stays for the slices recorded before it.
 dEQP-GLES2.functional.depth_range.*

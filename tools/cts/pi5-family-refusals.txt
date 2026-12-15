@@ -29,9 +29,11 @@
 #           text. =N is the number of cases a board run showed; without it at
 #           least one is expected. "*" alone is every case of the image.
 #
-# Measured: depth-scale (SMALL, 6 Fail) and multisample (MISC, 16
-# NotSupported) on the Pi 5 itself, origin/main 80351da6 (records 2026-12-05,
-# deqp10). The rest is read from the code at origin/main: uniform71 refuses
+# Measured: multisample (MISC, 16 NotSupported) on the Pi 5 itself,
+# origin/main 80351da6 (records 2026-12-05, deqp10). The depth-scale family
+# of the same records (a depth range whose Z scale is under 0.01) left this
+# file when the table took its shape: draw71 and the C job write Mesa's
+# no-guardband Z clipper packet for it. The rest is read from the code at origin/main: uniform71 refuses
 # the gl_FragCoord/gl_PointCoord y transform words. The no-texture family
 # (REF_NO_TEXTURES, every draw that samples a texture in a product build) left
 # this file when the product table took the texture path (src/v3d/table71.rs,
@@ -45,7 +47,6 @@
 # Not listed on purpose: the flush_finish CompatibilityWarning of image FF (a
 # timing verdict, not a refusal) and every refusal a board run has not yet
 # shown; those are "new" until a record names them and a line lands here.
-depth-scale	DepthScaleTooSmall	v3d71	a depth range whose Z scale is under 0.01	SMALL=6:dEQP-GLES2.functional.depth_range.compare.half_to_half,dEQP-GLES2.functional.depth_range.compare.one_to_one,dEQP-GLES2.functional.depth_range.compare.zero_to_zero,dEQP-GLES2.functional.depth_range.write.half_to_half,dEQP-GLES2.functional.depth_range.write.one_to_one,dEQP-GLES2.functional.depth_range.write.zero_to_zero
 fragcoord-y	uniform71::Refusal::FragCoordY	v3d71	gl_FragCoord/gl_PointCoord y transform	D=2:dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz,dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
 multisample	NoMultisampleBuffers	deqp	No multisample buffers	MISC=16:dEQP-GLES2.functional.multisample.*
 msrtt	NoMultisampledRenderToTexture	deqp	EXT_multisampled_render_to_texture is not supported	XT:dEQP-GLES2.functional.multisampled_render_to_texture.*

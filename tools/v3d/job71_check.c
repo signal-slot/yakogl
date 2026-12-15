@@ -1476,7 +1476,7 @@ static bool refused(int which, const char **what)
 	case 5: *what = "an S8 depth buffer"; t.zs = (struct v3d_job71_zs){ 0x40000, V3D_OUTPUT_IMAGE_FORMAT_S8, 0, 0 }; break;
 	case 6: *what = "a Z/S store without a Z/S buffer"; c.zs_store = true; break;
 	case 7: *what = "a TMU configuration uniform without its sampler binding"; u[3].contents = 40; break;
-	case 8: *what = "a viewport Z scale of 0 (NO_GUARDBAND)"; st.vp.scale[2] = 0.0f; break;
+	case 8: *what = "a viewport Z scale that is NaN"; st.vp.scale[2] = __builtin_nanf(""); break;
 	case 9: *what = "separate VPM segments"; vs.separate_segments = true; break;
 	case 10: *what = "a CS reading the base instance"; cs.uses_biid = true; break;
 	case 11: *what = "3 FS threads"; fs.threads = 3; break;

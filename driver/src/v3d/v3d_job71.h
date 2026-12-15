@@ -40,9 +40,9 @@
  *    clipping mode (-1..1) instead of early-Z bits.
  *
  * Refused (V3D_JOB71_REFUSED, or v3d_job71_begin false), never drawn wrong:
- * 4x multisampling (no field: not yet), a viewport whose |Z scale| is below
- * 0.01 (Mesa writes CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND there, a packet
- * v3d_cl_packets.h does not have yet), a TMU configuration uniform
+ * 4x multisampling (no field: not yet), a viewport whose Z scale is not a
+ * finite number (a |Z scale| below 0.01 is written as Mesa does, as
+ * CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND), a TMU configuration uniform
  * (QUNIFORM_TMU_CONFIG_P0/P1) whose sampler binding is not given or whose
  * record address and payload share a bit, VPM
  * "separate segments" (no 7.1 record flag), a program reading the base

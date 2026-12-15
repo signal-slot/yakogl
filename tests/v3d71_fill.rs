@@ -1119,10 +1119,10 @@ fn each_unsupported_shape_has_its_named_refusal() {
         "multisampled",
     );
     expect_refusal(
-        "a depth range under 0.01",
-        one_flush(fmt(fill71::GL_RGBA8), draw_with(|s| s.depth_range = [0.5, 0.505])),
+        "a depth range that is NaN",
+        one_flush(fmt(fill71::GL_RGBA8), draw_with(|s| s.depth_range = [f32::NAN, 1.0])),
         "draw71",
-        "under 0.01",
+        "not a finite box",
     );
     expect_refusal(
         "independent blend",
