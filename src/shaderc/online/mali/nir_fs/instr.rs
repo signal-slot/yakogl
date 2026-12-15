@@ -319,6 +319,17 @@ pub(super) fn instr_io(
                 f.mixed |=
                     lanes.iter().any(|&t| f.texel16_product(t, 0) && !f.lone_texel_product(t) && !f.texel_pair_sum(t));
             }
+            /* a value of an integer's highp tree ([`Fs::int_island`])
+             * stored to the mediump colour itself: lower_precision converts
+             * it at the assignment, each lane narrowed (`FADD.f32 rN.h0,
+             * rN^, 0x0.neg`, deqp_dg_global_cond2) */
+            if !prec.highp {
+                for t in lanes.iter_mut() {
+                    if f.int_island(*t, 0) {
+                        *t = f.narrow_stored(*t, at)?;
+                    }
+                }
+            }
             /* a value of a highp varying's island ([`Fs::hp32`]) stored
              * to the mediump colour itself, no mediump variable between
              * (`gl_FragColor = a + b` of highp varyings): the store's

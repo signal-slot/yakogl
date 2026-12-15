@@ -35,11 +35,8 @@ pub(super) fn instr_arith(
             /* the rules run on 16-bit lane pairs: a rule holds for a
              * pair when both its lanes' constants make it */
             let ident: &[u32] = if a == AluOp::Fmul { &[F32_ONE] } else { &[0, F32_NEG_ZERO] };
-            if !prec.highp
-                && m.prec_of(ir::ValueId(id.0)) == ir::Prec::High
-                && (0..w).any(|i| (0..2).any(|k| f.varying_lane(lane(vals, s[k], i))))
-            {
-                f.hp_at_fp16 = true;
+            if let Some(out) = super::int_high::int_high(f, m, a, &s, vals, at, w, prec)? {
+                return Ok(Some(out));
             }
             /* an identity constant on every lane of the operation:
              * nir_opt_algebraic folds it at the link already (`fmul(a,

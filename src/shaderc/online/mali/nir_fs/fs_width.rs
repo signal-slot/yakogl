@@ -77,6 +77,9 @@ impl<'s> Fs<'s> {
             return true;
         }
         let Val::Lane(n, _) = v else { return false };
+        if self.int_hi[n as usize / 64] >> (n % 64) & 1 != 0 {
+            return true;
+        }
         let nd = self.nir.nodes[n as usize];
         let Kind::Alu(op) = nd.kind else { return false };
         !self.prec.highp

@@ -370,7 +370,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nsplit: 0,
         unfused: [Val::Undef; 8],
         nunfused: 0,
-        hp_at_fp16: false,
+        int_hi: [0; MAX_NODES / 64],
         vsel: [Val::Undef; 8],
         nvsel: 0,
         pcoord_key: u32::MAX,

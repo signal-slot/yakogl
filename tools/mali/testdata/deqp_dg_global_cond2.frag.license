@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of dEQP-GLES2.functional.shaders.random.conditionals.fragment.2 (VK-GL-CTS 93bca01) as deqp_link_cond_frag2.frag, with one line added (int dg = -2;) and the last store reading dg in place of the const int d: design-dg-global's reproduction of a non-const int's float in a mediump product; the plan #494 item fix-dg-global pair (tests/mali_dg_global.rs).

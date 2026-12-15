@@ -160,9 +160,14 @@ pub(super) fn kept_whole(
      * `vec4(e, d, c, b) * a` loads `.v4` where the products read x and z */
     /* (or a 32-bit select of a lane, [`Fs::op`]'s `fmul` of a 32-bit
      * boolean's float and a varying's lane: no reference draws it) */
+    /* Not a lane of an integer's highp tree ([`int_high`]), which reads
+     * the lanes alone: deqp_dg_global_cond2's `e = k.t` read by the fp32
+     * product loads `k.y` (`LD_VAR_BUF_IMM.f32 @r4, index:0x10`) and the
+     * vertex shader stores no `k.x` */
     let fp32_op = order.iter().any(|&id| {
         let nd = f.nir.nodes[id as usize];
         matches!(nd.kind, Kind::Alu(Alu::Fmul | Alu::Fadd | Alu::Ffma | Alu::Bcsel))
+            && !f.int_island(Val::Lane(id, 0), 0)
             && nd.bits == 32
             && reads(&nd.src)
             && reached(id, 1)
@@ -178,11 +183,16 @@ pub(super) fn kept_whole(
         /* no fp16 operation and no colour lane reads it: a cube look-up's
          * direction, read raw at fp32 (varyconst_101_cubebias: the lanes
          * read, `.v2`), or a scalar integer conversion of the lane as
-         * loaded (above); any other reader has no reference */
+         * loaded (above), or an integer's highp tree ([`int_high`], read
+         * at fp32, the lanes read); any other reader has no reference */
         let other = order.iter().any(|&id| {
             let nd = f.nir.nodes[id as usize];
             let (arity, src) = f.srcs_of(Val::Lane(id, 0)).unwrap_or((0, nd.src));
-            nd.kind != Kind::Tex && nd.kind != Kind::Alu(Alu::F2i) && reads(&src[..arity]) && reached(id, nd.width)
+            nd.kind != Kind::Tex
+                && nd.kind != Kind::Alu(Alu::F2i)
+                && !f.int_island(Val::Lane(id, 0), 0)
+                && reads(&src[..arity])
+                && reached(id, nd.width)
         });
         return if other { Err(MaliError::FsVaryingLoad) } else { Ok(false) };
     }
@@ -208,6 +218,9 @@ pub(super) fn kept_whole(
                 Some(_) => fp32 = true,
                 None => unknown = true,
             },
+            /* an integer's highp tree narrowed at the store ([`int_high`]):
+             * fp32 as case 89's (deqp_dg_global_cond2 keeps `k.y` alone) */
+            Kind::Alu(Alu::F2f16) if f.int_island(nd.src[0], 0) => fp32 = true,
             Kind::Alu(_) | Kind::Phi if nd.bits == 16 => {}
             /* a mediump uniform's component, read at a constant or a
              * run-time index (uni_m, uni_mf; uniidx_j's `fcols[fidx].ba`
