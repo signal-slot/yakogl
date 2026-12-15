@@ -1,5 +1,17 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2018-2026 Arm Limited
+// Upstream: Arm optimized-routines math/scalar/ha/sinf.c, math/scalar/ha/cosf.c,
+//    math/scalar/sincosf.h, math/scalar/sincosf_data.c (sinf and cosf below
+//    120 in magnitude: sinf_poly, reduce_fast, __sincosf_table)
+// Upstream-Copyright: Copyright (c) 2018-2026, Arm Limited (sinf.c, cosf.c,
+//    sincosf.h, sincosf_data.c)
+// Upstream-License: MIT
+// Upstream-Note: Arm's files are MIT OR Apache-2.0 WITH LLVM-exception, used
+//    under MIT; glibc's sinf and cosf (the same routines) are run as the
+//    reference in the tests, not translated.
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Float operations on constants, folded exactly (the V3D's `prepare` and
 //! the USC's `select` both use it). It lived in `v3d::prepare` until the V3D
 //! compiler became a `gpu-v3d`-only module; the PowerVR compiler calls it
@@ -12,8 +24,14 @@ use super::ir::AluOp;
 /// has no libm. `None` leaves the operation to the QPU:
 /// - any NaN, infinity or denormal input or result (the QPU flushes
 ///   denormals; the host does not);
-/// - `exp2` / `log2` / `sin` / `cos` except where the result is exact
-///   (an integer exponent, a power of two, a zero).
+/// - `exp2` / `log2` except where the result is exact (an integer
+///   exponent, a power of two);
+/// - `sin` / `cos` of an argument of magnitude 120 or more.
+///
+/// `sin` and `cos` are glibc's `sinf` and `cosf` ([`sincosf`]), which
+/// Mesa's GLSL IR and NIR folders call (`docs/notes/mali-libm-fold.md`
+/// section 1): the fold is Mesa's bits. A QPU or USC that computed the
+/// constant at run time gives it within its own precision.
 ///
 /// `sqrt` is correctly rounded (IEEE, as the host's and Mesa's `sqrtf`);
 /// `rsq` is `1 / sqrt(x)` with two roundings, as eval.rs and Mesa's
@@ -68,6 +86,8 @@ pub fn fold_float(alu: AluOp, x: u32, y: u32, z: u32) -> Option<u32> {
         }
         AluOp::Fsin if fx == 0.0 => fx,
         AluOp::Fcos if fx == 0.0 => 1.0,
+        AluOp::Fsin => sincosf(fx, 0)?,
+        AluOp::Fcos => sincosf(fx, 1)?,
         AluOp::Ftrunc => trunc_exact(fx),
         AluOp::Ffloor => floor_exact(fx),
         AluOp::Fceil => -floor_exact(-fx),
@@ -90,6 +110,168 @@ pub fn fold_float(alu: AluOp, x: u32, y: u32, z: u32) -> Option<u32> {
         _ => return None,
     };
     plain(r).then_some(r.to_bits())
+}
+
+/* ---- glibc's sinf and cosf for |x| < 120 ----
+ * Translated from Arm's optimized-routines (math/scalar/ha/sinf.c, cosf.c,
+ * math/scalar/sincosf.h, sincosf_data.c; MIT OR Apache-2.0 WITH
+ * LLVM-exception, used under MIT), the routines glibc 2.28 and later
+ * build as sinf and cosf (sysdeps/ieee754/flt-32, the same algorithm and
+ * table). glibc is the library whose bits the results equal: it is run in
+ * the tests, not translated. mali/snir/fold_libm.rs holds the whole
+ * routines (and their large-argument reduction) for the Mali crate, which
+ * sits above this one; this is the part `fold_float` needs. */
+
+/// `sincos_t` (sincosf.h): the quadrant signs, 2/pi * 2^24 (TOINT_INTRINSICS
+/// 0, glibc's choice off AArch64), pi/2, the cosine polynomial c0..c4 and
+/// the sine polynomial s1..s3.
+struct SinCos {
+    sign: [f64; 4],
+    hpi_inv: f64,
+    hpi: f64,
+    c: [f64; 5],
+    s: [f64; 3],
+}
+
+/// `__sincosf_table` (sincosf_data.c), as bit patterns; the second entry
+/// negates the cosine polynomial.
+const SINCOSF_TABLE: [SinCos; 2] = [
+    SinCos {
+        sign: [1.0, -1.0, -1.0, 1.0],
+        hpi_inv: f64::from_bits(0x4164_5f30_6dc9_c883),
+        hpi: f64::from_bits(0x3ff9_21fb_5444_2d18),
+        c: [
+            1.0,
+            f64::from_bits(0xbfdf_ffff_fd0c_621c),
+            f64::from_bits(0x3fa5_5553_e106_8f19),
+            f64::from_bits(0xbf56_c087_e89a_359d),
+            f64::from_bits(0x3ef9_9343_027b_f8c3),
+        ],
+        s: [
+            f64::from_bits(0xbfc5_5554_5995_a603),
+            f64::from_bits(0x3f81_1076_0523_0bc4),
+            f64::from_bits(0xbf29_94eb_3774_cf24),
+        ],
+    },
+    SinCos {
+        sign: [1.0, -1.0, -1.0, 1.0],
+        hpi_inv: f64::from_bits(0x4164_5f30_6dc9_c883),
+        hpi: f64::from_bits(0x3ff9_21fb_5444_2d18),
+        c: [
+            -1.0,
+            f64::from_bits(0x3fdf_ffff_fd0c_621c),
+            f64::from_bits(0xbfa5_5553_e106_8f19),
+            f64::from_bits(0x3f56_c087_e89a_359d),
+            f64::from_bits(0xbef9_9343_027b_f8c3),
+        ],
+        s: [
+            f64::from_bits(0xbfc5_5554_5995_a603),
+            f64::from_bits(0x3f81_1076_0523_0bc4),
+            f64::from_bits(0xbf29_94eb_3774_cf24),
+        ],
+    },
+];
+
+/// `abstop12` (sincosf.h): the top 12 bits of `x` without its sign.
+fn abstop12(x: f32) -> u32 {
+    (x.to_bits() >> 20) & 0x7ff
+}
+
+/// `sinf_poly` (sincosf.h): the sine polynomial for an even quadrant `n`,
+/// the cosine one for an odd. Each `a * b + c` is one fused multiply-add,
+/// as GCC contracts it in the `-mfma` build glibc runs on an x86-64 CPU
+/// with FMA (`__sinf_fma`, `__cosf_fma`) and in every AArch64 build: on
+/// every binary32 below 120 in magnitude the unfused evaluation differs
+/// from it on 34 arguments, this one on none (the tests).
+fn sinf_poly(x: f64, x2: f64, p: &SinCos, n: i32) -> f32 {
+    if n & 1 == 0 {
+        let x3 = x * x2;
+        let s1 = fma64(x2, p.s[2], p.s[1]);
+        let x7 = x3 * x2;
+        let s = fma64(x3, p.s[0], x);
+        fma64(x7, s1, s) as f32
+    } else {
+        let x4 = x2 * x2;
+        let c2 = fma64(x2, p.c[4], p.c[3]);
+        let c1 = fma64(x2, p.c[1], p.c[0]);
+        let x6 = x4 * x2;
+        let c = fma64(x4, p.c[2], c1);
+        fma64(x6, c2, c) as f32
+    }
+}
+
+/// glibc's `sinf(y)` (`quad` 0) or `cosf(y)` (`quad` 1) for a finite `y`
+/// (sinf.c, cosf.c): the two differ only in what `|y| < 2^-12` returns and
+/// in the quadrant they pass to [`sinf_poly`]. `None` for `|y| >= 120`,
+/// where glibc's `reduce_large` would be needed (fold_libm.rs has it; no
+/// constant `fold_float` sees has needed it).
+fn sincosf(y: f32, quad: i32) -> Option<f32> {
+    let x = f64::from(y);
+    let t = &SINCOSF_TABLE;
+    if abstop12(y) < abstop12(f32::from_bits(0x3f49_0fdb)) {
+        /* |y| < pi/4 (pio4f, compared by its top 12 bits) */
+        if abstop12(y) < abstop12(f32::from_bits(0x3980_0000)) {
+            /* |y| < 0x1p-12f */
+            return Some(if quad == 0 { y } else { 1.0 });
+        }
+        return Some(sinf_poly(x, x * x, &t[0], quad));
+    }
+    if abstop12(y) >= abstop12(120.0) {
+        return None;
+    }
+    /* reduce_fast (sincosf.h, TOINT_INTRINSICS 0): `(int32_t) r` truncates
+     * (cvttsd2si); `x - n * hpi` is contracted into one fused operation */
+    let r = x * t[0].hpi_inv;
+    let n = ((r as i32).wrapping_add(0x80_0000)) >> 24;
+    let x = fma64(-f64::from(n), t[0].hpi, x);
+    let s = t[0].sign[(n & 3) as usize];
+    let p = if n & 2 != 0 { &t[1] } else { &t[0] };
+    Some(sinf_poly(x * s, x * x, p, n ^ quad))
+}
+
+/* ---- fma in core arithmetic ---- */
+
+/// `a + b` and its rounding error, exactly (Knuth's TwoSum).
+fn two_sum(a: f64, b: f64) -> (f64, f64) {
+    let s = a + b;
+    let bb = s - a;
+    (s, (a - (s - bb)) + (b - bb))
+}
+
+/// `a * b` and its rounding error, exactly where neither underflows
+/// (Dekker's product, Veltkamp's split by 2^27 + 1).
+fn two_prod(a: f64, b: f64) -> (f64, f64) {
+    let split = |v: f64| {
+        let c = 134_217_729.0 * v;
+        let h = c - (c - v);
+        (h, v - h)
+    };
+    let p = a * b;
+    let ((ah, al), (bh, bl)) = (split(a), split(b));
+    (p, ((ah * bh - p) + ah * bl + al * bh) + al * bl)
+}
+
+/// `a + b` rounded to odd: an inexact sum whose last bit is even moves one
+/// unit toward the exact value.
+fn add_odd(a: f64, b: f64) -> f64 {
+    let (s, e) = two_sum(a, b);
+    if e == 0.0 || s.to_bits() & 1 == 1 {
+        return s;
+    }
+    let bits = s.to_bits();
+    f64::from_bits(if (e > 0.0) == (s > 0.0) { bits + 1 } else { bits - 1 })
+}
+
+/// `fma(a, b, c)`, the single rounding of `a * b + c`, for finite operands
+/// whose product and sum neither overflow nor underflow (the case of
+/// [`sincosf`]'s operands): Boldo and Melquiond's emulation, "Emulation of
+/// a FMA and correctly-rounded sums: proved algorithms using rounding to
+/// odd" (IEEE Trans. Computers 57(4), 2008), algorithm 5. `core` has no
+/// `mul_add` on a `no_std` target.
+fn fma64(a: f64, b: f64, c: f64) -> f64 {
+    let (uh, ul) = two_prod(a, b);
+    let (th, tl) = two_sum(c, uh);
+    th + add_odd(tl, ul)
 }
 
 /// `x` rounded toward zero to an integer, exactly (by clearing the
@@ -192,7 +374,77 @@ mod tests {
         assert_eq!(fold(AluOp::Flog2, 20.0), None);
         assert_eq!(fold(AluOp::Fexp2, -1.0), Some(0.5));
         assert_eq!(fold(AluOp::Fexp2, 0.5), None);
-        assert_eq!(fold(AluOp::Fsin, 0.75), None);
+        assert_eq!(fold(AluOp::Fsin, 120.0), None, "past reduce_fast's range");
         assert_eq!(fold(AluOp::Frcp, 4.0), Some(0.25));
+    }
+
+    /// `fma64` is the host's `f64::mul_add` (the C library's `fma`) on
+    /// random operands, near-cancellations and the products of
+    /// [`sincosf`]'s polynomial.
+    #[test]
+    fn fma64_is_the_hosts_fma() {
+        let mut state = 0x1234_5678_9abc_def0u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        /* a finite operand of exponent in [-60, 60] */
+        let operand = |n: u64| f64::from_bits((n & 0x800f_ffff_ffff_ffff) | ((1023 - 60 + (n >> 52) % 121) << 52));
+        for i in 0..1_000_000 {
+            let (a, b) = (operand(next()), operand(next()));
+            let c = match i % 3 {
+                0 => operand(next()),
+                /* near -a*b: the sum cancels */
+                1 => -(a * b) * (1.0 + f64::from_bits(next() >> 12 & 0x000f_ffff) * f64::EPSILON),
+                _ => -(a * b),
+            };
+            assert_eq!(super::fma64(a, b, c).to_bits(), a.mul_add(b, c).to_bits(), "fma({a:e}, {b:e}, {c:e})");
+        }
+    }
+
+    /// Mesa's folds of `sin` and `cos` (`docs/notes/mali-libm-fold.md`
+    /// section 3.1: `sin(3.0)` 0x3e1081c3, `cos(3.2)` 0xbf7f903f), the
+    /// arguments of the dEQP vertex shaders that needed them
+    /// (random.all_features.vertex.12: `sin(1.0)`, `cos(-2.5)`), and
+    /// glibc's own bits wherever its `sinf` and `cosf` are the x86-64 FMA
+    /// build's: every 997th binary32 below 120 in magnitude, both signs.
+    #[test]
+    fn sin_and_cos_are_glibcs() {
+        let fold = |op, x: f32| super::fold_float(op, x.to_bits(), 0, 0);
+        assert_eq!(fold(AluOp::Fsin, 3.0), Some(0x3e10_81c3));
+        assert_eq!(fold(AluOp::Fcos, 3.2), Some(0xbf7f_903f));
+        assert_eq!(fold(AluOp::Fsin, 1.0), Some(0x3f57_6aa4));
+        assert_eq!(fold(AluOp::Fsin, -1.0), Some(0xbf57_6aa4));
+        assert_eq!(fold(AluOp::Fcos, -2.5), Some(0xbf4d_17bf));
+        assert_eq!(fold(AluOp::Fsin, -0.0), Some(0x8000_0000));
+        assert_eq!(fold(AluOp::Fcos, -119.99), fold(AluOp::Fcos, 119.99));
+        assert_eq!(fold(AluOp::Fcos, -120.0), None);
+        /* glibc picks `__sinf_fma` on a CPU with FMA; elsewhere (another
+         * libm, glibc's unfused build) the host is not the reference */
+        #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+        if std::is_x86_feature_detected!("fma") {
+            sweep_against_host();
+        }
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+    fn sweep_against_host() {
+        let mut n = 0u32;
+        let mut bits = 0u32;
+        while bits < 0x42f0_0000 {
+            for x in [f32::from_bits(bits), f32::from_bits(bits | 0x8000_0000)] {
+                if x != 0.0 && !x.is_normal() {
+                    continue;
+                }
+                let (s, c) = (std::hint::black_box(x).sin(), std::hint::black_box(x).cos());
+                assert_eq!(super::sincosf(x, 0).map(f32::to_bits), Some(s.to_bits()), "sinf({x:e}) {:#x}", x.to_bits());
+                assert_eq!(super::sincosf(x, 1).map(f32::to_bits), Some(c.to_bits()), "cosf({x:e}) {:#x}", x.to_bits());
+                n += 1;
+            }
+            bits += 997;
+        }
+        assert!(n > 2_000_000, "the sweep covered {n} values");
     }
 }
