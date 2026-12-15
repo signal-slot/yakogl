@@ -298,13 +298,24 @@ esac
     echo "host-deqp-run: YAKOGL_PVR_NATIVE_3D=$NATIVE_3D (the PowerVR's native 3D texture)"
 
 # 1. deqp-<module> for the host, against the YakoGL target (dlopen()s our libs).
-if [ ! -x "$DEQP_DIR/modules/$MODULE/deqp-$MODULE" ]; then
+# Built with the boards' multiply-add contraction (tools/cts/host-fma-flags.sh,
+# issue #28603), so the random shader generator makes the boards' text; a
+# build made with other flags (its stamp differs) is configured and built again.
+. "$HERE/host-fma-flags.sh"
+host_fma_flags host-deqp-run
+FMA_ARGS=()
+[ -z "$HOST_FMA_FLAGS" ] || FMA_ARGS=("-DCMAKE_C_FLAGS=$HOST_FMA_FLAGS" "-DCMAKE_CXX_FLAGS=$HOST_FMA_FLAGS")
+FMA_STAMP="fp-contract: ${HOST_FMA_FLAGS:-aarch64 default}"
+if [ ! -x "$DEQP_DIR/modules/$MODULE/deqp-$MODULE" ] ||
+   [ "$(cat "$DEQP_DIR/yakogl-fma-flags" 2>/dev/null)" != "$FMA_STAMP" ]; then
     mkdir -p "$BASE"
-    cmake -S "$CTS" -B "$DEQP_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    rm -f "$DEQP_DIR/yakogl-fma-flags"
+    cmake -S "$CTS" -B "$DEQP_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release ${FMA_ARGS[@]+"${FMA_ARGS[@]}"} \
         -DDEQP_TARGET=yakogl -DSELECTED_BUILD_TARGETS=deqp-$MODULE > "$DEQP_DIR-build.log" 2>&1 ||
         { tail -20 "$DEQP_DIR-build.log"; exit 1; }
     cmake --build "$DEQP_DIR" -- -j"$(nproc)" >> "$DEQP_DIR-build.log" 2>&1 ||
         { tail -20 "$DEQP_DIR-build.log"; exit 1; }
+    echo "$FMA_STAMP" > "$DEQP_DIR/yakogl-fma-flags"
 fi
 
 # 2. The library: linux OSAL, the chosen GPU's back end, the online compiler.
