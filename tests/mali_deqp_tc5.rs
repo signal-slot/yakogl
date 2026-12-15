@@ -30,7 +30,12 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_tc5_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* fix-tex-2d-computed (plan #494): the live look-up is the 2D one at
+     * `vec2(d, c) * b`, a lane-and-zero word times a varying's pair
+     * (lanes.rs `varying_coord_rnd`); Mesa drops the cube look-up as dead */
+    "rnd_148",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -107,8 +112,9 @@ fn rnd_135() {
 }
 
 /// `textureCube(e, g, float(f) - float(c))`: direction a varying read whole, bias the difference of two converted ints (`shaders.random.texture.fragment.148`).
+/// That look-up is dead: a later `texture2D(a, vec2(d, c) * b)` replaces
+/// it, byte-equal since fix-tex-2d-computed.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_148() {
     mali_ref::assert_matches("deqp_tc5_rnd_148");
 }

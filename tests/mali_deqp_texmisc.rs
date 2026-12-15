@@ -104,8 +104,15 @@ fn texmisc_tk_rnd_proj_sum() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_sum");
 }
 
+/// `texture2D(a, b * b, gl_FragColor.y)`, the bias a constant sum. It
+/// compiles since fix-tex-2d-computed (the coordinate's product,
+/// lanes.rs `varying_coord_rnd`) with two differences from Mesa, neither
+/// in the look-up: the load is `.v2` where Mesa's is `.v4` (the varyings
+/// `e` and `h`, read only by lanes NIR drops, stay in Mesa's packed slot),
+/// and the bias word is `0x1cd` where Mesa's is `0x1cc` (the front end
+/// rounds `-3.7` to fp16 before the constant sum, Mesa after it).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[ignore = "compiles with other words than Mesa's (the load's width, the folded bias word); checked by contract"]
 fn texmisc_tk_rnd_bias_fragcolor() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_fragcolor");
 }
