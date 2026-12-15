@@ -4757,8 +4757,10 @@ impl<'a> Lower<'_, 'a> {
              * parameter given one (fourth review, probes p4/f06, f09: Mesa
              * folds the parameter's `f2fmp` to the fp16 constant). The
              * lowering reads its 32-bit value and has no form for that
-             * rounding: Unknown. A constant expression is the case below. */
-            if !self.precs.folds(e) && !self.varies(e, 0) {
+             * rounding: Unknown. A constant expression is the case below;
+             * a transcendental of a varying value keeps its class
+             * ([`Lower::varies_through`]). */
+            if !self.precs.folds(e) && !self.varies(e, 0) && !self.varies_through(e, 0) {
                 if let Some(x) = self.prec.as_mut_slice().get_mut(src.val.0 as usize) {
                     *x = Prec::Unknown;
                 }
@@ -4842,6 +4844,38 @@ impl<'a> Lower<'_, 'a> {
             /* a swizzle or a member of a bare read; an element at any index
              * (p5/g08: `us.m`, `ua[1]` stay 32-bit in Mesa) */
             Expr::Field(b, _) | Expr::Index(b, _) => self.varies(b, depth + 1),
+            _ => false,
+        }
+    }
+
+    /// `e` is a transcendental built-in of a value that varies, or a
+    /// swizzle of one: `sin(d)`, `exp2(y).zwyx` of a uniform. NIR has no
+    /// rule that makes such a value a constant (it folds an `fsin` or an
+    /// `fexp2` of a constant only), so a full-width built-in reads it as
+    /// Mesa does: the value of its own tree at its own class, the
+    /// parameter's `f2fmp` and the expansion's `f2f32` of it folding away
+    /// (`nir_opt_algebraic.py:1991`; [`Lower::full_width_args`]; the
+    /// reference deqp_precunknown_tv23, `asin(sin(d))`: each lane's `fsin`
+    /// at fp32 goes straight into `asin`). An operation of two operands,
+    /// a constructor or any other form stays outside, as in
+    /// [`Lower::varies`]: NIR's algebra may fold it (`h.x - h.x`), and a
+    /// constant lane of it would be rounded at one width and read at the
+    /// other.
+    fn varies_through(&self, e: ExprId, depth: u32) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        match *self.ast.expr(e) {
+            Expr::Field(b, _) => self.varies(b, depth + 1) || self.varies_through(b, depth + 1),
+            Expr::Call { name, args } => {
+                let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
+                let [a] = ids else { return false };
+                const KEPT: [&str; 12] =
+                    ["sin", "cos", "tan", "asin", "acos", "atan", "exp", "exp2", "log", "log2", "sqrt", "inversesqrt"];
+                KEPT.contains(&name)
+                    && self.user_function(name, args).is_none()
+                    && (self.varies(*a, depth + 1) || self.varies_through(*a, depth + 1))
+            }
             _ => false,
         }
     }
