@@ -288,6 +288,14 @@ pub const INVALID_OPEN_FRAME: &str = "mali frame: an open frame without its fram
 /// targets 1..; the caller's defect (there is no image to load or keep).
 pub const INVALID_DEPTH_ONLY: &str =
     "mali frame: a frame with no colour surface given a colour preload, a sample store or more colour targets";
+/// A frame whose draws' programs use thread-local storage
+/// ([`Program::tls_size`]) ended without storage for it, or with less than
+/// they need ([`alloc_thread_storage`]): the caller's defect.
+pub const INVALID_THREAD_STORAGE: &str =
+    "mali frame: a program uses thread-local storage the frame was not given, or not enough of it";
+/// Thread-local storage larger than the GPU's address space or the TLS
+/// Size field can name.
+pub const NOT_BUILT_TLS_SIZE: &str = "mali frame: thread-local storage too large for the local storage descriptor";
 
 /// The bin levels of a tiler (`PAN_BIN_LEVEL_COUNT`, Mesa 26.2.1
 /// pan_desc.c:21).
@@ -709,6 +717,109 @@ pub struct Program<'a> {
     pub varying_spd: Option<u64>,
     pub binary: u64,
     pub meta: ShaderMeta<'a>,
+    /// The bytes of thread-local storage one thread of the program uses
+    /// (Mesa's `info.tls_size`: the compiler's spill and scratch, such as
+    /// a local array it does not keep in registers). 0, as
+    /// [`upload_program`] makes it, uses none and changes nothing in the
+    /// frame; otherwise the frame's local storage descriptor names a buffer
+    /// of [`tls_total_bytes`] ([`alloc_thread_storage`]).
+    pub tls_size: u32,
+}
+
+/// The thread-local storage instances a GPU runs at once: Mesa's
+/// `dev->thread_tls_alloc` per core and `dev->core_id_range` cores, which
+/// size the frame's buffer ([`tls_total_bytes`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GpuThreads {
+    pub per_core: u32,
+    pub core_id_range: u32,
+}
+
+impl GpuThreads {
+    /// From `THREAD_MAX_THREADS` and `SHADER_PRESENT`: arch 10 has no
+    /// `THREAD_TLS_ALLOC`, so the instances a core is the threads a core
+    /// (Mesa 26.2.1 panthor_kmod.c:148-152, `pan_query_thread_tls_alloc`,
+    /// pan_props.c:58-61); the core id range is the highest present core's
+    /// id plus one (`pan_query_core_id_range`, pan_props.c:48-55).
+    pub fn of(max_threads: u32, shader_present: u64) -> GpuThreads {
+        GpuThreads { per_core: max_threads, core_id_range: 64 - shader_present.leading_zeros() }
+    }
+}
+
+/// `pan_get_stack_shift` (Mesa 26.2.1 src/panfrost/lib/pan_scratch.c:45-52):
+/// the descriptor's TLS Size, log2 of the 16-byte units a thread's storage
+/// takes, rounded up; 0 for none.
+pub fn tls_stack_shift(tls_size: u32) -> u32 {
+    let units = tls_size.div_ceil(16);
+    if units <= 1 {
+        0
+    } else {
+        32 - (units - 1).leading_zeros()
+    }
+}
+
+/// `pan_get_total_stack_size` (pan_scratch.c:56-65): one thread's storage
+/// aligned to 16 bytes and rounded up to a power of two, for every
+/// instance of every core. None when it does not fit a `usize`.
+pub fn tls_total_bytes(tls_size: u32, threads: GpuThreads) -> Option<usize> {
+    if tls_size == 0 {
+        return Some(0);
+    }
+    let per_thread = u64::from(tls_size).next_multiple_of(16).checked_next_power_of_two()?;
+    let total = per_thread.checked_mul(u64::from(threads.per_core))?.checked_mul(u64::from(threads.core_id_range))?;
+    usize::try_from(total).ok()
+}
+
+/// The thread-local storage a frame's local storage descriptor names: its
+/// address (4096-aligned, as Mesa's packed addressing requires) and the
+/// bytes a thread it was sized for ([`tls_total_bytes`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ThreadStorage {
+    pub gpu: u64,
+    pub tls_size: u32,
+}
+
+/// `GENX(pan_emit_tls)` (Mesa 26.2.1 src/panfrost/lib/pan_desc.c:902-938)
+/// for a frame's draws, no workgroup memory: a frame whose programs use
+/// `tls_size` bytes a thread (`batch->stack_size`, the largest of its
+/// draws', pan_job.c:837-850) names `storage` with Mesa's shift and packed
+/// addressing, the base pointer in 256-byte units (arch 9 and later); one
+/// that uses none is Mesa's default. Refused ([`INVALID_THREAD_STORAGE`])
+/// when the programs use storage and `storage` is none, smaller than they
+/// need or not 4096-aligned.
+pub fn local_storage(tls_size: u32, storage: Option<ThreadStorage>) -> Result<LocalStorage, FrameError> {
+    if tls_size == 0 {
+        return Ok(LocalStorage::default());
+    }
+    let s = storage
+        .filter(|s| s.tls_size >= tls_size && s.gpu.is_multiple_of(4096))
+        .ok_or(FrameError::Invalid(INVALID_THREAD_STORAGE))?;
+    Ok(LocalStorage {
+        tls_size: tls_stack_shift(tls_size),
+        tls_address_mode: AddressMode::PACKED,
+        tls_base_pointer: s.gpu >> 8,
+        ..Default::default()
+    })
+}
+
+/// Mesa's `panfrost_batch_get_scratchpad` (pan_job.c:421-441) for an open
+/// frame: when its draws' programs use thread-local storage
+/// ([`OpenFrame::tls_size`]) and the frame has none yet, or less than they
+/// need, a buffer of [`tls_total_bytes`] from `arena`, 4096-aligned,
+/// becomes the frame's ([`OpenFrame::thread_storage`]), which
+/// [`end_frame`] names in the local storage descriptor. A frame whose
+/// programs use none takes nothing. Call it after the frame's last draw
+/// and before [`end_frame`], as Mesa allocates at the batch's submit
+/// (`get_tls_info`, pan_cmdstream.c:2938-2956).
+pub fn alloc_thread_storage(open: &mut OpenFrame, arena: &mut Arena, threads: GpuThreads) -> Result<(), FrameError> {
+    let need = open.tls_size;
+    if need == 0 || open.thread_storage.is_some_and(|s| s.tls_size >= need) {
+        return Ok(());
+    }
+    let bytes = tls_total_bytes(need, threads).filter(|&b| b > 0).ok_or(FrameError::NotBuilt(NOT_BUILT_TLS_SIZE))?;
+    let b = arena.alloc(bytes, 4096)?;
+    open.thread_storage = Some(ThreadStorage { gpu: b.gpu, tls_size: need });
+    Ok(())
 }
 
 /// Copy a binary into `code` and write its Shader Program descriptor into
@@ -746,7 +857,7 @@ pub fn upload_program<'a>(
         None => None,
         Some(v) => Some(spds.upload(&v, 32)?.gpu),
     };
-    Ok(Program { spd: spd.gpu, points_spd: points_spd.gpu, varying_spd, binary: bin.gpu, meta })
+    Ok(Program { spd: spd.gpu, points_spd: points_spd.gpu, varying_spd, binary: bin.gpu, meta, tls_size: 0 })
 }
 
 /// The bytes a binary takes in the code arena (see [`upload_program`]),
@@ -891,6 +1002,7 @@ pub fn upload_program_cached<'a>(
                 varying_spd: e.varying_spd.map(|b| b.gpu),
                 binary: e.bin.gpu,
                 meta,
+                tls_size: 0,
             });
         }
     }
@@ -914,6 +1026,7 @@ pub fn upload_program_cached<'a>(
         varying_spd: varying_spd.map(|b| b.gpu),
         binary: bin.gpu,
         meta,
+        tls_size: 0,
     })
 }
 
@@ -1886,6 +1999,14 @@ pub struct OpenFrame {
     /// [`begin_frame_targets`]): 0 is a GL format without alpha, which the
     /// colour preload reads as alpha 1 ([`TargetFormat::preload_swizzle`]).
     pub alpha_bits: u8,
+    /// The largest [`Program::tls_size`] of the frame's draws (Mesa's
+    /// `batch->stack_size`, `panfrost_batch_adjust_stack_size`, pan_job.c:
+    /// 837-850): 0 when none uses thread-local storage.
+    pub tls_size: u32,
+    /// The frame's thread-local storage ([`alloc_thread_storage`]), which
+    /// [`end_frame`] names in the local storage descriptor every draw's
+    /// `Thread Storage` points at; none until a draw needs it.
+    pub thread_storage: Option<ThreadStorage>,
 }
 
 impl OpenFrame {
@@ -2396,6 +2517,8 @@ pub fn begin_frame_slots(
         float_blend: false,
         no_colour: false,
         alpha_bits: 8,
+        tls_size: 0,
+        thread_storage: None,
     })
 }
 
@@ -2481,6 +2604,7 @@ pub fn add_draw(
             open.uses_zs |= d.zs.uses_attachment();
             open.sprite_origin_max_y |= d.primitive == Topology::Points && !d.flip_y;
             open.float_blend |= open.colour_targets(t).any(|m| m.format == TargetFormat::Rgba16f) && reads_target(d);
+            open.tls_size = open.tls_size.max(d.vs.tls_size).max(d.fs.tls_size);
             Ok(())
         }
         Err(e) => {
@@ -2515,6 +2639,9 @@ pub fn end_frame(
     if open.uses_zs && zs.is_none() {
         return Err(FrameError::Invalid(INVALID_NO_ZS));
     }
+    /* the draws' thread-local storage, refused before anything is written
+     * (`emit_tls` at the batch's submit, pan_cmdstream.c:2959-2972) */
+    let local = local_storage(open.tls_size, open.thread_storage)?;
     let store = open.sample_store;
     let holds = |s: &SampleStore, t: &Target| {
         let plane = u64::from(t.row_stride) * u64::from(t.height);
@@ -2761,7 +2888,7 @@ pub fn end_frame(
         desc.write(fbd, rt_at + slot * RgbRenderTarget::LENGTH, &rt.pack()?)?;
         internal_buffer_offset += ti.format.tib_bytes() * tile * ti.samples;
     }
-    desc.write(tls, 0, &LocalStorage::default().pack()?)?;
+    desc.write(tls, 0, &local.pack()?)?;
     let fbd_pointer = pack_u64(
         FramebufferPointer {
             pointer: fbd.gpu,
