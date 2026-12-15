@@ -124,7 +124,8 @@ config YAKOGL_GPU_V3D71
 	  YAKOGL_RPI5_WDOG arms it at boot, so a hung GPU resets the board
 	  back to Linux); the clock switch is the board's
 	  (driver/zephyr/lib/board/rpi5/rpi5_v3d.c, the mailbox). The binning
-	  is polled, and the 7.1 TFU is not driven yet (refused by name).
+	  is polled. The 7.1 TFU is driven by osal_v3d71_tfu (its own entry,
+	  not the 4.2 job); the 4.2-shaped TFU entries stay refused by name.
 
 config YAKOGL_PVR_POOL_RECLAIM
 	bool "PowerVR: reuse freed GPU memory as soon as no kick can read it"
