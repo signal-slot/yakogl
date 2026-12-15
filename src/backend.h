@@ -521,6 +521,13 @@ struct gles_draw {
 	 * target as four channels and must make an alpha-less target 1..3 read
 	 * 1 (the V3D with four draw targets). In what was tail padding. */
 	uint8_t  target_alpha_bits_rt[GLES_MAX_TARGETS];
+	/* The CPU view of each targets[k]'s storage (the attached level, face
+	 * or layer, as target_cpu is for the frame's own target; [0] is
+	 * target_cpu), NULL for a slot with no memory or no CPU view and past
+	 * num_targets: for a back end that renders several targets into copies
+	 * of its own and writes them back on the CPU (the GC7000's draws with a
+	 * 64-bit target among several). Sits after the old tail. */
+	void *target_cpus[GLES_MAX_TARGETS];
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,
