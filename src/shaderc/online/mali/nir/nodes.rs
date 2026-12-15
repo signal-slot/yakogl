@@ -79,6 +79,38 @@ impl<'s> Nir<'s> {
         Ok(id)
     }
 
+    /// Node `nd` in the slot of `id`, a node that has left the order and
+    /// that no node in it reads (a statement's tree the next statement
+    /// replaced, [`vs_model_mixed`]), inserted into the order before
+    /// position `k` (appended when `k` is the order's end), as
+    /// [`Nir::insert_before`] and [`Nir::push_node`] place a new one: the
+    /// slot's per-node flags are a new node's. Its id.
+    pub(super) fn reuse_node(&mut self, id: u16, k: usize, nd: NirNode) -> Result<u16, MaliError> {
+        let i = usize::from(id);
+        if i >= self.n || k > self.len || self.order[..self.len].contains(&id) {
+            return Err(MaliError::Defect(Defect::IrIndex));
+        }
+        self.nodes[i] = nd;
+        if k < self.len {
+            self.exact[i] = false;
+            self.block[i] = self.block[self.order[k] as usize];
+            self.order.copy_within(k..self.len, k + 1);
+        } else {
+            self.exact[i] = self.exact_build;
+            self.block[i] = self.cur;
+        }
+        self.order[k] = id;
+        self.len += 1;
+        self.live[i] = false;
+        self.nonuniform[i] = false;
+        self.uniform_load[i] = u16::MAX;
+        let bit = !(1u64 << (i % 64));
+        self.member_f16[i / 64] &= bit;
+        self.member_mat[i / 64] &= bit;
+        self.medium32[i / 64] &= bit;
+        Ok(id)
+    }
+
     /// The node of a load, CSE'd by what it loads; `comps` grows to the
     /// widest load of the same thing.
     pub(in super::super) fn load(&mut self, kind: Kind) -> Result<u16, MaliError> {

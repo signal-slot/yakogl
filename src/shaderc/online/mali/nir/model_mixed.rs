@@ -125,8 +125,13 @@ pub(super) fn vs_model_mixed(
             _ => Err(MaliError::IntValue),
         }
     }
-    /* the last value's nodes, when nothing else reads them */
+    /* the last value's nodes, when nothing else reads them: they leave the
+     * order, and their slots are this tree's first nodes (a chain of many
+     * statements would otherwise fill the node table with the trees each
+     * next statement replaced, uniform_api.random.21 and .79) */
     let old = |vs: &Nir<'_>, id: u16| vs.chain_emit[e0..e0 + *nemit].contains(&id);
+    let mut spare = [0u16; MAX_BOOL_NODES];
+    let mut nspare = 0usize;
     if !(0..*nemit).any(|k| vs.uses(vs.chain_emit[e0 + k]).any(|(r, _)| !old(vs, r))) {
         for k in 0..*nemit {
             let id = vs.chain_emit[e0 + k];
@@ -134,9 +139,13 @@ pub(super) fn vs_model_mixed(
                 vs.order.copy_within(at + 1..vs.len, at);
                 vs.len -= 1;
             }
+            spare[nspare] = id;
+            nspare += 1;
         }
     }
     *nemit = 0;
+    /* the spare slots are taken in the order the old tree made them */
+    spare[..nspare].reverse();
     let c = leaf.iter().find_map(|k| match *k {
         Mask::Cmp16(_, _, c) => Some(c),
         _ => None,
@@ -211,9 +220,17 @@ pub(super) fn vs_model_mixed(
                 last = last.max(at(vs, id));
             }
         }
-        let n = match last {
-            Some(p) if p + 1 < vs.len => vs.insert_before(p + 1, nd)?,
-            _ => vs.push_node(nd)?,
+        let n = match (last, nspare.checked_sub(1)) {
+            (Some(p), Some(s)) if p + 1 < vs.len => {
+                nspare = s;
+                vs.reuse_node(spare[s], p + 1, nd)?
+            }
+            (_, Some(s)) => {
+                nspare = s;
+                vs.reuse_node(spare[s], vs.len, nd)?
+            }
+            (Some(p), None) if p + 1 < vs.len => vs.insert_before(p + 1, nd)?,
+            (_, None) => vs.push_node(nd)?,
         };
         if *nemit == MAX_BOOL_NODES {
             return Err(MaliError::IntValue);

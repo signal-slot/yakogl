@@ -32,8 +32,13 @@
 //! vertex shaders are byte-equal to Mesa's (their fragment shaders refuse),
 //! `rand6` compiles with other words (Mesa pushes the `mat4` member's first
 //! word in another FAU slot, so its narrowings pair otherwise), and
-//! `rand21` and `rand79` stop at the vertex NIR's node table (nir/nodes.rs
-//! `MAX_NODES`: every statement's tree stays until DCE).
+//! `rand21` and `rand79` stopped at the vertex NIR's node table (nir/nodes.rs
+//! `MAX_NODES`: every statement's tree stayed until DCE). Since plan #494
+//! fix-vs-nodetable the next statement's tree takes the slots of the tree
+//! it replaces (nir/model_mixed.rs `vs_model_mixed`), and their vertex
+//! shaders stop further on: `rand21` at a uniform past the FAU's 128 words
+//! (`FAU_WORDS`), `rand79` and `rand3` at an integer or boolean value
+//! (`INT_VALUE`).
 //!
 //! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
 //! holds its whole refusal text ([`REFUSED`]); the lowering that lifts one
@@ -50,8 +55,8 @@ mod mali_ref;
 
 const FRAG_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const TOO_LARGE: &str =
-    "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
+const FAU_WORDS: &str = "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
+const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 const CUBE_ELEMENT: &str =
     "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
 
@@ -62,19 +67,19 @@ const LOWERED: &[&str] = &["deqp_ivtex_arrinstruct", "deqp_ivtex_nested", "deqp_
 const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
-/// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
-/// compiles.
+/// shader's (`FAU_WORDS`, `INT_VALUE`), or the fragment shader's once the
+/// vertex shader compiles.
 const REFUSED: &[(&str, &str)] = &[
     ("deqp_intval_uniapi_mixvec", CUBE_ELEMENT),
     ("deqp_intval_uniapi_texmixed", FRAG_LANE),
-    ("deqp_ivtex_rand21", TOO_LARGE),
+    ("deqp_ivtex_rand21", FAU_WORDS),
     ("deqp_ivtex_rand24", CUBE_ELEMENT),
     ("deqp_ivtex_rand25", FRAG_LANE),
     ("deqp_ivtex_rand29", FRAG_LANE),
-    ("deqp_ivtex_rand3", TOO_LARGE),
+    ("deqp_ivtex_rand3", INT_VALUE),
     ("deqp_ivtex_rand37", FRAG_LANE),
     ("deqp_ivtex_rand72", FRAG_LANE),
-    ("deqp_ivtex_rand79", TOO_LARGE),
+    ("deqp_ivtex_rand79", INT_VALUE),
     ("deqp_ivtex_rand82", CUBE_ELEMENT),
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
