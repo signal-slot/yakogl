@@ -151,11 +151,12 @@ fn list_name(path: &str) -> String {
 
 /// The toolchain mark: the crate version (the workspace's one version, which
 /// the library shares), the commit (`+dirty` when the table's inputs are
-/// not that commit's: the library, the shader sources, this tool and the
-/// workspace's manifest, lock and build script), and the build's GPU and ES
-/// level.
+/// not that commit's: the library, the shader sources, this tool (its own
+/// crate directory, CARGO_MANIFEST_DIR) and the workspace's manifest, lock
+/// and build script), and the build's GPU and ES level.
 fn toolchain() -> String {
-    const INPUTS: [&str; 6] = ["src", "tools/shaders", "tools/precompile", "Cargo.toml", "Cargo.lock", "build.rs"];
+    const INPUTS: [&str; 6] =
+        ["src", "tools/shaders", env!("CARGO_MANIFEST_DIR"), "Cargo.toml", "Cargo.lock", "build.rs"];
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .arg("-C")
