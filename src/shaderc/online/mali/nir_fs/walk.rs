@@ -368,6 +368,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         zero_kept: [0; MAX_VARYINGS],
         split: [Val::Undef; 8],
         nsplit: 0,
+        unfused: [Val::Undef; 8],
+        nunfused: 0,
         hp_at_fp16: false,
         vsel: [Val::Undef; 8],
         nvsel: 0,

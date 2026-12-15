@@ -92,6 +92,7 @@ mod sign32;
 mod state;
 mod trips;
 mod types;
+mod unfused;
 mod uniforms;
 mod vector16;
 mod vectorise;
@@ -101,6 +102,7 @@ mod walk_loop;
 mod walk_nodes;
 mod words;
 
+use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*, state::*, types::*,
     uniforms::*, vector16::*, walk::*, words::*,

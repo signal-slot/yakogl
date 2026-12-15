@@ -148,6 +148,13 @@ pub struct Fs<'s> {
     /// _ck_madd).
     pub(super) split: [Val; 8],
     pub(super) nsplit: usize,
+    /// The lanes of a product pair the late fusion leaves apart from its
+    /// sum (unfused.rs): its constant lanes straddle two 16-bit pairs of a
+    /// constructor's packed constant, so the pair is two products until
+    /// after `nir_opt_algebraic_late` (random.conditionals.fragment.2's
+    /// `FMA.v2f16 .., 0x0.neg`, then `FADD_IMM.v2f16`).
+    pub(super) unfused: [Val; 8],
+    pub(super) nunfused: usize,
     /// The walk took at fp16 a product or sum that lower_precision leaves
     /// at fp32 (the front end's class) and that reads a varying's lane:
     /// Mesa computes that lane at fp32 and narrows the result
