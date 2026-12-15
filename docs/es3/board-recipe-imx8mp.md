@@ -214,7 +214,7 @@ image recipes build what conformance needs`, the three console lines and `CONFIG
 `.config`, both `REPORT_ES2` switches `is not set`. `zephyr.bin` 16,667,288 bytes (sha256 `67719f5f…eecd`),
 `zephyr.elf` 44,820,880 bytes, the table fragment `38164 5b7a6123…b82f`, linker `RAM: 233952 KB 256 MB 89.25%`,
 AArch64 header `image_size` 239,566,848 (28,868,608 bytes below the refusal). This is not a campaign image: the
-campaign image is the `05769bf2` one.
+campaign image is the `9bc82915` one.
 
 **The footprint grows with `main`.** Same table, same stage 1, same board conf: 222,568 KB at `9bc82915`,
 233,912 KB at `e6e68ff7` — 11,344 KB more in the days between those commits, 84.90 % → 89.23 % of the region.
@@ -542,7 +542,7 @@ tip. A second campaign at a later commit is a separate piece of work (an issue),
 ### The slices
 
 One session each (only one session holds the board at a time), each
-`tools/cts/log/<date>-x2-gles3-05769bf2-rows<N>-<M>`; `rowsN-M` is tree entries N-1 to M-1, and
+`tools/cts/log/<YYYY-MM>-imx8mp-gles3-9bc82915-rows<N>-<M>`; `rowsN-M` is tree entries N-1 to M-1, and
 `imx8mp-gles3-slice.py` takes it as `--rows N-M` (with `--commit HASH40 --date YYYY-MM-DD --lines FILE`).
 `imx8mp-gles3-sessions.py` lists the slices and estimates their times from the table; the estimates are not
 limits, and no counts or times are kept here. The advice below names entries, not slices.
@@ -670,8 +670,8 @@ Rules that hold for every step:
    tip's checkout, against the same `$IMX8MP_OUT`. That is what the three `9bc82915` slices did (their READMEs: "the
    image is the campaign commit's, the runner the current one").
    ```sh
-   COMMIT=05769bf2c24a00a8c69c608c2310c0edab3f807c; HEAD8=05769bf2
-   git worktree add --detach ../yakogl-05769bf2 "$COMMIT"     # build steps 3-4 from here
+   COMMIT=9bc82915e06367b46e3a62b644dbf2bb659d72ad; HEAD8=9bc82915
+   git worktree add --detach ../yakogl-9bc82915 "$COMMIT"     # build steps 3-4 from here
    ```
    Before the session, run the host selftests of the merge and the record pipeline from the integration
    tip with `bash` (both files are not executable, so `./` does not run them; the gate runs every
@@ -744,8 +744,8 @@ Rules that hold for every step:
    by image hash. `imx8mp-gles3-artefacts.sh` matches the
    linker's indented `Memory region`/`RAM:`/`FLASH:` rows (the linker right-aligns the region names; earlier
    versions anchored the grep at the line start and printed the header with no `RAM:` row, seen in an early slice). The dry run's `footprint <bytes>` line is the fallback when the build log is absent. That fix
-   (`aaaaab0f`) is **not in the campaign commit `05769bf2`**: a worktree of it runs the
-   old script, which printed the header and no `RAM:` row for the `05769bf2` image. Run the integration tip's
+   (`aaaaab0f`) is **not in the campaign commit `9bc82915`**: a worktree of it runs the
+   old script, which printed the header and no `RAM:` row for the `9bc82915` image. Run the integration tip's
    script (step 1) against the same `$IMX8MP_OUT` (it reads only the build's files; measured: the same five lines, then `FLASH:` and
    `RAM: 233860 KB 256 MB 89.21%`), or quote the `RAM:` row of `$IMX8MP_OUT/es3-$HEAD8.log`.
 
@@ -898,9 +898,9 @@ Rules that hold for every step:
     reboots outside the rows" and "Console" sections are still added by hand.
 
     **The slice record layout**, as the slices on `origin/main` have it. The name of a slice of this campaign is
-    `<date>-x2-gles3-05769bf2-rowsAA-BB` — the run-day date as `tools/cts/log/README.md`'s rule asks
+    `<YYYY-MM>-imx8mp-gles3-9bc82915-rowsAA-BB` — the run-day date as `tools/cts/log/README.md`'s rule asks
     (the earliest slices used `<YYYY-MM>`); the shape (`rowsAA-BB` from 1: `TREE_ROWS=N-M` is rows N+1 to M+1). One directory holds:
-    - `README.md`: SPDX comment lines, the title `# i.MX8MP dEQP-GLES3 table image es3-05769bf2, rows AA-BB
+    - `README.md`: SPDX comment lines, the title `# i.MX8MP dEQP-GLES3 table image es3-9bc82915, rows AA-BB
       (entries A-B)`, a `commit <40-hex>` line, the run window in the board's clock (UTC) and the plan item,
       then the sections `## What ran` (build host and worktree, the step 5 artefact lines, preflight and dry run,
       the exact commands with the knob names, `RUN_BOUND=800` and `NAMES=0` explained), `## Verdict lines` (one
@@ -1086,7 +1086,7 @@ their own (each declares its row in its header), each run as `bash <selftest>` w
 
 ### Rerunning a hung entry with the QPA echo, and what the runner does on each event
 
-**The echo image (single-row reruns of entries that hung only).** The campaign image at `05769bf2` is built
+**The echo image (single-row reruns of entries that hung only).** The campaign image at `9bc82915` is built
 without `CONFIG_DEQP_ECHO_QPA`, so its console carries no `qpa:` lines and the scan cannot name the case a hung
 entry stopped in. The option is `config DEQP_ECHO_QPA` in `driver/samples/zephyr/deqp/Kconfig` (`default n`;
 used by `driver/samples/zephyr/deqp/src/deqp_log.c` and `main.cpp`), and `tools/cts/imx8mp-deqp-build.sh` has no
@@ -1096,28 +1096,28 @@ second one; so write the fragment yourself, outside the tree, with the same tabl
 writes plus the option:
 
 ```sh
-# in the worktree of 05769bf2 (git worktree add --detach "$TMPDIR/yakogl-05769bf2" 05769bf2), as in step 1 of the build
-cd "$TMPDIR/yakogl-05769bf2"
-FRAG=$TMPDIR/es3-05769bf2-echo.conf                     # outside the tree, never committed
+# in the worktree of 9bc82915 (git worktree add --detach "$TMPDIR/yakogl-9bc82915" 9bc82915), as in step 1 of the build
+cd "$TMPDIR/yakogl-9bc82915"
+FRAG=$TMPDIR/es3-9bc82915-echo.conf                     # outside the tree, never committed
 { printf 'CONFIG_DEQP_CASE_TABLE="%s"\n' "$(grep -vE '^[[:space:]]*(#|$)' tools/cts/imx8mp-gles3-tree.txt | paste -sd';' -)"
   echo 'CONFIG_DEQP_ECHO_QPA=y'; } > "$FRAG"
-cmp <(head -1 "$FRAG") "$IMX8MP_OUT/x2/es3-05769bf2.table.conf"   # the table line is the campaign's, byte for byte
-IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-build.sh es3-05769bf2-echo 'dEQP-GLES3.info.*' "$FRAG"
+cmp <(head -1 "$FRAG") "$IMX8MP_OUT/x2/es3-9bc82915.table.conf"   # the table line is the campaign's, byte for byte
+IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-build.sh es3-9bc82915-echo 'dEQP-GLES3.info.*' "$FRAG"
 ```
 
-The name `es3-05769bf2-echo` keeps it apart from `es3-05769bf2` (the build writes
-`$IMX8MP_OUT/x2/es3-05769bf2-echo/`; the stock image is not overwritten). `IMX8MP_BOARD=x2` makes the build add
+The name `es3-9bc82915-echo` keeps it apart from `es3-9bc82915` (the build writes
+`$IMX8MP_OUT/x2/es3-9bc82915-echo/`; the stock image is not overwritten). `IMX8MP_BOARD=x2` makes the build add
 `CONFIG_GC_BOARD_WDOG_SELF_ARM=y`, so `board.sh x2` still finds `gc_wdog_arm: armed`; `IMX8MP_CONSOLE=1` is
 refused for the X2. Check `zephyr/.config` for `CONFIG_DEQP_ECHO_QPA=y` and for both `REPORT_ES2` switches
 `is not set` (the build's `check-deqp-images` line). The table is unchanged, so entry numbers and selectors are
 the stock image's. The echo costs seconds per image at the console's baud rate (the Kconfig help says "for a
 short case filter only"), which is why the image is **only** for rerunning the one entry that hung, as
-`TREE_ROWS=<NN>` with `TREE_IMAGE=$IMX8MP_OUT/x2/es3-05769bf2-echo/zephyr/zephyr.bin`, with the console
+`TREE_ROWS=<NN>` with `TREE_IMAGE=$IMX8MP_OUT/x2/es3-9bc82915-echo/zephyr/zephyr.bin`, with the console
 captured (`BOARD_UART`, or the console resource read as in "Running a GLES3 slice on the Armadillo-X2"); `tools/cts/qpa-from-uart.py`
 rebuilds a `.qpa` from such a capture. It never runs a slice's full rows: the campaign's recorded rows stay
-from the stock `05769bf2` image, and a rerun's verdict line is not merged in place of a row. The record of a
+from the stock `9bc82915` image, and a rerun's verdict line is not merged in place of a row. The record of a
 rerun says it used the echo image: its name, its sha256, the fragment's two lines and that the build was from
-`05769bf2`. The echo image may time differently (slower), so its run time does not stand in for the stock row's.
+`9bc82915`. The echo image may time differently (slower), so its run time does not stand in for the stock row's.
 
 **What the runner does on each event** (`tools/cts/imx8mp-gles3-board.sh tree`, which runs the entries one at a
 time, over `tools/board.sh x2 tree`; `board.sh` itself is not changed). Return codes are `board.sh`'s: 0 done,
@@ -1142,7 +1142,7 @@ WDOG1 reset and reads `done_with_resets` ends that session; the next session sta
 TREE_RETRY_S=30` itself: ten tries, 300 s in all, then `refused; the chain stops` (exit 3, verdict `refused`).
 The retry covers each name page's boot the same way. A board that did not come back inside the 1500 s (rc 5,
 `not_back`, or `no_jump` when the jump itself failed) is never retried: the chain stops at once, no further
-jump is made, and the session is reported as **needing a person**, as in "Running on the Armadillo-X2: the 05769bf2 slices" (a row that ends `not_back`). A hang
+jump is made, and the session is reported as **needing a person**, as in "Running on the Armadillo-X2: the 9bc82915 slices" (a row that ends `not_back`). A hang
 that does come back through WDOG1 is not that case.
 
 ## Running a GLES3 slice on the Armadillo-X2
@@ -1158,14 +1158,14 @@ Verdin and X2 slices at one commit (`imx8mp-gles3-merge.py --check` and `imx8mp-
 campaign recorded on both boards and name each slice's board); one slice is one board's session
 (`imx8mp-gles3-slice.py` refuses lines of both boards).
 
-The X2 slice procedure in short (each step is spelled out below and, for the `05769bf2` sessions, in "Running on
-the Armadillo-X2: the 05769bf2 slices"):
+The X2 slice procedure in short (each step is spelled out below and, for the `9bc82915` sessions, in "Running on
+the Armadillo-X2: the 9bc82915 slices"):
 - **Plan**: `python3 -I tools/cts/imx8mp-gles3-sessions.py --x2` lists the slices still to run, with the board.sh
   command line and a time budget each (`--x2-commit`, `--x2-month`, `--x2-headroom` and `--x2-setup` adjust it;
   `--rows`, `--sessions` and `--session-budget` do not combine with `--x2`). One session holds the board at a time.
 - **Preflight**: `tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit "$COMMIT" --out "$IMX8MP_OUT"` must end
   `preflight: all ok`.
-- **Image**: built in a worktree of `05769bf2` with `IMX8MP_BOARD=x2` (`imx8mp-deqp-build.sh`; it adds
+- **Image**: built in a worktree of `9bc82915` with `IMX8MP_BOARD=x2` (`imx8mp-deqp-build.sh`; it adds
   `CONFIG_GC_BOARD_WDOG_SELF_ARM=y` and refuses `IMX8MP_CONSOLE=1`); the image lands in `$IMX8MP_OUT/x2/`.
 - **Run**: `tools/cts/imx8mp-gles3-board.sh --board x2 tree <dir>` (and `tally <dir>`), with `TREE_ROWS`,
   `TREE_IMAGE` and `BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt`; `X2_PING` and `X2_KEEP_KEY` for a host that
@@ -1229,13 +1229,13 @@ Board constraints of every X2 session:
 Session steps (names only; `BOARD_HOST` comes from the board resource's environment, `BOARD_UART` from the console
 resource's environment; never write their values):
 
-1. **Image at the campaign commit** (once; in a worktree of `05769bf2`, as step 1 of the Verdin procedure):
+1. **Image at the campaign commit** (once; in a worktree of `9bc82915`, as step 1 of the Verdin procedure):
    ```sh
-   COMMIT=05769bf2c24a00a8c69c608c2310c0edab3f807c; HEAD8=05769bf2
-   git worktree add --detach ../yakogl-05769bf2 "$COMMIT"
-   cd ../yakogl-05769bf2
+   COMMIT=9bc82915e06367b46e3a62b644dbf2bb659d72ad; HEAD8=9bc82915
+   git worktree add --detach ../yakogl-9bc82915 "$COMMIT"
+   cd ../yakogl-9bc82915
    IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh --gles3 es3-$HEAD8 'dEQP-GLES3.info.*' \
-     --table tools/cts/imx8mp-gles3-tree.txt         # -> $IMX8MP_OUT/x2/es3-05769bf2/zephyr/zephyr.bin
+     --table tools/cts/imx8mp-gles3-tree.txt         # -> $IMX8MP_OUT/x2/es3-9bc82915/zephyr/zephyr.bin
    # (--gles3 = DEQP_MODULE=gles3 with DEQP_STAGE1=$DEQP_STAGE1_GLES3, default $IMX8MP_OUT/deqp-stage1-gles3; the
    #  stage 1 is shared with the Verdin's)
    ```
@@ -1256,7 +1256,7 @@ resource's environment; never write their values):
    tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit "$COMMIT" --out "$IMX8MP_OUT" | tee $TMPDIR/preflight.txt
    ```
    It must end `preflight: all ok`: the env, the stage 1 package, the table, the image
-   `<out>/x2/es3-05769bf2/zephyr/zephyr.bin` with `gc_wdog_arm: armed`, both tools built, `the board is the
+   `<out>/x2/es3-9bc82915/zephyr/zephyr.bin` with `gc_wdog_arm: armed`, both tools built, `the board is the
    Armadillo-X2 (model '...', fsl,imx8mp)` and `/tmp is a tmpfs`. It prints `note /boot medium guard does not apply
    on the X2` (the run writes nothing to `/boot`, the eMMC or the U-Boot env) and `note BOARD_UART is unset: the X2
    console is optional` when it is. A FAIL on the board check needs a person, not a retry.
@@ -1304,16 +1304,15 @@ resource's environment; never write their values):
    line. Steps 11-16 of "Running a GLES3 slice session" (rerun rule, commit contents, the not-pass and report
    tools, the split of an overrunning entry) apply unchanged.
 
-### Running on the Armadillo-X2: the 05769bf2 slices
+### Running on the Armadillo-X2: the 9bc82915 slices
 
-Every slice of the campaign runs on the X2 from an image of `05769bf2` itself, named
-`<date>-x2-gles3-05769bf2-rowsAA-BB` (older slices: `2026-11-16-imx8mp-gles3-05769bf2-rowsAA-BB`,
-`2026-11-imx8mp-gles3-x2-05769bf2-rowsAA-BB`). This is not the `c29a5ffe` campaign of the next section.
-`imx8mp-gles3-merge.py --check` takes one commit per tree, so the `05769bf2` slices merge with each other and
-never with `c29a5ffe` or `9bc82915` slices. The X2 slices are under `tools/cts/log/`; their READMEs hold what each
-session measured.
+Every slice of the campaign runs on the X2 from an image of `9bc82915` itself, named
+`<YYYY-MM>-imx8mp-gles3-9bc82915-rowsAA-BB` (the slices committed under `tools/cts/log/`). This is not the
+`c29a5ffe` campaign of the next section. `imx8mp-gles3-merge.py --check` takes one commit per tree, so the
+`9bc82915` slices merge with each other and never with `c29a5ffe` slices or those of the separate `05769bf2` X2 run.
+The slices are under `tools/cts/log/`; their READMEs hold what each session measured.
 
-`05769bf2` runs on the X2 as it is: its tree has the X2 board (`armadillo_x2/mimx8ml8/a53`), the three-word record
+`9bc82915` runs on the X2 as it is: its tree has the X2 board (`armadillo_x2/mimx8ml8/a53`), the three-word record
 with DEQP_FAILS pages of four names (`GC_RESULT_DEQP_FAILS_PER_PAGE` = `YK_RECORD_DEQP_FAILS_PER_PAGE_3W` under
 KEEP_LPGPR0), and `IMX8MP_BOARD=x2` in `imx8mp-deqp-build.sh`. Only the runner and the loader come from the tip, as for every script of the
 campaign.
@@ -1337,7 +1336,7 @@ and the wrapper's knobs for them:
 The session, from the integration tip's checkout (names only; `BOARD_HOST` from the board resource's environment):
 
 ```sh
-COMMIT=05769bf2c24a00a8c69c608c2310c0edab3f807c; HEAD8=05769bf2
+COMMIT=9bc82915e06367b46e3a62b644dbf2bb659d72ad; HEAD8=9bc82915
 AA=<AA>; BB=<BB>; ROWS=<A>-<B>                     # the slice: rowsAA-BB is TREE_ROWS=AA-1..BB-1
 # 1. the image, in a worktree of the campaign commit (stage 1 first when it is missing: section 1, with CTS set)
 git worktree add --detach "$TMPDIR/yakogl-$HEAD8" "$COMMIT"
@@ -1346,7 +1345,7 @@ git worktree add --detach "$TMPDIR/yakogl-$HEAD8" "$COMMIT"
   IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-build.sh es3-$HEAD8 'dEQP-GLES3.info.*' \
     --table tools/cts/imx8mp-gles3-tree.txt)  # rc=0, check-deqp-images: the dEQP image recipes build what conformance needs
 # 2. the loader and the record tool: step 2 of "Running a GLES3 slice on the Armadillo-X2"
-# 3. artefacts, preflight (must end "preflight: all ok", with "image es3-05769bf2 is commit 05769bf2")
+# 3. artefacts, preflight (must end "preflight: all ok", with "image es3-9bc82915 is commit 9bc82915")
 IMX8MP_BOARD=x2 tools/cts/imx8mp-gles3-artefacts.sh es3-$HEAD8 > $TMPDIR/artefacts.txt
 tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit "$COMMIT" --out "$IMX8MP_OUT" | tee $TMPDIR/preflight.txt
 # 4. the records directory (records/ is gitignored; create records/x2 first) and a dry run
@@ -1394,7 +1393,7 @@ measured on the Armadillo-X2 (same i.MX 8M Plus, GC7000UL), and each record and 
 commit serves all sessions; the slices are `tools/cts/log/<date>-x2-gles3-<sha8>-rowsAA-BB` (one slice per
 session; the READMEs of `2026-12-1x-x2-gles3-5b091df8-rows01-13` and its successors quote what ran). Later
 sessions only add a slice; none re-measures an earlier one. This section is the procedure those sessions used; the
-05769bf2 section above is the older X2 run. Names only below: `BOARD_HOST` comes from the board resource's
+`9bc82915` section above is the campaign's X2 run. Names only below: `BOARD_HOST` comes from the board resource's
 environment and `BOARD_UART` from the console resource's; never write their values into a file.
 
 1. **The deps environment, exported.** A fresh shell has none of the paths the scripts read. Export them, do not
@@ -1554,7 +1553,7 @@ Armadillo-X2 ...`. `imx8mp-gles3-sessions.py --gles2 --pages` estimates the 29 r
 not the board).
 
 **Commit and image.** The commit is `c29a5ffe84f7d891fc84fe8b151b9eefedbb351d` (`c29a5ffe`). It is the ES 2.0
-rows' commit only, not the GLES3 campaign commit (`05769bf2`). es2x2build built the image, and es2a rebuilt it
+rows' commit only, not the GLES3 campaign commit (`9bc82915`). es2x2build built the image, and es2a rebuilt it
 byte-identical, from a clean worktree of `c29a5ffe` under `$TMPDIR` (never `/tmp`):
 
 ```sh
