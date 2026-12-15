@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-pi5-gles2-04aaf6ba-rows01-16: what ran, against what commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gles2
+commit=04aaf6baa61fef1b1a0e186ce1f2e5acc67548b7
+date=2026-12-15
+result=cases
+listed=all
+scope=rows 1-16 of the 31 of tools/cts/pi5-full-tree.txt, counted from 1 (TREE_ROWS=0-15, 0-based): AL, D, E, F1, FB1, FB2, FF, H, LA, MISC, PO, NS, RT, S1, S2, S3
