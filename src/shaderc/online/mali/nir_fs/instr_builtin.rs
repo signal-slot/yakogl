@@ -60,8 +60,10 @@ pub(super) fn instr_builtin(
          * [`vectorise`]); of a uniform's component or a computed fp16
          * lane, widened and narrowed as `sin`'s is (gm2_fsmisc_6's
          * `F16_TO_F32 r0, r0^.h0` .. `FADD.f32 r0.h0, r0^, 0x0.neg`,
-         * [`transc_rows`]). Of a constant there is no reference (no
-         * fold here) */
+         * [`transc_rows`]). Of a constant expression of the GLSL source
+         * the front end's fold has taken it before ([`builtin16`],
+         * deqp_negzero_fs_shape_cfold); of another constant there is no
+         * reference */
         ir::Op::Alu(AluOp::Fexp2, s) => {
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
@@ -181,8 +183,10 @@ pub(super) fn instr_builtin(
          * r2, r2^.h00`, fsvec_length_mediump's `FRSQ.f16 r0, r0^.h00`
          * then `FRCP.f16 r0, r0^.h00`). `inversesqrt` of an fp16 uniform's
          * half reads it in place (fsarith_77_vtransc: `FRSQ.f16 r2,
-         * u2.w1.h11` of `u_v.w`), and of a constant lane is NIR's fold
-         * (`inversesqrt(vec2(1.0, u_v.w))`'s first lane). Of another lane
+         * u2.w1.h11` of `u_v.w`), and so does `sqrt` (fragment.85's
+         * `sqrt(b)`: `FRSQ.f16 r0, u2.w0.h00` then `FRCP.f16 r4, r0.h00`,
+         * deqp_negzero_fs_shape_sqrtu); of a constant lane `inversesqrt`
+         * is NIR's fold (`inversesqrt(vec2(1.0, u_v.w))`'s first lane). Of another lane
          * the walk did not compute (a varying's) there is no reference;
          * nor of `frcp` alone (`1.0 / x`) */
         ir::Op::Alu(a @ (AluOp::Frsq | AluOp::Fsqrt), s) => {
@@ -196,10 +200,7 @@ pub(super) fn instr_builtin(
                     *o = Val::Const(fold_rsq16(b)?);
                     continue;
                 }
-                if f.alu_of(x).is_none()
-                    && f.input_lane(x).is_none()
-                    && (a != AluOp::Frsq || f.uniform_dword(x).is_none())
-                {
+                if f.alu_of(x).is_none() && f.input_lane(x).is_none() && f.uniform_dword(x).is_none() {
                     return Err(MaliError::Arithmetic);
                 }
                 *o = f.node(Alu::Frsq, [x, Val::Undef, Val::Undef], at)?;

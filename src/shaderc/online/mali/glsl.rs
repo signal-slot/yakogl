@@ -2842,6 +2842,54 @@ impl Tree<'_, '_, '_> {
         Some(out)
     }
 
+    /// Per instruction, whether it comes after `load` in `main`'s program
+    /// order (the nodes walked from the body, an `if`'s then block before
+    /// its else block): a store there cannot reach the load when `main`
+    /// has no loop. `None`: `main` has a loop, or a block nests too deep.
+    /// The union of a local's stores ([`Tree::stores_of`]) for a load in a
+    /// nested block then leaves out the stores later in the shader (an
+    /// `else` block's `gl_FragColor = ..` after `atan(tan(gl_FragColor))`
+    /// in the `if` before it: `random.all_features.fragment.85`), as
+    /// Mesa's copy propagation never hands them to the load.
+    fn program_order(&self, load: usize) -> Option<Vec<bool>> {
+        fn walk(
+            t: &Tree<'_, '_, '_>,
+            r: Range,
+            load: usize,
+            seen: &mut bool,
+            out: &mut [bool],
+            depth: usize,
+        ) -> Option<()> {
+            if depth > 16 {
+                return None;
+            }
+            for k in r.first..r.first + r.len {
+                match *t.m.nodes.get(k as usize)? {
+                    IrNode::Instr(id) => {
+                        let i = id.0 as usize;
+                        if let Some(o) = out.get_mut(i) {
+                            *o = *seen;
+                        }
+                        if i == load {
+                            *seen = true;
+                        }
+                    }
+                    IrNode::If { then_, else_, .. } => {
+                        walk(t, then_, load, seen, out, depth + 1)?;
+                        walk(t, else_, load, seen, out, depth + 1)?;
+                    }
+                    IrNode::Loop { .. } => return None,
+                    IrNode::Break | IrNode::Continue | IrNode::Return => {}
+                }
+            }
+            Some(())
+        }
+        let mut out = vec![false; self.instrs.len()];
+        let mut seen = false;
+        walk(self, self.m.body, load, &mut seen, &mut out, 0)?;
+        seen.then_some(out)
+    }
+
     /// The lanes of `local` some store in block `r` (nested blocks too)
     /// writes; all of them for a store at a run-time index or a nest too
     /// deep.
@@ -3027,6 +3075,13 @@ impl Tree<'_, '_, '_> {
                     if let Some(k) = self.exact_lane(op, l) {
                         return k;
                     }
+                    /* a select of a known condition is the arm it picks,
+                     * whatever the other (nir_opt_algebraic.py's
+                     * `bcsel(true, b, c) -> b`): the `rcp(|x|)` arm of
+                     * `atan(0.0)`'s expansion is no constant of a sign */
+                    if let (AluOp::Bcsel, [Lane::K(c), b, e]) = (op, l) {
+                        return if *c != 0 { *b } else { *e };
+                    }
                     let maybe_const = |x: &Lane| matches!(x, Lane::K(_) | Lane::Var { konst: true, .. });
                     let zero_k = |x: &Lane| matches!(x, Lane::K(k) if k & !F32_NEG_ZERO == 0);
                     let konst = l.iter().all(maybe_const) || cancel || (product && l.iter().any(zero_k));
@@ -3092,11 +3147,12 @@ impl Tree<'_, '_, '_> {
                 /* the slot this local takes in the table: what the walk
                  * read of it is the fixed point's own */
                 let own = !(1u8 << assumed.n.min(7));
+                let order = self.program_order(id);
                 let mut v = [Lane::Bot; 4];
                 let mut settled = None;
                 for _ in 0..8 {
                     let Some(inner) = assumed.with(local.0, v) else { return (UNKNOWN, Reach::CUT) };
-                    let (next, r) = self.stores_of(local, depth, &inner);
+                    let (next, r) = self.stores_of(local, depth, &inner, order.as_deref());
                     reach = reach.and(Reach { assumed: r.assumed & own, cut: r.cut });
                     if next == v {
                         settled = Some(v);
@@ -3170,7 +3226,10 @@ impl Tree<'_, '_, '_> {
                 Lane::K((a ^ b) & c & F32_NEG_ZERO)
             }
             /* `fmaf` (`mesa_fold::fma32`); a zero result's sign is the
-             * rounding's */
+             * rounding's, but for a zero product and a zero addend: then
+             * the product's sign and the addend's give it, fused or as
+             * `fmul` then `fadd` (`atan(0.0)`'s polynomial) */
+            Ffma if (zero(fa) || zero(fb)) && zero(fc) && finite(fa) && finite(fb) => Lane::K((fa * fb + fc).to_bits()),
             Ffma if zero(mesa_fold::fma32(fa, fb, fc)) => unknown,
             Ffma => float(mesa_fold::fma32(fa, fb, fc)),
             Fmin | Fmax if zero(fa) && zero(fb) => unknown,
@@ -3311,18 +3370,24 @@ impl Tree<'_, '_, '_> {
 
     /// The union of what the stores of `local` write in each lane, with
     /// the locals of `assumed` read as it holds them ([`Tree::fold`]).
+    /// `after`: the stores [`Tree::program_order`] puts after the load
+    /// (they cannot reach it), skipped.
     fn stores_of(
         &self,
         local: crate::shaderc::online::ir::LocalId,
         depth: usize,
         assumed: &Assumed,
+        after: Option<&[bool]>,
     ) -> ([Lane; 4], Reach) {
         let mut reach = Reach::WHOLE;
         let v = core::array::from_fn(|l| {
             let mut seen = Lane::Bot;
-            for st in self.instrs.iter() {
+            for (si, st) in self.instrs.iter().enumerate() {
                 let IrOp::StoreLocal { local: to, src, write_mask, .. } = *st else { continue };
                 if to != local || write_mask & (1 << l) == 0 {
+                    continue;
+                }
+                if after.is_some_and(|a| a.get(si).copied().unwrap_or(false)) {
                     continue;
                 }
                 let lane = Src { val: src.val, swizzle: [src.swizzle[l]; 4] };
