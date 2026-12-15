@@ -111,6 +111,28 @@ endif()
 if(CLI_CONFIG_YAKOGL_PVR_INSTANCE_DIVISOR MATCHES "^(y|1)$" AND NOT CONFIG_YAKOGL_PVR_INSTANCE_DIVISOR)
   message(FATAL_ERROR "deqp: -DCONFIG_YAKOGL_PVR_INSTANCE_DIVISOR=y needs the PowerVR board (zephyr/Kconfig: depends on YAKOGL_GPU_POWERVR)")
 endif()
+
+# The AM62P's console RAM ring (Kconfig: DEQP_AM62P_RAMLOG). Its region has no
+# usable default, so an image with the ring on and no region, or with the
+# board layer's ring turned on directly (its size would silently be the 64 KiB
+# default), is refused here, before the build. Off, nothing below applies.
+if(CONFIG_BOARD_VERDIN_AM62P_AM62P54_A53 AND CONFIG_YAKOGL_RAMLOG)
+  if(NOT CONFIG_DEQP_AM62P_RAMLOG)
+    message(FATAL_ERROR "deqp: on the AM62P the console RAM ring is CONFIG_DEQP_AM62P_RAMLOG=y with CONFIG_DEQP_AM62P_RAMLOG_ADDR and CONFIG_DEQP_AM62P_RAMLOG_SIZE, not CONFIG_YAKOGL_RAMLOG alone")
+  endif()
+  math(EXPR _am62p_rl_addr "${CONFIG_DEQP_AM62P_RAMLOG_ADDR}" OUTPUT_FORMAT HEXADECIMAL)
+  math(EXPR _am62p_rl_size "${CONFIG_DEQP_AM62P_RAMLOG_SIZE}" OUTPUT_FORMAT HEXADECIMAL)
+  math(EXPR _am62p_rl_size_d "${CONFIG_DEQP_AM62P_RAMLOG_SIZE}")
+  math(EXPR _am62p_rl_amis "${CONFIG_DEQP_AM62P_RAMLOG_ADDR} % 4096")
+  math(EXPR _am62p_rl_smis "${CONFIG_DEQP_AM62P_RAMLOG_SIZE} % 4096")
+  if(_am62p_rl_addr STREQUAL "0x0" OR _am62p_rl_size_d EQUAL 0)
+    message(FATAL_ERROR "deqp: CONFIG_DEQP_AM62P_RAMLOG=y needs the ring's region: -DCONFIG_DEQP_AM62P_RAMLOG_ADDR=<physical address> and -DCONFIG_DEQP_AM62P_RAMLOG_SIZE=<bytes> (given: address ${_am62p_rl_addr}, size ${_am62p_rl_size}; 0 is not given). There is no default: the region is measured on the board.")
+  endif()
+  if(NOT _am62p_rl_amis EQUAL 0 OR NOT _am62p_rl_smis EQUAL 0
+     OR _am62p_rl_size_d LESS 4096 OR _am62p_rl_size_d GREATER 268435456)
+    message(FATAL_ERROR "deqp: the AM62P RAM ring's region must be 4 KiB aligned with a size from 0x1000 to 0x10000000 (given: address ${_am62p_rl_addr}, size ${_am62p_rl_size})")
+  endif()
+endif()
 string(SUBSTRING "${DEQP_MODULE}" 4 1 _deqp_ver)
 
 # the test data, embedded
