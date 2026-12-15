@@ -280,6 +280,20 @@ pub(super) fn op(
         val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
         return Ok(());
     }
+    /* an fp32 node of an early-return chain ([`Pairs::wide`]): its own
+     * 32-bit row, a 16-bit source read through its low half or the half
+     * its operand names */
+    if pr.wide[x as usize] {
+        let mut s = [Src::NULL; 3];
+        for (k, &y) in srcs.iter().enumerate().take(a.arity()) {
+            s[k] = operand(pr, y, lv, val)?;
+            if !pr.wide[y as usize] && pr.scalar[y as usize] && matches!(pr.nodes[y as usize], P::Op(..)) {
+                s[k] = s[k].swz(Swz::H00);
+            }
+        }
+        val[x as usize] = Some(wide_row(p, pr, x, &s, rows)?);
+        return Ok(());
+    }
     /* `sin`, `cos`, `log2` of two fp16 uniforms' halves
      * ([`Pairs::transc_pair`]): both widened first, each lane's expansion,
      * then one narrowing of the two (fsarith_77_vtransc words 0-20) */

@@ -306,6 +306,13 @@ pub(super) struct Pairs {
     /// fsarith_77_vtransc): each half widened, each expanded at fp32, then
     /// one narrowing of the two ([`op`]).
     pub(super) transc_pair: [bool; MAX_PAIRS],
+    /// Per pair node, an fp32 node of one lane under a 16-bit select's else
+    /// side ([`wide_side`]: a flattened early-return chain's inner selects,
+    /// docs/notes/mali-fragcolor-lane.md section 5): `I2i32` of an fp16
+    /// compare's mask (`S16_TO_S32`), `F2f32` of an fp16 lane
+    /// (`F16_TO_F32`), the 32-bit `Bcsel` of those (`CSEL.u32.eq`), or the
+    /// `F2f16` narrowing of such a select (`FADD.f32 r.h0`).
+    pub(super) wide: [bool; MAX_PAIRS],
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).

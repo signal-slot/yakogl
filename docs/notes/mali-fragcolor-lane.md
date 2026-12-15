@@ -97,7 +97,7 @@ No glmark2 scene changes: fea0 is the only glmark2 shader with an
 
 ## 5. ideas fs 1aca: a lone lane of a flattened early-return chain
 
-Design only (plan #508 study-lane-ideas); the lowering is fix-lane-ideas.
+Designed in plan #508 study-lane-ideas, lowered in fix-lane-ideas (5.5).
 glmark2's ideas scene (scene 20) has a lit-lamp fragment shader, fs 1aca. It
 is refused at FRAGCOLOR_LANE ("a gl_FragColor lane other than the varying's
 own lane or a constant"). Its INT_VALUE step is in docs/notes/mali-ideas.md
@@ -256,7 +256,7 @@ gm2_cf_constloop_struct_fs's FRAGCOLOR_LANE, so the fix moves those pins and
 regenerates 1aca's line of `tests/fixtures/mali_glmark2_verdicts.txt` in its
 own commit.
 
-### 5.4 What stays refused
+### 5.4 What stays refused (at design time)
 
 - gm2_ideaslane_2..4 (a pair of the chain's lanes through `vectorise`) stay
   FS_OPERAND. That is c565's form, study-op-ideas. The arm of 5.3 takes the
@@ -268,3 +268,63 @@ own commit.
   highp caller) have no reference here.
 - 1aca's struct array and loop add no form: once unrolled, they are 1aca's
   node for node in gm2_ideaslane_5.
+
+### 5.5 The lowering (`nir_fs/early_return.rs`)
+
+- **Where.** `lane_tree`'s arm for a `Bcsel` on a 16-bit `Iand` of two fp16
+  compares takes computed sides when `early_return_chain` holds: the else
+  side is `bcsel(a, .., bcsel(b, .., x))` on the `&&`'s own two compares,
+  `x` no select, the then side not a constant. The walk is unchanged: the
+  three selects stay 16-bit IR nodes, and the widths of 5.3 step 1 are
+  made in the pair graph.
+- **The fp32 chain (`wide_side`).** Pair nodes marked `Pairs::wide`, one
+  lane each, CSE'd among themselves (`wide_node`): `I2i32` of the
+  compare's node (`S16_TO_S32 .h0`), `F2f32` of each side's fp16 lane
+  (`F16_TO_F32`, the half the operand names: `u2.w0.h1`, `r1.h1`), the
+  32-bit `Bcsel` (`CSEL.u32.eq`), and the outer else side's `F2f16`
+  (`FADD.f32 r.h0`). `op` (`operands.rs`) emits them through `wide_row`.
+  The mask is widened once per compare, shared by the lanes and lamps.
+- **Pairs under the chain.** `-p`'s x and y are one vector negation
+  (`neg_pair`: `FADD.v2f16 r6, r0.neg, 0x0.neg`, z alone once the unread w
+  is dropped); a uniform's aligned pair is a quotient's dividend
+  (`early_return_quotient` in `divided_pair`: `FMA.v2f16 r1, u2.w0, r4^.h00,
+  r1^.neg`); a vector lane whose partner is `Undef` is an operation of its
+  own (`undef_partner`, the shared quotient of _7). These two hold only
+  once a chain's node is in the graph; elsewhere the refusals stay
+  (deqp_fcr4_mat3_mat3_mul_* keep theirs).
+- **`mates`.** A lane of a mated pair that the pair's own `vectorise`
+  builds alone is its own tree (`mate_open`), not the pair again (1aca's
+  `dif` products, which were a `LaneCycle` defect once the lanes compiled).
+
+Results, over every reference of `tools/mali/testdata` (`tests/mali_corpus_diff.rs`,
+before and after; only these rows move):
+
+| reference | before | after |
+|---|---|---|
+| gm2_ideaslane_6 | FRAGCOLOR_LANE | byte-equal |
+| gm2_ideaslane_7 | FRAGCOLOR_LANE | compiles, differs: each lamp's quotient difference `q.xy / q.w - p.xy / p.w` is two lone `FADD.v2f16` of halves, where Mesa fuses one `FMA.v2f16 r4, u3.w0, r4^.h00, r1.neg`; the normalize and dot tail differs after that |
+| gm2_ideaslane_5 | FRAGCOLOR_LANE | FS_OPERAND: an operation second in a sum (`Op` at `AddB`) |
+| gm2_ideas_3 (1aca) | FRAGCOLOR_LANE | the pair graph's 255 nodes (`MAX_PAIR_NODES`) |
+
+The glmark2 fixture moves 1aca's line the same way. The test is
+`tests/mali_gm2_ideas_lane.rs`.
+
+### 5.6 Left after the lowering
+
+- **1aca: more than 255 pair nodes.** Three lamps, each with three lanes
+  of chain, normalize, reflect and pow, fill the pair graph before the
+  colour's last words (only four of its 255 nodes are dead). The graph's
+  node index is a `u8` in every pair node and leaf (`P::Op(_, [u8; 3])`,
+  `Leaf::Part { x: u8 }`, ...): widening it is its own change, across the
+  pair-graph files. No owner yet.
+- **Then FS_OPERAND.** gm2_ideaslane_5 (1aca without its struct) stops at
+  an operation second in a sum, the lamps' terms summed; 1aca is expected
+  to meet it once the graph is wider. That is the family of c565's
+  FS_OPERAND (fix-op-ideas, docs/notes/mali-ideas.md).
+- **_7's quotient pairs.** Fusing `q.xy * rcp(q.w) - p.xy * rcp(p.w)` into
+  one `FMA.v2f16` per lamp (the pair route of `lane_tree` does not take a
+  lane of the loop's shared quotient) would make _7 byte-equal and save
+  pair nodes.
+- gm2_cf_constloop_struct_fs keeps FRAGCOLOR_LANE at another form
+  (`vectorise`'s last arm); gm2_ideaslane_1..4 keep their refusals (5.4).
+

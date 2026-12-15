@@ -30,6 +30,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         half_const: [false; MAX_PAIRS],
         half_lane: [false; MAX_PAIRS],
         transc_pair: [false; MAX_PAIRS],
+        wide: [false; MAX_PAIRS],
     };
     mates(f, &mut pr.mate);
     let two_loads = vector_mates(f, &mut pr.mate, &mut pr.apart);

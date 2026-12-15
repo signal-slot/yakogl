@@ -664,6 +664,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
          * otherwise: a half of its mate's pair, or alone, below */
         let mated = matches!(v, Val::Lane(m, 0) if pr.apart.get(m as usize).copied().unwrap_or(false));
         if 2 * h + 1 < w
+            && !undef_partner(pr, lanes[2 * h + 1])
             && !split
             && !open
             && !mated
@@ -728,7 +729,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
     /* a scalar operation `nir_opt_vectorize` paired with another of the
      * same sources ([`mates`]): a half of the pair's operation */
     if let Val::Lane(n, _) = v {
-        if let Some((lo, hi)) = pr.mate.get(n as usize).copied().flatten() {
+        if let Some((lo, hi)) = pr.mate.get(n as usize).copied().flatten().filter(|&(lo, hi)| !mate_open(pr, lo, hi)) {
             let (a, b) = (Val::Lane(lo, 0), Val::Lane(hi, 0));
             let x = pair_node(f, pr, a, b, pair, ubo)?;
             return lone_node(pr, P::Leaf(Leaf::Part { x, h: u8::from(n == hi) }), place);
@@ -848,11 +849,14 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
          * r1^.h00, 0x0`, `LSHIFT_AND.v2i16 r0, r2^.h00, 0x0.b00, r0^`, then
          * `MUX.v2i16 r0, 0x3C000000.h11, 0x38000000.h11, r0^.h00`). A 32-bit
          * compare in the `&&` (gm2_nbshrf_1's two varyings' lanes) is
-         * [`bool_colour`]'s route, not the pair graph's: refused here */
+         * [`bool_colour`]'s route, not the pair graph's: refused here.
+         * With computed sides it is the outer `if` of a flattened
+         * early-return chain ([`early_return_chain`]): the else side is the
+         * fp32 chain of the inner selects, narrowed ([`wide_side`]) */
         (Some((Alu::Bcsel, [m, t, e])), ..)
             if f.mask16(m)
                 && matches!(f.alu_of(m), Some((Alu::Iand, _)))
-                && matches!((t, e), (Val::Const(_), Val::Const(_))) =>
+                && (matches!((t, e), (Val::Const(_), Val::Const(_))) || early_return_chain(f, m, t, e)) =>
         {
             let Some((_, [p, q, _])) = f.alu_of(m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let mut k = [0u8; 2];
@@ -867,10 +871,18 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
                 let y = lane_tree(f, pr, s[1], pair, ubo)?;
                 *n = lone_node(pr, P::Op(op, [x, y, 0]), place)?;
             }
-            let mask = lone_node(pr, P::Op(Alu::Iand, [k[0], k[1], 0]), place)?;
-            let t = lane_tree(f, pr, t, pair, ubo)?;
-            let e = lane_tree(f, pr, e, pair, ubo)?;
-            P::Op(Alu::Bcsel, [mask, t, e])
+            if early_return_chain(f, m, t, e) {
+                let w = wide_side(f, pr, e, pair, ubo)?;
+                let mask = lone_node(pr, P::Op(Alu::Iand, [k[0], k[1], 0]), place)?;
+                let t = lane_tree(f, pr, t, pair, ubo)?;
+                let e = wide_node(pr, P::Op(Alu::F2f16, [w, 0, 0]), place)?;
+                P::Op(Alu::Bcsel, [mask, t, e])
+            } else {
+                let mask = lone_node(pr, P::Op(Alu::Iand, [k[0], k[1], 0]), place)?;
+                let t = lane_tree(f, pr, t, pair, ubo)?;
+                let e = lane_tree(f, pr, e, pair, ubo)?;
+                P::Op(Alu::Bcsel, [mask, t, e])
+            }
         }
         /* an fabs of a lane, a one-lane `FADD.v2f16 .abs` beside a constant
          * ([`vectorise`]; deqp_constop_op_abs: `FADD.v2f16 r0, r0^.abs.h00,

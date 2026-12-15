@@ -58,6 +58,7 @@ mod asincos;
 mod builtins;
 mod conversions;
 mod coords16;
+mod early_return;
 mod fne_mixed;
 mod fold;
 mod fs_alu32;
@@ -103,6 +104,7 @@ mod walk_loop;
 mod walk_nodes;
 mod words;
 
+use self::early_return::*;
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*, state::*, types::*,

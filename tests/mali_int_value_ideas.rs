@@ -28,6 +28,7 @@ use yakogl::shaderc::online::mali::isa;
 
 const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
+const PAIR_NODES: &str = "a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
 
 /// ideas c565 (gm2_ideas_2) and the early returns alone (gm2_cf_earlyret_fs)
 /// are past INT_VALUE and refused at the operand form of the flattened
@@ -39,14 +40,16 @@ fn ideas_c565_is_past_int_value_at_its_operand_form() {
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
-/// ideas 1aca (gm2_ideas_3) and its loop over a struct array alone
-/// (gm2_cf_constloop_struct_fs) are past INT_VALUE and refused at the
-/// colour's lanes.
+/// ideas 1aca's loop over a struct array alone (gm2_cf_constloop_struct_fs)
+/// is past INT_VALUE and refused at the colour's lanes. 1aca itself
+/// (gm2_ideas_3) is past its colour lanes too (the early-return chain's
+/// lone lanes, tests/mali_gm2_ideas_lane.rs) and refused at the pair
+/// graph's size.
 #[test]
 fn ideas_1aca_is_past_int_value_at_its_colour_lanes() {
-    let moved: Vec<String> = ["gm2_ideas_3", "gm2_cf_constloop_struct_fs"]
+    let moved: Vec<String> = [("gm2_ideas_3", PAIR_NODES), ("gm2_cf_constloop_struct_fs", FRAGCOLOR_LANE)]
         .iter()
-        .filter_map(|n| mali_ref::refusal_change(n, FRAGCOLOR_LANE))
+        .filter_map(|(n, text)| mali_ref::refusal_change(n, text))
         .collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
