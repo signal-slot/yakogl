@@ -8,7 +8,8 @@
 //! `random.13` of the 14 (`docs/notes/mali-deqp-fsunif2.md` section 2), and
 //! `random.23` cannot be drawn on Mesa (more than 64 uniforms: "export
 //! failed", GL_INVALID_OPERATION in `glDrawArrays`). None is taken by a
-//! lowering yet: every reference is `#[ignore]`d.
+//! lowering yet but `random_34` (plan #494 fix-cf2a-mixmask, [`MATCHED`]):
+//! every other reference is `#[ignore]`d.
 //! `contract` checks every `deqp_fsunif3_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, each of
 //! [`DIFFERS`] keeps compiling, and every other one compiles or is refused as a
@@ -54,8 +55,11 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal: none yet.
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal: `random_34` since plan
+/// #494 fix-cf2a-mixmask (its product's masks pair as in the program that
+/// keeps the varying, `Fs::mix_start`, in an arrangement `Fs::mix_measured`
+/// lets through; tests/mali_deqp_cf2a_mixmask.rs `random34`).
+const MATCHED: &[&str] = &["random_34"];
 
 /// The references that compile but differ from their reference (plan #402
 /// item lower-fsunif-rest): `random_93`, Mesa's `ivec3 == ivec3(0)` one
@@ -110,7 +114,6 @@ fn random_31() {
 /// `uniform_api.random.34`: `int[4]` and `ivec2[2]` (one element read each),
 /// `mat2`, `mat3` and `vec3`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn random_34() {
     mali_ref::assert_matches("deqp_fsunif3_random_34");
 }

@@ -54,6 +54,10 @@ const LOWERED: &[&str] = &[
      * of a `mat3` compare and a `bvec4` mask (nir_fs.rs
      * `Fs::mix_product`, two masks). */
     "rnd90",
+    /* plan #494 fix-cf2a-mixmask: the fragment shader's three `mat4`
+     * compares then `bool == true` (`Fs::mix_measured`;
+     * tests/mali_deqp_cf2a_mixmask.rs `random71`) */
+    "rnd71",
     /* plan #435 intval-lower-i1b: the struct-member samplers' fp16
      * look-ups and Mesa's order of their descriptors (nir.rs
      * `vs_tex_to_medium_local`, `vs_sampler_key`; the same pairs as
@@ -184,7 +188,6 @@ fn rnd64() {
 /// `uniform_api.random.71`: three `compare_mat4` of an array then
 /// `compare_bool(.., true)` (MX).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd71() {
     mali_ref::assert_matches("deqp_intvalvs_rnd71");
 }
