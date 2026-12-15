@@ -136,8 +136,9 @@ fn fmaloc_tc_cube_rnd_sub() {
 
 /// `texture2D(a, vec2(c, b))`, `c` a constant `true` and `b` a float
 /// varying: the coordinate `(1.0, b)` in two `MOV`s.
+/// Byte-equal since fix-tex-2d-computed (lanes.rs `coord_2d_raw`: the
+/// constant and the load's word staged as they are).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_tc_2d_scalar() {
     mali_ref::assert_matches("deqp_fmaloc_tc_2d_scalar");
 }
@@ -201,4 +202,7 @@ const LOWERED: &[&str] = &[
     /* fix-tex-bias: a constant bias's folded 8.8 word (leaves.rs
      * `bias_word`) */
     "tk_rnd_bias",
+    /* fix-tex-2d-computed: a 2D coordinate of a constant and a raw varying
+     * lane (lanes.rs `coord_2d_raw`) */
+    "tc_2d_scalar",
 ];

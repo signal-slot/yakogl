@@ -213,6 +213,47 @@ pub(super) fn cube_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> 
     Ok(CubeLane::Node(coord_lane(f, pr, v)?, Swz::H00))
 }
 
+/// A lane of a mediump 2D look-up's computed coordinate that the look-up
+/// reads as an fp32 word ([`coord_2d_raw`]): a constant, lane `c` of the
+/// varying at location `loc` (the load's word), or an int uniform's word
+/// converted (`S32_TO_F32`).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum CoordLane {
+    F32(u32),
+    Input(u8, u8),
+    Int { base: u16, comp: u8 },
+}
+
+/// The two lanes of a mediump 2D look-up's computed coordinate that the
+/// look-up reads as fp32 words with no fp16 value between ([`select`]):
+/// each a constant, a varying's lane read raw ([`bias_lane`]) or the float
+/// of an int uniform. A texture argument stays as it is
+/// (`visit_enter(ir_texture *)`, lower_precision.cpp:785-790), so a `vec2`
+/// of such lanes is the loads' words, the constants themselves and the
+/// conversion's fp32 value, moved into the staging registers
+/// (deqp_fmaloc_tc_2d_scalar's `vec2(true, b)`: `MOV.i32 r2, 0x3F800000`,
+/// `MOV.i32 r3, r0^`; deqp_tex2dc_rnd_part_bias_fp16's `d.yz`, lanes 1 and
+/// 2 of a `.v3` load; deqp_tex2dc_rnd_consts_bias_fp16's two FAU words;
+/// deqp_tex2dc_rnd_int_lane's `vec2(e, d)` of an int uniform `d`:
+/// `S32_TO_F32 r0, u2.w0`, `MOV.i32 r3, r0^`). Measured the same on Mesa
+/// 26.2.1's drm-shim, with no reference kept: one lane in both, a `vec2`
+/// varying's lanes swapped, two int uniforms, two float varyings. None: a
+/// lane is computed otherwise, and the coordinate is a pair
+/// ([`vectorise`]).
+pub(super) fn coord_2d_raw(f: &Fs<'_>, src: [Val; 3], ubo: &UboLayout) -> Option<[CoordLane; 2]> {
+    let raw = |v: Val| match v {
+        Val::Const(c) => Some(CoordLane::F32(c)),
+        _ if f.int_uniform_float(v).is_some() => {
+            let w = ubo.word(f.int_uniform_float(v)?)?;
+            let (base, _) = ubo.load_of(w)?;
+            Some(CoordLane::Int { base, comp: (w - base) as u8 })
+        }
+        _ if f.alu_of(v).is_some() => None,
+        _ => bias_lane(f, v).map(|(loc, c)| CoordLane::Input(loc, c)),
+    };
+    Some([raw(src[0])?, raw(src[1])?])
+}
+
 /// `build_cube_desc` ([`nir::Nir::cube_desc`]) of an fp32 direction as
 /// rows, in the builder's order (case41.expect.json: `CUBEFACE1`,
 /// `CUBEFACE2_V9`, `CUBE_SSEL`, `CUBE_TSEL`, `FRCP`, the `FMA`s,
@@ -423,6 +464,68 @@ pub(super) fn varying_coord_sum(pr: &Pairs, x: u8) -> Option<bool> {
         _ => false,
     };
     (pr.nodes[..pr.n].iter().filter(|n| reads_k(n)).count() == 1).then_some(mk)
+}
+
+/// Pair `x` is one of the other two-lane coordinates
+/// `shaders.random.texture.fragment` draws over varyings' converted pairs
+/// (plan #494 fix-tex-2d-computed), each byte-equal to Mesa 26.2.1:
+///
+/// - the product of two aligned pairs, of two varyings in one load or of
+///   one pair with itself: `g * f`, deqp_tex2dc_rnd_prod_bias_lane's
+///   `FMA.v2f16 r0, r0^, r1^, 0x0.neg`; `b * b`,
+///   deqp_texmisc_tk_rnd_bias_fragcolor's `FMA.v2f16 r0, r0^, r0^, 0x0.neg`;
+/// - a float varying's lane and the constant zero as a word ([`Leaf::Mk`],
+///   the lane first) times an aligned pair: `vec2(d, c) * b` of a false
+///   `c`, deqp_tc5_rnd_148's `U16_TO_U32 r1, r2^.h0`, `FMA.v2f16 r0, r1^,
+///   r0^, 0x0.neg`;
+/// - a constant pair plus an aligned pair, the constant first (`vec2(b, e) + d`):
+///   deqp_tex2dc_rnd_sum_bias_lane's `FADD_IMM.v2f16 r0, r0^, #0xC2003C00`.
+///   The pair first (`d + vec2(k, j)`, gm2_constfold_5) has no reference
+///   here.
+///
+/// Then `F16_TO_F32` of each half and the two moves, as
+/// [`varying_coord_tree`]'s.
+pub(super) fn varying_coord_rnd(pr: &Pairs, x: u8) -> bool {
+    let whole = |y: u8| matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { swz: Swz::H01, .. }));
+    match pr.nodes[x as usize] {
+        P::Op(Alu::Fmul, [a, b, _]) => {
+            (whole(a) || matches!(pr.nodes[a as usize], P::Leaf(Leaf::Mk { first: false, half: 0, .. }))) && whole(b)
+        }
+        P::Op(Alu::Fadd, [a, b, _]) => matches!(pr.nodes[a as usize], P::Leaf(Leaf::Const(_))) && whole(b),
+        _ => false,
+    }
+}
+
+/// Pair `x` is `vec2(b, k) - vec2(b, j)` of one float varying's lane `b`
+/// and constants `k`, `j`, which [`vectorise`] holds as the first word
+/// plus the second, its constant negated, times the pair `(-1.0, 1.0)`
+/// (the front end folds the constant lane's negation and keeps the
+/// varying lane's). Mesa negates the second word whole
+/// (deqp_tex2dc_rnd_diff_bias_shared's `vec2(b, d) - vec2(b, c)`:
+/// `MKVEC.v2i16 r2, r1.h0, u2.w0.h0` of `(b, 1.0)`, `MKVEC.v2i16 r1,
+/// r1^.h0, u2.w1.h0` of `(b, -29.0)`, `FADD.v2f16 r1, r1^, r2^.neg`): the
+/// product is rewritten to that negation, its constant's sign put back.
+/// True when `x` was this form, the two words at places outside
+/// [`ADMITTED`] ([`select`] admits them here alone). Two different lanes
+/// (`vec2(c, k) - vec2(b, j)`) are one conversion whose order Mesa takes
+/// from the first read: no reference, refused.
+pub(super) fn varying_coord_diff(pr: &mut Pairs, x: u8) -> bool {
+    /* the pair (-1.0, 1.0), the low half first */
+    const NEG_FIRST: u32 = 0x3C00_BC00;
+    let P::Op(Alu::Fadd, [a, m, _]) = pr.nodes[x as usize] else { return false };
+    let P::Op(Alu::Fmul, [b, k, _]) = pr.nodes[m as usize] else { return false };
+    let mk = |y: u8| match pr.nodes[y as usize] {
+        P::Leaf(Leaf::Mk { k, c, first: false, .. }) => Some((k, c)),
+        _ => None,
+    };
+    if mk(a).is_none() || mk(a) != mk(b) || pr.nodes[k as usize] != P::Leaf(Leaf::Const(NEG_FIRST)) {
+        return false;
+    }
+    if let P::Leaf(Leaf::Mk { half, .. }) = &mut pr.nodes[b as usize] {
+        *half ^= 0x8000;
+    }
+    pr.nodes[m as usize] = P::Op(Alu::Fneg, [b, 0, 0]);
+    true
 }
 
 /// `v` is the reciprocal of a vector divide's divisor lane (`fdiv(v,

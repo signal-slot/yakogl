@@ -345,8 +345,24 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * ideas df64's `gl_FragCoord.xy / 32.0`, gm2_ideas_1: `FMA.v2f16 r0,
      * r0^, u3.w0, 0x0.neg`, then `F16_TO_F32 r1, r0.h0`, `F16_TO_F32 r0,
      * r0^.h1` and the two moves to the staging words) */
+    /* a 2D look-up's coordinate of constants and raw varying lanes: fp32
+     * words, staged as they are ([`coord_2d_raw`]) */
+    let coord_raw = match lone {
+        Some(TexLookup {
+            coord: TexCoord::Computed,
+            cube: None,
+            proj: false,
+            fetch: false,
+            array: false,
+            d3: false,
+            shadow: false,
+            node,
+            ..
+        }) => coord_2d_raw(f, f.nir.nodes[node as usize].src, ubo),
+        _ => None,
+    };
     let coord = match lone {
-        Some(TexLookup { coord: TexCoord::Computed, cube: None, proj: false, node, .. }) => {
+        Some(TexLookup { coord: TexCoord::Computed, cube: None, proj: false, node, .. }) if coord_raw.is_none() => {
             let nd = f.nir.nodes[node as usize];
             if nd.src[0] != nd.src[1] {
                 let xy = vectorise(f, &mut pr, nd.src[0], nd.src[1], 0, ubo)?;
@@ -369,6 +385,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         pr.nodes[xy as usize] = P::Op(Alu::Fadd, [a, a, 0]);
                     }
                 }
+                /* the difference of two lane-and-constant words of one lane,
+                 * its second word negated whole ([`varying_coord_diff`]) */
+                let diff = varying_coord_diff(&mut pr, xy);
                 /* the sums `shaders.random.texture` draws over a varying
                  * nothing else reads ([`varying_coord_sum`]); the lane and
                  * constant word first in its sum is a production no other
@@ -378,11 +397,18 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     && !varying_coord_tree(&pr, xy)
                     && !divided_coord_tree(&pr, xy)
                     && sum.is_none()
+                    && !varying_coord_rnd(&pr, xy)
+                    && !diff
                 {
                     return Err(MaliError::TexCoord);
                 }
                 pr.note(xy, Place::Output, &mut f.prods);
                 let admitted = if sum == Some(true) { ADMITTED | prod(Form::Mk, Place::AddA) } else { ADMITTED };
+                let admitted = if diff {
+                    admitted | prod(Form::Mk, Place::AddA) | prod(Form::Mk, Place::NegSrc)
+                } else {
+                    admitted
+                };
                 /* the `vec2` of narrowed uniform words as the factor
                  * ([`varying_coord_tree`]'s struct form, `FMA.v2f16 r0, r0^,
                  * r2^, r1^.h11`) */
@@ -480,7 +506,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * (deqp_texmiscres_tk_rnd_cube_bias_const's `b + 0.75`: `FADD.v2f16 r0,
      * r0^.h00, u2.w0`, `F16_TO_F32 r0, r0^.h0`) */
     let bias16 = match lone {
-        Some(t) if bias_fp16(f, t.bias) => Some(CubeLane::Node(lane_tree(f, &mut pr, t.bias, 0, ubo)?, Swz::H00)),
+        Some(t) if bias_fp16(f, t.bias) => {
+            let b = lane_tree(f, &mut pr, t.bias, 0, ubo)?;
+            /* `b + b`, the early rules' `b * 2.0`, is the late rules' sum
+             * again (deqp_texmiscres_tk_rnd_bias_sum_dead_cubes' `FADD.v2f16
+             * r2, r2^.h00, r2^.h00`) */
+            late_rules(&mut pr, [b, b]);
+            Some(CubeLane::Node(b, Swz::H00))
+        }
         _ => None,
     };
     /* the discards' compares: one 16-bit lane each, its operands leaves
@@ -662,6 +695,19 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             used[k as usize] |= 1 << lane;
         }
     }
+    /* and a 2D coordinate's ([`coord_2d_raw`]) */
+    for (i, l) in coord_raw.into_iter().flatten().enumerate() {
+        let CoordLane::Input(loc, c) = l else { continue };
+        /* one lane in both (`vec2(b)`) is one word read twice */
+        if i == 1 && matches!(coord_raw, Some([CoordLane::Input(a, b), _]) if (a, b) == (loc, c)) {
+            continue;
+        }
+        let (k, lane) = index(f, loc, c)?;
+        if used[k as usize] & (1 << lane) != 0 {
+            return Err(MaliError::TexCoordShared);
+        }
+        used[k as usize] |= 1 << lane;
+    }
     /* and a bias's lanes read from a varying ([`bias_raw_lanes`]) */
     let raw_bias = lone.map_or([None; 2], |t| bias_raw_lanes(f, t.bias));
     /* a projection's raw lanes (s, t, the divisor; [`TexLookup::proj`]) */
@@ -686,9 +732,21 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     if lone.is_none() && f.live_look_ups().any(|(_, t)| t.bias != Val::Undef) {
         return Err(MaliError::TexCount);
     }
+    /* a bias's one raw lane that a computed 2D coordinate's pair converts
+     * too is the load's word read by both, the conversion leaving it live
+     * (deqp_tex2dc_rnd_diff_bias_shared's `texture2D(a, vec2(b, d) - vec2(b,
+     * c), b)`: `FADD.f32 r1.h0, r0, 0x0.neg`, then the 8.8 chain of `r0^`) */
+    let coord_reads = |k: u8, lane: u8| {
+        let mut tree = [false; MAX_PAIRS];
+        if let Some((xy, true)) = coord {
+            mark(&pr, xy, &mut tree);
+        }
+        (0..pr.n).any(|i| tree[i] && leaf_lanes(&pr.nodes[i]).contains(&Some((k, lane))))
+    };
     for (loc, c) in raw_bias.into_iter().flatten() {
         let (k, lane) = index(f, loc, c)?;
-        if used[k as usize] & (1 << lane) != 0 {
+        let shared = raw_bias[1].is_none() && coord_reads(k, lane);
+        if used[k as usize] & (1 << lane) != 0 && !shared {
             return Err(MaliError::TexCoordShared);
         }
         used[k as usize] |= 1 << lane;
@@ -756,7 +814,37 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * widening, which `va_lower_tex`'s 8.8 chain follows (deqp_texlook
      * _mip_bias_ll: `F16_TO_F32 r0, u4.w0.h0`, the chain, then
      * `LD_VAR_BUF_IMM ... .v2`); it is made in the look-up's event */
+    /* the raw lanes of a 2D look-up's computed coordinate, as loads */
+    let coord_loads = coord_raw.map_or([None; 2], |l| {
+        l.map(|l| match l {
+            CoordLane::Input(loc, c) => index(f, loc, c).ok().map(|(k, _)| k),
+            _ => None,
+        })
+    });
     let late_load = match lone {
+        /* a load that only the raw words of a computed 2D coordinate's
+         * look-up read (the coordinate's lanes, [`coord_2d_raw`], and the
+         * bias's, [`bias_raw_lanes`]): `nir_opt_move` sinks it to the
+         * look-up, after the conversions that are instructions before it,
+         * the coordinate pair's `f2f32`s (deqp_tex2dc_rnd_prod_bias_lane:
+         * `F16_TO_F32 r1, r0.h0`, `F16_TO_F32 r0, r0^.h1`, then
+         * `LD_VAR_BUF_IMM ... index:0x10` and the 8.8 chain). Two such
+         * loads have no reference */
+        Some(t) if t.cube.is_none() && !t.proj && (coord.is_some() || coord_raw.is_some()) => {
+            let bias_loads = raw_bias.map(|l| l.and_then(|(loc, c)| index(f, loc, c).ok().map(|(k, _)| k)));
+            let mut late = None;
+            for k in coord_loads.into_iter().chain(bias_loads).flatten() {
+                let alone = conv_order.at_load[k as usize][0] == NO_LANE
+                    && !conv_order.at_store[..conv_order.n].iter().any(|s| s.0 == k);
+                match late {
+                    _ if !alone => {}
+                    None => late = Some(k),
+                    Some(j) if j == k => {}
+                    Some(_) => return Err(MaliError::FsVaryingLoad),
+                }
+            }
+            late
+        }
         Some(TexLookup { coord: TexCoord::Varying(_), load: Some(k), bias, .. })
             if bias != Val::Undef
                 && raw_bias == [None; 2]
@@ -813,6 +901,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 .flatten()
                 .chain(proj.into_iter().flatten())
                 .any(|(loc, c)| index(f, loc, c).is_ok_and(|(j, _)| j as usize == k))
+            || coord_loads.contains(&Some(k as u8))
     };
     for (k, v) in f.varyings[..f.nvar].iter().enumerate() {
         let at_store = conv_order.at_store[..conv_order.n].iter().any(|s| s.0 as usize == k);
@@ -1010,7 +1099,28 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         P::Leaf(Leaf::MkInt { k, c, add: Some(_), .. }) => Some((k, c)),
         _ => None,
     });
+    /* a computed 2D coordinate's pair widened before its bias's tree: the
+     * coordinate argument's `f2f32`s are instructions before the bias
+     * argument's (deqp_texmiscres_tk_rnd_bias_sum_dead_cubes:
+     * `FADD_IMM.v2f16`, the two `F16_TO_F32`, then the bias's `FADD.f32
+     * r2.h0` and `FADD.v2f16`). A bias made in a statement of its own
+     * between the coordinate's and the look-up has no reference: Mesa's
+     * `f2f32`s then stand at the call, after it */
+    let mut bias_tree = [false; MAX_PAIRS];
+    if let Some(b) = bias16.and_then(CubeLane::node) {
+        mark(&pr, b, &mut bias_tree);
+    }
+    let mut coord_wide = None::<[Src; 2]>;
     for &(_, _, what, x) in events.iter() {
+        if let (NODE, Some((r, true)), None) = (what, coord, coord_wide) {
+            if bias_tree[x as usize] && !bias_tree[r as usize] && val[r as usize].is_some() {
+                let w = operand(&pr, r, &lv, &val)?;
+                let wide = Row { op: Alu::F2f32, bits: 32, width: 1 };
+                let a = Src::ssa(row(p, &mut rows, wide, &[w.swz(Swz::H00)])?);
+                let b = Src::ssa(row(p, &mut rows, wide, &[w.swz(Swz::H11)])?);
+                coord_wide = Some([a, b]);
+            }
+        }
         /* a lazy conversion before the first operation that reads it, and
          * every one left before any other event that reads lanes (a
          * load, and another load's conversion at a later variable's first
@@ -1032,6 +1142,15 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         [l[0], l[1], None, None]
                     }
                 };
+                /* a computed coordinate's root: each variable's `f2fmp`
+                 * stands at its first read, the first operand's first
+                 * (deqp_tc5_rnd_148's `vec2(d, c) * b`: `FADD.f32 r2.h0` of
+                 * `d`, then `V2F32_TO_V2F16` of `b`) */
+                if coord == Some((x, true)) {
+                    for &s in &srcs[..ar] {
+                        flush(p, &mut lv, &mut rows, &|k, c| lanes(s).contains(&Some((k, c))))?;
+                    }
+                }
                 let reads = |k: u8, c: u8| srcs[..ar].iter().any(|&s| lanes(s).contains(&Some((k, c))));
                 flush(p, &mut lv, &mut rows, &reads)?;
             }
@@ -1075,18 +1194,85 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     }
                 };
                 let mut staging = [Src::NULL; 3];
+                /* a computed 2D coordinate's bias word, third: the bias's
+                 * own `f2f32` after the coordinate's, the load only the
+                 * look-up reads ([`late_load`]), then the 8.8 chain
+                 * ([`bias_word`]; deqp_texmiscres_tk_rnd_bias_sum_dead_cubes,
+                 * deqp_tex2dc_rnd_prod_bias_lane) */
+                let bias_2d = |p: &mut Prog<'_>,
+                               lv: &mut Leaves,
+                               rows: &mut u128,
+                               staging: &mut [Src; 3],
+                               widened: Option<Src>|
+                 -> Result<usize, MaliError> {
+                    /* the load stands at its first reader: the bias's
+                     * chain when a lane of it is the bias, else the
+                     * look-up itself, after the chain (deqp_tex2dc_uni_bias
+                     * _const_lane: `F16_TO_F32 r0, u2.w0.h0`, the chain,
+                     * then `LD_VAR_BUF_IMM`) */
+                    let bias_reads = |k: u8| {
+                        raw_bias.into_iter().flatten().any(|(loc, c)| index(f, loc, c).is_ok_and(|(j, _)| j == k))
+                    };
+                    if let Some(k) = late_load.filter(|&k| bias_reads(k)) {
+                        load(p, f, k as usize, lv)?;
+                    }
+                    let n = match bias_src(p, f, x, lv, rows, ubo, widened)? {
+                        Some(b) => {
+                            staging[2] = bias_word(p, rows, b)?;
+                            3
+                        }
+                        None => 2,
+                    };
+                    if let Some(k) = late_load {
+                        load(p, f, k as usize, lv)?;
+                    }
+                    Ok(n)
+                };
                 let n = match (coord, cube) {
                     (Some((r, false)), _) => {
                         let x = f2f32(p, &mut rows, operand(&pr, r, &lv, &val)?.swz(Swz::H00))?;
                         staging[..2].copy_from_slice(&[x, x]);
-                        2
+                        let widened = widen(p, &mut rows)?;
+                        bias_2d(p, &mut lv, &mut rows, &mut staging, widened)?
                     }
                     (Some((r, true)), _) => {
-                        let w = operand(&pr, r, &lv, &val)?;
-                        let x = f2f32(p, &mut rows, w.swz(Swz::H00))?;
-                        let y = f2f32(p, &mut rows, w.swz(Swz::H11))?;
+                        let [x, y] = match coord_wide {
+                            Some(w) => w,
+                            None => {
+                                let w = operand(&pr, r, &lv, &val)?;
+                                let x = f2f32(p, &mut rows, w.swz(Swz::H00))?;
+                                [x, f2f32(p, &mut rows, w.swz(Swz::H11))?]
+                            }
+                        };
                         staging[..2].copy_from_slice(&[x, y]);
-                        2
+                        let widened = widen(p, &mut rows)?;
+                        bias_2d(p, &mut lv, &mut rows, &mut staging, widened)?
+                    }
+                    /* a coordinate of fp32 words ([`coord_2d_raw`]): the
+                     * bias's word first, then the loads' words and the
+                     * constants as they are */
+                    (None, None) if coord_raw.is_some() => {
+                        let mut ints = [None; 2];
+                        for (i, l) in ints.iter_mut().zip(coord_raw.into_iter().flatten()) {
+                            if let CoordLane::Int { base, comp } = l {
+                                let s = [Src::of(Idx::Ubo { base, comp })];
+                                *i = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?));
+                            }
+                        }
+                        let widened = widen(p, &mut rows)?;
+                        let n = bias_2d(p, &mut lv, &mut rows, &mut staging, widened)?;
+                        for (i, l) in coord_raw.into_iter().flatten().enumerate() {
+                            staging[i] = match l {
+                                CoordLane::F32(c) => Src::of(Idx::Const(c)),
+                                CoordLane::Int { .. } => ints[i].ok_or(MaliError::Defect(Defect::IrIndex))?,
+                                CoordLane::Input(loc, c) => {
+                                    let (k, l) = index(f, loc, c)?;
+                                    let w = lv.raw[k as usize][l as usize & 3];
+                                    Src::ssa(w.ok_or(MaliError::Defect(Defect::IrIndex))?)
+                                }
+                            };
+                        }
+                        n
                     }
                     /* each lane to fp32 (`F16_TO_F32 r1, r0.h0`, `r0^.h1`,
                      * `u2.w1.h0`), then the descriptor; raw lanes as they
