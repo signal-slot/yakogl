@@ -365,6 +365,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         var_live_key: [u32::MAX; MAX_VARYINGS],
         var_comps: [0; MAX_VARYINGS],
         folded: [0; MAX_VARYINGS],
+        zero_kept: [0; MAX_VARYINGS],
         split: [Val::Undef; 8],
         nsplit: 0,
         hp_at_fp16: false,

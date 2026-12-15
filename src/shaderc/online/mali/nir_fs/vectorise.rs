@@ -939,6 +939,15 @@ pub(super) fn vectorise(
                      * deqp_fclane3_mat_unary_addition_dynamic_lowp_mat2:
                      * `MKVEC.v2i16 r0, r0^.h1, r1^.h1`) */
                     P::Leaf(Leaf::Lanes { k, c: i, e: k, d: j })
+                } else if i / 2 != j / 2 && v != w && f.zero_kept.iter().any(|&m| m != 0) {
+                    /* two varyings' lanes in two words of one compacted
+                     * load, beside a lane the walk folded from a product by
+                     * ±0.0 whose varying the load keeps ([`Fs::zero_kept`]):
+                     * the `vec2` of the halves of the two words' conversions
+                     * (random.basic_expression.fragment.49's `vec2(e, d)`
+                     * of the load of `g, d, e, f`: Mesa's `MKVEC.v2i16 r1,
+                     * r2.h0, r0.h0`, link_varyread_bx49) */
+                    P::Leaf(Leaf::Lanes { k, c: i, e: k, d: j })
                 } else {
                     return Err(MaliError::ColourForm);
                 }
