@@ -103,14 +103,14 @@ pub(super) fn zero_to_one(v: Val) -> bool {
 /// `fmin(fmax(a, b), 1.0)` `fsat(fmax(a, b))` (the `FMIN.f32.clamp_0_1` and
 /// `FMAX.f32.clamp_0_1` of the reference: opt.rs folds the saturate into
 /// its producer). The node an outer rule replaces is left to [`dce`]. A
-/// bound is a constant: two computed operands are a plain `FMAX`/`FMIN`
-/// no vertex reference draws.
+/// bound is a constant: two computed operands, which reach here only
+/// mediump, are [`vs_minmax16`]'s.
 pub(super) fn vs_clamp(vs: &mut Nir<'_>, a: AluOp, p: Val, q: Val) -> Result<Val, MaliError> {
     let u = Val::Undef;
     let (x, k) = match (p, q) {
         (_, Val::Const(_)) => (p, q),
         (Val::Const(_), _) => (q, p),
-        _ => return Err(MaliError::Arithmetic),
+        _ => return vs_minmax16(vs, a, p, q),
     };
     let inner = vs_alu_of(vs, x);
     if a == AluOp::Fmax {
@@ -141,6 +141,34 @@ pub(super) fn vs_clamp(vs: &mut Nir<'_>, a: AluOp, p: Val, q: Val) -> Result<Val
         }
         _ => vs.alu(Alu::Fmin, x, k, u),
     }
+}
+
+/// A vertex `fmax(p, q)` or `fmin(p, q)` of two computed operands that
+/// reaches [`vs_clamp`]: the walk takes a highp one as a plain fp32
+/// `FMAX`/`FMIN` before it, so this is a mediump (or lowp) one, which
+/// lower_precision makes an fp16 operation of the operands' narrowed
+/// lanes (deqp_arith_op_common_clamp_vs_mediump's `clamp(in0, in1, in2)`:
+/// `FADD.f32 r0.h0, r2^, 0x0.neg` and `FADD.f32 r1.h0, r1^, 0x0.neg`, then
+/// `FMAX.v2f16 r0, r0^.h00, r1^.h00` and `FMIN.v2f16 r0, r0^.h00, r1^.h00`
+/// of the third operand's half). An operand is an fp16 value (one widened
+/// for this fp32 walk read back as its half: the `fmax` the `fmin` of a
+/// clamp reads) or a mediump attribute's 32-bit lane, narrowed alone
+/// (`f2f16`, CSE'd); any other 32-bit operand keeps the refusal.
+fn vs_minmax16(vs: &mut Nir<'_>, a: AluOp, p: Val, q: Val) -> Result<Val, MaliError> {
+    let u = Val::Undef;
+    let half = |vs: &mut Nir<'_>, v: Val| -> Result<Val, MaliError> {
+        match vs_lane16(vs, v, true) {
+            Some(h) if vs_is_f16(vs, h) => Ok(h),
+            Some(l @ Val::Lane(n, _)) if matches!(vs.nodes[n as usize].kind, Kind::Input { .. }) => {
+                Ok(Val::Lane(vs_node16w(vs, Alu::F2f16, [l, u, SCALAR_F2F16], 1)?, 0))
+            }
+            _ => Err(MaliError::Arithmetic),
+        }
+    };
+    let x = half(vs, p)?;
+    let y = half(vs, q)?;
+    let op = if a == AluOp::Fmax { Alu::Fmax } else { Alu::Fmin };
+    Ok(Val::Lane(vs_node16w(vs, op, [x, y, u], 1)?, 0))
 }
 
 /// One side of a product of dEQP's mediump `compare_float` results

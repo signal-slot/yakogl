@@ -83,6 +83,12 @@ const LOWERED: &[&str] = &[
     "op_common_max_vs_highp",
     "op_common_min_vs_highp",
     "op_common_sign_vs_highp",
+    /* plan #494 fix-c1-vminmax: mediump vertex `min`, `max`, `clamp` of two
+     * computed scalars, Mesa's `FMAX.v2f16` / `FMIN.v2f16` of the narrowed
+     * halves (nir/div_clamp.rs `vs_minmax16`, tests/mali_c1_vminmax.rs) */
+    "op_common_clamp_vs_mediump",
+    "op_common_max_vs_mediump",
+    "op_common_min_vs_mediump",
     /* arith step 1b: `sin`, `cos`, `log2` of a mediump varying's lane, the
      * fp32 kernel on the load's own word and the result narrowed; `tan`'s
      * shared reduction and tables; `log`'s fp16 product after the
@@ -520,7 +526,6 @@ fn op_common_clamp_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_clamp_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_common_clamp_vs_mediump");
 }
@@ -551,7 +556,6 @@ fn op_common_max_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_max_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_common_max_vs_mediump");
 }
@@ -572,7 +576,6 @@ fn op_common_min_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_min_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_common_min_vs_mediump");
 }
