@@ -94,3 +94,177 @@ No glmark2 scene changes: fea0 is the only glmark2 shader with an
 - Scalar locals selected on a computed compare (`cond_sequence.frag`)
   would compile Mesa's way if `cmp_node` took computed compares through
   `mask_node`; no reference case is committed for it.
+
+## 5. ideas fs 1aca: a lone lane of a flattened early-return chain
+
+Design only (plan #508 study-lane-ideas); the lowering is fix-lane-ideas.
+glmark2's ideas scene (scene 20) has a lit-lamp fragment shader, fs 1aca. It
+is refused at FRAGCOLOR_LANE ("a gl_FragColor lane other than the varying's
+own lane or a constant"). Its INT_VALUE step is in docs/notes/mali-ideas.md
+section 4. Its whole text is `gm2_ideas_3`. The references for this step are
+the original reductions `tools/mali/testdata/gm2_ideaslane_1..7`: Mesa 26.2.1
+panfrost on drm-shim with `--uniform-values`, each with its `.nir.sha`. All
+seven share one vertex shader, which hands over `v_eye` (a vec4 whose w can be
+0.0), `v_nrm` and `v_dir`. The fragment shaders call one function of two
+vec4s with three early returns (`p.w == 0.0 && q.w == 0.0`, `p.w == 0.0`,
+`q.w == 0.0`, else `q.xyz / q.w - p.xyz / p.w`). This is the function c565 and
+1aca share.
+
+### 5.1 The form
+
+After inlining and unrolling, each colour lane reaches one IR `bcsel` per
+lamp and lane, nested three deep:
+
+```text
+bcsel(iand(feq(p.w, 0), feq(q.w, 0)), q.x - p.x,
+      bcsel(feq(p.w, 0), -p.x,
+            bcsel(feq(q.w, 0), q.x, q.x * rcp(q.w) - p.x * rcp(p.w))))
+```
+
+Here `p` is the varying `v_eye` and `q` is a uniform vec4 (in 1aca, a lamp's
+position, which the struct array copies from a uniform). The masks are
+16-bit fp16 compares, and the outer one is BOOL_AND's 16-bit `iand`. In our IR
+all three selects are 16-bit nodes. 1aca's colour reads each lane of the chain
+**alone**: normalize's dot, the reflect, and the diffuse and specular dots read
+one lane at a time. So `lane_tree` (`nir_fs/lane_tree.rs`) meets the outer
+`Bcsel` as a lone lane. It has an arm for a `Bcsel` on an fp16 `Fcmp` mask
+(any sides) and an arm for one on an `Iand` mask whose sides are both
+constants. This node has an `Iand` mask and computed sides, so it falls to the
+last arm, `_ => ColourForm`.
+
+The reductions locate it. An instrumented scratch build (not committed) gave
+these verdicts:
+
+| reference | shape | our first refusal |
+|---|---|---|
+| gm2_ideaslane_6 | the chain dotted with `v_nrm`: each lane read alone | FRAGCOLOR_LANE, the outer `Bcsel` in `lane_tree` (1aca's place) |
+| gm2_ideaslane_7 | three lamps of a local array set from three uniforms, a loop with a constant bound, the clamped diffuse sum of each normalised chain | FRAGCOLOR_LANE, the same node |
+| gm2_ideaslane_5 | _7 with the specular term (`reflect`, `pow(max(0.0, dot(r, v_dir)), 12.0)`): 1aca without its struct | FRAGCOLOR_LANE, the same node; the refused node's IR tree is 1aca's node for node |
+| gm2_ideaslane_2 | the chain as the colour's rgb | FS_OPERAND: `lane_tree` → `pair_node` → `vectorise` → `cmp_node` of the `iand` mask |
+| gm2_ideaslane_3, _4 | _2 normalised, a diffuse term (and a specular one) of one lamp | FS_OPERAND, the same place |
+| gm2_ideaslane_1 | one early return only (`p.w == 0.0`), the colour's rgb | FRAGCOLOR_LANE in `divided_pair` (`lanes.rs`): the quotient pair as a colour, another form |
+
+In _2.._4 the chain's x and y lanes are reached as a pair, and the pair route
+refuses the `iand` mask (`cmp_node` takes only an `Fcmp`). That is ideas fs
+c565's family (FS_OPERAND, study-op-ideas, docs/notes/mali-ideas.md) and not
+this item's.
+
+### 5.2 What Mesa draws
+
+Mesa's precision differs by level of the chain (gm2_ideaslane_2's
+`NIR_DEBUG=print_fs`). The function's return value is an fp32 out-parameter:
+every `return` stores `f2f32` of an fp16 value, and the caller narrows the
+result with `f2fmp`.
+
+1. The first `nir_opt_peephole_select` of `gl_nir_opts` has
+   `gl_nir_linker.c:94-99` limit 8. It flattens the two inner `if`s, whose
+   blocks are small, into **32-bit** `bcsel`s of the `f2f32` sides. The outer
+   `if` stays: its else block holds the inner selects and the divisions, more
+   than 8 instructions.
+2. `nir_opt_phi_precision` (`gl_nir_linker.c:101`) narrows the outer `if`'s
+   phi, because its only use is the caller's `f2fmp`. The then side drops its
+   `f2f32`, and the else side gets an `f2fmp` of the inner fp32 select.
+3. Bifrost's peephole (`bifrost_nir.c:234-239`, limit 64) flattens the outer
+   `if` into a **16-bit** `bcsel` on the 16-bit `iand`.
+
+The NIR at selection, one lane (gm2_ideaslane_2's fs):
+
+```text
+32  %31 = i2i32 %11                    q.w == 0.0, widened (one per select, CSE'd at selection)
+32  %32 = bcsel_pan %31, %3, %28       %3 = f2f32 q.x, %28 = f2f32 (q.x * rcp(q.w) - p.x * rcp(p.w))
+32  %38 = bcsel_pan %37, %17, %32      %17 = f2f32 (-p.x), %37 = i2i32 (p.w == 0.0)
+16  %43 = f2f16 %38
+16  %46 = bcsel_pan %12, %15.x, %43    %12 = iand (16-bit), %15 = q.xy - p.xy (fp16 pair)
+```
+
+Selection, per lane (gm2_ideaslane_6's fs):
+
+```text
+FCMP_OR.v2f16.eq.m1 r4, u2.w1.h11, 0x0, 0x0        q.w == 0.0
+F16_TO_F32 r5, u2.w1.h0                             q.z widened
+S16_TO_S32 r6, r4.h0                                the mask widened, once for three lanes
+CSEL.u32.eq r3, r6, 0x0, r3^, r5^                   inner select, fp32: q.z if q.w == 0.0, else the quotient
+...
+FCMP_OR.v2f16.eq.m1 r7, r2.h11, 0x0, 0x0            p.w == 0.0
+S16_TO_S32 r8, r7.h0
+CSEL.u32.eq r3, r8, 0x0, r3^, r6^                   middle select, fp32, else side the inner one
+LSHIFT_AND.v2i16 r4, r7^.h00, 0x0.b00, r4^          the && (BOOL_AND)
+FADD.v2f16 r2, u2.w1.h00, r2^.neg.h00               q.z - p.z
+FADD.f32 r3.h0, r3^, 0x0.neg                        the fp32 chain narrowed
+MUX.v2i16 r2, r3^.h00, r2^.h00, r4.h00              outer select, fp16, one lane
+```
+
+The facts the lowering must reproduce:
+
+- **Arms.** `-p` and `q.xy - p.xy` are fp16 pairs (`FADD.v2f16 r6, r0.neg,
+  0x0.neg`; `FADD.v2f16 r0, u2.w0, r0^.neg`), and z is a lane alone
+  (`.neg.h00`). Each division is the fp16 `FRCP.f16` of the w lane, then an
+  `FMA.v2f16` by its `.h00` (one per quotient pair), and the difference is the
+  second quotient's `FMA.v2f16 .., r1^.neg`. Each fp32 side is `F16_TO_F32` of
+  its half (`.h0` / `.h1`). A uniform side is widened straight from the FAU
+  word (`F16_TO_F32 r5, u2.w1.h0`).
+- **Inner selects.** These are `CSEL.u32.eq mask32, 0x0, else, then`, one per
+  lane. The mask is `S16_TO_S32` of the fp16 compare's low half, one per
+  compare, shared by the three lanes of that level (`select_highp.rs`'s
+  `i2i32` of a 16-bit mask under a 32-bit `bcsel_pan` is the same rule,
+  fbload_predif_fs_coord).
+- **Outer select.** The fp32 result is narrowed with `FADD.f32 rN.h0, rN^,
+  0x0.neg`. Then comes one `MUX.v2i16 dst, narrowed.h00, then.hXX, iand.h00`
+  per lane. It is **not** vectorised: x, y and z are three MUXes. The then
+  side is a half of the `q - p` pair (`r0.h11` for y, `r0^.h00` for x).
+- **Readers.** A reader that wants pairs gets them with `MKVEC.v2i16` after
+  the MUXes (gm2_ideaslane_2: the colour words; gm2_ideaslane_5:
+  normalize's `MKVEC.v2i16 r4, r4^.h0, r7^.h0`). Readers that take lanes
+  alone (dots, `FRSQ.f16` of a dot) read the MUX's `.h00`.
+- **Several lamps (_5, _7, 1aca).** Mesa CSEs what the lamps share: `p.w ==
+  0.0`, its `S16_TO_S32`, `-p`, and `p.xyz * rcp(p.w)`. Each lamp keeps its
+  own `q.w == 0.0`, its quotient and its `LSHIFT_AND`. The three chains are
+  scheduled side by side: all the inner CSELs, then the middle ones, then
+  each lamp's narrowing and MUXes.
+
+### 5.3 The rule (fix-lane-ideas)
+
+1. **Mark the levels.** When the walk flattens a function's early-return
+   chain whose result is a returned value (an fp32 out-parameter at the
+   front end), the selects that Mesa's first peephole round makes (inner
+   `if`s whose sides fit `PEEPHOLE_LIMIT_GL`) are **fp32**: a `bcsel` of
+   widened sides on the `i2i32` of the fp16 mask. The outermost `if` of the
+   chain is **fp16** when the first round leaves it (its side over the limit)
+   and `nir_opt_phi_precision` narrows it. That is the case when its only
+   reader is the caller's narrowing, which a mediump caller always does.
+   Today all three are 16-bit nodes. They need a width the walk records, or a
+   rewrite in the fragment pipeline, before `lane_tree`. A chain whose outer
+   `if` also fits the limit is fp32 at every level and narrowed once
+   (gm2_ideaslane_1: three `CSEL.u32.eq`, then `FADD.f32 r.h0`).
+2. **A `lane_tree` arm** for a lone lane of the fp16 outer `Bcsel` on a
+   16-bit `Iand` mask with computed sides: the mask `LSHIFT_AND.v2i16` (the
+   existing `iand` arm's two `Fcmp` nodes), the then side's lane, the else
+   side as the fp32 chain narrowed (`FADD.f32 .h0`), `P::Op(Bcsel, ..)` of
+   one lane. Extend the existing constant-sides `Iand` arm rather than adding
+   a parallel one.
+3. **A one-lane fp32 select** below it: `CSEL.u32.eq` of `S16_TO_S32` of the
+   compare, with `F16_TO_F32` of each fp16 side. Take this from
+   `select_highp.rs`'s widened-mask code, so the mask is widened once per
+   compare and CSE'd over the lanes and lamps.
+4. **Pairs of the arms.** `-p`, `q - p` and the quotients stay fp16 pair
+   operations. Each lane of the chain reads its half; it does not get an
+   operation of its own.
+
+The checks are byte-equality of gm2_ideaslane_6 first (one lamp, lone lanes),
+then _7 and _5. `tests/mali_int_value_ideas.rs` pins 1aca's and
+gm2_cf_constloop_struct_fs's FRAGCOLOR_LANE, so the fix moves those pins and
+regenerates 1aca's line of `tests/fixtures/mali_glmark2_verdicts.txt` in its
+own commit.
+
+### 5.4 What stays refused
+
+- gm2_ideaslane_2..4 (a pair of the chain's lanes through `vectorise`) stay
+  FS_OPERAND. That is c565's form, study-op-ideas. The arm of 5.3 takes the
+  lone lane only.
+- gm2_ideaslane_1: the quotient pair as the colour (`divided_pair`) is a
+  form of its own, with no owner.
+- A chain whose outer `if` is under another kept `if`, a chain with no
+  `iand` at the top, and a select whose fp32 result is read at fp32 (a
+  highp caller) have no reference here.
+- 1aca's struct array and loop add no form: once unrolled, they are 1aca's
+  node for node in gm2_ideaslane_5.
