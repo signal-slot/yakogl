@@ -12,10 +12,15 @@
 //!
 //! No byte-compare passes yet. random.79's reference
 //! (`tools/mali/testdata/deqp_newtext_values_random79`, Mesa 26.2.1's G610
-//! drm-shim, `--zero-uniforms`; `tests/mali_deqp_newtext.rs` keeps it) is
+//! drm-shim, `--zero-uniforms`; `tests/mali_deqp_newtext.rs` keeps it) was
 //! refused next with "an integer or boolean value" (the vsuniarr2
 //! compare-chain IntValue, `nir.rs` `vs_chain_step`, plan #377
-//! lower-vsuniarr2-rest), which [`random79_is_past_the_tables`] pins.
+//! lower-vsuniarr2-rest). Since plan #494 fix-vs-chain-member16 the chain
+//! goes to the mixed worklist model, and the shader stops at the vertex
+//! NIR's node table instead (nir/nodes.rs `MAX_NODES`: each of its
+//! statements leaves its tree in the order until DCE), whose refusal has
+//! the front end's `TooManyValues` text; [`random79_is_past_the_tables`]
+//! pins it.
 //! random.3 has no reference and no pair in the tree: `gl_ref.py` cannot
 //! draw its struct sampler members (spike-res2-3), and its pair is in no
 //! committed log. So the tables themselves are checked with made shaders
@@ -30,10 +35,12 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal random.79 stops at once past the tables (`MaliError::IntValue`).
-const TEXT_INTVALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
-/// The tables' own refusals, which random.79 no longer meets.
-const TEXT_VALUES: &str = "a shader of more than 2048 IR values";
+/// The refusal random.79 stops at once past the front end's tables: the
+/// vertex NIR's node table (`MaliError::TooManyValues`, the text of the
+/// front end's own value table too).
+const TEXT_NODES: &str =
+    "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
+/// The locals table's own refusal, which random.79 no longer meets.
 const TEXT_LOCALS: &str = "a shader with more than 256 local variables";
 
 const FS: &str = "precision highp float; void main() { gl_FragColor = vec4(1.0); }";
@@ -50,16 +57,17 @@ fn vs(n: usize) -> String {
     format!("attribute vec4 p; void main() {{ {} gl_Position = p; }}", dead(n))
 }
 
-/// `uniform_api.random.79`: past `MAX_VALUES` and `MAX_LOCALS`, its next
-/// refusal is the vertex compare chain's integer value.
+/// `uniform_api.random.79`: past `MAX_VALUES` and `MAX_LOCALS` and past the
+/// vertex compare chain's integer value, its next refusal is the vertex
+/// NIR's node table (the later TooManyValues item of plan #494).
 #[test]
 fn random79_is_past_the_tables() {
     let r = mali_ref::Reference::load("deqp_newtext_values_random79");
     match mali_ref::compile_pair(&r.vs, &r.fs) {
         Ok(_) => panic!("random.79 now compiles: byte-compare it (mali_deqp_newtext values_random79)"),
         Err(e) => {
-            assert!(!e.contains(TEXT_VALUES) && !e.contains(TEXT_LOCALS), "random.79 still meets a table: {e}");
-            assert!(e.contains(TEXT_INTVALUE), "random.79: expected {TEXT_INTVALUE:?}, got: {e}");
+            assert!(!e.contains(TEXT_LOCALS), "random.79 still meets the locals table: {e}");
+            assert_eq!(e, TEXT_NODES, "random.79: expected the node table's refusal");
         }
     }
 }

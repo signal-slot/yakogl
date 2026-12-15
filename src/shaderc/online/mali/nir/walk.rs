@@ -2907,5 +2907,6 @@ pub(super) fn walk<'s>(
             && !vs.uses(id).all(|(u, _)| vs.nodes[u as usize].bits == 16)
     })?;
     vs_mask_compares(&mut vs);
+    move_compares16_late(&mut vs, scratch)?;
     Ok(vs)
 }

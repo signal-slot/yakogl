@@ -1325,3 +1325,47 @@ lowering can be compared to them (`mixm16odd`'s remake would be
 on a corpus generated from `$GLMARK2_SRC`: 60 of 69 shaders compile, 27 of
 33 scenes compile-clean, no verdict changed): no glmark2 shader has a
 struct's matrix member.
+
+### The guard lifted (plan #494 fix-vs-chain-member16)
+
+`vs_chain_step` (nir/chain_step.rs) no longer asks for the one measured
+arrangement: a statement chain beside a struct's mediump matrix member
+takes `vs_model_mixed` whatever its leaves' order. Three causes stood
+behind the `IrIndex` defect and the first differences once the guard was
+open; each is fixed where Mesa does it:
+
+- nir/narrowings.rs, `pair_narrowings`: two scalar `fadd`s of a constant
+  on the lanes of one joined narrowing become one two-lane `fadd` right
+  after the earlier one, as `nir_opt_vectorize` puts it
+  (nir_opt_vectorize.c:560, `nir_after_instr(&alu1->instr)`). The old
+  placement at the later one moved the readers in between after it in
+  reverse order, so a reader could stand before what it reads and `dce`
+  dropped its sources (`mixm16`'s `IrIndex`).
+- nir/model_mixed.rs, `move_compares16_late`: the compile's second
+  `nir_move_comparisons` run, after `pan_nir_lower_bool_to_bitsize`. A
+  16-bit mask operation reads a 32-bit compare second through an `i2i16`,
+  so that compare keeps its place and the 16-bit compare read first sinks
+  past it (`deqp_intvalvs_rnd94`: the `ivec2`'s `ICMP_OR.u32.eq`, then
+  `FCMP_OR.v2f16.lt`, then `LSHIFT_AND.v2i16`).
+
+What still differs from Mesa beside a matrix member, each outside the
+chain model:
+
+- `deqp_intvalvs_rnd2` (`random.2`): an `inot` and a vector's `ieq` that
+  stood right before their `iand` keep their order in Mesa's two runs of
+  `nir_move_comparisons`; the vertex walk's one run and its `inot` move
+  (nir/walk.rs) put the `inot` last.
+- `deqp_ivtex_rand6` (`random.6`): Mesa pushes the first word of a struct
+  array's `mat4` member in a later FAU slot and pairs the column's words
+  around it.
+- `deqp_intval_uniapi_mixvec` (`random.41`): a column's `MKVEC.v2i16`s
+  read by two-lane `fadd`s stand each before its own reader in Mesa;
+  `rebuild_together` (nir/opt_move.rs) keeps them together, as Mesa does
+  for readers of single lanes.
+- `deqp_ivtex_rand21`, `deqp_ivtex_rand79` and `uniform_api.random.79`
+  (`deqp_newtext_values_random79`): the vertex NIR's node table
+  (`MAX_NODES`), where every statement's tree stays until DCE.
+- `deqp_ivtex_rand24` (`random.24`): refused in the fragment shader (a
+  cube array element); its vertex shader compiles with other words, not
+  looked into beyond the cube element's descriptor (the TexArrayElement
+  item).

@@ -26,6 +26,15 @@
 //! docs/notes/mali-cube-noseam.md), other words than Mesa's, so the
 //! byte-compares are ignored there and the ES 3.0 rows pin them.
 //!
+//! Plan #494 fix-vs-chain-member16 lets the chains beside a struct's
+//! mediump matrix member into nir/chain_step.rs's mixed worklist model
+//! (`vs_model_mixed`) whatever their leaf order: `rand25`'s and `rand94`'s
+//! vertex shaders are byte-equal to Mesa's (their fragment shaders refuse),
+//! `rand6` compiles with other words (Mesa pushes the `mat4` member's first
+//! word in another FAU slot, so its narrowings pair otherwise), and
+//! `rand21` and `rand79` stop at the vertex NIR's node table (nir/nodes.rs
+//! `MAX_NODES`: every statement's tree stays until DCE).
+//!
 //! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
 //! holds its whole refusal text ([`REFUSED`]); the lowering that lifts one
 //! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
@@ -39,7 +48,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 const FRAG_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TOO_LARGE: &str =
@@ -50,26 +58,25 @@ const CUBE_ELEMENT: &str =
 /// The byte-equal references (full names).
 const LOWERED: &[&str] = &["deqp_ivtex_arrinstruct", "deqp_ivtex_nested", "deqp_ivtex_structinarr"];
 
-/// The references that compile with other words than Mesa's: none.
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's.
+const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
-/// shader's (`INT_VALUE`: a chain I1 does not lower, `TOO_LARGE`), or the
-/// fragment shader's once the vertex shader compiles.
+/// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
+/// compiles.
 const REFUSED: &[(&str, &str)] = &[
-    ("deqp_intval_uniapi_mixvec", INT_VALUE),
+    ("deqp_intval_uniapi_mixvec", CUBE_ELEMENT),
     ("deqp_intval_uniapi_texmixed", FRAG_LANE),
-    ("deqp_ivtex_rand21", INT_VALUE),
-    ("deqp_ivtex_rand24", INT_VALUE),
-    ("deqp_ivtex_rand25", INT_VALUE),
+    ("deqp_ivtex_rand21", TOO_LARGE),
+    ("deqp_ivtex_rand24", CUBE_ELEMENT),
+    ("deqp_ivtex_rand25", FRAG_LANE),
     ("deqp_ivtex_rand29", FRAG_LANE),
     ("deqp_ivtex_rand3", TOO_LARGE),
     ("deqp_ivtex_rand37", FRAG_LANE),
-    ("deqp_ivtex_rand6", INT_VALUE),
     ("deqp_ivtex_rand72", FRAG_LANE),
-    ("deqp_ivtex_rand79", INT_VALUE),
+    ("deqp_ivtex_rand79", TOO_LARGE),
     ("deqp_ivtex_rand82", CUBE_ELEMENT),
-    ("deqp_ivtex_rand94", INT_VALUE),
+    ("deqp_ivtex_rand94", FRAG_LANE),
 ];
 
 /// A fragment shader that reads the cases' varying and nothing else.
@@ -127,6 +134,46 @@ fn rand37_vertex_matches() {
     let d: Vec<String> =
         mali_ref::differences_members(&r, &pair, true).into_iter().filter(|l| !l.starts_with("fs")).collect();
     assert!(d.is_empty(), "rand37's vertex shader differs from its reference:\n{}", d.join("\n"));
+}
+
+/// The vertex shader of `uniform_api.random.{n}`, whose own fragment shader
+/// is still refused ([`REFUSED`]), against a plain one: byte-equal to
+/// Mesa's position and varying programs, their facts and FAU words.
+fn vertex_matches(n: u32) {
+    let name = format!("deqp_ivtex_rand{n}");
+    let r = mali_ref::Reference::load(&name);
+    let pair = mali_ref::compile_pair(&r.vs, PLAIN_FS).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
+    let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    assert!(d.is_empty(), "{name}'s vertex shader differs from its reference:\n{}", d.join("\n"));
+}
+
+/// `uniform_api.random.25`: four structs of a `vec4`, two `ivec3`, a
+/// `bvec3`, a `sampler2D` look-up and a `mat2` member, one chain of 24
+/// factors beside the `mat2` members (plan #494 fix-vs-chain-member16).
+#[test]
+fn rand25_vertex_matches() {
+    vertex_matches(25);
+}
+
+/// `uniform_api.random.94`: `compare_ivec2`, a struct's `mat4` and `mat2`
+/// members and a `sampler2D` look-up; the `ivec2`'s `ICMP_OR.u32.eq` stands
+/// before the products' `FCMP_OR.v2f16` (nir/model_mixed.rs
+/// `move_compares16_late`). The same shaders as
+/// tests/mali_deqp_intvalvs.rs `rnd94_vertex_matches`.
+#[test]
+fn rand94_vertex_matches() {
+    vertex_matches(94);
+}
+
+/// `uniform_api.random.6` compiles with other words than Mesa's
+/// ([`DIFFERS`]): Mesa pushes the first word of `u_var4[0].m0[1]` (a
+/// struct's `mat4`) in a later FAU slot (`FADD.f32 r1.h0, u23.w0, 0x0.neg`)
+/// and pairs the column's words around it, where this build pushes the
+/// member's words in order.
+#[test]
+#[ignore = "compiles with other words than Mesa's"]
+fn rand6() {
+    mali_ref::assert_matches("deqp_ivtex_rand6");
 }
 
 /// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.

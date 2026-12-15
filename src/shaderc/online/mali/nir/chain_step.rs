@@ -46,12 +46,13 @@ use super::*;
 /// the worklist model with every kind of leaf ([`vs_model_mixed`]: a
 /// scalar `bool == false`, whose `inot` is there before the product is a
 /// select; a vector's `==`; a mix of selects and products;
-/// deqp_intvalvs_multi_nsa27 has them all).
+/// deqp_intvalvs_multi_nsa27 has them all), beside a struct's mediump
+/// matrix member or not.
 ///
 /// What is left is poisoned: an expression's product of mixed kinds, a
-/// factor that is neither, a chain beside a struct's matrix member. A
-/// poisoned chain of up to three factors keeps the pairwise arms; a longer
-/// one, or one with a vector's `==`, has no reference and is refused.
+/// factor that is neither. A poisoned chain of up to three factors keeps
+/// the pairwise arms; a longer one, or one with a vector's `==`, has no
+/// reference and is refused.
 pub(super) fn vs_chain_step(
     vs: &mut Nir<'_>,
     m: &Module<'_>,
@@ -186,15 +187,16 @@ pub(super) fn vs_chain_step(
     };
     /* a statement chain no model above holds, each factor a compare's own
      * select or a product of fp16 compares: the worklist model with every
-     * kind of leaf ([`vs_model_mixed`]) */
-    /* not beside a struct's mediump matrix member ([`member16`]): its
-     * words are narrowed and paired by load pieces ([`pair_narrowings`]),
-     * and this model's order of them beside the boolean leaves has one
-     * reference only, the arrangement [`vs_member16_measured`] names */
+     * kind of leaf ([`vs_model_mixed`]), in any order of them. Beside a
+     * struct's mediump matrix member ([`member16`]) too: the member's
+     * words are narrowed and paired by load pieces ([`pair_narrowings`])
+     * before the model's tree reads them, whatever the leaves' order
+     * (deqp_vsuniarr2_struct_nested, uniform_api.random.74; deqp_intvalvs_rnd94
+     * and _rnd83, deqp_intval_uniapi_mixm16, deqp_ivtex_rand25 and _rand94:
+     * random.94, .83, .8, .25) */
     let boolean = model.is_none()
         && c.stmt
         && !c.pairwise
-        && (!vs.members16 || vs_member16_measured(vs, &c.leaf[..n], c.simple, c.nested))
         && (0..n).all(|k| match c.leaf[k] {
             Mask::Cmp16(..) => vs_model_ok(vs, &c.leaf[k..k + 1]),
             Mask::Zero(_) => c.simple & (1 << k) != 0,
@@ -298,19 +300,4 @@ pub(super) fn mask_eq(a: &[Mask], b: &[Mask]) -> bool {
 /// The expression product whose `fmax` tree has root `root`, the latest.
 pub(super) fn vs_expr_of(vs: &Nir<'_>, root: u16) -> Option<ExprProd> {
     (0..vs.nexpr.min(MAX_EXPRS)).map(|k| vs.exprs[(vs.nexpr - 1 - k) % MAX_EXPRS]).find(|e| e.root == root)
-}
-
-/// The one statement chain beside a struct's mediump matrix member
-/// ([`member16`]) that [`vs_model_mixed`] is measured on, byte-equal to
-/// Mesa 26.2.1's words (deqp_vsuniarr2_struct_nested, dEQP's
-/// uniform_api.random.74; docs/notes/mali-deqp-intval.md section 12): a
-/// float's compare, a bool word's `== false`, the product of the member's
-/// compares and an integer vector's `== 0`, in this order. Any other
-/// arrangement beside such a member has no reference and stays refused.
-pub(super) fn vs_member16_measured(vs: &Nir<'_>, leaf: &[Mask], simple: u32, nested: u32) -> bool {
-    let word = |v: Val| matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize].kind, Kind::Uniform { .. }));
-    simple == 0b1011
-        && nested == 0b0100
-        && matches!(*leaf, [Mask::Cmp16(_, true, a), Mask::Neg(w), Mask::Cmp16(_, false, b), Mask::Zero(_)]
-            if a == b && word(w))
 }
