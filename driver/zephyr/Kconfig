@@ -218,6 +218,54 @@ config YAKOGL_DRV_GPU_PVR_FINE_WAIT
 	  wait spins either way (k_busy_wait), so the finer poll costs no
 	  extra CPU time. The default is tests/pvr_fine_wait_default.rs's contract.
 
+config YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS
+	bool "Re-ring the KCCB doorbell on every millisecond of a fence wait (experiment)"
+	default n
+	help
+	  The render service's fence wait rings the kernel CCB doorbell again
+	  only under the run-time switch pvr_render_wait_rering, and then on
+	  every 8th millisecond. With this option it rings it on every
+	  millisecond of a wait whose fence has not moved, from the first,
+	  whatever the switch says (the yakogl-drivers feature
+	  pvr-rering-every-ms). No command is posted and nothing is logged; a
+	  wait that ends inside its first millisecond is unchanged. An arm of
+	  an A/B run (docs/notes/am62p-slow-terrain.md, candidate 1: does a
+	  doorbell alone end the once-a-frame 20 ms fence); off until a board
+	  run has shown what it does.
+
+config YAKOGL_DRV_GPU_PVR_REPOST_EARLY
+	bool "Re-post a waited kick at YAKOGL_DRV_GPU_PVR_REPOST_MS instead of 20 ms (experiment)"
+	default n
+	help
+	  A fence wait posts the kick posted last once more when the fence has
+	  not moved for 20 ms (pvr_render_wait_repost, on by default: the
+	  firmware sits on a posted kick until another command arrives). With
+	  this option that one re-post happens YAKOGL_DRV_GPU_PVR_REPOST_MS
+	  into the wait (the yakogl-drivers feature pvr-repost-early); the
+	  log line names that millisecond in place of 20. An arm of an A/B
+	  run (docs/notes/am62p-slow-terrain.md, candidate 1).
+
+	  Not shown to be safe. The re-posted command is the same KICK with
+	  the same client-CCB write offsets, so it carries no new work, but
+	  that a second copy does no harm is only what the 20 ms runs saw (a
+	  kick 20 ms old: stalled, or slow). At a few milliseconds the copy
+	  reaches the firmware while the kick is still queued or running, in
+	  every wait that lasts that long and not once a frame; and each KICK
+	  names the render target's cleanup state, whose submitted count the
+	  firmware may raise once more per copy with nothing to execute for
+	  it (read "cleanup sub/exec" in the record). Off until a board run
+	  has shown it idempotent there: pictures, GL errors, HWR and the
+	  re-post count.
+
+config YAKOGL_DRV_GPU_PVR_REPOST_MS
+	int "Millisecond of a fence wait at which the kick is re-posted"
+	depends on YAKOGL_DRV_GPU_PVR_REPOST_EARLY
+	range 1 20
+	default 2
+	help
+	  The fence wait's one re-post happens this many milliseconds in. 20
+	  is the time without YAKOGL_DRV_GPU_PVR_REPOST_EARLY.
+
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
 	help

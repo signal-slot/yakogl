@@ -81,6 +81,19 @@ pvr = []
 # it from CONFIG_YAKOGL_DRV_GPU_PVR_FINE_WAIT, which is on by default on the
 # AM62P since gl_test and glmark2 ran with it (driver/zephyr/Kconfig).
 pvr-fine-wait = ["pvr"]
+# PowerVR fence wait, experiment arm (candidate 1 of
+# docs/notes/am62p-slow-terrain.md): ring the KCCB doorbell again on every
+# millisecond of a wait whose fence has not moved, whatever the run-time
+# switch wait_rering says (gpu::pvr::render::wait_for). Off by default; a
+# Zephyr image takes it from CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS.
+pvr-rering-every-ms = ["pvr"]
+# PowerVR fence wait, experiment arm (the same candidate): the wait's one
+# re-post of the kick posted last happens at YAKOGL_PVR_REPOST_MS ms (the
+# build's environment, 1-20; 2 without it) instead of 20
+# (gpu::pvr::render::WAIT_REPOST_MS). Off by default; a Zephyr image takes
+# it from CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_EARLY and the value from
+# CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_MS.
+pvr-repost-early = ["pvr"]
 # Per-kick timestamps of the PowerVR render service (gpu::pvr::kick_times:
 # submit, MMU invalidate, post, geometry and fragment fence seen, wait), read
 # by the glmark2 sample. Opt-in instrument; a Zephyr image takes it from
