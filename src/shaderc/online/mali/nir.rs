@@ -77,6 +77,7 @@ mod chain16;
 mod chain_step;
 mod class;
 mod cmp16;
+mod const_mat16;
 mod consts;
 mod dce;
 mod div_clamp;
@@ -119,6 +120,7 @@ mod uniforms;
 mod vectorize16;
 mod walk;
 
+use self::const_mat16::vs_const_mat16;
 use self::{
     alu16::*, alu16u::*, chain16::*, chain_step::*, cmp16::*, ffract16::*, fp16::*, ifs::*, ir_dead::*, kept::*,
     kept_end::*, kept_head::*, kj::*, lanes16::*, mask_chain::*, mask_tree::*, model::*, model_mixed::*, ops16::*,

@@ -36,6 +36,10 @@ pub(super) fn vs_alu16u(
     width: usize,
     out: &mut [Val; 4],
 ) -> Result<(), MaliError> {
+    /* K6a: a `const` matrix's column times an attribute lane */
+    if is_const_vec_mat_term(m, a, s) {
+        return vs_const_mat16(vs, a, m, w, s, width, out);
+    }
     let u = Val::Undef;
     let n = super::super::nir_fs::ir_arity(a);
     let width = vs_width16(w, s, n, width);

@@ -176,7 +176,23 @@ Order: **K4 (7) → K5 (66) → K6 highp (12) → K7 highp (6) → K6 lowp/mediu
   (a zero entry's term gone, 1.0 over nothing the lane, any other entry a
   FAU word of `FMA.f32`; the numbering walk keeps every lane read).
   `fmares_k6_const_highp_mat4_vec4` and `fmaloc_fma_constmat_vec` are
-  byte-equal. The lowp/mediump `const` products stay refused (K6 m).
+  byte-equal.
+- **K6a lowp/mediump** (plan #494, `fix-vs-k6a`): `nir/const_mat16.rs`
+  `vs_const_mat16`, reached from `vs_alu16u` through `vs_uniform16`'s
+  `is_const_vec_mat_term`. Mesa's NIR splits each column's product into
+  aligned lane pairs and an odd lane, then drops a pair whose two entries
+  are 0.0. Of the first two terms left, the earlier column is fused over
+  the later one's `fmul`, and each later column is fused over the sum. A
+  pair's constant is one fp16 word (a 16-bit `vec2` of two constants
+  selects as that word, `select.rs`). After `nir_opt_shrink_vectors`
+  merges equal entries, a pair whose two halves lie in different words is
+  cut into two one-lane `fmul`s and an `MKVEC` (the lowp mat4's column 3).
+  An odd lane folds as scalar NIR does: 1.0 times the lane over nothing is
+  the attribute's own fp32 lane. A widened fp16 lane that an earlier lane
+  of the same store also reads is keyed apart at the link, because
+  lower_precision's `f2f32` stands between them (`walk.rs`, the
+  `StoreOutput` origins). `fmares_k6_const_{lowp_mat3_vec3,lowp_mat4_vec4,
+  mediump_mat2_vec2}` are byte-equal.
 
 - **K6c highp**: `is_attr_mat_term` (the column an attribute's or a local
   copy's, the scale a uniform matrix's lane) and, in `vs_fadd`, Mesa's
@@ -199,6 +215,5 @@ Order: **K4 (7) → K5 (66) → K6 highp (12) → K7 highp (6) → K6 lowp/mediu
 
 - The next refusal of each random K5 case and of the invariance cases after
   their step (no compiler change was made here).
-- Which entries of a lowp/mediump `const` matrix Mesa keeps as fp16 FAU
-  words and which it folds (the zero entries of the highp one are folded
-  out); the byte-compare of `k6_const_*` decides, lane by lane.
+- (Answered in 5a, K6a lowp/mediump: which entries of a lowp/mediump
+  `const` matrix Mesa keeps as fp16 FAU words and which it folds.)

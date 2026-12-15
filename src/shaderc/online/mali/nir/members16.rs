@@ -240,6 +240,6 @@ pub(super) fn vs_uniform16(
     }
     /* an attribute matrix's product with an attribute vector: the
      * attributes narrowed where the product reads them */
-    let attr_mat = any && is_attr_vec_mat_term(m, a, s);
+    let attr_mat = any && (is_attr_vec_mat_term(m, a, s) || is_const_vec_mat_term(m, a, s));
     Ok(wd > 0 && (uni || (half && any) || attr_mat))
 }
