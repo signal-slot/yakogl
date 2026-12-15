@@ -287,8 +287,9 @@ impl MaliShader<'_> {
 /// The back end's fixed tables, each with its capacity: what one compile
 /// may hold. A shader that needs more is refused by its own gap, never
 /// truncated; how much of each the compiles so far used is the high-water
-/// mark ([`high_water`]), logged each time it rises, so the tables are sized
-/// from measurement.
+/// mark ([`high_water`]), which the Mali back end logs each time it rises
+/// (with its arenas' high-water lines), so the tables are sized from
+/// measurement.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Table {
     /// The front end's IR values (nir.rs and select.rs `MAX_VALUES`).
@@ -361,7 +362,10 @@ impl Table {
 static HIGH_WATER: [core::sync::atomic::AtomicUsize; Table::ALL.len()] =
     [const { core::sync::atomic::AtomicUsize::new(0) }; Table::ALL.len()];
 
-/// The most of `t` any compile has used since boot.
+/// The most of `t` any compile has used since boot. A compile only raises
+/// it and logs nothing: the Mali back end reads it where it logs its
+/// arenas' marks (yakogl-mali, `note_table_marks`), so a successful compile
+/// is silent whatever compiled before it in the process.
 pub fn high_water(t: Table) -> usize {
     HIGH_WATER[t as usize].load(core::sync::atomic::Ordering::Relaxed)
 }
@@ -383,15 +387,11 @@ impl Marks {
         self.note(Table::Values, p.ssa_alloc as usize);
     }
 
-    /// Raise each table's high-water mark to this compile's use, with a log
-    /// line for each one that rose.
+    /// Raise each table's high-water mark ([`high_water`]) to this
+    /// compile's use.
     fn publish(&self) {
         for t in Table::ALL {
-            let used = self.0[t as usize];
-            let was = HIGH_WATER[t as usize].fetch_max(used, core::sync::atomic::Ordering::Relaxed);
-            if used > was {
-                crate::glog!("mali shaderc table '{}': high-water {} of {}", t.label(), used, t.capacity());
-            }
+            HIGH_WATER[t as usize].fetch_max(self.0[t as usize], core::sync::atomic::Ordering::Relaxed);
         }
     }
 }
