@@ -65,3 +65,8 @@ run: selftest_row tools/cts/ok3572-tree-selftest.sh
 # slices.py check accepts.
 row: tools   selftest_am62p_gltest_slice.sh (an AM62P gl_test record becomes a slice directory)
 run: selftest_row tools/cts/selftest_am62p_gltest_slice.sh
+
+# t6-uboot-rows.sh with a fake prompt-go (local route) and judging recorded
+# lease-route transcripts (T6_CONSOLE=lease): rows.tsv, the stop rule, resume.
+row: tools   t6-uboot-rows-selftest.sh (the T6 dEQP row runner, local and lease route)
+run: selftest_row tools/cts/t6-uboot-rows-selftest.sh

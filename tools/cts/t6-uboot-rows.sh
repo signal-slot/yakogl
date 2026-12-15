@@ -22,6 +22,20 @@
 # and runs again on a new console connection. A rerun with the same
 # out-dir skips the labels already in rows.tsv with 0 or 11.
 #
+# Lease route: T6_CONSOLE=lease (the console is the leased nanopc-t6-console,
+# driven by hand through the lease's serial tools, driver/tools/uboot-t6/
+# lease-route.md) cannot run prompt-go.sh, which opens a local T6_UART. The
+# script then judges instead, as lease-route.md step 6 does by hand: for each
+# LABEL it takes the transcript $T6_LEASE_TRANSCRIPTS/<LABEL>.txt (the run's
+# whole transcript, made by tools/cts/t6-lease-transcript.py) and runs
+# `prompt-go.py judge <transcript> <out-dir>/<LABEL>.rec <LABEL>.bin <size>
+# <crc> deqp`, size and crc of the image file. A file <LABEL>.linux-back
+# beside the transcript adds --linux-back (the route saw a new boot_id).
+# The codes, rows.tsv, the stop rule and the resume are those of the local
+# route; the board is never touched, so --go is refused (2). A label with no
+# transcript yet stops the run (3) without a row: make the transcript, rerun.
+# PROMPT_GO_PY overrides prompt-go.py's path.
+#
 # Exit: 0 every label done, 2 usage or a refused label/image (nothing run),
 # 3 stopped at a code other than 0/11.
 set -uo pipefail
@@ -30,6 +44,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 TREE=${TREE:-$HERE/mali-gles2-tree.txt}
 PROMPT_GO=${PROMPT_GO:-$REPO/driver/tools/uboot-t6/prompt-go.sh}
+PROMPT_GO_PY=${PROMPT_GO_PY:-$REPO/driver/tools/uboot-t6/prompt-go.py}
+LEASE=0
+[ "${T6_CONSOLE:-}" = lease ] && LEASE=1
 
 die() { echo "t6-uboot-rows.sh: $*" >&2; exit 2; }
 
@@ -70,7 +87,14 @@ OUT=${ARGS[1]}
 LABELS=("${ARGS[@]:2}")
 
 [ -f "$TREE" ] || die "no table $TREE"
-[ -f "$PROMPT_GO" ] || die "no prompt-go at $PROMPT_GO"
+if [ "$LEASE" = 1 ]; then
+	[ -f "$PROMPT_GO_PY" ] || die "no prompt-go.py at $PROMPT_GO_PY"
+	[ "${#GO[@]}" = 0 ] || die "--go is refused on the lease route: the console is driven by hand, this script only judges transcripts"
+	[ -n "${T6_LEASE_TRANSCRIPTS:-}" ] || die "T6_CONSOLE=lease needs T6_LEASE_TRANSCRIPTS, the directory of <LABEL>.txt transcripts"
+	[ -d "$T6_LEASE_TRANSCRIPTS" ] || die "T6_LEASE_TRANSCRIPTS is not a directory"
+else
+	[ -f "$PROMPT_GO" ] || die "no prompt-go at $PROMPT_GO"
+fi
 [ -d "$IMGDIR" ] || die "no image directory $IMGDIR"
 
 # Check everything before anything runs.
@@ -99,9 +123,24 @@ for l in "${LABELS[@]}"; do
 	fi
 	echo "t6-uboot-rows.sh: $l ($i of ${#LABELS[@]})"
 	log=$OUT/$l.prompt-go.log
-	"$PROMPT_GO" "$bin" deqp "${GO[@]}" 2>&1 | tee "$log"
-	rc=${PIPESTATUS[0]}
-	rec=$(sed -n 's/^prompt-go\.sh: record //p' "$log" | tail -1)
+	if [ "$LEASE" = 1 ]; then
+		tr=$T6_LEASE_TRANSCRIPTS/$l.txt
+		if [ ! -s "$tr" ]; then
+			echo "t6-uboot-rows.sh: $l has no transcript $l.txt in T6_LEASE_TRANSCRIPTS: stopped, nothing judged for it. Run it through the lease, make its transcript, rerun." >&2
+			exit 3
+		fi
+		size=$(stat -c %s "$bin")
+		crc=$(python3 -I -c 'import sys,zlib;print("%08x"%zlib.crc32(open(sys.argv[1],"rb").read()))' "$bin")
+		LB=()
+		[ -e "$T6_LEASE_TRANSCRIPTS/$l.linux-back" ] && LB=(--linux-back)
+		rec=$OUT/$l.rec
+		python3 -I "$PROMPT_GO_PY" judge "$tr" "$rec" "$l.bin" "$size" "$crc" deqp "${LB[@]}" 2>&1 | tee "$log"
+		rc=${PIPESTATUS[0]}
+	else
+		"$PROMPT_GO" "$bin" deqp "${GO[@]}" 2>&1 | tee "$log"
+		rc=${PIPESTATUS[0]}
+		rec=$(sed -n 's/^prompt-go\.sh: record //p' "$log" | tail -1)
+	fi
 	printf '%s\t%s\t%s\t%s\n' "$l" "$rc" "$(meaning "$rc")" "${rec:-"-"}" >> "$TSV"
 	case $rc in
 	0 | 11) ;;
