@@ -4064,6 +4064,66 @@ fn draw_buffers_program_the_8_rt_bank() {
     assert_eq!((after.reg(GC_PS_CONTROL) >> 8) & 0x7, 0, "and RT_COUNT(0) disables the rest");
 }
 
+/// The constant blend colour is per render target on a HALTI5 core: RT0
+/// reads PE_ALPHA_COLOR_EXT0/1, RT1..7 their own PE_HALTI5_RT_ALPHA_COLOR_EXT0/1
+/// (0x14980 / 0x149a0 + 4 * (rt - 1)). Mesa's etnaviv writes every target's
+/// pair with the same colour (etnaviv_blend.c, etnaviv_emit.c). A blended
+/// four-target draw with a CONSTANT_COLOR factor writes RT1..3's pair with
+/// RT0's words; a one-target draw writes none of them
+/// (docs/notes/gc-mrt4-board-check.md 1.2, "The one gap").
+#[test]
+fn every_render_target_gets_the_constant_blend_colour() {
+    let rig = Rig::new();
+    let mut fs = *rig.fs;
+    fs.viv.ps_color_out_reg = 3;
+    fs.viv.num_out = 4;
+    for (i, reg) in [3u8, 4, 5, 6].iter().enumerate() {
+        fs.viv.out[i] = ShcVivIo { reg: *reg, slot: 4 + i as u8, components: 4, interp: 0, name: [0; 32] };
+    }
+    let mut d = rig.draw(3);
+    d.fs = &fs;
+    d.num_targets = 4;
+    for rt in 1..4usize {
+        d.targets[rt] = GlesDrawTarget {
+            gpu: TARGET_GPU + 0x10_0000 * rt as u64,
+            w: 64,
+            h: 64,
+            format: d.target_format,
+            out_shift: 0,
+        };
+    }
+    d.blend = true;
+    d.blend_src_rgb = SHC_BF_CONST_COLOR as u8;
+    d.blend_dst_rgb = SHC_BF_INV_CONST_COLOR as u8;
+    d.blend_src_alpha = SHC_BF_CONST_ALPHA as u8;
+    d.blend_dst_alpha = SHC_BF_INV_CONST_ALPHA as u8;
+    d.blend_color = [0.25, 0.5, 0.75, 1.0];
+    let _ = rig.submit(&rig.draw(3)); /* past the first draw's one-off writes */
+
+    let mut one = d;
+    one.num_targets = 1;
+    let on = rig.submit(&d);
+    let after = rig.submit(&one);
+
+    let ext0 = f2half(0.25) | (f2half(0.5) << 16);
+    let ext1 = f2half(0.75) | (f2half(1.0) << 16);
+    assert_eq!(on.reg(GC_PE_ALPHA_COLOR_EXT0), ext0, "RT0's B/G pair");
+    assert_eq!(on.reg(GC_PE_ALPHA_COLOR_EXT1), ext1, "RT0's R/A pair");
+    for rt in 1..4u32 {
+        let k = rt - 1;
+        assert_eq!(pe_halti5_rt_alpha_color_ext0(rt), 0x14980 + 4 * k);
+        assert_eq!(pe_halti5_rt_alpha_color_ext1(rt), 0x149a0 + 4 * k);
+        assert_ne!(on.reg(pe_halti5_rt_alpha_config(rt)), 0, "RT{rt} blends");
+        assert_eq!(on.reg(0x14980 + 4 * k), ext0, "RT{rt}'s EXT0: RT0's colour");
+        assert_eq!(on.reg(0x149a0 + 4 * k), ext1, "RT{rt}'s EXT1: RT0's colour");
+    }
+
+    assert_eq!(after.reg(GC_PE_ALPHA_COLOR_EXT0), ext0, "a one-target draw still sets RT0's pair");
+    for r in (0x14980..0x149c0).step_by(4) {
+        assert!(after.writes(r).0.is_none(), "a one-target draw writes no per-RT colour word: 0x{r:x}");
+    }
+}
+
 /// A draw buffer the GL core carries with no target (`gpu` 0: a GL_NONE
 /// draw buffer between two attachments, glDrawBuffers(ATT0, NONE, ATT2)) is
 /// not a render target here. With targets (A, none, C) the stream programs
