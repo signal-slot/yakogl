@@ -177,18 +177,20 @@ run_row() (
       shift $((i - 1))
     fi
   fi
-  # a traced row (one that declares its reads, or every row of a recording
-  # run): the row's processes, this shell from here on included, write
-  # their trace into a directory of the row's own (the shim starts a file
-  # there when ROWTRACE_DIR changes), judged and reduced when the row ends
-  local traced=0
-  if [ -n "$TRACE_DIR" ] && { [ -n "$READS_DIR" ] || [ -n "$RUN_READS" ]; }; then
-    mkdir -p "$TRACE_DIR/trace/$n" "$TRACE_DIR/rows" "$TRACE_DIR/deps" && export ROWTRACE_DIR="$TRACE_DIR/trace/$n" && traced=1
-  fi
   if [ -n "$key" ] && row_cached "$n" "$key" "$@"; then
     echo $((SECONDS - t0)) > "$ROWS/$n.time"
     : > "$ROWS/$n.done"
     exit 0
+  fi
+  # a traced row (one that declares its reads, or every row of a recording
+  # run): the row's processes, this shell from here on included, write
+  # their trace into a directory of the row's own (the shim starts a file
+  # there when ROWTRACE_DIR changes), judged and reduced when the row ends.
+  # It starts after the input key: the key's git reads are the gate's, not
+  # the command's.
+  local traced=0
+  if [ -n "$TRACE_DIR" ] && { [ -n "$READS_DIR" ] || [ -n "$RUN_READS" ]; }; then
+    mkdir -p "$TRACE_DIR/trace/$n" "$TRACE_DIR/rows" "$TRACE_DIR/deps" && export ROWTRACE_DIR="$TRACE_DIR/trace/$n" && traced=1
   fi
   if [ -e "$ROWS/$n.verdict" ]; then
     : # row_cached could not make the key: the verdict is written
