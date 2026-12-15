@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-reterminal-gles3-84bc7a3e-rerun: one line per case, read from dEQP consoles (2) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.fbo.invalidate.default.bind_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth24_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth32f_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth_component16	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth_component24	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth_component32f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.stencil_index8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.r16f	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.r8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg16f	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb10_a2	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb565	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba4	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.srgb8_alpha8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.r16f	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.r8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg16f	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb10_a2	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb565	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb5_a1	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba4	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.srgb8_alpha8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8	Fail	-	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component24	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component32f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb10_a2	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb565	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb5_a1	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba4	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.srgb8_alpha8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.stencil_index8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_ms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_nonms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_ms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_nonms	Pass	-	
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r11f_g11f_b10f_depth_stencil_rbo_depth24_stencil8	NotSupported	-	Format not supported, requires GL_EXT_color_buffer_float
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r16f_depth_stencil_rbo_depth24_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r16i_depth_stencil_rbo_depth24_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r16ui_depth_stencil_rbo_depth24_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32f_depth_stencil_rbo_depth24_stencil8	NotSupported	-	Format not supported, requires GL_EXT_color_buffer_float
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_stencil_rbo_stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_rbo_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_rbo_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_rbo_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.stencil_clear.tex2d_rgba8_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.stencil_clear.tex2d_rgba8_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.stencil_clear.tex2d_rgba8_stencil_rbo_stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.ubo.single_struct_array.per_block_buffer.std140_instance_array_fragment	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.per_block_buffer.std140_instance_array_vertex	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.per_block_buffer.std140_vertex	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.packed_instance_array_fragment	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.packed_instance_array_vertex	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.shared_instance_array_both	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.shared_instance_array_fragment	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.shared_instance_array_vertex	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.std140_instance_array_both	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.std140_instance_array_fragment	Pass	-	
+dEQP-GLES3.functional.ubo.single_struct_array.single_buffer.std140_instance_array_vertex	Pass	-	
