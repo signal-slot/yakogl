@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# console-read slice fixture of imx8mp-gles3-merge-selftest.sh: entry 0 = dEQP-GLES3.a.*, mustpass a.0-a.3, the filter also began a.x and a.y
+dEQP-GLES3.a.*
