@@ -427,14 +427,14 @@ out=$(cat "$tmp/known")
 has "check.sh: the row that read the document is planned" "plan  $reader" "$out"
 has "check.sh: the recorded row that did not read it is skipped" "skip  $other" "$out"
 has "check.sh: the recorded test row that did not read it is skipped" "skip  $testrow" "$out"
-grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
+grep -qE '^plan  tools   tools/board-x2-selftest\.sh' <<<"$out"
 check "check.sh: a row with no record reaches by its scopes (a document still reaches the tools rows)" $?
 grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 3 row\(s\) answer by what they read, 1 of them reached; 0 added path\(s\) it cannot answer for' <<<"$out"
 check "check.sh: it says how many rows the record answers for" $?
 out=$(cat "$tmp/new")
 has "check.sh: an added document reaches no recorded row that did not list its directory" "skip  $other" "$out"
 has "check.sh: an added document does not reach a recorded test row" "skip  $testrow" "$out"
-grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
+grep -qE '^plan  tools   tools/board-x2-selftest\.sh' <<<"$out"
 check "check.sh: an added document reaches a row with no record by its scopes" $?
 out=$(cat "$tmp/newtest")
 has "check.sh: an added test target reaches the recorded test rows by its scopes and targets" "plan  $testrow" "$out"
