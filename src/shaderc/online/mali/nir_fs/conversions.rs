@@ -80,6 +80,7 @@ pub(super) fn const_then_lane(f: &Fs<'_>, v: Val) -> bool {
         Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _)) => true,
         Some((Alu::Fmin | Alu::Fmax, s)) => s[..2].iter().all(|&x| f.alu_of(x).is_none()),
         _ if raw_transc(f, v) => true,
+        _ if super::ffwd_pow::ffwd_lane(f, v) => true,
         _ => false,
     }
 }

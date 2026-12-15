@@ -481,6 +481,7 @@ pub(super) fn vectorise(
                 && (op != Alu::Bcsel
                     || lone_select(f, a)
                     || computed_select(f, a)
+                    || super::ffwd_pow::ffwd_lane(f, a)
                     || (f.is_vsel(a) && vsel_select(f, a))
                     || vsel_operand(f, a))
                 && (!is_transc(op) || raw_transc(f, a))
