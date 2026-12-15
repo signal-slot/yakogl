@@ -64,6 +64,7 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("ho_attrloc_vec2", 7),
     ("ho_inter_39", 8),
     ("ho_rnd_expr89", 10),
+    ("if_cond39", 26),
     ("if_inter_21", 8),
     ("ma_inter_25", 12),
     ("ma_inter_95", 9),
@@ -172,6 +173,24 @@ fn ho_inter_39() {
 #[test]
 fn ho_rnd_expr89() {
     assert_matches("ho_rnd_expr89");
+}
+
+/// `shaders.random.conditionals.fragment.39` (`.combined.39` has the same
+/// fragment shader): a flattened `if (6.25 * f <= e + 0.001)` whose compare
+/// reads two computed lanes (`cmp_node`'s computed operand, opform O7) and
+/// whose sides write a varying's lane and an int compare's float to the
+/// colour. Mesa compares at fp16 (`FCMP_OR.v2f16.ge.m1` of the two
+/// computed halves), widens the mask (`S16_TO_S32`) and joins the sides at
+/// 32 bits (`CSEL.u32.eq` per lane, the uniform products widened with
+/// `F16_TO_F32` and made `FMA.f32`), narrowing at the store (26 words). The
+/// pair graph joins at 16 bits only, so the case waits for the 32-bit join
+/// of a mediump `if` (plan #494 ctrl-fs-select32). Shape IF, step FO7.
+/// Drawn on the shim as the G610 (`deqp_ref.sh`); the G310v2's words and
+/// FAU are the same.
+#[test]
+#[ignore = "refused as a gap; checked by contract"]
+fn if_cond39() {
+    assert_matches("if_cond39");
 }
 
 /// `fragment_ops.interaction.basic_shader.21`: a flattened `if (float(c) +
