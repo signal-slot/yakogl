@@ -55,6 +55,11 @@ mk 2026-11-07-x "$A" 2026-11-08 none
 expect_bad "a name that is not the date" "does not start with date" "$t/log/2026-11-07-x"
 mk "2026-12-08-pi4-gles3-run" "$A" 2026-12-08 none
 expect_bad "a new slice named without its commit" "is not 2026-12-08-pi4-gles3-[<session>-]${A:0:8}" "$t/log/2026-12-08-pi4-gles3-run"
+mk "2026-12-08-pi4-gles3-x2-${A:0:8}-rows1" "$A" 2026-12-08 none
+if python3 -I "$tool" check "$t/log/2026-12-08-pi4-gles3-x2-${A:0:8}-rows1" >/dev/null; then ok "a board-variant word between the set and the sha8 is accepted"; else bad "a board-variant word between the set and the sha8 is accepted"; fi
+mk "2026-12-08-pi4-gles3-x2-${B:0:8}-rows1" "$A" 2026-12-08 none
+expect_bad "a variant name with another commit's sha8" "is not 2026-12-08-pi4-gles3-" "$t/log/2026-12-08-pi4-gles3-x2-${B:0:8}-rows1"
+rm -rf "$t"/log/2026-12-08-pi4-gles3-x2-*
 mk "2026-11-09-x" "$A" 2026-11-09 none "speed=fast"
 expect_bad "an unknown key" "unknown key" "$t/log/2026-11-09-x"
 printf 'glmark2 score\tPass\t46\tglmark2 Score\n' | mk 2026-11-10-x "$A" 2026-11-10 cases

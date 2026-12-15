@@ -7,7 +7,7 @@ commit 5b091df8e18fefc73b3ef67908c65072511328c5
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP.
 
 Run 2026-12-14, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2 (crash-route kexec): the slice
-`2026-12-14-x2-gles3-5b091df8-rows27`, row 27 of `tools/cts/imx8mp-gles3-tree.txt` (entry 26, counted from 0 as the
+`2026-12-14-imx8mp-gles3-x2-5b091df8-rows27`, row 27 of `tools/cts/imx8mp-gles3-tree.txt` (entry 26, counted from 0 as the
 selector does), one crash-route kexec, from the campaign commit above. The Toradex Verdin iMX8M
 Plus is off the farm; by the owner's decision of 2026-11-27 these kexec-dev runs (board.sh's `DEV`, "never
 a row") are rows of this campaign. The procedure is `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3
