@@ -33,8 +33,8 @@
 //! of the item already have references of other items' tests, or no Mesa
 //! reference could be drawn here: the note says which and why.
 //!
-//! `invariant_posonly`, `invariant_cse` and `algebraic_random46` compile
-//! (byte-equal; `misc2_invariant_cse_vertex` compares `invariant_cse`'s
+//! `invariant_posonly`, `invariant_cse`, `algebraic_random46` and both
+//! `attrnum_*` compile (byte-equal; `misc2_invariant_cse_vertex` compares `invariant_cse`'s
 //! vertex shader beside a plain fragment shader); each other test is ignored.
 //! `contract` checks every `deqp_misc2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
@@ -101,13 +101,11 @@ fn misc2_algebraic_random46() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn misc2_attrnum_zero_lanes() {
     mali_ref::assert_matches("deqp_misc2_attrnum_zero_lanes");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn misc2_attrnum_dead_attrs() {
     mali_ref::assert_matches("deqp_misc2_attrnum_dead_attrs");
 }
@@ -134,8 +132,16 @@ fn misc2_invariant_cse_vertex() {
 /// build of an invariant output whose program has no other arithmetic
 /// (nir.rs `build`, `Nir::exact`); `algebraic_random46`'s pair of two
 /// varyings converted odd lane low (nir_fs.rs `conversion_order`, plan #402
-/// lower-varyload2).
-const MATCHED: &[&str] = &["deqp_misc2_invariant_posonly", "deqp_misc2_invariant_cse", "deqp_misc2_algebraic_random46"];
+/// lower-varyload2); the two `attrnum_*` pairs, whose lanes a late fold
+/// makes constants stored and loaded with the numbering walk's attribute
+/// locations (nir/build.rs `build`, plan #494 sf-attrnum).
+const MATCHED: &[&str] = &[
+    "deqp_misc2_invariant_posonly",
+    "deqp_misc2_invariant_cse",
+    "deqp_misc2_algebraic_random46",
+    "deqp_misc2_attrnum_zero_lanes",
+    "deqp_misc2_attrnum_dead_attrs",
+];
 
 /// The contract of every `deqp_misc2_*` reference (`mali_ref::assert_contract`).
 #[test]

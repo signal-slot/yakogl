@@ -56,13 +56,12 @@ pub fn build<'s>(
      * ([`vs_fmul`]) the locations are those of a second walk without it,
      * whose loads are a superset of the first's (it keeps a node where the
      * first folds one). A second walk that refuses is a form not
-     * modelled. So is a varying lane such a fold makes a constant (or a
-     * lane of uniforms, or equal to another) where the numbering depends
-     * on the fold: Mesa's link (`nir_opt_varyings`, on the vectors) keeps
-     * the lane computed and its location read, where our link would
-     * propagate the constant into the fragment shader ([`Nir::consts`])
-     * and leave the location unread (dEQP 1405_0's `vec4(.., d, ..) *
-     * vec4(.., -0.0, b, a)`, `d`). The numbering depends on it when such a
+     * modelled. Mesa's link (`nir_opt_varyings`, on the vectors) keeps a
+     * varying lane such a fold makes a constant computed and its location
+     * counted: the lane is stored (below) and the numbering is the second
+     * walk's (dEQP 1405_0's `vec4(.., d, ..) * vec4(.., -0.0, b, a)`,
+     * `d`). A lane the fold makes a lane of uniforms or equal to another
+     * is a form not modelled where the numbering depends on it: such a
      * lane of the second walk reads a location no output lane of the
      * first reads, each lane as if the fragment shader read it
      * ([`Nir::lane_inputs`], [`Nir::output_inputs`]: the link's constant
@@ -86,15 +85,30 @@ pub fn build<'s>(
         if vs.counted & !counted != 0 {
             return Err(MaliError::Defect(Defect::IrIndex));
         }
+        /* a lane the fold makes a constant is no constant to the link
+         * (it runs before the back end's fold): Mesa stores it computed,
+         * and the fragment shader loads it (gm2_arithconst_4's `diffuse *
+         * Albedo.rgb` of `Albedo = vec4(0.0, 0.0, 1.0, 1.0)`: `IADD_IMM.i32
+         * r1, 0x0, #0x0` stored into lanes 0 and 1, the `.v3` load). Such a
+         * lane keeps the numbering walk's locations even where no other
+         * output lane reads them: deqp_attrnum_be_v19's `e.z * b` of `e.z`
+         * 0.0, `IADD_IMM.i32 r4, 0x0, #0x0` stored, `b` counted and not
+         * loaded, `d` at index 2. A lane the fold makes a lane of uniforms
+         * or equal to another, where the numbering depends on it, stays
+         * refused: Mesa stores it computed and smooth (a `MOV` of the
+         * uniform, the equal lane a store of its own), which this build
+         * does not make */
         let mut depends = 0u64;
         for o in m.outputs.iter().filter(|o| o.kind == IoKind::Varying) {
             for c in 0..o.components.min(4) {
-                let link = |k: &super::super::link::VaryingConsts| {
-                    (k.get(o.location, c), k.flat(o.location, c), k.class(o.location, c))
-                };
-                if link(&vs.consts) != link(&numbered.consts) {
-                    depends |=
-                        numbered.lane_inputs.get(usize::from(o.location) * 4 + usize::from(c)).copied().unwrap_or(0);
+                let (l, k) = (o.location, &numbered.consts);
+                if vs.consts.get(l, c).is_some() && k.get(l, c).is_none() && !k.flat(l, c) {
+                    vs.consts.remove(l, c);
+                    continue;
+                }
+                let link = |k: &super::super::link::VaryingConsts| (k.get(l, c), k.flat(l, c), k.class(l, c));
+                if link(&vs.consts) != link(k) {
+                    depends |= numbered.lane_inputs.get(usize::from(l) * 4 + usize::from(c)).copied().unwrap_or(0);
                 }
             }
         }
@@ -102,19 +116,6 @@ pub fn build<'s>(
             return Err(MaliError::AttributeNumbering);
         }
         vs.counted = counted;
-        /* a lane the fold makes a constant is no constant to the link
-         * (it runs before the back end's fold): Mesa stores it computed,
-         * and the fragment shader loads it (gm2_arithconst_4's `diffuse *
-         * Albedo.rgb` of `Albedo = vec4(0.0, 0.0, 1.0, 1.0)`: `IADD_IMM.i32
-         * r1, 0x0, #0x0` stored into lanes 0 and 1, the `.v3` load) */
-        for o in m.outputs.iter().filter(|o| o.kind == IoKind::Varying) {
-            for c in 0..o.components.min(4) {
-                let (l, k) = (o.location, &numbered.consts);
-                if vs.consts.get(l, c).is_some() && k.get(l, c).is_none() && !k.flat(l, c) {
-                    vs.consts.remove(l, c);
-                }
-            }
-        }
     }
     Ok(vs)
 }

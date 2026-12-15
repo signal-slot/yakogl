@@ -2291,7 +2291,20 @@ pub(super) fn walk<'s>(
      * (deqp_varylink_va_multi3's `u_colorScale * color`, whose `z` is the
      * uniform: a `MOV` in the smooth `.v3`; deqp_varylink_draw_multi's
      * `.. * 0.5 + 0.5`, whose `w` is 1.0: stored in the smooth `.v4`).
-     * `divergent`: those lanes; `apart`: every lane of a vector operation */
+     * `divergent`: those lanes; `apart`: every lane of a vector operation.
+     * The operation is the link's, before the back end's late fold
+     * ([`vs_fmul`]): in a shader with one, an operand lane that reads an
+     * attribute makes it divergent too, though the fold left no lane of
+     * the result reading it (random.conditionals.vertex.25's `v_color *
+     * vec4(d, b, false, c)`, whose `(f + e) * 0.0` the fold makes 0.0: the
+     * constant and uniform lanes beside it interpolated) */
+    let late = vs.late_fold || numbering;
+    let operand_divergent = |t: u16| match m.instr(ir::InstrId((t as u32 - 1) / 4)) {
+        Some(IrOp::Alu(_, s)) => s.iter().any(|&s| {
+            (0..4).any(|i| matches!(lane(w, s, i), Val::Lane(n, _) if !vs.convergent(n) && vs.reads_attribute(n)))
+        }),
+        _ => false,
+    };
     let (mut divergent, mut apart) = (0u64, 0u64);
     for (l, tags) in varying_origins.iter().enumerate() {
         for (c, &t) in tags.iter().enumerate() {
@@ -2308,7 +2321,7 @@ pub(super) fn walk<'s>(
                 continue;
             }
             apart |= 1 << (l * 4 + c);
-            if of.iter().any(|v| matches!(*v, Val::Lane(n, _) if !vs.convergent(n))) {
+            if of.iter().any(|v| matches!(*v, Val::Lane(n, _) if !vs.convergent(n))) || (late && operand_divergent(t)) {
                 divergent |= 1 << (l * 4 + c);
             }
         }
@@ -2318,14 +2331,14 @@ pub(super) fn walk<'s>(
      * link) is no constant to the link: the vertex shader stores it (`kept`),
      * flat with the operation's other lanes when no lane of it reads an
      * attribute (`kept_flat`; deqp_varylink_draw_single's `vec4(u * color,
-     * 1.0) * 0.5 + 0.5`: four flat lanes, the 1.0 an `IADD_IMM.i32`). A
-     * shader with a late fold ([`vs_fmul`]) keeps its own rule for these
-     * lanes, in both of its walks ([`build`]: the constants the numbering
-     * walk does not have are taken back, and a lane the attribute numbering
-     * depends on is refused) */
+     * 1.0) * 0.5 + 0.5`: four flat lanes, the 1.0 an `IADD_IMM.i32`). So
+     * in a shader with a late fold ([`vs_fmul`]), in both of its walks
+     * (deqp_attrnum_be_v19's `e * vec4(d, c, b, a)`: the lanes `e.y * c`
+     * and `e.w * a`, constants in both walks, stored beside the one the late
+     * fold makes a constant; [`build`] takes back the constants the
+     * numbering walk does not have) */
     let mut kept_flat = kept_uniform;
-    let late = vs.late_fold || numbering;
-    for (l, lanes) in varyings.iter().enumerate().filter(|_| !late) {
+    for (l, lanes) in varyings.iter().enumerate() {
         for (c, v) in lanes.iter().flatten().enumerate() {
             let bit = 1u64 << (l * 4 + c);
             if matches!(v, Val::Const(_)) && apart & bit != 0 && (phis | kept) & bit == 0 {
