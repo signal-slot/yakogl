@@ -2,5 +2,6 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-vertex-tex-3d-wrap: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 (measured on the Armadillo-X2).
 # Cause: not found. Every texture.vertex.3d.wrap case whose S and R wrap modes differ fails (18 of 27); S == R passes, so the descriptor's W wrap from wrap_r (840ea7ec0, in image 05769bf2) is not the whole story: suspect the vertex stage's 3D coordinate or its W wrap (a vertex-stage sampler goes through the same write_sampler as a fragment one, src/vivante/texture.rs). Not host-reproduced: black read-back and no yakogl-patched VK-GL-CTS tree on this machine. Narrow on a host or X2 run.
+# Fixed: fixed by 840ea7ec0 on origin/main (SAMP_CTRL0's WWRAP takes wrap_r for a 3D texture; before it WWRAP carried the S mode, hence S == R passing); the 18 fails are from the slice 2026-11-imx8mp-gles3-9bc82915-rows95-107 (image 9bc82915, before 840ea7ec0), and the X2 slice 2026-12-11-x2-gles3-05769bf2-rows104-110 (image 05769bf2, after it) fails no texture.vertex.3d case in entry 106; host test es3_tex_swizzle_gc (wrap_r_is_the_third_axis_of_a_3d_texture)
 # issue: #24
 dEQP-GLES3.functional.texture.vertex.3d.wrap.*
