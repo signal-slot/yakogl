@@ -8,22 +8,25 @@ rules, the Y flip, the vblank swap and restore, what the 2026-11-25
 `rpi5_scanout32` run does and does not answer, the verdict lines, and the
 order of items G1-G5.
 
-Status: G1-G4 done. The probe `tools/probes/rpi_5/rpi5_gl_scanout` ran on
-the board (glscan-board) and passed G4: V3D 7.1 frames rendered into our own
-XBGR8888 HVS6 plane, read back correct, vblank swaps landed, firmware plane
-list restored; the record is its `pi5-ref` slice under `tools/cts/log/`.
-G5 (records and docs) is open.
-`tools/probes/rpi_5/rpi5_gl_scanout/` builds for `rpi_5` with -Werror and
-its host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`); the board
-session (G4) is done and G5 (records) is not; text below marked
-**unverified** was not checked by that session unless the slice says so. G2 settled two of the open points on the host:
-the GPU VA window is 8192 page-table entries (section 4), and the tile
-allocation for one draw is 106496 bytes, the hand reading of section 7
-(`layout_selftest.sh` with the driver's `v3d_frame.c`). The probe's README
-has the run procedure. It is the row `rpi5_gl_scanout (after the GL probes)`
+Status: built and proven on the board; G1-G4 done, G5 is the records. The
+probe `tools/probes/rpi_5/rpi5_gl_scanout/` builds for `rpi_5` with -Werror
+and its host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`). It
+ran on the board once and `verdicts.sh` passed: V3D 7.1 frames rendered into
+our own XBGR8888 HVS6 plane, every frame read back correct (registers and
+byte read-backs, not the screenshots), the vblank swaps landed, and the
+firmware's plane list was restored. The record is the slice
+`tools/cts/log/2026-12-11-pi5-ref-78b1388f/` (its `README.md` and
+`verdicts.txt`); the probe's README has the session record (G5). Text below
+marked **unverified** was not checked by that session unless the slice says
+so; the slice answers the open points on the byte order (section 3), the
+partial last tile row and the Y flip (section 7), and the GPU VA window
+(section 4). Next, not started: a textured frame in the plane. It was out of
+G2-G4 because textures waited for P10; the texture path is on main now
+(0198ce921), so the frame of the probe can take a textured draw as a new
+step. The probe's own README has the run procedure. It is the row `rpi5_gl_scanout (after the GL probes)`
 in the probe table of `docs/notes/rpi5-display.md:153`, part of P11 Display
-(U3) of `docs/notes/pre-study-rpi5.md:617`. P9 is done on the board; textured
-frames still wait for P10. The display
+(U3) of `docs/notes/pre-study-rpi5.md:617`. P9 is done on the board and the
+texture path is on main (textured frames: see Status). The display
 side is stage 2 of `docs/notes/rpi5-display.md:73-90` and its session rules
 (`docs/notes/rpi5-display.md:136-139`); this note does not repeat them. The
 `rpi5_scanout32` board runs are in and part of this design: the first
