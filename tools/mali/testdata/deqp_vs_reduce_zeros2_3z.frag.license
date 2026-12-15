@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A fragment shader written for this project that writes the varying v_vtxOut of the vertex shader beside it as the colour (plan #494 item fix-vs-reduce-zeros): the fragment shader dEQP pairs with it reads the same uniforms and is refused elsewhere (FsUniform), which this reference does not measure.
