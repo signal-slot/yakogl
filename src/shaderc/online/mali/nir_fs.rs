@@ -64,6 +64,7 @@ mod fs_int;
 mod fs_io;
 mod fs_node;
 mod fs_reads;
+mod fs_reduce;
 mod fs_rules;
 mod fs_width;
 mod instr;

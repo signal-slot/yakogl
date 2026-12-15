@@ -293,7 +293,7 @@ pub(super) fn walk_if16(
     let cmp16 = matches!(cond, Val::Lane(n, 0) if matches!(
         f.nir.nodes[n as usize],
         NirNode { kind: Kind::Alu(Alu::Fcmp(_) | Alu::Iand), bits: 16, width: 1, .. }
-    ));
+    )) || super::fs_reduce::reduced_mask16(f, cond);
     if !f.mask_lane(cond) && !cmp16 {
         return Err(MaliError::ControlFlow);
     }

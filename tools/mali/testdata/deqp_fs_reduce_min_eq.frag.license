@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Signal Slot, Inc.
+An original minimal shader (no dEQP text): an if on a mediump varying vec4 == a mediump uniform vec4, selecting between two uniforms (the fragment vector reduction of tests/mali_fs_reduce.rs).

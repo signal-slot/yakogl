@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Signal Slot, Inc.
+The vertex shader of deqp_fs_reduce_min_eq: it passes one mediump vec4 attribute to the fragment shader as a varying.

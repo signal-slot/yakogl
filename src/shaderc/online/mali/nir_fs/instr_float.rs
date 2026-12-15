@@ -24,6 +24,9 @@ pub(super) fn instr_float(
     let mut out = [Val::Undef; 4];
     match *op {
         ir::Op::Alu(a @ (AluOp::Flt | AluOp::Fle | AluOp::Feq), s) => {
+            if let Some(o) = super::fs_reduce::fs_reduce_cmp(f, m, id, a, &s, vals)? {
+                return Ok(Some(o));
+            }
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 /* a compare of a highp varying's lanes ([`Fs::hp_lane`]),

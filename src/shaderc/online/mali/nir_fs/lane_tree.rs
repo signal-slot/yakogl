@@ -197,6 +197,9 @@ pub(super) fn cmp_node(
     ubo: &UboLayout,
     at: Option<(u32, u8)>,
 ) -> Result<u8, MaliError> {
+    if let Some(n) = super::fs_reduce::merge_node(f, pr, c, ubo, at)? {
+        return Ok(n);
+    }
     let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err(MaliError::FsOperandForm) };
     let mut leaf = [Leaf::Const(0); 2];
     for (l, v) in leaf.iter_mut().zip(s) {

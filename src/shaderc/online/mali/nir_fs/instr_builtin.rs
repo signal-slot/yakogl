@@ -274,6 +274,9 @@ pub(super) fn instr_builtin(
          * another operand (a computed fp16 lane, a uniform) has no
          * reference */
         ir::Op::Alu(AluOp::Fne, s) => {
+            if let Some(o) = super::fs_reduce::fs_reduce_cmp(f, m, id, AluOp::Fne, &s, vals)? {
+                return Ok(Some(o));
+            }
             let w = width_of(m, ir::ValueId(id.0));
             let varying = |f: &Fs<'_>, v: Val| f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
             for (i, o) in out.iter_mut().enumerate().take(w) {
