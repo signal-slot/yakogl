@@ -86,6 +86,11 @@ const LOWERED: &[&str] = &[
     /* its constant float `if`-condition folds before the walks (issue
      * #11309, cfdead.rs through `nir::fold_f32`) */
     "link_cond47",
+    /* plan #494 fix-ftl-zero-pairs: a member check against `-0.00`, whose
+     * `fadd` folds, is the narrowed lane's own `fabs` in the chain
+     * (fs_bool.rs `narrowed_lane`), and its pair's other check a lone
+     * `fadd` where the pair's stands (vector16.rs `pair_members16`) */
+    "ftl_struct_in_array_both",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -158,11 +163,16 @@ fn fp16_sub_highp_mat3() {
 }
 
 /// `uniform_api.value.initial.*.nested_structs_arrays.mat4_mat2_fragment`:
-/// compares of nested struct arrays of mat4 and mat2, more pair nodes than 255.
+/// compares of nested struct arrays of mat4 and mat2 against 0.0. Each
+/// check's `fadd` folds and the checks are the struct-member chain since
+/// plan #494 fix-ftl-zero-pairs (no longer more pair nodes than 255); pinned
+/// at the refusal the same shader with other constants has.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ftl_nested_initial() {
-    assert_matches("ftl_nested_initial");
+    mali_ref::assert_refused_ref(
+        "deqp_newtext_ftl_nested_initial",
+        "a gl_FragColor lane other than the varying's own lane or a constant",
+    );
 }
 
 /// `uniform_api.random.20`: a fragment colour of more than 255 pair nodes.
@@ -172,9 +182,9 @@ fn ftl_random20() {
     assert_matches("ftl_random20");
 }
 
-/// `uniform_api.*.struct_in_array.mat4_mat2_both`: the compares in both stages.
+/// `uniform_api.*.struct_in_array.mat4_mat2_both`: the compares in both
+/// stages, one of them against `-0.00` (`FADD.v2f16 r5, r4.h11, u32.w0`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ftl_struct_in_array_both() {
     assert_matches("ftl_struct_in_array_both");
 }

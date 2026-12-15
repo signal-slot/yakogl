@@ -280,10 +280,16 @@ impl<'s> Fs<'s> {
     }
 
     /// The front-end dword of the struct member's word whose narrowed lane
-    /// `v` checks: `fabs(fadd(f2f16(W), -K))`.
+    /// `v` checks: `fabs(fadd(f2f16(W), -K))`, or `fabs(f2f16(W))` where
+    /// the `fadd` folded (a `K` of 0.0 or -0.0, vector16.rs
+    /// `pair_members16`).
     pub(super) fn narrowed_lane(&self, v: Val) -> Option<u16> {
         let (Alu::Fabs, [y, ..]) = self.alu_of(v)? else { return None };
-        let (Alu::Fadd, [w, Val::Const(_), _]) = self.alu_of(y)? else { return None };
+        let w = match self.alu_of(y)? {
+            (Alu::Fadd, [w, Val::Const(_), _]) => w,
+            (Alu::F2f16, _) => y,
+            _ => return None,
+        };
         match self.narrowed_uniform(w)? {
             Val::Lane(n, _) => match self.nir.nodes[n as usize].kind {
                 Kind::Uniform { dword, comps: 1 } => Some(dword),
