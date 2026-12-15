@@ -86,6 +86,12 @@ printf 'P 1.1\ng %s\x1fls-files\x1f:!docs\n' "$root" > "$tr/130.5"
 # check.sh); row Q: git grep at a revision, which is not the work tree
 printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1f-I\x1f-E\x1f^gate:\x1f--\x1f*.rs\n' "$root" > "$tr/140.5"
 printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1fx\x1fHEAD\x1f--\x1f*.rs\n' "$root" > "$tr/150.5"
+# row U: asks whether its scratch file under build/ (ignored) is tracked;
+# row V: git with the --git-dir of another repository, from inside the
+# tree; row W: with the tree's own
+printf 'P 1.1\ng %s\x1fls-files\x1f--error-unmatch\x1f--\x1fbuild/s/tree.txt\n' "$root" > "$tr/160.5"
+printf 'P 1.1\ng %s/tools\x1f--git-dir=../../other/.git\x1fdiff\n' "$root" > "$tr/170.5"
+printf 'P 1.1\ng %s/tools\x1f--git-dir\x1f%s/.git\x1fdiff\n' "$root" "$root" > "$tr/180.5"
 mkdir "$tmp/deps" || exit 1
 printf 'target/x.d: tools/c.py\n\ntools/c.py:\n' > "$tmp/x.d"
 printf 'cargo:rerun-if-changed=%s/docs\n' "$root" > "$tmp/output"
@@ -109,6 +115,9 @@ printf 'd %s\n' "$tmp/t.d" > "$tmp/deps/K"
   printf 'N\tok\t130.5\t-\tls_files\n'
   printf 'O\tok\t140.5\t-\tgit_grep_spec\n'
   printf 'Q\tok\t150.5\t-\tgit_grep_rev\n'
+  printf 'U\tok\t160.5\t-\tls_scratch\n'
+  printf 'V\tok\t170.5\t-\tother_git_dir\n'
+  printf 'W\tok\t180.5\t-\town_git_dir\n'
 } > "$tmp/rows.tsv"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce "$tr" "$tmp/rows.tsv" "$commit" "$tmp/record.json")
 check "reduce: the record is made" $?
@@ -149,6 +158,9 @@ has "reduce: ls-files with a magic pathspec reads every name" "N git names" "$re
 has "reduce: git grep -- <pathspec> reads the contents under its pathspec" "O ls_contents *.rs" "$rec"
 has "reduce: git grep -- <pathspec> reads no whole tree" "O git " "$rec"
 has "reduce: git grep at a revision reads every file (not narrowed)" "Q git contents" "$rec"
+has "reduce: a pathspec naming a path .gitignore ignores reads nothing of the tree" "U ls_names " "$rec"
+has "reduce: git with another repository's --git-dir reads nothing of the tree" "V git " "$rec"
+has "reduce: git with the tree's own --git-dir reads every file" "W git contents" "$rec"
 
 # plan <stale labels> <base> <paths...>: tools/check_reads.py plan in the stand-in tree
 plan() {
@@ -228,7 +240,7 @@ git -C "$tree" reset -q --hard || exit 1
 echo edited >> "$tree/tools/c.py"
 git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
 out=$(plan "" HEAD docs/a.md)
-has "plan: the change since the record is counted (rows E and Q read every file, F its dep-info names it)" "drift 1 3" "$out"
+has "plan: the change since the record is counted (rows E, Q and W read every file, F its dep-info names it)" "drift 1 4" "$out"
 hasnt "plan: a row that read a file changed since the record does not answer by it" "valid F" "$out"
 has "plan: a row the change since the record does not reach still answers" "valid A" "$out"
 has "plan: and is reached by what it read" "want A" "$out"

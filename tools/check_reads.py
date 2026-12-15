@@ -45,7 +45,9 @@ and writes the record:
   whole tree, or one with magic, is `names` or `contents` in `git`; any
   other command (grep, diff, cat-file, status, ...) reads every file
   (`contents`); a git command in a repository outside the tree (a
-  self-test's own) is not the tree's;
+  self-test's own) is not the tree's, nor is one given the --git-dir of
+  another repository; a pathspec naming a path .gitignore ignores is not
+  kept (it names no tracked file);
 - cargo: what cargo itself looks at or lists is not a read (it stats every
   file of a package to find its targets); a path it looked for and did not
   find is a probe (a `.cargo/config.toml`, a `build.rs`). The sources of
@@ -246,7 +248,14 @@ def git_reads(text, root, dirs):
                 repo = os.path.normpath(os.path.join(repo, args[i + 1]))
             i += 2
             continue
-        if args[i].startswith("--git-dir") or args[i].startswith("--work-tree"):
+        if args[i].startswith(("--git-dir", "--work-tree")):
+            # a --git-dir other than the tree's names another repository:
+            # it reads nothing of the tree (Mesa's build asks its own)
+            name, eq, value = args[i].partition("=")
+            if not eq and i + 1 < len(args):
+                value = args[i + 1]
+            if name == "--git-dir" and os.path.normpath(os.path.join(repo, value)) != os.path.join(root, ".git"):
+                return None, None
             return "contents", None
         i += 1
     rel = os.path.relpath(repo, root)
@@ -466,8 +475,12 @@ def row_reads(fields, procs, tree, root, files, dirs):
                 r["dirs"] |= within(dirs, rel) | {rel}
             else:
                 r["probes"].add(rel)
-    # the probes .gitignore ignores are build output and scratch, not kept
+    # the probes .gitignore ignores are build output and scratch, not kept,
+    # and so are the pathspecs that name such a path (a self-test asking
+    # whether its scratch file is tracked)
     r["probes"] -= ignored(sorted(p for p in r["probes"] if p))
+    for k in ("ls_names", "ls_contents"):
+        r[k] -= ignored(sorted(p for p in r[k] if p and not any(c in p for c in "*?[")))
     return {k: sorted(v) for k, v in r.items()}
 
 
