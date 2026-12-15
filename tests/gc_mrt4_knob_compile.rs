@@ -11,14 +11,17 @@
 //! library knob the i.MX8MP gl_test image calls, and pins, through the GL API
 //! on the Vivante back end with a stand-in OSAL that keeps every stream:
 //!
-//! - after `gc_debug_set_draw_targets(4)` a fragment shader with
+//! - the build's own count is 4 (`backend::DRAW_TARGETS`, flipped after the
+//!   Armadillo-X2 knob runs), so `gc_debug_set_draw_targets(4)` changes
+//!   nothing; after it a fragment shader with
 //!   `layout(location = 3) out vec4` and one reading `gl_MaxDrawBuffers`
 //!   compile and link, `gl_MaxDrawBuffers` is 4, and a four-target draw on four
 //!   RGBA8 attachments writes PS_OUTPUT_REG with byte 3 naming its own output
 //!   register and PS_CONTROL's RT_COUNT(3) (note section 1.3);
-//! - a program compiled before the knob keeps the old limit (location 3 is
-//!   refused at link): the setter's "set before compiling";
-//! - knob 0 restores 3.
+//! - a program compiled under a knob of 3 keeps that limit (location 3 is
+//!   refused at link) and the same text compiled after a knob of 4 is
+//!   accepted: the setter's "set before compiling";
+//! - knob 0 restores the build's 4.
 //!
 //! ```text
 //! cargo test --test gc_mrt4_knob_compile --features host-test,gpu-vivante,shaderc-online,test-knobs
@@ -383,7 +386,7 @@ const READS_LIMIT: &str = "#version 300 es\nprecision highp float;\nlayout(locat
 #[test]
 fn knob_4_compiles_location_3_and_draws_four_targets() {
     on_gc7000(|| {
-        assert_eq!(gc_debug_set_draw_targets(4), 3, "the build's default is 3 until the flip");
+        assert_eq!(gc_debug_set_draw_targets(4), 4, "the build's default is 4");
         assert_eq!(max_draw_buffers(), 4);
         try_program(READS_LIMIT).expect("a shader reading gl_MaxDrawBuffers");
         try_program(&four_outputs()).expect("layout(location = 3) out vec4");
@@ -397,12 +400,13 @@ fn knob_4_compiles_location_3_and_draws_four_targets() {
     });
 }
 
-/// A program compiled before the knob keeps the old limit: "set before
+/// A program compiled at a knob of 3 keeps that limit: "set before
 /// compiling". Its location 3 is refused at link (or compile); the same text
-/// compiled after the knob is accepted.
+/// compiled after the knob is raised to 4 is accepted.
 #[test]
 fn a_program_compiled_before_the_knob_keeps_the_old_limit() {
     on_gc7000(|| {
+        assert_eq!(gc_debug_set_draw_targets(3), 4, "the build's default is 4");
         let before = try_program(&four_outputs());
         assert!(before.is_err(), "location 3 is out of range at 3 targets");
         gc_debug_set_draw_targets(4);
@@ -410,15 +414,16 @@ fn a_program_compiled_before_the_knob_keeps_the_old_limit() {
     });
 }
 
-/// Knob 0 restores the build's 3: the limit and the refusal of location 3.
+/// Knob 0 restores the build's 4: the limit and location 3 compiling again.
 #[test]
-fn knob_0_restores_three() {
+fn knob_0_restores_four() {
     on_gc7000(|| {
-        gc_debug_set_draw_targets(4);
-        assert_eq!(max_draw_buffers(), 4);
-        assert_eq!(gc_debug_set_draw_targets(0), 4, "the previous count is returned");
+        gc_debug_set_draw_targets(3);
         assert_eq!(max_draw_buffers(), 3);
-        assert!(try_program(&four_outputs()).is_err(), "location 3 refused again");
-        try_program(READS_LIMIT).expect("a shader reading gl_MaxDrawBuffers at 3");
+        assert!(try_program(&four_outputs()).is_err(), "location 3 refused at 3 targets");
+        assert_eq!(gc_debug_set_draw_targets(0), 3, "the previous count is returned");
+        assert_eq!(max_draw_buffers(), 4);
+        try_program(&four_outputs()).expect("location 3 accepted again");
+        try_program(READS_LIMIT).expect("a shader reading gl_MaxDrawBuffers at 4");
     });
 }

@@ -4,7 +4,7 @@
 //! gl_test image calls under CONFIG_GC_GL_TEST_MRT4
 //! (docs/notes/gc-mrt4-board-check.md section 3), the GC7000 twin of
 //! tests/v3d_draw_targets_knob.rs: the default is the build's own count
-//! (`backend::DRAW_TARGETS`: 3 on the GC7000 until the board flip),
+//! (`backend::DRAW_TARGETS`: 4 on the GC7000, 3 under `report-es2`),
 //! a set count is answered by GL_MAX_DRAW_BUFFERS and
 //! GL_MAX_COLOR_ATTACHMENTS, the previous count is returned, 0 restores, out
 //! of range is refused.
@@ -126,16 +126,16 @@ fn the_knob_sets_a_count_and_restores_the_builds() {
         assert!(!yakogl::gl::context::gl_context_create(8, 8).is_null());
     }
     use yakogl::vivante::debug::gc_debug_set_draw_targets as set;
-    /* the build's own count: three on the GC7000
-     * (`backend::DRAW_TARGETS`) */
+    /* the build's own count: four on the GC7000, three in its ES 2.0
+     * report (`backend::DRAW_TARGETS`) */
     let own = backend::DRAW_TARGETS as i32;
-    assert_eq!(own, 3);
+    assert_eq!(own, if cfg!(feature = "report-es2") { 3 } else { 4 });
     assert_eq!(backend::draw_targets() as i32, own);
     assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), own);
 
     /* each count is answered, and the call returns the one before it */
     let mut was = own;
-    for n in [4, 1, 4] {
+    for n in [3, 1, 4] {
         assert_eq!(set(n), was, "returns the previous count");
         assert_eq!(backend::draw_targets() as i32, n);
         assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), n);

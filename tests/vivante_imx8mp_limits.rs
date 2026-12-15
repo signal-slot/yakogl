@@ -214,8 +214,8 @@ const PINS: &[Pin] = &[
     // state.rs:1221, context.rs:107 CAP_COMBINED_TEXTURE_UNITS
     pin("MAX_COMBINED_TEXTURE_IMAGE_UNITS", GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &[32]),
     // state.rs:1285, context.rs:164 max_color_attachments = draw_targets(),
-    // backend.rs:751-754 DRAW_TARGETS for gpu-vivante (3)
-    pin("MAX_COLOR_ATTACHMENTS", GL_MAX_COLOR_ATTACHMENTS, &[3]),
+    // backend.rs DRAW_TARGETS for gpu-vivante (4, 3 under report-es2)
+    pin2("MAX_COLOR_ATTACHMENTS", GL_MAX_COLOR_ATTACHMENTS, &[4], &[3]),
     // state.rs:1211, texture.rs stored_compressed_formats: ETC1, RGB8_ETC2,
     // RGBA8_ETC2_EAC, and in an ES 3.0 report the sRGB pair and the six
     // formats decoded at upload (R16F, RGBA16F, RGBA8 and SRGB8_A8 are in
@@ -240,8 +240,8 @@ const PINS: &[Pin] = &[
         &[GL_ETC1_RGB8_OES as GLint, GL_COMPRESSED_RGB8_ETC2 as GLint, GL_COMPRESSED_RGBA8_ETC2_EAC as GLint],
     ),
     /* ---- ES 3.0 (GL_INVALID_ENUM under report-es2) ---- */
-    // state.rs:1284, context.rs:154 max_draw_buffers = draw_targets() (3)
-    pin3("MAX_DRAW_BUFFERS", GL_MAX_DRAW_BUFFERS, &[3]),
+    // state.rs:1284, context.rs:154 max_draw_buffers = draw_targets() (4)
+    pin3("MAX_DRAW_BUFFERS", GL_MAX_DRAW_BUFFERS, &[4]),
     // state.rs:1289
     pin3("MAX_3D_TEXTURE_SIZE", GL_MAX_3D_TEXTURE_SIZE, &[256]),
     // state.rs:1288
@@ -443,7 +443,7 @@ fn the_vivante_table_and_flags_are_pinned() {
         ((1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1) & !gc::GC_INT_RT_128BPP
     );
     /* the GL-core constants of this build (src/gl/context.rs, src/core/backend.rs) */
-    assert_eq!(DRAW_TARGETS, 3);
+    assert_eq!(DRAW_TARGETS, if cfg!(feature = "report-es2") { 3 } else { 4 });
     assert_eq!(GLES_VS_TEX_UNITS, 16);
     assert_eq!(yakogl::gl::context::MAX_VARYING_VECTORS, 15);
     assert_eq!(yakogl::gl::context::MAX_UNIFORM_DWORDS, 1536);
