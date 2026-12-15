@@ -6,9 +6,9 @@ commit 5b091df8e18fefc73b3ef67908c65072511328c5
 
 These ES 2.0 regression rows were measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with `tools/board.sh x2`, not on the Verdin i.MX8MP, which is off the farm. The rows are entries of `tools/cts/imx8mp-full-tree.txt`; the baseline they are compared with is `tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv` (`python3 -I tools/cts/imx8mp-es2-regress.py <this directory>`). One directory holds all board sessions of the commit; a session adds its entries to it (`tools/cts/x2-es2-slice.py`).
 
-Entries in this directory: 0, 1, 2, 3, 4.
+Entries in this directory: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9.
 
-Records (gitignored): `20261215-0539-es2-5b091df8-00-04-93b89d09`
+Records (gitignored): `20261215-0539-es2-5b091df8-00-04-93b89d09`, `20261215-0912-es2-5b091df8-05-09-cad668b7`
 
 ## Verdict lines
 
@@ -20,6 +20,11 @@ board.sh x2 e01 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0890,000005e8,00000000 back_after=85s (kexec-dev: a development run, never a row)
 board.sh x2 e03 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0884,000003e2,00000000 back_after=76s (kexec-dev: a development run, never a row)
 board.sh x2 e04 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08e8,00000494,00000000 back_after=77s (kexec-dev: a development run, never a row)
+board.sh x2 e05 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0858,0000044c,00000000 back_after=86s (kexec-dev: a development run, never a row)
+board.sh x2 e06 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08a2,00000271,00000000 back_after=65s (kexec-dev: a development run, never a row)
+board.sh x2 e07 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0898,0000076c,00000000 back_after=119s (kexec-dev: a development run, never a row)
+board.sh x2 e08 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b080c,00000526,00000000 back_after=100s (kexec-dev: a development run, never a row)
+board.sh x2 e09 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b087e,0000065f,00000000 back_after=115s (kexec-dev: a development run, never a row)
 ```
 
 `results.tsv` is the count table of these entries; `cases.tsv` is read from it by `tools/cts/slices.py cases` (`listed=notpass`).
