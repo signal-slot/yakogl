@@ -63,8 +63,9 @@ reads: tools/mali/route-selftest.sh tools/mali/route.sh tools/mali/route_cells.p
 # boards' multiply-add contraction), makes the boards' vertex text of
 # shaders.random.conditionals.vertex.41 (issue #28603). Reads DEQP_RSG_SRC
 # (tools/cts/deps.toml, built by the gate job); without it the row fails
-# with the reason. `tools`: a change of host-fma-flags.sh reaches it.
+# with the reason. It reads host-fma-flags.sh.
 row: tools   host dEQP random shader generator makes the boards' text (FMA contraction, conditionals.vertex.41)
 run: tools/mali/selftest-host-rsg-fma.sh
-scope: mali tools
+reads: tools/mali/selftest-host-rsg-fma.sh tools/cts/host-fma-flags.sh tools/cts/deps.toml
+  tools/cts/deps-env.sh
 weight: 2
