@@ -54,6 +54,7 @@ use crate::shaderc::online::ir::{self, AluOp, Es100Tex, IoKind, IoSlot, Module, 
 use crate::shaderc::online::mesa_fold;
 
 mod admitted;
+mod asincos;
 mod builtins;
 mod conversions;
 mod coords16;
