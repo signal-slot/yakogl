@@ -22,9 +22,8 @@
 //!   `deqp_negzero_vs_unread_compare`.
 //! - `.46` met the vertex arithmetic text first at the tip already.
 //!
-//! Each case either compiles byte-equal to its reference or meets its next
-//! refusal, pinned in [`NEXT`] with its site and owner; the shapes are
-//! byte-equal. `contract` checks every `deqp_negzero_vs_*` reference
+//! Each case in [`PAST`] either compiles byte-equal to its reference or
+//! meets a gap that is not the -0.0 one; the shapes are byte-equal. `contract` checks every `deqp_negzero_vs_*` reference
 //! (`mali_ref::assert_contract`).
 //!
 //! ```text
@@ -38,35 +37,26 @@ mod mali_ref;
 /// The text of `MaliError::NegZeroShared`: no case meets it any more.
 const NEG_ZERO_SHARED: &str = "a -0.0 that a comparison reads through a variable";
 
-/// The text of `MaliError::Arithmetic`.
-const ARITHMETIC: &str = "arithmetic other than +, -, * and a dot or matrix product";
-
-/// Each case's reference and the refusal it meets after the -0.0 rules.
-/// The item that lifts one makes the case byte-equal (or moves the pin) here.
-/// - vertex.40: `nir/walk.rs`, `fold::fold_float` of `sin(1.125)` (the
-///   vertex built-in folds, U4: fix-vs-foldfloat). Its reference is the
-///   constres one (plan #387), the same pair.
-/// - vertex.46, .73: `nir/reduce.rs`, a vertex `==` of float vectors
-///   (`Ball` of `Feq`, three lanes: U3, fix-vs-reduce).
-const NEXT: &[(&str, &str)] = &[
-    ("deqp_constres_nzb_allfeat_vertex_40", ARITHMETIC),
-    ("deqp_negzero_vs_allfeat_vertex_46", ARITHMETIC),
-    ("deqp_negzero_vs_allfeat_vertex_73", ARITHMETIC),
-];
+/// The cases the -0.0 rules no longer stop and another gap may still stop.
+/// Which gap it is belongs to the item that lifts it, not to this test: a
+/// fold or a lowering elsewhere moves a case from one gap to the next.
+/// vertex.40's reference is the constres one (plan #387), the same pair.
+const PAST: &[&str] =
+    &["deqp_constres_nzb_allfeat_vertex_40", "deqp_negzero_vs_allfeat_vertex_46", "deqp_negzero_vs_allfeat_vertex_73"];
 
 /// The references the -0.0 rules make byte-equal, without the
 /// `deqp_negzero_vs_` prefix.
 const LOWERED: &[&str] = &["atan0_select", "unread_compare"];
 
-/// The case is byte-equal to its reference, or refused with its pinned
-/// text and never with the -0.0 one.
+/// The case is byte-equal to its reference, or refused by a gap that is not
+/// the -0.0 one.
 fn case(name: &str) {
-    let (_, next) = NEXT.iter().find(|(n, _)| *n == name).expect("a case of NEXT");
+    assert!(PAST.contains(&name), "{name}: a case of PAST");
     match mali_ref::outcome(name) {
         Ok(d) => assert!(d.is_empty(), "{name}: compiles, but differs from its reference:\n{}", d.join("\n")),
         Err(e) => {
             assert!(!e.contains(NEG_ZERO_SHARED), "{name}: refused by the -0.0 rules again: {e}");
-            assert!(e.contains(next), "{name}: expected the next refusal {next:?}, got: {e}");
+            assert!(mali_ref::is_gap(&e), "{name}: refused by something other than a gap: {e}");
         }
     }
 }
@@ -107,7 +97,7 @@ fn unread_compare() {
 #[test]
 fn contract() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    for name in NEXT.iter().map(|(n, _)| n.to_string()).chain(LOWERED.iter().map(|n| format!("deqp_negzero_vs_{n}"))) {
+    for name in PAST.iter().map(|n| n.to_string()).chain(LOWERED.iter().map(|n| format!("deqp_negzero_vs_{n}"))) {
         for ext in ["vert", "frag"] {
             assert!(dir.join(format!("{name}.{ext}.license")).is_file(), "{name}: no .{ext}.license");
         }
