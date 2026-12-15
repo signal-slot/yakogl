@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-reads: **.py **.sh **/check.rows **selftest.py **selftest.sh src/** tools/**
+# gate-reads: **/*.py **/*.sh **/check.rows **/*selftest.py **/*selftest.sh src/** tools/**
 #
 # gate_st_tree_selftest.sh - checks tools/vivante/gate_st_tree.sh and its three
 # gate rows (gate_st_hwdb_tree_selftest.sh, gate_st_golden_tree_selftest.sh,
