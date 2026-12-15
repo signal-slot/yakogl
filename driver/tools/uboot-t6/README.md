@@ -124,7 +124,7 @@ Notes on the steps:
    `preflight.sh <image-dir>` touches no board and no network and prints
    no environment value; one `ok` or `FAIL` line per check: (a) `T6_UART`
    (or `T6_CONSOLE=lease`: the lease's serial tools carry the console) and
-   `T6_HAND` (a person at the power switch; or `T6_HAND=none` with `T6_POWER=lease:<resource id>`, the farm's `nanopc-t6-power` leased with the session; `none` alone is a `FAIL`) are set; (b) python3 imports what `prompt-go.py` and
+   `T6_HAND` (a person at the power switch; or `T6_POWER=lease:<resource id>` alone, or with `T6_HAND=none`, the same rule `prompt-go.sh --go` and `prompt-reads.sh --go` apply through `t6_power_form` in `prompt-lib.sh`; a `T6_POWER` that is not `lease:<id>` is a `FAIL`/refusal; formerly `T6_HAND=none` with `T6_POWER=lease:<resource id>`, the farm's `nanopc-t6-power` leased with the session; `none` alone is a `FAIL`) are set; (b) python3 imports what `prompt-go.py` and
    `t6-uart-rfc2217.py` import; (c) the image directory (below); (d)
    `records/` is gitignored; (e) the `console-check.sh` command is printed,
    not run. Check (c) needs a local `origin/main` ref (`git fetch` is not
@@ -538,6 +538,15 @@ expected line not seen as `unread`, not `missing`: `verdict.txt` ends
 13, which is not a verdict; a line that was seen and failed keeps FAIL (11)
 as before. The lease route passes `--linux-back` to `judge` only when it
 saw a new boot_id ([lease-route.md](lease-route.md), step 6).
+
+Exit 10 and `--linux-back`: with `--linux-back` the judge never exits 10. A
+capture with no login and no end line is read as the image having returned to
+Linux (found by the new boot_id): 13 (UNREAD) when no seen line failed, 11
+when one did, 0 when the verdict is PASS. Exit 10 means no sign of Linux
+(no `--linux-back`: no login on the UART and no new boot_id), the board
+needs a person or the leased power switch. `prompt-go.sh --go` takes the
+same rule through `T6_POWER=lease:<id>` or `T6_HAND=<who>`, and its record line
+names which form held ("power: lease:<id> (hand at the power switch: ...)").
 
 Two rules keep a run off a connection that has already lost bytes. Before
 every reboot on the lease route, a token line is written to the board's

@@ -7,7 +7,7 @@
 # holds the whole list of what can be entered at the prompt.
 #
 #   BOARD_HOST=root@<t6> driver/tools/uboot-t6/prompt-reads.sh                     # dry run
-#   BOARD_HOST=root@<t6> T6_HAND=<name> T6_RECORD_DIR=<dir> T6_UART=<tty> \
+#   BOARD_HOST=root@<t6> T6_HAND=<name> (or T6_POWER=lease:<id>) T6_RECORD_DIR=<dir> T6_UART=<tty> \
 #     driver/tools/uboot-t6/prompt-reads.sh --go                                  # the run
 #   ... T6_UART=rfc2217://<host>:<port> ... --go     # the UART on a network serial adapter
 #
@@ -128,7 +128,7 @@ if [ "$GO" != 1 ]; then
 fi
 
 # ---- 3. the run -------------------------------------------------------------
-[ -n "${T6_HAND:-}" ] || refuse "--go needs T6_HAND=<who can cut the board's power>: a run that stops at the U-Boot prompt (exit 5) leaves the board there"
+t6_power_form || refuse "--go needs a power lease or a person at the switch: $T6_POWER_WHY (a run that stops at the U-Boot prompt (exit 5) leaves the board there)"
 { [ -n "${T6_RECORD_DIR:-}" ] && [ -d "$T6_RECORD_DIR" ]; } ||
 	refuse "--go needs T6_RECORD_DIR=<an existing directory outside the checkout> for the run's record"
 uart_ready
@@ -166,7 +166,7 @@ rec() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$REC/record.txt"; }
 echo "prompt-reads.sh: record $REC"
 rec "build $(git -C "$HERE" describe --always --dirty 2>/dev/null || echo unknown)"
 rec "prompt-reads.py sha256 $(sha256sum "$PY" | cut -d' ' -f1); $selftest"
-rec "board boot_id $old_boot, up $(fresh_fact uptime) s; hand at the power switch: $T6_HAND"
+rec "board boot_id $old_boot, up $(fresh_fact uptime) s; power: $T6_POWER_FORM (hand at the power switch: ${T6_HAND:-none})"
 uart_record
 
 python3 -I "$PY" run "$T6_UART" "$REC" "$tmp/linux-back" >"$tmp/py.out" 2>&1 &

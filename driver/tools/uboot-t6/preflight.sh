@@ -73,19 +73,22 @@ if [ "${T6_CONSOLE:-}" = lease ]; then
 elif [ -z "${T6_UART:-}" ]; then
 	miss="$miss T6_UART"
 fi
-if [ "${T6_HAND:-}" = none ]; then
-	case "${T6_POWER:-}" in
-	lease:?*)
-		ok "a: T6_HAND=none with T6_POWER=lease:<id>: the power switch is leased with the session; recovery is at most one power cycle through it, judged by a new boot_id; a board that does not come back is reported as needing a person"
+# shellcheck source=prompt-lib.sh
+. "$HERE/prompt-lib.sh"
+if [ -z "${T6_HAND:-}" ] && [ -z "${T6_POWER:-}" ]; then
+	miss="$miss T6_HAND"
+elif t6_power_form; then
+	case "$T6_POWER_FORM" in
+	lease:*)
 		hand_ok=0
-		;;
-	*)
-		fail "a: T6_HAND=none and no T6_POWER=lease:<resource id>: a reboot session needs a person at the switch (T6_HAND=<who>) or the power switch leased with the session"
-		hand_ok=0
+		lead=
+		[ "${T6_HAND:-}" = none ] && lead="T6_HAND=none with "
+		ok "a: ${lead}T6_POWER=lease:<id>: the power switch is leased with the session; recovery is at most one power cycle through it, judged by a new boot_id; a board that does not come back is reported as needing a person"
 		;;
 	esac
-elif [ -z "${T6_HAND:-}" ]; then
-	miss="$miss T6_HAND"
+else
+	fail "a: $T6_POWER_WHY"
+	hand_ok=0
 fi
 if [ -n "$miss" ]; then
 	fail "a: not set:$miss"

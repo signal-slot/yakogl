@@ -197,7 +197,7 @@ has 'FAIL b: python3 cannot import'; check "python3 import fails: FAIL b" $?
 # command is printed and the script is not run
 F=$W/fake
 mkdir -p "$F/driver/tools/uboot-t6" "$F/driver/tools/kexec-zephyr"
-cp "$PF" "$HERE/prompt-go.py" "$F/driver/tools/uboot-t6/"
+cp "$PF" "$HERE/prompt-go.py" "$HERE/prompt-lib.sh" "$F/driver/tools/uboot-t6/"
 cp "$HERE/../kexec-zephyr/t6-uart-rfc2217.py" "$F/driver/tools/kexec-zephyr/"
 run_copy() {
 	out=$(env -i PATH="$PATH" HOME="$W" PREFLIGHT_REPO="$R" T6_UART=$S1 T6_HAND=$S2 bash "$F/driver/tools/uboot-t6/preflight.sh" "$W/good" 2>&1)
