@@ -3,7 +3,9 @@
 # Mali (Valhall): glmark2's fragment arithmetic (ARITH)
 
 **Status: gm2_fsmisc_1..8 and gm2_fsarith_1..2 byte-equal; gm2_fsarith_3..7
-open** (plan #367 lower-fs-arith, issues #32/#33). The fragment ARITH family
+open** (plan #367 lower-fs-arith, issues #32/#33). Section 5 is the design
+for terrain fs `1637` (plan #508 study-arith-terrain; references
+gm2_terrarith_1..9, not lowered yet). The fragment ARITH family
 of docs/notes/mali-glmark2-forecast.md: the arithmetic the Mali online
 compiler (`src/shaderc/online/mali/`) refused in glmark2's fragment shaders.
 The references are Mesa 26.2.1 on drm-shim (`tools/mali/testdata/
@@ -71,3 +73,185 @@ nm[3].xy`, so `u2.w0` is dwords 12-13 and `u2.w1` 20-21
 - gm2_fsarith_7 (shadow map): refused as `Arithmetic` at `sc / sc.w`
   (`frcp` of a varying's lane, which no reference draws alone); behind it
   a computed look-up coordinate (TEX_COORD).
+
+## 5. terrain fs 1637: the simplex-noise pass (plan #508)
+
+terrain (glmark2 scene 22) draws its height map with
+`data/shaders/terrain-noise.frag` (fs `1637` of
+`tests/fixtures/mali_glmark2_verdicts.txt`): a mediump fragment shader of a
+mediump vec2 varying and two uniforms that sums four octaves of 3D simplex
+noise, each octave the same noise function inlined (its locals are why the
+front end gives this shader the most locals of the corpus). One octave is:
+`floor` of the point plus its scaled lane sum; the corner offsets by
+`step` of two swizzles of the remainder, then `min` and `max` of that and
+its complement; `mod` by a constant of the cell; three nested calls of a
+helper whose parameter is **highp** (`mod` by a constant of `(x * K + 1) *
+x`); `floor`s of products and differences for the gradients; `abs`; the
+negated `step` against 0.0; four `dot`s of vec3s; `max(K - vec4(dots),
+0.0)` squared twice; a last `dot`. The octaves' results go through `abs`,
+are weighted by 1, 0.5, 0.25 and 0.125 and summed; the colour is that sum
+in three lanes and 1.0. The references below are original reductions of
+each form (no glmark2 text), drawn on Mesa 26.2.1 panfrost on drm-shim
+with `--uniform-values` (`tools/mali/drm_shim_ref.sh run`,
+`pan_ref_diff.py extract --draw`, `tools/mali/nir_refs.sh` for the
+`.nir.sha`); all of them read one mediump `vec4` varying `x`.
+
+### 5.1 What is refused, in the order the compile meets it
+
+Measured on main 9fb51a58f by marking each refusal site locally (never
+committed) and, to see past one, letting it through locally:
+
+| # | Refusal | Site | The operation of 1637 | References |
+|---|---|---|---|---|
+| 1 | `Arithmetic` (ARITH, the fixture's line) | `nir_fs/instr_float.rs:155` | `ffloor` of a computed mediump lane: the walk takes `floor`/`ceil` of a varying's lane, `ceil` of a computed lane and `floor` of a quotient whose divisor is an `frcp` node, nothing else. 1637's first is the first corner's `floor(v + sum)`; then every `mod` by a constant (the front end's `x - K * floor(x * (1/K))`, its `1/K` already a constant, so not the quotient form), the gradients' `floor`s of products and differences, and `floor` of the gradient pairs | gm2_terrarith_1, _2, _8 |
+| 2 | `Arithmetic`, same site | `nir_fs/instr_float.rs:155` | the **highp** helper's `mod`: its `ffloor` is a highp operation on an fp32 value, which goes to the fp16 walk's arm and is refused there; `Fs::alu32` has the fp32 `ffloor` (`fs_alu32.rs:284`) but is not reached for it | gm2_terrarith_3 (a varying into the highp parameter), _9 (a computed mediump value into it, nested twice) |
+| 3 | `TooManyValues` | `nir/nodes.rs:66` (`push_node`, `MAX_NODES` 1536 of `nir/types.rs`) | with 1 and 2 let through, the fragment walk of the four inlined octaves needs between 1536 and 1792 nodes, one per lane of each scalarised operation | none: the whole shader (not a reduction) |
+| 4 | `ColourForm` | `nir_fs/vectorise.rs:1199` (the last arm of the pair graph's operand match) | a word of two lanes of two separate scalar nodes read by a further operation: `ffloor` lanes (after 1) and `fmax(a, 0.0)` lanes (the walk's `Fclamp(ZERO_INF)`, of `max(K - vec4(dots), 0.0)`); in the whole shader the `fmax` pair is the first met | gm2_terrarith_1, _2, _5, _8 (ffloor), _6 (fmax) |
+| 5 | `FsOperandForm` (met in the reduction; in the whole shader 4 refuses first) | `nir_fs/vectorise.rs:808` (a `min`/`max` pair whose bound is neither a constant pair nor a splat) | `min`/`max` of the `step` lanes and the swizzled complement | gm2_terrarith_4 |
+| 6 | `Spill` (expected, not reached) | `ra.rs:701` | Mesa's program for the whole shader has 36 registers in use and `work_reg_count` 64 (the full file, one thread, `1 threads` in its shaderdb line); our RA has the split file's 32 only and no full-file retry (`ra.rs` header) | none: the whole shader |
+
+Not refused, but not Mesa's bytes: the octave sum (`abs` of a computed
+scalar, weighted, summed) compiles; gm2_terrarith_7 (two such terms)
+differs, Mesa's `nir_opt_vectorize` putting the two scalar chains into one
+`FMA.v2f16 r0, r0^, r0^.h11, u2.w0` with the constant pair `(-1.0, -0.75)`
+pushed, then one `FADD.v2f16 r0, r0^.abs, 0x0.neg` of the pair and
+`FMA.v2f16 r0, 0x38000000.h11, r0^.h11, r0^.h00`; ours keeps the two
+chains apart (14 words against 11). The colour `vec4(n, n, n, 1.0)` was
+not reached (4 refuses first); `vec4(n)` (gm2_terrarith_6, _7) compiles.
+
+### 5.2 Mesa's listings
+
+- **`floor` of a computed pair** (gm2_terrarith_1): `FADD.v2f16 r2, r0.h11,
+  r1.h00`, `FADD.v2f16 r2, r0.h00, r2^.h00` (the sum), `FMA.v2f16 r0,
+  0x34000000.h11, r2.h00, r0^` and `FMA.v2f16 r2, 0x34000000.h11, r2^.h00,
+  r1.h00` (`x + 0.25 * sum`, the lanes vectorised x,y and z alone), then
+  `FROUND.v2f16.rtn r0, r0^` and `FROUND.v2f16.rtn r2, r2^.h00`. Mesa's
+  NIR: `16x2 %10 = ffloor %8`, `16 %11 = ffloor %9`.
+- **`mod` by a constant at fp16** (gm2_terrarith_2): `FMA.v2f16 r2, r0,
+  u2.w1, 0x0.neg` (the product by `1/K` as an FMA with -0.0, `1/37` pushed
+  as the pair `0x26eb26eb`), `FROUND.v2f16.rtn r2, r2^`, `FMA.v2f16 r0,
+  u3.w0, r2^, r0^` (`-K` pushed, `0xd0a0d0a0`). NIR: `fmul %7, 0.027023.xx`,
+  `ffloor`, `ffma -37.0.xx, %12, %7`. Both constants are FAU pairs, not
+  inline immediates.
+- **`mod` in the highp helper** (gm2_terrarith_3, _9): all fp32. A varying
+  operand is the load's own fp32 word (no `V2F32_TO_V2F16` for it); a
+  computed mediump operand is widened lane by lane, `F16_TO_F32 r3, r2.h1`,
+  `F16_TO_F32 r2, r2^.h0`. Per lane `FMA.f32 r4, r3, u2.w0, 0x3F800000`
+  (`x * 13.0 + 1.0`, 13.0 pushed), `FMA.f32 r3, r4^, r3^, 0x0.neg`, `FMA.f32
+  r5, r3, u2.w1, 0x0.neg` (`1/97` pushed as fp32 `0x3c28e83f`), `FROUND.f32
+  .rtn r5, r5^`, `FMA.f32 r3, u3.w0, r5^, r3^` (`-97.0` pushed); the result
+  narrowed `FADD.f32 r3.h0, r3^, 0x0.neg` and paired `MKVEC.v2i16 r2,
+  r2^.h0, r3^.h0`. Mesa's NIR keeps the helper's operations scalar 32-bit
+  (`32 %18 = ffloor %14`). In 1637 the same appears as `F16_TO_F32`,
+  `FMA.f32`, `FROUND.f32.rtn` and `FADD.f32` narrowing, with 34.0, 1/289
+  and -289.0 pushed as fp32 words.
+- **`floor` of varying lanes used further** (gm2_terrarith_5):
+  `FROUND.v2f16.rtn r3, r0`, `FROUND.v2f16.rtn r4, r1`, `FMA.v2f16 r3, r3^,
+  0x40000000.h11, 0x3C000000.h11`; the negated `step` against 0.0 is `fge_pan
+  0.0, x` and `bcsel_pan` (`FCMP_OR.v2f16.ge.f1 r2, 0x0, r1.h10, 0x0`) read
+  by the product as a mask (`FMA.v2f16 r3, r2, r3^, 0x0.neg`), its
+  negation a `.neg` on the sums' reads (`FADD.v2f16 r3, r0.h00,
+  r4.neg.h00`).
+- **`max(K - dot, 0.0)`** (gm2_terrarith_6): `FADD.v2f16.clamp_0_1 r3,
+  0x38000000.h11, r3^.neg`. Range analysis knows `K - (sum of squares)` is
+  at most 0.5, so `fmax(a(is_le_pos_one), 0.0)` is `fsat(a)`
+  (nir_opt_algebraic.py:1134), and the clamp is fused into the sum that
+  makes it; NIR `16x2 %18 = fsat %16`. The squares that follow are
+  `FMA.v2f16 r3, r3^, r3^, 0x0.neg` per pair.
+- **`step`, `min`, `max`** (gm2_terrarith_4): on the varying at fp32
+  `FCMP_OR.f32.ge.m1 r4, r1, r0, 0x0` then `MUX.v2i16 r2, 0x0,
+  0x3C000000.h11, r4^.h00`; each lane's `FMAX.v2f16 r5, r2.h00, r4.h00` /
+  `FMIN.v2f16` alone, words made by `MKVEC.v2i16`. In 1637 (fp16 lanes)
+  the compares are `FCMP_OR.v2f16.ge.f1` and `.m1`.
+- **The gradients' `floor`s and `abs`** (gm2_terrarith_8): `FMA.v2f16 r1,
+  u2.w0, r2, 0x0.neg` (`0.75` pushed, `3.0 * 0.25` folded),
+  `FROUND.v2f16.rtn r1, r1^`, `FMA.v2f16 r2, r2^, u2.w1, r3^.neg` (`j - 4a`
+  as one FMA of the negated product), `FADD.v2f16 r1, 0x3C000000.h11,
+  r1^.neg.abs` (`1 - |a|` with `.neg.abs` on the read).
+- **The whole of 1637** (drawn locally, not committed: it is glmark2
+  text): `FADD_IMM.v2f16 r13, r5, #0x31553155` (a sum with a constant pair
+  as `FADD_IMM.v2f16`, `va_fuse_add_imm`), `FROUND.v2f16.rtn`,
+  `FADD.v2f16.clamp_0_1`, `FCMP_OR.v2f16.ge.f1`, `MUX.v2i16`, the fp32
+  helper as above, one `IADD.v2u16 r0, r0^.h00, 0x0` for the colour; no
+  spill, `work_reg_count` 64.
+
+### 5.3 The rules for the fix
+
+1. **`ffloor` of a computed fp16 lane** (refusal 1): a node, as `ceil` of a
+   computed lane already is (`FROUND.v2f16.rtn`). The pair graph then needs
+   an arm for two lanes of `Ffloor` (refusal 4): the pair of their operands
+   vectorised, `P::Op(Alu::Ffloor, ..)`, as the `Fmul` arm above it does
+   (vectorise.rs, `(Some((Alu::Fmul, ..)), Some((Alu::Fmul, ..)))`); a lone
+   lane reads `.h00` (gm2_terrarith_1's z). Byte-equality targets:
+   gm2_terrarith_1, _5, _8.
+2. **`mod` by a constant** (refusal 1, the quotient arm): `x - K *
+   floor(x * c)` with `c` the front end's folded `1/K` is the same as the
+   quotient form with the `frcp` folded: admit `floor` of `fmul(x, Const)`
+   and keep Mesa's operand order, `fmul(x, c)` as `FMA x, c, -0.0` and the
+   outer `ffma(-K, floor, x)` with `-K` first; both constants are pushed
+   pairs (gm2_terrarith_2's FAU `26eb26eb`, `d0a0d0a0`), the products
+   folded at fp16 (`1/37` rounds to `0x26eb`).
+3. **The highp helper** (refusal 2): a highp operation whose operands are
+   fp32 values (the parameter's, or a mediump value widened for the call)
+   is `Fs::alu32`'s, `ffloor` included (`fs_alu32.rs:284`), its constants
+   fp32 FAU words; a mediump computed operand is widened per lane
+   (`F16_TO_F32 .h0` / `.h1`, high lane first as in gm2_terrarith_9) and
+   the result narrowed per lane and paired (`FADD.f32 rX.h0`, `MKVEC.v2i16`).
+   The route is decided in `instr_alu.rs` (the `alu16` / `alu32` choice) and
+   `instr_float.rs`'s `floor` arm, not in a new table. Targets:
+   gm2_terrarith_3, _9.
+4. **`fmax(a, 0.0)` of a value at most 1.0** (refusal 4): Mesa's range
+   analysis rewrites it as `fsat`, fused into the producing `fadd`
+   (`.clamp_0_1`). Transcribe the rule for the case Mesa proves: `a = K -
+   s` with `K` a constant in [0, 1] and `s` a sum of squares (a `dot` of a
+   value with itself, non-negative); the pair is then two `Fclamp(ZERO_ONE)`
+   lanes, which the pair graph already takes (`vectorise.rs` arm after
+   808). Target: gm2_terrarith_6.
+5. **`min`/`max` of two computed pairs** (refusal 5): each lane its own
+   `FMAX.v2f16 a.h00, b.h00`, the word made by `MKVEC.v2i16`
+   (gm2_terrarith_4). This is the FS_OPERAND family; plan #494's U9
+   FsOperandForm design owns `vectorise.rs:808`: take its rule for this
+   case, do not write a second one.
+6. **The node table** (refusal 3): `MAX_NODES` bounds the walk's per-node
+   tables, which `tests/mali_locals.rs` guards against the 256 KiB stack a
+   compiling thread gets. Do not just raise it: measure where the nodes
+   go (the walk keeps one node per lane of each scalarised operation;
+   Mesa keeps pairs as `16x2` operations), and either keep paired lanes as
+   one node or move the tables that grow with it out of the stack, then
+   size the cap from the measurement with mali_locals' bound still held.
+7. **The register file** (refusal 6): Mesa allocates 1637 in the full
+   file (`bi_ra.c`'s retry with 64 registers and one thread when the
+   split file fails). That retry is a separate item of the register
+   allocator; without it 1637 is refused as `Spill` after every rule above.
+
+### 5.4 What stays refused
+
+Each rule is admitted where a reference draws it and nowhere else:
+`ffloor`/`fceil` of a computed lane at fp16 only in the forms above (a
+`floor` of a uniform's lane keeps its refusal); `mod` by a constant only
+with a finite constant whose reciprocal is a normal fp16 (a divisor
+that is not a constant keeps the `frcp` quotient form); `fsat` from `fmax` only for `K -
+dot(v, v)` with `K` in [0, 1] (another `fmax(a, 0.0)` stays
+`.clamp_0_inf`). The colour `vec4(n, n, n, 1.0)` is unmeasured: if it is
+refused once 1 to 7 hold, it is the FRAGCOLOR_LANE family
+(mali-fragcolor-lane.md), not this one.
+
+### 5.5 The references
+
+| Reference | Form | On main 9fb51a58f |
+|---|---|---|
+| gm2_terrarith_1 | `floor(x.xyz + dot(x.xyz, vec3(0.25)))` | `Arithmetic` (1) |
+| gm2_terrarith_2 | `mod(x * 5.0 + 0.5, 37.0)` | `Arithmetic` (1) |
+| gm2_terrarith_3 | a highp-parameter helper `mod((s * 13.0 + 1.0) * s, 97.0)` of the varying | `Arithmetic` (2) |
+| gm2_terrarith_4 | `step` of two swizzles, `min`/`max` with the complement | `FsOperandForm` (5) |
+| gm2_terrarith_5 | `floor(x) * 2.0 + 1.0`, a negated `step` against 0.0, a swizzled product sum | `ColourForm` (4) |
+| gm2_terrarith_6 | `max(0.5 - vec4(dots), 0.0)` squared twice, `dot` | `ColourForm` (4) |
+| gm2_terrarith_7 | weighted sum of `abs` of two computed scalars | compiles, differs |
+| gm2_terrarith_8 | `floor` of products and differences, `1 - abs - abs` | `Arithmetic` (1) |
+| gm2_terrarith_9 | the helper of 3 nested, on a computed mediump value | `Arithmetic` (2) |
+
+Each is `tools/mali/testdata/gm2_terrarith_<n>.{vert,frag,expect.json,
+nir.sha}`. With rules 1 to 5 the fix's test can hold 1, 2, 3, 5, 6, 8 and 9
+byte-equal and 4 with plan #494's rule; 7 is the vectorisation of separate
+scalar chains, left as `differs` unless the fix takes it on. 1637 itself
+also needs 6 and 7 of 5.3 before its fixture line can move to `ok`.
