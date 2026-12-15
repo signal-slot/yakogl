@@ -75,3 +75,5 @@ reads: tools/cts/selftest_am62p_gltest_slice.sh tools/cts/am62p-gltest-slice.py
 # first-feed line split (images before 96414d004): a synthetic console.
 row: tools   deqp-uart-tally-split-selftest.sh (a result line split by the watchdog's first-feed line is one result)
 run: selftest_row tools/cts/deqp-uart-tally-split-selftest.sh
+reads: tools/cts/deqp-uart-tally-split-selftest.sh tools/cts/deqp-uart-tally.py
+  tools/cts/testdata/deqp-uart-tally-split.console.txt
