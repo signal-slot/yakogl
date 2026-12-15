@@ -91,28 +91,41 @@ pub(super) fn vs_reduce(
      * vec3(1.0, 0.0, 0.0)` of an `out` struct's constant members, no
      * instruction left) */
     let konst = |k: usize, i: usize| match lane(w, cs[k], s.swizzle[i] as usize) {
-        Val::Const(c) => Some(f32::from_bits(c)),
+        Val::Const(c) => Some(c),
         _ => None,
     };
-    if (0..n).all(|i| konst(0, i).is_some() && konst(1, i).is_some()) {
-        let t = |i: usize| {
-            let (x, y) = (konst(0, i).unwrap_or(0.0), konst(1, i).unwrap_or(0.0));
-            match op {
-                AluOp::Feq => Some(x == y),
-                AluOp::Fne => Some(x != y),
-                AluOp::Flt => Some(x < y),
-                AluOp::Fle => Some(x <= y),
-                _ => None,
-            }
-        };
-        let r = match a {
-            AluOp::Ball => (0..n).try_fold(true, |acc, i| t(i).map(|b| acc && b)),
-            AluOp::Bany => (0..n).try_fold(false, |acc, i| t(i).map(|b| acc || b)),
+    /* the same of `ivecN == ivecN` / `bvecN != bvecN` (`ball_iequalN`,
+     * `bany_inequalN`), each lane's `ieq` / `ine` of its two words as
+     * [`fold_int`] folds the scalar one (a bool constant is ~0); and a
+     * reduction one constant lane decides whatever its other lanes are:
+     * `lower_reduction` cuts it into an `iand` / `ior` chain of the lanes,
+     * the constant lane folds, and `iand(a, 0)` / `ior(a, ~0)` fold the
+     * chain (nir_opt_algebraic.py), the other lanes' compares left dead.
+     * A `const int` global's initialiser of the rsg programs
+     * (random.all_features.vertex.18: `int(ivec4(2.0, 0.0, 3, true).yxwz
+     * != ivec4(-0.25, 1, false, 0) - ivec4(-7.0, -4, -3, -6))`) */
+    let t = |i: usize| {
+        let (x, y) = (konst(0, i)?, konst(1, i)?);
+        let (fx, fy) = (f32::from_bits(x), f32::from_bits(y));
+        match op {
+            AluOp::Feq => Some(fx == fy),
+            AluOp::Fne => Some(fx != fy),
+            AluOp::Flt => Some(fx < fy),
+            AluOp::Fle => Some(fx <= fy),
+            AluOp::Ieq => Some(x == y),
+            AluOp::Ine => Some(x != y),
             _ => None,
-        };
-        if let Some(r) = r {
-            return Ok(Val::Const(if r { u32::MAX } else { 0 }));
         }
+    };
+    let decided = match a {
+        AluOp::Ball if (0..n).any(|i| t(i) == Some(false)) => Some(false),
+        AluOp::Ball if (0..n).all(|i| t(i) == Some(true)) => Some(true),
+        AluOp::Bany if (0..n).any(|i| t(i) == Some(true)) => Some(true),
+        AluOp::Bany if (0..n).all(|i| t(i) == Some(false)) => Some(false),
+        _ => None,
+    };
+    if let Some(r) = decided {
+        return Ok(Val::Const(if r { u32::MAX } else { 0 }));
     }
     /* `bvec != bvec` / `bvec == bvec` of 16-bit masks (mediump compares,
      * [`vs_cmp16`]): `bany_inequal` / `ball_iequal`, each lane's 16-bit
