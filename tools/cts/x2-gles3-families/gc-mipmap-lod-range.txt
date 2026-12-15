@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-mipmap-lod-range: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 (measured on the Armadillo-X2).
-# Cause: the GC7000UL sampler never carries GL_TEXTURE_MIN_LOD / GL_TEXTURE_MAX_LOD: write_sampler (src/vivante/texture.rs) writes SAMP_LOD_MINMAX as min 0 and max 0xfff whatever the texture or sampler object holds, although the GL core passes the range (GlesTextureBind::set_lod_range, src/gl/draw.rs). Every mipmap case that sets min_lod or max_lod draws the unclamped level. Source-derived; the host harness reads black and cannot show the picture, so no host reproduction. The V3D had the same defect (5a06b43dc).
+# Cause: the GC7000UL sampler never carries GL_TEXTURE_MIN_LOD / GL_TEXTURE_MAX_LOD (still so at the 5b091df8 campaign commit, whose rows81-88 slice fails mipmap.{2d,3d,cube}.{min,max}_lod): write_sampler (src/vivante/texture.rs) writes SAMP_LOD_MINMAX as min 0 and max 0xfff whatever the texture or sampler object holds, although the GL core passes the range (GlesTextureBind::set_lod_range, src/gl/draw.rs). Every mipmap case that sets min_lod or max_lod draws the unclamped level. Source-derived; the host harness reads black and cannot show the picture, so no host reproduction. The V3D had the same defect (5a06b43dc).
 # issue: #24
 dEQP-GLES3.functional.texture.mipmap.2d.min_lod.*
 dEQP-GLES3.functional.texture.mipmap.2d.max_lod.*
 dEQP-GLES3.functional.texture.mipmap.3d.min_lod.*
 dEQP-GLES3.functional.texture.mipmap.3d.max_lod.*
 dEQP-GLES3.functional.texture.mipmap.cube.min_lod.*
+dEQP-GLES3.functional.texture.mipmap.cube.max_lod.*
