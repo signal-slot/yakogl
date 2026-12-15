@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-15-reterminal-gles3-84bc7a3e-rerun: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=84bc7a3e33bc175fb62c9ff7be87c909bbdff620
+date=2026-12-15
+result=cases
+listed=all
+scope=rerun: filtered images RUB (the 11 UB3 tail cases of ubo.single_struct_array) and RFB (the 234 cases of the d23072f9 and 44a4ad06 rerun slices), built at 84bc7a3e from a table outside the tree (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4
+replaces=2026-12-13-reterminal-gles3-44a4ad06-fbods,2026-12-14-reterminal-gles3-d23072f9-fboorder1,2026-12-14-reterminal-gles3-d23072f9-fboorder2,2026-12-14-reterminal-gles3-d23072f9-fboorder3,2026-12-14-reterminal-gles3-d23072f9-fboorder5,2026-12-14-reterminal-gles3-d23072f9-fboorder6,2026-12-14-reterminal-gles3-d23072f9-fboorder7
