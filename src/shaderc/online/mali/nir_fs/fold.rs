@@ -26,6 +26,8 @@ pub(super) const F16X2_TWO: u32 = 0x4000_4000;
 /// `FRCP.f32`), so they stay out of the island and are refused; but
 /// `mod`'s `ffma` is taken where the walk meets it, with Mesa's negation
 /// on the first factor (deqp_mixprec5_mod_vec2_float, nir.rs `is_fmod`).
+/// `sin` and `cos` of an island value are [`walk_instr`]'s own arm's (the
+/// fp32 kernel, deqp_flush_finish's chain).
 pub(super) const fn hp32_op(a: AluOp) -> bool {
     matches!(
         a,
@@ -118,7 +120,17 @@ pub(super) const fn float32_op(op: Alu) -> bool {
             | Alu::Fmin
             | Alu::Fmax
             | Alu::Fclamp(_)
+            | Alu::Fsin
+            | Alu::Fcos
     )
+}
+
+/// `v` is an fp32 `sin` or `cos` of a mediump shader's highp island
+/// ([`Fs::hp32`]), the walk's fp32 kernel on the value itself
+/// ([`walk_instr`]'s `sin` / `cos` / `log2` arm).
+pub(super) fn island_transc(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::Fsin | Alu::Fcos), bits: 32, .. }) && f.hp32(v, 0)
 }
 
 /// `nir_opt_constant_folding` of a 16-bit `fmul` or `fadd` of two constants

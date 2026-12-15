@@ -36,6 +36,9 @@ mod mali_ref;
 /// The references the compiler makes byte-equal, without the `deqp_mixres_`
 /// prefix.
 const LOWERED: &[&str] = &[
+    /* plan #494 fix-fs-transc-chain: the fp32 `sin` / `cos` kernel of a
+     * highp value in a mediump shader (nir_fs `walk_instr`) */
+    "hp_cos",
     "hp_fract_vec3",
     "hp_inout_param",
     "hp_mat2_div",
@@ -45,9 +48,11 @@ const LOWERED: &[&str] = &[
     "hp_mat4_sub",
     "hp_seq_bvec4",
     "hp_seq_vec4",
+    "hp_sin",
     "hp_sqrt_float",
     "hp_sqrt_vec4",
     "hp_step",
+    "hp_tan",
     "rnd_block_store",
 ];
 
@@ -100,7 +105,6 @@ fn hp_bin_eq_vec3() {
 /// `cos(in0)` of a highp float (`operator.angle_and_trigonometry.cos.highp_float_fragment`,
 /// step MR2): the fp32 `FSIN_TABLE`/`FCOS_TABLE` kernel, narrowed once.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_cos() {
     mali_ref::assert_matches("deqp_mixres_hp_cos");
 }
@@ -233,7 +237,6 @@ fn hp_seq_vec4() {
 
 /// `sin(in0)` of a highp float (`operator.angle_and_trigonometry.sin.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_sin() {
     mali_ref::assert_matches("deqp_mixres_hp_sin");
 }
@@ -262,7 +265,6 @@ fn hp_step() {
 /// `tan(in0)` of a highp float (`operator.angle_and_trigonometry.tan.highp_float_fragment`,
 /// step MR2): the sine and cosine tables, `FRCP.f32` and the product.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_tan() {
     mali_ref::assert_matches("deqp_mixres_hp_tan");
 }

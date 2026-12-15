@@ -32,6 +32,21 @@ pub(super) fn instr_builtin(
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let x = lane(vals, s[0], i);
+                /* of an fp32 value of a mediump shader: a mediump
+                 * varying's lane a highp local took ([`Fs::hp_root`]) or
+                 * float arithmetic of the island ([`Fs::hp32_float`], the
+                 * previous `sin` of a chain). lower_precision leaves the
+                 * operation at fp32 (its operand is highp), so it is the
+                 * fp32 kernel on the value itself, no narrowing between
+                 * (dEQP's flush_finish `color = sin(color)` ten times,
+                 * deqp_flush_finish.expect.json: `FMA.f32 r4, r0, u2.w0,
+                 * u2.w1` .. `FADD.f32 r0, r0^, r5^` a lane, the next `sin`
+                 * on r0). Not `log2`: a lone fp32 `log2` has no
+                 * reference ([`walk`]'s `lone_log`) */
+                if !prec.highp && op != Alu::Flog2 && (f.hp32_float(x) || f.hp_root_lane(x)) {
+                    *o = f.op32(op, [x, Val::Undef, Val::Undef], at)?;
+                    continue;
+                }
                 /* `log2` of a computed fp16 lane too (`pow`'s, gm2_fsarith_1:
                  * `F16_TO_F32 r0, r0^.h0`, then `FREXPE.f32.log`) */
                 let computed = op == Alu::Flog2 && f.is_f16(x);
