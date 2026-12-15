@@ -18,6 +18,8 @@
 //! - `disc_function_dynamic`: `shaders.discard.function_dynamic`
 //! - `disc_function_static_loop_always`: `shaders.discard.function_static_loop_always`
 //! - `disc_static_loop_uniform`: `shaders.discard.static_loop_uniform`
+//! - `fs_cond14`: `shaders.random.conditionals.fragment.14`
+//! - `fs_cond28_link`: `shaders.random.conditionals.combined.28`
 //! - `fs_float_cond_colour_read`: `fragment_ops.interaction.basic_shader.24`
 //! - `fs_float_cond_varying`: `shaders.random.conditionals.fragment.51`
 //! - `fs_frontfacing`: `shaders.builtin_variable.frontfacing`
@@ -60,6 +62,17 @@
 //! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, and every other
 //! one compiles or is refused as a gap, never a back-end defect or a panic.
 //!
+//! Plan #494 ctrl-fs-select32 joins a mediump fragment `if` on an fp16
+//! compare whose side writes a varying's lane or an integer's float to the
+//! colour at 32 bits (walk_if.rs `sel32`: `S16_TO_S32` of the mask, a
+//! `CSEL.u32.eq` per lane, each narrowed at the store). `fs_cond28_link`
+//! (`fs_vec_cond`'s fragment shader beside a vertex shader of constants)
+//! folds its `if` at the link and is byte-equal; `fs_vec_cond` reaches the
+//! link's refusal (its `bool(e == e)` of a vec3 is no one compare),
+//! `fs_float_cond_varying` the algebraic rules' (`d + 0.001 >= 1.25`), and
+//! `fs_cond14` (drawn for this item) the pair path's operand refusal (the
+//! join is read by fp16 arithmetic after the `if`).
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_ctrlflow
 //! ```
@@ -101,6 +114,19 @@ fn ctrlflow_disc_function_static_loop_always() {
 #[test]
 fn ctrlflow_disc_static_loop_uniform() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_static_loop_uniform");
+}
+
+#[test]
+#[ignore = "refused as a gap; checked by contract"]
+fn ctrlflow_fs_cond14() {
+    mali_ref::assert_matches("deqp_ctrlflow_fs_cond14");
+}
+
+/// Its `if (bool(e == e))` folds at the link with the vertex shader's
+/// constant `e`, Mesa's seven words (plan #494 ctrl-fs-select32).
+#[test]
+fn ctrlflow_fs_cond28_link() {
+    mali_ref::assert_matches("deqp_ctrlflow_fs_cond28_link");
 }
 
 #[test]
@@ -249,6 +275,10 @@ const MATCHED: &[&str] = &[
      * (nir.rs `StoreOutput`), so the link's constant pass folds the
      * varyings stored on one side of an `if` */
     "deqp_ctrlflow_vs_nested_combined",
+    /* plan #494 ctrl-fs-select32: the fragment shader's retry with its
+     * varyings as undefs compiles (`feq(undef, undef)` folds, instr_float.rs),
+     * so the link folds the `if` on the vertex shader's constants */
+    "deqp_ctrlflow_fs_cond28_link",
 ];
 
 /// The contract of every `deqp_ctrlflow_*` reference (`mali_ref::assert_contract`).

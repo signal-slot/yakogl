@@ -52,6 +52,9 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 const LOOP_MEDIUMP: &str =
     "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)";
 
+/// `MaliError::FsOperandForm`.
+const FS_OPERAND_FORM: &str =
+    "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
 /// The shapes still refused (without the `deqp_cflow2_` prefix), with the
 /// first refusal of their pair, without the "Valhall: " prefix and the " is
 /// not lowered yet" suffix.
@@ -59,7 +62,10 @@ const REFUSALS: &[(&str, &str)] = &[
     /* C, D, E, F: fp32 selects at the join, narrowed at the colour store
      * (the design's step 3, not lowered) */
     ("struct_condassign", CONTROL_FLOW),
-    ("fo_basic10", CONTROL_FLOW),
+    /* D: joined at 32 bits since plan #494 ctrl-fs-select32; its fp16
+     * side subtracts the link's constant lanes, which Mesa keeps as fp16
+     * operations on a `MKVEC.v2i16` of a varying's lane and the constant */
+    ("fo_basic10", FS_OPERAND_FORM),
     ("rnd_cond79", CONTROL_FLOW),
     ("rnd_cond12", CONTROL_FLOW),
     /* G: a struct local's lanes carried as 32-bit phis (step 4) */
