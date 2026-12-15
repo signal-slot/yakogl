@@ -30,35 +30,38 @@
 mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the `deqp_ar4dyn_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* plan #494 fix-fs-frcp32-hp: the uniform divisor's columns at the front
+     * end's stride, the column sums factored in nir_search's order and built
+     * every lane's sum before every lane's product */
+    "assign_mat3",
+    "mat3_float",
+    "mat3_mat3",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["mat3_float"];
+const DIFFERS: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[("assign_mat3", 30), ("mat3_float", 24), ("mat3_mat3", 30)];
 
-/// `v_mat3 / u_in1` with a float divisor: one `FRCP.f32`, the column sum factored over it. The
-/// compiler already compiles this shape (24 words, as Mesa), but 6 of them differ: the
-/// `FADD.f32` operand order of the second and third column sums and where the third varying
-/// load (`index:0x20`) sits. Its uniform sibling `matdiv_hp_mat3_float` is still refused.
+/// `v_mat3 / u_in1` with a float divisor: one `FRCP.f32`, the column sum factored over it
+/// (`FADD.f32 r1, r8^, r1^`, the third lane first), the three sums before the three products
+/// and the third varying load (`index:0x20`) at its first read.
 #[test]
-#[ignore = "differs: operand order and load place of the column sums"]
 fn mat3_float() {
     mali_ref::assert_matches("deqp_ar4dyn_mat3_float");
 }
 
 /// `v_mat3 / u_in1` with a `mat3` uniform divisor: nine `FRCP.f32` fused into the column sums' chains.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mat3_mat3() {
     mali_ref::assert_matches("deqp_ar4dyn_mat3_mat3");
 }
 
 /// `tmpValue /= u_in1` (div_assign): the same fragment words as `mat3_mat3`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn assign_mat3() {
     mali_ref::assert_matches("deqp_ar4dyn_assign_mat3");
 }

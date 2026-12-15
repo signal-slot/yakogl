@@ -64,6 +64,13 @@ const LOWERED: &[&str] = &[
     "vswide_log2_vec4",
     "vswide_sin_vec3",
     "vswide_sin_vec4",
+    /* plan #494 fix-fs-frcp32-hp, step AR-AR4: a highp `mat3` over a float
+     * or a `mat3` in the highp walk, its uniform's columns loaded at the
+     * front end's stride (uniforms.rs `uniform_load`), the column sums
+     * factored over the reciprocal in nir_search's order (fs_alu32.rs
+     * `shared_factor32`) */
+    "matdiv_hp_mat3_float",
+    "matdiv_hp_mat3_mat3",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -154,7 +161,6 @@ fn fsvec_tan_vec4() {
 /// highp `mat3 / float` of uniforms in a fragment shader: one `FRCP.f32`, the
 /// column sum factored over it.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn matdiv_hp_mat3_float() {
     mali_ref::assert_matches("deqp_arithres_matdiv_hp_mat3_float");
 }
@@ -162,7 +168,6 @@ fn matdiv_hp_mat3_float() {
 /// highp `mat3 / mat3` of uniforms in a fragment shader: nine `FRCP.f32`, fused
 /// into the column sums' `FMA.f32` chains.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn matdiv_hp_mat3_mat3() {
     mali_ref::assert_matches("deqp_arithres_matdiv_hp_mat3_mat3");
 }
