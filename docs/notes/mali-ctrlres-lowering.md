@@ -191,6 +191,21 @@ words. `vs_nested_int_bool` is refused earlier with `NegZeroShared`,
 `vs_one_side_lane` by its fragment shader (`FsOperandForm`), and
 `vs_side_over_limit` and `deqp_ctrlflow_vs_nested_hsl` at the peephole limit.
 
+ctrl-vs-peephole64 (plan #494) lifts that limit for a vertex `if`: a side is
+flattened up to `PEEPHOLE_LIMIT` (64, bifrost_nir.c:234, Mesa's second
+`nir_opt_peephole_select`), counted as before on the IR's operations
+(`nir/steps.rs` `vs_side_at`, `nir/ifs.rs` `vs_if_end`). The `i2i32` of a
+16-bit mask condition moves from the `if`'s place to the first select of the
+join (`vs_cond_at_select`): `pan_nir_lower_bool_to_bitsize` puts it before
+the `bcsel`, so the compare follows it there and its constant is pushed after
+the sides' constants. `vs_side_over_limit` and the new `vs_peep_allfeat_10`
+(`all_features.vertex.10`) are byte-equal. `vs_peep_cond_96`
+(`conditionals.vertex.96`) compiled before and still differs, in a constant
+subtraction after its `if`s. `vs_peep_comb_10` (`conditionals.combined.10`)
+now compiles: its vertex shader is byte-equal, and its fragment shader
+differs in the -0.0 lanes of a link constant (`fmul(a, -1.0)` is an `fneg`
+in Mesa before the link makes `a` constant).
+
 ## 5. Caveats
 
 - HOST-ONLY: a case that compiles on the host is not a board pass.

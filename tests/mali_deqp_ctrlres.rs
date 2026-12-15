@@ -38,10 +38,18 @@ mod mali_ref;
 /// `fs_ivec_uniform_eq` (plan #494 ctrl-fs-intcond): its `ivec4 ==` is the
 /// 32-bit `iand` chain of lane compares, the colour joined at 32 bits
 /// (walk_if.rs `sel32_lanes`).
-const LOWERED: &[&str] = &["vs_nested_long", "fs_ivec_uniform_eq"];
+///
+/// `vs_side_over_limit` and `vs_peep_allfeat_10` (ctrl-vs-peephole64):
+/// a vertex `if` side of more than the GL front end's 8 operations is
+/// flattened under bifrost's limit of 64, its compare at the first select.
+const LOWERED: &[&str] = &["vs_nested_long", "fs_ivec_uniform_eq", "vs_side_over_limit", "vs_peep_allfeat_10"];
 
-/// The references that compile with other words than Mesa's (none yet).
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's.
+/// `vs_peep_cond_96`: compiles at main as well, its flattened `if` equal;
+/// the `vec4(..) - f.stpq` after it is `FADD.v2f16 -c, f` where Mesa has
+/// `FADD.v2f16 c, -f`, the constants pushed in the other order (not
+/// control flow).
+const DIFFERS: &[&str] = &["vs_peep_cond_96"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -60,6 +68,9 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("vs_nested_int_bool", 7),
     ("vs_nested_long", 7),
     ("vs_one_side_lane", 13),
+    ("vs_peep_allfeat_10", 7),
+    ("vs_peep_comb_10", 7),
+    ("vs_peep_cond_96", 7),
     ("vs_side_over_limit", 9),
 ];
 
@@ -160,9 +171,38 @@ fn vs_one_side_lane() {
     mali_ref::assert_matches("deqp_ctrlres_vs_one_side_lane");
 }
 
-/// `dEQP-GLES2.functional.shaders.random.conditionals.combined.30` (CT1 step 4; refused at `nir.rs:4969`).
+/// `dEQP-GLES2.functional.shaders.random.all_features.vertex.10`: a vertex
+/// `if` side over 8 operations, flattened ([`LOWERED`]).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+fn vs_peep_allfeat_10() {
+    mali_ref::assert_matches("deqp_ctrlres_vs_peep_allfeat_10");
+}
+
+/// `dEQP-GLES2.functional.shaders.random.conditionals.combined.10`: its
+/// vertex shader is byte-equal once the side over 8 operations is
+/// flattened; the fragment shader's colour reads the varying `a` the link
+/// makes constant through `vec4(-1, -1, b, 0).qtsp * a`, where Mesa's
+/// `fmul(a, -1.0)` is an `fneg` before the link (-0.0 lanes) and the
+/// fragment fold makes +0.0 (the same pair as
+/// `deqp_constres_n3_cond_combined_10`).
+#[test]
+#[ignore = "the fragment shader's -0.0 link constant differs"]
+fn vs_peep_comb_10() {
+    mali_ref::assert_matches("deqp_ctrlres_vs_peep_comb_10");
+}
+
+/// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.96`: compiles,
+/// the vertex shader differs ([`DIFFERS`]).
+#[test]
+#[ignore = "differs in the vertex shader's constant subtraction"]
+fn vs_peep_cond_96() {
+    mali_ref::assert_matches("deqp_ctrlres_vs_peep_cond_96");
+}
+
+/// `dEQP-GLES2.functional.shaders.random.conditionals.combined.30`: a then
+/// side of more than 8 IR operations, flattened as bifrost's second
+/// `nir_opt_peephole_select` (limit 64) does ([`LOWERED`]).
+#[test]
 fn vs_side_over_limit() {
     mali_ref::assert_matches("deqp_ctrlres_vs_side_over_limit");
 }

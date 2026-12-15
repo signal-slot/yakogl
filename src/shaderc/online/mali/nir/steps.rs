@@ -175,10 +175,13 @@ pub(super) fn vs_kept_if(m: &Module<'_>, r: ir::Range) -> bool {
 }
 
 /// The steps of one side of a flattened vertex `if` ([`vs_steps`]), or
-/// its refusal. A side of straight code holds at most
-/// [`PEEPHOLE_LIMIT_GL`] operations (the GL front end's peephole limit),
-/// counted as the IR's ALU instructions. A side holding an `if` (the early
-/// returns of an inlined function, ideas vs 51b2's `unitvec`:
+/// its refusal. A side of straight code holds at most [`PEEPHOLE_LIMIT`]
+/// operations, counted as the IR's ALU instructions: a side the GL front
+/// end's call ([`PEEPHOLE_LIMIT_GL`]) keeps is flattened by bifrost's
+/// second `nir_opt_peephole_select` (bifrost_nir.c:234;
+/// deqp_ctrlres_vs_side_over_limit, conditionals.combined.30). A side
+/// holding an `if` (the early returns of an inlined function, ideas vs
+/// 51b2's `unitvec`:
 /// docs/notes/mali-control-flow.md) is counted by the walk instead, on the
 /// sides its folded conditions leave ([`VsIf`]); its `if`s nest at most
 /// [`VS_IF_DEPTH`] deep. An `if` of a constant condition is its taken
@@ -193,7 +196,7 @@ pub(super) fn vs_side(m: &Module<'_>, r: ir::Range, depth: usize) -> Result<usiz
 
 /// The steps of side `r` ([`vs_side`]). `side` is `Some((cap, depth))`
 /// for a side of a flattened `if` at `depth`: a look-up refuses, and with
-/// `cap` so do more than [`PEEPHOLE_LIMIT_GL`] ALU instructions (counted
+/// `cap` so do more than [`PEEPHOLE_LIMIT`] ALU instructions (counted
 /// in `alu`), as `nir_opt_peephole_select` keeps such an `if`. `None` is
 /// the taken side of a top-level `if` of a constant condition, which is
 /// no `if` in Mesa's NIR: only control flow refuses there.
@@ -211,7 +214,7 @@ pub(super) fn vs_side_at(
                     (Some(IrOp::Tex { .. } | IrOp::TexSize { .. } | IrOp::LoadUniformIdx { .. }), Some(_)) => {
                         return Err(MaliError::ControlFlow)
                     }
-                    (Some(IrOp::Alu(..)), Some((true, _))) if *alu == PEEPHOLE_LIMIT_GL => {
+                    (Some(IrOp::Alu(..)), Some((true, _))) if *alu == PEEPHOLE_LIMIT => {
                         return Err(MaliError::ControlFlow)
                     }
                     (Some(IrOp::Alu(..)), _) => *alu += 1,
@@ -265,7 +268,7 @@ pub(super) fn vs_put_side(m: &Module<'_>, r: ir::Range, steps: &mut [Step], k: &
 /// vsarith_188_predif: docs/notes/mali-vs-abs-if.md; one whose condition
 /// folds in the walk is the side it picks (`nir_opt_dead_cf`), and one of
 /// a constant condition is its taken side, inline ([`vs_const_cond`]). A
-/// loop, a jump, a look-up or more than [`PEEPHOLE_LIMIT_GL`] operations
+/// loop, a jump, a look-up or more than [`PEEPHOLE_LIMIT`] operations
 /// under it stays refused, at the `if`'s place in the walk (an earlier
 /// refusal comes first).
 pub(super) fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], MaliError> {
