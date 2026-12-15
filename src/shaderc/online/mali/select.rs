@@ -775,8 +775,12 @@ impl UboLayout {
              * of one has no reference */
             let halves = if halves && highp(u.name) {
                 /* a struct member's array is fp32 ([`UboLayout::push_uniform`],
-                 * deqp_uniarray_struct_member_fs); a highp one has no reference */
-                if u.array_len > 1 && !u.name.contains('.') {
+                 * deqp_uniarray_struct_member_fs), and so is a highp float
+                 * array, each element a word of its own
+                 * (deqp_stateq_uniform_types_float_arr's `uniformValue[1]`:
+                 * `FADD.f32 r0.h0, u2.w0, 0x0.neg`); a highp vector array
+                 * has no reference */
+                if u.array_len > 1 && !u.name.contains('.') && u.gl_type as u32 != GL_FLOAT {
                     return Err(MaliError::FsUniform);
                 }
                 false

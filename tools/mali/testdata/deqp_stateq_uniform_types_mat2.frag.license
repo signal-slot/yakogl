@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of dEQP-GLES2.functional.state_query.shader.program_active_uniform_types (its `uniform highp mat2` iteration) as dEQP-GLES2 writes it: generated verbatim from ProgramUniformCase in modules/gles2/functional/es2fShaderStateQueryTests.cpp at VK-GL-CTS 93bca01 (HOST-ONLY, item fix-stateq-fsuniform).

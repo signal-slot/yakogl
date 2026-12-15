@@ -60,7 +60,15 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
          * `IADD.v2u16 r0, r0^.h00, 0x0` of the look-up's word, `MOV.i32
          * r1, r0`) */
         let texel16 = f.texel(a).is_some_and(|(j, _)| f.tex_f16(j));
-        if a == b && (f.alu_of(a).is_some() && !f.wide(a) && !vec_tree(f, a) || texel16) {
+        /* so is one word of an fp32 uniform's vector, matrix or array
+         * narrowed alone ([`Leaf::WideLane`]), as a float's is: the walk's
+         * `f2fmp` of the whole load is wide, Mesa's of the one word read is
+         * not (deqp_stateq_uniform_types_*'s `vec4(uniformValue.x)`,
+         * `vec4(uniformValue[0][0])`: `FADD.f32 r0.h0, u2.w0, 0x0.neg`,
+         * then `IADD.v2u16 r0, r0^.h00, 0x0`); a word `nir_opt_vectorize`
+         * pairs with another ([`wide_mate`]) is [`vectorise`]'s */
+        let wide16 = f.wide_uniform(a).is_some() && wide_mate(f, ubo, a).is_none();
+        if a == b && (f.alu_of(a).is_some() && (!f.wide(a) || wide16) && !vec_tree(f, a) || texel16) {
             let x = lane_tree(f, &mut pr, a, k as u8, ubo)?;
             let p = P::Leaf(Leaf::Pack { x, y: x });
             *r = match (0..pr.n).find(|&i| pr.nodes[i] == p) {
