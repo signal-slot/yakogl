@@ -732,8 +732,9 @@ pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
 /// walks' words do not move: the 16-bit `ieq_pan` of two lanes, for one,
 /// would select deqp_intval4_bvec4_cmp_fs with other words than Mesa's.
 /// The other rows of [`NIR_ROWS`] (the 16-bit float compares, the fp32
-/// transcendentals, `ult_pan`) have cases the walks use too.
-pub const NIR_ONLY: [Row; 8] = [
+/// transcendentals, `ult_pan`, and `ldexp`, the fragment walk's `exp2` of an
+/// int uniform's float, `nir_fs/exp_wide.rs`) have cases the walks use too.
+pub const NIR_ONLY: [Row; 7] = [
     row(Alu::Icmp(Cmpf::Eq), 16, 2),
     row(Alu::Icmp(Cmpf::Ne), 16, 2),
     row(Alu::UaddSat, 32, 1),
@@ -741,7 +742,6 @@ pub const NIR_ONLY: [Row; 8] = [
     row(Alu::Extract8(1), 32, 1),
     row(Alu::Umin, 32, 1),
     row(Alu::Insert16(1), 32, 1),
-    row(Alu::Ldexp, 32, 1),
 ];
 
 /// The value of `row` over sources `s` (its arity read), appended to `p`,

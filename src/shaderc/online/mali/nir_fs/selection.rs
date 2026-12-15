@@ -30,6 +30,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         half_const: [false; MAX_PAIRS],
         half_lane: [false; MAX_PAIRS],
         transc_pair: [false; MAX_PAIRS],
+        exp_operand: [false; MAX_PAIRS],
     };
     mates(f, &mut pr.mate);
     let two_loads = vector_mates(f, &mut pr.mate, &mut pr.apart);
@@ -1242,6 +1243,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         return Err(MaliError::FsOperandForm);
                     }
                 }
+                super::exp_wide::int_sources(p, &pr, x, &mut val, &mut rows)?;
                 op(p, &pr, x, &lv, &mut val, &mut rows)?
             }
         }
@@ -1327,7 +1329,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             early_word[j] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
             continue;
         }
-        if let P::Leaf(Leaf::MkInt { base, comp, .. } | Leaf::IntSplat { base, comp }) = pr.nodes[*r as usize] {
+        if let P::Leaf(Leaf::IntSplat { base, comp, exp2: true }) = pr.nodes[*r as usize] {
+            int_lane[j] = match j {
+                1 if pr.nodes[roots[0] as usize] == pr.nodes[*r as usize] => int_lane[0],
+                _ => Some(super::exp_wide::ldexp_rows(p, base, comp, &mut rows)?),
+            };
+            continue;
+        }
+        if let P::Leaf(Leaf::MkInt { base, comp, .. } | Leaf::IntSplat { base, comp, .. }) = pr.nodes[*r as usize] {
             let s = [Src::of(Idx::Ubo { base, comp })];
             let i = Src::ssa(row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?);
             let n = row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[i])?;
@@ -1433,7 +1442,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     for k in (0..2).filter(|_| texel.is_none()) {
         /* both words one packed value (`vec4(s)` of a computed scalar,
          * gm2_fsmisc_4): the second the first's copy, `MOV.i32 r1, r0` */
-        if k == 1 && roots[1] == roots[0] && matches!(pr.nodes[roots[0] as usize], P::Leaf(Leaf::Pack { .. })) {
+        if k == 1
+            && ((roots[1] == roots[0] && matches!(pr.nodes[roots[0] as usize], P::Leaf(Leaf::Pack { .. })))
+                || super::exp_wide::same_ldexp_splat(&pr, roots[0], roots[1]))
+        {
             words[1] = Src::ssa(alu(p, Op::MovI32, &[words[0]])?);
             continue;
         }

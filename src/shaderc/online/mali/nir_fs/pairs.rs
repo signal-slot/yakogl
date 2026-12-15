@@ -223,6 +223,10 @@ pub(super) enum Leaf {
     IntSplat {
         base: u16,
         comp: u8,
+        /// `exp2` of the int's float instead, `ldexp(1.0, a)`
+        /// ([`super::exp_wide`]): `LDEXP.f32 r0, 0x3F800000, u2.w0` in the
+        /// conversion's place (deqp_exp_wide_ldexp).
+        exp2: bool,
     },
     /// Word `comp` of an int uniform's load at word `base`, converted
     /// (`i2f32`) and narrowed alone into a low half, a lane of a packed
@@ -304,8 +308,13 @@ pub(super) struct Pairs {
     /// two lanes of one vector operation (`P::Op(op, [x, y, 0])`, the
     /// second source the high lane's; [`vectorise`]'s arm of
     /// fsarith_77_vtransc): each half widened, each expanded at fp32, then
-    /// one narrowing of the two ([`op`]).
+    /// one narrowing of the two ([`op`]). With `x` and `y` one node, `exp2`
+    /// of one lane in both halves ([`super::exp_wide::exp_splat`]).
     pub(super) transc_pair: [bool; MAX_PAIRS],
+    /// Per pair node, the fp16 product an `exp2` of [`super::exp_wide`]
+    /// reads: an int's float it reads is made right before it
+    /// ([`super::exp_wide::int_sources`]).
+    pub(super) exp_operand: [bool; MAX_PAIRS],
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).

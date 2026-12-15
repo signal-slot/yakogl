@@ -185,6 +185,16 @@ pub(super) fn vectorise(
             let ((base, comp), add) = (word(d)?, word(e)?);
             P::Leaf(Leaf::MkInt { k, c, base, comp, add: Some(add) })
         }
+        /* `exp2` of an int uniform's float in both lanes of a colour word
+         * ([`super::exp_wide::ldexp_splat`]) */
+        _ if a == b && super::exp_wide::ldexp_uniform(f, a).is_some() => {
+            return super::exp_wide::ldexp_splat(f, pr, a, place, ubo);
+        }
+        /* `exp2` of a computed fp16 lane in both lanes of a word
+         * ([`super::exp_wide::exp_splat`]) */
+        _ if a == b && super::exp_wide::is_exp_splat(f, a) => {
+            return super::exp_wide::exp_splat(f, pr, a, pair, place, ubo);
+        }
         /* two lanes of an int uniform's float, in order ([`Leaf::IntWide`]) */
         _ if f.int_uniform_float(a).is_some() && f.int_uniform_float(b).is_some() => {
             let (Some(d), Some(e)) = (f.int_uniform_float(a), f.int_uniform_float(b)) else {
@@ -195,7 +205,7 @@ pub(super) fn vectorise(
              * ([`Leaf::IntSplat`]) */
             if d == e && f.colour.is_some_and(|c| (a, b) == (c[2], c[3])) {
                 let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
-                return pr.push(P::Leaf(Leaf::IntSplat { base, comp: (w - base) as u8 }), place);
+                return pr.push(P::Leaf(Leaf::IntSplat { base, comp: (w - base) as u8, exp2: false }), place);
             }
             if ubo.word(e) != Some(w + 1) {
                 return Err(MaliError::FsUniform);

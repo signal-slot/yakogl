@@ -280,6 +280,10 @@ pub(super) fn op(
         val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
         return Ok(());
     }
+    /* one lane's `exp2` in both halves ([`super::exp_wide::exp_splat`]) */
+    if pr.transc_pair[x as usize] && srcs[0] == srcs[1] {
+        return super::exp_wide::splat_rows(p, pr, x, lv, val, rows);
+    }
     /* `sin`, `cos`, `log2` of two fp16 uniforms' halves
      * ([`Pairs::transc_pair`]): both widened first, each lane's expansion,
      * then one narrowing of the two (fsarith_77_vtransc words 0-20) */
