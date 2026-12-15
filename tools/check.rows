@@ -106,6 +106,7 @@ reads: tools/* tools/*/deqp-uart-tally.py tools/*/boot-config.sh
 # samples), so a change of the decoder reaches it too.
 row: tools   board.sh am62p ring console mode (AM62P_IMAGE_CONSOLE=ramlog; fake ssh, ring dumps)
 run: bash tools/board_am62p_ramlog_selftest.sh
+reads: tools/* tools/*/deqp-uart-tally.py tools/*/boot-config.sh tools/probes/*/ramlog/ramlog_decode.py
 scope: tools samples
 
 # Everything else: the tools, their self-tests, fixtures and documents. A
