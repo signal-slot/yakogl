@@ -130,6 +130,9 @@ pub(super) fn walk<'s>(
     let mut kept_body: Option<ir::Range> = None;
     /* the kept loop is one with jumps ([`Kj`]) */
     let mut kj: Option<Kj> = None;
+    /* the kept loop (the outer one of a nest) is a `do .. while` whose
+     * test is at the bottom of its body ([`vs_dw_nest_kept`]) */
+    let mut dw_outer = false;
     /* the product of compare results the walk is in ([`vs_chain_step`]) */
     let mut mask_chains = [MaskChain::NONE; MAX_MASK_CHAINS];
     /* a guarded unroll ([`VsLadder`]), and each node's IR instruction and
@@ -277,12 +280,17 @@ pub(super) fn walk<'s>(
                     && !counted
                     && kj.is_none()
                     && outer_kept.is_none()
-                    && kept_loop.as_ref().is_some_and(|s| s.next != Val::Undef)
+                    && kept_loop.as_ref().is_some_and(|s| s.next != Val::Undef || dw_outer)
                 {
                     /* the outer body storing a float local besides the
                      * inner loop (deqp_loops2_vs_for_uni_nested_tricky_dataflow_1's
                      * `res = coords;`): Mesa's words differ in form (its
                      * `U16_TO_U32` copies), no reference of ours */
+                    /* in a `do .. while` nest ([`vs_dw_nest_kept`]) it
+                     * compiles: Mesa narrows the stored vector once before
+                     * the outer loop and copies it in the outer header, we
+                     * narrow it there (deqp_loops2_vs_do_uni_nested_tricky_dataflow_1,
+                     * tests/mali_vsloop_dwnest.rs `DIFFERS`) */
                     let stores_float = kept_body.is_some_and(|b| {
                         m.nodes_of(b).iter().any(|nd| match *nd {
                             IrNode::Instr(id) => matches!(m.instr(id),
@@ -291,7 +299,7 @@ pub(super) fn walk<'s>(
                             _ => false,
                         })
                     });
-                    if stores_float {
+                    if stores_float && !dw_outer {
                         return Err(MaliError::LoopVertex);
                     }
                     outer_kept = kept_loop.take();
@@ -384,6 +392,20 @@ pub(super) fn walk<'s>(
                 }
                 continue;
             }
+            /* a `do .. while` around jump-free kept loops, its trailing
+             * exit test its only jump: a kept loop whose test is taken at
+             * the bottom ([`vs_dw_nest_kept`]; deqp_loops2_vs_do_uni_nested) */
+            Step::JLoop(end, body)
+                if matches!(lp, VsLoop::None)
+                    && kept_loop.is_none()
+                    && vs_dw_nest_kept(m, steps, k, end as usize, body, w.locals) =>
+            {
+                vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
+                kept_body = Some(body);
+                dw_outer = true;
+                lp = VsLoop::Kept;
+                continue;
+            }
             /* a loop unrolled with its jumps ([`vs_put_jloop`]): pass after
              * pass, each jump's condition folded, until a `break` leaves it */
             /* one whose first jump no pass folds is a loop Mesa keeps
@@ -415,6 +437,24 @@ pub(super) fn walk<'s>(
                     nouter += 1;
                 }
                 lp = VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess: None };
+                continue;
+            }
+            /* the bottom test of a `do .. while` kept around kept loops
+             * (`if (c) {} else break;`, [`vs_dw_nest_kept`]): the head test
+             * of [`vs_kept_head`], where it stands; its `break` skipped */
+            Step::JIf(src, at) if dw_outer && outer_kept.is_none() && kj.is_none() && matches!(lp, VsLoop::Kept) => {
+                let Some(&Step::JElse(x)) = (at as usize).checked_sub(1).and_then(|i| steps.get(i)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let c = match lane(w, src, 0) {
+                    c if vs_is_mask16(&vs, c) => c,
+                    c => vs_widen(&mut vs, c)?,
+                };
+                match kept_loop.as_mut() {
+                    Some(s) if s.next == Val::Undef => vs_kept_head(&mut vs, s, c, w.locals)?,
+                    _ => return Err(MaliError::LoopVertex),
+                }
+                k = x as usize;
                 continue;
             }
             /* in a kept loop: an exit test, or a `continue`'s `if`
@@ -598,13 +638,20 @@ pub(super) fn walk<'s>(
                          * would make a phi of its own (`while (i++ < n)`):
                          * Mesa keeps the step in the header there, no
                          * reference of ours yet (deqp_loops2_vs_wh_uni_nested) */
-                        vs_kept_end(&mut vs, &mut s, w.locals, true, nested_seen)?;
+                        /* a bottom-tested loop in a `do .. while` nest
+                         * ([`vs_dw_nest_kept`]): its step and test are the
+                         * last of its header, its latch holds no work, so
+                         * there is nothing to split (deqp_loops2_vs_do_uni_nested's
+                         * inner `++j < ui_three`) */
+                        let bottom = dw_outer && matches!(steps.get(k.wrapping_sub(2)), Some(Step::Head(_)));
+                        vs_kept_end(&mut vs, &mut s, w.locals, true, nested_seen && !bottom)?;
                         lp = VsLoop::None;
                         if outer_kept.is_some() {
                             kept_loop = outer_kept.take();
                             lp = VsLoop::Kept;
                         } else {
                             nested_seen = false;
+                            dw_outer = false;
                         }
                     }
                     VsLoop::None => return Err(MaliError::Defect(Defect::IrIndex)),
