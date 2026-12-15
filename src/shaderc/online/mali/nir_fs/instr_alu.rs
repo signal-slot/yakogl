@@ -71,6 +71,8 @@ pub(super) fn instr_alu_forms(
             | AluOp::Fdot4
             | AluOp::Frsq
             | AluOp::Fsqrt
+            | AluOp::Flog2
+            | AluOp::Fexp2
             | AluOp::Fmul
             | AluOp::Fadd
             | AluOp::Fneg,
