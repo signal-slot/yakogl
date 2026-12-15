@@ -2350,6 +2350,12 @@ impl Tree<'_, '_, '_> {
             if !self.varies(s[0]) && !self.varies(s[1]) {
                 continue;
             }
+            /* a compare in a tree nothing reads (an expression statement,
+             * `asin(exp(v_color).r) < h;` of all_features.vertex.40): Mesa
+             * drops it, no rule meets it */
+            if self.unread_tree(ValueId(i as u32)) {
+                continue;
+            }
             if !folded {
                 self.fill_folds();
                 folded = true;
@@ -2883,6 +2889,14 @@ impl Tree<'_, '_, '_> {
                     if l.contains(&Lane::Bot) {
                         return Lane::Bot;
                     }
+                    /* a select on a known condition is the arm it picks,
+                     * whatever the other one folds to (`atan`'s expansion
+                     * selects `x` or `rcp(x)` on `|x| <= 1.0`, and `rcp`
+                     * of a zero is left unknown: NIR folds the select once
+                     * its condition is a constant) */
+                    if let (AluOp::Bcsel, [Lane::K(c), t, e]) = (op, l) {
+                        return if *c != 0 { *t } else { *e };
+                    }
                     if let Some(k) = self.exact_lane(op, l) {
                         return k;
                     }
@@ -3022,6 +3036,12 @@ impl Tree<'_, '_, '_> {
             /* as before this rule: the fp32 bits, whatever they are */
             Fadd => Lane::K((fa + fb).to_bits()),
             Fmul => Lane::K((fa * fb).to_bits()),
+            /* an exact zero factor by a finite one plus a zero: the
+             * product is that zero, fused or not, and an exact zero sum is
+             * -0.0 of two -0.0s alone (`atan(0.0)`'s `ffma(|x|, p, 0.0)`) */
+            Ffma if ((zero(fa) && finite(fb)) || (zero(fb) && finite(fa))) && zero(fc) => {
+                Lane::K((a ^ b) & c & F32_NEG_ZERO)
+            }
             /* `fmaf` (`mesa_fold::fma32`); a zero result's sign is the
              * rounding's */
             Ffma if zero(mesa_fold::fma32(fa, fb, fc)) => unknown,
