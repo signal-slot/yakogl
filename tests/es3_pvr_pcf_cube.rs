@@ -737,14 +737,16 @@ fn the_program_computes_the_model_for_every_filter() {
     assert!(seams > 50, "{seams} footprints across an edge");
 }
 
-/// The variant for a sampler with one level to read (`LodKey::mip_free`,
-/// which the GL core sets for a shadow sampler only when its minification
-/// and magnification filters are the same within the level) gathers the
-/// four taps once, at level 0, with no level of detail, and gives the base
-/// program's pixel and `cube_model`'s: on the native cube and the stacked
-/// image, under `textureGrad`, a bias and the implicit level, inside a
-/// face, by an edge and by a corner, for LINEAR both ways over one level
-/// and over a chain the filter does not use.
+/// The LINEAR variant for a sampler with one level to read
+/// (`LodKey::mip_free`, which the GL core sets for a shadow sampler only
+/// when its minification and magnification filters are the same within
+/// the level and the compare mode is on, and `LodKey::shadow_linear`)
+/// gathers the four taps once, at level 0, with no level of detail and no
+/// plain sample, and gives the base program's pixel and `cube_model`'s: on
+/// the native cube and the stacked image, under `textureGrad`, a bias and
+/// the implicit level, inside a face, by an edge and by a corner, for
+/// LINEAR both ways over one level and over a chain the filter does not
+/// use. Without `shadow_linear` the bias's plain sample is there too.
 #[test]
 fn the_one_level_variant_gathers_each_tap_once() {
     let marker = sampler_marker("s");
@@ -763,7 +765,7 @@ fn the_one_level_variant_gathers_each_tap_once() {
         .filter(|w| w & (8 | 16) == 0 && (w & 2 != 0) == (w & 4 != 0))
         .collect();
     assert_eq!(one_level, [0x1, 0x401], "LINEAR both ways, over one level and over five");
-    let key = LodKey { mip_free: 1, ..LodKey::NONE };
+    let key = LodKey { mip_free: 1, shadow_linear: 1, ..LodKey::NONE };
     let mut runs = 0;
     for native in [true, false] {
         for e in forms {
@@ -802,10 +804,10 @@ fn the_one_level_variant_gathers_each_tap_once() {
                     for op in [1u32, 6] {
                         let (px, levels) = run(&one, [op, word], &val);
                         let (full_px, full_levels) = run(&full, [op, word], &val);
-                        let n = levels.len();
-                        assert!(n >= 4, "{e}: the gathers' levels: {levels:?}");
-                        assert_eq!(levels[n - 4..], [0.0f32.to_bits(); 4], "{e} native {native}: at level 0");
-                        assert_eq!(full_levels.len(), n + 4, "{e} native {native}: four gathers fewer than the base");
+                        assert_eq!(levels, [0.0f32.to_bits(); 4], "{e} native {native}: four gathers at level 0");
+                        /* the base: eight gathers, and the bias's plain sample */
+                        let bias = usize::from(e.ends_with(", l)"));
+                        assert_eq!(full_levels.len(), 8 + bias, "{e} native {native}: the base program's");
                         let cmp = |x: f32| {
                             let holds =
                                 (op & 1 != 0 && dref < x) || (op & 2 != 0 && dref == x) || (op & 4 != 0 && x < dref);
@@ -830,5 +832,68 @@ fn the_one_level_variant_gathers_each_tap_once() {
             }
         }
     }
+    assert_eq!(runs, 2 * 3 * 3 * 2 * 2, "runs");
+}
+
+/// The NEAREST variant for a sampler with one level to read
+/// (`LodKey::mip_free` without `LodKey::shadow_linear`) is the plain
+/// sample and its one compare, with no gather, and gives the base
+/// program's pixel (filter word 0 takes its plain compare): on the native
+/// cube and the stacked image, under `textureGrad`, a bias and the implicit
+/// level, inside a face, by an edge and by a corner. Without
+/// `shadow_linear` the variant also gathers.
+#[test]
+fn the_nearest_variant_does_not_gather() {
+    let marker = sampler_marker("s");
+    let state = usc_exec::tex_state(marker);
+    let n0 = usc_exec::tex_size_2d(state, 0)[0];
+    let edge = 1.0 - 0.4 / n0 as f32;
+    let dirs: Vec<[f32; 3]> = [(0.0, 0.31, -0.42), (5.0, edge, 0.13), (3.0, edge, edge)]
+        .iter()
+        .map(|&(f, sc, tc)| face_direction(f, sc, tc).map(|c| c * 1.3))
+        .collect();
+    let forms = ["textureGrad(s, c, g.xyz, h.xyz)", "texture(s, c, l)", "texture(s, c)"];
+    let key = LodKey { mip_free: 1, ..LodKey::NONE };
+    let m = usc_exec::marker_at_level(marker, 0.0f32.to_bits());
+    let depth = f32::from_bits(usc_exec::gather_model(m, 0.5f32.to_bits(), 0.5f32.to_bits(), [0, 0])[0]);
+    let mut seen = [false; 2];
+    let mut runs = 0;
+    for native in [true, false] {
+        for e in forms {
+            let src = fragment(&format!("o = vec4({e});"));
+            let (one, full) = (compile_keyed(&src, native, key), compile_program(&src, native));
+            for &dir in &dirs {
+                for dref in [depth - 1.0e6, depth + 1.0e6] {
+                    let lanes = [dir[0], dir[1], dir[2], dref];
+                    let (g, h) = ([0.013f32, -0.007, 0.021], [-0.004f32, 0.017, 0.009]);
+                    let val = |n: &str, k: u32| -> u32 {
+                        let k = k as usize;
+                        match n {
+                            "c" => lanes[k].to_bits(),
+                            "g" if k < 3 => g[k].to_bits(),
+                            "h" if k < 3 => h[k].to_bits(),
+                            "l" => 1.5f32.to_bits(),
+                            _ => 0,
+                        }
+                    };
+                    for op in [1u32, 6] {
+                        let (px, levels) = run(&one, [op, 0], &val);
+                        let (full_px, full_levels) = run(&full, [op, 0], &val);
+                        let bias = usize::from(e.ends_with(", l)"));
+                        assert_eq!(levels.len(), bias, "{e} native {native}: no gather, {levels:?}");
+                        assert_eq!(full_levels.len(), 8 + bias, "{e} native {native}: the base program gathers");
+                        assert_eq!(px, full_px, "{e} native {native} dir {dir:?} op {op}: the base program's");
+                        match px & 0xff {
+                            0 => seen[0] = true,
+                            255 => seen[1] = true,
+                            other => panic!("{e} native {native}: one compare is 0 or 1, not {other}"),
+                        }
+                        runs += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(seen, [true, true], "both outcomes");
     assert_eq!(runs, 2 * 3 * 3 * 2 * 2, "runs");
 }
