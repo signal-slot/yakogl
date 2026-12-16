@@ -1144,6 +1144,18 @@ fn run_selected_from(
                 p0 = read(g.srcs[0].as_ref()?, &v)? == 0;
                 continue;
             }
+            /* `alphatst`: p0 where `r OP d`, the function in bits 0..2;
+             * the `wdf` after it changes nothing here */
+            SelOp::Machine(MachineOp::AlphaTst) => {
+                let (d, r) =
+                    (f32::from_bits(read(g.srcs[0].as_ref()?, &v)?), f32::from_bits(read(g.srcs[1].as_ref()?, &v)?));
+                let f = read(g.srcs[2].as_ref()?, &v)?;
+                p0 = (f & 1 != 0 && r < d) || (f & 2 != 0 && r == d) || (f & 4 != 0 && r > d);
+                if sel.groups.get(pc).map(|x| x.op) == Some(SelOp::WaitData) {
+                    pc += 1;
+                }
+                continue;
+            }
             SelOp::LoopEnd => {
                 let top = *tops.last()?;
                 if p0 {
@@ -1306,6 +1318,8 @@ fn run_selected_from(
                 }
             }
             SelOp::Machine(MachineOp::PselTrig) => "pseltrig",
+            SelOp::Machine(MachineOp::AlphaTst) => return None,
+            SelOp::Machine(MachineOp::PselOne) => "pselone",
             SelOp::Machine(MachineOp::Ushr) => "ushr",
             SelOp::Machine(MachineOp::Tstz) => "tstz",
             SelOp::Machine(MachineOp::MovS1) => "mbyp",
@@ -1465,6 +1479,13 @@ fn run_selected_from(
             "fsinc.cos" => {
                 p0 = false;
                 f32::from_bits(a[0]).cos().to_bits()
+            }
+            "pselone" => {
+                if p0 {
+                    1.0f32.to_bits()
+                } else {
+                    0
+                }
             }
             "pseltrig" => {
                 if p0 {

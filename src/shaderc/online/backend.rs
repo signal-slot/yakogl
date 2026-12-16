@@ -2504,7 +2504,9 @@ pub const SAMPLE_KILL_VARIANTS: bool = !cfg!(not(feature = "gpu-powervr"));
 /// front end again, and the look-ups whose code the key would change --
 /// explicit levels that can fall in (0, 0.5] (`lodkey::mag_switch_
 /// sensitivity`, switch (b), in a build that reports ES 2.0 only), and on the PowerVR the fragment look-ups that
-/// take exact gradients (`powervr::select::gradients_for`, switch (a)).
+/// take exact gradients (`powervr::select::gradients_for`, switch (a)) or
+/// compare per texel at the level(s) the filter reads
+/// (`powervr::select::pcf_reads_levels`, switch (a) too).
 /// On the PowerVR a fragment shader with no `discard` of its own is also
 /// sensitive to the draw's sample state ([`LodKey::sample_kill`]), whatever
 /// the two switches say.
@@ -2565,7 +2567,9 @@ fn sensitivity_of(rec: &Base) -> LodKey {
         let mip_free = if mip && rec.stage == SHC_STAGE_FRAGMENT {
             m.instrs.iter().fold(0u32, |acc, op| match *op {
                 ir::Op::Tex { sampler, .. }
-                    if sampler < 32 && super::powervr::select::gradients_for(m, op).is_some() =>
+                    if sampler < 32
+                        && (super::powervr::select::gradients_for(m, op).is_some()
+                            || super::powervr::select::pcf_reads_levels(op)) =>
                 {
                     acc | 1 << sampler
                 }

@@ -1560,9 +1560,13 @@ impl<'s> Arithmetic<'s> {
                 SelOp::LoopBegin | SelOp::LoopEnd if self.arm_depth > 0 => {
                     return Err(BuildError::Unsupported("a loop edge inside an `if` arm"));
                 }
-                SelOp::Machine(MachineOp::LoopTest | MachineOp::Fsinc(_) | MachineOp::PselTrig)
-                    if self.arm_depth > 0 && !self.all_arms_branched() =>
-                {
+                SelOp::Machine(
+                    MachineOp::LoopTest
+                    | MachineOp::Fsinc(_)
+                    | MachineOp::PselTrig
+                    | MachineOp::AlphaTst
+                    | MachineOp::PselOne,
+                ) if self.arm_depth > 0 && !self.all_arms_branched() => {
                     return Err(BuildError::Unsupported("a p0 user inside a predicated `if` arm"));
                 }
                 SelOp::Machine(

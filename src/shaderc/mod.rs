@@ -362,7 +362,12 @@ pub struct LodKey {
     /// PowerVR, fragment: the binding's sampler has no mipmap filter (or one
     /// level), so the exact per-pixel gradients of [`pvr_proj_lod`] cannot
     /// change a texel and the look-up samples with the TPU's own level --
-    /// the program `pvr_proj_lod = 0` compiles.
+    /// the program `pvr_proj_lod = 0` compiles. A shadow look-up's compare
+    /// per texel then gathers one footprint at the base level, with no
+    /// level of detail (`online::powervr::select` `pcf_taps`). For that, on
+    /// a shadow sampler the GL core sets the bit only when the minification
+    /// and magnification filters are also the same within a level (both
+    /// NEAREST or both LINEAR): the level of detail chooses between them.
     pub mip_free: u32,
     /// GL ES 2.0 3.7.8 / ES 3.0 3.8.11: TEXTURE_MAG_FILTER LINEAR with
     /// TEXTURE_MIN_FILTER NEAREST_MIPMAP_NEAREST or NEAREST_MIPMAP_LINEAR puts
@@ -460,8 +465,9 @@ impl LodKey {
 }
 
 /// Switch (a) of the sampler-state variants, PowerVR online compiler: a
-/// draw whose fragment look-up with exact gradients reads a sampler with no
-/// mipmap filter takes the fragment shader compiled without them
+/// draw whose fragment look-up with exact gradients, or whose shadow
+/// look-up, reads a sampler with no mipmap filter takes the fragment shader
+/// compiled without the gradients and with the shadow compare on one level
 /// ([`LodKey::mip_free`]). 1 on (default), 0 off. Read when a program is
 /// first drawn after its link (the program's sensitivity is cached then).
 #[no_mangle]

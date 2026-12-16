@@ -1343,6 +1343,56 @@ fn a_sample_kill_variant_carries_the_discard_epilogue() {
     release(&d);
 }
 
+/// What a `sampler2DShadow` look-up costs, in instruction groups, with
+/// one and with five look-ups (a PCF shadow, as three.js writes it), in
+/// the base program and in the variant for a sampler with one level to
+/// read (`LodKey::mip_free`). Each compare is `alphatst`, its `wdf` and a
+/// `psel` (`powervr::select` `shadow_compare`); the variant gathers one
+/// footprint at the base level with no level of detail (`pcf_taps`). The
+/// first look-up's coordinate is a varying, which the exact gradients
+/// already made sensitive; a look-up at a computed coordinate is sensitive
+/// for its shadow compare alone (`pcf_reads_levels`).
+///
+/// Before (main at bab76aaa8e: 15 ALU groups a compare, and the variant
+/// only dropped the depth sample's gradients): 334 and 1374 groups in the
+/// base, 308 and 1348 in the variant, and no sensitivity for the look-up
+/// at a computed coordinate.
+/// ES 3.00 shaders: a build that reports ES 2.0 refuses them.
+#[cfg(all(feature = "gpu-powervr", not(feature = "report-es2")))]
+#[test]
+fn a_shadow_look_up_costs_its_compares_and_the_levels_it_reads() {
+    let _serial = test_lock();
+    let groups = |sh: &ShcShader| {
+        let bytes: Vec<u8> = code_of(sh).iter().flat_map(|w| w.to_le_bytes()).collect();
+        let (mut n, mut off) = (0usize, 0usize);
+        while off < bytes.len() {
+            off += crate::shaderc::online::powervr::decode::decode_group(&bytes, off).expect("decodes").total;
+            n += 1;
+        }
+        n
+    };
+    let head = "#version 300 es\nprecision highp float;\nuniform highp sampler2DShadow s;\nin vec4 v;\n\
+                out vec4 o;\nvoid main() {\n";
+    let one = "o = vec4(texture(s, v.xyz));\n";
+    let five = "float r = texture(s, v.xyz);\n\
+                r += texture(s, v.xyz + vec3(0.001, 0.0, 0.0));\nr += texture(s, v.xyz - vec3(0.001, 0.0, 0.0));\n\
+                r += texture(s, v.xyz + vec3(0.0, 0.001, 0.0));\nr += texture(s, v.xyz - vec3(0.0, 0.001, 0.0));\n\
+                o = vec4(r * 0.2);\n";
+    let mut got = Vec::new();
+    for body in [one, five] {
+        let fs = compile_out(SHC_STAGE_FRAGMENT, &std::format!("{head}{body}}}\n"));
+        assert_eq!(sensitivity(&fs).mip_free, 1, "a shadow look-up is sensitive to the levels the sampler has");
+        let v = sampler_variant(&fs, LodKey { mip_free: 1, ..LodKey::NONE });
+        got.push((groups(&fs), groups(&v)));
+        release(&v);
+        release(&fs);
+    }
+    assert_eq!(got, [(269, 118), (1057, 434)], "groups (base, one level) for one and five look-ups");
+    let fs = compile_out(SHC_STAGE_FRAGMENT, &std::format!("{head}o = vec4(texture(s, v.xyz * 0.5));\n}}\n"));
+    assert_eq!(sensitivity(&fs).mip_free, 1, "a look-up at a computed coordinate");
+    release(&fs);
+}
+
 /// Switch (a): the variant of a fragment shader for a sampler with no
 /// mipmap filter is the program `pvr_proj_lod = 0` compiles, dword for
 /// dword, and so are its blend variant and its link; key 0 is the input
