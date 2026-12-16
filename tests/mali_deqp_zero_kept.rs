@@ -9,8 +9,9 @@
 //! The walk now keeps it as `fmul(x, 0.0)` and its reads
 //! (`Fs::zero_kept`). The gate admits the operand forms of that product
 //! only where such a product is in the colour (selection.rs
-//! `zero_kept_products`). A product that folds to -0.0 is still the
-//! constant, as in Mesa's link_varyread_bx49 (deqp_ba65_regress_bxc49).
+//! `zero_kept_products`). A product that folds to -0.0 is kept the same way
+//! since plan #435's linkoff-lower (tests/mali_deqp_rest2_linkoff.rs);
+//! deqp_ba65_regress_bxc49's is of constants the link folded, no product.
 //!
 //! The references are the existing Mesa 26.2.1 ones (G610 drm-shim,
 //! `tools/mali/deqp_ref.sh --uniform-values`); `tests/mali_ref` does the
@@ -55,8 +56,8 @@ fn lanecycle_reduced_matches_mesa() {
     mali_ref::assert_matches("deqp_defects_lanecycle_reduced");
 }
 
-/// A product that folds to -0.0 is still the constant, as in Mesa's
-/// program (random.basic_expression.combined.49's `(2.375 * e) * -0.0`).
+/// random.basic_expression.combined.49's `(2.375 * e) * -0.0` is Mesa's
+/// program: the link folds `e`, so the lane is a constant, no kept product.
 #[test]
 fn negative_zero_product_still_folds() {
     mali_ref::assert_matches("deqp_ba65_regress_bxc49");
