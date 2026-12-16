@@ -66,6 +66,18 @@ else
 	fail=1
 fi
 
+# The per-kick table: post-to-post between neighbouring seqs, post to geometry
+# start, geometry end to fragment start (ta and 3d lines of one seq).
+if grep -q '^  post-to-post: 2 of 4 kicks, mean 750.000 us, sum 1500.000 us, min 600.000 us, max 900.000 us$' "$tmp/got" &&
+	grep -q '^  post-to-geom-start: 4 of 4 kicks, mean 400.000 us, min 130.000 us, max 700.000 us$' "$tmp/got" &&
+	grep -q '^  geom-end-to-frag-start: 3 of 4 kicks, mean 436.667 us, min 155.000 us, max 1000.000 us$' "$tmp/got" &&
+	! grep -q 'per kick' "$tmp/old" "$tmp/nopost"; then
+	echo "ok   per-kick post-to-post, post-to-geom-start and geom-end-to-frag-start"
+else
+	echo "FAIL per-kick intervals"
+	fail=1
+fi
+
 if printf 'no drain here\n' | "$py" -I "$here/decode.py" >/dev/null; then
 	echo "FAIL a log with no drain exited 0"
 	fail=1
