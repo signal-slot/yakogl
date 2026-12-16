@@ -161,6 +161,9 @@ pub(super) fn instr_float(
                 let varying = !computed
                     && f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
                     && super::super::nir::class_of(m, ir::ValueId(id.0))? != ir::Prec::High;
+                /* `floor` of a product by a constant, a sum or a fused
+                 * product ([`mod_floor::floor_operand`], terrain fs 1637) */
+                let computed = computed || a == AluOp::Ffloor && mod_floor::floor_operand(f, x);
                 if !computed && !varying {
                     return Err(MaliError::Arithmetic);
                 }
@@ -255,6 +258,17 @@ pub(super) fn instr_float(
                     if matches!(f.alu_of(fl), Some((Alu::Ffloor, _))) && !matches!(x[0], Val::Const(_)) {
                         let ny = f.neg(x[0], at)?;
                         *o = f.node(Alu::Ffma, [ny, fl, x[2]], at)?;
+                        continue;
+                    }
+                }
+                /* `mod` by a constant: the same negation folded into the
+                 * constant, `ffma(-K, floor, x)` (gm2_terrarith_2's `ffma
+                 * -37.0.xx, %12, %7`: `FMA.v2f16 r0, u3.w0, r2^, r0^`, `-K`
+                 * the pushed pair 0xd0a0d0a0; docs/notes/mali-fs-arith.md
+                 * 5.3 rule 2) */
+                if let (Val::Const(k), Some((Alu::Fneg, [fl, ..]))) = (x[0], f.alu_of(x[1])) {
+                    if mod_floor::quotient_floor(f, fl, x[2]) {
+                        *o = f.node(Alu::Ffma, [Val::Const(k ^ 0x8000_0000), fl, x[2]], at)?;
                         continue;
                     }
                 }

@@ -47,6 +47,16 @@ pub(super) fn instr_alu_forms(
     let at = id.0 as usize;
     let mut out = [Val::Undef; 4];
     match *op {
+        /* a highp helper's operation in a mediump shader, fp32
+         * ([`mod_floor::highp_helper`], terrain fs 1637's `mod` helper) */
+        ir::Op::Alu(a, s) if mod_floor::highp_helper(f, m, id, a, &s, vals)? => {
+            out = f.helper32(m, a, &s, vals, at, width_of(m, ir::ValueId(id.0)))?;
+        }
+        /* a mediump operation on the helper's result: Mesa's narrowing
+         * at the return, not lowered ([`mod_floor::reads_result`]) */
+        ir::Op::Alu(a, s) if mod_floor::reads_result(f, m, id, a, &s, vals)? => {
+            return Err(MaliError::MixedPrecision);
+        }
         ir::Op::Alu(AluOp::Fadd, s)
             if (0..width_of(m, ir::ValueId(id.0)))
                 .all(|i| f.add_sub_cancel(lane(vals, s[0], i), lane(vals, s[1], i)).is_some()) =>

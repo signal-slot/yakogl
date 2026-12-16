@@ -58,7 +58,7 @@
 21 jellyfish fs 8ee5: ok
 21 jellyfish vs 08a2: ok
 21 jellyfish vs 14ac: ok
-22 terrain fs 1637: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
+22 terrain fs 1637: Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet
 22 terrain fs 4d26: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 22 terrain fs 895a: ok
 22 terrain fs 8c86: ok
