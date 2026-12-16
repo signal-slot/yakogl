@@ -75,8 +75,11 @@ const REFUSALS: &[(&str, &str)] = &[
      * ctrl-fs-intcond (walk_if.rs `sel32_lanes`); Mesa's vertex shader
      * stores only `b.z`, the lane the fragment shader reads, at offset 0 */
     ("rnd_cond12", LINK_OFFSETS_B),
-    /* G: a struct local's lanes carried as 32-bit phis (step 4) */
-    ("kept_idx_struct", LOOP_MEDIUMP),
+    /* G: a struct local's lanes carried as 32-bit phis (step 4). The
+     * header takes its lone lanes since plan #494 fix-fs-lone16-phi (a
+     * 32-bit entry value narrowed before the loop), so the first refusal
+     * is the body's `if` */
+    ("kept_idx_struct", CONTROL_FLOW),
     /* J: two inner loops in sequence in the outer do-while (step 5) */
     ("kept_dw_seq", LOOP_MEDIUMP),
     /* L: Mesa keeps the array in scratch memory, which neither the
