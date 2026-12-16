@@ -685,15 +685,25 @@ impl<'m, 'a> Walk<'m, 'a> {
     /// - `x + (-y)` (or `(-y) + x`) is `x - y` ([`SOp::Fsub`]);
     /// - `x + 0.0` and `0.0 + x` (and with -0.0) are `x`: the sign of a zero
     ///   result may differ, which GLSL ES 3.00 section 4.5.1 allows;
+    /// - `x * 0.0` and `0.0 * x` (and with -0.0) are `0.0`
+    ///   (nir_opt_algebraic.py:277, `fmul(nsz,nnan)`, which fires for GLSL):
+    ///   an infinite or NaN `x` gives NaN in IEEE 754, which GLSL ES 3.00
+    ///   section 4.7.1 does not require to be kept, and the sign of the zero
+    ///   is free as above. three.js's MeshStandardMaterial without an
+    ///   environment map multiplies its whole indirect-specular term by a
+    ///   zero radiance: the fragment shader was 237 words against Mesa's
+    ///   175, and 178 with this rule (issue #29107);
     /// - `min(x, x)` and `max(x, x)` are `x` (nir_opt_algebraic.py:984-985,
     ///   there `fcanonicalize(x)`). Not only shorter: FMIN and FMAX are told
     ///   apart by the order of their inputs (encode.rs add_pack), so FMAX of
     ///   two identical inputs has no encoding, and `max(a, a)` was refused
     ///   at scheduling (NotEncodable, ReadsBackAs) before this.
     ///
-    /// Each is exact in IEEE 754 (a negation is exact; x * 1.0 is x); the
-    /// one difference a board can see is that x * 1.0 flushes a subnormal x
-    /// and x does not, which GLSL ES 3.00 section 4.5.1 allows either way.
+    /// The others are exact in IEEE 754 (a negation is exact; x * 1.0 is x)
+    /// up to the sign of a zero; the one difference a board can see is that
+    /// x * 1.0 flushes a subnormal x and x does not, which GLSL ES 3.00
+    /// section 4.5.1 allows either way. `x * 0.0` is the one rule that is
+    /// not exact for every x: it drops a NaN, as said above.
     /// None when nothing applies.
     fn algebraic(&mut self, a: &Arena<'a>, alu: AluOp, s: [S; 3]) -> Result<Option<S>, PrepError> {
         const ONE: u32 = 0x3f80_0000;
@@ -708,6 +718,7 @@ impl<'m, 'a> Walk<'m, 'a> {
             AluOp::Fmul => {
                 let (x, y) = (s[0], s[1]);
                 match (self.constant(x), self.constant(y)) {
+                    (_, Some(ZERO | MINUS_ZERO)) | (Some(ZERO | MINUS_ZERO), _) => self.push(a, SOp::Const(ZERO))?,
                     (_, Some(ONE)) => x,
                     (Some(ONE), _) => y,
                     (_, Some(MINUS_ONE)) => self.push(a, SOp::Alu(AluOp::Fneg, [x, S(0), S(0)]))?,
@@ -3251,6 +3262,16 @@ mod tests {
         assert_eq!(c[2], "Fmax(Fabs(v0.0), v0.1)", "two different operands stay");
         let c = colour_of("gl_FragColor = vec4(v.x + 0.0, 0.0 + v.y, v.z - 0.0, v.w + -0.0);").expect("prepares");
         assert_eq!(c, ["v0.0", "v0.1", "v0.2", "v0.3"].map(String::from), "x + 0.0, 0.0 + x, x - 0.0, x + -0.0 are x");
+    }
+
+    /// `x * 0.0` is 0.0 although an infinite or NaN x would give NaN (GLSL ES
+    /// 3.00 section 4.7.1 does not require it; issue #29107), and what it fed
+    /// folds after it: the w lane is (v.w * u.y) * 0.0 + u.x, so u.x alone.
+    #[test]
+    fn a_product_with_zero_is_zero() {
+        let c = colour_of("gl_FragColor = vec4(v.x * 0.0, 0.0 * v.y, v.z * -0.0, v.w * u.y * 0.0 + u.x);")
+            .expect("prepares");
+        assert_eq!(c, ["0", "0", "0", "u0"].map(String::from), "x * 0.0, 0.0 * x, x * -0.0 are 0.0");
     }
 
     #[test]
