@@ -175,6 +175,17 @@ static int board_rpi4_init(void)
 		rc = rpi_clock_set_rate(RPI_FW_CLK_V3D, max_hz);
 		printk("board: V3D clock %u -> %u Hz (%d)\n", hz, max_hz, rc);
 	}
+	/* The rate the cores run at, so that a run's console says the clock
+	 * its CPU numbers were taken at. The measured rate, not GET_CLOCK_RATE:
+	 * on the Pi 4 of 2026-12-16 the firmware answered 600 MHz while it
+	 * measured 1.5 GHz, and asking for the maximum changed nothing
+	 * (issue #29110). tryboot.txt has no arm_boost, so the most is 1.5 GHz
+	 * here, against 1.8 GHz under the stock config.txt. */
+	uint32_t arm_hz = 0;
+
+	if (rpi_clock_measured_rate(RPI_FW_CLK_ARM, &arm_hz) == 0) {
+		printk("board: ARM clock measured %u Hz\n", arm_hz);
+	}
 	return 0;
 }
 /* Before main(), after the kernel and the drivers. */
