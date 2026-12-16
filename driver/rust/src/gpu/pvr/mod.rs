@@ -35,3 +35,4 @@ pub mod rgxlayer;
 // product archive.
 #[cfg(feature = "test-knobs")]
 pub mod transfer;
+pub mod wait_knobs;
