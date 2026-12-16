@@ -2788,26 +2788,74 @@ impl Tree<'_, '_, '_> {
         }
     }
 
-    /// What each lane of load `load` (a whole local, in `main`'s own block)
-    /// holds as copy propagation sees it: the value the last store before
-    /// it in that block writes to the lane, or `None` where no store has
-    /// (an unwritten lane). `None` for the whole load: it is in a nested
-    /// block, or an `if` or a loop between the store and the load may
-    /// write the lane, or a store at a run-time index does. A local stored
-    /// twice (`g = -12.0 * 0.75 + g;`, `j = vec4(..) * j;`: the mainplain
-    /// shape of deqp_negzero_*) is then the store the load reads, not the
-    /// union of both.
+    /// What each lane of load `load` (a whole local, in `main`'s own block
+    /// or under its `if`s) holds as copy propagation sees it: the value the
+    /// last store before it writes to the lane, or `None` where no store
+    /// has (an unwritten lane). The stores before a load under an `if` are
+    /// those of its own block and then those before that `if`, block by
+    /// block up to `main`'s: the other side of the `if` and what follows
+    /// it do not reach the load (`random.all_features.fragment.85`:
+    /// `atan(tan(gl_FragColor))` under two `if`s reads the one store
+    /// before them, not the constant lanes the outer `else` stores later).
+    /// `None` for the whole load: it is under a loop, or an `if` or a loop
+    /// between the store and the load may write the lane, or a store at a
+    /// run-time index does. A local stored twice (`g = -12.0 * 0.75 + g;`,
+    /// `j = vec4(..) * j;`: the mainplain shape of deqp_negzero_*) is then
+    /// the store the load reads, not the union of both.
     fn reaching_stores(&self, load: usize) -> Option<[Option<Src>; 4]> {
         let Some(&IrOp::LoadLocal { local, index: None, .. }) = self.instrs.get(load) else { return None };
-        let body = self.m.body;
         let p = *self.pos.get(load)?;
-        if p < body.first || p >= body.first + body.len {
-            return None;
-        }
         let mut out = [None; 4];
         let mut open = 0xfu8;
-        for k in (body.first..p).rev() {
-            if open == 0 {
+        match self.stores_before(self.m.body, p, local, &mut out, &mut open, 0) {
+            Some(true) => Some(out),
+            _ => None,
+        }
+    }
+
+    /// [`Tree::reaching_stores`] in block `r`: node `p` is in it or under
+    /// one of its `if`s (`Some(true)`, `out` filled from the stores before
+    /// it, the lanes still unwritten left in `open`), or not (`Some(false)`).
+    /// `None`: the lanes cannot be told (a loop around `p`, a block before
+    /// it that may write an open lane, a store at a run-time index, a nest
+    /// too deep).
+    fn stores_before(
+        &self,
+        r: Range,
+        p: u32,
+        local: crate::shaderc::online::ir::LocalId,
+        out: &mut [Option<Src>; 4],
+        open: &mut u8,
+        depth: usize,
+    ) -> Option<bool> {
+        if depth > 16 {
+            return None;
+        }
+        /* the node of this block that is `p` or holds it */
+        let mut at = None;
+        for k in r.first..r.first + r.len {
+            let inside = match *self.m.nodes.get(k as usize)? {
+                _ if k == p => true,
+                IrNode::If { then_, else_, .. } => {
+                    self.stores_before(then_, p, local, out, open, depth + 1)?
+                        || self.stores_before(else_, p, local, out, open, depth + 1)?
+                }
+                IrNode::Loop { body, .. } => {
+                    if self.stores_before(body, p, local, &mut [None; 4], &mut 0xf, depth + 1)? {
+                        return None;
+                    }
+                    false
+                }
+                _ => false,
+            };
+            if inside {
+                at = Some(k);
+                break;
+            }
+        }
+        let Some(at) = at else { return Some(false) };
+        for k in (r.first..at).rev() {
+            if *open == 0 {
                 break;
             }
             match *self.m.nodes.get(k as usize)? {
@@ -2817,29 +2865,30 @@ impl Tree<'_, '_, '_> {
                             return None;
                         }
                         for (l, o) in out.iter_mut().enumerate() {
-                            if open & write_mask & (1 << l) != 0 {
+                            if *open & write_mask & (1 << l) != 0 {
                                 *o = Some(src);
                             }
                         }
-                        open &= !write_mask;
+                        *open &= !write_mask;
                     }
                     _ => {}
                 },
                 IrNode::If { then_, else_, .. } => {
-                    if self.block_writes(then_, local, 0) & open != 0 || self.block_writes(else_, local, 0) & open != 0
+                    if self.block_writes(then_, local, 0) & *open != 0
+                        || self.block_writes(else_, local, 0) & *open != 0
                     {
                         return None;
                     }
                 }
                 IrNode::Loop { body, .. } => {
-                    if self.block_writes(body, local, 0) & open != 0 {
+                    if self.block_writes(body, local, 0) & *open != 0 {
                         return None;
                     }
                 }
                 IrNode::Break | IrNode::Continue | IrNode::Return => {}
             }
         }
-        Some(out)
+        Some(true)
     }
 
     /// The lanes of `local` some store in block `r` (nested blocks too)
