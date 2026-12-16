@@ -424,6 +424,12 @@
  *               2x/3x/4x RGBA32UI and RGBA32UI beside RGBA8UI, every output
  *               dword naming its target, component and pixel, read back whole
  *               (gl_test_spillprobe.inc). Not in the set; by number
+ * 252 tqprobe   one transfer-queue (TQ3D) blit timed against one render kick
+ *               (PowerVR, candidate 8 of #1199): a 256x256 RGBA8 surface
+ *               box-downsampled to 128x128 by a draw and by one TQ_3D job,
+ *               each post to fence, median of 50; one line "tq-probe:
+ *               render_us=.. tq_us=.. n=50 verdict=PASS|FAIL". SKIP without
+ *               CONFIG_GL_TEST_PVR_TQ. Not in the set; by number
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
  *               overlapping 512x512 rectangles of known colour and scrambled
  *               depth in a 1024x1024 target, one kick in flight, the free
@@ -8717,6 +8723,7 @@ static const char *const case_names[] = {
 	 * A reader grepping for it would have found nothing and concluded the
 	 * case had not run. 63 was still missing when 65/66/67 were added. */
 	[63] = "matattr", [65] = "polyunit", [66] = "clearvp", [67] = "fbods", [68] = "armselect", [69] = "ioswap", [70] = "loopcarry", [71] = "deadloop", [72] = "intlit", [73] = "branchlane", [74] = "ifoutput", [75] = "immneg", [76] = "boolany", [77] = "transc", [78] = "matvary", [79] = "idiv", [80] = "matdyn", [81] = "branchquad", [82] = "fragcentre", [83] = "pointcoord", [84] = "fragcoord", [85] = "cubetail", [86] = "anyall", [87] = "databreak", [88] = "rsflip", [89] = "flatlast", [90] = "churn", [91] = "hdrblend", [97] = "varyings15", [98] = "uniloop", [100] = "idxtex", [101] = "cubebias", [102] = "maskclear", [103] = "maskdepth", [104] = "divloop", [105] = "pointcoordvary", [106] = "mrt3", [107] = "clearload", [108] = "uniidx", [109] = "texlinear", [110] = "psizvpm", [111] = "points", [112] = "affectand", [113] = "cubemap", [114] = "cubelod", [115] = "texcube", [116] = "uniidxe", [117] = "uniidxf", [118] = "texmip", [119] = "pbufup", [120] = "uniidxg", [121] = "uniidxh", [122] = "uniidxi", [123] = "zsapart", [124] = "binovf", [125] = "texsubfbo", [126] = "etcmip", [127] = "lines", [128] = "uniidxj", [129] = "vstexlod", [130] = "allfeat3", [131] = "allfeat1", [132] = "narrowla", [133] = "texcubemip", [134] = "texcubethin", [135] = "texnarrow", [136] = "psizmax", [137] = "psizmin", [138] = "deriv", [140] = "tfuprobe", [141] = "es3instdiv", [142] = "unibranch", [145] = "samplecov", [148] = "texbranch", [149] = "vsunits", [150] = "shprobe", [162] = "dskeep", [163] = "drawbuf0", [164] = "bufdel", [165] = "ctxclear", [166] = "fshprobe", [167] = "stcycle", [168] = "stlayers", [169] = "dstex", [171] = "viewwin", [172] = "swapzs", [173] = "splitzs", [174] = "fwccbloss", [175] = "refusehang", [176] = "mapbuf", [177] = "zonly", [178] = "heldfree", [179] = "retile", [180] = "teardown", [181] = "fusemad", [182] = "fsat", [183] = "unipad", [184] = "depchain", [185] = "kindcost", [186] = "fcsplit", [187] = "predarm", [188] = "predif", [189] = "mulone", [190] = "blendonce", [191] = "varyfma", [192] = "predlive", [193] = "offarm", [194] = "offarmn", [195] = "ifbranch", [196] = "occl", [197] = "vtxgrid", [198] = "a2cconst", [199] = "es3trunc", [200] = "intrt", [201] = "usamp", [202] = "blitconv", [203] = "tfcap", [204] = "srgb", [205] = "mappbo", [206] = "es3levels", [207] = "msaazs", [208] = "msaapre", [209] = "varyorder", [210] = "occlacc", [211] = "msaablend", [212] = "ifsel", [213] = "discloop", [214] = "splitkick", [215] = "shadowmap", [216] = "mipchains", [217] = "forcedpr", [218] = "shadowcmp", [219] = "kickpair", [220] = "lodtime", [221] = "instmix", [222] = "dtpu", [223] = "msaarbo", [224] = "negapi_texsubimage2d", [225] = "negapi_texsubimage3d", [226] = "negapi_uniformui", [227] = "negapi_uniformuiv", [228] = "negapi_readpix_fmt", [229] = "tf_deleted_output", [230] = "flat_lines", [231] = "flat_lines_wide", [232] = "flat_line_strip", [233] = "flat_line_strip_wide", [234] = "flat_line_loop", [235] = "flat_line_loop_wide", [236] = "flat_tri_strip", [237] = "flat_tri_fan", [238] = "drawrandom_packed", [239] = "drawrandom_intfloat", [240] = "drawrandom_intw", [241] = "es3_precision_int", [242] = "es3_precision_uint", [243] = "divmix", [244] = "w128tex", [245] = "mrt4", [246] = "tsprobe", [247] = "dlayout", [248] = "tearbars", [249] = "linewidth", [250] = "miplevels", [251] = "spillprobe",
+	[252] = "tqprobe",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -21538,6 +21545,333 @@ static int case_tearbars(void)
 
 #include "gl_test_dtpu.inc"
 
+/* ---- case 252: one TQ blit timed against one render kick (tqprobe) --------
+ *
+ * Candidate 8 / path A of issue #1199 (docs/notes/pvr-tq-mipmap.md, "The
+ * smallest board experiment", arm 2; "Case 252"): does one transfer-queue
+ * (TQ3D) job cost less than the render kick that makes one mip level today?
+ * Both halves do the same work, a 2x box-downsample of a 256x256 RGBA8
+ * surface to 128x128, and each is timed from its post to its fence:
+ *
+ * - render: the source as a LINEAR texture drawn over a 128x128 RGBA8
+ *   framebuffer (uv.vert / texture.frag, so every pixel centre lands between
+ *   four texels: the box average), then glFinish. One kick; the time is the
+ *   draw call's start to glFinish's return.
+ * - TQ: the same source pattern written into the transfer context's
+ *   parameter block (pvr_debug_tq_create, driver/rust/src/gpu/pvr/
+ *   transfer.rs), one TQ_3D command whose body gl_test_pvr_tq_body writes,
+ *   pvr_debug_tq_submit then pvr_debug_tq_wait on its fence.
+ *
+ * One untimed round of each first, then TQPROBE_N timed rounds of each. The
+ * record value is one line:
+ *   tq-probe: render_us=<median> tq_us=<median> n=<N> verdict=<PASS|FAIL>
+ * PASS: the TQ's 128x128 result is the render's read-back within 1 a channel
+ * at every pixel (both checksums are logged beside it).
+ *
+ * The TQ_3D body is a DDK capture's layout, which the tree does not have
+ * (transfer.rs, "What is NOT here"). gl_test_pvr_tq_body is a weak symbol
+ * whose default writes nothing: until a capture's replay defines it, the case
+ * logs the render half, prints tq_us=none and verdict=FAIL, and submits no
+ * TQ job (a guessed body can hang the 3D data master).
+ *
+ * The knob: CONFIG_GL_TEST_PVR_TQ (driver/samples/zephyr/gl_test/Kconfig) on
+ * a PowerVR image with the test knobs; the library must be built with the
+ * yakogl-drivers crate's `test-knobs` feature, which carries the
+ * pvr_debug_tq_* symbols. Without the knob the case prints a SKIP line and
+ * runs nothing. Not in the regression set; by number (CONFIG_GL_TEST_CASE=252
+ * or GL_TEST_CASES="252").
+ * ------------------------------------------------------------------------- */
+#if defined(GL_TEST_PVR) && defined(GL_TEST_KNOBS) && defined(CONFIG_GL_TEST_PVR_TQ)
+#define GL_TEST_TQ 1
+#endif
+
+#ifdef GL_TEST_TQ
+#define TQPROBE_N 50
+#define TQPROBE_SRC 256u
+#define TQPROBE_DST 128u
+/* the parameter block: source, destination, then the job's ISP input */
+#define TQPROBE_SRC_BYTES (TQPROBE_SRC * TQPROBE_SRC * 4u)
+#define TQPROBE_DST_BYTES (TQPROBE_DST * TQPROBE_DST * 4u)
+#define TQPROBE_ISP_BYTES (64u * 1024u)
+#define TQPROBE_WAIT_US 100000u
+
+/* driver/rust/include/yakogl_drivers.h (gpu::pvr::transfer, feature
+ * test-knobs), which is not on gl_test's include path: the same layout,
+ * pinned as the header pins it. */
+struct pvr_debug_tq {
+	uint32_t live;
+	uint32_t built;
+	uint32_t tc_off;
+	uint32_t cccb_off;
+	uint32_t cccbctl_off;
+	uint32_t state_off;
+	uint32_t ufo_off;
+	uint32_t mc_sync_off;
+	uint32_t mc_seq;
+	uint32_t wo;
+	uint32_t seq;
+	uint32_t params_bump;
+	uint32_t params_bytes;
+	uint32_t kicks;
+	uint32_t params_acked;
+	struct pvr_gpu_bo params;
+};
+_Static_assert(sizeof(struct pvr_debug_tq) == 88, "struct pvr_debug_tq");
+_Static_assert(offsetof(struct pvr_debug_tq, kicks) == 52, "pvr_debug_tq.kicks");
+_Static_assert(offsetof(struct pvr_debug_tq, params) == 64, "pvr_debug_tq.params");
+#define TQPROBE_CMD_MAX_BYTES 4096u /* PVR_DEBUG_TQ_CMD_MAX_BYTES */
+struct yd_pvr_km;
+struct yd_pvr_render;
+extern struct yd_pvr_km *pvr_km(void);                        /* driver/src/pvr_drv.h */
+extern const struct yd_pvr_render *pvr_render_state(void);   /* driver/src/pvr_drv.h */
+extern int pvr_debug_tq_create(struct yd_pvr_km *km, const struct yd_pvr_render *r, struct pvr_debug_tq *tq,
+			       uint32_t params_bytes);
+extern int pvr_debug_tq_submit(struct yd_pvr_km *km, struct pvr_debug_tq *tq, const uint32_t *cmd,
+			       uint32_t cmd_bytes, uint32_t *fence_out);
+extern int pvr_debug_tq_wait(struct yd_pvr_km *km, const struct pvr_debug_tq *tq, uint32_t fence,
+			     uint32_t timeout_us);
+extern int pvr_debug_tq_destroy(struct yd_pvr_km *km, struct pvr_debug_tq *tq);
+
+/* One blit for gl_test_pvr_tq_body: linear RGBA8 surfaces, pitch w * 4,
+ * rows in memory order (row 0 is the texture's t = 0 row, as glTexImage2D
+ * takes it). All three are in the transfer context's parameter block. */
+struct gl_test_tq_blit {
+	uint64_t src_gpu, dst_gpu, isp_gpu;
+	uint8_t *src_cpu, *dst_cpu, *isp_cpu;
+	uint32_t src_w, src_h, dst_w, dst_h;
+	uint32_t isp_bytes;
+};
+
+/* Write the TQ_3D command body of `b` (a 2x box-downsample, src to dst) into
+ * `cmd` (at most `max_bytes`), and the job's ISP input into b->isp_cpu,
+ * cleaned to memory (the case cleans the source and destination). Returns
+ * the body's bytes, 0 for none. The default has no layout to write (see the case's header). */
+__attribute__((weak)) uint32_t gl_test_pvr_tq_body(const struct gl_test_tq_blit *b, uint32_t *cmd,
+						   uint32_t max_bytes)
+{
+	(void)b;
+	(void)cmd;
+	(void)max_bytes;
+	return 0;
+}
+
+static uint64_t tqprobe_us(void)
+{
+#if defined(GL_TEST_HOST) || defined(GL_TEST_USER)
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+#else
+	return k_cyc_to_us_floor64(k_cycle_get_64());
+#endif
+}
+
+/* The parameter block is in the render pool, which the CPU maps write-back
+ * (pvr_fw_boot.c): the source is cleaned to memory before the job, the
+ * destination invalidated before the CPU reads the job's result. */
+#if defined(GL_TEST_HOST) || defined(GL_TEST_USER)
+static void tqprobe_clean(void *p, size_t n) { (void)p; (void)n; }
+static void tqprobe_invalidate(void *p, size_t n) { (void)p; (void)n; }
+#else
+#include <zephyr/cache.h>
+static void tqprobe_clean(void *p, size_t n) { (void)sys_cache_data_flush_range(p, n); }
+static void tqprobe_invalidate(void *p, size_t n) { (void)sys_cache_data_invd_range(p, n); }
+#endif
+
+/* the median of `n` samples (sorts them) */
+static uint32_t tqprobe_median(uint32_t *v, int n)
+{
+	for (int i = 1; i < n; i++) {
+		const uint32_t x = v[i];
+		int j = i - 1;
+
+		for (; j >= 0 && v[j] > x; j--)
+			v[j + 1] = v[j];
+		v[j + 1] = x;
+	}
+	return n ? (n & 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2u) : 0u;
+}
+
+/* FNV-1a over `n` bytes */
+static uint32_t tqprobe_fnv(const uint8_t *p, size_t n)
+{
+	uint32_t h = 0x811c9dc5u;
+
+	for (size_t i = 0; i < n; i++)
+		h = (h ^ p[i]) * 0x01000193u;
+	return h;
+}
+
+/* the source texel (x, y): every channel varies, so a swapped channel, a
+ * flipped row or an off-by-one tap changes the result */
+static uint32_t tqprobe_texel(uint32_t x, uint32_t y)
+{
+	return rgba_u32((uint8_t)(x * 7u + y * 3u), (uint8_t)(y * 5u + (x >> 2)), (uint8_t)((x ^ y) * 9u),
+			(uint8_t)(255u - ((x + y) & 0x3fu)));
+}
+#endif /* GL_TEST_TQ */
+
+static int case_tqprobe(void)
+{
+#ifndef GL_TEST_TQ
+	pr_info("gl_test: case 252 tqprobe: SKIP (no transfer knob: CONFIG_GL_TEST_PVR_TQ on a PowerVR image "
+		"with the test knobs)\n");
+	return -3;
+#else
+	static uint32_t src_px[TQPROBE_SRC * TQPROBE_SRC];
+	static uint8_t render_px[TQPROBE_DST_BYTES];
+	static uint32_t cmd[TQPROBE_CMD_MAX_BYTES / 4u];
+	static struct pvr_debug_tq tq;
+	uint32_t render_us[TQPROBE_N], tq_us[TQPROBE_N];
+	struct yd_pvr_km *km = pvr_km();
+	struct gl_test_tq_blit b;
+	GLuint prog, src = 0, dst = 0, fbo = 0;
+	uint32_t cmd_bytes = 0, render_med, tq_med = 0, fence = 0, max_d = 0, differ = 0;
+	bool ok = true, tq_ran = false;
+	int rc;
+
+	free_all_objects();
+	while (glGetError() != GL_NO_ERROR)
+		;
+	for (uint32_t y = 0; y < TQPROBE_SRC; y++)
+		for (uint32_t x = 0; x < TQPROBE_SRC; x++)
+			src_px[y * TQPROBE_SRC + x] = tqprobe_texel(x, y);
+
+	/* the render half's objects */
+	prog = link_program(gl_test_uv_vs_src, gl_test_texture_fs_src);
+	if (!expect_u32("tqprobe: program linked", prog ? 1u : 0u, 1u))
+		return -1;
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glGenTextures(1, &src);
+	glBindTexture(GL_TEXTURE_2D, src);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)TQPROBE_SRC, (GLsizei)TQPROBE_SRC, 0, GL_RGBA,
+		     GL_UNSIGNED_BYTE, src_px);
+	glGenTextures(1, &dst);
+	glBindTexture(GL_TEXTURE_2D, dst);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)TQPROBE_DST, (GLsizei)TQPROBE_DST, 0, GL_RGBA,
+		     GL_UNSIGNED_BYTE, NULL);
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0);
+	if (!expect_u32("tqprobe: framebuffer complete", glCheckFramebufferStatus(GL_FRAMEBUFFER),
+			GL_FRAMEBUFFER_COMPLETE)) {
+		ok = false;
+		goto out;
+	}
+	glViewport(0, 0, (GLsizei)TQPROBE_DST, (GLsizei)TQPROBE_DST);
+
+	/* render: one untimed round, then the timed ones; each is one kick */
+	dst_sample(prog, src);
+	glFinish();
+	for (int i = 0; i < TQPROBE_N; i++) {
+		const uint64_t t0 = tqprobe_us();
+
+		dst_sample(prog, src);
+		glFinish();
+		render_us[i] = (uint32_t)(tqprobe_us() - t0);
+	}
+	glReadPixels(0, 0, (GLsizei)TQPROBE_DST, (GLsizei)TQPROBE_DST, GL_RGBA, GL_UNSIGNED_BYTE, render_px);
+	ok &= expect_u32("tqprobe: error after the render half", glGetError(), GL_NO_ERROR);
+	render_med = tqprobe_median(render_us, TQPROBE_N);
+
+	/* TQ: the context and its parameter block */
+	rc = pvr_debug_tq_create(km, pvr_render_state(), &tq,
+				 TQPROBE_SRC_BYTES + TQPROBE_DST_BYTES + TQPROBE_ISP_BYTES);
+	if (rc != 0 || !tq.params.cpu) {
+		pr_info("gl_test: tqprobe: pvr_debug_tq_create %d (parameter block %s)\n", rc,
+			tq.params.cpu ? "mapped" : "missing");
+		ok = false;
+		if (rc != 0)
+			goto line;
+		goto destroy;
+	}
+	b.src_gpu = tq.params.gpu;
+	b.dst_gpu = tq.params.gpu + TQPROBE_SRC_BYTES;
+	b.isp_gpu = b.dst_gpu + TQPROBE_DST_BYTES;
+	b.src_cpu = tq.params.cpu;
+	b.dst_cpu = tq.params.cpu + TQPROBE_SRC_BYTES;
+	b.isp_cpu = b.dst_cpu + TQPROBE_DST_BYTES;
+	b.src_w = b.src_h = TQPROBE_SRC;
+	b.dst_w = b.dst_h = TQPROBE_DST;
+	b.isp_bytes = TQPROBE_ISP_BYTES;
+	memcpy(b.src_cpu, src_px, TQPROBE_SRC_BYTES);
+	memset(b.dst_cpu, 0, TQPROBE_DST_BYTES);
+	tqprobe_clean(b.src_cpu, TQPROBE_SRC_BYTES + TQPROBE_DST_BYTES);
+	cmd_bytes = gl_test_pvr_tq_body(&b, cmd, TQPROBE_CMD_MAX_BYTES);
+	if (cmd_bytes == 0 || cmd_bytes > TQPROBE_CMD_MAX_BYTES) {
+		pr_info("gl_test: tqprobe: no TQ_3D body (gl_test_pvr_tq_body gave %u bytes; the layout needs a DDK "
+			"capture, docs/notes/pvr-tq-mipmap.md \"Case 252\"); no TQ job submitted\n",
+			(unsigned)cmd_bytes);
+		ok = false;
+		goto destroy;
+	}
+	/* one untimed job, then the timed ones */
+	for (int i = -1; i < TQPROBE_N; i++) {
+		const uint64_t t0 = tqprobe_us();
+
+		rc = pvr_debug_tq_submit(km, &tq, cmd, cmd_bytes, &fence);
+		if (rc == 0)
+			rc = pvr_debug_tq_wait(km, &tq, fence, TQPROBE_WAIT_US);
+		if (rc != 0) {
+			pr_info("gl_test: tqprobe: TQ job %d: %d (fence %u)\n", i, rc, (unsigned)fence);
+			ok = false;
+			goto destroy;
+		}
+		if (i >= 0)
+			tq_us[i] = (uint32_t)(tqprobe_us() - t0);
+	}
+	tq_ran = true;
+	tq_med = tqprobe_median(tq_us, TQPROBE_N);
+	/* the TQ's result against the render's, every channel of every pixel */
+	tqprobe_invalidate(b.dst_cpu, TQPROBE_DST_BYTES);
+	for (uint32_t i = 0; i < TQPROBE_DST_BYTES; i++) {
+		const uint32_t d = b.dst_cpu[i] > render_px[i] ? (uint32_t)(b.dst_cpu[i] - render_px[i])
+							       : (uint32_t)(render_px[i] - b.dst_cpu[i]);
+
+		differ += d != 0;
+		max_d = d > max_d ? d : max_d;
+	}
+	pr_info("gl_test: tqprobe: checksum render 0x%08x tq 0x%08x, channels differ %u, max |d| %u\n",
+		(unsigned)tqprobe_fnv(render_px, TQPROBE_DST_BYTES), (unsigned)tqprobe_fnv(b.dst_cpu, TQPROBE_DST_BYTES),
+		(unsigned)differ, (unsigned)max_d);
+	ok &= max_d <= 1u;
+destroy:
+	rc = pvr_debug_tq_destroy(km, &tq);
+	if (rc == -EBUSY && fence && pvr_debug_tq_wait(km, &tq, fence, TQPROBE_WAIT_US) == 0)
+		rc = pvr_debug_tq_destroy(km, &tq);
+	if (rc != 0) {
+		pr_info("gl_test: tqprobe: pvr_debug_tq_destroy %d\n", rc);
+		ok = false;
+	}
+line:
+	if (tq_ran)
+		pr_info("tq-probe: render_us=%u tq_us=%u n=%d verdict=%s\n", (unsigned)render_med, (unsigned)tq_med,
+			TQPROBE_N, ok ? "PASS" : "FAIL");
+	else
+		pr_info("tq-probe: render_us=%u tq_us=none n=%d verdict=FAIL\n", (unsigned)render_med, TQPROBE_N);
+	ok &= tq_ran;
+out:
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glViewport(0, 0, TW, TH);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteTextures(1, &dst);
+	glDeleteTextures(1, &src);
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	return ok ? 0 : -1;
+#endif
+}
+
 /* ---- case 222: the texture unit samples the D24S8 depth surface (dtpu) -----
  *
  * The board experiment of docs/notes/gc-depth-sample.md (plan #328, #1204;
@@ -24923,6 +25257,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		rc = case_spillprobe();
 		if (rc == -3)
 			return -3; /* skipped by name: not the PowerVR */
+		break;
+	case 252:
+		rc = case_tqprobe();
+		if (rc == -3)
+			return -3; /* skipped by name: not the PowerVR with CONFIG_GL_TEST_PVR_TQ */
 		break;
 	case 250:
 		rc = case_miplevels();
