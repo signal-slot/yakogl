@@ -169,7 +169,7 @@ impl<'s> Fs<'s> {
         }
         let (Alu::Fcmp(Cmpf::Lt), [x, k @ Val::Const(_), _]) = self.alu_of(m)? else { return None };
         /* a struct member's (F2C-3): its fp32 words narrowed */
-        if let Some(kind) = self.narrowed_link(x) {
+        if let Some(kind) = self.narrowed_link(x).filter(|_| self.link_bare(x).is_some()) {
             return Some((x, k, kind));
         }
         /* (a cube map's look-ups compared this way have no reference:
@@ -256,7 +256,10 @@ impl<'s> Fs<'s> {
     /// lanes in its words' order (`fmax(x, y)`, `fmax(fmax(w, z), fmax(x,
     /// y))`), [`LINK_MAT2`] the `fmax` of its two columns' `vec2` trees,
     /// [`LINK_MAT4`] `fmax(fmax(c3, c2), fmax(c0, c1))` of its columns'
-    /// `vec4` trees. A `K` of 0.0 (no `fadd`) has no reference.
+    /// `vec4` trees. A `K` of 0.0 leaves no `fadd` (`fabs(f2f16(W))`): a
+    /// link's lanes are all checked against 0.0 or none is
+    /// ([`Fs::link_bare`]; dEQP's `value.initial` programs, measured on
+    /// tools/mali/testdata/deqp_cf1_uapi_*).
     pub(super) fn narrowed_link(&self, x: Val) -> Option<u8> {
         if self.narrowed_lane(x).is_some() {
             return Some(LINK_FLOAT);
@@ -279,11 +282,30 @@ impl<'s> Fs<'s> {
         (d0 < d1 && d1 < d2 && d2 < d3).then_some(LINK_MAT4)
     }
 
+    /// Whether the lanes of the struct-member link operand `x`
+    /// ([`Fs::narrowed_link`]) are checked against 0.0, each the bare
+    /// `fabs(f2f16(W))`. None: some are and some are not (a matrix with a
+    /// 0.0 among other constants), a tree no reference measured.
+    pub(super) fn link_bare(&self, x: Val) -> Option<bool> {
+        match self.alu_of(x)? {
+            (Alu::Fmax, [p, q, _]) => {
+                let (a, b) = (self.link_bare(p)?, self.link_bare(q)?);
+                (a == b).then_some(a)
+            }
+            (Alu::Fabs, [y, ..]) => Some(!matches!(self.alu_of(y), Some((Alu::Fadd, _)))),
+            _ => None,
+        }
+    }
+
     /// The front-end dword of the struct member's word whose narrowed lane
-    /// `v` checks: `fabs(fadd(f2f16(W), -K))`.
+    /// `v` checks: `fabs(fadd(f2f16(W), -K))`, or `fabs(f2f16(W))` where
+    /// `K` is 0.0.
     pub(super) fn narrowed_lane(&self, v: Val) -> Option<u16> {
         let (Alu::Fabs, [y, ..]) = self.alu_of(v)? else { return None };
-        let (Alu::Fadd, [w, Val::Const(_), _]) = self.alu_of(y)? else { return None };
+        let w = match self.alu_of(y)? {
+            (Alu::Fadd, [w, Val::Const(_), _]) => w,
+            _ => y,
+        };
         match self.narrowed_uniform(w)? {
             Val::Lane(n, _) => match self.nir.nodes[n as usize].kind {
                 Kind::Uniform { dword, comps: 1 } => Some(dword),
@@ -513,8 +535,13 @@ impl<'s> Fs<'s> {
             return Ok(None);
         }
         /* struct members: the measured model's tree ([`Fs::chain_tree`]),
-         * each join made after both its operands */
+         * each join made after both its operands; the links all checked
+         * against 0.0 or none (a chain of both has no reference) */
         if member {
+            let bare = self.link_bare(x[0]);
+            if bare.is_none() || x[..n].iter().any(|&e| self.link_bare(e) != bare) {
+                return Ok(None);
+            }
             let Some(t) = Self::chain_tree(&kinds[..n]) else { return Ok(None) };
             let mut made = [u; MAX_CHAIN_NODES];
             let mut stack = [(t.root, false); MAX_CHAIN_NODES];
