@@ -48,7 +48,25 @@ pub fn record_key(
     fs_reads: Option<&[u8]>,
     fs_moved: Option<&[u8]>,
 ) -> [u8; 32] {
-    let mut sha = sha256(glsl);
+    record_key_of(sha256(glsl), zero, map, w_constant, lod_key, if_lowering, fs_reads, fs_moved)
+}
+
+/// [`record_key`] from the SHA-256 of the source instead of the source: a
+/// kept record holds a shorter text than the application's source (the
+/// online compiler's `pp::compact`) and that source's hash, and the key of
+/// a record compiled again from it is still the source's.
+#[allow(clippy::too_many_arguments)]
+pub fn record_key_of(
+    source_sha: [u8; 32],
+    zero: Option<&[u8]>,
+    map: Option<&ShcAttribMap>,
+    w_constant: bool,
+    lod_key: LodKey,
+    if_lowering: IfLowering,
+    fs_reads: Option<&[u8]>,
+    fs_moved: Option<&[u8]>,
+) -> [u8; 32] {
+    let mut sha = source_sha;
     let mut chain = |extra: &[u8]| {
         let mut both = [0u8; 64];
         both[..32].copy_from_slice(&sha);

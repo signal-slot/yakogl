@@ -2365,3 +2365,92 @@ mod mali {
         }
     }
 }
+
+/// Issue #29125: a record keeps what the preprocessor makes of its source
+/// (`pp::compact`), not the source. A three.js fragment shader is 82,471
+/// bytes, most of it code its `#ifdef`s leave out, and a page of ten
+/// programs filled the keep region with that text. Here a source of about
+/// 48 KB, nearly all in a dead group, keeps its live text and one newline
+/// per line (`pp::compact` keeps each token's line number).
+///
+/// The key of a record compiled again from it (a blend variant) is still
+/// the application's source's (`Compiled::source_sha`): the key a compile
+/// of the source itself, or the precompiled table, gives.
+///
+/// Revert checks: keep `source.text` as it came in `publish_as` and the
+/// size assertion fails; key the variant by the kept text's hash and the
+/// variant's source_sha assertion fails.
+#[test]
+fn a_record_keeps_the_preprocessed_text_and_the_sources_key() {
+    /* held across the compiles: another test's cache_clear between them
+     * would make the second a miss */
+    let _serial = test_lock();
+    let dead = "float unused_twice(float x) { return x * 2.0; }\n".repeat(1000);
+    let src = std::format!(
+        "precision mediump float;\n// the uniform\nuniform vec4 u;\nuniform sampler2D s;\n\
+         #ifdef NOT_DEFINED\n{dead}#endif\nvoid main() {{ gl_FragColor = texture2D(s, vec2(0.5)) * u; }}\n"
+    );
+    let sh = compile_out(SHC_STAGE_FRAGMENT, &src);
+    let b = base_of(&sh).expect("our record");
+    let small = src.lines().count() + 200;
+    assert!(b.source.len() < small, "kept {} of {} bytes", b.source.len(), src.len());
+    assert_eq!(b.source_sha, Some(sha256(src.as_bytes())), "the application's source's hash");
+    let again = compile_out(SHC_STAGE_FRAGMENT, &src);
+    assert_eq!(again.priv_, sh.priv_, "the source itself still finds the record");
+    /* The V3D blends in its TLB and makes no blend variant: its program
+     * record (the link) and that program's sampler-state variant are the
+     * records it compiles again from the kept text. */
+    #[cfg(feature = "gpu-v3d")]
+    {
+        let vs = "attribute vec4 p;\nvoid main() { gl_Position = p; }";
+        retain(&sh);
+        let (rc, text, prog) = link(vs, sh);
+        assert_eq!(rc, 0, "link: {text}");
+        let mut var = ShcShader::ZERO;
+        let key = LodKey { ret32: 1, ..LodKey::NONE };
+        // SAFETY: a linked program record and a real output.
+        assert_eq!(unsafe { online_sampler_variant(&prog, key.bits(), &mut var, core::ptr::null_mut(), 0) }, 0);
+        for (what, r) in [("the program", &prog), ("its sampler variant", &var)] {
+            let r = base_of(r).expect("a record");
+            assert!(r.source.len() < small, "{what} keeps {} bytes", r.source.len());
+            assert_eq!(r.source_sha, Some(sha256(src.as_bytes())), "{what} is keyed by the application's source");
+        }
+        for x in [&var, &prog, &again, &sh] {
+            release(x);
+        }
+    }
+    /* The Mali blends in its blend shader and makes no blend variant of a
+     * fragment shader (online_blend_variant answers ENOTSUP); the record is
+     * what this build checks. */
+    #[cfg(feature = "gpu-mali")]
+    for x in [&again, &sh] {
+        release(x);
+    }
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-mali")))]
+    {
+        /* a blend state's variant; on the GC7000, whose pixel engine blends,
+         * the one variant a fragment shader has (codegen.rs compile_vivante) */
+        let key = if cfg!(feature = "gpu-vivante") {
+            crate::shaderc::SHC_VIV_KEY_FRONT_FLIPPED
+        } else {
+            crate::shaderc::shc_blend_key(
+                crate::shaderc::SHC_BF_ONE,
+                crate::shaderc::SHC_BF_INV_SRC_ALPHA,
+                crate::shaderc::SHC_BF_ONE,
+                crate::shaderc::SHC_BF_INV_SRC_ALPHA,
+                crate::shaderc::SHC_BLEND_ADD,
+                crate::shaderc::SHC_BLEND_ADD,
+            )
+        };
+        let mut bv = ShcShader::ZERO;
+        // SAFETY: a shader this back end compiled, a real output, no log.
+        assert_eq!(unsafe { online_blend_variant(&sh, key, &mut bv, core::ptr::null_mut(), 0) }, 0);
+        let v = base_of(&bv).expect("the variant's record");
+        assert!(v.source.len() < small, "the variant keeps the short text too: {}", v.source.len());
+        /* the hash its key was made from (record_key) */
+        assert_eq!(v.source_sha, Some(sha256(src.as_bytes())), "the variant is keyed by the application's source");
+        for s in [&bv, &again, &sh] {
+            release(s);
+        }
+    }
+}
