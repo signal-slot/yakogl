@@ -18,7 +18,7 @@ uboot_on_exit() {
         b "${SU}rm -f $MMC_STAGED $MMC_STAGED.part" && note "removed $MMC_STAGED (no reboot)" >&2
     fi
     # the directory made under /boot goes whenever it was made (a failed copy too)
-    if [ "${REBOOTED:-0}" = 0 ]; then stage_dir_rm; fi
+    if [ "${REBOOTED:-0}" = 0 ]; then stage_dir_rm; arm_restore; fi
     stop_cap
     lease_release
     rm -rf "$TMP"
@@ -113,14 +113,42 @@ stage_dir_rm() {
 }
 
 # arm_undo VAR...: before the runner writes its own variables, the line that
-# puts them back (their value now, or unset when they have none).
+# puts them back (their value now, or unset when they have none). The names and
+# old values are also kept in ARM_VARS / ARM_OLD (reset by each call; call it
+# directly, not in a subshell) for arm_restore.
+ARM_VARS=()
+ARM_OLD=()
 arm_undo() {
     local v old u=
+    ARM_VARS=()
+    ARM_OLD=()
     for v in "$@"; do
         bget old "sudo -n fw_printenv -n $v 2>/dev/null" ''
+        ARM_VARS+=("$v")
+        ARM_OLD+=("$old")
         if [ -n "$old" ]; then u+="; sudo -n fw_setenv $v $(printf %q "$old")"; else u+="; sudo -n fw_setenv $v"; fi
     done
     echo "UNDO: ${u#; }"
+}
+
+# arm_restore: the variables arm_undo recorded are written back (am62p, not a
+# dry run). The list is emptied, so a second call does nothing.
+arm_restore() {
+    local i v old bad=0
+    [ "$BOARD" = am62p ] && [ "$DRY" = 0 ] && [ "${#ARM_VARS[@]}" -gt 0 ] || return 0
+    for i in "${!ARM_VARS[@]}"; do
+        v=${ARM_VARS[$i]}
+        old=${ARM_OLD[$i]}
+        if [ -n "$old" ]; then b "sudo -n fw_setenv $v $(printf %q "$old")" || bad=1; else b "sudo -n fw_setenv $v" || bad=1; fi
+    done
+    ARM_VARS=()
+    ARM_OLD=()
+    if [ "$bad" = 0 ]; then
+        note "U-Boot variables put back as they were before the run" >&2
+    else
+        note "WARNING: putting the U-Boot variables back failed: run the UNDO: line printed before the arm write" >&2
+    fi
+    return 0
 }
 
 # imx8mp with uboot-mmc, install and uninstall: the library's one fw_setenv
@@ -553,6 +581,7 @@ run_uboot() {
             b 'sudo -n fw_setenv yako_once'
             rcc=6
         fi
+        arm_restore
     fi
     [ -n "$rcc" ] && meta rc_cycle "$rcc"
     [ "$BOARD" = x2 ] && [ "$rcc" = 5 ] && x2_needs_person
