@@ -987,6 +987,16 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             (d.index_buf_gpu, d.index_size, d.index_cpu, d.index_bytes) = (0x61_0000, 2, STAGED.as_ptr().cast(), 12);
         });
         let u8_indices = state(|d| (d.index_buf_gpu, d.index_size) = (0x60_0000, 1));
+        let u32_ibo_indices = state(|d| (d.index_buf_gpu, d.index_size) = (0x60_0000, 4));
+        let u32_staged_indices = state(|d| {
+            static STAGED: [u32; 6] = [0, 1, 2, 0, 1, 2];
+            (d.index_buf_gpu, d.index_size, d.index_cpu, d.index_bytes) = (0x61_0000, 4, STAGED.as_ptr().cast(), 24);
+        });
+        /* u32 indices whose staged bytes are u16's: the core's defect */
+        let u32_short_staged = state(|d| {
+            static STAGED: [u16; 6] = [0, 1, 2, 0, 1, 2];
+            (d.index_buf_gpu, d.index_size, d.index_cpu, d.index_bytes) = (0x61_0000, 4, STAGED.as_ptr().cast(), 12);
+        });
         let no_clear = state(|d| d.do_clear = false);
         /* rows of 288 bytes: the preload's texture cannot read them */
         let odd_rows = state(|d| (d.do_clear, d.target_pitch) = (false, 72));
@@ -1111,7 +1121,10 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("a draw into a window target is built", why(&window), built),
             ("indices in an element buffer are built", why(&ibo_indices), built),
             ("staged indices are built", why(&staged_indices), built),
-            ("indices that are not the core's u16", why(&u8_indices), invalid(INVALID_INDEX_SIZE)),
+            ("indices that are not the core's u16 or u32", why(&u8_indices), invalid(INVALID_INDEX_SIZE)),
+            ("u32 indices in an element buffer are built", why(&u32_ibo_indices), built),
+            ("staged u32 indices are built", why(&u32_staged_indices), built),
+            ("u32 indices staged as u16's bytes", why(&u32_short_staged), invalid(INVALID_INDEX_SIZE)),
             ("no clear: a preloaded frame", why(&no_clear), built),
             ("no clear, rows not a multiple of 64 bytes", why(&odd_rows), not_built(frame::NOT_BUILT_PRELOAD_STRIDE)),
             ("no clear on an XRGB8888 target: a preloaded frame", why(&xrgb_no_clear), built),

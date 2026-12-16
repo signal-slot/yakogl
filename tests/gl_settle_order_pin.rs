@@ -424,7 +424,7 @@ mod pvr {
         why: *mut PvrVdmFieldRefusal,
     ) -> i32 {
         // SAFETY: as the instanced emitter.
-        unsafe { pvr_vdm_emit_index_list_instanced(dw, topology, addr, count, 0, why) }
+        unsafe { pvr_vdm_emit_index_list_instanced(dw, topology, addr, count, 0, 2, why) }
     }
 
     #[no_mangle]
@@ -434,6 +434,7 @@ mod pvr {
         addr: u64,
         count: u32,
         instance_count: u32,
+        _index_size: u32,
         _why: *mut PvrVdmFieldRefusal,
     ) -> i32 {
         let mut w = vec![0xC000_0000 | topology];

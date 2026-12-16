@@ -425,6 +425,7 @@ const _: () = assert!(offset_of!(crate::backend::YakoglBackend, uniforms_host_on
 const _: () = assert!(offset_of!(crate::backend::YakoglBackend, ds_write) == 216);
 const _: () = assert!(offset_of!(crate::backend::YakoglBackend, stencil_resolve) == 224);
 const _: () = assert!(offset_of!(crate::backend::YakoglBackend, max_samples) == 232);
+const _: () = assert!(offset_of!(crate::backend::YakoglBackend, max_index_size) == 236);
 const _: () = assert!(size_of::<crate::gl::context::GlBuffer>() == 104);
 const _: () = assert!(offset_of!(crate::gl::context::GlBuffer, used) == 0);
 const _: () = assert!(offset_of!(crate::gl::context::GlBuffer, target) == 4);

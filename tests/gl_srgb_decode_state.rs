@@ -83,6 +83,7 @@ static BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 unsafe extern "C" fn o_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {

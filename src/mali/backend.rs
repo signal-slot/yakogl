@@ -214,10 +214,10 @@ pub const INVALID_BLEND_CODE: &str = "mali: a blend factor or equation code that
 /// A cull code outside `GLES_CULL_*`: the GL core's defect.
 pub const INVALID_CULL: &str = "mali: the draw's cull winding is not the core's";
 pub const INVALID_PRIMITIVE: &str = "mali: the draw's primitive is not a GL primitive";
-/// The GL core hands u16 indices only (`GlesDraw::index_size`), `index_bytes`
-/// of them staged; anything else is the core's defect.
+/// The GL core hands u16 or u32 indices (`GlesDraw::index_size` 2 or 4),
+/// `index_bytes` of them staged; anything else is the core's defect.
 pub const INVALID_INDEX_SIZE: &str =
-    "mali: an indexed draw whose indices are not the core's u16 (index_size 2, 2 bytes each)";
+    "mali: an indexed draw whose indices are not the core's u16 or u32 (index_size 2 or 4, that many bytes each)";
 /// `GlesDraw::occlusion_query` past the handles the GL core hands
 /// (1 .. `GLES_QUERY_HANDLES`): the core's defect.
 pub const INVALID_QUERY_HANDLE: &str =
@@ -2790,7 +2790,7 @@ fn volume_of(
     Ok(frame::SampledTexture { width: g.w, height: g.h, levels, faces: depth, volume: true, ..sampled(t, &f, level) })
 }
 
-/// An indexed draw's u16 indices where the frame reads them: the GL core's
+/// An indexed draw's u16 or u32 indices where the frame reads them: the GL core's
 /// staging copy (`index_cpu`, one scratch every draw reuses) copied into
 /// the frame's data arena, as Mesa copies user indices into the batch's
 /// pool (`panfrost_get_index_buffer`, Mesa 26.2.1 pan_helpers.c:92-99), or
@@ -2801,20 +2801,21 @@ fn indices(d: &GlesDraw, data: &mut Pool) -> Result<Option<frame::Indices>, Fram
     if d.index_buf_gpu == 0 && d.index_cpu.is_null() {
         return Ok(None);
     }
-    if d.index_size != 2 {
+    let size = u32::from(d.index_size);
+    if !matches!(size, 2 | 4) {
         return Err(FrameError::Invalid(INVALID_INDEX_SIZE));
     }
     if !d.index_cpu.is_null() {
-        if u64::from(d.index_bytes) != 2 * u64::from(d.index_count) {
+        if u64::from(d.index_bytes) != u64::from(size) * u64::from(d.index_count) {
             return Err(FrameError::Invalid(INVALID_INDEX_SIZE));
         }
         // SAFETY: the GL core's contract for `index_cpu`: `index_bytes`
         // readable bytes that live until the draw returns.
         let bytes = unsafe { core::slice::from_raw_parts(d.index_cpu.cast::<u8>(), d.index_bytes as usize) };
         let b = data.upload(bytes, 16)?;
-        return Ok(Some(frame::Indices { gpu: b.gpu }));
+        return Ok(Some(frame::Indices { gpu: b.gpu, size }));
     }
-    Ok(Some(frame::Indices { gpu: d.index_buf_gpu }))
+    Ok(Some(frame::Indices { gpu: d.index_buf_gpu, size }))
 }
 
 /// One stage's GL uniform storage as the draw hands it: `dwords` words at
@@ -4684,6 +4685,11 @@ pub static yakogl_backend_mali: YakoglBackend = YakoglBackend {
     max_samples: msaa_hw::SAMPLES_4X,
     #[cfg(not(feature = "msaa-fbo"))]
     max_samples: 0,
+    /* the tiler reads u32 indices: the flags override's index type U32 and
+     * INDEX_BUFFER_SIZE 4 * count, as Mesa 26.2.1 writes them
+     * (pan_cmdstream.h:189-197, pan_csf.c:1668, 1712-1714; frame::Indices).
+     * BOARD-UNVERIFIED: no u32 draw has run on a Mali board yet */
+    max_index_size: 4,
 };
 
 #[cfg(test)]

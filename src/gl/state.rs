@@ -1277,7 +1277,11 @@ fn get_integerv(c: &mut GlContext, pname: GLenum, out: &mut [GLint; STATE_VALUES
         GL_NUM_PROGRAM_BINARY_FORMATS => (!crate::REPORT_ES2) as GLint,
         GL_MAX_ARRAY_TEXTURE_LAYERS => 256,
         GL_MAX_3D_TEXTURE_SIZE => 256,
-        GL_MAX_ELEMENT_INDEX => 0xFF_FFFF,
+        /* what the bound back end draws: 2^24 - 1 where it takes 32-bit
+         * indices, 0xffff where the GL core narrows them to u16 for it
+         * (YakoglBackend::max_index_size; below ES 3.0's minimum there, a
+         * known gap of such a back end) */
+        GL_MAX_ELEMENT_INDEX => crate::backend::max_element_index() as GLint,
         GL_MAX_ELEMENTS_VERTICES | GL_MAX_ELEMENTS_INDICES => 0xFF_FFFF,
         GL_MAX_TEXTURE_LOD_BIAS => 2,
         /* ES 3.0's minimums; the ES 2.0 report keeps 0 (no capture there) */

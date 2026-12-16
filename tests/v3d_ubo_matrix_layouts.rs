@@ -150,6 +150,7 @@ static BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// The compiler keeps its output in one arena that every compile resets, and

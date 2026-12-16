@@ -52,6 +52,8 @@ struct GenLog {
     vbases: Vec<(u32, u32)>,
     /// topology, index address, count, instances
     index_lists: Vec<(u32, u64, u32, u32)>,
+    /// Bytes per index of each index list, in `index_lists`' order.
+    index_sizes: Vec<u32>,
     /// Each index list's vertex streams: the index in `streams` of the
     /// vertex program built last before it (a draw that failed after
     /// building its program, and was retried, left one more there).
@@ -253,7 +255,7 @@ unsafe extern "C" fn pvr_vdm_emit_index_list(
     count: u32,
     why: *mut PvrVdmFieldRefusal,
 ) -> i32 {
-    unsafe { pvr_vdm_emit_index_list_instanced(dw, topology, addr, count, 0, why) }
+    unsafe { pvr_vdm_emit_index_list_instanced(dw, topology, addr, count, 0, 2, why) }
 }
 
 #[no_mangle]
@@ -263,6 +265,7 @@ unsafe extern "C" fn pvr_vdm_emit_index_list_instanced(
     addr: u64,
     count: u32,
     instance_count: u32,
+    index_size: u32,
     why: *mut PvrVdmFieldRefusal,
 ) -> i32 {
     /* as the real emitter: the index address has no bits 1:0 (a piece of a
@@ -282,6 +285,7 @@ unsafe extern "C" fn pvr_vdm_emit_index_list_instanced(
     }
     with_gen(|g| {
         g.index_lists.push((topology, addr, count, instance_count));
+        g.index_sizes.push(index_size);
         g.list_streams.push(g.streams.len().wrapping_sub(1));
     });
     let mut w = vec![W_INDEX | topology];
@@ -840,6 +844,10 @@ impl Rig {
         with_gen(|g| g.index_lists.clone())
     }
 
+    fn index_sizes(&self) -> Vec<u32> {
+        with_gen(|g| g.index_sizes.clone())
+    }
+
     /// Each index list with the vertex streams its draw fetched.
     fn lists_with_streams(&self) -> Vec<(IndexList, Vec<PvrPdsVertexStream>)> {
         with_gen(|g| g.index_lists.iter().zip(&g.list_streams).map(|(l, &k)| (*l, g.streams[k].clone())).collect())
@@ -1153,6 +1161,64 @@ fn the_default_arenas_are_1024_and_768_kib_and_bound_a_draws_client_indices() {
         "{:?}",
         rig.logs()
     );
+}
+
+/// u32 indices (issue #29106): the table takes them (`max_index_size` 4),
+/// so a draw of `index_size` 4 reaches the index list as 4-byte indices
+/// (B32 in the C emitter), from an element buffer and from a staged copy
+/// whose values above 0xffff are intact; a sequential draw's list stays u16.
+#[test]
+fn u32_indices_reach_the_index_list_as_four_byte_indices() {
+    assert_eq!(yakogl_backend_pvr.max_index_size, 4);
+    let rig = Rig::new();
+    let mut d = rig.draw(3);
+    (d.index_buf_gpu, d.index_size, d.index_count) = (HEAP_GENERAL_BASE + 0x3000_0000, 4, 3);
+    assert_eq!(draw(&d), 0);
+    let idx: [u32; 3] = [0x1_0002, 0, 0x1_0000];
+    let mut s = rig.draw(3);
+    s.do_clear = false;
+    (s.index_cpu, s.index_bytes, s.index_size, s.index_count) = (idx.as_ptr() as *const c_void, 12, 4, 3);
+    assert_eq!(draw(&s), 0);
+    let mut q = rig.draw(3);
+    q.do_clear = false;
+    assert_eq!(draw(&q), 0, "a sequential draw");
+    let lists = rig.index_lists();
+    assert_eq!(rig.index_sizes(), [4, 4, 2]);
+    assert_eq!(lists[0].1, HEAP_GENERAL_BASE + 0x3000_0000, "the element buffer, in place");
+    let staged: Vec<u32> = (0..3).map(|i| rig.gpu_u32(lists[1].1 + i * 4)).collect();
+    assert_eq!(staged, idx, "the staged copy, 4 bytes an index");
+    assert_eq!(pvr_backend_flush(), 0);
+}
+
+/// A u32 list of client indices larger than half an arena is cut into
+/// pieces as a u16 one is: whole triangles, every piece's copy 4 bytes an
+/// index within half the arena, the pieces' indices the draw's own.
+#[test]
+fn a_u32_index_list_too_big_for_half_an_arena_is_cut_into_u32_pieces() {
+    let rig = Rig::new();
+    let idx: Vec<u32> = (0..300_000u32).map(|i| 0x1_0000 + i % 3).collect();
+    let mut d = rig.draw(3);
+    d.index_cpu = idx.as_ptr() as *const c_void;
+    (d.index_bytes, d.index_size, d.index_count) = (idx.len() as u32 * 4, 4, idx.len() as u32);
+    d.index_buf_gpu = HEAP_GENERAL_BASE + 0x3000_0000;
+    assert_eq!(draw(&d), 0, "1.2 MB of client indices are drawn in pieces");
+    let app = HEAP_GENERAL_BASE + 0x1000_0000 + 8;
+    let lists: Vec<((u32, u64, u32, u32), u32)> = rig
+        .lists_with_streams()
+        .iter()
+        .zip(rig.index_sizes())
+        .filter(|((_, st), _)| st[0].address == app)
+        .map(|((l, _), size)| (*l, size))
+        .collect();
+    assert!(lists.len() >= 3, "{lists:?}");
+    assert!(lists.iter().all(|&(_, size)| size == 4), "{lists:?}");
+    let counts: Vec<u32> = lists.iter().map(|(l, _)| l.2).collect();
+    assert_eq!(counts.iter().sum::<u32>(), 300_000);
+    assert!(counts.iter().all(|&n| n % 3 == 0 && n as usize * 4 <= 512 * 1024), "{counts:?}");
+    let (first, _) = lists[0];
+    let got: Vec<u32> = (0..6).map(|i| rig.gpu_u32(first.1 + i * 4)).collect();
+    assert_eq!(got, idx[..6], "the first piece's indices, intact");
+    assert_eq!(pvr_backend_flush(), 0);
 }
 
 /// dEQP's vertex-texture grid (dEQP-GLES2.functional.texture.vertex.2d.*,

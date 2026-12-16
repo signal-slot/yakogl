@@ -189,6 +189,7 @@ fn stand_in() -> &'static YakoglBackend {
         ds_write: None,
         stencil_resolve: None,
         max_samples: m.max_samples,
+        max_index_size: 0,
     }))
 }
 

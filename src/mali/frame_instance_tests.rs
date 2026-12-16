@@ -142,7 +142,7 @@ fn build(instances: u32, attributes: &[VertexAttribute]) -> Result<(Vec<u64>, Ve
             first_vertex: 0,
             vertex_count: 294,
             instance_count: instances,
-            indices: Some(Indices { gpu: 0x7fff_fffd_f000 }),
+            indices: Some(Indices::u16(0x7fff_fffd_f000)),
             attributes,
             viewport: Viewport { x: 0, y: 0, width: 64, height: 64, near: 0.0, far: 1.0 },
             scissor: None,

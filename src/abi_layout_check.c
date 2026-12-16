@@ -454,6 +454,7 @@ _Static_assert(offsetof(struct yakogl_backend, uniforms_host_only) == 212, "stru
 _Static_assert(offsetof(struct yakogl_backend, ds_write) == 216, "struct yakogl_backend.ds_write");
 _Static_assert(offsetof(struct yakogl_backend, stencil_resolve) == 224, "struct yakogl_backend.stencil_resolve");
 _Static_assert(offsetof(struct yakogl_backend, max_samples) == 232, "struct yakogl_backend.max_samples");
+_Static_assert(offsetof(struct yakogl_backend, max_index_size) == 236, "struct yakogl_backend.max_index_size");
 _Static_assert(sizeof(struct gl_buffer) == 104, "struct gl_buffer");
 _Static_assert(offsetof(struct gl_buffer, used) == 0, "struct gl_buffer.used");
 _Static_assert(offsetof(struct gl_buffer, target) == 4, "struct gl_buffer.target");

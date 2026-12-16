@@ -3619,6 +3619,12 @@ fn clear_state(c: &GlContext) -> ClearState {
     }
 }
 
+/// Why a draw is refused when one of its indices is above 0xffff and the
+/// backend reads u16 indices only (`YakoglBackend::max_index_size`): the
+/// cause [`backend::note_draw_refused`] logs and counts.
+const REF_INDEX_ABOVE_U16: &str = "an index above 0xffff on a back end that reads 16-bit indices only \
+     (YakoglBackend::max_index_size; GL_MAX_ELEMENT_INDEX is 0xffff there)";
+
 /// The alignment a u16 index buffer's address needs to be read in place.
 /// The PowerVR's VDM takes it 4-byte aligned (VDMCTRL_INDEX_LIST1
 /// index_base_addrlsb, driver/docs/gpu-recipes/multidraw_stencil_recipe.md;
@@ -5784,10 +5790,15 @@ fn draw_elements(
     };
     let (mut mode, mut count) = (mode, count);
 
-    /* The backend consumes u16 indices in GPU memory. u16 in a VBO is used in
-     * place; anything else (u8/u32, client-side arrays) is widened/copied into
-     * the reusable u16 scratch. The largest index is found along the way so
-     * client-side vertex arrays can be uploaded (0 .. max). */
+    /* The backend reads u16 indices in GPU memory, and u32 ones when it says
+     * so (YakoglBackend::max_index_size). An element buffer of a type it
+     * reads is used in place; anything else (u8, u32 on a u16-only backend,
+     * client-side arrays, an unaligned offset) is copied into the reusable
+     * scratch, widened or narrowed to `index_size` bytes an index. The
+     * largest index is found along the way so client-side vertex arrays can
+     * be uploaded (0 .. max). */
+    let takes_u32 = backend::takes_u32_indices();
+    let mut index_size: u8 = 2;
     let mut index_gpu = 0u64;
     let mut max_index = 0u32;
     let mut src: *const u8 = core::ptr::null(); /* index bytes readable by the CPU */
@@ -5842,7 +5853,19 @@ fn draw_elements(
             _ => return c.set_error(GL_INVALID_OPERATION, FUNC),
         };
 
-        if type_ == GL_UNSIGNED_SHORT && !need_range && (ib.mem.gpu + off as u64).is_multiple_of(INDEX_ADDR_ALIGN) {
+        /* read in place: u16 at the GPU's index alignment, u32 (where the
+         * backend takes it) at a multiple of 4 too, the alignment Mesa keeps
+         * for every index type it hands over (pan_helpers.c:96-97 aligns a
+         * copy to the index size; Vulkan's vkCmdBindIndexBuffer requires the
+         * offset to be a multiple of it) */
+        let in_place = match type_ {
+            GL_UNSIGNED_SHORT => Some((2, INDEX_ADDR_ALIGN)),
+            GL_UNSIGNED_INT if takes_u32 => Some((4, INDEX_ADDR_ALIGN.max(4))),
+            _ => None,
+        };
+        let aligned = |align: u64| (ib.mem.gpu + off as u64).is_multiple_of(align);
+        if let Some((isz, _)) = in_place.filter(|&(_, align)| !need_range && aligned(align)) {
+            index_size = isz;
             index_gpu = ib.mem.gpu + off as u64;
             ib.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: c.bound_element_buffer as u16 });
         } else if !ib.mem.cpu.is_null() {
@@ -5898,6 +5921,9 @@ fn draw_elements(
      * vertices past the application's arrays (a segfault, dEQP-GLES3
      * primitive_restart.*.unsigned_short), and 0xffffffff was refused as
      * over 16 bits. */
+    /* the application's index type is u32: the restart rewrite below
+     * widens every type to u32, but a u8 or u16 list stays u16 */
+    let app_u32 = esz == 4;
     let mut restarted = HeapCopy(core::ptr::null_mut());
     if c.primitive_restart && !src.is_null() {
         let restart = match esz {
@@ -5942,8 +5968,12 @@ fn draw_elements(
 
     let staged = !src.is_null();
     if staged {
-        /* widen into the scratch (u16 copy), tracking the range */
-        let need = src_bytes / esz * 2;
+        /* copy into the scratch, tracking the range: the application's u32
+         * indices stay u32 where the backend takes them, everything else
+         * becomes u16 */
+        index_size = if app_u32 && takes_u32 { 4 } else { 2 };
+        let osz = index_size as usize;
+        let need = src_bytes / esz * osz;
 
         if staging_reserve(&mut st.index_scratch, &mut st.index_kick, StampAt::IndexStaging, need) != 0 {
             return c.set_error(GL_OUT_OF_MEMORY, FUNC);
@@ -5966,23 +5996,27 @@ fn draw_elements(
             let v = match esz {
                 1 => s[0] as u32,
                 2 => u16::from_ne_bytes([s[0], s[1]]) as u32,
-                _ => {
-                    let v = u32::from_ne_bytes([s[0], s[1], s[2], s[3]]);
-                    if v > 0xffff {
-                        /* the vertex-fetch index path is 16-bit */
-                        return c.set_error(GL_INVALID_OPERATION, FUNC);
-                    }
-                    v
-                }
+                _ => u32::from_ne_bytes([s[0], s[1], s[2], s[3]]),
             };
-            let q = (v as u16).to_ne_bytes();
+            if osz == 2 && v > 0xffff {
+                /* the backend reads u16 indices only: this index has no u16
+                 * form, and drawing another vertex would be a picture of
+                 * another mesh. GL_MAX_ELEMENT_INDEX says 0xffff here (ES
+                 * 3.0 2.8.1 leaves an index above it undefined), so the draw
+                 * is refused and counted, with no GL error. */
+                backend::note_draw_refused(REF_INDEX_ABOVE_U16, v);
+                return;
+            }
+            let wide = v.to_ne_bytes();
+            let narrow = (v as u16).to_ne_bytes();
+            let q: &[u8] = if osz == 4 { &wide } else { &narrow };
             if !m.cpu.is_null() {
-                // SAFETY: the scratch holds `need` = 2 * count bytes and k < count.
-                unsafe { core::ptr::copy_nonoverlapping(q.as_ptr(), (m.cpu as *mut u8).add(k * 2), 2) };
+                // SAFETY: the scratch holds `need` = osz * count bytes and k < count.
+                unsafe { core::ptr::copy_nonoverlapping(q.as_ptr(), (m.cpu as *mut u8).add(k * osz), osz) };
             } else {
-                chunk[filled..filled + 2].copy_from_slice(&q);
-                filled += 2;
-                if filled == chunk.len() || k * 2 + 2 == need {
+                chunk[filled..filled + osz].copy_from_slice(q);
+                filled += osz;
+                if filled == chunk.len() || (k + 1) * osz == need {
                     let Some(write) = write else { unreachable!() };
                     // SAFETY: `m` is a live allocation of `need` bytes, written in order.
                     if unsafe { write(m, written, chunk.as_ptr() as *const c_void, filled) } != 0 {
@@ -6034,19 +6068,25 @@ fn draw_elements(
     d.prim = prim;
     d.index_count = count as u32;
     d.index_buf_gpu = index_gpu;
-    d.index_size = 2; /* u8 and u32 arrays were widened above */
+    d.index_size = index_size; /* 2, or 4 for u32 on a backend that takes it */
     /* staged (widened/copied) indices: one scratch for every draw, so the
      * backend snapshots them per draw */
     let staged = staged && !st.index_scratch.cpu.is_null();
     d.index_cpu = if staged { st.index_scratch.cpu } else { core::ptr::null() };
-    d.index_bytes = if staged { (count as u32).wrapping_mul(2) } else { 0 };
+    d.index_bytes = if staged { (count as u32).wrapping_mul(u32::from(index_size)) } else { 0 };
     if attrib_dump_enabled() && staged && log_enabled() {
-        // SAFETY: the scratch holds the count * 2 bytes written above.
-        let ix = unsafe { core::slice::from_raw_parts(st.index_scratch.cpu as *const u8, count as usize * 2) };
+        let osz = index_size as usize;
+        // SAFETY: the scratch holds the count * osz bytes written above.
+        let ix = unsafe { core::slice::from_raw_parts(st.index_scratch.cpu as *const u8, count as usize * osz) };
         let mut line = FmtBuf::<128>::new();
 
-        for q in ix.as_chunks::<2>().0.iter().take(40) {
-            let _ = write!(line, " {}", u16::from_ne_bytes([q[0], q[1]]));
+        for q in ix.chunks_exact(osz).take(40) {
+            let v = match *q {
+                [a, b] => u32::from(u16::from_ne_bytes([a, b])),
+                [a, b, c, e] => u32::from_ne_bytes([a, b, c, e]),
+                _ => 0,
+            };
+            let _ = write!(line, " {}", v);
             if line.as_bytes().len() > 100 {
                 glog!("  indices:{}", Bytes(line.as_bytes()));
                 line = FmtBuf::new();
@@ -11089,17 +11129,191 @@ mod tests {
         assert!(gl.draws().is_empty());
     }
 
+    /// On a backend that reads u16 indices only, an index above 0xffff has
+    /// no u16 form: the draw is refused and counted under its own cause
+    /// (`REF_INDEX_ABOVE_U16`), with no GL error, and nothing reaches the
+    /// backend. Until issue #29106 it was a GL_INVALID_OPERATION nothing
+    /// counted, while GL_MAX_ELEMENT_INDEX said 0xffffff.
     #[test]
     #[cfg(not(feature = "report-es2"))]
-    fn u32_index_beyond_16_bits_is_invalid_operation() {
+    fn u32_index_beyond_16_bits_is_a_counted_refusal_on_a_u16_backend() {
         let gl = Gl::new(16, 16);
         basic_vbo(&gl);
         let idx: [u32; 3] = [0, 0x1_0000, 1];
         buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&idx));
+        let before = crate::backend::draws_refused();
         // SAFETY: plain GL call.
         unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT, core::ptr::null()) };
-        assert_eq!(gl.error(), GL_INVALID_OPERATION, "the vertex-fetch index path is 16-bit");
-        assert!(gl.draws().is_empty());
+        assert_eq!(gl.error(), GL_NO_ERROR, "a refusal is no GL error");
+        assert!(gl.draws().is_empty(), "nothing reached the backend");
+        assert_eq!(crate::backend::draws_refused().wrapping_sub(before), 1, "counted");
+    }
+
+    /// GL_MAX_ELEMENT_INDEX: 0xffff on a u16-only backend (the GL core
+    /// narrows every index to u16 for it), 2^24 - 1 on one that reads u32.
+    #[test]
+    #[cfg(not(feature = "report-es2"))]
+    fn max_element_index_is_what_the_backend_reads() {
+        let gl = Gl::new(16, 16);
+        let get = || {
+            let mut v: GLint = 0;
+            // SAFETY: valid out pointer.
+            unsafe { glGetIntegerv(GL_MAX_ELEMENT_INDEX, &mut v) };
+            assert_eq!(gl.error(), GL_NO_ERROR);
+            v
+        };
+        assert_eq!(get(), 0xffff, "u16 only");
+        gl.backend_takes_u32_indices();
+        assert_eq!(get(), 0xff_ffff, "u32: ES 3.0's minimum");
+    }
+
+    /// `n` float vec4 vertices in a VBO, enough for indices above 0xffff,
+    /// fed to `basic`'s a_pos: an all-float, in-place stream, so nothing
+    /// needs the vertex range.
+    #[cfg(not(feature = "report-es2"))]
+    fn big_vbo(gl: &Gl, n: usize) {
+        basic(gl);
+        let verts: Vec<f32> = (0..n * 4).map(|i| (i % 7) as f32).collect();
+        buffer_with(GL_ARRAY_BUFFER, dword_bytes(&verts));
+        // SAFETY: plain GL calls; the pointer is a buffer offset.
+        unsafe {
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, core::ptr::null());
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+        }
+    }
+
+    /// Its tests are ES 3.0's (32-bit indices), which a report-es2 build
+    /// leaves out.
+    #[cfg(not(feature = "report-es2"))]
+    fn u32s(b: &[u8]) -> Vec<u32> {
+        b.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect()
+    }
+
+    /// A u32 element buffer on a backend that reads u32 indices is used in
+    /// place, as a u16 one is: no CPU pass over the indices, index_size 4,
+    /// the indices above 0xffff intact where the GPU reads them (the
+    /// three.js mesh of issue #29106 had 100,647 vertices).
+    #[test]
+    #[cfg(not(feature = "report-es2"))]
+    fn u32_element_buffer_is_used_in_place_on_a_u32_backend() {
+        let gl = Gl::new(16, 16);
+        gl.backend_takes_u32_indices();
+        big_vbo(&gl, 0x1_0002);
+        let idx: [u32; 6] = [0, 0x1_0000, 1, 0x1_0001, 2, 0];
+        let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&idx));
+        // SAFETY: plain GL calls.
+        unsafe {
+            glFlush(); /* kick id 1 */
+            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, core::ptr::null());
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
+        let base = gl.ctx().objs().buffers[ib as usize].mem.gpu;
+        assert_eq!(d.draw.index_size, 4);
+        assert_eq!(d.draw.index_count, 6);
+        assert_eq!(d.draw.index_buf_gpu, base, "in place");
+        assert!(d.draw.index_cpu.is_null() && d.index_data.is_empty(), "not staged");
+        assert_eq!(gl.ctx().objs().buffers[ib as usize].last_use, 1, "the kick reads the buffer in place");
+        assert_eq!(u32s(&gl.gpu_bytes(d.draw.index_buf_gpu, 24)), idx);
+    }
+
+    /// Client-side u32 indices on a backend that reads u32 indices are
+    /// staged as u32 (index_size 4, 4 bytes an index), values intact.
+    #[test]
+    #[cfg(not(feature = "report-es2"))]
+    fn u32_client_indices_are_staged_as_u32_on_a_u32_backend() {
+        let gl = Gl::new(16, 16);
+        gl.backend_takes_u32_indices();
+        big_vbo(&gl, 0x1_0002);
+        let idx: [u32; 3] = [0x1_0001, 0, 0x1_0000];
+        // SAFETY: `idx` outlives the draw.
+        unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT, idx.as_ptr() as *const c_void) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
+        assert_eq!(d.draw.index_size, 4);
+        assert_eq!(d.draw.index_bytes, 12);
+        assert_eq!(u32s(&d.index_data), idx);
+        assert_eq!(u32s(&gl.gpu_bytes(d.draw.index_buf_gpu, 12)), idx);
+    }
+
+    /// A u32 element buffer whose offset is not a multiple of 4 is not read
+    /// in place: its indices are staged, still as u32.
+    #[test]
+    #[cfg(not(feature = "report-es2"))]
+    fn a_u32_element_buffer_off_4_byte_alignment_is_staged_as_u32() {
+        let gl = Gl::new(16, 16);
+        gl.backend_takes_u32_indices();
+        big_vbo(&gl, 0x1_0002);
+        let idx: [u32; 3] = [2, 0x1_0001, 0];
+        let mut bytes = std::vec![0u8, 0];
+        bytes.extend_from_slice(dword_bytes(&idx));
+        let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, &bytes);
+        // SAFETY: plain GL call; the pointer is a buffer offset.
+        unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT, 2 as *const c_void) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
+        assert_ne!(d.draw.index_buf_gpu, gl.ctx().objs().buffers[ib as usize].mem.gpu + 2);
+        assert_eq!(d.draw.index_size, 4);
+        assert_eq!(u32s(&d.index_data), idx);
+    }
+
+    /// The u16 element buffer and the u8 one keep their paths on a backend
+    /// that reads u32: u16 in place, u8 widened to u16 (index_size 2).
+    #[test]
+    fn u16_and_u8_indices_stay_u16_on_a_u32_backend() {
+        let gl = Gl::new(16, 16);
+        gl.backend_takes_u32_indices();
+        basic_vbo(&gl);
+        let idx: [u16; 3] = [0, 1, 2];
+        let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&idx));
+        // SAFETY: plain GL call.
+        unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, core::ptr::null()) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl).draw;
+        assert_eq!((d.index_size, d.index_buf_gpu), (2, gl.ctx().objs().buffers[ib as usize].mem.gpu));
+        let small: [u8; 3] = [2, 1, 0];
+        // SAFETY: plain GL calls; `small` outlives the draw.
+        unsafe {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+            glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, small.as_ptr() as *const c_void);
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
+        assert_eq!(d.draw.index_size, 2);
+        assert_eq!(u16s(&d.index_data), [2, 1, 0]);
+    }
+
+    /// With primitive restart on, the rewritten list (built as u32 for
+    /// every type) is staged at the application's width on a backend that
+    /// takes u32: u16 for a u16 list, u32 for a u32 one, whose indices
+    /// above 0xffff stay intact.
+    ///
+    /// Revert check: stage by the rewritten list's width (`esz` after the
+    /// rewrite) and the u16 list is staged as u32 (tests/gc_divisor_restart.rs
+    /// found it on the GC7000).
+    #[test]
+    #[cfg(not(feature = "report-es2"))]
+    fn a_restart_rewrite_keeps_the_applications_index_width_on_a_u32_backend() {
+        let gl = Gl::new(16, 16);
+        gl.backend_takes_u32_indices();
+        big_vbo(&gl, 0x1_0003);
+        // SAFETY: plain GL call.
+        unsafe { crate::gl::state::glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX) };
+        let idx: [u16; 7] = [0, 1, 2, 0xffff, 2, 1, 0];
+        // SAFETY: `idx` outlives the call.
+        unsafe { glDrawElements(GL_TRIANGLE_STRIP, 7, GL_UNSIGNED_SHORT, idx.as_ptr() as *const c_void) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
+        assert_eq!(d.draw.index_size, 2, "a u16 list stays u16");
+        assert_eq!(u16s(&d.index_data), [0, 1, 2, 2, 1, 0]);
+
+        let idx: [u32; 7] = [0, 1, 0x1_0002, 0xffff_ffff, 2, 1, 0x1_0000];
+        // SAFETY: as above.
+        unsafe { glDrawElements(GL_TRIANGLE_STRIP, 7, GL_UNSIGNED_INT, idx.as_ptr() as *const c_void) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
+        assert_eq!(d.draw.index_size, 4, "a u32 list stays u32");
+        assert_eq!(u32s(&d.index_data), [0, 1, 0x1_0002, 2, 1, 0x1_0000]);
     }
 
     #[test]

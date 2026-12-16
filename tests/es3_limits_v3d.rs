@@ -133,6 +133,9 @@ static BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    /* as the V3D 4.2 table (src/v3d/backend.rs): u32 indices, so
+     * MAX_ELEMENT_INDEX is 2^24 - 1 */
+    max_index_size: 4,
 };
 
 static LIBRARY: Mutex<()> = Mutex::new(());

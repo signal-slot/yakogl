@@ -421,6 +421,7 @@ fn the_vivante_table_and_flags_are_pinned() {
     assert_eq!(b.linear_row_align, 0); // :3372
     assert!(b.uniforms_host_only); // :3550 (route 3: the host arrays are copied into the arena)
     assert_eq!(b.max_instance_divisor, 0xffff); // :3554 (V1, the stream divisor state)
+    assert_eq!(b.max_index_size, 4); // FE_INDEX_STREAM_CONTROL UNSIGNED_INT (issue #29106)
     assert!(!b.samples_texel_copies); // :3382
 
     /* which entry points the board's table has (each a behaviour the GL

@@ -40,11 +40,12 @@
 //! test named after the gap asserts Mesa's value (it passes once the gap is
 //! closed):
 //!
-//! * `gap_index_widen`: the GL core widens u8 and u32 indices to u16
-//!   (draw.rs `draw_elements`: `d.index_size = 2`), so the 8-bit and 32-bit
-//!   draws are 16-bit `INDEXED_PRIM_LIST`s where Mesa writes types 0 and 2.
-//!   glue71 itself maps an index size of 1 or 4 to Mesa's types
-//!   (`glue71_maps_every_index_size`).
+//! * `gap_index_widen`: the GL core widens u8 indices to u16 (draw.rs
+//!   `draw_elements`), so the 8-bit draw is a 16-bit `INDEXED_PRIM_LIST`
+//!   where Mesa writes type 0. glue71 itself maps an index size of 1 to
+//!   Mesa's type (`glue71_maps_every_index_size`). The 32-bit draw is
+//!   Mesa's (type 2): the table takes u32 indices (`max_index_size` 4), so
+//!   the GL core reads the element buffer in place (issue #29106).
 //! * `gap_restart_as_lists`: with `GL_PRIMITIVE_RESTART_FIXED_INDEX` the GL
 //!   core rewrites the strip into a triangle list without the restart index
 //!   (draw.rs `restart_to_lists`): a `TRIANGLES` list of 6 where Mesa writes
@@ -554,9 +555,10 @@ struct CoreDraw {
     indices: Option<glue71::IndexPlace>,
 }
 
-/// draw.rs `draw_elements` on a GL_ELEMENT_ARRAY_BUFFER: `staged` when the
-/// indices go through the u16 scratch (u8 and u32 widened, a restart
-/// rewritten), else the buffer's own address plus the offset.
+/// draw.rs `draw_elements` on a GL_ELEMENT_ARRAY_BUFFER of u16 (or u8
+/// widened to u16): `staged` when the indices go through the u16 scratch
+/// (u8 widened, a restart rewritten), else the buffer's own address plus
+/// the offset.
 fn elements(first_draw: bool, prim: u32, count: u32, staged: bool, offset: u32) -> CoreDraw {
     let mut d = base(first_draw);
     arrays(&mut d, 0);
@@ -574,6 +576,15 @@ fn elements(first_draw: bool, prim: u32, count: u32, staged: bool, offset: u32) 
     CoreDraw { d, points: false, indices }
 }
 
+/// draw.rs `draw_elements` on a GL_ELEMENT_ARRAY_BUFFER of u32 at a
+/// 4-aligned offset, for a back end that takes u32 indices: the buffer in
+/// place, `index_size` 4.
+fn elements_u32(first_draw: bool, prim: u32, count: u32, offset: u32) -> CoreDraw {
+    let mut c = elements(first_draw, prim, count, false, offset);
+    c.d.index_size = 4;
+    c
+}
+
 fn arrays_draw(first_draw: bool, prim: u32, first: u32, count: u32) -> CoreDraw {
     let mut d = base(first_draw);
     arrays(&mut d, first);
@@ -589,8 +600,8 @@ fn core_indexed() -> Vec<CoreDraw> {
         elements(true, GLES_PRIM_TRIANGLES, 6, true, 0),
         /* u16 in a float VBO draw, 4-aligned: the buffer in place */
         elements(false, GLES_PRIM_TRIANGLES, 6, false, 4),
-        /* u32: widened */
-        elements(false, GLES_PRIM_TRIANGLES, 6, true, 0),
+        /* u32 in a float VBO draw: the buffer in place, as u32 */
+        elements_u32(false, GLES_PRIM_TRIANGLES, 6, 0),
         /* (0, 1, 2, 0xffff, 3, 4, 5) as a strip with the fixed restart:
          * restart_to_lists gives two triangles, (0,1,2) and (3,4,5) */
         elements(false, GLES_PRIM_TRIANGLES, 6, true, 0),
@@ -748,15 +759,26 @@ fn gl_indexed_u16_at_offset_matches_mesa() {
 }
 
 #[test]
+fn gl_indexed_u32_matches_mesa() {
+    let mesa = mesa_prims("gl_indexed");
+    let ours = ours(&core_indexed());
+    /* the table takes u32 indices, so the GL core hands the element buffer
+     * over as it is: Mesa's 32-bit INDEXED_PRIM_LIST */
+    assert_eq!(ours[2], mesa[2].0, "u32");
+}
+
+#[test]
 fn gl_indexed_pinned() {
     let mesa = mesa_prims("gl_indexed");
     let ours = ours(&core_indexed());
     for (k, (o, (m, mesa_ib_size))) in ours.iter().zip(&mesa).enumerate() {
-        /* what we write today: every draw a 16-bit TRIANGLES list of 6 from
-         * the start of its index data, no restart */
+        /* what we write today: every draw a TRIANGLES list of 6 from the
+         * start of its index data, no restart; 32-bit indices for the u32
+         * draw, 16-bit for the others */
+        let ty = if k == 2 { 2 } else { 1 };
         assert_eq!(
             (o.packet, o.mode, o.index_type, o.length, o.restart),
-            ("INDEXED_PRIM_LIST", V3D_PRIM_TRIANGLES, Some(1), 6, false),
+            ("INDEXED_PRIM_LIST", V3D_PRIM_TRIANGLES, Some(ty), 6, false),
             "draw {k}"
         );
         assert_eq!(o.start_byte, if k == 1 { 4 } else { 0 }, "draw {k}");
@@ -778,18 +800,18 @@ fn index_buffer_setup_covers_the_draw() {
     let filled = fill(&draws).unwrap();
     for (k, f) in filled.iter().enumerate() {
         assert!(f.indexed);
-        let read = f.index_offset + f.count * 2;
+        /* Index type 0, 1, 2: 1, 2, 4 bytes an index */
+        let read = f.index_offset + f.count * (1 << f.index_type);
         assert!(f.index_buffer_bytes >= read, "draw {k}: {} bytes for {read}", f.index_buffer_bytes);
     }
 }
 
 #[test]
-#[ignore = "gap_index_widen: the GL core widens u8 and u32 indices to u16 (Mesa: index types 0 and 2)"]
+#[ignore = "gap_index_widen: the GL core widens u8 indices to u16 (Mesa: index type 0)"]
 fn gap_index_widen() {
     let mesa = mesa_prims("gl_indexed");
     let ours = ours(&core_indexed());
     assert_eq!(ours[0], mesa[0].0, "u8");
-    assert_eq!(ours[2], mesa[2].0, "u32");
 }
 
 #[test]
