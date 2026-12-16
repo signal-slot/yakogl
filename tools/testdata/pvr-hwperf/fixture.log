@@ -32,3 +32,17 @@ gl_test:   mipchains: 41.60 ms a frame
 [00:00:07.000,150] <inf> gpu_pvr: pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=530000 gpu_ns=50000 post_ns=1500000
 [00:00:07.000,160] <inf> gpu_pvr: pvr-hwperf kick seq=3 lane=ta src=fb k2s_ns=30000 gpu_ns=50000 post_ns=none
 [00:00:07.000,170] <inf> gpu_pvr: pvr-hwperf kick seq=4 lane=ta src=fb k2s_ns=30000 gpu_ns=50000 post_ns=2100000
+# A drain whose kicks have a ta and a 3d line each (seq 10, 11, 12), all from their own post;
+# seq 14 follows a kick with no lines (no post-to-post), and its 3d line fell back.
+[00:00:08.000,100] <inf> gpu_pvr: pvr-hwperf: from=900 widx=2700 wrap=0 size=1048576 fw_drops=0 packets=40 dropped=0 other=0 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=62500 span_ns=20000000 err=None
+[00:00:08.000,110] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=4 gpu_ticks=1000 gpu_ns=320000 k2s_n=4 k2s_ticks=5000 k2s_ns=1600000 k2s_ref_n=4 k2s_fb_n=0
+[00:00:08.000,120] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=4 gpu_ticks=2500 gpu_ns=800000 k2s_n=4 k2s_ticks=10000 k2s_ns=3200000 k2s_ref_n=3 k2s_fb_n=1
+[00:00:08.000,130] <inf> gpu_pvr: pvr-hwperf-k2s: source=mixed ref_n=7 fb_n=1 neg_n=0 k2s_ns=4800000 clock_cpu_hz=200000000 clock_core_hz=800000000
+[00:00:08.000,140] <inf> gpu_pvr: pvr-hwperf kick seq=10 lane=ta src=ref k2s_ns=130000 gpu_ns=90000 post_ns=5000000
+[00:00:08.000,150] <inf> gpu_pvr: pvr-hwperf kick seq=11 lane=ta src=ref k2s_ns=400000 gpu_ns=60000 post_ns=5600000
+[00:00:08.000,160] <inf> gpu_pvr: pvr-hwperf kick seq=10 lane=3d src=ref k2s_ns=375000 gpu_ns=1200000 post_ns=5000000
+[00:00:08.000,170] <inf> gpu_pvr: pvr-hwperf kick seq=12 lane=ta src=ref k2s_ns=700000 gpu_ns=80000 post_ns=6500000
+[00:00:08.000,180] <inf> gpu_pvr: pvr-hwperf kick seq=11 lane=3d src=ref k2s_ns=1460000 gpu_ns=500000 post_ns=5600000
+[00:00:08.000,190] <inf> gpu_pvr: pvr-hwperf kick seq=12 lane=3d src=ref k2s_ns=935000 gpu_ns=100000 post_ns=6500000
+[00:00:08.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=14 lane=ta src=ref k2s_ns=370000 gpu_ns=90000 post_ns=8000000
+[00:00:08.000,210] <inf> gpu_pvr: pvr-hwperf kick seq=14 lane=3d src=fb k2s_ns=30000 gpu_ns=100000 post_ns=8000000

@@ -48,4 +48,41 @@ drain 5 (line 27): unmarked
        3 ta     fb                -                 -     50.000
        4 ta     fb         2100.000                 -     50.000
   post-to-start: 2 of 4 kicks, mean 285.000 us a kick, sum 570.000 us
+  per kick, each from its own post (4 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+       1       990.000               -          40.000     50.000               -          -
+       2      1500.000         510.000         530.000     50.000               -          -
+       3             -               -               -     50.000               -          -
+       4      2100.000               -               -     50.000               -          -
+  post-to-post: 1 of 4 kicks, mean 510.000 us, sum 510.000 us, min 510.000 us, max 510.000 us
+  post-to-geom-start: 2 of 4 kicks, mean 285.000 us, min 40.000 us, max 530.000 us
+  geom-end-to-frag-start: 0 of 4 kicks
+
+drain 6 (line 37): unmarked
+  from=900 widx=2700 wrap=0 size=1048576 fw_drops=0 packets=40 dropped=0 other=0 tasks=8 unmatched=0 open=0 overflow=0 err=None
+  span 20000.000 us
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            4       320.000       80.000          -      4      1600.000      400.000
+  3d     fragment            4       800.000      200.000          -      4      3200.000      800.000
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (8 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us
+      10 ta     ref        5000.000           130.000     90.000
+      11 ta     ref        5600.000           400.000     60.000
+      10 3d     ref        5000.000           375.000   1200.000
+      12 ta     ref        6500.000           700.000     80.000
+      11 3d     ref        5600.000          1460.000    500.000
+      12 3d     ref        6500.000           935.000    100.000
+      14 ta     ref        8000.000           370.000     90.000
+      14 3d     fb         8000.000                 -    100.000
+  post-to-start: 7 of 8 kicks, mean 624.286 us a kick, sum 4370.000 us
+  per kick, each from its own post (4 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      10      5000.000               -         130.000     90.000         155.000   1200.000
+      11      5600.000         600.000         400.000     60.000        1000.000    500.000
+      12      6500.000         900.000         700.000     80.000         155.000    100.000
+      14      8000.000               -         370.000     90.000               -    100.000
+  post-to-post: 2 of 4 kicks, mean 750.000 us, sum 1500.000 us, min 600.000 us, max 900.000 us
+  post-to-geom-start: 4 of 4 kicks, mean 400.000 us, min 130.000 us, max 700.000 us
+  geom-end-to-frag-start: 3 of 4 kicks, mean 436.667 us, min 155.000 us, max 1000.000 us
 warning: line 24: lane line with no totals line before it

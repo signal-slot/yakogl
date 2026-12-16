@@ -74,6 +74,30 @@ one frame (gl_test case 216 drains once a frame). When the drain had more
 tasks than kick lines (80), a `note:` says the sum covers only those. A log
 with no kick lines, or kick lines without `post_ns`, decodes as before.
 
+## The per-kick intervals
+
+After that, the same kick lines once more, one row a kick: the `ta` and `3d`
+lines of one `seq` joined (`seq` 0 and the other lanes are left out).
+
+- `post_us`: the kick's post time (`post_ns`).
+- `post_to_post_us`: this kick's post less the post of the kick before it
+  (`seq - 1`); `-` when that kick has no line with a post time in the drain.
+  Both posts are CPU counter readings put on one scale by the same clock
+  pair, so the interval is CPU time: what the host spent from one post to
+  the next.
+- `post_to_geom_us`: the `ta` line's `k2s_ns` (`src=ref` only): post to
+  geometry start.
+- `geom_us`, `frag_us`: the two lines' `gpu_ns`.
+- `geom_to_frag_us`: the `3d` line's `k2s_ns` less the `ta` line's `k2s_ns`
+  and `gpu_ns`: geometry end to fragment start. Both lines must be
+  `src=ref`.
+
+Three summary lines follow: `post-to-post`, `post-to-geom-start` and
+`geom-end-to-frag-start`, each `N of M kicks, mean, min, max` (post-to-post
+also its sum). The post is on the CPU's clock and the starts are on the
+firmware's packet stamp; `docs/notes/pvr-hwperf.md` ("The post time on the
+kick lines") says what that means for the two intervals that mix them.
+
 ## What the log does not hold
 
 `drain_log` calls `drain(k, from, &mut [])`, so it keeps no per-task records
@@ -94,7 +118,11 @@ up to the totals line's `tasks`.
 above and is not a board capture. It has a case-216 block with a warm-up and
 a measured drain (lanes ta, 3d, tdm; one `\r` line), an unmarked drain with
 drops, a reader error, unpaired tasks and `*_ns` at 720 MHz, a coloured `off`
-line, and a stray lane line. `decode_selftest.sh` compares the decoder's
+line, a stray lane line, a drain of kick lines with `post_ns` (one line a kick,
+with `none` and `src=fb` among them) and a drain whose kicks have a `ta` and
+a `3d` line each. The self-test also cuts the log down to the lines of the
+older format, and checks one kick line without `post_ns`: neither prints a
+kick table. `decode_selftest.sh` compares the decoder's
 output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
 aside), reads the log from stdin as well, checks `--core-mhz 720`, and checks
 the exit status of a log with no drain. The gate runs it as a tools row
