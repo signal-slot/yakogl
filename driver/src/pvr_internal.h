@@ -73,6 +73,12 @@ extern size_t pvr_carveout_size;
 #define PVR_PMMETA_PROTECT_HEAP_BASE RGX_PMMETA_PROTECT_HEAP_BASE
 #define PVR_PDSCODEDATA_HEAP_BASE   RGX_PDSCODEDATA_HEAP_BASE
 #define PVR_USCCODE_HEAP_BASE       RGX_USCCODE_HEAP_BASE
+/* The USC reads up to one instruction past a program's last one (its
+ * prefetch), so a USC program's block is this much larger than its code:
+ * Mesa's ROGUE_MAX_INSTR_BYTES (hwdef/rogue_hw_defs.h, pvr_gpu_upload_usc).
+ * The OSALs' copy for the GL core's programs: OSAL_PVR_USC_PREFETCH_BYTES,
+ * src/osal/osal_internal.h. */
+#define PVR_USC_PREFETCH_BYTES      32u
 /* the mainline "transfer frag" heap: the DDK's TQ3D parameters heap */
 #define PVR_TRANSFER_FRAG_HEAP_BASE RGX_TQ3DPARAMETERS_HEAP_BASE
 
