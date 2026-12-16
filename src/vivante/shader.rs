@@ -374,41 +374,9 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
         return false;
     }
     c.state(GC_VS_TEMP_REGISTER_CONTROL, temp_register_num(vs_temps));
-    /* LOCAL EXPERIMENT (vs-outputs-14-bisect, never committed): the words of
-     * GC_EXP, patched in zephyr.bin after the build, replace the three
-     * suspect registers. */
-    {
-        let x = |i: usize| unsafe { core::ptr::read_volatile(core::ptr::addr_of!(GC_EXP.0[i])) };
-        let n = vs_output_count.max(1);
-        let on = n >= x(2);
-        let lb = if on && x(3) == 1 { x(4) } else { vs.vs_load_balancing };
-        let oc = match (on, x(8)) {
-            (true, 1) => n | ((n * x(9)) << 8),
-            (true, 2) => x(9),
-            _ => n | ((n * 0x10) << 8),
-        };
-        let a0 = match (on, x(5)) {
-            (true, 1) => x(6),
-            (true, 2) => x(6) | ((x(7) / n) << 20),
-            _ => 0x0001_000e | ((0x110 / n) << 20),
-        };
-        c.state(GC_VS_LOAD_BALANCING, lb);
-        c.state(GC_VS_HALTI5_OUTPUT_COUNT, oc);
-        c.state(GC_VS_HALTI5_UNK008A0, a0);
-        if on && x(10) != 0 {
-            c.state(x(10), x(11));
-        }
-        if on && x(12) != 0 {
-            c.state(x(12), x(13));
-        }
-        static SEEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-        if n >= 8 && SEEN.swap(n, core::sync::atomic::Ordering::Relaxed) != n {
-            glog!(
-                "gcexp: outs {} vs_temps {} fs_temps {} lb {:#010x} oc {:#010x} a0 {:#010x} on {}",
-                n, vs_temps, fs_temps, lb, oc, a0, on as u32
-            );
-        }
-    }
+    c.state(GC_VS_LOAD_BALANCING, vs.vs_load_balancing);
+    c.state(GC_VS_HALTI5_OUTPUT_COUNT, vs_output_count | ((vs_output_count * 0x10) << 8));
+    c.state(GC_VS_HALTI5_UNK008A0, 0x0001_000e | ((0x110 / vs_output_count.max(1)) << 20));
     c.state_multi(vs_halti5_input(0), &vs_input[..4]);
     c.state_multi(vs_halti5_output(0), &vs_output);
 
@@ -808,10 +776,3 @@ mod temp_limit_tests {
         vs <= GC_MAX_TEMPS && fs <= GC_MAX_TEMPS
     }
 }
-
-/// LOCAL EXPERIMENT block (never committed): found by its two magic words.
-#[repr(C)]
-pub struct GcExp(pub [u32; 16]);
-#[no_mangle]
-#[used]
-pub static GC_EXP: GcExp = GcExp([0x4758_4347, 0x3150_5845, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
