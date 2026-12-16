@@ -371,3 +371,71 @@ fn the_shader_nir_entry_swaps_a_constant_without_folding_it() {
         "{nir:?}"
     );
 }
+
+/// The two operands of the `fadd` at `v`: `None` for any other value and
+/// for `leaf` (an argument, a leaf of the sums that read it).
+fn fadd(ir: &[Op], v: ValueId, leaf: Option<ValueId>) -> Option<[ValueId; 2]> {
+    match ir.get(v.0 as usize)? {
+        Op::Alu(AluOp::Fadd, s) if Some(v) != leaf => Some([s[0].val, s[1].val]),
+        _ => None,
+    }
+}
+
+/// The values of `ir` that are an `fadd` of two `fadd`s (a balanced sum of
+/// four) and of an `fadd` of an `fadd` beside a leaf (a left chain of
+/// four), `leaf` taken for no `fadd`.
+fn sums_of_four(ir: &[Op], leaf: Option<ValueId>) -> (usize, usize) {
+    let fadd = |v: ValueId| fadd(ir, v, leaf);
+    let (mut balanced, mut chain) = (0, 0);
+    for i in 0..ir.len() {
+        let Some([a, b]) = fadd(ValueId(i as u32)) else { continue };
+        match (fadd(a), fadd(b)) {
+            (Some([c, _]), Some([d, _])) if fadd(c).is_none() && fadd(d).is_none() => balanced += 1,
+            (Some([c, _]), None) if fadd(c).is_some() => chain += 1,
+            _ => {}
+        }
+    }
+    (balanced, chain)
+}
+
+/// A value of several uses is a function parameter's argument, and each
+/// read of the parameter a variable dereference: a leaf of the reader's
+/// tree, which `do_rebalance_tree` balances when the parameter's 32-bit
+/// storage is the tree's width (a highp sum), and leaves in the source's
+/// order when the read is converted (a mediump sum: `f2fmp` of the read
+/// is an expression of another operation). Mesa's words for both are
+/// `tests/mali_deqp_rebalance.rs`.
+#[test]
+fn a_value_of_several_uses_is_a_variable_leaf_of_a_reduction() {
+    let sum = "float sum(vec4 p) { return p.x + p.y + p.z + p.w; } \
+               void main() { gl_FragColor = vec4(sum(v + v.wzyx)); }";
+    let highp = std::format!("precision highp float; varying vec4 v; {sum}");
+    /* the argument `v + v.wzyx`: the stage's first sum, before and after */
+    let arg = |ir: &[Op]| ir.iter().position(|op| matches!(op, Op::Alu(AluOp::Fadd, _))).map(|i| ValueId(i as u32));
+    let (passes, before) = rewrite(SHC_STAGE_FRAGMENT, &highp);
+    assert_eq!(sums_of_four(&before, arg(&before)), (0, 1), "the front end's chain: {before:?}");
+    let ir = passes.expect("no refusal");
+    assert_eq!(sums_of_four(&ir, arg(&ir)), (1, 0), "{ir:?}");
+
+    let mediump = std::format!("precision mediump float; varying vec4 v; {sum}");
+    let (passes, before) = rewrite(SHC_STAGE_FRAGMENT, &mediump);
+    let ir = passes.expect("no refusal");
+    assert_eq!(sums_of_four(&ir, arg(&ir)), (0, 1), "{ir:?}");
+    assert_eq!(ir, before, "a converted read ends the reduction");
+}
+
+/// A chain that is a call's argument is an rvalue the rebalance visitor
+/// handles, whatever reads the parameter: `two(a + b + c + d)` is
+/// `(a + b) + (c + d)` squared.
+#[test]
+fn a_chain_of_several_uses_is_rebalanced_as_a_call_argument() {
+    let src = "precision highp float; varying vec4 v; float two(float x) { return x * x; } \
+               void main() { gl_FragColor = vec4(two(v.x + v.y + v.z + v.w)); }";
+    let (passes, before) = rewrite(SHC_STAGE_FRAGMENT, src);
+    assert_eq!(sums_of_four(&before, None), (0, 1), "the front end's chain: {before:?}");
+    let ir = passes.expect("no refusal");
+    assert_eq!(sums_of_four(&ir, None), (1, 0), "{ir:?}");
+    let squared =
+        |op: &Op| matches!(op, Op::Alu(AluOp::Fmul, s) if s[0].val == s[1].val && fadd(&ir, s[0].val, None).is_some());
+    assert!(ir.iter().any(squared), "{ir:?}");
+}
