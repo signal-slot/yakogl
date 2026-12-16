@@ -66,6 +66,7 @@ pub const STRUCTS: &[(&str, &str, &str, &str)] = &[
     ("src/core/backend.rs", "GlesAttrib", "crate::backend::GlesAttrib", "struct gles_attrib"),
     ("src/core/backend.rs", "GlesTextureBind", "crate::backend::GlesTextureBind", "struct gles_texture_bind"),
     ("src/core/backend.rs", "GlesDrawTarget", "crate::backend::GlesDrawTarget", "struct gles_draw_target"),
+    ("src/core/backend.rs", "GlesUbo", "crate::backend::GlesUbo", "struct gles_ubo"),
     ("src/core/backend.rs", "GlesDraw", "crate::backend::GlesDraw", "struct gles_draw"),
     ("src/core/backend.rs", "YakoglBackend", "crate::backend::YakoglBackend", "struct yakogl_backend"),
     ("src/gl/context.rs", "GlBuffer", "crate::gl::context::GlBuffer", "struct gl_buffer"),

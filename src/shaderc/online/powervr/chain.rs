@@ -77,27 +77,43 @@ pub struct Built<'a> {
 }
 
 /// Where a stage that declares a uniform block keeps what the back end
-/// writes (docs/notes/pvr-ubo-memory-load.md §8.4): the
+/// writes (docs/notes/pvr-ubo-memory-load.md §8.4, §9): the
 /// default-block prefix the shared registers hold, `[0, prefix)` of the
 /// stage's flat array from the first register past the descriptors (the
-/// record's `uniform_sh_dwords`), and the address pair's low register,
-/// absolute (the record's `ubo_addr_off1` less one), right after it.
+/// record's `uniform_sh_dwords`); the address pairs' first register,
+/// absolute (the record's `ubo_addr_off1` less one), right after it: the
+/// flat array's pair, then one pair for each of `blocks` blocks; and the
+/// dwords of the flat array the code reads at all, `array_dwords`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UboPlace {
     pub prefix: u16,
     pub pair: u16,
+    pub blocks: u16,
+    pub array_dwords: u16,
 }
 
 /// What a PowerVR online record carries beside its `ShcShader`, in the
 /// record's keep extent behind its `priv_` (`backend::codegen_priv`; read
-/// back with `backend::pvr_ubo_addr_off1`): `ubo_addr_off1`, the address
-/// pair's register plus one, 0 when the stage declares no uniform block.
-/// `ShcShader::ubo_addr_off1` (docs/notes/pvr-ubo-memory-load.md
-/// §8.4) waits for `src/shaderc/mod.rs`.
+/// back with `backend::pvr_ubo_record`), for a stage that declares a
+/// uniform block (docs/notes/pvr-ubo-memory-load.md §8.4, §9):
+///
+/// - `ubo_addr_off1`: the first address pair's register plus one, absolute.
+///   That pair holds the address of the draw's copy of the flat array; the
+///   pair of block `k` (of the stage's block table) follows at
+///   `ubo_addr_off1 - 1 + 2 + 2 * k`, `blocks` of them, each the address of
+///   the range bound to that block. The back end writes all of them with
+///   one DMA kick.
+/// - `array_dwords`: the flat array's dwords the code reads, from dword 0:
+///   every default row, and the blend constants of a variant that reads
+///   them. Block member rows past them are not read: the code reads the
+///   members in the bound buffers. Member rows below the last default row
+///   are in it, but no read names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub struct UboRecord {
     pub ubo_addr_off1: u16,
+    pub blocks: u16,
+    pub array_dwords: u16,
 }
 
 /// The shared layout of a stage that declares a uniform block
@@ -123,6 +139,13 @@ pub struct UboRecord {
 /// appends to the array (`blend_consts`, at `m.uniform_dwords`). When one
 /// of them lies past that prefix, the prefix takes every default row and
 /// those constants, the shared registers' extent before this layout.
+///
+/// A block member is read in place from its block's bound range, through
+/// that block's address pair (§9): one pair for every block the stage
+/// declares, after the flat array's pair. A stage that declares more than
+/// [`crate::backend::GLES_MAX_STAGE_UBOS`] blocks, the most a draw hands
+/// ranges for (and the `MAX_*_UNIFORM_BLOCKS` the GL core reports), is
+/// refused.
 fn shared_layout<'a>(
     m: &ir::Module<'_>,
     reflection: &crate::shaderc::online::reflect::Reflection<'_>,
@@ -132,6 +155,11 @@ fn shared_layout<'a>(
     use super::ubo_rows::{MemberLoads, Row, UboRows};
     if reflection.block_members.is_empty() {
         return Ok(None);
+    }
+    if reflection.blocks.len() > crate::backend::GLES_MAX_STAGE_UBOS {
+        return Err(ChainError::Build(BuildError::Unsupported(
+            "a stage with more uniform blocks than MAX_VERTEX_UNIFORM_BLOCKS / MAX_FRAGMENT_UNIFORM_BLOCKS",
+        )));
     }
     let rows = UboRows::build(a, reflection).map_err(|_| ChainError::OutOfScratch)?;
     let member = |d: u16| rows.row(u32::from(d)) != Row::Default;
@@ -159,23 +187,36 @@ fn shared_layout<'a>(
         prefix = defaults().map(|(_, end)| end).chain([by_place]).max().unwrap_or(0);
     }
     let pair = u16::try_from(prefix).map_err(|_| ChainError::OutOfScratch)?;
-    Ok(Some(SharedLayout { rows, loads: MemberLoads { on: true, pair } }))
+    let blocks = reflection.blocks.len() as u16;
+    /* the flat array's dwords the code reads: every default row (a read
+     * past the prefix is `ld` from the draw's copy of the array) and the
+     * by-place constants; never a member row past them */
+    let array_dwords = defaults().map(|(_, end)| end).chain([by_place, prefix]).max().unwrap_or(0);
+    let array_dwords = u16::try_from(array_dwords).map_err(|_| ChainError::OutOfScratch)?;
+    Ok(Some(SharedLayout { rows, loads: MemberLoads { on: true, pair, blocks }, array_dwords }))
 }
 
-/// The address pair's absolute low register: an `add64_32`'s first source
-/// after `expand_samples` moved the shared reads past the descriptors, or,
-/// when no member read survived, `base` plus the relative pair.
-fn ubo_place(groups: &[SelGroup], layout: Option<&SharedLayout<'_>>, base: u16) -> Option<UboPlace> {
+/// The address pairs' absolute first register: `base`, the descriptors'
+/// size `expand_samples` moved every shared read by, plus the relative
+/// pair. Every `add64_32` reads one of the pairs there: checked, so the
+/// record cannot name pairs the code does not read.
+fn ubo_place(
+    groups: &[SelGroup],
+    layout: Option<&SharedLayout<'_>>,
+    base: u16,
+) -> Result<Option<UboPlace>, ChainError> {
     use super::sel::{Bank, SelOp, SelSrc};
-    let l = layout?;
-    let pair = groups
-        .iter()
-        .find_map(|g| match (g.op, g.srcs[0]) {
-            (SelOp::Add64, Some(SelSrc::Fixed { bank: Bank::Shared, reg, .. })) => Some(reg),
-            _ => None,
-        })
-        .unwrap_or(base + l.loads.pair);
-    Some(UboPlace { prefix: l.loads.pair, pair })
+    let Some(l) = layout else { return Ok(None) };
+    let pair = base + l.loads.pair;
+    let end = base + l.loads.end();
+    for g in groups.iter().filter(|g| g.op == SelOp::Add64) {
+        let ok = matches!(g.srcs[0], Some(SelSrc::Fixed { bank: Bank::Shared, reg, .. })
+            if (pair..end).contains(&reg) && (reg - pair).is_multiple_of(2));
+        if !ok {
+            return Err(ChainError::Build(BuildError::Unsupported("an ld address outside the uniform address pairs")));
+        }
+    }
+    Ok(Some(UboPlace { prefix: l.loads.pair, pair, blocks: l.loads.blocks, array_dwords: l.array_dwords }))
 }
 
 /// Every `ld` waits on its `wdf` before its run or address is touched
@@ -213,7 +254,7 @@ fn build_vertex_in<'a>(
      * uniform block moved past the descriptors. */
     let native_cube = native_flags(sel.groups);
     let (sel, sampled) = expand_samples(sel, 0, m.uniforms, a)?;
-    let ubo = ubo_place(sel.groups, layout.as_ref(), TEX_DESC_DWORDS * sampled.len() as u16);
+    let ubo = ubo_place(sel.groups, layout.as_ref(), TEX_DESC_DWORDS * sampled.len() as u16)?;
     let invariant = invariant_slots(m, a)?;
     let (sel, prep): (Selected<'a>, PrepareStats) = prepare_fused(&sel, a, invariant).map_err(ChainError::Prepare)?;
     let sel = share_common(&sel, a).map_err(ChainError::Prepare)?;
@@ -352,9 +393,13 @@ fn record_ubo(sh: &mut crate::shaderc::ShcShader, ubo: Option<UboPlace>) -> Resu
     let Some(u) = ubo else { return Ok(()) };
     sh.uniform_sh_dwords = u.prefix;
     let keep = crate::shaderc::online::store::keep();
-    let rec = keep.alloc_copy(&[UboRecord { ubo_addr_off1: u.pair + 1 }]).map_err(|_| {
-        ChainError::Record(super::abi::UscAbiError::OutOfMemory { left: crate::shaderc::online::store::keep().left() })
-    })?;
+    let rec = keep
+        .alloc_copy(&[UboRecord { ubo_addr_off1: u.pair + 1, blocks: u.blocks, array_dwords: u.array_dwords }])
+        .map_err(|_| {
+            ChainError::Record(super::abi::UscAbiError::OutOfMemory {
+                left: crate::shaderc::online::store::keep().left(),
+            })
+        })?;
     sh.priv_ = crate::shaderc::online::backend::codegen_priv(rec.as_ptr().cast());
     Ok(())
 }
@@ -1057,7 +1102,7 @@ fn build_fragment_with<'a>(
     let native_cube = native_flags(groups);
     let sel = Selected { groups, vregs: sel.vregs, outputs, inputs: &[], discard, alpha_to_one };
     let (sel, sampled) = expand_samples(sel, pinned_n, m.uniforms, a)?;
-    let ubo = ubo_place(sel.groups, layout.as_ref(), TEX_DESC_DWORDS * sampled.len() as u16);
+    let ubo = ubo_place(sel.groups, layout.as_ref(), TEX_DESC_DWORDS * sampled.len() as u16)?;
 
     let invariant = invariant_slots(m, a)?;
     let sel: Selected<'a> = prepare_fused(&sel, a, invariant).map_err(ChainError::Prepare)?.0;

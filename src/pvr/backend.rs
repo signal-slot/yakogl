@@ -3059,20 +3059,40 @@ fn dma_push(kicks: &mut [PvrPdsDmaKick], n: &mut usize, k: PvrPdsDmaKick) -> boo
     }
 }
 
-/// The record's `ubo_addr_off1` (docs/notes/pvr-ubo-memory-load.md §8.4):
-/// the shared register of the stage's block-address pair plus one, absolute;
-/// 0 when the stage reads no uniform-block member with `ld` (every table
-/// shader, and every build without the online compiler).
-fn ubo_addr_off1(sh: &ShcShader) -> u16 {
+/// What a stage that declares a uniform block reads with `ld`
+/// (docs/notes/pvr-ubo-memory-load.md §8.4, §9; the record's
+/// `chain::UboRecord`).
+#[derive(Clone, Copy, Default)]
+struct UboPairs {
+    /// The shared register of the first address pair plus one, absolute; 0
+    /// when the stage reads no uniform-block member with `ld` (every table
+    /// shader, and every build without the online compiler).
+    off1: u16,
+    /// The block address pairs after the array's pair.
+    blocks: u16,
+    /// The flat array's dwords the code reads.
+    array_dwords: u16,
+}
+
+fn ubo_pairs(sh: &ShcShader) -> UboPairs {
     #[cfg(feature = "shaderc-online")]
     {
-        crate::shaderc::online::backend::pvr_ubo_addr_off1(sh)
+        crate::shaderc::online::backend::pvr_ubo_record(sh).map_or(UboPairs::default(), |r| UboPairs {
+            off1: r.ubo_addr_off1,
+            blocks: r.blocks,
+            array_dwords: r.array_dwords,
+        })
     }
     #[cfg(not(feature = "shaderc-online"))]
     {
         let _ = sh;
-        0
+        UboPairs::default()
     }
+}
+
+/// [`UboPairs::off1`].
+fn ubo_addr_off1(sh: &ShcShader) -> u16 {
+    ubo_pairs(sh).off1
 }
 
 /// How much of a stage's `dwords`-dword uniform array a draw snapshots into
@@ -3097,35 +3117,79 @@ fn uniform_split(sh: &ShcShader, ubo_off1: u16, dwords: u16) -> (u32, u32) {
     (dma, dma)
 }
 
-/// The block-address pair of a stage that reads uniform-block members with
-/// `ld` (docs/notes/pvr-ubo-memory-load.md §8.5): `snap_gpu`, the device
-/// address of this draw's snapshot of the stage's array, low dword first, to
-/// `sh[ubo_off1 - 1]` and `sh[ubo_off1]`, by one more common-store DMA kick.
-/// Raises `shared_dw` to cover the pair. -EINVAL when there is no snapshot
-/// to point at (the shader would read whatever the pair held) or it is not
-/// dword-aligned (`ld` reads dwords, §8.3).
-fn ubo_pair_kick(
+/// The device address a stage's `ld` reads block `u` at
+/// (docs/notes/pvr-ubo-memory-load.md §9): the bound range itself when it
+/// holds the whole block (`size` bytes) at a dword-aligned device address.
+/// Otherwise -- a range shorter than the block, no buffer bound, storage
+/// with no device address -- a copy in the GENERAL arena, `size` bytes:
+/// the range's whole dwords, then zeros, so a read past the range reads 0
+/// and never leaves the copy.
+fn ubo_block_gpu(b: &mut Backend, u: &GlesUbo) -> Result<u64, i32> {
+    if u.gpu != 0 && u.gpu & 3 == 0 && u.bytes >= u.size {
+        return Ok(u.gpu);
+    }
+    let size = u.size.max(4).next_multiple_of(4);
+    let have = if u.cpu.is_null() { 0 } else { u.bytes.min(size) & !3 };
+    let mut gpu = 0u64;
+    // SAFETY: the GL core's range: `bytes` readable bytes at `cpu`, for the
+    // draw; `have` is at most that (and 0 when `cpu` is null).
+    let rc = unsafe { arena_put_zero_padded(&mut b.gen, u.cpu as *const u8, have, size, 16, &mut gpu) };
+    if rc != 0 {
+        return Err(rc);
+    }
+    Ok(gpu)
+}
+
+/// The address pairs of a stage that reads uniform-block members with `ld`
+/// (docs/notes/pvr-ubo-memory-load.md §8.5, §9), from `sh[off1 - 1]` on, by
+/// one more common-store DMA kick: `snap_gpu`, the device address of this
+/// draw's copy of the stage's flat array, then for each block `k` of the
+/// stage's block table the address of `ubos[k]` ([`ubo_block_gpu`]), each
+/// low dword first. Raises `shared_dw` to cover them. -EINVAL when the code
+/// may read the array past the shared prefix (`array_dwords > prefix`)
+/// and there is no dword-aligned copy of it, or when the draw hands over
+/// fewer blocks than the record names.
+fn ubo_pairs_kick(
     b: &mut Backend,
+    u: UboPairs,
+    prefix: u32,
     snap_gpu: u64,
-    ubo_off1: u16,
+    ubos: &[GlesUbo],
     kicks: &mut [PvrPdsDmaKick],
     nkicks: &mut usize,
     shared_dw: &mut u32,
 ) -> i32 {
-    if snap_gpu == 0 || snap_gpu & 3 != 0 {
-        glog_once!("yakogl/pvr: draw refused: a uniform-block read has no dword-aligned array (0x{:x})", snap_gpu);
+    if u32::from(u.array_dwords) > prefix && (snap_gpu == 0 || snap_gpu & 3 != 0) {
+        glog_once!("yakogl/pvr: draw refused: a uniform read has no dword-aligned array (0x{:x})", snap_gpu);
         return -EINVAL;
     }
-    let lo = ubo_off1 as u32 - 1;
-    let mut pair_gpu = 0u64;
-    let rc = arena_put_words(&mut b.gen, &[snap_gpu as u32, (snap_gpu >> 32) as u32], 8, None, Some(&mut pair_gpu));
+    let blocks = usize::from(u.blocks);
+    if blocks > ubos.len() || blocks > GLES_MAX_STAGE_UBOS {
+        glog_once!("yakogl/pvr: draw refused: the code reads {} uniform blocks, the draw binds {}", blocks, ubos.len());
+        return -EINVAL;
+    }
+    let mut words = [0u32; 2 + 2 * GLES_MAX_STAGE_UBOS];
+    words[0] = snap_gpu as u32;
+    words[1] = (snap_gpu >> 32) as u32;
+    for (k, ub) in ubos[..blocks].iter().enumerate() {
+        let gpu = match ubo_block_gpu(b, ub) {
+            Ok(g) => g,
+            Err(rc) => return rc,
+        };
+        words[2 + 2 * k] = gpu as u32;
+        words[3 + 2 * k] = (gpu >> 32) as u32;
+    }
+    let n = 2 + 2 * blocks;
+    let lo = u.off1 as u32 - 1;
+    let mut table_gpu = 0u64;
+    let rc = arena_put_words(&mut b.gen, &words[..n], 8, None, Some(&mut table_gpu));
     if rc != 0 {
         return rc;
     }
-    if !dma_push(kicks, nkicks, PvrPdsDmaKick { address: pair_gpu, dwords: 2, dest_offset: lo }) {
+    if !dma_push(kicks, nkicks, PvrPdsDmaKick { address: table_gpu, dwords: n as u32, dest_offset: lo }) {
         return dma_kicks_full(b);
     }
-    *shared_dw = (*shared_dw).max(lo + 2);
+    *shared_dw = (*shared_dw).max(lo + n as u32);
     0
 }
 
@@ -3179,6 +3243,40 @@ unsafe fn arena_put(
     if let Some(g) = gpu_out {
         *g = a.mem.gpu.wrapping_add(off as u64);
     }
+    0
+}
+
+/// [`arena_put`] of `bytes` bytes from `src`, followed by zeros up to
+/// `total` bytes, in one place of the arena: its device address in `gpu`.
+///
+/// # Safety
+/// `src` must be valid for `bytes` bytes when `bytes` is not 0.
+unsafe fn arena_put_zero_padded(
+    a: &mut Arena,
+    src: *const u8,
+    bytes: u32,
+    total: u32,
+    align: u32,
+    gpu: &mut u64,
+) -> i32 {
+    if bytes > total {
+        return -EINVAL;
+    }
+    let rc = arena_put(a, src, bytes, align, None, Some(gpu));
+    if rc != 0 {
+        return rc;
+    }
+    /* the zeros start where the bytes ended: the arena is one bump */
+    let Some(end) = a.bump.checked_add(total - bytes) else {
+        return frame_full(FullCause::GenArena);
+    };
+    if end as usize > a.mem.size {
+        return frame_full(FullCause::GenArena);
+    }
+    // The arena is a live mapping (arena_put checked `cpu`) and bump..end was
+    // just checked against it.
+    core::ptr::write_bytes((a.mem.cpu as *mut u8).add(a.bump as usize), 0, (total - bytes) as usize);
+    a.bump = end;
     0
 }
 
@@ -10392,7 +10490,9 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             shared_dw += desc_dw;
         }
     }
-    let fs_ubo_off1 = ubo_addr_off1(fs);
+    let fs_ubo = ubo_pairs(fs);
+    let fs_ubo_off1 = fs_ubo.off1;
+    let fs_ubos = &d.fs_ubos[..usize::from(d.num_fs_ubos).min(GLES_MAX_STAGE_UBOS)];
     if d.fs_uniform_dwords != 0 {
         /* Snapshot per draw (see the VS uniform note below): pg->uniforms
          * is shared per program, so several draws sharing a program in one
@@ -10400,8 +10500,11 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
          * With PVR_BACKEND_UNIFORM_PREFIX only the prefix the shader reads
          * goes to the shared registers (uniform_sh_dwords). A stage that
          * reads its uniform-block members with `ld` (ubo_addr_off1) keeps
-         * the whole array in the snapshot, the `ld` target, and DMAs only
-         * its default prefix (docs/notes/pvr-ubo-memory-load.md §8.5). */
+         * the array the code reads in the snapshot (the GL core hands over
+         * no more: `UboRecord::array_dwords`), the `ld` target of a default
+         * row past the shared prefix, and DMAs only its default prefix; its
+         * members are read in the bound buffers
+         * (docs/notes/pvr-ubo-memory-load.md §8.5, §9). */
         let mut fs_uni_gpu = d.fs_uniform_gpu;
         let (snap_dw, uni_dw) = uniform_split(fs, fs_ubo_off1, d.fs_uniform_dwords);
 
@@ -10428,7 +10531,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             shared_dw += uni_dw;
         }
         if fs_ubo_off1 != 0 {
-            rc = ubo_pair_kick(b, fs_uni_gpu, fs_ubo_off1, &mut s.kicks, &mut nkicks, &mut shared_dw);
+            rc = ubo_pairs_kick(b, fs_ubo, uni_dw, fs_uni_gpu, fs_ubos, &mut s.kicks, &mut nkicks, &mut shared_dw);
             if rc != 0 {
                 return rc;
             }
@@ -10451,8 +10554,12 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             }
         }
     } else if fs_ubo_off1 != 0 {
-        /* a block read with no array to read it from: refused (-EINVAL) */
-        return ubo_pair_kick(b, 0, fs_ubo_off1, &mut s.kicks, &mut nkicks, &mut shared_dw);
+        /* no default dword to read: only the blocks' pairs (the array's is
+         * never read, and is refused if the record says it may be) */
+        rc = ubo_pairs_kick(b, fs_ubo, 0, 0, fs_ubos, &mut s.kicks, &mut nkicks, &mut shared_dw);
+        if rc != 0 {
+            return rc;
+        }
     }
     /* A fragment shader that uses discard is compiled in FULL mode: the USC
      * reads a per-draw ISP-feedback control word from a shared register the
@@ -11042,10 +11149,12 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
          * by the next draw, so a kick with several draws sharing a program
          * would otherwise read the last draw's block. */
         let mut vs_uni_gpu = d.vs_uniform_gpu;
-        /* a stage that reads its block members with `ld`: the whole array
-         * in the snapshot, its default prefix in the shared registers, and
-         * the snapshot's address in the pair (uniform_split, ubo_pair_kick) */
-        let vs_ubo_off1 = ubo_addr_off1(vs);
+        /* a stage that reads its block members with `ld`: the array the
+         * code reads in the snapshot, its default prefix in the shared
+         * registers, the snapshot's address and each bound block's in the
+         * pairs (uniform_split, ubo_pairs_kick) */
+        let vs_ubo = ubo_pairs(vs);
+        let vs_ubo_off1 = vs_ubo.off1;
         let (vs_snap_dw, vs_uni_dw) = uniform_split(vs, vs_ubo_off1, d.vs_uniform_dwords);
 
         if vs_snap_dw != 0 && !d.vs_uniform_cpu.is_null() {
@@ -11067,7 +11176,8 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             /* three kicks at most (descriptors, prefix, pair): vk holds
              * PVR_PDS_DMA_MAX_KICKS */
             let snap = if d.vs_uniform_dwords != 0 { vs_uni_gpu } else { 0 };
-            rc = ubo_pair_kick(b, snap, vs_ubo_off1, &mut vk, &mut nvk, &mut vs_shared_dw);
+            let vs_ubos = &d.vs_ubos[..usize::from(d.num_vs_ubos).min(GLES_MAX_STAGE_UBOS)];
+            rc = ubo_pairs_kick(b, vs_ubo, vs_uni_dw, snap, vs_ubos, &mut vk, &mut nvk, &mut vs_shared_dw);
             if rc != 0 {
                 return rc;
             }

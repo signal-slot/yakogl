@@ -22,7 +22,8 @@
 //!
 //! The host cannot render: the verdicts here are the compile, the link, the
 //! reflection and the uniform dwords a draw hands the back end (the member's
-//! row filled from the bound buffer), HOST-ONLY like
+//! row as the code reads it from the bound range the draw hands over),
+//! HOST-ONLY like
 //! `tools/cts/host-deqp-run.sh`'s.
 //!
 //! ```text
@@ -32,7 +33,7 @@
 use core::ffi::{c_char, c_void, CStr};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard, Once};
-use yakogl::backend::{GlesDraw, GlesHeap, YakoglBackend};
+use yakogl::backend::{GlesDraw, GlesHeap, GlesUbo, YakoglBackend};
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
@@ -68,8 +69,7 @@ unsafe extern "C" fn b_ok() -> i32 {
 }
 /// One stage as the last draw handed it over: each uniform row's dword
 /// offset and dwords, each row's whole name (`shaderc::uniform_row_name`),
-/// and the stage's uniform dwords as the GL core filled them from the bound
-/// buffers.
+/// and the stage's uniform dwords as its code reads them (`stage_of`).
 #[derive(Clone, Default, Debug)]
 struct Stage {
     rows: Vec<(u16, u16)>,
@@ -88,24 +88,50 @@ impl Stage {
 
 static DRAWN: Mutex<Option<(Stage, Stage)>> = Mutex::new(None);
 
-unsafe fn stage_of(sh: *const yakogl::shaderc::ShcShader, cpu: *const c_void, dwords: u16) -> Stage {
+/// One stage as its code reads it: the flat array the draw hands over, and,
+/// for a stage that reads its blocks in place (the PowerVR,
+/// docs/notes/pvr-ubo-memory-load.md §9), each member row as the code reads
+/// it -- every dword from the byte `ShcBlockMember::byte_of` names in the
+/// range the draw hands over for the member's block, 0 past the range.
+unsafe fn stage_of(sh: *const yakogl::shaderc::ShcShader, cpu: *const c_void, dwords: u16, ubos: &[GlesUbo]) -> Stage {
     let Some(sh) = sh.as_ref() else { return Stage::default() };
     let rows = sh.uniform_table().iter().map(|u| (u.dword_off, u.dwords)).collect();
     let names = (0..sh.uniform_table().len())
         .map(|k| String::from_utf8_lossy(yakogl::shaderc::uniform_row_name(sh, k)).into_owned())
         .collect();
-    let dwords = if cpu.is_null() {
+    let mut dwords = if cpu.is_null() {
         Vec::new()
     } else {
         core::slice::from_raw_parts(cpu as *const u32, usize::from(dwords)).to_vec()
     };
+    if yakogl::shaderc::block_reads_in_place(sh).is_some() {
+        let t = yakogl::shaderc::uniform_blocks(sh);
+        assert_eq!(ubos.len(), t.blocks.len(), "a range for each block of the stage");
+        for (blk, u) in t.blocks.iter().zip(ubos) {
+            for m in t.members_of(blk) {
+                let Some(row) = sh.uniform_table().get(usize::from(m.row)) else { continue };
+                for rel in 0..u32::from(row.dwords) {
+                    let Some(b) = m.byte_of(row.dwords, rel) else { continue };
+                    let at = usize::from(row.dword_off) + rel as usize;
+                    if dwords.len() <= at {
+                        dwords.resize(at + 1, 0);
+                    }
+                    dwords[at] = if u.cpu.is_null() || b as u64 + 4 > u64::from(u.bytes) {
+                        0
+                    } else {
+                        (u.cpu as *const u8).add(b as usize).cast::<u32>().read_unaligned()
+                    };
+                }
+            }
+        }
+    }
     Stage { rows, names, dwords }
 }
 
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
-    let vs = stage_of(d.vs, d.vs_uniform_cpu, d.vs_uniform_dwords);
-    let fs = stage_of(d.fs, d.fs_uniform_cpu, d.fs_uniform_dwords);
+    let vs = stage_of(d.vs, d.vs_uniform_cpu, d.vs_uniform_dwords, &d.vs_ubos[..usize::from(d.num_vs_ubos)]);
+    let fs = stage_of(d.fs, d.fs_uniform_cpu, d.fs_uniform_dwords, &d.fs_ubos[..usize::from(d.num_fs_ubos)]);
     *DRAWN.lock().unwrap_or_else(|e| e.into_inner()) = Some((vs, fs));
     0
 }
@@ -370,10 +396,10 @@ fn check_long_instance_program(p: GLuint, case: &str) {
 
 /// Draw `p` with the block's buffer holding vec4(1, 2, 3, 4), and return the
 /// declaring stage (`vertex`: the vertex shader's) as the draw handed it to
-/// the back end. As far as the host can check a draw: the GL core fills the
-/// member's row from the bound buffer by the member's row index
-/// (`program::fill_uniform_blocks`), which is the row the name pool resolved;
-/// what the GPU then computes is the board's.
+/// the back end. As far as the host can check a draw: the PowerVR's code
+/// reads the member in the range the draw hands over for its block, at the
+/// bytes the member's row maps to (`stage_of`), and the row is the one the
+/// name pool resolved; what the GPU then computes is the board's.
 fn draw_with_member(p: GLuint, vertex: bool) -> Stage {
     static POS: [f32; 12] = [-1.0, -1.0, 0.0, 1.0, 1.0, -1.0, 0.0, 1.0, -1.0, 1.0, 0.0, 1.0];
     let data: [f32; 4] = [1.0, 2.0, 3.0, 4.0];
@@ -412,8 +438,9 @@ fn draw_with_member(p: GLuint, vertex: bool) -> Stage {
     }
 }
 
-/// The draw filled the member's row of the declaring stage from the bound
-/// buffer: the row the pool resolved is the one the GL core writes.
+/// The declaring stage reads the member's row from the bound buffer: the
+/// row the pool resolved is the one the code reads, through the range the
+/// draw hands over for the block (`stage_of`).
 fn check_draw_fills_the_member(p: GLuint, vertex: bool, case: &str) {
     let stage = draw_with_member(p, vertex);
     assert_eq!(stage.rows.len(), 1, "{case}: the declaring stage's one uniform row is the member's: {stage:?}");

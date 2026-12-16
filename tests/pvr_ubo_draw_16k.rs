@@ -4,34 +4,31 @@
 //! #378's acceptance c4 ("a host draw reads a full 16384-byte block at its
 //! first and last dword"), item `ubo-backend`.
 //!
-//! Design: docs/notes/pvr-ubo-memory-load.md §8.5. The compiler reads block
-//! members with `ld` from the address in a shared-register pair it names
-//! (`ubo_addr_off1`); per draw the back end snapshots the stage's whole flat
-//! array into the GENERAL arena, DMAs only its default prefix
-//! (`uniform_sh_dwords`) into the shared registers, and writes the
-//! snapshot's 64-bit address into the pair with one more DMA kick.
+//! Design: docs/notes/pvr-ubo-memory-load.md §8.5 and §9. The compiler
+//! reads block members with `ld` from the addresses in shared-register pairs
+//! it names (from `ubo_addr_off1 - 1` on): first the pair of the stage's
+//! flat array, then one pair per uniform block of the stage. Per draw the
+//! back end DMAs the array's default prefix (`uniform_sh_dwords`) into the
+//! shared registers and writes the pairs with one more DMA kick: the
+//! array's snapshot in the GENERAL arena, and for each block the bound
+//! buffer range itself (issue #29062: no CPU copy of the block's bytes).
 //!
 //! The draws go through the REAL GL core and PowerVR back end on a platform
 //! written here (as tests/es3_pvr_instanceid.rs: GPU memory is host memory,
 //! the C generators are stand-ins). The common-store DMA stand-in records
 //! every kick and does what the PDS would: it copies each kick's source
 //! dwords into a shared-register file. The vertex program then runs in
-//! `usc_exec` over that file and over the GENERAL arena as `ld`'s memory,
-//! so "the first and last dword reads resolve to the right bytes" is what
-//! the compiled program computes, not an address formula of the test's.
+//! `usc_exec` over that file, with the allocations the pairs point into as
+//! `ld`'s memory, as they are before the frame ends. So "the reads resolve
+//! to the right bytes" is what the compiled program computes, not an
+//! address formula of the test's. The expected values come from the std140
+//! rules, written out in each case.
 //!
-//! The 16384-byte cases compile the stage with the online compiler
-//! directly and a wrapper back end puts it, and a stage array of the
-//! compiled layout, into an ordinary GL draw before the PowerVR back end
-//! records it, so the draw carries the test's own stage array (a block of
-//! the raised limit is in range on this build since item `ctx-limits`). The
-//! 256-byte case goes through GL alone (glBindBufferRange, the core's own
-//! flattened array).
-//!
-//! The block is `vec4 a[255]; b[255]; c[255]; d[255]; e[4];` (4096 dwords;
-//! reflect.rs `fit_u8` caps an array at 255 elements). Block dword k holds
-//! 0xA5000000 | k. Two default ints, `ia` and `ie`, declared before the
-//! block, are the run-time indices and stay in the shared registers.
+//! The 16384-byte block is `vec4 a[255]; b[255]; c[255]; d[255]; e[4];`
+//! (4096 dwords; reflect.rs `fit_u8` caps an array at 255 elements). Buffer
+//! dword k holds 0xA5000000 | k. Two default ints, `ia` and `ie`, declared
+//! before the block, are the run-time indices and stay in the shared
+//! registers.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_ubo_draw_16k
@@ -67,7 +64,7 @@ use yakogl::osal::render::{PvrRenderKick, PvrRenderStatic};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps, OSAL_QUERY_RENDER_STATIC};
 use yakogl::pvr::backend::*;
 use yakogl::pvr::ffi::*;
-use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT};
 
 mod usc_exec;
 
@@ -89,15 +86,14 @@ struct Alloc {
 }
 
 /// One common-store DMA program the back end built: its kicks
-/// `(address, dwords, dest_offset)`, the shared-register file they fill
-/// (unwritten registers read as `UNWRITTEN`), and, when a kick wrote a
-/// 64-bit value into a pair, the GENERAL-arena allocation that value points
-/// into, as `ld` would see it (its base address and its dwords).
+/// `(address, dwords, dest_offset)` and the shared-register file they fill
+/// (unwritten registers read as `UNWRITTEN`). The memory the pairs point
+/// into is read when a test checks it ([`regions`]), not here: a buffer
+/// written after the draw was recorded must not change what the draw reads.
 #[derive(Clone)]
 struct Dma {
     kicks: Vec<(u64, u32, u32)>,
     shared: Vec<u32>,
-    regions: Vec<(u64, Vec<u32>)>,
 }
 
 #[derive(Default)]
@@ -511,20 +507,13 @@ unsafe extern "C" fn pvr_pds_render_dma_program(
     let ks: Vec<PvrPdsDmaKick> = (0..num_kicks as usize).map(|i| unsafe { *kicks.add(i) }).collect();
     with_platform(|p| {
         let mut shared = vec![UNWRITTEN; SHARED_REGS];
-        let mut regions = Vec::new();
         for k in &ks {
             let src = words(p, k.address, k.dwords as usize);
             let at = k.dest_offset as usize;
             assert!(at + src.len() <= SHARED_REGS, "a kick writes past sh{SHARED_REGS}: {} at {at}", src.len());
             shared[at..at + src.len()].copy_from_slice(&src);
-            if k.dwords == 2 {
-                let v = src[0] as u64 | (src[1] as u64) << 32;
-                if let Some((base, w)) = alloc_of(p, v) {
-                    regions.push((base, w.to_vec()));
-                }
-            }
         }
-        p.dmas.push(Dma { kicks: ks.iter().map(|k| (k.address, k.dwords, k.dest_offset)).collect(), shared, regions });
+        p.dmas.push(Dma { kicks: ks.iter().map(|k| (k.address, k.dwords, k.dest_offset)).collect(), shared });
     });
     // SAFETY: the backend's buffers and record.
     unsafe {
@@ -563,39 +552,26 @@ unsafe extern "C" fn pvr_pds_generate_pixel_event_tq(
     0
 }
 
-/* ---- the wrapper back end: a stage the GL core cannot link yet ---------------- */
+/* ---- the wrapper back end: what each draw handed over ------------------------- */
 
-/// What the wrapper puts into the next draws: a stage's compiled shader and
-/// its flat array.
+/// Each draw the PowerVR back end saw: its vertex record and its return code.
 #[derive(Clone, Copy)]
-struct Swap {
-    stage: u32,
-    sh: *const ShcShader,
-    cpu: *const u32,
-    dwords: u16,
+struct Drawn {
+    vs: *const ShcShader,
+    rc: i32,
 }
-// SAFETY: leaked, immutable data; the lock serialises every use.
-unsafe impl Send for Swap {}
+// SAFETY: the records are the linked programs', which the tests never
+// delete; the lock serialises every use.
+unsafe impl Send for Drawn {}
 
-static SWAP: Mutex<Option<Swap>> = Mutex::new(None);
-static DRAW_RC: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+static DRAWN: Mutex<Vec<Drawn>> = Mutex::new(Vec::new());
 
 unsafe extern "C" fn wrap_draw(d: *const GlesDraw) -> i32 {
-    // SAFETY: the core's draw, for the call.
-    let mut draw = unsafe { *d };
-    if let Some(s) = *SWAP.lock().unwrap() {
-        if s.stage == SHC_STAGE_VERTEX {
-            draw.vs = s.sh;
-            (draw.vs_uniform_cpu, draw.vs_uniform_dwords, draw.vs_uniform_gpu) = (s.cpu.cast(), s.dwords, 0);
-        } else {
-            draw.fs = s.sh;
-            (draw.fs_uniform_cpu, draw.fs_uniform_dwords, draw.fs_uniform_gpu) = (s.cpu.cast(), s.dwords, 0);
-        }
-    }
     let real = yakogl_backend_pvr.draw.expect("the PowerVR back end draws");
-    // SAFETY: a draw the core built, with at most the stage swapped.
-    let rc = unsafe { real(&draw) };
-    DRAW_RC.lock().unwrap().push(rc);
+    // SAFETY: the core's draw, for the call.
+    let rc = unsafe { real(d) };
+    // SAFETY: as above.
+    DRAWN.lock().unwrap().push(Drawn { vs: unsafe { (*d).vs }, rc });
     rc
 }
 
@@ -619,6 +595,8 @@ fn logs() -> Vec<String> {
     with_platform(|p| p.log.clone())
 }
 
+/// The context, after the previous test's frame has finished (a test reads
+/// the memory of its draws before the frame ends, and does not end it).
 fn context() -> MutexGuard<'static, ()> {
     static ONCE: std::sync::Once = std::sync::Once::new();
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -633,13 +611,13 @@ fn context() -> MutexGuard<'static, ()> {
             assert!(!ctx.is_null(), "{:?}", logs());
             context::gl_context_set_current(ctx);
         });
+        glFinish();
     }
     with_platform(|p| {
         p.dmas.clear();
         p.vs_common_bytes.clear();
     });
-    DRAW_RC.lock().unwrap().clear();
-    *SWAP.lock().unwrap() = None;
+    DRAWN.lock().unwrap().clear();
     g
 }
 
@@ -651,25 +629,26 @@ const BLOCK_256: &str = "layout(std140) uniform B { vec4 a[16]; };\n";
 /// The run-time indices, default uniforms declared before the block.
 const INDICES: &str = "uniform int ia;\nuniform int ie;\n";
 
+/// A vertex stage over `decls` (default uniforms and blocks) that puts the
+/// four float expressions `reads` in gl_Position (`p` is 0 at every vertex,
+/// so each output is the value read, bit for bit).
+fn vs_reads(decls: &str, reads: [&str; 4]) -> String {
+    let [x, y, z, w] = reads;
+    format!(
+        "#version 300 es\nin vec4 p;\nstruct S {{ vec3 a; float b; ivec2 c; }};\n{decls}\
+         void main() {{ gl_Position = p + vec4({x}, {y}, {z}, {w}); }}\n"
+    )
+}
+
 /// The first and last dword of the 16384-byte block at constant indices
 /// (x, y), and at the run-time indices `a[ia].x`, `e[ie].w` (z, w).
 fn vs_16k() -> String {
-    format!(
-        "#version 300 es\nin vec4 p;\n{INDICES}{BLOCK_16K}\
-         void main() {{ gl_Position = p + vec4(a[0].x, e[3].w, a[ia].x, e[ie].w); }}\n"
-    )
+    vs_reads(&format!("{INDICES}{BLOCK_16K}"), ["a[0].x", "e[3].w", "a[ia].x", "e[ie].w"])
 }
 fn fs_16k() -> String {
     format!(
         "#version 300 es\nprecision highp float;\n{INDICES}{BLOCK_16K}out vec4 o;\n\
          void main() {{ o = vec4(a[0].x, e[3].w, a[ia].x, e[ie].w); }}\n"
-    )
-}
-/// The 256-byte block's first and last dword, the same way.
-fn vs_256() -> String {
-    format!(
-        "#version 300 es\nin vec4 p;\n{INDICES}{BLOCK_256}\
-         void main() {{ gl_Position = p + vec4(a[0].x, a[15].w, a[ia].x, a[ie].w); }}\n"
     )
 }
 
@@ -678,6 +657,11 @@ const FS_PLAIN: &str = "#version 300 es\nprecision mediump float;\nout vec4 o;\n
 
 fn pat(k: usize) -> u32 {
     0xA500_0000 | k as u32
+}
+
+/// `n` buffer dwords of the pattern: dword k holds `pat(k)`.
+fn pattern(n: usize) -> Vec<u32> {
+    (0..n).map(pat).collect()
 }
 
 fn shader(ty: GLenum, text: &str) -> GLuint {
@@ -689,7 +673,9 @@ fn shader(ty: GLenum, text: &str) -> GLuint {
         glCompileShader(s);
         let mut ok: GLint = 0;
         glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
-        assert_eq!(ok, 1, "compile failed: {text}");
+        let mut info = [0 as c_char; 512];
+        glGetShaderInfoLog(s, info.len() as GLsizei, core::ptr::null_mut(), info.as_mut_ptr());
+        assert_eq!(ok, 1, "compile failed: {:?}\n{text}", CStr::from_ptr(info.as_ptr()));
         s
     }
 }
@@ -711,12 +697,46 @@ fn link(vs: &str, fs: &str) -> GLuint {
     }
 }
 
-/// One triangle with the bound program, `p` = 0 at every vertex; the GL
-/// error and the back end's return codes.
-fn draw_triangle(prog: GLuint) -> (GLenum, Vec<i32>) {
+/// A uniform buffer holding `words`.
+fn buffer(words: &[u32]) -> GLuint {
+    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    // SAFETY: plain GL calls; the bytes outlive the call.
+    unsafe {
+        let mut ub = 0;
+        glGenBuffers(1, &mut ub);
+        glBindBuffer(GL_UNIFORM_BUFFER, ub);
+        glBufferData(GL_UNIFORM_BUFFER, bytes.len() as GLsizeiptr, bytes.as_ptr() as *const c_void, GL_STATIC_DRAW);
+        ub
+    }
+}
+
+/// Block `name` of `prog` at binding point `binding`.
+fn block_binding(prog: GLuint, name: &CStr, binding: GLuint) {
+    // SAFETY: plain GL calls.
+    unsafe {
+        let idx = glGetUniformBlockIndex(prog, name.as_ptr());
+        assert_ne!(idx, GL_INVALID_INDEX, "the program has block {name:?}");
+        glUniformBlockBinding(prog, idx, binding);
+    }
+}
+
+fn set_int(prog: GLuint, name: &CStr, v: GLint) {
+    // SAFETY: plain GL calls.
+    unsafe { glUniform1i(glGetUniformLocation(prog, name.as_ptr()), v) };
+}
+
+/// The device address of buffer `ub`'s storage now.
+fn buffer_gpu(ub: GLuint) -> u64 {
+    context::current().expect("a current context").buffer_ref(ub).expect("a buffer").mem.gpu
+}
+
+/// One triangle with the bound program, `p` = 0 at every vertex, the frame
+/// left open; checks the GL error and the back end's return code and gives
+/// the draw's vertex record.
+fn draw_triangle(prog: GLuint) -> &'static ShcShader {
     static ZERO: [f32; 12] = [0.0; 12];
     // SAFETY: plain GL calls; the array is static.
-    unsafe {
+    let e = unsafe {
         let loc = glGetAttribLocation(prog, c"p".as_ptr());
         assert!(loc >= 0, "the program reads p");
         glVertexAttribPointer(loc as GLuint, 4, GL_FLOAT, 0, 0, ZERO.as_ptr() as *const c_void);
@@ -724,267 +744,250 @@ fn draw_triangle(prog: GLuint) -> (GLenum, Vec<i32>) {
         while glGetError() != GL_NO_ERROR {}
         glDrawArrays(GL_TRIANGLES, 0, 3);
         let e = glGetError();
-        glFinish();
         glDisableVertexAttribArray(loc as GLuint);
-        (e, DRAW_RC.lock().unwrap().clone())
-    }
-}
-
-/// The online compiler's record of `text`, kept (leaked) for the draws.
-fn compile(stage: u32, text: &str) -> &'static ShcShader {
-    let compile = yakogl::shaderc::online::SHC_ONLINE.compile.expect("the online back end compiles");
-    let out: &'static mut ShcShader = Box::leak(Box::new(ShcShader::ZERO));
-    let mut log = [0 as c_char; 512];
-    let src = format!("{text}\0");
-    // SAFETY: a NUL-terminated source, a real output, and a log of the size announced.
-    let rc = unsafe { compile(stage, src.as_ptr() as *const c_char, out, log.as_mut_ptr(), log.len()) };
-    // SAFETY: the compiler NUL-terminates the log.
-    assert_eq!(rc, 0, "{:?}", unsafe { CStr::from_ptr(log.as_ptr()) });
-    out
+        e
+    };
+    assert_eq!(e, GL_NO_ERROR, "{:?}", logs());
+    let d = *DRAWN.lock().unwrap().last().expect("the draw reached the back end");
+    assert_eq!(d.rc, 0, "the back end recorded the draw: {:?}", logs());
+    // SAFETY: the linked program's record, which the tests never delete.
+    unsafe { &*d.vs }
 }
 
 /// `name`'s dword offset in the stage's flat array (the record's uniform
-/// table; a member is named alone or as `B.name`).
+/// table).
 fn dword_off(sh: &ShcShader, name: &str) -> usize {
-    // SAFETY: the record's table of num_uniforms entries.
-    let us = unsafe { core::slice::from_raw_parts(sh.uniforms, sh.num_uniforms as usize) };
-    let names: Vec<String> = us
-        .iter()
-        // SAFETY: NUL-terminated names.
-        .map(|u| unsafe { CStr::from_ptr(u.name.as_ptr()) }.to_string_lossy().into_owned())
-        .collect();
-    let i = names
-        .iter()
-        .position(|n| n == name || n.ends_with(&format!(".{name}")) || n == &format!("{name}[0]"))
-        .unwrap_or_else(|| panic!("no uniform {name} in {names:?}"));
+    let us = sh.uniform_table();
+    let i = (0..us.len())
+        .find(|&k| yakogl::shaderc::uniform_row_name(sh, k) == name.as_bytes())
+        .unwrap_or_else(|| panic!("no uniform {name}"));
     us[i].dword_off as usize
 }
 
-/// A stage array of `sh`'s layout: the block's dwords hold the pattern from
-/// `a` on (`blk` dwords), `ia` = 0, `ie` = the last element of the last array.
-fn stage_array(sh: &ShcShader, blk: usize, ie: i32) -> (&'static [u32], usize) {
-    let n = sh.uniform_dwords as usize;
-    let a = dword_off(sh, "a");
-    assert!(a + blk <= n, "the block's {blk} dwords from {a} lie inside the {n}-dword array");
-    let mut v = vec![0u32; n];
-    for k in 0..blk {
-        v[a + k] = pat(k);
-    }
-    v[dword_off(sh, "ia")] = 0;
-    v[dword_off(sh, "ie")] = ie as u32;
-    (Box::leak(v.into_boxed_slice()), a)
+/// A stage's pair table: its first register (the record's
+/// `ubo_addr_off1 - 1`), its block count and the default prefix the shared
+/// registers hold.
+#[derive(Clone, Copy, Debug)]
+struct Table {
+    lo: u32,
+    blocks: u32,
+    prefix: u32,
 }
 
-/// The record's address pair (`ubo_addr_off1`) and default prefix.
-fn pair_of(sh: &ShcShader) -> (u32, u32) {
-    let off1 = yakogl::shaderc::online::backend::pvr_ubo_addr_off1(sh) as u32;
-    assert_ne!(off1, 0, "a stage that declares a block carries the pair");
-    (off1 - 1, sh.uniform_sh_dwords as u32)
+fn table_of(sh: &ShcShader) -> Table {
+    let r = yakogl::shaderc::online::backend::pvr_ubo_record(sh).expect("a stage that declares a block has a record");
+    assert_ne!(r.ubo_addr_off1, 0, "a stage that declares a block carries the pairs");
+    Table { lo: u32::from(r.ubo_addr_off1) - 1, blocks: u32::from(r.blocks), prefix: u32::from(sh.uniform_sh_dwords) }
 }
 
-/// The one common-store DMA program that wrote the pair at `lo`; checks it
-/// carries the default prefix and the pair and nothing of the block: no
-/// kick's dwords reach `block_at`, the first block dword of the array.
-fn the_dma(lo: u32, prefix: u32, block_at: usize) -> Dma {
+/// The common-store DMA programs that wrote `t`'s pairs, in draw order:
+/// each with one kick of the whole table (the array's pair and one pair per
+/// block) at its first register.
+fn table_dmas(t: Table) -> Vec<Dma> {
     let dmas = with_platform(|p| p.dmas.clone());
-    let with_pair: Vec<&Dma> = dmas.iter().filter(|d| d.kicks.iter().any(|k| k.1 == 2 && k.2 == lo)).collect();
-    assert_eq!(
-        with_pair.len(),
-        1,
-        "one DMA program writes the pair sh{lo}: {:?}",
+    let n = 2 + 2 * t.blocks;
+    let out: Vec<Dma> = dmas.iter().filter(|d| d.kicks.iter().any(|k| k.1 == n && k.2 == t.lo)).cloned().collect();
+    assert!(
+        !out.is_empty(),
+        "no DMA program writes the {n}-dword table at sh{}: {:?}",
+        t.lo,
         dmas.iter().map(|d| &d.kicks).collect::<Vec<_>>()
     );
-    let d = with_pair[0].clone();
-    let total: u32 = d.kicks.iter().map(|k| k.1).sum();
-    assert!(total < 4096, "the shared-register DMA carries {total} dwords: {:?}", d.kicks);
-    assert!(prefix as usize <= block_at, "the prefix ({prefix} dwords) ends before the block (dword {block_at})");
-    assert!(d.kicks.iter().any(|k| k.1 == prefix), "one kick is the {prefix}-dword default prefix: {:?}", d.kicks);
-    assert!(
-        !d.shared.windows(4).any(|w| w.iter().enumerate().all(|(i, &x)| x == pat(i))),
-        "the block's first dwords reached the shared registers"
-    );
-    d
+    out
 }
 
-/// The pair's value: the snapshot's address, dword-aligned, inside the
-/// GENERAL heap, holding the stage array there.
-fn pair_value(d: &Dma, lo: u32) -> u64 {
-    let v = d.shared[lo as usize] as u64 | (d.shared[lo as usize + 1] as u64) << 32;
-    assert_eq!(v & 3, 0, "the pair 0x{v:x} is dword-aligned");
-    assert!((HEAP_GENERAL_BASE..HEAP_PDS_BASE).contains(&v), "the pair 0x{v:x} points into the GENERAL heap");
+/// The one DMA program of the one draw with table `t`.
+fn the_dma(t: Table) -> Dma {
+    let ds = table_dmas(t);
+    assert_eq!(ds.len(), 1, "one DMA program writes the pairs: {:?}", ds.iter().map(|d| &d.kicks).collect::<Vec<_>>());
+    ds[0].clone()
+}
+
+/// Pair `k` of the table: 0 the flat array's snapshot, 1 + b block b's range.
+fn pair(d: &Dma, t: Table, k: u32) -> u64 {
+    let at = (t.lo + 2 * k) as usize;
+    d.shared[at] as u64 | (d.shared[at + 1] as u64) << 32
+}
+
+/// Block `b`'s pair: dword-aligned and inside the GENERAL heap, where the
+/// buffers and the arena live.
+fn block_pair(d: &Dma, t: Table, b: u32) -> u64 {
+    assert!(b < t.blocks, "block {b} of {}", t.blocks);
+    let v = pair(d, t, 1 + b);
+    assert_eq!(v & 3, 0, "block {b}'s pair 0x{v:x} is dword-aligned");
+    assert!((HEAP_GENERAL_BASE..HEAP_PDS_BASE).contains(&v), "block {b}'s pair 0x{v:x} points into the GENERAL heap");
     v
 }
 
-/// The dword at byte address `addr` of what the DMA program's pair points into.
-fn mem_word(d: &Dma, addr: u64) -> u32 {
-    let (base, w) =
-        d.regions.iter().find(|(b, w)| (*b..*b + 4 * w.len() as u64).contains(&addr)).expect("a mapped address");
-    w[((addr - base) / 4) as usize]
+/// The dword at device address `addr`, as the memory holds it now.
+fn mem_word(addr: u64) -> u32 {
+    with_platform(|p| {
+        let (base, w) = alloc_of(p, addr).unwrap_or_else(|| panic!("0x{addr:x} is in no allocation"));
+        w[((addr - base) / 4) as usize]
+    })
+}
+
+/// The allocations the table's pairs point into, as they are now: `ld`'s
+/// memory.
+fn regions(d: &Dma, t: Table) -> Vec<(u64, Vec<u32>)> {
+    let mut out: Vec<(u64, Vec<u32>)> = Vec::new();
+    with_platform(|p| {
+        for k in 0..=t.blocks {
+            let v = pair(d, t, k);
+            if let Some((base, w)) = alloc_of(p, v) {
+                if !out.iter().any(|r| r.0 == base) {
+                    out.push((base, w.to_vec()));
+                }
+            }
+        }
+    });
+    out
 }
 
 /// The vertex program over the shared registers the DMA filled and the
-/// GENERAL arena as `ld`'s memory: gl_Position's four dwords.
-fn run_vs(sh: &ShcShader, d: &Dma) -> [u32; 4] {
+/// memory its pairs point into: gl_Position's four dwords.
+fn run_vs(sh: &ShcShader, d: &Dma, t: Table) -> [u32; 4] {
     let image: Vec<u8> = sh.usc_words().iter().flat_map(|w| w.to_le_bytes()).collect();
     let mut inp = usc_exec::Inputs::new(1);
     inp.shared = d.shared.clone();
     inp.vtxin = vec![0; 128];
-    inp.mem = d.regions.clone();
+    inp.mem = regions(d, t);
     let out =
         usc_exec::run_binary(&image, &inp, true).unwrap_or_else(|e| panic!("the vertex program does not run: {e}"));
     core::array::from_fn(|i| *out.get(&(i as u32)).unwrap_or_else(|| panic!("no vertex output {i}: {out:?}")))
+}
+
+/// The shared-register DMA carries the default prefix and the pairs but no
+/// block dword: fewer dwords than one 16384-byte block, and no four
+/// pattern dwords in a row.
+fn assert_no_block_in_shared(d: &Dma, t: Table) {
+    let total: u32 = d.kicks.iter().map(|k| k.1).sum();
+    assert!(total < 4096, "the shared-register DMA carries {total} dwords: {:?}", d.kicks);
+    assert!(
+        !d.shared.windows(4).any(|w| w.iter().enumerate().all(|(i, &x)| x == pat(i))),
+        "the block's first dwords reached the shared registers"
+    );
+    assert!(
+        t.prefix == 0 || d.kicks.iter().any(|k| k.1 == t.prefix && k.2 == 0),
+        "one kick is the {}-dword default prefix: {:?}",
+        t.prefix,
+        d.kicks
+    );
+}
+
+fn f(v: f32) -> u32 {
+    v.to_bits()
 }
 
 /* ---- the 16384-byte block -------------------------------------------------- */
 
 /// The vertex stage reads dword 0 and dword 4095 of a 16384-byte block by
 /// constant and by run-time index: the draw records with no error, its
-/// shared-register DMA holds the default prefix and the pair but no block
-/// dword, the pair points at a copy of the whole array, and the program,
-/// run over those registers and that memory, puts dword 0 and 4095 in
+/// shared-register DMA holds the default prefix and the pairs but no block
+/// dword, the block's pair is the bound buffer itself, and the program, run
+/// over those registers and that memory, puts dword 0 and 4095 in
 /// gl_Position.
 #[test]
 fn vertex_stage_reads_the_first_and_last_dword_of_a_16384_byte_block() {
     let _g = context();
-    let prog = link(VS_PLAIN, FS_PLAIN);
-    let sh = compile(SHC_STAGE_VERTEX, &vs_16k());
-    let (lo, prefix) = pair_of(sh);
-    let (arr, block_at) = stage_array(sh, 4096, 3);
-    assert!(arr.len() >= 4096, "the array holds the block");
-    *SWAP.lock().unwrap() = Some(Swap { stage: SHC_STAGE_VERTEX, sh, cpu: arr.as_ptr(), dwords: arr.len() as u16 });
-    let (err, rcs) = draw_triangle(prog);
-    assert_eq!(err, GL_NO_ERROR, "{:?}", logs());
-    assert_eq!(rcs, [0], "the back end recorded the draw: {:?}", logs());
-
-    let d = the_dma(lo, prefix, block_at);
-    let snap = pair_value(&d, lo);
-    for (k, &w) in arr.iter().enumerate() {
-        assert_eq!(mem_word(&d, snap + 4 * k as u64), w, "the snapshot's dword {k}");
-    }
-    assert_eq!(mem_word(&d, snap + 4 * block_at as u64), pat(0));
-    assert_eq!(mem_word(&d, snap + 4 * (block_at + 4095) as u64), pat(4095));
+    let prog = link(&vs_16k(), FS_PLAIN);
+    let ub = buffer(&pattern(4096));
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, ub) };
+    block_binding(prog, c"B", 0);
+    set_int(prog, c"ia", 0);
+    set_int(prog, c"ie", 3);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    assert_eq!(t.blocks, 1, "one block");
+    let d = the_dma(t);
+    assert_no_block_in_shared(&d, t);
+    assert_eq!(block_pair(&d, t, 0), buffer_gpu(ub), "the block's pair is the buffer's storage");
     let common = with_platform(|p| p.vs_common_bytes.clone());
     assert!(
-        common.iter().any(|&c| c >= 4 * (lo + 2) && (c as usize) <= 4 * SHARED_REGS),
-        "the vertex common store covers the pair and fits: {common:?}"
+        common.iter().any(|&c| c >= 4 * (t.lo + 2 + 2 * t.blocks) && (c as usize) <= 4 * SHARED_REGS),
+        "the vertex common store covers the pairs and fits: {common:?}"
     );
-
-    assert_eq!(run_vs(sh, &d), [pat(0), pat(4095), pat(0), pat(4095)], "a[0].x, e[3].w, a[ia].x, e[ie].w");
+    assert_eq!(run_vs(sh, &d, t), [pat(0), pat(4095), pat(0), pat(4095)], "a[0].x, e[3].w, a[ia].x, e[ie].w");
 }
 
 /// The same block in the fragment stage: the fragment DMA program carries
-/// the prefix and the pair, not the block, and the pair's memory holds
-/// dword 0 and 4095 where the program's reads look (array dword `a` and
-/// `a + 4095`).
+/// the prefix and the pairs, not the block, and the block's pair is the
+/// buffer, which holds dword 0 and 4095 at byte 0 and 16380.
 #[test]
 fn fragment_stage_pair_points_at_the_first_and_last_dword_of_a_16384_byte_block() {
     let _g = context();
-    let prog = link(VS_PLAIN, FS_PLAIN);
-    let sh = compile(SHC_STAGE_FRAGMENT, &fs_16k());
-    let (lo, prefix) = pair_of(sh);
-    let (arr, block_at) = stage_array(sh, 4096, 3);
-    *SWAP.lock().unwrap() = Some(Swap { stage: SHC_STAGE_FRAGMENT, sh, cpu: arr.as_ptr(), dwords: arr.len() as u16 });
-    let (err, rcs) = draw_triangle(prog);
-    assert_eq!(err, GL_NO_ERROR, "{:?}", logs());
-    assert_eq!(rcs, [0], "the back end recorded the draw: {:?}", logs());
-
-    let d = the_dma(lo, prefix, block_at);
-    let snap = pair_value(&d, lo);
-    assert_eq!(mem_word(&d, snap + 4 * block_at as u64), pat(0));
-    assert_eq!(mem_word(&d, snap + 4 * (block_at + 4095) as u64), pat(4095));
-    assert_eq!(mem_word(&d, snap + 4 * dword_off(sh, "ie") as u64), 3, "the default ie in the snapshot too");
+    let prog = link(VS_PLAIN, &fs_16k());
+    let ub = buffer(&pattern(4096));
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, ub) };
+    block_binding(prog, c"B", 0);
+    set_int(prog, c"ie", 3);
+    draw_triangle(prog);
+    let fs = yakogl::shaderc::online::SHC_ONLINE.compile.expect("the online back end compiles");
+    let sh: &'static mut ShcShader = Box::leak(Box::new(ShcShader::ZERO));
+    let mut log = [0 as c_char; 512];
+    let src = format!("{}\0", fs_16k());
+    // SAFETY: a NUL-terminated source, a real output, and a log of the size announced.
+    assert_eq!(unsafe { fs(SHC_STAGE_FRAGMENT, src.as_ptr() as *const c_char, sh, log.as_mut_ptr(), log.len()) }, 0);
+    let t = table_of(sh);
+    let d = the_dma(t);
+    assert_no_block_in_shared(&d, t);
+    let b = block_pair(&d, t, 0);
+    assert_eq!(b, buffer_gpu(ub), "the block's pair is the buffer's storage");
+    assert_eq!((mem_word(b), mem_word(b + 16380)), (pat(0), pat(4095)));
     let ie = dword_off(sh, "ie");
-    assert!(ie < prefix as usize, "the run-time index is in the shared prefix");
+    assert!(ie < t.prefix as usize, "the run-time index is in the shared prefix");
+    assert_eq!(d.shared[ie], 3, "ie in the shared prefix");
 }
 
-/// A stage array at the raised ceiling (MAX_STAGE_UNIFORM_DWORDS of the
-/// coming raise, 1536 + 12 * 4096 = 50688 dwords): the snapshot takes all
-/// of it, the shared registers still only the prefix and the pair.
+/// A default uniform declared after the block lies past the shared prefix:
+/// the code reads it from the flat array's snapshot, through the array's
+/// pair, and indexes the block with it.
 #[test]
-fn a_50688_dword_stage_array_draws_with_only_its_prefix_in_shared_registers() {
+fn a_default_past_the_prefix_is_read_from_the_array_snapshot() {
     let _g = context();
-    let prog = link(VS_PLAIN, FS_PLAIN);
-    let sh = compile(SHC_STAGE_VERTEX, &vs_16k());
-    let (lo, prefix) = pair_of(sh);
-    let (arr16, block_at) = stage_array(sh, 4096, 3);
-    let mut big = arr16.to_vec();
-    big.resize(50688, 0x5A5A_5A5A);
-    let big: &'static [u32] = Box::leak(big.into_boxed_slice());
-    *SWAP.lock().unwrap() = Some(Swap { stage: SHC_STAGE_VERTEX, sh, cpu: big.as_ptr(), dwords: 50688 });
-    let (err, rcs) = draw_triangle(prog);
-    assert_eq!(err, GL_NO_ERROR, "{:?}", logs());
-    assert_eq!(rcs, [0], "the back end recorded the draw: {:?}", logs());
-    let d = the_dma(lo, prefix, block_at);
-    let snap = pair_value(&d, lo);
-    assert_eq!(mem_word(&d, snap + 4 * 50687), 0x5A5A_5A5A, "the snapshot's last dword");
-    assert_eq!(run_vs(sh, &d), [pat(0), pat(4095), pat(0), pat(4095)]);
+    let vs = vs_reads(&format!("{BLOCK_16K}uniform int ib;\n"), ["a[ib].y", "e[3].w", "float(ib)", "0.0"]);
+    let prog = link(&vs, FS_PLAIN);
+    let ub = buffer(&pattern(4096));
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, ub) };
+    block_binding(prog, c"B", 0);
+    set_int(prog, c"ib", 7);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    let d = the_dma(t);
+    let ib = dword_off(sh, "ib");
+    assert!(ib >= t.prefix as usize, "ib (dword {ib}) is past the {}-dword prefix", t.prefix);
+    let snap = pair(&d, t, 0);
+    assert!((HEAP_GENERAL_BASE..HEAP_PDS_BASE).contains(&snap), "the array's pair 0x{snap:x} is a snapshot");
+    assert_eq!(mem_word(snap + 4 * ib as u64), 7, "the snapshot holds ib");
+    assert_eq!(run_vs(sh, &d, t), [pat(4 * 7 + 1), pat(4095), f(7.0), 0]);
 }
 
 /// A stage that declares the 16384-byte block and reads none of it (the
-/// planner's case: a block declared in both stages, read in one): the pair
-/// is laid out all the same, so the record carries its default prefix and
-/// `ubo_addr_off1` and the shared-register DMA carries no block dword --
-/// the whole-array rule (`uniform_sh_dwords == 0`) stays to stages that
-/// declare no block. The defaults before the block still reach the program
+/// planner's case: a block declared in both stages, read in one): the
+/// pairs are laid out all the same, the shared-register DMA carries no
+/// block dword, and the defaults before the block still reach the program
 /// through the shared prefix.
 #[test]
 fn a_stage_that_declares_a_block_it_never_reads_keeps_only_its_default_prefix_in_shared_registers() {
     let _g = context();
-    let prog = link(VS_PLAIN, FS_PLAIN);
-    let vs = format!(
-        "#version 300 es\nin vec4 p;\n{INDICES}{BLOCK_16K}\
-         void main() {{ gl_Position = p + vec4(float(ia), float(ie), 0.0, 0.0); }}\n"
-    );
-    let sh = compile(SHC_STAGE_VERTEX, &vs);
-    let (lo, prefix) = pair_of(sh);
-    assert_eq!(prefix, 2, "ia and ie, declared before the block");
-    let (arr, block_at) = stage_array(sh, 4096, 3);
-    *SWAP.lock().unwrap() = Some(Swap { stage: SHC_STAGE_VERTEX, sh, cpu: arr.as_ptr(), dwords: arr.len() as u16 });
-    let (err, rcs) = draw_triangle(prog);
-    assert_eq!(err, GL_NO_ERROR, "{:?}", logs());
-    assert_eq!(rcs, [0], "the back end recorded the draw: {:?}", logs());
-
-    /* one DMA program writes the pair, takes the 2-dword default prefix and
-    no block dword: `the_dma` checks the total and the pattern */
-    let d = the_dma(lo, prefix, block_at);
-    let snap = pair_value(&d, lo);
-    assert_eq!(mem_word(&d, snap + 4 * block_at as u64), pat(0), "the snapshot holds the block");
-    assert_eq!(mem_word(&d, snap + 4 * (block_at + 4095) as u64), pat(4095));
-    /* the program reads its defaults from the shared prefix, not from the
-    block: gl_Position = p(0) + (float(ia), float(ie), 0, 0) */
-    assert_eq!(run_vs(sh, &d), [0.0f32.to_bits(), 3.0f32.to_bits(), 0, 0]);
-}
-
-/* ---- through GL: a block the GL core links today -------------------------------- */
-
-/// A 256-byte block bound with glBindBufferRange and drawn through GL: the
-/// core's own flattened array is the snapshot the pair points at, and the
-/// program reads the block's first and last dword from it.
-#[test]
-fn a_256_byte_block_drawn_through_gl_reads_its_first_and_last_dword() {
-    let _g = context();
-    let prog = link(&vs_256(), FS_PLAIN);
-    let data: Vec<u8> = (0..64).flat_map(|k| pat(k).to_le_bytes()).collect();
-    // SAFETY: plain GL calls; every pointer outlives its call.
-    unsafe {
-        let mut ub = 0;
-        glGenBuffers(1, &mut ub);
-        glBindBuffer(GL_UNIFORM_BUFFER, ub);
-        glBufferData(GL_UNIFORM_BUFFER, 256, data.as_ptr() as *const c_void, GL_STATIC_DRAW);
-        glBindBufferRange(GL_UNIFORM_BUFFER, 0, ub, 0, 256);
-        glUniformBlockBinding(prog, glGetUniformBlockIndex(prog, c"B".as_ptr()), 0);
-        glUniform1i(glGetUniformLocation(prog, c"ia".as_ptr()), 0);
-        glUniform1i(glGetUniformLocation(prog, c"ie".as_ptr()), 15);
-    }
-    let (err, rcs) = draw_triangle(prog);
-    assert_eq!(err, GL_NO_ERROR, "{:?}", logs());
-    assert_eq!(rcs, [0], "the back end recorded the draw: {:?}", logs());
-    /* the linked program's vertex record, as the back end saw it */
-    let sh = compile(SHC_STAGE_VERTEX, &vs_256());
-    let (lo, prefix) = pair_of(sh);
-    let d = the_dma(lo, prefix, dword_off(sh, "a"));
-    pair_value(&d, lo);
-    assert_eq!(run_vs(sh, &d), [pat(0), pat(63), pat(0), pat(63)], "a[0].x, a[15].w, a[ia].x, a[ie].w");
+    let vs = vs_reads(&format!("{INDICES}{BLOCK_16K}"), ["float(ia)", "float(ie)", "0.0", "0.0"]);
+    let prog = link(&vs, FS_PLAIN);
+    let ub = buffer(&pattern(4096));
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, ub) };
+    block_binding(prog, c"B", 0);
+    set_int(prog, c"ia", 0);
+    set_int(prog, c"ie", 3);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    assert_eq!(t.prefix, 2, "ia and ie, declared before the block");
+    let d = the_dma(t);
+    assert_no_block_in_shared(&d, t);
+    assert_eq!(block_pair(&d, t, 0), buffer_gpu(ub));
+    assert_eq!(run_vs(sh, &d, t), [f(0.0), f(3.0), 0, 0]);
 }
 
 /// A program without uniform blocks is as before: one uniform kick of the
@@ -994,11 +997,8 @@ fn a_default_only_program_dmas_its_whole_array_and_no_pair() {
     let _g = context();
     let vs = "#version 300 es\nin vec4 p;\nuniform vec4 u[3];\nvoid main() { gl_Position = p + u[0] + u[2]; }\n";
     let prog = link(vs, FS_PLAIN);
-    let sh = compile(SHC_STAGE_VERTEX, vs);
+    let sh = draw_triangle(prog);
     assert_eq!(yakogl::shaderc::online::backend::pvr_ubo_addr_off1(sh), 0, "no ld, no pair");
-    let (err, rcs) = draw_triangle(prog);
-    assert_eq!(err, GL_NO_ERROR, "{:?}", logs());
-    assert_eq!(rcs, [0], "{:?}", logs());
     let dmas = with_platform(|p| p.dmas.clone());
     let n = sh.uniform_dwords as u32;
     let vs_dma: Vec<&Dma> = dmas.iter().filter(|d| d.kicks.iter().any(|k| k.1 == n && k.2 == 0)).collect();
@@ -1010,4 +1010,302 @@ fn a_default_only_program_dmas_its_whole_array_and_no_pair() {
     );
     assert_eq!(vs_dma[0].kicks.len(), 1, "one kick, the whole array, no pair: {:?}", vs_dma[0].kicks);
     assert_eq!(&vs_dma[0].shared[..12], &[0; 12], "u[0..3] as the core holds them (unset: zero)");
+}
+
+/* ---- issue #29062: the block is read where it is ------------------------------ */
+
+/// Mapbox's line program has a 16384-byte block (`vec4 properties[1024]`).
+/// Each of its draws cost 2.5 ms of CPU on the AM62P: the GL core copied
+/// the block word by word from the buffer (mapped non-cacheable there) into
+/// the stage array at every draw (`program::copy_block_member`). Three
+/// draws of such a program copy no block word on the CPU.
+#[test]
+fn three_draws_of_a_16384_byte_block_copy_no_block_word_on_the_cpu() {
+    let _g = context();
+    let vs = "#version 300 es\nin vec4 p;\nuniform int i;\n\
+              layout(std140) uniform Big { vec4 v[1024]; };\n\
+              void main() { gl_Position = p + vec4(v[0].x, v[1023].w, v[i].y, 0.0); }\n";
+    let prog = link(vs, FS_PLAIN);
+    let ub = buffer(&pattern(4096));
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, ub) };
+    block_binding(prog, c"Big", 0);
+    let before = block_words_copied();
+    for _ in 0..3 {
+        draw_triangle(prog);
+    }
+    assert_eq!(DRAWN.lock().unwrap().len(), 3, "three draws reached the back end");
+    assert_eq!(block_words_copied().wrapping_sub(before), 0, "block words the CPU copied in three draws");
+}
+
+/// glBufferSubData between two draws of one frame: the first draw still
+/// reads the old bytes, the second the new ones. The draw stamps the buffer
+/// (`draw_stamp`), so the write finds a pending kick and moves the buffer
+/// to new storage (`buffer::writable`); the old storage stays until the
+/// frame's kick completes.
+#[test]
+fn a_buffer_sub_data_between_two_draws_leaves_the_first_draw_its_bytes() {
+    let _g = context();
+    let prog = link(&vs_16k(), FS_PLAIN);
+    let ub = buffer(&pattern(4096));
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, ub) };
+    block_binding(prog, c"B", 0);
+    set_int(prog, c"ia", 0);
+    set_int(prog, c"ie", 3);
+    let sh = draw_triangle(prog);
+    let (first, last) = (0x1111_1111u32, 0x2222_2222u32);
+    // SAFETY: plain GL calls; the words outlive the calls.
+    unsafe {
+        glBindBuffer(GL_UNIFORM_BUFFER, ub);
+        glBufferSubData(GL_UNIFORM_BUFFER, 0, 4, (&first as *const u32).cast());
+        glBufferSubData(GL_UNIFORM_BUFFER, 16380, 4, (&last as *const u32).cast());
+    }
+    draw_triangle(prog);
+    let t = table_of(sh);
+    let ds = table_dmas(t);
+    assert_eq!(ds.len(), 2, "two draws, two tables");
+    let (b1, b2) = (block_pair(&ds[0], t, 0), block_pair(&ds[1], t, 0));
+    assert_ne!(b1, b2, "the write moved the buffer to new storage");
+    assert_eq!(b2, buffer_gpu(ub), "the second draw reads the buffer's new storage");
+    assert_eq!(run_vs(sh, &ds[0], t), [pat(0), pat(4095), pat(0), pat(4095)], "the first draw: the old bytes");
+    assert_eq!(run_vs(sh, &ds[1], t), [first, last, first, last], "the second draw: the new bytes");
+}
+
+/// Reads of one block member: the member's declaration in block B after a
+/// `uint mk` (byte 0), four reads, and the byte offsets the std140 rules
+/// give for them.
+struct Reads {
+    name: &'static str,
+    decl: &'static str,
+    reads: [&'static str; 4],
+    bytes: [u32; 4],
+}
+
+/// The std140 byte of element [c][r] of a matrix at byte `at`: a column
+/// (column_major) or a row (row_major) is 16 bytes, whatever its size.
+fn cm(at: u32, c: u32, r: u32) -> u32 {
+    at + 16 * c + 4 * r
+}
+fn rm(at: u32, c: u32, r: u32) -> u32 {
+    at + 16 * r + 4 * c
+}
+
+/// Draw each case with block B bound to a buffer of the pattern, `i` = 1:
+/// the program reads the pattern dword at each std140 byte.
+fn run_reads(cases: &[Reads]) {
+    for c in cases {
+        let _g = context();
+        let decls = format!("uniform int i;\nlayout(std140) uniform B {{ uint mk; {} }};\n", c.decl);
+        let prog = link(&vs_reads(&decls, c.reads), FS_PLAIN);
+        let ub = buffer(&pattern(64));
+        // SAFETY: plain GL call.
+        unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 1, ub) };
+        block_binding(prog, c"B", 1);
+        set_int(prog, c"i", 1);
+        let sh = draw_triangle(prog);
+        let t = table_of(sh);
+        let d = the_dma(t);
+        assert_eq!(block_pair(&d, t, 0), buffer_gpu(ub), "{}: in place", c.name);
+        let want = c.bytes.map(|b| pat(b as usize / 4));
+        assert_eq!(run_vs(sh, &d, t), want, "{}: {:?} at bytes {:?}", c.name, c.reads, c.bytes);
+    }
+}
+
+/// Matrices of both majors, square and not: a row_major matrix's element
+/// [c][r] is at row r, column c of the buffer.
+#[test]
+fn matrices_of_both_majors_read_their_std140_bytes() {
+    run_reads(&[
+        Reads {
+            name: "column_major mat4",
+            decl: "layout(column_major) mat4 m;",
+            reads: ["m[1][2]", "m[3][0]", "m[0][3]", "m[2][1]"],
+            bytes: [cm(16, 1, 2), cm(16, 3, 0), cm(16, 0, 3), cm(16, 2, 1)],
+        },
+        Reads {
+            name: "row_major mat4",
+            decl: "layout(row_major) mat4 m;",
+            reads: ["m[1][2]", "m[3][0]", "m[0][3]", "m[2][1]"],
+            bytes: [rm(16, 1, 2), rm(16, 3, 0), rm(16, 0, 3), rm(16, 2, 1)],
+        },
+        Reads {
+            name: "column_major mat2x3",
+            decl: "layout(column_major) mat2x3 m;",
+            reads: ["m[1][2]", "m[0][1]", "m[1][0]", "m[0][2]"],
+            bytes: [cm(16, 1, 2), cm(16, 0, 1), cm(16, 1, 0), cm(16, 0, 2)],
+        },
+        Reads {
+            name: "row_major mat2x3",
+            decl: "layout(row_major) mat2x3 m;",
+            reads: ["m[1][2]", "m[0][1]", "m[1][0]", "m[0][2]"],
+            bytes: [rm(16, 1, 2), rm(16, 0, 1), rm(16, 1, 0), rm(16, 0, 2)],
+        },
+        Reads {
+            name: "column_major mat3x2",
+            decl: "layout(column_major) mat3x2 m;",
+            reads: ["m[2][1]", "m[1][0]", "m[0][1]", "m[2][0]"],
+            bytes: [cm(16, 2, 1), cm(16, 1, 0), cm(16, 0, 1), cm(16, 2, 0)],
+        },
+        Reads {
+            name: "row_major mat3x2",
+            decl: "layout(row_major) mat3x2 m;",
+            reads: ["m[2][1]", "m[1][0]", "m[0][1]", "m[2][0]"],
+            bytes: [rm(16, 2, 1), rm(16, 1, 0), rm(16, 0, 1), rm(16, 2, 0)],
+        },
+        Reads {
+            name: "column_major mat2",
+            decl: "layout(column_major) mat2 m;",
+            reads: ["m[1][1]", "m[0][1]", "m[1][0]", "m[0][0]"],
+            bytes: [cm(16, 1, 1), cm(16, 0, 1), cm(16, 1, 0), cm(16, 0, 0)],
+        },
+        Reads {
+            name: "row_major mat2",
+            decl: "layout(row_major) mat2 m;",
+            reads: ["m[1][1]", "m[0][1]", "m[1][0]", "m[0][0]"],
+            bytes: [rm(16, 1, 1), rm(16, 0, 1), rm(16, 1, 0), rm(16, 0, 0)],
+        },
+    ]);
+}
+
+/// Arrays read at a run-time index (`i` = 1): a float array (stride 16), an
+/// array of mat3 of both majors (stride 48) and an array of structs
+/// (`S { vec3 a; float b; ivec2 c; }`: a at 0, b at 12, c at 16, stride
+/// 32), each next to a constant index.
+#[test]
+fn arrays_at_a_run_time_index_read_their_std140_bytes() {
+    run_reads(&[
+        Reads {
+            name: "float[5]",
+            decl: "float fa[5];",
+            reads: ["fa[i]", "fa[4]", "fa[i + 2]", "fa[0]"],
+            bytes: [16 + 16, 16 + 64, 16 + 48, 16],
+        },
+        Reads {
+            name: "column_major mat3[3]",
+            decl: "layout(column_major) mat3 ms[3];",
+            reads: ["ms[i][2][1]", "ms[i][0][0]", "ms[2][1][2]", "ms[i][1][0]"],
+            bytes: [cm(16 + 48, 2, 1), cm(16 + 48, 0, 0), cm(16 + 96, 1, 2), cm(16 + 48, 1, 0)],
+        },
+        Reads {
+            name: "row_major mat3[3]",
+            decl: "layout(row_major) mat3 ms[3];",
+            reads: ["ms[i][2][1]", "ms[i][0][0]", "ms[2][1][2]", "ms[i][1][0]"],
+            bytes: [rm(16 + 48, 2, 1), rm(16 + 48, 0, 0), rm(16 + 96, 1, 2), rm(16 + 48, 1, 0)],
+        },
+        Reads {
+            name: "S[3]",
+            decl: "S s[3];",
+            reads: ["s[i].b", "s[i].a.y", "intBitsToFloat(s[i].c.y)", "s[2].a.z"],
+            bytes: [16 + 32 + 12, 16 + 32 + 4, 16 + 32 + 20, 16 + 64 + 8],
+        },
+    ]);
+}
+
+/// Bools are any non-zero word in the buffer: 2, 7 and 1 read true, 0
+/// false, as a condition, as a float and in a vector compare.
+#[test]
+fn bools_read_true_for_any_non_zero_word() {
+    let _g = context();
+    let decls = "layout(std140) uniform B { uint mk; bool b0; bool b1; bvec3 bv; };\n";
+    let reads = ["b0 ? 1.0 : 0.5", "float(b1)", "float(bv.x)", "bv == bvec3(true, false, true) ? 1.0 : 0.5"];
+    let prog = link(&vs_reads(decls, reads), FS_PLAIN);
+    /* b0 at byte 4, b1 at 8, bv at 16 (a bvec3 is 16-aligned) */
+    let mut w = pattern(8);
+    (w[1], w[2], w[4], w[5], w[6]) = (2, 0, 7, 0, 1);
+    let ub = buffer(&w);
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 2, ub) };
+    block_binding(prog, c"B", 2);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    let d = the_dma(t);
+    assert_eq!(block_pair(&d, t, 0), buffer_gpu(ub));
+    assert_eq!(run_vs(sh, &d, t), [f(1.0), f(0.0), f(1.0), f(1.0)]);
+}
+
+/// A range at an offset that holds the whole block is read in place: the
+/// pair is the buffer's address plus the offset.
+#[test]
+fn a_whole_block_range_at_an_offset_is_read_in_place() {
+    let _g = context();
+    let prog = link(&vs_reads(&format!("{INDICES}{BLOCK_256}"), ["a[0].x", "a[15].w", "a[ia].x", "a[ie].w"]), FS_PLAIN);
+    let ub = buffer(&pattern(128));
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferRange(GL_UNIFORM_BUFFER, 0, ub, 256, 256) };
+    block_binding(prog, c"B", 0);
+    set_int(prog, c"ia", 0);
+    set_int(prog, c"ie", 15);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    let d = the_dma(t);
+    assert_eq!(block_pair(&d, t, 0), buffer_gpu(ub) + 256, "the range itself");
+    assert_eq!(run_vs(sh, &d, t), [pat(64), pat(127), pat(64), pat(127)]);
+}
+
+/// A range shorter than the block: the back end reads a copy of the range
+/// followed by zeros, so a read past the range reads 0 and never leaves the
+/// copy. The copy is the one place a block's bytes are copied at a draw.
+#[test]
+fn a_short_range_reads_zero_past_its_end() {
+    let _g = context();
+    let prog = link(&vs_reads(&format!("{INDICES}{BLOCK_256}"), ["a[0].x", "a[3].w", "a[4].x", "a[ie].w"]), FS_PLAIN);
+    let ub = buffer(&pattern(128));
+    /* 64 bytes from byte 64: a[0..4] of the block's 16 elements */
+    // SAFETY: plain GL call.
+    unsafe { glBindBufferRange(GL_UNIFORM_BUFFER, 0, ub, 64, 64) };
+    block_binding(prog, c"B", 0);
+    set_int(prog, c"ie", 15);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    let d = the_dma(t);
+    let b = block_pair(&d, t, 0);
+    let buf = buffer_gpu(ub);
+    assert!(!(buf..buf + 512).contains(&b), "a copy, not the buffer: 0x{b:x}");
+    assert_eq!((mem_word(b), mem_word(b + 60), mem_word(b + 64), mem_word(b + 252)), (pat(16), pat(31), 0, 0));
+    assert_eq!(run_vs(sh, &d, t), [pat(16), pat(31), 0, 0]);
+}
+
+/// A block with no buffer bound to its binding point reads zeros.
+#[test]
+fn an_unbound_block_reads_zero() {
+    let _g = context();
+    let prog = link(&vs_reads(&format!("{INDICES}{BLOCK_256}"), ["a[0].x", "a[15].w", "a[ie].y", "1.0"]), FS_PLAIN);
+    block_binding(prog, c"B", 7);
+    set_int(prog, c"ie", 9);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    let d = the_dma(t);
+    let b = block_pair(&d, t, 0);
+    assert_eq!((mem_word(b), mem_word(b + 252)), (0, 0));
+    assert_eq!(run_vs(sh, &d, t), [0, 0, 0, f(1.0)]);
+}
+
+/// Two blocks in one stage: each pair is its own buffer, in the order of
+/// the stage's block table.
+#[test]
+fn two_blocks_read_each_from_its_own_buffer() {
+    let _g = context();
+    let decls = "layout(std140) uniform P { vec4 x[4]; };\nlayout(std140) uniform Q { uint q0; float q1; };\n";
+    let prog = link(&vs_reads(decls, ["x[3].z", "q1", "x[0].x", "uintBitsToFloat(q0)"]), FS_PLAIN);
+    let up = buffer(&pattern(16));
+    /* Q's data size is 16 bytes (a std140 block rounds up to a vec4) */
+    let uq = buffer(&[0x0BAD_F00D, 0x0C0F_FEE0, 0, 0]);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glBindBufferBase(GL_UNIFORM_BUFFER, 3, up);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 4, uq);
+    }
+    block_binding(prog, c"P", 3);
+    block_binding(prog, c"Q", 4);
+    let sh = draw_triangle(prog);
+    let t = table_of(sh);
+    assert_eq!(t.blocks, 2);
+    let d = the_dma(t);
+    let mut got = [block_pair(&d, t, 0), block_pair(&d, t, 1)];
+    got.sort();
+    let mut want = [buffer_gpu(up), buffer_gpu(uq)];
+    want.sort();
+    assert_eq!(got, want, "one pair per block, each its buffer");
+    assert_eq!(run_vs(sh, &d, t), [pat(14), 0x0C0F_FEE0, pat(0), 0x0BAD_F00D]);
 }

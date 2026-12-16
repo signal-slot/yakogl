@@ -1271,6 +1271,38 @@ impl GlesTextureBind {
     }
 }
 
+/// The uniform blocks one stage of a draw can read in place
+/// ([`GlesDraw::vs_ubos`]): ES 3.0's `MAX_VERTEX_UNIFORM_BLOCKS` and
+/// `MAX_FRAGMENT_UNIFORM_BLOCKS`, twelve, which the GL core reports. A
+/// compile whose stage declares more blocks than this is refused.
+pub const GLES_MAX_STAGE_UBOS: usize = 12;
+
+/// `struct gles_ubo`: the range bound to one uniform block of a stage whose
+/// code reads the block in place from memory
+/// (docs/notes/pvr-ubo-memory-load.md §9). All zero for a block with no
+/// buffer bound.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlesUbo {
+    /// Device address of the bound range's first byte (the buffer's
+    /// storage plus the binding's offset); 0 when the storage has none.
+    pub gpu: u64,
+    /// The same bytes for the CPU; null when the storage has no CPU view.
+    pub cpu: *const c_void,
+    /// Bytes of the bound range: the binding's size, or the buffer's from
+    /// the offset for glBindBufferBase, cut at the buffer's end.
+    pub bytes: u32,
+    /// The block's std140 size (`ShcBlock::data_size`): every byte the code
+    /// may read lies below it. A range shorter than this, or one with no
+    /// device address, is read from a copy the back end makes, zero past
+    /// the range.
+    pub size: u32,
+}
+
+impl GlesUbo {
+    pub const ZERO: GlesUbo = GlesUbo { gpu: 0, cpu: core::ptr::null(), bytes: 0, size: 0 };
+}
+
 /// `struct gles_draw`: the fully resolved draw the backend renders. Field
 /// documentation lives in `src/backend.h`.
 #[repr(C)]
@@ -1541,6 +1573,21 @@ pub struct GlesDraw {
     /// the samples of several 4x colour attachments of one draw (the V3D).
     pub target_ids: [u32; GLES_MAX_TARGETS],
     pub target_gens: [u32; GLES_MAX_TARGETS],
+    /// The ranges bound to each uniform block of the vertex and fragment
+    /// stage, when that stage's code reads its blocks in place
+    /// (`shaderc::block_reads_in_place`): entry `k` is block `k` of the
+    /// stage's block table (`shaderc::uniform_blocks`), `num_*_ubos` of
+    /// them, the table's length. 0 entries for a stage whose code reads
+    /// block members from its uniform array, as every GPU but the
+    /// PowerVR's does; the GL core then copied the members there. A buffer
+    /// whose range is here is stamped with the draw's kick
+    /// (`GlBuffer::last_use`), so a write to it before the kick completes
+    /// goes to fresh storage and the draw reads the bytes it was drawn
+    /// with.
+    pub vs_ubos: [GlesUbo; GLES_MAX_STAGE_UBOS],
+    pub fs_ubos: [GlesUbo; GLES_MAX_STAGE_UBOS],
+    pub num_vs_ubos: u8,
+    pub num_fs_ubos: u8,
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1660,6 +1707,10 @@ impl GlesDraw {
         target_gen: 0,
         target_ids: [0; GLES_MAX_TARGETS],
         target_gens: [0; GLES_MAX_TARGETS],
+        vs_ubos: [GlesUbo::ZERO; GLES_MAX_STAGE_UBOS],
+        fs_ubos: [GlesUbo::ZERO; GLES_MAX_STAGE_UBOS],
+        num_vs_ubos: 0,
+        num_fs_ubos: 0,
     };
 }
 

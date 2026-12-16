@@ -29,6 +29,7 @@ use super::draw;
 use super::refusal::{self, Refused};
 use super::shader::{self, copy_out_text, log_text, INFO_LOG_SIZE};
 use super::types::*;
+use crate::backend::GlesDraw;
 use crate::shaderc::{
     self, packing, ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcShader, ShcUniform, SHC_ATTRIB_NO_LOCATION,
     SHC_MAX_DECLARED_ATTRIBS, SHC_UNIFORM_NO_BLOCK,
@@ -818,35 +819,53 @@ pub unsafe extern "C" fn glUniformBlockBinding(
     bl.b[uniformBlockIndex as usize].binding = uniformBlockBinding as u8;
 }
 
+/// The range bound to binding point `binding` of `c`'s uniform buffers:
+/// the buffer's slot, the range's first byte in its storage and its length
+/// (the binding's size, or the buffer's from the offset for
+/// glBindBufferBase, cut at the buffer's end). `None` when the binding
+/// holds no buffer.
+fn bound_range(c: &GlContext, binding: u8) -> Option<(usize, usize, usize)> {
+    let bind = context::uniform_buffers(c)[usize::from(binding)];
+    let o = context::objects(c.group);
+    let buf = o.buffers.get(bind.buffer as usize).filter(|x| x.used && bind.buffer != 0)?;
+    let whole = buf.size.max(0) as usize;
+    let start = (bind.offset.max(0) as usize).min(whole);
+    let len = if bind.size > 0 { (bind.size as usize).min(whole - start) } else { whole - start };
+    Some((bind.buffer as usize, start, len))
+}
+
 /// Before a draw: each active uniform block of `program`, read from the
 /// range bound to its binding point, into the block's rows in each stage's
 /// default block -- element by element, column by column, a row-major
 /// matrix transposed, as glUniform* would have written them. A block whose
 /// binding point holds no buffer (or one the CPU cannot read) leaves its
 /// rows as they are, and so does a member past the bound range.
-pub(super) fn fill_uniform_blocks(c: &mut GlContext, program: GLuint) {
+///
+/// Only the stages `fill` names (`[vertex, fragment]`): a stage whose code
+/// reads its blocks in place gets the bound ranges instead
+/// ([`bind_uniform_blocks`]), and copying them would be wasted work -- on
+/// the AM62P an uncached read of every word at every draw (issue #29062).
+pub(super) fn fill_uniform_blocks(c: &mut GlContext, program: GLuint, fill: [bool; 2]) {
     let bl = program_blocks(c.group, program);
-    if bl.count == 0 {
+    if bl.count == 0 || fill == [false, false] {
         return;
     }
-    let ubo = *context::uniform_buffers(c);
     let o = context::objects(c.group);
     let p = &o.programs[obj_index(program)];
     let (vs_ptr, vs_cap) = (p.vs_uniforms, p.vs_uniform_cap as usize);
     let (fs_ptr, fs_cap) = (p.fs_uniforms, p.fs_uniform_cap as usize);
     for b in &bl.b[..usize::from(bl.count)] {
-        let bind = ubo[usize::from(b.binding)];
-        let Some(buf) = o.buffers.get(bind.buffer as usize).filter(|x| x.used && bind.buffer != 0) else { continue };
+        let Some((bi, start, len)) = bound_range(c, b.binding) else { continue };
+        let buf = &o.buffers[bi];
         if buf.mem.cpu.is_null() {
             continue;
         }
-        let whole = buf.size.max(0) as usize;
-        let start = (bind.offset.max(0) as usize).min(whole);
-        let len = if bind.size > 0 { (bind.size as usize).min(whole - start) } else { whole - start };
-        // SAFETY: the buffer's storage is `size` bytes the CPU can read.
+        // SAFETY: the buffer's storage is `size` bytes the CPU can read, and
+        // `start + len` is at most that (`bound_range`).
         let data = unsafe { core::slice::from_raw_parts((buf.mem.cpu as *const u8).add(start), len) };
-        for (sh, k, ptr, cap) in [(&p.rvs, b.vs, vs_ptr, vs_cap), (&p.rfs, b.fs, fs_ptr, fs_cap)] {
-            if k == 0 || ptr.is_null() {
+        let stages = [(&p.rvs, b.vs, vs_ptr, vs_cap, fill[0]), (&p.rfs, b.fs, fs_ptr, fs_cap, fill[1])];
+        for (sh, k, ptr, cap, wanted) in stages {
+            if !wanted || k == 0 || ptr.is_null() {
                 continue;
             }
             let t = shaderc::uniform_blocks(sh);
@@ -863,77 +882,111 @@ pub(super) fn fill_uniform_blocks(c: &mut GlContext, program: GLuint) {
     }
 }
 
-/// One block member from its std140 place in `data` into its default-block
-/// row: `(columns, rows)` of the type, each element at the row's own stride
-/// (a column padded to its vector's alignment, as `reflect` lays rows out).
-fn copy_block_member(data: &[u8], m: &shaderc::ShcBlockMember, row: &ShcUniform, block: &mut [u32]) {
-    let (cols, rows) = gl_type_shape(m.gl_type);
-    let n = usize::from(m.array_size.max(1));
-    let el_dw = usize::from(row.dwords) / n.max(1);
-    /* a column of R rows is strided to 2 dwords for R = 2, else 4 */
-    let col_dw = if cols > 1 {
-        if rows == 2 {
-            2
-        } else {
-            4
-        }
-    } else {
-        rows
-    };
-    let read =
-        |at: usize| -> Option<u32> { data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])) };
-    /* a bool is any non-zero word in the buffer, and 0 / [`UNIFORM_TRUE`]
-     * in the block, as glUniform*i writes it */
-    let boolean = matches!(u32::from(m.gl_type), GL_BOOL | GL_BOOL_VEC2 | GL_BOOL_VEC3 | GL_BOOL_VEC4);
-    for e in 0..n {
-        let base = m.offset as usize + e * m.array_stride as usize;
-        for c in 0..cols {
-            for r in 0..rows {
-                let at = if cols > 1 {
-                    if m.row_major {
-                        base + r * m.matrix_stride as usize + c * 4
-                    } else {
-                        base + c * m.matrix_stride as usize + r * 4
-                    }
-                } else {
-                    base + r * 4
-                };
-                let Some(v) = read(at) else { continue };
-                let v = if !boolean {
-                    v
-                } else if v != 0 {
-                    UNIFORM_TRUE
-                } else {
-                    0
-                };
-                let dst = usize::from(row.dword_off) + e * el_dw + c * col_dw + r;
-                if let Some(slot) = block.get_mut(dst) {
-                    *slot = v;
-                }
+/// Before a draw, for each stage whose code reads its uniform blocks in
+/// place (`in_place`, `[vertex, fragment]`; docs/notes/pvr-ubo-memory-load.md
+/// §9): the range bound to each of the stage's blocks into `d.vs_ubos` /
+/// `d.fs_ubos`, at the block's place in the stage's block table, and every
+/// buffer named there stamped with the draw's kick, as a vertex buffer is:
+/// a write to it before the kick completes then moves the buffer to fresh
+/// storage (`buffer::writable`), and the draw reads the bytes it was drawn
+/// with. The other stages get no entry.
+pub(super) fn bind_uniform_blocks(c: &mut GlContext, program: GLuint, d: &mut GlesDraw, in_place: [bool; 2]) {
+    use crate::backend::{GlesUbo, GLES_MAX_STAGE_UBOS};
+    d.vs_ubos = [GlesUbo::ZERO; GLES_MAX_STAGE_UBOS];
+    d.fs_ubos = [GlesUbo::ZERO; GLES_MAX_STAGE_UBOS];
+    d.num_vs_ubos = 0;
+    d.num_fs_ubos = 0;
+    if in_place == [false, false] {
+        return;
+    }
+    let p = &context::objects(c.group).programs[obj_index(program)];
+    let (vt, ft) = (shaderc::uniform_blocks(&p.rvs), shaderc::uniform_blocks(&p.rfs));
+    /* every block of the stage, bound or not, with its size: the back end
+     * reads an unbound one from zeros of that size (the chain refuses a
+     * stage of more blocks than GLES_MAX_STAGE_UBOS) */
+    for (t, ubos, n, wanted) in
+        [(&vt, &mut d.vs_ubos, &mut d.num_vs_ubos, in_place[0]), (&ft, &mut d.fs_ubos, &mut d.num_fs_ubos, in_place[1])]
+    {
+        if wanted {
+            *n = t.blocks.len().min(GLES_MAX_STAGE_UBOS) as u8;
+            for (u, blk) in ubos.iter_mut().zip(t.blocks) {
+                u.size = blk.data_size;
             }
+        }
+    }
+    let bl = program_blocks(c.group, program);
+    for b in &bl.b[..usize::from(bl.count)] {
+        let Some((bi, start, len)) = bound_range(c, b.binding) else { continue };
+        let group = c.group;
+        let buf = &mut context::objects(group).buffers[bi];
+        let mut named = false;
+        for (k, t, ubos, wanted) in [(b.vs, &vt, &mut d.vs_ubos, in_place[0]), (b.fs, &ft, &mut d.fs_ubos, in_place[1])]
+        {
+            let Some(i) = usize::from(k).checked_sub(1).filter(|&i| wanted && i < GLES_MAX_STAGE_UBOS) else {
+                continue;
+            };
+            let Some(blk) = t.blocks.get(i) else { continue };
+            ubos[i] = GlesUbo {
+                gpu: if buf.mem.gpu == 0 { 0 } else { buf.mem.gpu + start as u64 },
+                cpu: if buf.mem.cpu.is_null() {
+                    core::ptr::null()
+                } else {
+                    // SAFETY: `start` is inside the buffer's storage (`bound_range`).
+                    unsafe { (buf.mem.cpu as *const u8).add(start) as *const core::ffi::c_void }
+                },
+                bytes: u32::try_from(len).unwrap_or(u32::MAX),
+                size: blk.data_size,
+            };
+            named = true;
+        }
+        if named {
+            buf.last_use = draw::draw_stamp(draw::StampAt::Buffer { group, bi: bi as u16 });
         }
     }
 }
 
-/// `(columns, rows)` of a GL uniform type: a scalar is (1, 1), a vecN
-/// (1, N), a matCxR (C, R).
-pub(crate) fn gl_type_shape(t: u16) -> (usize, usize) {
-    match u32::from(t) {
-        GL_FLOAT_VEC2 | GL_INT_VEC2 | GL_UNSIGNED_INT_VEC2 | GL_BOOL_VEC2 => (1, 2),
-        GL_FLOAT_VEC3 | GL_INT_VEC3 | GL_UNSIGNED_INT_VEC3 | GL_BOOL_VEC3 => (1, 3),
-        GL_FLOAT_VEC4 | GL_INT_VEC4 | GL_UNSIGNED_INT_VEC4 | GL_BOOL_VEC4 => (1, 4),
-        GL_FLOAT_MAT2 => (2, 2),
-        GL_FLOAT_MAT3 => (3, 3),
-        GL_FLOAT_MAT4 => (4, 4),
-        GL_FLOAT_MAT2x3 => (2, 3),
-        GL_FLOAT_MAT2x4 => (2, 4),
-        GL_FLOAT_MAT3x2 => (3, 2),
-        GL_FLOAT_MAT3x4 => (3, 4),
-        GL_FLOAT_MAT4x2 => (4, 2),
-        GL_FLOAT_MAT4x3 => (4, 3),
-        _ => (1, 1),
+/// Words [`copy_block_member`] has written from a bound uniform buffer into
+/// a stage's flat array since the library started (wrapping). Each one is a
+/// CPU read of the buffer's storage at a draw; on the AM62P that storage is
+/// mapped non-cacheable, so a stage whose code reads its block members in
+/// place (`shaderc::block_reads_in_place`) must add none
+/// (tests/pvr_ubo_draw_16k.rs, issue #29062).
+static BLOCK_WORDS_COPIED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// [`BLOCK_WORDS_COPIED`].
+pub fn block_words_copied() -> u32 {
+    BLOCK_WORDS_COPIED.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// One block member from its std140 place in `data` into its default-block
+/// row: each dword of the row from the byte
+/// [`ShcBlockMember::byte_of`](shaderc::ShcBlockMember::byte_of) names (an
+/// element at the row's own stride, a column padded to its vector's
+/// alignment, a row-major matrix transposed, as `reflect` lays rows out). A
+/// dword the bound range does not hold whole is left as it is.
+fn copy_block_member(data: &[u8], m: &shaderc::ShcBlockMember, row: &ShcUniform, block: &mut [u32]) {
+    /* a bool is any non-zero word in the buffer, and 0 / [`UNIFORM_TRUE`]
+     * in the block, as glUniform*i writes it */
+    let boolean = matches!(u32::from(m.gl_type), GL_BOOL | GL_BOOL_VEC2 | GL_BOOL_VEC3 | GL_BOOL_VEC4);
+    for rel in 0..u32::from(row.dwords) {
+        let Some(at) = m.byte_of(row.dwords, rel).map(|b| b as usize) else { continue };
+        let Some(b) = data.get(at..).and_then(|d| d.get(..4)) else { continue };
+        let v = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        let v = if !boolean {
+            v
+        } else if v != 0 {
+            UNIFORM_TRUE
+        } else {
+            0
+        };
+        if let Some(slot) = block.get_mut(usize::from(row.dword_off) + rel as usize) {
+            *slot = v;
+            BLOCK_WORDS_COPIED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
+
+pub(crate) use crate::shaderc::gl_type_shape;
 
 /// The GL name and array size of one active uniform.
 ///

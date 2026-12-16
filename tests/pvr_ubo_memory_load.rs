@@ -20,12 +20,13 @@
 //!
 //! Since `ubo-chain` the online chain reads block members with `ld`, so the
 //! 16384-byte block compiles and links: its 4096 dwords stay in memory, and
-//! only the default prefix and the address pair are shared registers. The
+//! only the default prefix and the address pairs are shared registers. The
 //! `ld` cases also check the record's `ubo_addr_off1`
 //! (`backend::pvr_ubo_addr_off1`, until `ShcShader` carries the field): the
-//! `add64_32` reads the pair's low dword there, and at a constant index one
-//! `ld` window covers the dword read. Whether the back end writes the pair
-//! is `ubo-backend`'s (tests/pvr_ubo_draw_16k.rs).
+//! first pair there is the stage array's, block B's follows it (§9), a
+//! member's `add64_32` reads block B's pair, and at a constant index one
+//! `ld` window covers the member's std140 byte in the bound range. Whether
+//! the back end writes the pairs is tests/pvr_ubo_draw_16k.rs's.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_ubo_memory_load
@@ -260,31 +261,31 @@ fn groups(listing: &str) -> Vec<String> {
     out
 }
 
-/// The `add64_32` reads the address pair's low dword from shared register
+/// Some `add64_32` reads an address pair's low dword from shared register
 /// `pair` (an operand below sh256 is named directly), and adds a constant
 /// `k` such that one `ld` window `[k, k + 4 * burst)` covers byte `off`:
 /// `k` an `imm32` the program loads into the sum's offset operand, or the
-/// value of the constant register it names (`prepare::const_reg`).
+/// value of the constant register such a sum names (`prepare::const_reg`).
 fn assert_ld_window(l: &str, pair: u16, off: u32, case: &str) {
     use yakogl::shaderc::online::powervr::prepare::const_reg;
     let gs = groups(l);
-    let add = gs
-        .iter()
-        .find(|g| g.lines().any(|x| is_op(x, "add64_32")))
-        .unwrap_or_else(|| panic!("{case}: no add64_32:\n{l}"));
-    let lo = add.lines().find(|x| x.trim_start().starts_with("lower_src:")).expect("an add64_32 reads sources");
-    assert_eq!(
-        (field(lo, "sb0").as_deref(), field(lo, "s0")),
-        (Some("shared"), Some(pair.to_string())),
-        "{case}: the sum's low dword is not sh{pair}:\n{add}"
-    );
-    let special = (field(lo, "sb2").as_deref() == Some("special")).then(|| field(lo, "s2")).flatten();
+    let mut specials = Vec::new();
+    let mut reads_pair = false;
+    for add in gs.iter().filter(|g| g.lines().any(|x| is_op(x, "add64_32"))) {
+        let lo = add.lines().find(|x| x.trim_start().starts_with("lower_src:")).expect("an add64_32 reads sources");
+        if (field(lo, "sb0").as_deref(), field(lo, "s0")) != (Some("shared"), Some(pair.to_string())) {
+            continue;
+        }
+        reads_pair = true;
+        if field(lo, "sb2").as_deref() == Some("special") {
+            specials.extend(field(lo, "s2"));
+        }
+    }
+    assert!(reads_pair, "{case}: no add64_32 reads the pair at sh{pair}:\n{l}");
     let imms: Vec<u32> = gs.iter().filter_map(|g| field(g, "imm32")?.parse().ok()).collect();
     let burst = gs.iter().filter_map(|g| field(g, "burstlen")?.parse::<u32>().ok()).max().unwrap_or(0);
-    let added = |k: u32| match &special {
-        Some(r) => const_reg(k).is_some_and(|c| c.to_string() == *r),
-        None => imms.contains(&k),
-    };
+    let added =
+        |k: u32| imms.contains(&k) || specials.iter().any(|r| const_reg(k).is_some_and(|c| c.to_string() == *r));
     assert!(
         (off.saturating_sub(4 * burst - 4)..=off).step_by(4).any(added),
         "{case}: no ld window of {burst} dwords covers byte {off}:\n{l}"
@@ -369,16 +370,17 @@ fn ld_then_wdf(stage: u32, src: &str, case: &str, offset: Option<u32>) {
     assert!(ld < wdf, "{case}: wdf before the ld:\n{l}");
     assert_ne!(off1, 0, "{case}: the record names no address pair");
     // The block's 4096 dwords stay in memory: the shared registers hold the
-    // default prefix (`uniform_sh_dwords`) and the pair right after it, no
-    // sampler descriptor before them. `i` is declared after the block, so its
-    // row is past the block's: the prefix is empty and `i` is read with ld
-    // too.
-    assert_eq!((prefix, off1 - 1), (0, 0), "{case}: the shared prefix and the pair");
+    // default prefix (`uniform_sh_dwords`) and the pairs right after it, no
+    // sampler descriptor before them: the array's pair at sh0, block B's at
+    // sh2. `i` is declared after the block, so its row is past the block's:
+    // the prefix is empty and `i` is read with ld from the array.
+    assert_eq!((prefix, off1 - 1), (0, 0), "{case}: the shared prefix and the pairs");
     if let Some(off) = offset {
-        // The ld's address is the pair at ubo_addr_off1 - 1 plus a constant
-        // byte offset; a vec4 member is one 4-dword burst from its start, so
-        // the window covers `off` (0 for the first dword, 16380 for the last).
-        assert_ld_window(&l, off1 - 1, off, case);
+        // The member's ld address is block B's pair plus a constant byte
+        // offset into the bound range (§9); a vec4 member is one 4-dword
+        // burst from its start, so the window covers `off` (0 for the first
+        // dword, 16380 for the last).
+        assert_ld_window(&l, off1 - 1 + 2, off, case);
     }
 }
 
