@@ -77,9 +77,10 @@ of varying lanes) take these forms. The selects are made in `vectorise`'s
 pair arms, which record no operand production, so `ADMITTED` does not
 change.
 
-## Cel fs fea0: the `&&` of two compares as a select's mask (plan #508 study-op-cel)
+## Cel fs fea0: the `&&` of two compares as a select's mask (plan #508 study-op-cel, fix-op-cel)
 
-Design only; no compiler code changes with this section. The references are
+The design is study-op-cel's; fix-op-cel lowered it ("The lowering" below)
+and fea0 compiles. The references are
 Mesa 26.2.1 on drm-shim (`tools/mali/drm_shim_ref.sh run ... --uniform-values`,
 then `pan_ref_diff.py extract --draw`), original reductions with no glmark2
 text: `tools/mali/testdata/gm2_celop_1..4`.
@@ -131,105 +132,95 @@ before the first select that reads the mask (`nir_move_comparisons`).
 another lane of lit arithmetic across the `if`s. This is mali-fragcolor-lane.md's
 CMP_PAIR.
 
-### The rule
+### The lowering (fix-op-cel)
 
-1. **The mask of `iand(c1, c2)`.** `c1` and `c2` are two fp16 compares, each
-   one the select arms already take alone (today: `plain_cmp`'s). The mask
-   is a lone node `Iand` of the two lone compare nodes (`mask_node` for
-   each), emitted as `LSHIFT_AND.v2i16 m, c1.h00, 0x0.b00, c2`. Place the
-   compares and the `Iand` where the first select that reads them stands.
-   `plain_cmp`, `mask_node` and `cmp_node` should take this form in the same
-   places they take one compare. The `vsel` walk (`walk_if16`'s `whole`)
-   and `vsel_select` / `vsel_operand` / `const_select` then see the `&&` as
-   a plain compare.
-2. **Order.** The `iand`'s sources keep the front end's order: the `&&`'s
-   left compare is the `.h00` operand. The same mask is made once for all
-   the selects that read it (`nir_opt_cse`), as `cmp_node` already does for
-   one compare.
-3. **The compares inside the `&&` are single lanes** (plan #508
-   cel-and-lanes, `mates.rs` `mates`). gm2_celop_2's `Normal.x * Normal.y`
-   was paired with the first `if`'s dot term `Normal.z * Normal.z`: `mates`
-   took any two lanes of one varying as shared sources. Mesa's
-   `nir_opt_vectorize` (`alu_srcs_equal`, `swizzle[0] & ~1`) shares two
-   lanes of one vector only in one aligned pair, so z (pair 1) and x (pair
-   0) are not shared and Mesa builds each product alone (`FMA.v2f16 r2,
-   r1.h00, r1.h00, 0x0.neg` of the dot, `FMA.v2f16 r0, r0^.h00, r0^.h11,
-   0x0.neg` of the `&&`'s product). `mates` now asks for the aligned pair
-   when either operation is an operand of a compare inside an `&&`, as it
-   already did for `min` and `max`.
-4. **A select of one lane on the `&&` with computed sides** (`lane_tree`'s
+Six changes in `nir_fs/`, each checked by `tests/mali_gm2_cel_operand.rs`
+(1 to 3 landed first as plan #508 cel-iand and cel-and-lanes, 4 to 6 as
+fix-op-cel):
+
+1. **The mask of `iand(c1, c2)`** (`lane_tree.rs` `and_cmps`,
+   `mask_node`). Two 16-bit fp16 compares' masks anded are one lone node
+   `Iand` of the two lone compare nodes, emitted as `LSHIFT_AND.v2i16 m,
+   c1.h00, 0x0.b00, c2`, the `&&`'s left compare first (the `iand`'s sources
+   keep the front end's order). The compares and the `iand` stand where the
+   `iand` does (its own key), not where the select does: Mesa's
+   `nir_move_comparisons` moves the compares down to the `iand`, which it
+   does not move, and the `iand` is before the blend of the `if`.
+   gm2_celop_4 shows it: the compare's 0.6 is pushed before the blend's 0.8
+   (`FCMP_OR.v2f16.lt.m1 r2, u6.w0, ..`, `MOV.i32 r2, u6.w1`). `plain_cmp`
+   takes the `&&` of two compares it takes alone; two constant sides keep
+   the BOOL_AND arm (gm2_nbshrf_2).
+2. **The compares inside the `&&` are single lanes** (`mates.rs` `mates`).
+   gm2_celop_2's `Normal.x * Normal.y` was paired with the first `if`'s dot
+   term `Normal.z * Normal.z`: `mates` took any two lanes of one varying as
+   shared sources. Mesa's `nir_opt_vectorize` (`alu_srcs_equal`,
+   `swizzle[0] & ~1`) shares two lanes of one vector only in one aligned
+   pair, so z (pair 1) and x (pair 0) are not shared and Mesa builds each
+   product alone (`FMA.v2f16 r2, r1.h00, r1.h00, 0x0.neg` of the dot,
+   `FMA.v2f16 r0, r0^.h00, r0^.h11, 0x0.neg` of the `&&`'s product). `mates`
+   asks for the aligned pair when either operation is an operand of a
+   compare inside an `&&`, as it already did for `min` and `max`.
+3. **A select of one lane on the `&&` with computed sides** (`lane_tree`'s
    `Bcsel` arm). gm2_celop_3's z lane is the blend under the third `if`,
    selected on the `LSHIFT_AND`'s mask: `FMA.v2f16 r2, u3.w0, r3.h00,
    u3.w1`, `MUX.v2i16 r2, r3^.h00, r2^.h00, r0.h00`. The arm that takes a
-   lone compare's select now takes the `&&` of two plain compares as well,
-   its mask from `mask_node`. Two constant sides keep the gm2_nbshrf_2 arm.
-   An `&&` whose compares are not plain stays refused: gm2_ideaslane_6/_7's
-   `p.w == 0.0 && q.w == 0.0` of a uniform would otherwise compile with
-   words that are not Mesa's (rule 2 of `route.sh compare`).
+   lone compare's select takes the `&&` of two plain compares as well, its
+   mask from `mask_node`. An `&&` whose compares are not plain is not this
+   arm's: gm2_ideaslane_5..7's `p.w == 0.0 && q.w == 0.0` reads a uniform,
+   and with this arm open to it gm2_ideaslane_7 went from byte-equal to
+   refused (rule 1 of `route.sh compare`) and gm2_ideaslane_5, gm2_ideas_3
+   and deqp_glcel_ideas_lamp_lit changed their words.
+4. **Compares of lit arithmetic** (`plain_cmp`). An fp16 compare is plain
+   when its operands are any arithmetic on varying lanes and constants
+   (before: sums and products only): `lane_tree` builds them as lone lanes
+   and refuses a tree it does not build. A compare that reads anything
+   else (a uniform's lane) is still not plain, see 3. Study-op-cel measured
+   this widening as CMP_PAIR (gm2_nonfin_5 compiled one word off Mesa). That
+   word was not a pairing across the `if`s, see 5.
+5. **An unfused one-lane `max(x, 0.0)` or saturate reads `x` whole**
+   (`operands.rs` `op`). `bi_lower_swizzle` moves an `FCLAMP.v2f16`'s
+   swizzle into a `SWZ.v2i16` after it (bi_lower_swizzle.c:112-122), and
+   copy propagation folds that into the readers, which read the low half.
+   The FCLAMP fuses into its producer when it is the only reader; fea0's
+   `max(dot(N, L), 0.0)` stays apart because `dot(N, L) > 0.0` reads the dot
+   too: `FADD.v2f16.clamp_0_inf r4, r0, 0x0.neg`. Only the walk's selection
+   changes; `emit.rs` and the shader NIR path are untouched.
+6. **A negated dot lane CSE'd into an earlier product** (`fs_node.rs`
+   `dot_operands`). `reflect(-L, N)`'s `dot(N, -L)` after `dot(N, L)`: the
+   rule's `fneg(fmul(L.y, N.y))` is CSE'd into the earlier `fmul(N.y, L.y)`,
+   and the late fusion negates that product's first factor, `ffma(fneg(N.y),
+   L.y, c)`: `FMA.v2f16 r8, r3.neg.h11, r0.h11, r7.neg.h00` (N in r3, L in
+   r0). The walk negated the second factor.
 
-Measured with `tools/mali/route.sh measure tools/mali/testdata`, before and
-after rules 3 and 4: gm2_celop_2 and _3 go from REFUSED to EQUAL. They are
-the only rows that move, and `compare` breaks no landing rule.
+`ADMITTED` does not change. Admitting `Op` second in a sum broke dEQP
+references (section 1), and this cause needs no operand production.
 
-The aligned-pair check is Mesa's rule for every operation, not only for the
-compares inside an `&&`. Applied to every scalar operation in `mates`, it
-also makes gm2_celop_2 byte-equal and deqp_fclres_matsub_loop as well. But
+The aligned-pair check of 2 is Mesa's rule for every operation, not only for
+the compares inside an `&&`. Applied to every scalar operation in `mates`,
+it also makes gm2_celop_2 byte-equal and deqp_fclres_matsub_loop as well. But
 deqp_fclane_vec3_local, deqp_fclres_vecsub_loop, deqp_idxloc_fs_mat3_dl_sl
 and deqp_posvaryres_var_vec3_sloop then go from refused to words that are
 not Mesa's: the first differing word of the first is `r0.h11` where Mesa
 reads the pair (y, x) as `r0.h10`. Until that swizzle is lowered, the rule
 applies only where a reference checks it.
 
-Measured with a local experiment (not committed) that made `plain_cmp` and
-`mask_node` take an `iand` of two plain compares:
+### Results
 
-- gm2_celop_1 became byte-equal.
-- No other reference of `tools/mali/testdata` changed its verdict or words
-  (`tools/mali/route.sh measure`, then `compare`, before and after; no
-  landing rule broken).
-- gm2_celop_2 and _3 moved on to ColourForm. Inside `mask_node`, the
-  `&&`'s compare operand reached `lane_tree` → `pair_node` → `vectorise` of
-  the lanes `(Normal.z, Normal.x)`, which the varying-lanes arm refuses. A
-  sub-compare of the `&&` must be built as a lone lane (`lane_tree`'s lone
-  forms, as `mask_node` builds it for one compare), not paired. Once that
-  holds, these two references are the check of rule 1 on the
-  gm2_fcsel_3 / _5 arms.
-- fea0 and gm2_celop_4 did not move. Their compares are not plain, so they
-  still reach the generic arm's `cmp_node`.
+- Byte-equal: gm2_celop_1..4, gm2_fsarith_5 (fea0's own shape, an original
+  reduction with fea0's constants), gm2_nonfin_5 and deqp_glcel_cel.
+  `tools/mali/route.sh measure` over `tools/mali/testdata`, before and after
+  each step: 1 moves gm2_celop_1, 2 and 3 move gm2_celop_2 and _3, 4 to 6
+  move gm2_celop_4, gm2_fsarith_5, gm2_nonfin_5 and deqp_glcel_cel, and no
+  other row moves (`compare`: no landing rule broken).
+- fea0 compiles (`tests/fixtures/mali_glmark2_verdicts.txt`: scene 8 `ok`,
+  the only line that moves). Its fragment program has gm2_fsarith_5's
+  operations one for one; only the FAU slots differ, from fea0's own
+  constants. fea0's own Mesa program was not drawn for this step (no
+  drm-shim build on the host).
 
-### What must stay refused
+### Left
 
-- **Compares on lit arithmetic (CMP_PAIR).** In the same experiment,
-  `plain_cmp` was also widened to every fp16 compare. gm2_nonfin_5 then
-  went from refused to compiled with words that are not Mesa's (rule 2 of
-  `route.sh compare`; its first differing word is the pairing of
-  `max(dot(N, L), 0.0)`), which is what mali-fragcolor-lane.md section 4
-  recorded. fea0 and gm2_celop_4 then stopped at `lane_tree`'s last arm
-  (ColourForm: lit arithmetic as a lone lane). The `iand` rule must
-  therefore require each of its two compares to be admitted on its own, and
-  must not widen `plain_cmp` for the compares themselves.
 - `iand` of a compare and a boolean that is not a compare, an `ior`, an
-  `inot` or a nest of `&&`s: no reference draws them.
+  `inot` or a nest of `&&`s as a select's mask: no reference draws them.
 - The generic arm's restriction stays as it is: sides other than uniforms,
   unless the compare reads a varying lane.
-- `ADMITTED` does not change. Admitting `Op` second in a sum broke dEQP
-  references (section 1), and this cause needs no operand production.
-
-### What this means for fea0
-
-Rules 1 to 4 do not change fea0's verdict (`tests/fixtures/mali_glmark2_verdicts.txt`,
-regenerated after rule 4, does not move). fea0 and gm2_celop_4 still stop at
-the generic arm's `cmp_node` (`lane_tree.rs`), the FS_OPERAND text: the
-compares of their three `if`s read lit arithmetic, which `plain_cmp` does
-not take. That is the next cause. `tests/mali_gm2_cel_operand.rs` pins
-gm2_celop_4 at this refusal.
-
-Rule 1 alone does not change fea0's verdict. Its `&&` joins compares of lit
-arithmetic, so fea0 keeps the FS_OPERAND text at the same `cmp_node` until
-CMP_PAIR is lowered: the pairing of the compares' operand trees across the
-`if`s (gm2_nonfin_5, gm2_celop_4). Then fea0 needs rule 1 on top. fea0's
-Mesa program (drawn on the host and not committed, because its source is
-glmark2 text) ends with the same operations as gm2_celop_4's, from the
-facing compare to the `MKVEC.v2i16` of the colour. Only the constants and
-which of them are pushed differ. gm2_celop_4 is the reference for the shape
-of the whole shader.
