@@ -272,8 +272,7 @@ through `builtins::tex_instr`; `builtins::texture` is left as it was:
 | `textureLod(s, P, lod)` (`sampler2DShadow` only in ES 3.00), and `texture(s, P)` in a vertex shader (the front end makes it level 0) | `texldlpcf`, SRC1 = the level, SRC0 and SRC2 as above |
 | `texture(s, P, bias)` | `texldb`, SRC1 = the bias, SRC0 and SRC2 as above |
 | `textureGrad(s, P, dPdx, dPdy)` | `texldgpcf`, SRC0 = `P` with the reference in w, SRC1 = `P + dPdx`, SRC2 = `P + dPdy` (two `add`s; `L:351-390`) |
-| `textureProj*` | refused: "a GC7000 projective shadow look-up is not selected yet" |
-| `texture*Offset` | refused: "a GC7000 shadow look-up with an offset is not selected yet" |
+| `textureProj*`, `texture*Offset` | the coordinate divided and moved first, then the row of its level (section 4.5) |
 
 The reference lane is z of a 2D look-up's coordinate and w of a cube's and a
 2D array's (`ir.rs`, `Op::Tex`). The coordinate is not narrowed: the
@@ -348,11 +347,71 @@ with SRC2 in use and no `texldlpcf`. The probe shaders are not added to the
 `.test` corpus: the fields are pinned in `tests/es3_shadow_gc.rs` from the
 words above.
 
-The forms left refused, and what the reference does for them (for the item
-that selects them): a projective look-up divides the coordinate, and a
-shadow one must not divide the reference's lane the way `builtins::texture`'s
-`rcp`/`mul` of the whole coordinate would; an offset is not an instruction
-operand on this core (Mesa lowers it).
+### 4.5 The projective and offset forms
+
+Item fix-gc-shadow-offset of plan #432. Before it, `Sel::tex_shadow` refused
+`textureProj*` on `sampler2DShadow` ("a GC7000 projective shadow look-up is
+not selected yet") and `textureOffset`, `textureLodOffset` and
+`textureGradOffset` on `sampler2DShadow` / `sampler2DArrayShadow` ("a GC7000
+shadow look-up with an offset is not selected yet"): the dispatcher hands a
+shadow look-up to this family before the projective and offset families'
+transforms (`tex_es3.rs`, step 1), so it arrives neither divided nor moved.
+The family now does both transforms itself, in Mesa's order
+(`etna_nir_lower_texture`: `nir_lower_tex` with `lower_txp`, then etnaviv's
+own offset passes), and selects the section 4.4 instruction on the result.
+
+**The divide.** nir_lower_tex.c `project_src` multiplies the coordinate *and
+the comparator* by `rcp(q)` (only an array's layer is left undivided, and
+ES 3.00 has no projective array look-up): the GLSL rule that the reference
+of `textureProj(sampler2DShadow, vec4 P)` is `P.z / P.w`. The IR coordinate
+of such a look-up is `(s, t, r, q)`, the reference in z and the divisor in w
+(`ir.rs`, `Op::Tex`), so one scalar `rcp` of w and one `mul` of the whole
+coordinate by it leave `(s/q, t/q, r/q)` where the plain 2D look-up reads
+them. (The earlier remark here, that a shadow look-up must not divide the
+reference's lane, was wrong: Mesa divides it.) The gradient of
+`textureProjGrad` is not divided; the projective look-up on any other
+shape is refused as a shape ES 3.00 does not have.
+
+**The offset.** The GC7000UL's sampling instructions have no texel-offset
+operand (`select/tex_offset.rs`, which moves the coordinate for the
+non-shadow forms), so the coordinate moves by `offset / size` in its first
+two lanes; the layer of an array and the reference come out as they went in
+(the offset literal is 0 there and the size lanes read there repeat the
+height, so `0 * rcp(h) + x` is exact). None of Mesa's offset passes looks at
+`is_shadow`, so the size is the one Mesa uses for the same form on any
+sampler:
+
+| form | level whose size scales the offset | Mesa |
+|---|---|---|
+| `textureOffset(s, P, off, bias)`, and a vertex `textureOffset` (the front end's literal level 0) | the base level | nir_lower_tex.c `lower_offset`, chosen by etnaviv's `lower_offset_filter` |
+| `textureLodOffset`, `textureProjLodOffset` | `clamp(floor(lod + 0.5), min_lod, max_lod)` | `lower_txl_offset` |
+| `textureGradOffset`, `textureProjGradOffset` | `clamp(floor(log2(max(abs(dPdx * size), abs(dPdy * size))) + 0.5), ...)` over x and y | `lower_txd_offset` |
+| a fragment `textureOffset`, `textureProjOffset` | the level the hardware would pick, from `dFdx`/`dFdy` of the coordinate in the core's 4.4 fixed point, clamped | `lower_tex_offset` |
+
+and the level's size is `max(size >> level, 1)` (`calculate_coord`). The
+base size and the level range are the driver's per-draw constants
+`textureSize` and `tex_offset.rs` read (`SHC_VIV_CONST_TEXTURE_*`,
+`SHC_VIV_CONST_SAMPLER_LOD_MIN` / `_MAX`). The scaling by the level's size
+matters for dEQP: `texturelodoffset.sampler2dshadow_*` samples
+`tex2DMipmapShadow` at levels -1 to 9, where the base size would move the
+coordinate by a fraction of a texel. One departure from Mesa, as in
+`tex_offset.rs`: the fixed-point level of `lower_tex_offset` is converted
+with `i2f`, not `u2f32`, so a negative level clamps to the minimum rather
+than to the maximum.
+
+The arithmetic is `tex_offset.rs`'s, repeated in `tex_shadow.rs` because that
+family's helpers are private to it; sharing them is a later change to both
+files. The gradient form adds each derivative to the *moved* coordinate
+(Mesa's `legalize_txd_derivatives` runs after `lower_txd_offset`), and the
+reference stays in w for `texldgpcf`.
+
+Held by `tests/es3_shadow_offset_proj_gc.rs`: every shadow offset and
+projective form of dEQP's texture_functions compiles in its stage, selects
+the instruction its level picks, samples the `mul` quotient or the `mad`
+moved coordinate, reads the reference from the sampled register's w, and
+takes the coordinate's derivatives only for the implicit fragment offset.
+HOST-ONLY; no `etna_shc` listing of these forms was taken and no board has
+run them.
 
 ## 5. Host tests for a GC shadow test
 
@@ -395,7 +454,9 @@ Mesa line):
    of the cube, and the layer of the array, stay in src0.
 8. **Still refused, by name.** `textureProj`, `textureOffset`, `textureGrad` on a
    shadow sampler, a shadow look-up on a 128-bit sampler
-   (`wide128_variant`, `wide128.rs:159`): the log text is pinned.
+   (`wide128_variant`, `wide128.rs:159`): the log text is pinned. (Since
+   section 4.4 the gradient, and since section 4.5 the projective and offset
+   forms, are selected; only the 128-bit refusal is left of this case.)
 9. **No regression.** Every non-shadow shader of the existing corpus compiles to the same
    bytes (the pinned fixtures do not move); a shader with a shadow and a plain
    sampler binds each to its own unit.

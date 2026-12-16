@@ -14,7 +14,8 @@
 //! `texldb` with a bias in SRC1 beside it, `texldlpcf` with a level in SRC1
 //! beside it, and `texldgpcf` with the displaced coordinates in SRC1 and SRC2
 //! and the reference in SRC0's w; one destination lane, `TEX_SWIZ` the
-//! identity. The projective and offset forms stay refused, each by name.
+//! identity. The projective and offset forms are selected as well; they are
+//! held in `tests/es3_shadow_offset_proj_gc.rs`.
 //!
 //! The reference compiler's words below (`etna_shc`, Mesa 26.2.1 etnaviv for
 //! the GC7000UL) are transcribed from the listing plan #432's item
@@ -26,9 +27,8 @@
 //! shadow-compiler, which took that listing) adds what the cases above do not
 //! hold: the programs dEQP builds for texture.shadow (glsTextureTestUtil.cpp,
 //! PROGRAM_2D_SHADOW / CUBE_SHADOW / 2D_ARRAY_SHADOW) compiled and linked
-//! through the GL core on the Vivante back end, a refused form's name in the
-//! shader log there, the fields of the reference's words (destination mask,
-//! SRC2's register and first lane), a shadow sampler beside a plain one (a
+//! through the GL core on the Vivante back end, the fields of the
+//! reference's words (destination mask, SRC2's register and first lane), a shadow sampler beside a plain one (a
 //! unit each, the plain look-up's words unchanged) and the 128-bit variant's
 //! refusal of a shadow look-up.
 //!
@@ -333,89 +333,13 @@ fn the_reference_compiler_s_words_have_the_same_opcode_and_slots() {
     }
 }
 
-/// Every case compiles to the refusal named `text`, in the log by name.
-fn refused(cases: &[(&str, u32, String)], text: &str) {
-    for (name, stage, src) in cases {
-        match compile(*stage, src) {
-            Ok(code) => panic!("{name}: compiled ({:?}); expected the refusal {text:?}", names(&code)),
-            Err(log) => assert!(log.contains(text), "{name}: refused, but not by this family: {log}\n{src}"),
-        }
-    }
-}
-
-/// The family's refusals, as `select/tex_shadow.rs` words them.
-const SHADOW_PROJ_NOT_SELECTED: &str = "a GC7000 projective shadow look-up is not selected yet";
-const SHADOW_OFFSET_NOT_SELECTED: &str = "a GC7000 shadow look-up with an offset is not selected yet";
-
-/// The projective forms reach the shadow family before the divide the
-/// projective family does, so they stay refused by name; a projective form
-/// with an offset too is refused as projective (checked first).
-#[test]
-fn a_projective_shadow_look_up_is_refused_by_name() {
-    let p4 = "uniform highp sampler2DShadow u_sampler;\nin highp vec4 v_texCoord;";
-    let cases = [
-        (
-            "textureproj sampler2dshadow",
-            SHC_STAGE_FRAGMENT,
-            frag(p4, "textureProj(u_sampler, v_texCoord), 0.0, 0.0, 1.0"),
-        ),
-        (
-            "textureprojlod sampler2dshadow",
-            SHC_STAGE_FRAGMENT,
-            frag(
-                &format!("{p4}\nin mediump float v_lod;"),
-                "textureProjLod(u_sampler, v_texCoord, v_lod), 0.0, 0.0, 1.0",
-            ),
-        ),
-        (
-            "textureprojlodoffset sampler2dshadow",
-            SHC_STAGE_FRAGMENT,
-            frag(
-                &format!("{p4}\nin mediump float v_lod;"),
-                "textureProjLodOffset(u_sampler, v_texCoord, v_lod, ivec2(7, -8)), 0.0, 0.0, 1.0",
-            ),
-        ),
-    ];
-    refused(&cases, SHADOW_PROJ_NOT_SELECTED);
-}
-
-/// The offset forms, every one dEQP's texture_functions has for a shadow
-/// sampler, are refused by name.
-#[test]
-fn a_shadow_look_up_with_an_offset_is_refused_by_name() {
-    let cases = [
-        (
-            "textureoffset sampler2dshadow",
-            SHC_STAGE_FRAGMENT,
-            frag(D2, "textureOffset(u_sampler, v_texCoord, ivec2(-8, 7)), 0.0, 0.0, 1.0"),
-        ),
-        (
-            "texturelodoffset sampler2dshadow",
-            SHC_STAGE_FRAGMENT,
-            frag(
-                &format!("{D2}\nin mediump float v_lod;"),
-                "textureLodOffset(u_sampler, v_texCoord, v_lod, ivec2(-8, 7)), 0.0, 0.0, 1.0",
-            ),
-        ),
-        (
-            "texturegradoffset sampler2dshadow",
-            SHC_STAGE_FRAGMENT,
-            frag(
-                &format!("{D2}\nin mediump vec2 v_gradX;\nin mediump vec2 v_gradY;"),
-                "textureGradOffset(u_sampler, v_texCoord, v_gradX, v_gradY, ivec2(-8, 7)), 0.0, 0.0, 1.0",
-            ),
-        ),
-    ];
-    refused(&cases, SHADOW_OFFSET_NOT_SELECTED);
-}
-
 /// Plan #432's cases of the same family (docs/notes/gc-shadow-compare.md 4.4
 /// and cases 7-10 of its section 5): the fields of each look-up read from the
 /// compiled words, and dEQP's texture.shadow programs through the GL core on
 /// the Vivante back end. Its own `compile` leaves the lock to the test, which
 /// holds it over the reads of the result too.
 mod through_the_gl_core {
-    use super::{one_at_a_time, SHADOW_PROJ_NOT_SELECTED};
+    use super::one_at_a_time;
     use core::ffi::{c_char, c_void, CStr};
     use std::collections::BTreeMap;
     use std::ffi::CString;
@@ -986,16 +910,5 @@ mod through_the_gl_core {
             is_a_shadow_lookup(&l, name);
             release_shader(&sh);
         }
-    }
-
-    /// Through the GL core as well, a form that stays refused does not link and
-    /// the shader's log names it.
-    #[test]
-    fn a_refused_form_fails_the_compile_through_the_gl_core_with_its_name() {
-        on_gc7000(|| {
-            let (vs, fs) = deqp("mediump", "vec4", "sampler2DShadow", "textureProj(u_sampler, v_texCoord)");
-            let log = links(&vs, &fs).expect_err("a projective shadow look-up is not selected");
-            assert!(log.contains(SHADOW_PROJ_NOT_SELECTED), "{log}");
-        });
     }
 }
