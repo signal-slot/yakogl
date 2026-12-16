@@ -353,10 +353,12 @@ pub fn compile_if_lowering() -> IfLowering {
 /// `CAP_SAMPLERS`, 16, and no other), `mag_switch` in bits 32..47 (the same
 /// bindings), `cube_noseam` in bits 48..62 (bindings 0..14), `sample_kill`
 /// in bit 63. A V3D build carries `fixed_depth` in bits 0..15 in place of
-/// `mip_free`: the word is full, the two are never keyed by one build (exactly
-/// one GPU is in a build, Cargo.toml; `mip_free` is the PowerVR's, and the
-/// V3D refuses a variant that asks for it), and [`LodKey::bits`] of the other
-/// field of the pair is 0 in that build.
+/// `mip_free`, and every other build carries `shadow_linear` in bits 16..31
+/// in place of `ret32`: the word is full, the two of a pair are never keyed
+/// by one build (exactly one GPU is in a build, Cargo.toml; `mip_free` and
+/// `shadow_linear` are the PowerVR's, `fixed_depth` and `ret32` the V3D's,
+/// and the V3D refuses a variant that asks for `mip_free`), and
+/// [`LodKey::bits`] of the other field of a pair is 0 in that build.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct LodKey {
     /// PowerVR, fragment: the binding's sampler has no mipmap filter (or one
@@ -367,8 +369,20 @@ pub struct LodKey {
     /// level of detail (`online::powervr::select` `pcf_taps`). For that, on
     /// a shadow sampler the GL core sets the bit only when the minification
     /// and magnification filters are also the same within a level (both
-    /// NEAREST or both LINEAR): the level of detail chooses between them.
+    /// NEAREST or both LINEAR: the level of detail chooses between them),
+    /// and when TEXTURE_COMPARE_MODE is COMPARE_REF_TO_TEXTURE, so the
+    /// variant compares always ([`Self::shadow_linear`] says which filter).
     pub mip_free: u32,
+    /// PowerVR, fragment: a shadow binding keyed [`Self::mip_free`] filters
+    /// LINEAR within its level (minification and magnification); clear, it
+    /// filters NEAREST. The variant then compiles only the look-up that
+    /// filter takes: for LINEAR the compare per texel of one gathered
+    /// footprint, without the plain sample; for NEAREST the plain sample's
+    /// one compare, without the gather (`online::powervr::select`
+    /// `shadow_compare`). Meaningless without `mip_free` at the binding.
+    /// Bits 16..31 of [`Self::bits`] in every build but the V3D's, which
+    /// keeps [`Self::ret32`] there.
+    pub shadow_linear: u32,
     /// GL ES 2.0 3.7.8 / ES 3.0 3.8.11: TEXTURE_MAG_FILTER LINEAR with
     /// TEXTURE_MIN_FILTER NEAREST_MIPMAP_NEAREST or NEAREST_MIPMAP_LINEAR puts
     /// the magnification/minification switch at c = 0.5, where the PowerVR
@@ -397,7 +411,7 @@ pub struct LodKey {
     /// size 32, v3dx_format_table.c), so its look-ups set TMU Config
     /// Parameter 1's "Output Type 32-bit" (v3d_packet.xml) and read one word
     /// per channel instead of two f16 channels a word (`online::v3d::select`).
-    /// Bindings 0..15.
+    /// Bindings 0..15, in bits 16..31 of a V3D build's [`Self::bits`].
     pub ret32: u32,
     /// V3D, ES 2.0 builds (`crate::REPORT_ES2`): the binding is a cube map
     /// whose sampler state can differ between the hardware's seamless
@@ -424,18 +438,30 @@ pub struct LodKey {
 /// build), rather than [`LodKey::mip_free`]?
 const LOD_KEY_LOW_IS_FIXED_DEPTH: bool = cfg!(feature = "gpu-v3d");
 
+/// Does [`LodKey::bits`] carry [`LodKey::ret32`] in bits 16..31 (a V3D
+/// build), rather than [`LodKey::shadow_linear`]?
+const LOD_KEY_MID_IS_RET32: bool = cfg!(feature = "gpu-v3d");
+
 /// [`LodKey::sample_kill`]'s bit in [`LodKey::bits`].
 pub const LOD_KEY_SAMPLE_KILL: u64 = 1 << 63;
 
 impl LodKey {
-    pub const NONE: LodKey =
-        LodKey { mip_free: 0, mag_switch: 0, sample_kill: false, ret32: 0, cube_noseam: 0, fixed_depth: 0 };
+    pub const NONE: LodKey = LodKey {
+        mip_free: 0,
+        shadow_linear: 0,
+        mag_switch: 0,
+        sample_kill: false,
+        ret32: 0,
+        cube_noseam: 0,
+        fixed_depth: 0,
+    };
 
     /// The C ABI's `uint64_t`.
     pub const fn bits(self) -> u64 {
         let low = if LOD_KEY_LOW_IS_FIXED_DEPTH { self.fixed_depth } else { self.mip_free };
+        let mid = if LOD_KEY_MID_IS_RET32 { self.ret32 } else { self.shadow_linear };
         (low & 0xffff) as u64
-            | ((self.ret32 & 0xffff) as u64) << 16
+            | ((mid & 0xffff) as u64) << 16
             | ((self.mag_switch & 0xffff) as u64) << 32
             | ((self.cube_noseam & 0x7fff) as u64) << 48
             | if self.sample_kill { LOD_KEY_SAMPLE_KILL } else { 0 }
@@ -444,9 +470,11 @@ impl LodKey {
     /// [`Self::bits`] read back.
     pub const fn from_bits(b: u64) -> LodKey {
         let low = b as u32 & 0xffff;
+        let mid = (b >> 16) as u32 & 0xffff;
         LodKey {
             mip_free: if LOD_KEY_LOW_IS_FIXED_DEPTH { 0 } else { low },
-            ret32: (b >> 16) as u32 & 0xffff,
+            shadow_linear: if LOD_KEY_MID_IS_RET32 { 0 } else { mid },
+            ret32: if LOD_KEY_MID_IS_RET32 { mid } else { 0 },
             mag_switch: (b >> 32) as u32 & 0xffff,
             cube_noseam: (b >> 48) as u32 & 0x7fff,
             sample_kill: b & LOD_KEY_SAMPLE_KILL != 0,
@@ -456,6 +484,7 @@ impl LodKey {
 
     pub const fn is_none(self) -> bool {
         self.mip_free == 0
+            && self.shadow_linear == 0
             && self.mag_switch == 0
             && !self.sample_kill
             && self.ret32 == 0
@@ -507,6 +536,7 @@ pub fn lod_variants_enabled() -> (bool, bool) {
 /// online back end around a compile, like [`FS_W_CONSTANT`]. Not a user
 /// switch.
 static COMPILE_MIP_FREE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static COMPILE_SHADOW_LINEAR: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static COMPILE_MAG_SWITCH: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static COMPILE_SAMPLE_KILL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static COMPILE_RET32: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
@@ -519,6 +549,7 @@ pub fn set_compile_lod_key(k: LodKey) -> LodKey {
     use core::sync::atomic::Ordering::Relaxed;
     LodKey {
         mip_free: COMPILE_MIP_FREE.swap(k.mip_free, Relaxed),
+        shadow_linear: COMPILE_SHADOW_LINEAR.swap(k.shadow_linear, Relaxed),
         mag_switch: COMPILE_MAG_SWITCH.swap(k.mag_switch, Relaxed),
         sample_kill: COMPILE_SAMPLE_KILL.swap(k.sample_kill, Relaxed),
         ret32: COMPILE_RET32.swap(k.ret32, Relaxed),
@@ -532,6 +563,7 @@ pub fn compile_lod_key() -> LodKey {
     use core::sync::atomic::Ordering::Relaxed;
     LodKey {
         mip_free: COMPILE_MIP_FREE.load(Relaxed),
+        shadow_linear: COMPILE_SHADOW_LINEAR.load(Relaxed),
         mag_switch: COMPILE_MAG_SWITCH.load(Relaxed),
         sample_kill: COMPILE_SAMPLE_KILL.load(Relaxed),
         ret32: COMPILE_RET32.load(Relaxed),

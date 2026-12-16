@@ -2523,7 +2523,8 @@ pub const SAMPLE_KILL_VARIANTS: bool = !cfg!(not(feature = "gpu-powervr"));
 /// sensitivity`, switch (b), in a build that reports ES 2.0 only), and on the PowerVR the fragment look-ups that
 /// take exact gradients (`powervr::select::gradients_for`, switch (a)) or
 /// compare per texel at the level(s) the filter reads
-/// (`powervr::select::pcf_reads_levels`, switch (a) too).
+/// (`powervr::select::pcf_reads_levels`, switch (a) too; those also to
+/// their filter within the level, [`LodKey::shadow_linear`]).
 /// On the PowerVR a fragment shader with no `discard` of its own is also
 /// sensitive to the draw's sample state ([`LodKey::sample_kill`]), whatever
 /// the two switches say.
@@ -2595,10 +2596,23 @@ fn sensitivity_of(rec: &Base) -> LodKey {
         } else {
             0
         };
+        /* of those, the shadow look-ups: the filter within the level picks
+         * the one look-up the variant compiles (`LodKey::shadow_linear`) */
+        #[cfg(feature = "gpu-powervr")]
+        let shadow_linear = if mip && rec.stage == SHC_STAGE_FRAGMENT {
+            m.instrs.iter().fold(0u32, |acc, op| match *op {
+                ir::Op::Tex { sampler, .. } if sampler < 32 && super::powervr::select::pcf_reads_levels(op) => {
+                    acc | 1 << sampler
+                }
+                _ => acc,
+            })
+        } else {
+            0
+        };
         #[cfg(not(feature = "gpu-powervr"))]
-        let mip_free = 0;
+        let (mip_free, shadow_linear) = (0, 0);
         let sample_kill = kill && !m.instrs.iter().any(|op| matches!(op, ir::Op::Discard));
-        LodKey { mip_free, mag_switch, sample_kill, ret32: 0, cube_noseam: 0, fixed_depth: 0 }
+        LodKey { mip_free, shadow_linear, mag_switch, sample_kill, ret32: 0, cube_noseam: 0, fixed_depth: 0 }
     })
     .unwrap_or(LodKey::NONE)
 }

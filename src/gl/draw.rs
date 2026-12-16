@@ -1904,12 +1904,27 @@ fn fs_variant_for(
 /// Logged once: a variant a draw asked for could not be had.
 static LOD_VARIANT_LOGGED: AtomicBool = AtomicBool::new(false);
 
-/// The texture a stage's sampler binding reads at this draw: its minification
-/// and magnification filters (a sampler object's in place of the texture's
-/// own, ES 3.0 3.8.2), whether it has more than one level, its storage
-/// format (`GLES_TEXFMT_*`), and whether it is a fixed-point depth texture
-/// ([`texture_fixed_depth`]). `None`: no texture there.
-fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<(GLenum, GLenum, bool, u8, bool)> {
+/// The texture a stage's sampler binding reads at this draw
+/// ([`binding_filters`]).
+struct BindingState {
+    /// The minification and magnification filters: a sampler object's in
+    /// place of the texture's own (ES 3.0 3.8.2).
+    min: GLenum,
+    mag: GLenum,
+    /// The texture has more than one level.
+    levels: bool,
+    /// Its storage format (`GLES_TEXFMT_*`).
+    texfmt: u8,
+    /// A fixed-point depth texture ([`texture_fixed_depth`]).
+    fixed: bool,
+    /// TEXTURE_COMPARE_MODE is COMPARE_REF_TO_TEXTURE (the sampler
+    /// object's, else the texture's, as [`compare_op`] reads it).
+    compare: bool,
+}
+
+/// The texture a stage's sampler binding reads at this draw. `None`: no
+/// texture there.
+fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<BindingState> {
     let (bound, target) = match binding_type(gl_type) {
         GL_SAMPLER_CUBE_T | GL_SAMPLER_CUBE_SHADOW_T => (*c.bound_texture_cube.get(unit)?, GL_TEXTURE_CUBE_MAP),
         GL_SAMPLER_2D_ARRAY_T | GL_SAMPLER_2D_ARRAY_SHADOW_T => {
@@ -1924,7 +1939,15 @@ fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<(GLenum, 
         Some((min, mag, _, _, _)) => (min, mag),
         None => (t.min_filter, t.mag_filter),
     };
-    Some((min, mag, t.levels > 1, t.texfmt, texture_fixed_depth(t)))
+    let (mode, _) = super::es3::sampler_compare(c.index, unit).unwrap_or((t.compare_mode, t.compare_func));
+    Some(BindingState {
+        min,
+        mag,
+        levels: t.levels > 1,
+        texfmt: t.texfmt,
+        fixed: texture_fixed_depth(t),
+        compare: mode == GL_COMPARE_REF_TO_TEXTURE,
+    })
 }
 
 /// Can a cube sampler with these filters read past a face's edge? A LINEAR
@@ -1944,7 +1967,8 @@ fn is_shadow_type(gl_type: u16) -> bool {
 /// bound sampler has no mipmap filter in use (`mip_free`: a NEAREST or
 /// LINEAR minification, or a texture of one level, `sampling_fields`' rule;
 /// for a shadow sampler, also the same filter within the level for
-/// minification and magnification),
+/// minification and magnification and the compare mode on; and of those
+/// shadow bindings, the ones whose filter is LINEAR, `shadow_linear`),
 /// those with mag LINEAR and min NEAREST_MIPMAP_* (`mag_switch`), those
 /// whose texture is stored in a class of 32-bit channels (`ret32`: R32F, a
 /// depth texture, and RGBA32F / RGBA32UI / RGBA32I, which the V3D's TMU
@@ -1954,20 +1978,20 @@ fn is_shadow_type(gl_type: u16) -> bool {
 /// shadow bindings whose texture is a fixed-point depth (`fixed_depth`:
 /// DEPTH_COMPONENT16/24, DEPTH24_STENCIL8, whose reference the V3D clamps
 /// to [0, 1]; never DEPTH_COMPONENT32F or DEPTH32F_STENCIL8).
-fn stage_lod_key(c: &GlContext, sense: u64, sh: &ShcShader, units: &[u8; CAP_SAMPLERS]) -> u64 {
-    if sense == 0 {
-        return 0;
-    }
-    let s = shaderc::LodKey::from_bits(sense);
+fn stage_lod_key(c: &GlContext, s: shaderc::LodKey, sh: &ShcShader, units: &[u8; CAP_SAMPLERS]) -> shaderc::LodKey {
     let mut k = shaderc::LodKey::NONE;
+    if s.is_none() {
+        return k;
+    }
     for (binding, gl_type) in sh.sampler_bindings() {
         let bit = 1u32.checked_shl(u32::from(binding)).unwrap_or(0);
-        if (s.mip_free | s.mag_switch | s.ret32 | s.cube_noseam | s.fixed_depth) & bit == 0
+        if (s.mip_free | s.shadow_linear | s.mag_switch | s.ret32 | s.cube_noseam | s.fixed_depth) & bit == 0
             || binding as usize >= CAP_SAMPLERS
         {
             continue;
         }
-        let Some((min, mag, levels, texfmt, fixed)) = binding_filters(c, units[binding as usize] as usize, gl_type)
+        let Some(BindingState { min, mag, levels, texfmt, fixed, compare }) =
+            binding_filters(c, units[binding as usize] as usize, gl_type)
         else {
             continue;
         };
@@ -1991,11 +2015,18 @@ fn stage_lod_key(c: &GlContext, sense: u64, sh: &ShcShader, units: &[u8; CAP_SAM
         /* a shadow sampler's compare per texel picks its filter within the
          * level by the level of detail (ES 3.0.6 3.8.11: min where it is
          * above 0, mag elsewhere); without it (`pcf_taps` on one level) the
-         * two filters must be the same */
-        let one_filter = !is_shadow_type(gl_type)
-            || (mag == GL_LINEAR) == matches!(min, GL_LINEAR | GL_LINEAR_MIPMAP_NEAREST | GL_LINEAR_MIPMAP_LINEAR);
+         * two filters must be the same. The variant compiles the look-up of
+         * that one filter (`shadow_linear`), and compares: with the compare
+         * mode NONE the base program returns the depth itself */
+        let shadow = is_shadow_type(gl_type);
+        let one_filter = !shadow
+            || (compare
+                && (mag == GL_LINEAR) == matches!(min, GL_LINEAR | GL_LINEAR_MIPMAP_NEAREST | GL_LINEAR_MIPMAP_LINEAR));
         if s.mip_free & bit != 0 && !mipmapped && one_filter {
             k.mip_free |= bit;
+            if s.shadow_linear & bit != 0 && shadow && mag == GL_LINEAR {
+                k.shadow_linear |= bit;
+            }
         }
         if s.mag_switch & bit != 0
             && mag == GL_LINEAR
@@ -2004,7 +2035,7 @@ fn stage_lod_key(c: &GlContext, sense: u64, sh: &ShcShader, units: &[u8; CAP_SAM
             k.mag_switch |= bit;
         }
     }
-    k.bits()
+    k
 }
 
 /// The draw's sampler-state key, [vertex, fragment]; the program's
@@ -2038,8 +2069,8 @@ fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) ->
         return [0, kill];
     }
     [
-        stage_lod_key(c, pg.lod_sense[0], &p.rvs, &p.vs_sampler_unit),
-        stage_lod_key(c, pg.lod_sense[1], &p.rfs, &p.fs_sampler_unit) | kill,
+        stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[0]), &p.rvs, &p.vs_sampler_unit).bits(),
+        stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[1]), &p.rfs, &p.fs_sampler_unit).bits() | kill,
     ]
 }
 
@@ -10253,11 +10284,11 @@ mod tests {
         let gl = Gl::new(16, 16);
         let _be = OnlineBackEnd::install();
         let prog = online_program(VS, FS);
-        let sense = shaderc::LodKey { ret32: 1, ..shaderc::LodKey::NONE }.bits();
+        let sense = shaderc::LodKey { ret32: 1, ..shaderc::LodKey::NONE };
         let key = |gl: &Gl| -> shaderc::LodKey {
             let c = gl.ctx();
             let p = &c.objs_ref().programs[obj_index(prog)];
-            shaderc::LodKey::from_bits(stage_lod_key(c, sense, &p.rfs, &p.fs_sampler_unit))
+            stage_lod_key(c, sense, &p.rfs, &p.fs_sampler_unit)
         };
         let _rgba = texture_rgba(4, 4);
         assert_eq!(key(&gl).ret32, 0, "an RGBA8 texture at binding 0");
@@ -10282,7 +10313,8 @@ mod tests {
         assert_eq!(key(&gl).ret32, 1, "a depth texture (R32F) at binding 0");
         let c = gl.ctx();
         let p = &c.objs_ref().programs[obj_index(prog)];
-        assert_eq!(stage_lod_key(c, 0, &p.rfs, &p.fs_sampler_unit), 0, "no sensitivity, no key");
+        let none = shaderc::LodKey::NONE;
+        assert_eq!(stage_lod_key(c, none, &p.rfs, &p.fs_sampler_unit), none, "no sensitivity, no key");
     }
 
     /// `LodKey::mip_free` on a shadow binding (issue #29129): a shadow
@@ -10290,11 +10322,13 @@ mod tests {
     /// texel reads the level(s) the filter picks,
     /// `powervr::select::pcf_reads_levels`), and the GL core keys it for a
     /// depth texture of one level only while the minification and
-    /// magnification filters are the same within the level (the variant
-    /// reads one NEAREST bit for both). Revert check: without the
+    /// magnification filters are the same within the level and the compare
+    /// mode is on, with `shadow_linear` saying which filter (the variant
+    /// compiles that filter's look-up alone). Revert check: without the
     /// sensitivity the fragment stage's is 0 here (the coordinate is
     /// computed, so it takes no exact gradients); without the filter rule
-    /// the mixed pairs are keyed.
+    /// the mixed pairs are keyed; without the compare rule compare mode
+    /// NONE is keyed; without `shadow_linear` the LINEAR pairs read (1, 0).
     #[cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
     #[test]
     fn a_shadow_binding_is_mip_free_while_one_filter_reads_one_level() {
@@ -10324,24 +10358,32 @@ mod tests {
         }
         set_filters(depth, 0, GL_LINEAR, GL_LINEAR);
         draw_tri(&gl);
-        let sense = prog_gpu(&gl, prog).lod_sense[1];
-        assert_eq!(shaderc::LodKey::from_bits(sense).mip_free, 1, "the shadow look-up's binding 0");
-        let key = |gl: &Gl| -> u32 {
+        let sense = shaderc::LodKey::from_bits(prog_gpu(&gl, prog).lod_sense[1]);
+        assert_eq!((sense.mip_free, sense.shadow_linear), (1, 1), "the shadow look-up's binding 0");
+        let key = |gl: &Gl| -> (u32, u32) {
             let c = gl.ctx();
             let p = &c.objs_ref().programs[obj_index(prog)];
-            shaderc::LodKey::from_bits(stage_lod_key(c, sense, &p.rfs, &p.fs_sampler_unit)).mip_free
+            let k = stage_lod_key(c, sense, &p.rfs, &p.fs_sampler_unit);
+            (k.mip_free, k.shadow_linear)
         };
+        /* (mip_free, shadow_linear) */
         for (min, mag, keyed) in [
-            (GL_LINEAR, GL_LINEAR, 1),
-            (GL_NEAREST, GL_NEAREST, 1),
-            (GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR, 1),
-            (GL_NEAREST, GL_LINEAR, 0),
-            (GL_LINEAR, GL_NEAREST, 0),
-            (GL_NEAREST_MIPMAP_LINEAR, GL_LINEAR, 0),
+            (GL_LINEAR, GL_LINEAR, (1, 1)),
+            (GL_NEAREST, GL_NEAREST, (1, 0)),
+            (GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR, (1, 1)),
+            (GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST, (1, 0)),
+            (GL_NEAREST, GL_LINEAR, (0, 0)),
+            (GL_LINEAR, GL_NEAREST, (0, 0)),
+            (GL_NEAREST_MIPMAP_LINEAR, GL_LINEAR, (0, 0)),
         ] {
             set_filters(depth, 0, min, mag);
             assert_eq!(key(&gl), keyed, "min {min:#x} mag {mag:#x}");
         }
+        /* the compare mode NONE: the base program, which returns the depth */
+        set_filters(depth, 0, GL_LINEAR, GL_LINEAR);
+        // SAFETY: a plain GL call on the bound texture.
+        unsafe { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE as GLint) };
+        assert_eq!(key(&gl), (0, 0), "compare mode NONE");
     }
 
     /* ---- 128-bit plane-join variants (GC7000, wide128_select) ---- */
