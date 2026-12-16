@@ -165,7 +165,7 @@ pub fn link_sources71<'s>(
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
     let fs = codegen::lower_source(crate::shaderc::SHC_STAGE_FRAGMENT, fs_glsl, zero, scratch)?;
     let sh = compile_program71_shader(&vs, &fs, ProgramKey { vs_lod: vs_key, ..ProgramKey::LINK }, scratch, keep)?;
-    Ok((sh, (fs.reflection.blocks, fs.reflection.block_members, [vs.reflection.uniforms, fs.reflection.uniforms])))
+    Ok((sh, Blocks::of_program(&vs.reflection, &fs.reflection)))
 }
 
 #[cfg(test)]
@@ -221,7 +221,7 @@ void main() { gl_FragColor = u_tint * vec4(gl_PointCoord, v_uv.x, 1.0); }
     fn link(vs: &[u8], fs: &[u8], map: Option<&ShcAttribMap>) -> Result<(ShcShader, [usize; 2]), CompileError> {
         store::with_scratch(|a| {
             link_sources71(vs, map, LodKey::NONE, fs, &[], a, store::keep())
-                .map(|(s, b)| (s, [b.2[0].len(), b.2[1].len()]))
+                .map(|(s, b)| (s, [b.rows[0].len(), b.rows[1].len()]))
         })
         .expect("scratch")
     }
@@ -229,7 +229,7 @@ void main() { gl_FragColor = u_tint * vec4(gl_PointCoord, v_uv.x, 1.0); }
     fn link42(vs: &[u8], fs: &[u8]) -> Result<(ShcShader, [usize; 2]), CompileError> {
         store::with_scratch(|a| {
             codegen::link_sources(vs, None, LodKey::NONE, fs, &[], a, store::keep())
-                .map(|(s, b)| (s, [b.2[0].len(), b.2[1].len()]))
+                .map(|(s, b)| (s, [b.rows[0].len(), b.rows[1].len()]))
         })
         .expect("scratch")
     }

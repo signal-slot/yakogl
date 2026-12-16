@@ -439,8 +439,53 @@ impl ShcBlockMember {
     }
 }
 
-/// A shader's uniform blocks: empty for every shader but an online-compiled
-/// one that declares some.
+/// One ES 3.00 fragment output variable as the source declares it
+/// (`layout(location = 1) out vec4 o[2];`): the name, the location the
+/// front end resolved for it (its first element's, for an array), and the
+/// elements of an array, each at the next location. glGetFragDataLocation
+/// answers from these (ES 3.0 3.9.2). A GLSL ES 1.00 shader declares none:
+/// `gl_FragColor` and `gl_FragData` are built-ins, not outputs a name finds.
+///
+/// Rust-only, as [`ShcBlock`] is: the reflection of a shader our compiler
+/// made (a record or a precompiled row) carries it in [`ShcBlocks`], and
+/// `struct shc_shader` is unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShcFragOutput {
+    pub name: &'static str,
+    pub location: u8,
+    /// Elements of an array output; 0 for an output that is not an array
+    /// (`o[0]` names no element of it).
+    pub array_size: u8,
+}
+
+impl ShcFragOutput {
+    /// The location `name` (a NUL-free GL name) has in this output: its
+    /// location for the output's own name (an array's first element), and
+    /// location + k for `name[k]` with k an element of an array output.
+    /// `None` for every other name, an element past the array included.
+    pub fn location_of(&self, name: &[u8]) -> Option<u8> {
+        let rest = name.strip_prefix(self.name.as_bytes())?;
+        if rest.is_empty() {
+            return Some(self.location);
+        }
+        /* `[k]`: decimal digits only, as glGetUniformLocation reads them */
+        let digits = rest.strip_prefix(b"[")?.strip_suffix(b"]")?;
+        if self.array_size == 0 || digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        /* an index past a u8 is past every array (array_size is a u8) */
+        let k = core::str::from_utf8(digits).ok()?.parse::<u8>().ok()?;
+        if k >= self.array_size {
+            return None;
+        }
+        self.location.checked_add(k)
+    }
+}
+
+/// A shader's reflection that `struct shc_shader` does not carry: its
+/// uniform blocks, which uniform rows are arrays and which are unused, and
+/// its fragment outputs. Empty for every shader but one our compiler made
+/// that has some.
 #[derive(Clone, Copy, Debug)]
 pub struct ShcBlocks {
     pub blocks: &'static [ShcBlock],
@@ -460,10 +505,14 @@ pub struct ShcBlocks {
     /// made (a record or a precompiled row); empty for an offline table
     /// shader, whose every row is then active.
     pub unused: &'static [u16],
+    /// A fragment shader's ES 3.00 outputs ([`ShcFragOutput`]), in
+    /// declaration order. Empty for a vertex shader, for an ES 1.00 one and
+    /// for an offline table shader, whose outputs are not known.
+    pub outputs: &'static [ShcFragOutput],
 }
 
 impl ShcBlocks {
-    pub const EMPTY: ShcBlocks = ShcBlocks { blocks: &[], members: &[], arrays: &[], unused: &[] };
+    pub const EMPTY: ShcBlocks = ShcBlocks { blocks: &[], members: &[], arrays: &[], unused: &[], outputs: &[] };
 
     /// Row `k` of the uniform table is declared as an array.
     pub fn is_array_row(&self, k: usize) -> bool {

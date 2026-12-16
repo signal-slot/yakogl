@@ -2001,7 +2001,7 @@ fn awaiting_record<'s>(
     let mut sc = snir::product::stage_code(stage, &[], fau::Layout::EMPTY);
     sc.info.awaits_program = Some(e);
     let sh = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
-    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&l.reflection);
     Ok((sh, blocks))
 }
 
@@ -2044,7 +2044,7 @@ pub fn compile_program_stage<'s>(
     };
     let rec = |_| snir::PassError::Refused { pass: "the product's record", shape: "the record does not fit" };
     let sh = record(stage, &l, at_front_end, &sc, scratch, keep).map_err(rec)?;
-    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&l.reflection);
     Ok((sh, blocks))
 }
 
@@ -2132,7 +2132,7 @@ fn compile_lowered<'s>(
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     if stage == SHC_STAGE_VERTEX {
         if let Some(deferred) = deferred_vertex(&l, keep, scratch)? {
-            let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+            let blocks = Blocks::of(&l.reflection);
             return Ok((deferred, blocks));
         }
     }
@@ -2175,7 +2175,7 @@ fn compile_lowered<'s>(
     .map_err(refused)?;
     let sc = StageCode { info: MaliShader { undef_inputs, ..sc.info }, ..sc };
     let sh = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
-    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&l.reflection);
     Ok((sh, blocks))
 }
 
@@ -2369,7 +2369,7 @@ pub fn compile_vs_for_reads<'s>(
     let n = motion::decode(moved, &mut mv).map_err(refused)?;
     let sc = compile_module_for(&l.module, decls.uniforms, Some(reads), &mv[..n], scratch).map_err(refused)?;
     let sh = record(SHC_STAGE_VERTEX, &l, decls.es3(), &sc, scratch, keep)?;
-    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&l.reflection);
     Ok((sh, blocks))
 }
 
@@ -2975,7 +2975,7 @@ pub fn compile_vs_mapped_blocks<'s>(
     let n = motion::decode(moved, &mut mv).map_err(refused)?;
     let sc = compile_module_for(&l.module, decls.uniforms, reads, &mv[..n], scratch).map_err(refused)?;
     let sh = record(SHC_STAGE_VERTEX, &l, true, &sc, scratch, keep)?;
-    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&l.reflection);
     Ok((sh, blocks))
 }
 

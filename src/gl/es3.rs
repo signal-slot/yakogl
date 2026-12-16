@@ -1546,21 +1546,30 @@ pub unsafe extern "C" fn glGetUniformuiv(program: GLuint, location: GLint, param
     super::program::glGetUniformiv(program, location, params as *mut GLint);
 }
 
+/// ES 3.0 3.9.2: the location of the fragment output variable `name` of
+/// the linked `program` -- an element of an array output (`o[1]`) or the
+/// array's own name, which is its first element, included -- and -1 for a
+/// name that is no output of it. The program's fragment shader's
+/// reflection answers ([`crate::shaderc::fragment_outputs`]), so a GLSL ES
+/// 1.00 program, which declares no output, answers -1 for every name, the
+/// built-ins `gl_FragColor` and `gl_FragData` included.
 #[no_mangle]
-pub unsafe extern "C" fn glGetFragDataLocation(program: GLuint, _name: *const GLchar) -> GLint {
+pub unsafe extern "C" fn glGetFragDataLocation(program: GLuint, name: *const GLchar) -> GLint {
     gl_trace!(glGetFragDataLocation);
     if !program_exists(program, "glGetFragDataLocation") {
         return -1;
     }
     /* ES 3.0 2.12.5: only a linked program has locations to ask about */
-    let linked = context::current().is_some_and(|c| c.program_ref(program).is_some_and(|p| p.linked));
-    if !linked {
+    let Some(p) = context::current().and_then(|c| c.program_ref(program)).filter(|p| p.linked) else {
         context::set_error_no_ctx(GL_INVALID_OPERATION, "glGetFragDataLocation");
         return -1;
+    };
+    if name.is_null() {
+        return -1;
     }
-    /* One colour output, always at location 0 in the shaders this table holds;
-     * anything else is not a fragment output of this program. */
-    0
+    // SAFETY: name is a NUL-terminated string (GL contract).
+    let name = util::cstr_bytes(name);
+    crate::shaderc::fragment_outputs(&p.rfs).iter().find_map(|o| o.location_of(name)).map_or(-1, GLint::from)
 }
 
 /// The name check of the program-binary calls (ES 3.0 2.12.1): true for a
@@ -2416,7 +2425,8 @@ mod tests {
     /// length, glGetProgramBinary is GL_INVALID_OPERATION for a buffer
     /// smaller than that, and glGetFragDataLocation needs
     /// a linked program (ES 3.0 2.12.5; dEQP negative_api.state.
-    /// get_frag_data_location).
+    /// get_frag_data_location). The program is GLSL ES 1.00: `gl_FragColor`
+    /// is a built-in, no output a name finds (-1).
     #[test]
     #[cfg(not(feature = "report-es2"))]
     fn program_binary_buffer_too_small_and_frag_data_needs_a_link() {
@@ -2433,7 +2443,7 @@ mod tests {
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
             glGetProgramBinary(p, 16, &mut len, &mut fmt, buf.as_mut_ptr() as *mut GLvoid);
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
-            assert_eq!(glGetFragDataLocation(p, c"gl_FragColor".as_ptr()), 0);
+            assert_eq!(glGetFragDataLocation(p, c"gl_FragColor".as_ptr()), -1);
             assert_eq!(gl.error(), GL_NO_ERROR);
             let q = glCreateProgram();
             assert_eq!(glGetFragDataLocation(q, c"gl_FragColor".as_ptr()), -1);
@@ -3285,24 +3295,104 @@ mod tests {
         }
     }
 
-    /// A linked program's one colour output is at location 0; an unlinked
-    /// one has no locations to ask about (ES 3.0 2.12.5, GL_INVALID_OPERATION;
-    /// dEQP negative_api.state.get_frag_data_location). This pinned 0 for
-    /// an unlinked program until 2026-09-24.
+    /// A GLSL ES 1.00 program declares no fragment output, so no name --
+    /// not `gl_FragColor`, not `gl_FragData[0]`, not a null name -- has a
+    /// location, and asking is no error; an unlinked program has no
+    /// locations to ask about (ES 3.0 2.12.5, GL_INVALID_OPERATION; dEQP
+    /// negative_api.state.get_frag_data_location). This pinned 0 for an
+    /// unlinked program until 2026-09-24, and 0 for every name of a linked
+    /// one until issue #29148.
     #[test]
-    fn the_fragment_output_of_a_program_is_at_location_zero() {
+    fn an_es100_program_has_no_fragment_output_a_name_finds() {
         let gl = fresh();
         let linked = gl.program("passthrough.vert", "uniform_color.frag");
-        // SAFETY: plain GL calls; the name is never read.
+        // SAFETY: plain GL calls; the names are NUL-terminated or null.
         unsafe {
-            assert_eq!(glGetFragDataLocation(linked, core::ptr::null()), 0);
-            assert_eq!(gl.error(), GL_NO_ERROR);
+            for name in [c"gl_FragColor".as_ptr(), c"gl_FragData[0]".as_ptr(), c"".as_ptr(), core::ptr::null()] {
+                assert_eq!(glGetFragDataLocation(linked, name), -1);
+                assert_eq!(gl.error(), GL_NO_ERROR);
+            }
             let p = glCreateProgram();
             assert_eq!(glGetFragDataLocation(p, core::ptr::null()), -1, "not linked");
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
             assert_eq!(glGetFragDataLocation(p + 1, core::ptr::null()), -1);
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
         }
+    }
+
+    /// ES 3.0 3.9.2: glGetFragDataLocation answers the location of the
+    /// fragment output of that name, from the fragment shader's reflection:
+    /// one output; two at locations 0 and 1 declared in the other order; an
+    /// array, whose own name is its first element and whose `name[k]` is
+    /// element k; -1 for any other name (an unknown one, a built-in, an
+    /// element past the array, a subscript on an output that is not an
+    /// array, a partial name). The embedded-webgl introspection test found
+    /// this (issue #29148: `o_none` gave 0, and the second output 0).
+    ///
+    /// Revert check: answer 0 for every name of a linked program (the stub
+    /// before #29148) and the -1 and location-1 rows fail.
+    #[cfg(feature = "shaderc-online")]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    #[test]
+    fn frag_data_location_is_the_output_s_declared_location() {
+        struct BackEnd(*const crate::shaderc::ShcBackend);
+        impl Drop for BackEnd {
+            fn drop(&mut self) {
+                // SAFETY: restoring what was saved, under the suite's guard.
+                unsafe { crate::shaderc::g_shaderc = self.0 };
+            }
+        }
+        let gl = fresh();
+        // SAFETY: the guard serialises the suite; the restorer puts it back.
+        let _be = BackEnd(unsafe { crate::shaderc::g_shaderc });
+        // SAFETY: as above; a static table pointer.
+        unsafe { crate::shaderc::g_shaderc = &crate::shaderc::online::SHC_ONLINE };
+        const VS: &str = "#version 300 es\nin vec4 a_pos;\nvoid main() { gl_Position = a_pos; }\n";
+        let link = |outs: &str, body: &str| -> GLuint {
+            let fs = std::format!("#version 300 es\nprecision mediump float;\n{outs}\nvoid main() {{ {body} }}\n");
+            let shader = |ty: GLenum, src: &str| {
+                let src = std::ffi::CString::new(src).unwrap();
+                // SAFETY: plain GL calls; one NUL-terminated source.
+                unsafe {
+                    let s = crate::gl::shader::glCreateShader(ty);
+                    crate::gl::shader::glShaderSource(s, 1, &src.as_ptr(), core::ptr::null());
+                    crate::gl::shader::glCompileShader(s);
+                    s
+                }
+            };
+            // SAFETY: plain GL calls on the shaders just made.
+            unsafe {
+                let p = glCreateProgram();
+                crate::gl::program::glAttachShader(p, shader(GL_VERTEX_SHADER, VS));
+                crate::gl::program::glAttachShader(p, shader(GL_FRAGMENT_SHADER, &fs));
+                crate::gl::program::glLinkProgram(p);
+                let mut ok: GLint = 0;
+                crate::gl::program::glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+                assert_eq!(ok, 1, "{fs}: link failed");
+                p
+            }
+        };
+        let at = |p: GLuint, name: &str| -> GLint {
+            let name = std::ffi::CString::new(name).unwrap();
+            // SAFETY: a linked program; a NUL-terminated name.
+            let loc = unsafe { glGetFragDataLocation(p, name.as_ptr()) };
+            assert_eq!(gl.error(), GL_NO_ERROR, "{name:?}");
+            loc
+        };
+        let one = link("layout(location = 0) out vec4 o_color;", "o_color = vec4(1.0);");
+        assert_eq!(at(one, "o_color"), 0);
+        for name in ["o_none", "gl_FragColor", "o_color[0]", "o_colo", "o_color2", ""] {
+            assert_eq!(at(one, name), -1, "{name}");
+        }
+        let two = link(
+            "layout(location = 1) out vec4 o_second;\nlayout(location = 0) out vec4 o_first;",
+            "o_first = vec4(1.0); o_second = vec4(0.5);",
+        );
+        assert_eq!((at(two, "o_first"), at(two, "o_second"), at(two, "o_none")), (0, 1, -1));
+        let array = link("layout(location = 0) out vec4 o[2];", "o[0] = vec4(1.0); o[1] = vec4(0.5);");
+        let got: std::vec::Vec<GLint> =
+            ["o", "o[0]", "o[1]", "o[2]", "o[", "o[]", "o[-1]", "o[1]x"].iter().map(|n| at(array, n)).collect();
+        assert_eq!(got, [0, 0, 1, -1, -1, -1, -1, -1]);
     }
 
     #[test]

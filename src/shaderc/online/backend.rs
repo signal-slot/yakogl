@@ -776,15 +776,17 @@ fn pooled_or_field(table: &[crate::shaderc::ShcUniform], names: UniformNames, k:
 
 /// A compile's block table copied into the keep region, each member's row
 /// resolved against the finished shader's uniform table by name (a back end
-/// may filter rows, so the reflection's index is not the table's), and the
+/// may filter rows, so the reflection's index is not the table's), the
 /// name pool the resolution reads ([`keep_names`]): a member whose
-/// qualified row name the field cut still finds its row.
+/// qualified row name the field cut still finds its row, and the fragment
+/// outputs ([`keep_outputs`]).
 fn keep_blocks(
     sh: &ShcShader,
-    (blocks, members, rows): codegen::Blocks<'_>,
+    codegen::Blocks { blocks, members, rows, outputs }: codegen::Blocks<'_>,
     keep: &'static crate::shaderc::online::arena::Arena<'static>,
 ) -> Option<Kept> {
     use crate::shaderc::{ShcBlock, ShcBlockMember, ShcBlocks, SHC_BLOCK_NO_ROW};
+    let outputs = keep_outputs(outputs, keep)?;
     let table = sh.uniform_table();
     let names = keep_names(sh, &rows, keep)?;
     let name_of = |k: usize| pooled_or_field(table, names, k);
@@ -801,7 +803,7 @@ fn keep_blocks(
         named.peek().is_some() && named.all(|r| !r.used)
     })?;
     if blocks.is_empty() {
-        return Some(Kept { blocks: ShcBlocks { arrays, unused, ..ShcBlocks::EMPTY }, names });
+        return Some(Kept { blocks: ShcBlocks { arrays, unused, outputs, ..ShcBlocks::EMPTY }, names });
     }
     let kb =
         keep.alloc_filled(blocks.len(), ShcBlock { name: "", data_size: 0, first_member: 0, num_members: 0 }).ok()?;
@@ -839,7 +841,29 @@ fn keep_blocks(
         };
     }
     let kb: &'static [ShcBlock] = kb;
-    Some(Kept { blocks: ShcBlocks { blocks: kb, members: km, arrays, unused }, names })
+    Some(Kept { blocks: ShcBlocks { blocks: kb, members: km, arrays, unused, outputs }, names })
+}
+
+/// A fragment shader's outputs (`reflect::OutputRow`) copied into the keep
+/// region, as glGetFragDataLocation reads them; no allocation when there
+/// are none (a vertex shader, an ES 1.00 one).
+fn keep_outputs(
+    outputs: &[super::reflect::OutputRow<'_>],
+    keep: &'static crate::shaderc::online::arena::Arena<'static>,
+) -> Option<&'static [crate::shaderc::ShcFragOutput]> {
+    use crate::shaderc::ShcFragOutput;
+    if outputs.is_empty() {
+        return Some(&[]);
+    }
+    let out = keep.alloc_filled(outputs.len(), ShcFragOutput { name: "", location: 0, array_size: 0 }).ok()?;
+    for (d, o) in out.iter_mut().zip(outputs) {
+        *d = ShcFragOutput {
+            name: keep.alloc_str(o.name).ok()?,
+            location: o.location,
+            array_size: if o.is_array { o.count } else { 0 },
+        };
+    }
+    Some(out)
 }
 
 /// The indices below `n` for which `pick` holds, in the keep region; no

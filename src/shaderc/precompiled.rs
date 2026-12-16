@@ -48,7 +48,7 @@ use crate::shaderc::{pad_io, ShcViv, ShcVivIo, SHC_VIV_MAX_IO};
 #[cfg(feature = "precompiled-shaders")]
 #[allow(unused_imports)]
 use crate::shaderc::{
-    ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcBlocks, ShcPrecompiledLink,
+    ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcBlocks, ShcFragOutput, ShcPrecompiledLink,
     ShcPrecompiledReflection, ShcPrecompiledRow, ShcSource, ShcUniform, ShcVarying, SHC_STAGE_FRAGMENT,
     SHC_STAGE_VERTEX,
 };
