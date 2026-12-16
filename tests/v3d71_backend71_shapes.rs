@@ -1542,7 +1542,9 @@ fn one_job(fd_edit: impl FnOnce(&mut fill71::FilledDraw)) -> Result<backend71::A
 #[test]
 fn what_draw71_does_not_carry_is_refused_by_name() {
     one_job(|_| {}).expect("gl_test's draw");
-    let e = one_job(|d| d.indexed = true).unwrap_err();
+    /* an index type the packet does not have (8, 16 and 32 bits are its
+     * three, all carried) */
+    let e = one_job(|d| (d.indexed, d.index_type) = (true, ffi71::V3D_INDEX_TYPE_32 + 1)).unwrap_err();
     assert_eq!((e.module, e.reason.as_str()), ("backend71", backend71::FILLED_REFUSALS[0]));
     // an instanced draw is Draw71's own (VERTEX_ARRAY_INSTANCED_PRIMS)
     one_job(|d| d.instances = 2).expect("an instanced draw");

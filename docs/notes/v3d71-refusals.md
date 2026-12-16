@@ -333,8 +333,8 @@ GL core and checks each reason against the double-quoted text here.
 
 | Refusal | Where | Condition | GL feature | Case |
 |---|---|---|---|---|
-| backend71 `REF_INDEX_TYPE` "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only" | `backend71.rs:1149` | a GlesDraw with u8 or u32 indices; the GL core widens both to u16 first | | none |
-| backend71 `REF_TARGET` "fill71's target descriptor is not the framebuffer's (size or render target count)" | `backend71.rs:1151` | a defect of the caller if it fires | | none |
+| backend71 `REF_INDEX_TYPE` "an indexed draw whose index type is not 8, 16 or 32 bits (the packet's Index type)" | `backend71.rs:1153` | a GlesDraw whose index type is none of the packet's three; the GL core hands over 16 and 32 bits only (issue #29106) | | none |
+| backend71 `REF_TARGET` "fill71's target descriptor is not the framebuffer's (size or render target count)" | `backend71.rs:1154` | a defect of the caller if it fires | | none |
 | table71 `REF_CLEAR_PROGRAM` "the clear program did not build, so a clear the TLB cannot do is not drawn" | `table71.rs:177` | the clear quad's program did not compile or link | masked or scissored `glClear` | none (it builds, `tests/v3d71_gltest_shaders.rs`) |
 | table71 (no refusal of its own) | `table71.rs:1975` `draw` (`v3d71_draw` at `table71.rs:2639`), `draw_call` (`table71.rs:2052`), `flush_queue` (`table71.rs:1957`) | the product `gpu-v3d71` library records every draw through table71 into `v3d_job71` jobs, textured draws included (no `host-test` needed; the old `REF_NO_RECORDING` and `REF_NO_TEXTURES` are gone). Only the refusals in this table and the shared ones above remain | every draw | none: all six record on a product image; 59 is refused by its shared stencil refusal |
 | table71 `REF_POOLS` "the draw's uniforms do not fit the 7.1 table's pools" | `table71.rs:228` | one draw's uniform lists or GL blocks above the fixed `LIST_POOL`/`WORD_POOL`/`STREAM_POOL`, or its sampled units above `TEX_BINDS`, with the queue empty | large uniform blocks | none |

@@ -1227,16 +1227,18 @@ fn a_refused_state_is_a_named_refusal() {
     d.samples = 4;
     check(&d, ENOTSUP, "draw71: V3D 7.1: multisampled drawing (the 7.1 table has no 4x oversample state yet)");
 
-    /* backend71's: an indexed draw of 8-bit or 32-bit indices, from a
-     * buffer and from client memory (u16 draws: tests/v3d71_table_indexed.rs) */
-    let wide = "backend71: an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only";
+    /* prim71's, through glue71: an index size the packet's Index type does
+     * not have, from a buffer and from client memory. 8, 16 and 32-bit
+     * indices are drawn (tests/v3d71_table_indexed.rs; the table takes u32
+     * since issue #29106) */
+    let odd = "prim71: 7.1 draw: index type 0x3 is not UNSIGNED_BYTE, SHORT or INT";
     let mut d = c.draw(None);
-    (d.index_buf_gpu, d.index_size) = (u64::from(c.vbo), 4);
-    check(&d, ENOTSUP, wide);
-    let idx = [0u8, 1, 2, 3, 4, 5];
+    (d.index_buf_gpu, d.index_size) = (u64::from(c.vbo), 3);
+    check(&d, ENOTSUP, odd);
+    let idx = [0u8; 18];
     let mut d = c.draw(None);
-    (d.index_cpu, d.index_bytes, d.index_size) = (idx.as_ptr() as *const c_void, 6, 1);
-    check(&d, ENOTSUP, wide);
+    (d.index_cpu, d.index_bytes, d.index_size) = (idx.as_ptr() as *const c_void, 18, 3);
+    check(&d, ENOTSUP, odd);
 
     /* a malformed table: a program that is not linked */
     let mut unlinked = *color_uv();

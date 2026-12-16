@@ -2984,6 +2984,27 @@ fn staged_arrays_and_indices_are_copied_into_the_jobs_data() {
     assert_eq!(v3d_flush(), 0);
 }
 
+/// The table reads u32 indices (`max_index_size` 4, so the GL core hands
+/// GL_UNSIGNED_INT over as it is), and a staged u32 list reaches the job as
+/// `V3D_INDEX_TYPE_32` with its values above 0xffff intact (issue #29106).
+#[test]
+fn staged_u32_indices_are_index_type_32() {
+    assert_eq!(yakogl_backend_v3d.max_index_size, 4);
+    let rig = Rig::new();
+    rig.init();
+    let mut d = rig.draw();
+    let idx: [u32; 3] = [0x1_0002, 0, 0x1_0000];
+    d.index_cpu = idx.as_ptr() as *const c_void;
+    (d.index_bytes, d.index_size, d.index_count) = (12, 4, 3);
+    assert_eq!(draw(&d), 0);
+    let seen = &rig.draws()[0];
+    assert!(seen.indexed);
+    assert_eq!((seen.index_type, seen.index_bytes), (V3D_INDEX_TYPE_32, 12));
+    let bytes: Vec<u8> = idx.iter().flat_map(|i| i.to_le_bytes()).collect();
+    assert_eq!(rig.gpu_bytes(seen.index_buffer, 12), bytes);
+    assert_eq!(v3d_flush(), 0);
+}
+
 /* ---- the async swap: a job runs while the next is recorded -------------- */
 
 /// A rig whose OSAL lets a submitted job run (`Platform::async_jobs`).
@@ -3276,6 +3297,10 @@ fn a_buffer_index_list_is_addressed_in_place() {
     assert_eq!(draw(&d), 0);
     let s = &rig.draws()[0];
     assert_eq!((s.index_buffer, s.index_type, s.index_bytes, s.count), ((BUF + 0x800) as u32, V3D_INDEX_TYPE_8, 6, 6));
+    d.index_size = 4;
+    assert_eq!(draw(&d), 0);
+    let s = &rig.draws()[1];
+    assert_eq!((s.index_buffer, s.index_type, s.index_bytes), ((BUF + 0x800) as u32, V3D_INDEX_TYPE_32, 24));
     d.index_size = 3;
     assert_eq!(draw(&d), -EINVAL, "no such index size");
 }

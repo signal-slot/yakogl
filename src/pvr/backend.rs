@@ -7819,11 +7819,64 @@ fn draw_is_well_formed(d: &GlesDraw) -> bool {
         return false;
     }
     /* staged indices must cover the indices the GPU reads (the core stages
-     * index_count * 2 bytes; a wrapped product is caught here too) */
-    if !d.index_cpu.is_null() && d.index_bytes != 0 && ((d.index_bytes / 2) as u64) < d.index_count as u64 {
+     * index_count * index_size bytes; a wrapped product is caught here too) */
+    let isz = index_bytes_per(d);
+    if !d.index_cpu.is_null() && d.index_bytes != 0 && ((d.index_bytes / isz) as u64) < d.index_count as u64 {
         return false;
     }
     true
+}
+
+/// Bytes per index of an indexed draw: 4 for the u32 indices the GL core
+/// hands over as they are (`max_index_size` 4, VDMCTRL_INDEX_LIST0's B32),
+/// else 2 (u16, B16: the core widens u8; a C caller that leaves
+/// `index_size` 0 meant u16, as before the field was read).
+fn index_bytes_per(d: &GlesDraw) -> u32 {
+    if d.index_size == 4 {
+        4
+    } else {
+        2
+    }
+}
+
+/// The staged indices of a draw, u16 or u32, as [`draw_indexed_pieces`]
+/// reads them.
+#[derive(Clone, Copy)]
+enum StagedIndices<'a> {
+    U16(&'a [u16]),
+    U32(&'a [u32]),
+}
+
+impl StagedIndices<'_> {
+    fn len(&self) -> usize {
+        match self {
+            StagedIndices::U16(i) => i.len(),
+            StagedIndices::U32(i) => i.len(),
+        }
+    }
+
+    fn get(&self, k: usize) -> u32 {
+        match self {
+            StagedIndices::U16(i) => u32::from(i[k]),
+            StagedIndices::U32(i) => i[k],
+        }
+    }
+
+    /// Bytes per index.
+    fn size(&self) -> u32 {
+        match self {
+            StagedIndices::U16(_) => 2,
+            StagedIndices::U32(_) => 4,
+        }
+    }
+
+    /// The address of index `k` (`k <= len`).
+    fn at(&self, k: usize) -> *const c_void {
+        match self {
+            StagedIndices::U16(i) => i[k..].as_ptr() as *const c_void,
+            StagedIndices::U32(i) => i[k..].as_ptr() as *const c_void,
+        }
+    }
 }
 
 /// Whether `d` cannot join the frame that is open, so the frame is submitted
@@ -9138,14 +9191,15 @@ fn staged_bytes(d: &GlesDraw) -> u64 {
         .fold(idx, |n, a| n + a.cpu_bytes as u64)
 }
 
-/// The arena bytes a piece of a draw copies: `n` indices (0 for a piece of a
-/// sequential draw, which copies none) and, of each staged attribute,
-/// vertices `vmin..=vmax` (a per-instance or constant one whole), each copy
-/// 16-byte aligned as [`record_draw`] places it.
-fn piece_bytes(d: &GlesDraw, n: u32, vmin: u32, vmax: u32) -> u64 {
+/// The arena bytes a piece of a draw copies: `n` indices of `index_size`
+/// bytes (0 for a piece of a sequential draw, which copies none) and, of
+/// each staged attribute, vertices `vmin..=vmax` (a per-instance or
+/// constant one whole), each copy 16-byte aligned as [`record_draw`] places
+/// it.
+fn piece_bytes(d: &GlesDraw, n: u32, index_size: u32, vmin: u32, vmax: u32) -> u64 {
     let pad = |b: u64| b + 15;
     d.attribs[..d.num_attribs as usize].iter().filter(|a| !a.cpu.is_null() && a.cpu_bytes != 0).fold(
-        if n == 0 { 0 } else { pad(n as u64 * 2) },
+        if n == 0 { 0 } else { pad(n as u64 * u64::from(index_size)) },
         |sum, a| {
             let bytes = if a.per_instance != 0 || a.stride == 0 {
                 a.cpu_bytes as u64
@@ -9165,7 +9219,7 @@ fn piece_bytes(d: &GlesDraw, n: u32, vmin: u32, vmax: u32) -> u64 {
 /// `None` when not even one primitive fits.
 fn next_index_piece(
     d: &GlesDraw,
-    idx: &[u16],
+    idx: StagedIndices<'_>,
     start: usize,
     unit: usize,
     overlap: usize,
@@ -9179,11 +9233,12 @@ fn next_index_piece(
          * first `overlap` vertices with its first primitive) */
         let step = if end == start { (unit + overlap).max(unit) } else { unit };
         let next = (end + step).min(idx.len());
-        for &v in &idx[end..next] {
-            lo = lo.min(v as u32);
-            hi = hi.max(v as u32);
+        for k in end..next {
+            let v = idx.get(k);
+            lo = lo.min(v);
+            hi = hi.max(v);
         }
-        if piece_bytes(d, (next - start) as u32, lo, hi) > budget {
+        if piece_bytes(d, (next - start) as u32, idx.size(), lo, hi) > budget {
             break;
         }
         end = next;
@@ -9212,18 +9267,25 @@ fn draw_indexed_pieces(p: &mut Pvr, d: &GlesDraw) -> i32 {
     let (unit, overlap) = cut_unit(d.prim);
     let (unit, overlap) = (unit as usize, overlap as usize);
     let second = d.index_count2 != 0 && d.index_buf2_gpu != 0;
+    let isz = index_bytes_per(d);
     if unit == 0
         || second
         || d.index_cpu.is_null()
-        || !(d.index_cpu as usize).is_multiple_of(2)
-        || (d.index_bytes / 2) < d.index_count
+        || !(d.index_cpu as usize).is_multiple_of(isz as usize)
+        || (d.index_bytes / isz) < d.index_count
     {
         return draw_part(p, d, 0, d.index_count, None);
     }
-    // SAFETY: the core stages index_bytes bytes of u16 indices at index_cpu
-    // for this draw (u16-aligned scratch), and index_count <= index_bytes / 2
-    // was just checked.
-    let idx = unsafe { core::slice::from_raw_parts(d.index_cpu as *const u16, d.index_count as usize) };
+    // SAFETY: the core stages index_bytes bytes of indices of isz bytes at
+    // index_cpu for this draw (aligned to isz, checked above), and
+    // index_count <= index_bytes / isz was just checked.
+    let idx = unsafe {
+        if isz == 4 {
+            StagedIndices::U32(core::slice::from_raw_parts(d.index_cpu as *const u32, d.index_count as usize))
+        } else {
+            StagedIndices::U16(core::slice::from_raw_parts(d.index_cpu as *const u16, d.index_count as usize))
+        }
+    };
     let budget = p.b.gen.mem.size as u64 / 2;
     /* count the pieces first: past MAX_PIECES the draw is refused before
      * anything is recorded (the bound draw_chunked keeps) */
@@ -9261,12 +9323,12 @@ fn draw_indexed_pieces(p: &mut Pvr, d: &GlesDraw) -> i32 {
             unreachable!("counted above");
         };
         let mut pd = if start == 0 { *d } else { cont };
-        // SAFETY: start + n <= index_count indices of the staging.
-        pd.index_cpu = unsafe { idx.as_ptr().add(start) } as *const c_void;
-        pd.index_bytes = n * 2;
+        /* start + n <= index_count indices of the staging */
+        pd.index_cpu = idx.at(start);
+        pd.index_bytes = n * isz;
         pd.index_count = n;
         if pd.index_buf_gpu != 0 {
-            pd.index_buf_gpu += start as u64 * 2;
+            pd.index_buf_gpu += start as u64 * u64::from(isz);
         }
         let rc = draw_part(p, &pd, 0, n, Some((vmin, vcount)));
         if rc != 0 {
@@ -9285,7 +9347,7 @@ fn draw_indexed_pieces(p: &mut Pvr, d: &GlesDraw) -> i32 {
 /// step) that do. `None` when not even one step fits.
 fn next_seq_piece(d: &GlesDraw, total: u32, start: u32, unit: u32, overlap: u32, budget: u64) -> Option<u32> {
     let left = total - start;
-    let fits = |n: u32| piece_bytes(d, 0, start, start + n - 1) <= budget;
+    let fits = |n: u32| piece_bytes(d, 0, 2, start, start + n - 1) <= budget;
     if fits(left) {
         return Some(left);
     }
@@ -9804,9 +9866,15 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         _ => (PVR_VDM_TOPOLOGY_TRI_LIST, PVR_TA_OBJTYPE_TRIANGLE),
     };
 
-    /* ---- index buffer: the proven path is indexed u16; synthesise 0..N-1 ---- */
+    /* ---- index buffer: the proven path is indexed u16 (u32 as B32 where
+     * the GL core handed them over so); synthesise u16 0..N-1 ---- */
     let piece = first != 0 || count != d.index_count;
     let mut index_gpu = d.index_buf_gpu;
+    let index_size = if index_gpu != 0 || (!d.index_cpu.is_null() && d.index_bytes != 0) {
+        index_bytes_per(d)
+    } else {
+        2 /* the sequential list */
+    };
     if !d.index_cpu.is_null() && d.index_bytes != 0 {
         /* per-draw copy of the GL core's staged indices */
         // SAFETY: the core stages index_bytes bytes at index_cpu for this draw.
@@ -11108,14 +11176,34 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
                 return vdm_field_refused(&why);
             }
             dw += n as usize;
-            let n =
-                pvr_vdm_emit_index_list_instanced(base.add(dw), topology, index_gpu, count, d.instance_count, &mut why);
+            let n = pvr_vdm_emit_index_list_instanced(
+                base.add(dw),
+                topology,
+                index_gpu,
+                count,
+                d.instance_count,
+                index_size,
+                &mut why,
+            );
             if n < 0 {
                 return vdm_field_refused(&why);
             }
             dw += n as usize;
             if d.index_count2 != 0 && d.index_buf2_gpu != 0 {
-                let n = pvr_vdm_emit_index_list(base.add(dw), topology, d.index_buf2_gpu, d.index_count2, &mut why);
+                /* the second list has the first's index size */
+                let n = if index_size == 4 {
+                    pvr_vdm_emit_index_list_instanced(
+                        base.add(dw),
+                        topology,
+                        d.index_buf2_gpu,
+                        d.index_count2,
+                        1,
+                        4,
+                        &mut why,
+                    )
+                } else {
+                    pvr_vdm_emit_index_list(base.add(dw), topology, d.index_buf2_gpu, d.index_count2, &mut why)
+                };
                 if n < 0 {
                     return vdm_field_refused(&why);
                 }
@@ -12222,6 +12310,15 @@ pub static yakogl_backend_pvr: YakoglBackend = YakoglBackend {
     max_samples: 4,
     #[cfg(not(feature = "msaa-fbo"))]
     max_samples: 0,
+    /* VDMCTRL_INDEX_LIST0's index_size takes B32 (csbgen vdm.xml; Mesa
+     * 26.2.1 writes it for a VK_INDEX_TYPE_UINT32 draw,
+     * pvr_arch_cmd_buffer.c:8692-8694, pvr_csb_enum_helpers.h:230-235, and
+     * reports fullDrawIndexUint32 and maxDrawIndexedIndexValue UINT32_MAX,
+     * pvr_physical_device.c:234, 701): record_draw passes the draw's index
+     * size to pvr_vdm_emit_index_list_instanced, and draw_indexed_pieces
+     * cuts a u32 list as a u16 one. BOARD-UNVERIFIED: the AM62P has run u16
+     * lists only (the DDK triangle test's encoding) */
+    max_index_size: 4,
     /* the PDS fetches a per-instance array by the instance number: divisor 1 */
     #[cfg(not(feature = "pvr-instance-divisor"))]
     max_instance_divisor: 1,

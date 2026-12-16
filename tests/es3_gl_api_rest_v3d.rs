@@ -128,6 +128,7 @@ static BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 static LIBRARY: Mutex<()> = Mutex::new(());

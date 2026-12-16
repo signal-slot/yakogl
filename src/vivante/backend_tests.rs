@@ -1275,6 +1275,22 @@ fn an_indexed_draw_names_its_index_buffer_and_width() {
     assert!(s.draws()[0].0, "the header says indexed");
 }
 
+/// The table reads u32 indices (`max_index_size` 4): an element buffer of
+/// u32 is FE_INDEX_STREAM_CONTROL's UNSIGNED_INT, at the buffer's own
+/// address (issue #29106).
+#[test]
+fn a_u32_index_buffer_is_index_type_u32() {
+    assert_eq!(yakogl_backend_vivante.max_index_size, 4);
+    let rig = Rig::new();
+    let mut d = rig.draw(6);
+    d.index_buf_gpu = rig.vbo.gpu + 0x800;
+    d.index_size = 4;
+    let s = rig.submit(&d);
+    assert_eq!(s.reg(GC_FE_INDEX_STREAM_BASE_ADDR), (rig.vbo.gpu + 0x800) as u32);
+    assert_eq!(s.reg(GC_FE_INDEX_STREAM_CONTROL), GC_INDEX_TYPE_U32);
+    assert!(s.draws()[0].0, "the header says indexed");
+}
+
 #[test]
 fn staged_indices_and_attributes_are_snapshotted_into_the_frame_arena() {
     /* the GL core's staging is reused by the next draw, and this frame's

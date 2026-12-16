@@ -312,6 +312,7 @@ mod gl_api {
         ds_write: None,
         stencil_resolve: None,
         max_samples: 0,
+        max_index_size: 0,
     };
 
     /// The render target dEQP gets on the boards is larger; the cases take

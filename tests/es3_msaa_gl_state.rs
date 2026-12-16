@@ -172,6 +172,7 @@ static BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// [`BACKEND`] with the multisample capability on: it keeps 4 samples.

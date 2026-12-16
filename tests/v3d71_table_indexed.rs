@@ -25,12 +25,16 @@
 //! addresses and the setup's `Size` (Mesa gives the whole 4096-byte BO,
 //! v3d_job71 the bytes the draw reads; checked to be those bytes).
 //!
-//! A draw from client memory (or the GL core's u16 scratch) is staged by
-//! the table into its data arena: the job reads the GlesDraw's `index_cpu`
+//! A draw from client memory (or the GL core's scratch) is staged by the
+//! table into its data arena: the job reads the GlesDraw's `index_cpu`
 //! bytes, not whatever sits at `index_buf_gpu`. Neither draw is refused
-//! (`table71::refused_draws()` does not grow). 8-bit and 32-bit indices are
-//! `backend71::REF_INDEX_TYPE`'s refusal (tests/v3d71_table_draw.rs): the
-//! GL core widens them to u16 before the back end.
+//! (`table71::refused_draws()` does not grow).
+//!
+//! 32-bit indices (`GlesDraw::index_size` 4, which the GL core hands over
+//! because the table says `max_index_size` 4) are compared with Mesa's
+//! third draw of the same capture, `GL_UNSIGNED_INT` from byte 0: `Index
+//! type` 2 (32-bit), from a buffer and from a staged copy, the indices
+//! above 0xffff intact (issue #29106).
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(feature = "gpu-v3d71")]
@@ -47,7 +51,7 @@ use yakogl::backend::{
     GLES_SOP_KEEP, GLES_SURF_RGBA8888,
 };
 use yakogl::shaderc::{ShcShader, ShcV3dUniform, ShcV3dVs};
-use yakogl::v3d::ffi71::{V3D_INDEX_TYPE_16, V3D_PRIM_TRIANGLES};
+use yakogl::v3d::ffi71::{V3D_INDEX_TYPE_16, V3D_INDEX_TYPE_32, V3D_PRIM_TRIANGLES};
 use yakogl::v3d::table71;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
@@ -542,6 +546,18 @@ fn mesa_u16() -> Indexed {
     d
 }
 
+/// Mesa's u32 draw at byte 0 (gl_shapes.py `indexed`'s third draw).
+fn mesa_u32() -> Indexed {
+    let m = mesa();
+    assert_eq!(m.len(), 4, "gl_indexed: four glDrawElements");
+    let d = m[2];
+    assert_eq!((d.index_type, d.length, d.offset), (u64::from(V3D_INDEX_TYPE_32), 6, 0));
+    d
+}
+
+/// Six u32 indices, two of them above 0xffff, as the job must read them.
+const INDICES32: [u32; 6] = [0, 0x1_0001, 2, 2, 0x1_0000, 3];
+
 /// The fields a draw shares with Mesa's whatever the buffer.
 fn shape(d: &Indexed) -> (u64, u64, u64, u64) {
     (d.mode, d.index_type, d.length, d.restart)
@@ -634,4 +650,49 @@ fn two_indexed_draws_share_a_job() {
     assert_eq!(ix[0].address, u64::from(c.ibo + OFFSET));
     assert_eq!(ks[0].at(ix[1].address as u32, client.len()), &client[..]);
     assert!(ix.iter().all(|d| shape(d) == shape(&mesa_u16())));
+}
+
+#[test]
+fn the_table_takes_u32_indices() {
+    assert_eq!(table71::yakogl_backend_v3d71.max_index_size, 4);
+}
+
+#[test]
+fn a_u32_draw_from_a_buffer_is_mesas_32_bit_indexed_prim_list() {
+    let (_g, c) = started();
+    let ibo = gpu_block(4096);
+    let bytes: Vec<u8> = INDICES32.iter().flat_map(|i| i.to_le_bytes()).collect();
+    gpu_write(ibo, &bytes);
+    let mut d = c.elements();
+    (d.index_size, d.index_buf_gpu) = (4, u64::from(ibo));
+    let (k, refused) = one_job(&c, &d);
+    assert_eq!(refused, 0, "refused_draws() did not grow: {:?}", log_lines());
+    let (ix, draws) = ours(&k);
+    assert_eq!((ix.len(), draws), (1, 1), "the one draw, indexed");
+    let o = ix[0];
+    assert_eq!(shape(&o), shape(&mesa_u32()), "mode, index type 32-bit, length, restart");
+    assert_eq!((o.address, o.offset), (u64::from(ibo), 0), "read in place");
+    assert_eq!(o.size, 4 * INDICES32.len() as u64, "the bytes the draw reads");
+    assert_eq!(k.at(o.address as u32, bytes.len()), &bytes[..], "the indices above 0xffff intact");
+}
+
+#[test]
+fn a_u32_draw_from_client_memory_reads_a_staged_u32_copy() {
+    let (_g, c) = started();
+    let scratch = gpu_block(64);
+    gpu_write(scratch, &[0xee; 64]);
+    let client: Vec<u8> = INDICES32.iter().flat_map(|i| i.to_le_bytes()).collect();
+    let mut d = c.elements();
+    d.index_size = 4;
+    d.index_buf_gpu = u64::from(scratch);
+    (d.index_cpu, d.index_bytes) = (client.as_ptr() as *const c_void, client.len() as u32);
+    let (k, refused) = one_job(&c, &d);
+    assert_eq!(refused, 0, "refused_draws() did not grow: {:?}", log_lines());
+    let (ix, draws) = ours(&k);
+    assert_eq!((ix.len(), draws), (1, 1), "the one draw, indexed");
+    let o = ix[0];
+    assert_eq!(shape(&o), shape(&mesa_u32()), "mode, index type 32-bit, length, restart");
+    assert_ne!(o.address, u64::from(scratch), "the table's copy, not the scratch");
+    assert_eq!((o.offset, o.size), (0, client.len() as u64));
+    assert_eq!(k.at(o.address as u32, client.len()), &client[..], "the job reads the staged u32 indices");
 }

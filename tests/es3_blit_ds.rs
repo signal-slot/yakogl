@@ -261,6 +261,7 @@ static BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// The same stand-in with a back end that keeps its planes readable and
@@ -302,6 +303,7 @@ static BACKEND_RW: YakoglBackend = YakoglBackend {
     ds_write: Some(rw_ds_write),
     stencil_resolve: Some(rw_stencil_resolve),
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// One context for the whole file; the tests take turns on it.

@@ -166,7 +166,7 @@ in `src/gl/context.rs`. "Per GPU" means a `cfg(feature = "gpu-…")` constant.
 | MAX_COMBINED_VERTEX/FRAGMENT_UNIFORM_COMPONENTS | V3D 50688 (ES 3.0's formula: 1536 + 12 x 4096, `gl/limits.rs`); the others 1536 (no block share) | `state.rs:1288-1290` ← `context.rs:125` (V3D), `:131` (the others) |
 | MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS / SEPARATE_ATTRIBS / SEPARATE_COMPONENTS | **64 / 4 / 64**. SEPARATE_COMPONENTS is set to the interleaved limit, not ES 3.0's 4, because the capture runs on the CPU (`gl/tf_capture.rs`) and has no hardware ceiling | `state.rs:1259-1267` ← `tf.rs:32,35,43` (the reason is the comment at `tf.rs:36-42`) |
 | NUM_COMPRESSED_TEXTURE_FORMATS | 11 on the PowerVR, the GC7000UL and the V3D under ES 3.0: ETC1 and the ten ES 3.0 ETC2/EAC formats (the formats an upload accepts, `texture.rs` `stored_compressed_formats`: four as blocks, six decoded at upload into R16F, RGBA16F, RGBA8 and SRGB8_ALPHA8, `docs/notes/etc2-eac.md`); 3 under `report-es2` (ETC1, RGB8_ETC2, RGBA8_ETC2_EAC) and on the Mali (no sampled class) | `state.rs` `get_integerv` |
-| MAX_ELEMENT_INDEX | 0xFFFFFF | `state.rs:1255` |
+| MAX_ELEMENT_INDEX | 0xFFFFFF on a back end whose table takes u32 indices (`max_index_size` 4: V3D 4.2 and 7.1, PowerVR, GC7000, Mali); 0xFFFF on one that reads u16 only (below ES 3.0's minimum, a known gap; an index above it is a counted refusal) | `state.rs` `get_integerv` ← `core/backend.rs` `max_element_index` |
 | MIN / MAX_PROGRAM_TEXEL_OFFSET, MAX_TEXTURE_LOD_BIAS, MAX_SERVER_WAIT_TIMEOUT | -8, 7, 2, 0 | `state.rs:1273-1274,1257,1275` ← `context.rs:162-163` |
 | ALIASED_LINE_WIDTH_RANGE | 1..16 | `state.rs:956-960` |
 | ALIASED_POINT_SIZE_RANGE | 1..511 PowerVR, 1..64 GC7000, 1..512 V3D | `state.rs:961-965` ← `state.rs:307-313` |
@@ -327,7 +327,8 @@ targets; native (block) sampling of the six ETC2/EAC formats the GL core decodes
   V3D's one multisample mode), while the GL core reports MAX_SAMPLES 1 on
   it: the V3D table's `max_samples` is 0 ([C] `msaa.rs` `backend_max_samples`).
   The PowerVR's is 4 (fix-msaa-rb).
-- `GL_MAX_ELEMENT_INDEX` is exactly the minimum, 2²⁴-1 (`state.rs:1255`).
+- `GL_MAX_ELEMENT_INDEX` is exactly the minimum, 2²⁴-1, on a back end that
+  takes u32 indices (`core/backend.rs` `max_element_index`).
 - `MAX_VIEWPORT_DIMS` has no minimum in Table 6.32 (only "as large as the
   visible surface"); the b6004e1 test required it to be ≥ MAX_TEXTURE_SIZE,
   which the spec does not say. The test prints it as a note.

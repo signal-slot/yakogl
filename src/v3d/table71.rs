@@ -68,8 +68,8 @@
 //!
 //! * a clear quad when the clear program did not build
 //!   ([`REF_CLEAR_PROGRAM`], the 4.2 table's string);
-//! * what `backend71` does not assemble (8-bit and 32-bit indices) and
-//!   everything `glue71`, `fill71` and their modules refuse;
+//! * what `backend71` does not assemble (an index type the packet does not
+//!   have) and everything `glue71`, `fill71` and their modules refuse;
 //! * what the texture path does not sample (texglue71's 3D and 2D array
 //!   textures, table71tex's own; docs/notes/v3d71-refusals.md section 10);
 //! * a read of depth/stencil an earlier job wrote on a target the table
@@ -1256,12 +1256,12 @@ mod rec {
                 q.attrs[rec] = *a;
             }
         }
-        /* staged indices (client memory, or the GL core's u16 scratch): a
-         * copy in the data arena for the job's life. backend71 assembles u16
-         * indices only and names the other types (REF_INDEX_TYPE), so those
-         * are not copied: the dummy stands in until the refusal */
+        /* staged indices (client memory, or the GL core's scratch, u16 or
+         * u32): a copy in the data arena for the job's life, aligned at 16
+         * bytes (`stage`), a multiple of every index size; backend71 names
+         * an index type the packet does not have (REF_INDEX_TYPE) */
         if !d.index_cpu.is_null() {
-            let addr = if d.index_size == 2 { stage(g, d.index_cpu, d.index_bytes as usize)? } else { dummy };
+            let addr = stage(g, d.index_cpu, d.index_bytes as usize)?;
             q.indices = Some(glue71::IndexPlace { addr, size: u64::from(d.index_bytes) });
         }
         q.prog = Some(Prog { info, lists });
@@ -2811,4 +2811,9 @@ pub static yakogl_backend_v3d71: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    /* the packets' Index type takes 32 bits at 7.1 as at 4.2 (Mesa 26.2.1
+     * v3d_packet.xml:562-605 has no version bound on it; v3dx_draw.c:1312,
+     * 1324); glue71::prim maps index_size 4 to GL_UNSIGNED_INT and
+     * backend71 passes V3D_INDEX_TYPE_32 to v3d_job71.c */
+    max_index_size: 4,
 };
