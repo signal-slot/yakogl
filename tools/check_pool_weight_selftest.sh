@@ -79,9 +79,15 @@ check "4 cores: the heavy row started after the light rows before it ended" all_
 check "4 cores: no light row behind the heavy one started before it (not starved)" all_before start h start "l4 l5 l6 l7"
 check "4 cores: the light rows behind it waited for it to end" all_before end h start "l4 l5 l6 l7"
 check "4 cores: the light rows filled the cores (four at once, seen $(most_beside "l4 l5 l6 l7"))" test "$(most_beside "l4 l5 l6 l7")" -eq 4
-check "times table: the heavy row's busy loop is CPU time" awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
+# times_of <row>: the row's ran and cpu_s from the times table, for a label
+times_of() {
+  awk -F'\t' -v r=" $1 (" 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
+    index($c["label"], r) { printf "ran %s s, cpu_s %s", $c["ran"], $c["cpu_s"]; f = 1 }
+    END { if (!f) printf "no line in the table" }' "$dir/times.tsv"
+}
+check "times table: the heavy row's busy loop is CPU time ($(times_of h))" awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
   $c["label"] ~ / h \(weight 4\)$/ { found = 1; ok = ($c["cpu_s"] > 0.1) } END { exit !(found && ok) }' "$dir/times.tsv"
-check "times table: a sleeping row used less CPU time than it ran" awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
+check "times table: a sleeping row used less CPU time than it ran ($(times_of l1))" awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
   $c["label"] ~ / l1 \(weight 1\)$/ { found = 1; ok = ($c["cpu_s"] < $c["ran"]) } END { exit !(found && ok) }' "$dir/times.tsv"
 check "the row's line says its CPU time" grep -qE '^      time  \+.*; [0-9.]+ CPU s$' <<< "$out"
 
