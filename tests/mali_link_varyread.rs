@@ -36,10 +36,10 @@
 //!   plan #494's fix-ba65-regress the rule folds the lane to the constant
 //!   again, `-0.0`, and keeps the lanes of `b` read (`Fs::zero_kept`): `e`
 //!   is laid out between `d` and `f` as in Mesa's link, the four loaded as
-//!   one vec4 at 0, and the program links. It is not byte-equal: Mesa
-//!   computes `vec2(2.375 * e, 4.0 * d) * vec2(-0.0, f)` in one pair, the
-//!   walk builds the y lane alone beside the constant x; a fragment
-//!   lowering of that lane, not a fold, is what byte-equality waits for.
+//!   one vec4 at 0, and the program links. Since plan #435's linkoff-lower
+//!   the pair walk keeps the product (`vec2(2.375 * e, 4.0 * d) * vec2(-0.0,
+//!   f)` in one pair, as Mesa computes it) and the program is Mesa's to the
+//!   byte (tests/mali_deqp_rest2_linkoff.rs, the same pair drawn again).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_link_varyread
@@ -92,8 +92,7 @@ fn cond2_matches_mesa() {
 
 /// basic_expression.fragment.49 links: the fragment shader loads the four
 /// varyings as one vec4 at 0, as Mesa's does (`e` in Mesa's layout,
-/// between `d` and `f`), and the program differs from Mesa's only in the
-/// x lane's pair (see the module text).
+/// between `d` and `f`).
 #[test]
 fn bx49_links_with_mesa_s_load() {
     let r = mali_ref::Reference::load("link_varyread_bx49");
@@ -102,16 +101,10 @@ fn bx49_links_with_mesa_s_load() {
     assert_eq!(theirs.len(), 1, "{theirs:#?}");
     assert!(theirs[0].contains(".v4.") && theirs[0].ends_with("index:0x0"), "{theirs:#?}");
     assert_eq!(varying_loads(&pair.fs.code), theirs, "link_varyread_bx49: another varying load than Mesa's");
-    assert!(
-        !mali_ref::differences(&r, &pair).is_empty(),
-        "link_varyread_bx49 is byte-equal: remove bx49_matches_mesa's ignore"
-    );
 }
 
-/// basic_expression.fragment.49 byte-equal to Mesa: waits for a fragment
-/// lowering of the kept x lane (see the module text).
+/// basic_expression.fragment.49 byte-equal to Mesa (see the module text).
 #[test]
-#[ignore = "the walk folds the x lane (2.375 * e) * -0.0 to -0.0, Mesa keeps it in the pair's product"]
 fn bx49_matches_mesa() {
     mali_ref::assert_matches("link_varyread_bx49");
 }

@@ -1152,6 +1152,20 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         flush(p, &mut lv, &mut rows, &|k, c| lanes(s).contains(&Some((k, c))))?;
                     }
                 }
+                /* a `vec2` of two lanes of one load, each of another
+                 * aligned pair: the first lane's variable is read first,
+                 * so its pair's `f2fmp` stands first
+                 * (deqp_rest2_linkoff_basic49's `vec4(e, d, ..)` of `g`,
+                 * `d`, `e`, `f` packed as x, y, z, w: `V2F32_TO_V2F16 r2,
+                 * r2^, r3^` of (e, f), then `V2F32_TO_V2F16 r0, r1^, r0^`
+                 * of (d, g)) */
+                for &s in &srcs[..ar] {
+                    if let P::Leaf(Leaf::Lanes { k, c, e, d }) = pr.nodes[s as usize] {
+                        if k == e && c / 2 != d / 2 {
+                            flush(p, &mut lv, &mut rows, &|j, l| (j, l) == (k, c))?;
+                        }
+                    }
+                }
                 let reads = |k: u8, c: u8| srcs[..ar].iter().any(|&s| lanes(s).contains(&Some((k, c))));
                 flush(p, &mut lv, &mut rows, &reads)?;
             }
@@ -1783,7 +1797,11 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
 /// a constant pair times the `vec2` of a lane and a constant half beside
 /// it (deqp_ba65_regress_scf96's `MKVEC.v2i16 r1, u2.w0.h0, r0.h0`, then
 /// `FMA.v2f16 r1, u2.w1, r1^, 0x0.neg`), and the `x + x` of a lane alone
-/// that `2.0 * x` is there (`FADD.v2f16 r1, r0.h00, r0.h00`). Only where
+/// that `2.0 * x` is there (`FADD.v2f16 r1, r0.h00, r0.h00`). A product
+/// by -0.0 has the constant first in its `vec2` (`MKVEC.v2i16 r2,
+/// u2.w1.h0, r2^.h1`), and beside it a constant pair times the `vec2` of
+/// two lanes is drawn too (deqp_rest2_linkoff_basic49's `FMA.v2f16 r1,
+/// u2.w0, r1^, 0x0.neg` of `MKVEC.v2i16 r1, r2.h0, r0.h0`). Only where
 /// such a kept product is in the colour ([`Fs::zero_kept`]) and every
 /// `vec2` second in a product and every lane first in a sum is of those
 /// forms: another has no reference (`f + v` stays refused).
@@ -1797,12 +1815,19 @@ fn zero_kept_products(f: &Fs<'_>, pr: &Pairs) -> u128 {
             P::Leaf(_) => None,
         })
     };
-    let zero_mk = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0, first: false, .. }));
+    let neg_zero_mk = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0x8000, first: true, .. }));
+    let zero_mk =
+        |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { half: 0, first: false, .. })) || neg_zero_mk(x);
     if !ops().any(|(op, s)| op == Alu::Fmul && zero_mk(s[1])) {
         return 0;
     }
     let konst = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
-    let mk_leaf = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { .. }));
+    let lanes = ops().any(|(op, s)| op == Alu::Fmul && neg_zero_mk(s[1]));
+    let mk_leaf = |x: u8| match pr.nodes[x as usize] {
+        P::Leaf(Leaf::Mk { .. }) => true,
+        P::Leaf(Leaf::Lanes { .. }) => lanes,
+        _ => false,
+    };
     let products = ops()
         .filter(|&(op, s)| op == Alu::Fmul && pr.form(s[1]) == Form::Mk)
         .all(|(_, s)| zero_mk(s[1]) || konst(s[0]) && mk_leaf(s[1]));
