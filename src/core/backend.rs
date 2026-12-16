@@ -921,7 +921,11 @@ pub const DRAW_TARGETS: usize = {
     }
     #[cfg(feature = "gpu-v3d")]
     {
-        3
+        if cfg!(feature = "report-es2") {
+            3
+        } else {
+            4
+        }
     }
     #[cfg(feature = "gpu-powervr")]
     {
