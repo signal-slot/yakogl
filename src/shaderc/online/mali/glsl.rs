@@ -60,8 +60,9 @@
 //! whole is an assignment's right-hand side. What it does not keep is
 //! refused by name rather than guessed: a tree the GLSL passes would
 //! change that reads a local `do_tree_grafting` may graft (assigned once,
-//! read once: opt_tree_grafting.cpp:389-401) or a value with more than one
-//! use is [`MaliError::Rebalance`]; a constant moved across a change of
+//! read once: opt_tree_grafting.cpp:389-401) is [`MaliError::Rebalance`]
+//! (a value with more than one use is a function parameter's argument, a
+//! variable leaf: [`PARAMETER`]); a constant moved across a change of
 //! width is [`MaliError::ArithConstant`]. A tree of no known class is
 //! refused the same way (`Rebalance` for a chain of three or more,
 //! `ArithConstant` for a constant's walk).
@@ -120,6 +121,13 @@ struct Tree<'m, 'a, 'f> {
     /// constant folding is NIR's own, at Mesa's time.
     fold: bool,
 }
+
+/// The storage of a function's `in` parameter, which is what a value of
+/// several uses was in GLSL (the front end forwards the argument to each
+/// read of the parameter): `lower_precision` lowers no parameter
+/// (lower_precision.cpp:1022-1034 takes temporaries, locals and uniforms),
+/// so one is 32 bits whatever its declared precision.
+const PARAMETER: Prec = Prec::High;
 
 /// A child of an expression record in [`dsw`]: an expression or a leaf.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1457,6 +1465,9 @@ impl Tree<'_, '_, '_> {
             }
             IrOp::LoadInput { .. } => Self::read_at(Prec::High, class),
             IrOp::LoadLocal { index: Some(_), .. } | IrOp::LoadUniformIdx { .. } => Err(Reduction::Not),
+            /* a parameter copied whole from a variable, read more than
+             * once: a dereference of the parameter */
+            IrOp::LoadLocal { index: None, .. } if self.uses(s.val) == Use::Many => Self::read_at(PARAMETER, class),
             IrOp::LoadLocal { local, index: None, .. } => {
                 let l = local.0 as usize;
                 /* a matrix local's column, an array element or a struct
@@ -1514,7 +1525,14 @@ impl Tree<'_, '_, '_> {
             for c in &s[..2] {
                 if matches!(self.op(c.val), Some(IrOp::Alu(..))) {
                     if !self.inline(c.val) {
-                        unknown = true;
+                        /* a value of several uses: a dereference of the
+                         * parameter it was the argument of, a variable
+                         * leaf (a swizzle of one is no expression) */
+                        match Self::read_at(PARAMETER, class) {
+                            Ok(_) => {}
+                            Err(Reduction::Not) => return Reduction::Not,
+                            Err(_) => unknown = true,
+                        }
                     } else if self.direct(v, *c) {
                         if sp == MAX_TREE {
                             return Reduction::Unknown;
@@ -1636,14 +1654,11 @@ impl Tree<'_, '_, '_> {
             }
             let handled = match self.uses(v) {
                 Use::None => continue,
-                Use::Many => {
-                    /* a value of several uses: what GLSL had there (a
-                     * temporary, a copy) is not kept */
-                    if self.chain(v) >= 3 {
-                        return Err(MaliError::Rebalance);
-                    }
-                    continue;
-                }
+                /* a value of several uses is a call's argument, an
+                 * rvalue the visitor handles (`visit_enter(ir_call)` of
+                 * ir_rvalue_enter_visitor), and a leaf of its readers'
+                 * trees ([`Tree::reduction`]) */
+                Use::Many => true,
                 _ => !self.whole_rhs(v),
             };
             self.visit(v, handled, 0)?;
