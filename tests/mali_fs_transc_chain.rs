@@ -20,3 +20,15 @@ mod mali_ref;
 fn flush_finish() {
     mali_ref::assert_matches("deqp_flush_finish");
 }
+
+/// The same chain through the `cos` kernel, three deep.
+#[test]
+fn flush_finish_cos() {
+    mali_ref::assert_matches("deqp_flush_finish_cos");
+}
+
+/// The same chain through the `log2` kernel, three deep.
+#[test]
+fn flush_finish_log2() {
+    mali_ref::assert_matches("deqp_flush_finish_log2");
+}
