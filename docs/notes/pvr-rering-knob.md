@@ -118,6 +118,32 @@ There is no runtime route: no Zephyr shell in either image (no `CONFIG_SHELL`
 under `driver/samples/zephyr/{glmark2,gl_test}` or `driver/zephyr/Kconfig`),
 no debugger on the farm's board path, and the gate's knob row does not apply.
 
+## The build-time values (added 2026-12-16)
+
+Since this recipe was written the wait got build-time values, so neither arm
+needs a local patch any more. All are off or unchanged by default
+(`driver/zephyr/Kconfig`; `driver/rust/src/gpu/pvr/wait_knobs.rs` is the
+schedule, `tests/pvr_wait_knobs.rs` the defaults' contract):
+
+- `CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_RERING_MS=<N>` (int, default 0): with N
+  above 0 the wait rings the doorbell at N, 2N, 3N ... ms whatever
+  `pvr_render_wait_rering` says. 0 leaves the run-time switch alone, with
+  its rings at 7, 15, 23 ... ms. `=8` is close to arm A above without the
+  one-line patch (rings at 8, 16 ... in place of 7, 15 ...).
+- `CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS=<M>` (int, 1 to 20, default 20):
+  the millisecond of the wait's one re-post, still under
+  `pvr_render_wait_repost`; the re-post line names M.
+- `CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y` is the period 1 and
+  `CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_EARLY=y` with
+  `CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_MS` the early re-post; each wins over
+  the int beside it, whose default follows it.
+
+The values reach the crate as `YAKOGL_PVR_WAIT_RERING_MS` and
+`YAKOGL_PVR_WAIT_REPOST_MS` in cargo's environment
+(`driver/zephyr/CMakeLists.txt`); a value out of range does not compile. An
+early re-post is not shown to be safe (the help of
+`YAKOGL_DRV_GPU_PVR_REPOST_EARLY` says why).
+
 ## The session
 
 Board: `target:am62p` with `target:am62p-console`. Both arms from the **same

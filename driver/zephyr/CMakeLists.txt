@@ -211,6 +211,15 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     list(APPEND _yd_features pvr-repost-early)
     list(APPEND _yd_env "YAKOGL_PVR_REPOST_MS=${CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_MS}")
   endif()
+  # The fence wait's re-ring period and re-post millisecond, cargo's
+  # environment again (gpu::pvr::render::WAIT_KNOBS). Both exist only with
+  # the PowerVR driver; the two options above win over them in the crate.
+  if(DEFINED CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_RERING_MS)
+    list(APPEND _yd_env "YAKOGL_PVR_WAIT_RERING_MS=${CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_RERING_MS}")
+  endif()
+  if(DEFINED CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS)
+    list(APPEND _yd_env "YAKOGL_PVR_WAIT_REPOST_MS=${CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS}")
+  endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)
     list(APPEND _yd_features pvr-kick-times)
   endif()

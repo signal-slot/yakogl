@@ -39,6 +39,7 @@ use super::mem::{bo_alloc, bo_alloc_pm, heap_alloc, round_up, PvrGpuBo, L0_FLAGS
 use super::mmu;
 use super::pr_diag;
 use super::rgxlayer::read64;
+use super::wait_knobs::WaitKnobs;
 use crate::errno;
 use crate::km_log;
 use crate::mmio::Mmio;
@@ -2236,8 +2237,28 @@ pub const WAIT_REPOST_MS: u32 = match option_env!("YAKOGL_PVR_REPOST_MS") {
     None => 2,
 };
 #[cfg(not(feature = "pvr-repost-early"))]
-pub const WAIT_REPOST_MS: u32 = 20;
+pub const WAIT_REPOST_MS: u32 = WAIT_KNOBS.repost_ms;
 const _: () = assert!(WAIT_REPOST_MS >= 1 && WAIT_REPOST_MS <= 20, "YAKOGL_PVR_REPOST_MS is 1-20");
+
+/// The build's fence-wait knobs, which every [`wait_for`] reads: the
+/// re-ring period `YAKOGL_PVR_WAIT_RERING_MS` (0, none, without it) and the
+/// re-post's millisecond `YAKOGL_PVR_WAIT_REPOST_MS` (20 without it) of
+/// the build's environment; a Zephyr image passes
+/// CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_RERING_MS and
+/// CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS. The two experiment features
+/// win over them: `pvr-rering-every-ms` is the period 1 and
+/// `pvr-repost-early` its own millisecond ([`WAIT_REPOST_MS`]). Without
+/// the values and the features this is [`WaitKnobs::DEFAULT`].
+pub const WAIT_KNOBS: WaitKnobs = WaitKnobs::build(
+    option_env!("YAKOGL_PVR_WAIT_RERING_MS"),
+    option_env!("YAKOGL_PVR_WAIT_REPOST_MS"),
+    cfg!(feature = "pvr-rering-every-ms"),
+    REPOST_EARLY_MS,
+);
+#[cfg(feature = "pvr-repost-early")]
+const REPOST_EARLY_MS: Option<u32> = Some(WAIT_REPOST_MS);
+#[cfg(not(feature = "pvr-repost-early"))]
+const REPOST_EARLY_MS: Option<u32> = None;
 
 /// Has the firmware written fence `fence` (or a later one) to the fragment
 /// UFO? (With `pvr-kick-times`, every kick in flight is stamped first.)
@@ -2547,6 +2568,20 @@ pub fn wait_for(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms: u3
 /// as ` site=<site> last_posted=<newest posted fence>`; only the log
 /// differs from `wait_for`.
 pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms: u32, who: &str, site: &str) -> i32 {
+    wait_for_knobs(k, r, fence, timeout_ms, who, site, &WAIT_KNOBS)
+}
+
+/// [`wait_for_at`] under the fence-wait knobs `knobs` (the build's,
+/// [`WAIT_KNOBS`], for every caller but the tests).
+fn wait_for_knobs(
+    k: &mut YdPvrKm,
+    r: &mut YdPvrRender,
+    fence: u32,
+    timeout_ms: u32,
+    who: &str,
+    site: &str,
+    knobs: &WaitKnobs,
+) -> i32 {
     if r.inited == 0 {
         return -errno::EINVAL;
     }
@@ -2583,15 +2618,14 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
             return stopped(k, fence, who);
         }
         // Re-ring the doorbell (wait_rering, a probe for a missed
-        // notification): every 8th millisecond. With the feature
-        // `pvr-rering-every-ms` (an experiment arm) every millisecond from
-        // the first, whatever wait_rering says.
-        let rering =
-            if cfg!(feature = "pvr-rering-every-ms") { i != 0 } else { r.cfg.wait_rering != 0 && (i & 0x7) == 0x7 };
-        if rering {
+        // notification): every 8th millisecond. With a build-time period
+        // (`knobs.rering_ms`; the feature `pvr-rering-every-ms`, an
+        // experiment arm, is the period 1) on every millisecond that is a
+        // multiple of it, from the first, whatever wait_rering says.
+        if knobs.rering(r.cfg.wait_rering != 0, i) {
             kccb_doorbell(k);
         }
-        // Once, 20 ms in (WAIT_REPOST_MS), send the same kick again,
+        // Once, 20 ms in (`knobs.repost_ms`), send the same kick again,
         // unchanged (wait_repost: ON by default as a mitigation, 2026-09-24:
         // the firmware sits on a posted kick until another command arrives;
         // 0 of 60 runs of gl_test case 13 stalled with it, about half
@@ -2600,7 +2634,7 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
         // that a second copy is harmless is those runs' finding for a kick
         // 20 ms old, not a property read from the firmware, and
         // `pvr-repost-early` sends it to kicks that are still running.
-        if r.cfg.wait_repost != 0 && i == WAIT_REPOST_MS {
+        if knobs.repost(r.cfg.wait_repost != 0, i) {
             for c in &r.last_kick[..r.last_kick_n as usize] {
                 kccb_post(k, c);
             }
@@ -2613,7 +2647,7 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
                     "render: fence {} ({}) not moved at {} ms, re-posted {} kick(s) ({} so far) site={} last_posted={}",
                     fence,
                     who,
-                    WAIT_REPOST_MS,
+                    knobs.repost_ms,
                     r.last_kick_n,
                     r.reposts,
                     site,
@@ -3619,6 +3653,99 @@ mod wait_tests {
         // The run-time switch still decides.
         let (n, posts, _) = run(0, 30);
         assert_eq!((n, posts.len()), (0, 0));
+    }
+
+    /// One wait under `knobs` and the two run-time switches, whose fence
+    /// moves `done_ms` in: the microseconds of the doorbell's writes, the
+    /// re-post count and the log. (Not the build's knobs: the same in every
+    /// feature set.)
+    fn wait_under(knobs: WaitKnobs, rering: u32, repost: u32, done_ms: u64) -> (Vec<u64>, u32, String) {
+        let mut t = rig(7, 6, Some(done_ms * 1000));
+        t.record_rings();
+        (t.r.cfg.wait_rering, t.r.cfg.wait_repost) = (rering, repost);
+        t.r.last_kick_n = 1;
+        let fence = t.sim.fence;
+        let rc = wait_for_knobs(&mut t.k, &mut t.r, fence, 100, "test", "test", &knobs);
+        assert_eq!(rc, 0, "log:\n{}", t.log());
+        assert_eq!(t.waited_us(), done_ms * 1000);
+        let rings = t.sim.rings.borrow().clone();
+        (rings, t.r.reposts, t.log())
+    }
+
+    /// The default knobs are the wait as it was before there were any: no
+    /// doorbell without the run-time switch, one at 7, 15 and 23 ms with
+    /// it, and under wait_repost one re-post at 20 ms.
+    #[test]
+    fn the_default_wait_knobs_ring_only_under_the_switch_and_repost_at_20_ms() {
+        let d = WaitKnobs::DEFAULT;
+        assert_eq!((d.rering_ms, d.repost_ms), (0, 20));
+        // A build with neither experiment feature nor a value has them.
+        #[cfg(not(any(feature = "pvr-rering-every-ms", feature = "pvr-repost-early")))]
+        if option_env!("YAKOGL_PVR_WAIT_RERING_MS").is_none() && option_env!("YAKOGL_PVR_WAIT_REPOST_MS").is_none() {
+            assert_eq!(WAIT_KNOBS, d);
+        }
+        let (rings, reposts, log) = wait_under(d, 0, 0, 30);
+        assert_eq!((rings.len(), reposts), (0, 0));
+        assert!(log.is_empty(), "log:\n{log}");
+        let (rings, reposts, log) = wait_under(d, 1, 0, 30);
+        assert_eq!((rings, reposts), (vec![7000, 15_000, 23_000], 0));
+        assert!(log.is_empty(), "log:\n{log}");
+        let (rings, reposts, log) = wait_under(d, 0, 1, 30);
+        assert_eq!((rings, reposts), (vec![20_000], 1));
+        let want = "render: fence 7 (test) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=test last_posted=0";
+        assert_eq!(log.lines().filter(|l| *l == want).count(), 1, "log:\n{log}");
+        // A wait that ends at 20 ms was not re-posted.
+        let (rings, reposts, log) = wait_under(d, 0, 1, 20);
+        assert_eq!((rings.len(), reposts), (0, 0));
+        assert!(log.is_empty(), "log:\n{log}");
+    }
+
+    /// A re-ring period rings on its multiples whatever the switch says;
+    /// a re-post millisecond moves the one re-post and its line, still
+    /// under wait_repost.
+    #[test]
+    fn non_default_wait_knobs_move_the_rerings_and_the_repost() {
+        for switch in [0, 1] {
+            let (rings, reposts, log) = wait_under(WaitKnobs { rering_ms: 3, repost_ms: 20 }, switch, 0, 11);
+            assert_eq!((rings, reposts), (vec![3000, 6000, 9000], 0), "wait_rering={switch}");
+            assert!(log.is_empty(), "a re-ring logs nothing: {log}");
+            let (rings, _, _) = wait_under(WaitKnobs { rering_ms: 1, repost_ms: 20 }, switch, 0, 5);
+            assert_eq!(rings, [1000, 2000, 3000, 4000], "wait_rering={switch}");
+            // A period the wait does not reach rings nothing, the 8 ms of
+            // the switch included.
+            let (rings, _, _) = wait_under(WaitKnobs { rering_ms: 25, repost_ms: 20 }, switch, 0, 24);
+            assert!(rings.is_empty(), "wait_rering={switch}: {rings:?}");
+        }
+        let early = WaitKnobs { rering_ms: 0, repost_ms: 5 };
+        let (rings, reposts, log) = wait_under(early, 0, 1, 30);
+        assert_eq!((rings, reposts), (vec![5000], 1));
+        let want = "render: fence 7 (test) not moved at 5 ms, re-posted 1 kick(s) (1 so far) site=test last_posted=0";
+        assert_eq!(log.lines().filter(|l| *l == want).count(), 1, "log:\n{log}");
+        let (rings, reposts, _) = wait_under(early, 0, 1, 5);
+        assert_eq!((rings.len(), reposts), (0, 0));
+        let (rings, reposts, _) = wait_under(early, 0, 0, 30);
+        assert_eq!((rings.len(), reposts), (0, 0), "wait_repost off re-posts nothing");
+        // Both: the re-post's doorbell at 4 ms beside the re-ring's.
+        let (rings, reposts, _) = wait_under(WaitKnobs { rering_ms: 2, repost_ms: 4 }, 0, 1, 7);
+        assert_eq!((rings, reposts), (vec![2000, 4000, 4000, 6000], 1));
+    }
+
+    /// The build's knobs follow the two experiment features: every
+    /// millisecond under `pvr-rering-every-ms`, the early re-post's own
+    /// millisecond under `pvr-repost-early`.
+    #[test]
+    fn the_builds_wait_knobs_follow_the_experiment_features() {
+        if cfg!(feature = "pvr-rering-every-ms") {
+            assert_eq!(WAIT_KNOBS.rering_ms, 1);
+        }
+        assert_eq!(WAIT_KNOBS.repost_ms, WAIT_REPOST_MS);
+        let b = WaitKnobs::build;
+        assert_eq!(b(None, None, false, None), WaitKnobs::DEFAULT);
+        assert_eq!(b(Some("0"), Some("20"), false, None), WaitKnobs::DEFAULT);
+        assert_eq!(b(Some("4"), Some("3"), false, None), WaitKnobs { rering_ms: 4, repost_ms: 3 });
+        assert_eq!(b(Some("4"), Some("3"), true, Some(2)), WaitKnobs { rering_ms: 1, repost_ms: 2 });
+        assert_eq!(b(None, None, true, None), WaitKnobs { rering_ms: 1, repost_ms: 20 });
+        assert_eq!(b(Some("1000"), None, false, Some(7)), WaitKnobs { rering_ms: 1000, repost_ms: 7 });
     }
 
     #[test]
