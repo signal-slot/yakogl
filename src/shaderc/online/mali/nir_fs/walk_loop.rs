@@ -980,10 +980,22 @@ pub(super) fn walk_kept_loop(
              * shader 3678: the `f2f16` of the highp head, `FADD.f32 r0.h0,
              * r0^, 0x0.neg`, the phi's register; gm2_mploop_1,
              * gm2_intloop_uniform_fs; docs/notes/mali-loop-fp16.md). A 32-bit
-             * source of a 16-bit phi has no reference */
+             * lane (a varying's third lane, `mediump vec3 coords =
+             * vec3(v_coords)` carried by `coords = coords.yzx * 0.5`) is
+             * narrowed before the loop: the variable's value is the `f2fmp`
+             * of its initialiser (lower_precision), an `f2f16` in the
+             * pre-header that the phi takes, so the phi has one width
+             * (deqp_lone16phi_rot: `FADD.f32 r1.h0, r2^, 0x0.neg` beside the
+             * pair's `V2F32_TO_V2F16`; deqp_lone16phi_half, the lane alone) */
             let v = match v {
                 Val::Const(k) if bits == 16 => Val::Const(u32::from(mesa_fold::f32_to_f16(f32::from_bits(k)))),
                 Val::Lane(n, _) if bits == 16 && f.nir.nodes[n as usize].bits == 16 => v,
+                Val::Lane(..) if bits == 16 => {
+                    f.nir.cur = pre;
+                    let w = f.node16(Alu::F2f16, [v, Val::Undef, Val::Undef], 1, last);
+                    f.nir.cur = header;
+                    w?
+                }
                 _ if bits == 16 => return Err(MaliError::LoopMediump),
                 _ => v,
             };

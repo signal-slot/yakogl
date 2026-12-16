@@ -444,6 +444,39 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         f.nir.order.copy_within(k..f.nir.len, k - 1);
         f.nir.len -= 1;
         k -= 1;
+        /* a one-lane phi that took `b` (a kept loop's lone carried lane,
+         * `coords = coords.yzx * 0.5`'s `z`, whose next value is now the
+         * pair's high half): a phi reads no swizzle, so NIR has the lane's
+         * `mov`, the half beside a zero, right after the pair
+         * (deqp_lone16phi_rot: `U16_TO_U32 r1, r4^.h1`). Two phis that take
+         * the pair's two halves are one phi of two lanes instead
+         * ([`pair_phis16`]: deqp_idxloc_fs_uni_vec3, deqp_loops2_fs_idx_uni_vec4) */
+        let (lo, hi) = (Val::Lane(a as u16, 0), Val::Lane(a as u16, 1));
+        let lone = |nd: &NirNode| matches!(nd, NirNode { kind: Kind::Phi, bits: 16, width: 1, .. });
+        let reads = |f: &Fs<'_>, v: Val| f.nir.nodes[..f.nir.n].iter().any(|nd| lone(nd) && nd.src.contains(&v));
+        if reads(f, hi) && !reads(f, lo) {
+            let pos = f.nir.order[..f.nir.len]
+                .iter()
+                .position(|&o| o as usize == a)
+                .ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let mov = NirNode { kind: Kind::Alu(Alu::Vec2), src: [hi, Val::Const(0), Val::Undef], bits: 16, width: 2 };
+            /* after the pair: before what follows it in its block, or at
+             * the end of the order */
+            let id = if pos + 1 < f.nir.len && f.nir.block[f.nir.order[pos + 1] as usize] == f.nir.block[a] {
+                f.nir.insert_before(pos + 1, mov)?
+            } else {
+                return Err(MaliError::LoopMediump);
+            };
+            f.origin[id as usize] = f.origin[a];
+            if pos + 1 <= k {
+                k += 1;
+            }
+            for nd in f.nir.nodes[..f.nir.n].iter_mut().filter(|nd| lone(nd)) {
+                for s in nd.src.iter_mut().filter(|s| **s == hi) {
+                    *s = Val::Lane(id, 0);
+                }
+            }
+        }
     }
     /* the one-lane nodes' constants */
     for id in 0..f.nir.n {
