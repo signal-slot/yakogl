@@ -171,10 +171,10 @@ impl<'s> Fs<'s> {
              * .fragment.96's `(b * 0.5) * 0.0` beside `-0.25 * b`, one
              * `FMA.v2f16` of `U16_TO_U32 r0, r0^.h0`: deqp_ba65_regress
              * _scf96, deqp_defects_lanecycle_*; the gate's
-             * `zero_kept_products`). One that folds to -0.0 is the
-             * constant (link_varyread_bx49's `(2.375 * e) * -0.0`,
-             * deqp_ba65_regress_bxc49): measured on these alone, the cause
-             * of the difference not established */
+             * `zero_kept_products`). So is one that folds to -0.0
+             * (deqp_rest2_linkoff_basic49's `(2.375 * e) * -0.0` beside
+             * `(4.0 * d) * f`: `MKVEC.v2i16 r2, u2.w1.h0, r2^.h1` of the
+             * half 0x8000 and `f`, then `FMA.v2f16 r1, r1^, r2^, 0x0.neg`) */
             (AluOp::Fmul, _)
                 if self.const_product(x, y).is_some_and(|(_, c1, c2)| {
                     f16_exact((f32::from_bits(c1) * f32::from_bits(c2)).to_bits()).is_some()
@@ -185,7 +185,7 @@ impl<'s> Fs<'s> {
                 match r {
                     F32_ONE => Ok(b),
                     F32_MINUS_ONE => self.neg(b, at),
-                    0 if pair.is_some() => {
+                    0 | F32_NEG_ZERO if pair.is_some() => {
                         self.keep_zero_reads(b);
                         self.node(Alu::Fmul, [x, y, Val::Undef], at)
                     }
