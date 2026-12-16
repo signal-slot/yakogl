@@ -136,6 +136,9 @@ static inline uint8_t gles_surf_texfmt(uint8_t format)
 #define GLES_MAX_TARGETS      4
 /* occlusion query handles are 1 .. GLES_QUERY_HANDLES - 1 (gles_draw.occlusion_query) */
 #define GLES_QUERY_HANDLES    64
+/* Uniform blocks one stage of a draw can read in place (gles_draw.vs_ubos):
+ * ES 3.0's MAX_VERTEX_UNIFORM_BLOCKS / MAX_FRAGMENT_UNIFORM_BLOCKS. */
+#define GLES_MAX_STAGE_UBOS   12
 
 /* What the shader samples the binding as. A cube map, a 2D array and a 3D
  * texture are one stack of `layers` images of width x height; which of the
@@ -241,6 +244,20 @@ struct gles_texture_bind {
  * then GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA, GL_ZERO, GL_ONE. */
 enum gles_swizzle { GLES_SWIZZLE_SAME = 0, GLES_SWIZZLE_RED, GLES_SWIZZLE_GREEN, GLES_SWIZZLE_BLUE,
 		    GLES_SWIZZLE_ALPHA, GLES_SWIZZLE_ZERO, GLES_SWIZZLE_ONE };
+
+/* The range bound to one uniform block that a stage reads in place
+ * (gles_draw.vs_ubos). gpu: the range's first byte, 0 when the storage has
+ * no device address; cpu: the same for the CPU, or NULL; bytes: the range's
+ * length, cut at the buffer's end; size: the block's std140 size, below
+ * which every byte the code reads lies. A range shorter than size, or with
+ * no device address, is read from a copy the back end makes, zero past the
+ * range. All zero for a block with no buffer bound. */
+struct gles_ubo {
+	uint64_t    gpu;
+	const void *cpu;
+	uint32_t    bytes;
+	uint32_t    size;
+};
 
 /* The fully-resolved draw the backend renders. */
 struct gles_draw {
@@ -476,6 +493,18 @@ struct gles_draw {
 	uint32_t target_gen;
 	uint32_t target_ids[GLES_MAX_TARGETS];
 	uint32_t target_gens[GLES_MAX_TARGETS];
+	/* The ranges bound to each uniform block of the vertex and fragment
+	 * stage, when that stage's code reads its blocks in place from memory
+	 * (the PowerVR's online compiler, docs/notes/pvr-ubo-memory-load.md
+	 * section 9): entry k is block k of the stage's block table, num_*_ubos
+	 * of them. 0 entries for a stage whose code reads block members from
+	 * its uniform array (every other GPU): the GL core copied them there.
+	 * A buffer named here is stamped with the draw's kick, so a write to it
+	 * before the kick completes goes to fresh storage. */
+	struct gles_ubo vs_ubos[GLES_MAX_STAGE_UBOS];
+	struct gles_ubo fs_ubos[GLES_MAX_STAGE_UBOS];
+	uint8_t  num_vs_ubos;
+	uint8_t  num_fs_ubos;
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,

@@ -368,6 +368,77 @@ pub struct ShcBlockMember {
 
 pub const SHC_BLOCK_NO_ROW: u16 = u16::MAX;
 
+/// `(columns, rows)` of a GL uniform type: a scalar is (1, 1), a vecN
+/// (1, N), a matCxR (C, R).
+pub fn gl_type_shape(t: u16) -> (usize, usize) {
+    use crate::gl_consts::*;
+    match u32::from(t) {
+        GL_FLOAT_VEC2 | GL_INT_VEC2 | GL_UNSIGNED_INT_VEC2 | GL_BOOL_VEC2 => (1, 2),
+        GL_FLOAT_VEC3 | GL_INT_VEC3 | GL_UNSIGNED_INT_VEC3 | GL_BOOL_VEC3 => (1, 3),
+        GL_FLOAT_VEC4 | GL_INT_VEC4 | GL_UNSIGNED_INT_VEC4 | GL_BOOL_VEC4 => (1, 4),
+        GL_FLOAT_MAT2 => (2, 2),
+        GL_FLOAT_MAT3 => (3, 3),
+        GL_FLOAT_MAT4 => (4, 4),
+        GL_FLOAT_MAT2x3 => (2, 3),
+        GL_FLOAT_MAT2x4 => (2, 4),
+        GL_FLOAT_MAT3x2 => (3, 2),
+        GL_FLOAT_MAT3x4 => (3, 4),
+        GL_FLOAT_MAT4x2 => (4, 2),
+        GL_FLOAT_MAT4x3 => (4, 3),
+        _ => (1, 1),
+    }
+}
+
+impl ShcBlockMember {
+    /// Where dword `rel` of the member's row in the stage's flat uniform
+    /// array (`row_dwords` long) lies in the bound buffer: its byte offset
+    /// from the start of the bound range, by the std140 layout the member
+    /// records. `None` for a dword of the row that holds no value (the
+    /// padding of a vec3 element or of a 3-row column) or one past the row.
+    ///
+    /// The row is the reflection's packing, as `glUniform*` writes it: the
+    /// elements one after another, `row_dwords / array_size` dwords each; a
+    /// matrix element as its columns, each strided to 2 dwords for 2 rows
+    /// and to 4 otherwise, a column's rows one dword apart. The buffer is
+    /// std140: element `e` at `offset + e * array_stride`; in it, column `c`
+    /// row `r` of a matrix at `c * matrix_stride + 4 * r`, or at
+    /// `r * matrix_stride + 4 * c` for a row_major one; a vector's
+    /// component `r` at `4 * r`.
+    ///
+    /// The GL core copies a block into the row through this
+    /// (`program::copy_block_member`), and the PowerVR's code reads a member
+    /// in place through it (docs/notes/pvr-ubo-memory-load.md §9), so the
+    /// two agree by construction.
+    pub fn byte_of(&self, row_dwords: u16, rel: u32) -> Option<u32> {
+        let (cols, rows) = gl_type_shape(self.gl_type);
+        let (cols, rows) = (cols as u32, rows as u32);
+        let n = u32::from(self.array_size.max(1));
+        let el_dw = u32::from(row_dwords) / n;
+        if el_dw == 0 || rel >= el_dw * n {
+            return None;
+        }
+        let (e, w) = (rel / el_dw, rel % el_dw);
+        let within = if cols > 1 {
+            let col_dw = if rows == 2 { 2 } else { 4 };
+            let (c, r) = (w / col_dw, w % col_dw);
+            if c >= cols || r >= rows {
+                return None;
+            }
+            if self.row_major {
+                r * self.matrix_stride + 4 * c
+            } else {
+                c * self.matrix_stride + 4 * r
+            }
+        } else {
+            if w >= rows {
+                return None;
+            }
+            4 * w
+        };
+        self.offset.checked_add(e.checked_mul(self.array_stride)?)?.checked_add(within)
+    }
+}
+
 /// A shader's uniform blocks: empty for every shader but an online-compiled
 /// one that declares some.
 #[derive(Clone, Copy, Debug)]
@@ -1067,3 +1138,97 @@ pub struct ShcBackend {
 /// room for the variant now: the caller may ask again once something has been
 /// freed. Every other failure is final for that key.
 pub const VARIANT_NO_ROOM: i32 = -crate::util::ENOMEM;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gl_consts::*;
+
+    /// A member at byte `offset` of its block, of `n` elements (0: not an
+    /// array), with std140's strides: 16 bytes per matrix column (or row),
+    /// `array_stride` per element.
+    fn m(gl_type: u32, offset: u32, n: u16, array_stride: u32, row_major: bool) -> ShcBlockMember {
+        ShcBlockMember {
+            name: "",
+            row: 0,
+            offset,
+            array_stride,
+            matrix_stride: 16,
+            row_major,
+            gl_type: gl_type as u16,
+            array_size: n,
+        }
+    }
+
+    /// Every flat dword of a member's row: its byte, or None for padding.
+    fn bytes(m: &ShcBlockMember, row_dwords: u16) -> Vec<Option<u32>> {
+        (0..u32::from(row_dwords)).map(|rel| m.byte_of(row_dwords, rel)).collect()
+    }
+
+    #[test]
+    fn vectors_and_scalar_arrays() {
+        /* vec4 v[3] at 32: 4 dwords an element, 16 bytes apart */
+        let v = m(GL_FLOAT_VEC4, 32, 3, 16, false);
+        assert_eq!(v.byte_of(12, 0), Some(32));
+        assert_eq!(v.byte_of(12, 7), Some(32 + 16 + 12));
+        assert_eq!(v.byte_of(12, 11), Some(32 + 32 + 12));
+        assert_eq!(v.byte_of(12, 12), None, "past the row");
+        /* a vec3: 3 of its 4 dwords */
+        let v3 = m(GL_FLOAT_VEC3, 4 * 4, 0, 0, false);
+        assert_eq!(bytes(&v3, 4), [Some(16), Some(20), Some(24), None]);
+        /* float f[3]: one dword an element in the row, 16 bytes apart */
+        let f = m(GL_FLOAT, 16, 3, 16, false);
+        assert_eq!(bytes(&f, 3), [Some(16), Some(32), Some(48)]);
+    }
+
+    #[test]
+    fn square_matrices_of_both_majors() {
+        /* mat4 at 64: column c row r is flat dword 4c + r */
+        let cm = m(GL_FLOAT_MAT4, 64, 0, 0, false);
+        let rm = m(GL_FLOAT_MAT4, 64, 0, 0, true);
+        for c in 0..4u32 {
+            for r in 0..4u32 {
+                assert_eq!(cm.byte_of(16, 4 * c + r), Some(64 + 16 * c + 4 * r), "column_major [{c}][{r}]");
+                assert_eq!(rm.byte_of(16, 4 * c + r), Some(64 + 16 * r + 4 * c), "row_major [{c}][{r}]");
+            }
+        }
+        /* mat2: a column is 2 flat dwords */
+        let m2 = m(GL_FLOAT_MAT2, 0, 0, 0, false);
+        assert_eq!(bytes(&m2, 4), [Some(0), Some(4), Some(16), Some(20)]);
+        let m2r = m(GL_FLOAT_MAT2, 0, 0, 0, true);
+        assert_eq!(bytes(&m2r, 4), [Some(0), Some(16), Some(4), Some(20)]);
+    }
+
+    #[test]
+    fn non_square_matrices_of_both_majors() {
+        /* mat2x3 (2 columns of 3 rows): a column is 4 flat dwords, the 4th padding */
+        let a = m(GL_FLOAT_MAT2x3, 0, 0, 0, false);
+        assert_eq!(bytes(&a, 8), [Some(0), Some(4), Some(8), None, Some(16), Some(20), Some(24), None]);
+        let ar = m(GL_FLOAT_MAT2x3, 0, 0, 0, true);
+        assert_eq!(bytes(&ar, 8), [Some(0), Some(16), Some(32), None, Some(4), Some(20), Some(36), None]);
+        /* mat3x2 (3 columns of 2 rows): a column is 2 flat dwords */
+        let b = m(GL_FLOAT_MAT3x2, 0, 0, 0, false);
+        assert_eq!(bytes(&b, 6), [Some(0), Some(4), Some(16), Some(20), Some(32), Some(36)]);
+        let br = m(GL_FLOAT_MAT3x2, 0, 0, 0, true);
+        assert_eq!(bytes(&br, 6), [Some(0), Some(16), Some(4), Some(20), Some(8), Some(24)]);
+    }
+
+    #[test]
+    fn an_array_of_matrices() {
+        /* mat3 ms[2] at 16: an element is 12 flat dwords and 48 bytes */
+        let cm = m(GL_FLOAT_MAT3, 16, 2, 48, false);
+        let rm = m(GL_FLOAT_MAT3, 16, 2, 48, true);
+        /* element 1, column 2, row 1: flat dword 12 + 4 * 2 + 1 */
+        assert_eq!(cm.byte_of(24, 21), Some(16 + 48 + 32 + 4));
+        assert_eq!(rm.byte_of(24, 21), Some(16 + 48 + 16 + 8));
+        assert_eq!(cm.byte_of(24, 15), None, "a column's 4th dword is padding");
+        assert_eq!(cm.byte_of(24, 24), None, "past the row");
+    }
+
+    #[test]
+    fn a_byte_past_u32_is_none() {
+        let v = m(GL_FLOAT_VEC4, u32::MAX - 4, 2, 16, false);
+        assert_eq!(v.byte_of(8, 0), Some(u32::MAX - 4));
+        assert_eq!(v.byte_of(8, 4), None);
+    }
+}

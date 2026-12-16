@@ -25,6 +25,12 @@ the pair, 1 spare of 8; 2 vertex kicks today, 3 with the pair.
 `src/pvr/backend.rs` and `src/pvr/ffi.rs` are unchanged from §8's tip, so
 §8's line numbers hold there too.
 
+Revised on 2026-12-17 for issue #29062: §9 reads each block in place from
+the bound buffer. It replaces §6's decision, §8.1's one pair per stage,
+§8.2's block bytes in the snapshot, step 3 of §8.5, and what §8.4 and §8.6
+say about `GlesDraw` and `DRAW_STAMPS_CAP`. Where they differ, §9 wins. The
+line numbers in §1-§8 are those of their own tips.
+
 The goal is that the PowerVR (AM62P, BXS-4-64) reports
 `MAX_UNIFORM_BLOCK_SIZE` 16384 and combined uniform components 50688 under ES
 3.0 (`docs/notes/ubo-limits.md` §1, §4). That is honest only if the USC reads
@@ -376,6 +382,9 @@ those members.
 
 ## 6. The per-draw back-end contract
 
+*Superseded by §9 (2026-12-17): option B below is now the design. A profile
+did show the copy (§9.1).*
+
 **Decision: upload the GL core's flattened host array per draw. Do not
 address the bound buffer object.**
 
@@ -410,7 +419,8 @@ snapshot address. Reasons:
 
 Option B (direct buffer address) saves the copy of up to 2 x 198 KiB per draw
 at the 50688-dword ceiling. It is a later optimisation, if a profile ever
-shows the copy.
+shows the copy. *(The AM62P profile of issue #29062 showed it; §9 is option
+B.)*
 
 **What the back end must do per draw (each stage):**
 1. Put the whole snapshot (`*_uniform_dwords` dwords) in the GENERAL arena,
@@ -572,6 +582,10 @@ The claims checked:
 
 ### 8.2 Block bytes: the per-draw GENERAL-arena snapshot, as today
 
+*Superseded by §9 for block members (2026-12-17): Study C below is the
+design now. The snapshot stays for the default uniforms past the shared
+prefix.*
+
 **Decision.** The bytes `ld` reads are the per-draw snapshot of the stage
 array that the back end already writes into the frame set's GENERAL arena
 (`backend.rs:7793-7801` FS, `:8391-8400` VS). The array is copied once. The
@@ -623,7 +637,8 @@ The claims checked:
   (`program.rs:736-773`) runs on the CPU before the draw is recorded
   (`draw.rs:3908`), so no block buffer is in flight on the snapshot's
   behalf. It also stays shared with the V3D and the GC7000. In-place reads
-  stay a later optimisation (§6 option B).
+  stay a later optimisation (§6 option B). *(Done in §9: §9.3 says where
+  each rule of the list went.)*
 - *The address handed to the pair* is the address the uniform DMA reads:
   `fs_uni_gpu` / `vs_uni_gpu` after the snapshot (`backend.rs:7787-7801`,
   `:8385-8400`). In the one case the GL core gives no host array (FS, the
@@ -804,6 +819,124 @@ The blend-constant guard (`chain.rs:776-780`) then tests the prefix, not
 - **PDS generator:** `driver/src/pvr_pds_render_gen.{c,h}` is **not**
   reached. The pair is one more DOUTD kick in the existing program
   (`backend.rs:7929-7937`).
+
+## 9. Blocks read in place from the bound buffer (issue #29062)
+
+### 9.1 Why the snapshot went
+
+On the AM62P, Mapbox GL JS's line program cost 2.674 ms of CPU a draw, of
+which 2.483 ms was the `GlUniforms` step (draw step stats from the board
+image, issue #29062). Its fill and background programs cost 0.07-0.10 ms a
+draw. The line program has one 16384-byte std140 block
+(`LinePaintPropertiesUniform.properties`, `vec4` x 1024).
+
+The cost was `program::fill_uniform_blocks` / `copy_block_member`: at every
+draw they copied each member word by word from the buffer's storage
+(`buf.mem.cpu`) into the stage's flat array. On the AM62P that storage is
+the GPU carveout, mapped Normal Non-Cacheable (the firmware shares cache
+lines with the CPU there, `driver/src/pvr_fw_boot.c`), so a draw made about
+4096 uncached reads a stage. On the host the mapping is cached, and the
+same draw cost only 3x a fill draw (30x on the board).
+
+So §8.2's argument "the array is copied once" was true but not cheap: the
+one copy is the cost. A cache of the copy or a skip when nothing changed
+would only make the symptom smaller. The copy itself goes: the USC reads
+each member where the buffer holds it, as Mesa's pvr driver reads a user
+UBO with `ld` from its descriptor's address
+(`pco/pco_trans_nir.c:1190-1246`).
+
+### 9.2 The design
+
+- **Pairs.** A stage that declares blocks gets `2 + 2 * blocks` shared
+  registers from `ubo_addr_off1 - 1` on: first the pair of the flat
+  array's snapshot (§8.1), then one pair per block of the stage's block
+  table, in table order (`chain.rs` `UboPlace`, `ubo_rows.rs`
+  `MemberLoads::block_pair`). A stage has at most
+  `GLES_MAX_STAGE_UBOS` = 12 blocks (the chain refuses more), so at most 26
+  registers.
+- **Record.** The code generator's record is `UboRecord { ubo_addr_off1,
+  blocks, array_dwords }` (`chain.rs`), read with
+  `backend::pvr_ubo_record`. `array_dwords` is how much of the flat array
+  the code reads from dword 0: every default row and the blend constants,
+  no member row. `ShcShader` is unchanged.
+- **Selector.** A member read is an `ld` from its block's pair plus the
+  member's std140 byte (`select.rs` `load_block`, `load_run`). The bytes
+  come from `ShcBlockMember::byte_of` (`src/core/shaderc.rs`), which maps a
+  flat dword of a member's row to its byte in the block. Lanes whose bytes
+  are 4 apart are one `ld` burst (`ubo_rows.rs` `runs`); a row_major
+  column is one `ld` per lane. A run-time index adds `index * step`, where
+  `step` is the byte distance between elements, checked to be the same
+  for every element (`UboRows::strided`). A default row past the shared
+  prefix is still read from the snapshot, at `4 * dword_off`
+  (`load_array`).
+- **GL core.** For a stage with a record (`shaderc::block_reads_in_place`)
+  `build_common` (`draw.rs`) does not call the copy. It calls
+  `program::bind_uniform_blocks`, which fills the draw's new
+  `vs_ubos`/`fs_ubos` (`GlesUbo { gpu, cpu, bytes, size }`,
+  `src/core/backend.rs`, `src/backend.h`) from each block's bound range,
+  and hands over only `array_dwords` of the flat array. Other GPUs, and
+  transform feedback's CPU run of the vertex stage (`tf_capture.rs`), copy
+  as before.
+- **Back end.** Per draw, `ubo_pairs_kick` (`src/pvr/backend.rs`) writes
+  the whole table with one DMA kick, as §8.5 wrote the one pair, so the
+  kick count does not grow. A block's address is the bound range itself
+  when the range holds the whole block at a dword-aligned address
+  (`ubo_block_gpu`). Otherwise (a range shorter than the block, no buffer
+  bound, storage with no device address) it is a GENERAL-arena copy of the
+  range's whole dwords followed by zeros, `size` bytes, so a read past the
+  range reads 0 and never leaves the copy. That copy is the only CPU copy
+  of block bytes left, and only for those cases.
+
+### 9.3 Where the copy's rules went
+
+The list in §8.2 (Study C), rule by rule:
+- *row_major matrices, and a column of 2 or 4 dwords*: `byte_of` maps each
+  flat dword to `c * matrix_stride + 4 * r` (column_major) or
+  `r * matrix_stride + 4 * c` (row_major). The GL core's copy uses the same
+  function, so the two cannot disagree.
+- *bools*: no change was needed. The lowering applies `I2b` to every bool
+  it loads from a block (`lower.rs` `bool_from_block`), so any non-zero
+  word reads true.
+- *short ranges*: zeros past the range (§9.2, back end).
+- *a buffer with no CPU mapping, or no buffer*: a buffer with a device
+  address is read in place, mapped or not; no buffer reads zeros.
+
+### 9.4 Writes after a draw
+
+The snapshot made a `glBufferSubData` after a draw harmless (§6 reason 2).
+In place, the buffer must not change under a recorded draw. This uses the
+mechanism vertex buffers use: `bind_uniform_blocks` stamps each buffer it
+hands over with the draw (`draw_stamp(StampAt::Buffer { .. })`, which sets
+`last_use`), and a write to a buffer with a pending kick moves the buffer
+to new storage first (`buffer::writable`); the old storage is retired until
+the kick completes. `DRAW_STAMPS_CAP` grows by
+`MAX_UNIFORM_BUFFER_BINDINGS`, one stamp per binding point at most.
+
+### 9.5 Alignment
+
+§8.3 holds: `UNIFORM_BUFFER_OFFSET_ALIGNMENT` is 4, so a range start is
+dword-aligned, and every byte `byte_of` gives is a multiple of 4. A range
+whose device address is not dword-aligned (not reachable through GL) would
+take the copy.
+
+### 9.6 Tests
+
+- `tests/pvr_ubo_draw_16k.rs`: the draws go through GL and the real back
+  end; the vertex program runs in `usc_exec` over the shared registers the
+  DMA wrote and the memory the pairs point at. It checks the 16384-byte
+  block, matrices of both majors (square and not), arrays at a run-time
+  index, bools, a range at an offset, a short range, an unbound block, two
+  blocks, a `glBufferSubData` between two draws of one frame, and that
+  three draws copy no block word (`program::block_words_copied`). Expected
+  values are written out from the std140 rules, not from `byte_of`.
+- `tests/pvr_ubo_std140_edge.rs`, `tests/pvr_ubo_memory_load.rs`: the `ld`
+  reads the block's pair at the member's std140 byte.
+- Unit tests: `byte_of` (`src/core/shaderc.rs`), the lane bytes and the
+  stride (`ubo_rows.rs`).
+
+Not verified: the board. Whether the USC's `ld` reads the carveout as the
+host model says (§6 step 5) and the AM62P draw time after the change are
+for an AM62P run.
 
 ## Mesa files read
 

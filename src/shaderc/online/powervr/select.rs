@@ -280,11 +280,13 @@ pub fn reads_frag_coord(m: &ir::Module<'_>) -> bool {
 /// member rows, and the option with the address pair's place.
 ///
 /// The shared registers hold the flat array's prefix `[0, loads.pair)`
-/// (the record's `uniform_sh_dwords`), and the address pair follows it. A
-/// read inside the prefix is a shared-register read; every other read is
-/// `ld` from the array's address: a member's, and a default row's past the
-/// prefix (the front end places rows in declaration order, so a default
-/// uniform declared after a block sits past the block's rows).
+/// (the record's `uniform_sh_dwords`), and the address pairs follow it:
+/// the array's, then one per block (§9). A read inside the prefix is a
+/// shared-register read. A default row's read past the prefix is `ld` from
+/// the array's address (the front end places rows in declaration order, so
+/// a default uniform declared after a block sits past the block's rows). A
+/// member's read is `ld` from its block's address, at the byte its std140
+/// layout names: the code reads the bound buffer in place.
 ///
 /// Every shared register selection names is relative to the start of the
 /// uniform data, and the chain adds the descriptors' size after selection
@@ -295,12 +297,15 @@ pub fn reads_frag_coord(m: &ir::Module<'_>) -> bool {
 pub struct SharedLayout<'a> {
     pub rows: super::ubo_rows::UboRows<'a>,
     pub loads: super::ubo_rows::MemberLoads,
+    /// The flat array's dwords the code reads (the record's
+    /// `UboRecord::array_dwords`).
+    pub array_dwords: u16,
 }
 
 impl SharedLayout<'_> {
-    /// Where the driver's words start: past the address pair.
+    /// Where the driver's words start: past the address pairs.
     pub fn top(&self) -> u16 {
-        self.loads.pair + 2
+        self.loads.end()
     }
 }
 
@@ -309,7 +314,8 @@ impl SharedLayout<'_> {
 enum UniformRead {
     /// From the shared registers.
     Shared,
-    /// With `ld`: a member of `block`, or a default row past the prefix.
+    /// With `ld`: a member of `block` from its bound buffer, or a default
+    /// row past the prefix from the flat array.
     Memory { block: Option<u16> },
 }
 
@@ -552,6 +558,7 @@ impl<'a> Sel<'a> {
                 Refusal::DefaultAndBlock => "a uniform read across default and block-member dwords",
                 Refusal::LeavesRow => "a uniform read across two block members' rows",
                 Refusal::CrossesBlocks => "a uniform read across two uniform blocks",
+                Refusal::Padding | Refusal::NotStrided => "a uniform-block read the std140 layout does not place",
             })
         })?;
         let prefix = u32::from(l.loads.pair);
@@ -565,38 +572,102 @@ impl<'a> Sel<'a> {
         })
     }
 
-    /// A read with `ld` (a member's, or a default row's past the shared
-    /// prefix) of `comps` dwords at `offset` into value `id`'s registers: the address sum, `ld` into a fresh run and its `wdf`
-    /// (docs/notes/pvr-ubo-memory-load.md §2), then a copy of each lane into
-    /// the value's register. `forward_copies` lets the readers read the run
-    /// itself; the copies keep the run out of the joins `if_convert` renames,
-    /// which rename one register, not a run.
-    fn load_member(
+    /// A read with `ld` of a default row past the shared prefix: `comps`
+    /// dwords at `offset` of the draw's copy of the flat array into value
+    /// `id`'s registers (docs/notes/pvr-ubo-memory-load.md §2).
+    fn load_array(
         &mut self,
         id: ir::InstrId,
         offset: super::ubo_rows::MemberOffset,
         comps: u32,
     ) -> Result<(), SelectError> {
+        self.load_run(id, super::ubo_rows::Base::Array, offset, 0, comps)
+    }
+
+    /// A block member's read with `ld` from its bound buffer, in place
+    /// (§9): each run of lanes adjacent in the buffer ([`super::ubo_rows::runs`])
+    /// is one `ld` at its first lane's byte, plus, for a run-time index, the
+    /// clamped index `index` times the element's byte stride `step`.
+    fn load_block(
+        &mut self,
+        id: ir::InstrId,
+        at: super::ubo_rows::BlockBytes,
+        lanes: u32,
+        index: Option<(SelSrc, u32)>,
+    ) -> Result<(), SelectError> {
+        use super::ubo_rows::{runs, Base, MemberOffset};
+        use ir::AluOp::{Iadd, Imul};
+        let imm = |x: u32| Some(SelSrc::Imm(x));
+        let scaled = match index {
+            Some((i, step)) => Some(self.fresh_group(SelOp::Alu(Imul), [Some(i), imm(step), None])?),
+            None => None,
+        };
+        for (first, n) in runs(&at.lane, lanes) {
+            let byte = at.lane[first as usize];
+            let offset = match scaled {
+                None => SelSrc::Imm(byte),
+                Some(o) if byte == 0 => o,
+                Some(o) => self.fresh_group(SelOp::Alu(Iadd), [Some(o), imm(byte), None])?,
+            };
+            self.load_run(id, Base::Block(at.block), MemberOffset::Bytes(offset), first, n)?;
+        }
+        Ok(())
+    }
+
+    /// One `ld` of `n` dwords at `offset` from `base`'s address into lanes
+    /// `first..first + n` of value `id`: the address sum, `ld` into a fresh
+    /// run and its `wdf` (§2), then a copy of each lane into the value's
+    /// register. `forward_copies` lets the readers read the run itself; the
+    /// copies keep the run out of the joins `if_convert` renames, which
+    /// rename one register, not a run.
+    fn load_run(
+        &mut self,
+        id: ir::InstrId,
+        base: super::ubo_rows::Base,
+        offset: super::ubo_rows::MemberOffset,
+        first: u32,
+        n: u32,
+    ) -> Result<(), SelectError> {
         let loads = self.layout.map(|l| l.loads).unwrap_or_default();
-        let burst = comps.clamp(1, LANES) as u8;
+        let burst = n.clamp(1, LANES) as u8;
         let addr = VReg(self.next_vreg);
         let run = VReg(self.next_vreg + 2);
         self.next_vreg += 2 + u32::from(burst);
         let groups = loads
-            .load(offset, burst, addr, run)
+            .load(base, offset, burst, addr, run)
             .ok_or(SelectError::Unsupported("a uniform-block member read without its address pair"))?;
         for g in groups {
             self.emit(g)?;
         }
-        for lane in 0..u32::from(burst) {
+        for k in 0..u32::from(burst) {
             self.emit(SelGroup {
                 op: SelOp::Copy,
                 ty: OpType::F32,
-                dst: Some(SelDst::Virtual(Self::reg(ir::ValueId(id.0), lane))),
-                srcs: [Some(SelSrc::Virtual { v: VReg(run.0 + lane), mods: Mods::default() }), None, None],
+                dst: Some(SelDst::Virtual(Self::reg(ir::ValueId(id.0), first + k))),
+                srcs: [Some(SelSrc::Virtual { v: VReg(run.0 + k), mods: Mods::default() }), None, None],
             })?;
         }
         Ok(())
+    }
+
+    /// A constant-offset uniform read with `ld` ([`UniformRead::Memory`]):
+    /// a member's from its block, a default row's from the flat array.
+    fn load_memory(&mut self, id: ir::InstrId, dword_off: u32, comps: u32) -> Result<(), SelectError> {
+        match self.uniform_read(dword_off, comps)? {
+            UniformRead::Memory { block: Some(_) } => {
+                let at = self.block_bytes(dword_off, comps)?;
+                self.load_block(id, at, comps, None)
+            }
+            _ => self.load_array(id, super::ubo_rows::MemberOffset::Dword(dword_off), comps),
+        }
+    }
+
+    /// [`super::ubo_rows::UboRows::block_bytes`], refused by name.
+    fn block_bytes(&self, d: u32, lanes: u32) -> Result<super::ubo_rows::BlockBytes, SelectError> {
+        let l = self.layout.ok_or(SelectError::Unsupported("a uniform-block member read without its address pair"))?;
+        l.rows
+            .block_bytes(d, lanes.max(1))
+            .map_err(|_| SelectError::Unsupported("a uniform-block read the std140 layout does not place"))
     }
 
     /// The register a value's component lives in.
@@ -939,7 +1010,7 @@ impl<'a> Sel<'a> {
              * first fetch. That makes this a convention nobody can currently
              * violate and therefore one worth writing down before the texture
              * path makes it violable. Asked of pvrgpu-platform. */
-            /* One read with `ld` where the load stands (`Sel::load_member`):
+            /* One read with `ld` where the load stands (`Sel::load_run`):
              * its value's registers. */
             ir::Op::LoadUniform { dword_off, comps } => {
                 if self.uniform_read(u32::from(dword_off), u32::from(comps))? != UniformRead::Shared {
@@ -1266,7 +1337,7 @@ impl<'a> Sel<'a> {
             ir::Op::LoadUniform { dword_off, comps }
                 if self.uniform_read(u32::from(dword_off), u32::from(comps))? != UniformRead::Shared =>
             {
-                self.load_member(id, super::ubo_rows::MemberOffset::Dword(u32::from(dword_off)), u32::from(comps))
+                self.load_memory(id, u32::from(dword_off), u32::from(comps))
             }
             /* Folded into their consumers by `src`, so they produce nothing
              * here. Reaching one of these as an instruction is not an error;
@@ -2284,25 +2355,40 @@ impl<'a> Sel<'a> {
                 let last = u32::from(len - 1);
                 let above = self.fresh_group(SelOp::Alu(Ilt), [imm(last), Some(i), None])?;
                 let i = self.fresh_group(SelOp::Alu(Bcsel), [Some(above), imm(last), Some(i)])?;
-                /* An array read with `ld` (a block member's, or a default
-                 * array past the shared prefix): the clamped element's byte
-                 * offset added to the array's address, and `ld` (§2 of
-                 * docs/notes/pvr-ubo-memory-load.md). Each element's lanes
-                 * stay in one row; the elements may be rows of their own
-                 * (an array of structs) but of one block. */
+                /* An array read with `ld`. A block member's reads the bound
+                 * buffer in place (§9 of docs/notes/pvr-ubo-memory-load.md):
+                 * the clamped index times the elements' byte stride in the
+                 * buffer, plus each lane run's byte in element 0. The
+                 * elements may be rows of their own (an array of structs)
+                 * but of one block, a fixed number of bytes apart
+                 * (`UboRows::strided`). A default array past the shared
+                 * prefix: the clamped element's byte offset in the flat
+                 * array added to its address, and `ld` (§2). */
                 let lanes = u32::from(comps);
                 let first = self.uniform_read(u32::from(base_dw), lanes)?;
                 let end = self.uniform_read(u32::from(base_dw) + last * u32::from(stride_dw), lanes)?;
                 match (first, end) {
                     (UniformRead::Shared, UniformRead::Shared) => {}
-                    (UniformRead::Memory { block: a }, UniformRead::Memory { block: b }) if a == b => {
+                    (UniformRead::Memory { block: Some(a) }, UniformRead::Memory { block: Some(b) }) if a == b => {
+                        let l = self.layout.ok_or(SelectError::Unsupported(
+                            "a uniform-block member read without its address pair",
+                        ))?;
+                        let (at, step) = l
+                            .rows
+                            .strided(u32::from(base_dw), u32::from(stride_dw), u32::from(len), lanes.max(1))
+                            .map_err(|_| {
+                                SelectError::Unsupported("a dynamically indexed block array the std140 layout does not stride")
+                            })?;
+                        return self.load_block(id, at, lanes, Some((i, step)));
+                    }
+                    (UniformRead::Memory { block: None }, UniformRead::Memory { block: None }) => {
                         let o = self.fresh_group(SelOp::Alu(Imul), [Some(i), imm(4 * u32::from(stride_dw)), None])?;
                         let o = if base_dw == 0 {
                             o
                         } else {
                             self.fresh_group(SelOp::Alu(Iadd), [Some(o), imm(4 * u32::from(base_dw)), None])?
                         };
-                        return self.load_member(id, super::ubo_rows::MemberOffset::Bytes(o), lanes);
+                        return self.load_array(id, super::ubo_rows::MemberOffset::Bytes(o), lanes);
                     }
                     (UniformRead::Memory { block: Some(_) }, UniformRead::Memory { block: Some(_) }) => {
                         return Err(SelectError::Unsupported("a dynamically indexed array across two uniform blocks"))
@@ -5435,7 +5521,7 @@ impl<'a> Sel<'a> {
                     continue;
                 }
             }
-            /* A block member's `wdf` (`Sel::load_member`, right after its
+            /* A block member's `wdf` (`Sel::load_run`, right after its
              * `ld`) dies with the `ld`: nothing writes between them, so
              * the run is live here exactly when it is after the `ld`. */
             if g.op == SelOp::WaitData {

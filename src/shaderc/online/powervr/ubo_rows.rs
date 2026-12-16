@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Which of a stage's flat uniform dwords are default-block rows and which
-//! are uniform-block member rows (docs/notes/pvr-ubo-memory-load.md §2, §5,
-//! §8.2, §8.4).
+//! are uniform-block member rows, and where a member dword lies in its
+//! bound buffer (docs/notes/pvr-ubo-memory-load.md §2, §5, §8.4, §9).
 //!
-//! The GL core fills one flat array per stage (`program.rs`
-//! `fill_uniform_blocks` / `copy_block_member`): a default uniform at its
-//! row's `dword_off`, a block member at its own row's `dword_off`, each row
-//! `dwords` long. The selector reads default dwords from shared registers and
-//! member dwords with `ld` from the block's address plus `4 * dword_off`, so
-//! it asks this table which one a dword is, as the GC7000UL selector does by
-//! block range (`select::select_blocks`). Each dword is mapped separately.
+//! The front end lays one flat array out per stage: a default uniform at
+//! its row's `dword_off`, a block member at its own row's `dword_off`, each
+//! row `dwords` long. The IR names every uniform read by that flat dword.
+//! The selector reads default dwords from shared registers (or with `ld`
+//! from the draw's copy of the array, past the shared prefix) and member
+//! dwords with `ld` from the bound buffer itself, at the byte the member's
+//! std140 layout names ([`crate::shaderc::ShcBlockMember::byte_of`], the
+//! same function the GL core copies a block with for the other GPUs). So
+//! it asks this table which one a dword is, and for a member, which block
+//! and which byte. Each dword is mapped separately.
 //!
 //! The table is a sorted run of member ranges, one per block member, in the
 //! compile's arena; a dword in none is a default one.
@@ -21,6 +24,7 @@
 use super::sel::{Bank, Mods, OpType, SelDst, SelGroup, SelOp, SelSrc, VReg, MAX_LD_BURST};
 use crate::shaderc::online::arena::{Arena, ArenaError};
 use crate::shaderc::online::reflect::Reflection;
+use crate::shaderc::ShcBlockMember;
 
 /// What one flat dword is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,17 +51,47 @@ pub enum Refusal {
     LeavesRow,
     /// Lanes in two blocks.
     CrossesBlocks,
+    /// A lane on a dword of a member's row that holds no value (a vec3
+    /// element's or a 3-row column's fourth dword).
+    Padding,
+    /// A run-time indexed read whose elements do not lie a fixed number of
+    /// bytes apart in the buffer.
+    NotStrided,
 }
 
-/// One member's dwords `start..end` of the flat array.
+/// A block-member read in the bound buffer: the block, and the byte of each
+/// lane from the start of the bound range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlockBytes {
+    /// Index into `Reflection::blocks`: the block's address pair
+    /// ([`MemberLoads::block_pair`]).
+    pub block: u16,
+    /// Lane `l`'s byte; only the read's lanes are meaningful.
+    pub lane: [u32; 4],
+}
+
+/// One member's dwords `start..end` of the flat array, and its std140
+/// place in the block (`place.row` is the reflection's row; `name` is
+/// empty).
 #[derive(Clone, Copy)]
 struct Range {
     start: u16,
     end: u16,
     block: u16,
     member: u16,
-    row: u16,
+    place: ShcBlockMember,
 }
+
+const NO_PLACE: ShcBlockMember = ShcBlockMember {
+    name: "",
+    row: 0,
+    offset: 0,
+    array_stride: 0,
+    matrix_stride: 0,
+    row_major: false,
+    gl_type: 0,
+    array_size: 0,
+};
 
 #[derive(Clone, Copy)]
 pub struct UboRows<'a> {
@@ -67,7 +101,8 @@ pub struct UboRows<'a> {
 impl<'a> UboRows<'a> {
     /// The table of `r`'s block members.
     pub fn build(a: &Arena<'a>, r: &Reflection<'_>) -> Result<UboRows<'a>, ArenaError> {
-        let ranges = a.alloc_filled(r.block_members.len(), Range { start: 0, end: 0, block: 0, member: 0, row: 0 })?;
+        let ranges =
+            a.alloc_filled(r.block_members.len(), Range { start: 0, end: 0, block: 0, member: 0, place: NO_PLACE })?;
         let mut n = 0;
         for (i, bm) in r.block_members.iter().enumerate() {
             let Some(u) = r.uniforms.get(usize::from(bm.row)) else { continue };
@@ -78,7 +113,16 @@ impl<'a> UboRows<'a> {
                 end: u.dword_off.saturating_add(u.dwords),
                 block: block.unwrap_or(0) as u16,
                 member: i,
-                row: bm.row,
+                place: ShcBlockMember {
+                    name: "",
+                    row: bm.row,
+                    offset: bm.offset,
+                    array_stride: bm.array_stride,
+                    matrix_stride: bm.matrix_stride,
+                    row_major: bm.row_major,
+                    gl_type: bm.gl_type,
+                    array_size: bm.array_size,
+                },
             };
             /* insertion by start: block members are mostly in order already */
             let mut k = n;
@@ -92,13 +136,63 @@ impl<'a> UboRows<'a> {
         Ok(UboRows { ranges: &ranges[..n] })
     }
 
+    /// The member range flat dword `d` lies in.
+    fn range(&self, d: u32) -> Option<Range> {
+        let i = self.ranges.partition_point(|x| u32::from(x.start) <= d);
+        i.checked_sub(1).map(|i| self.ranges[i]).filter(|x| d < u32::from(x.end))
+    }
+
     /// What flat dword `d` is.
     pub fn row(&self, d: u32) -> Row {
-        let i = self.ranges.partition_point(|x| u32::from(x.start) <= d);
-        match i.checked_sub(1).map(|i| self.ranges[i]) {
-            Some(x) if d < u32::from(x.end) => Row::Member { block: x.block, member: x.member, row: x.row },
-            _ => Row::Default,
+        match self.range(d) {
+            Some(x) => Row::Member { block: x.block, member: x.member, row: x.place.row },
+            None => Row::Default,
         }
+    }
+
+    /// Where member dword `d` lies in its bound buffer: (block, byte).
+    /// `None` for a default dword or a member row's padding.
+    pub fn byte(&self, d: u32) -> Option<(u16, u32)> {
+        let x = self.range(d)?;
+        Some((x.block, x.place.byte_of(x.end - x.start, d - u32::from(x.start))?))
+    }
+
+    /// A read of `lanes` member dwords from `d` in the buffer: every lane in
+    /// one block, none on padding. Lanes need not be adjacent there (a
+    /// column of a row-major matrix is not); [`runs`] groups them.
+    pub fn block_bytes(&self, d: u32, lanes: u32) -> Result<BlockBytes, Refusal> {
+        let Row::Member { block, .. } = self.read(d, lanes)? else { return Err(Refusal::DefaultAndBlock) };
+        let mut lane = [0u32; 4];
+        for (l, at) in lane.iter_mut().enumerate().take(lanes.clamp(1, 4) as usize) {
+            *at = self.byte(d + l as u32).ok_or(Refusal::Padding)?.1;
+        }
+        Ok(BlockBytes { block, lane })
+    }
+
+    /// A run-time indexed read of `lanes` member dwords at
+    /// `base + k * stride` for `k` in `0..len`: the bytes of element 0's
+    /// lanes, and the byte stride by which every element `k` lies at
+    /// element 0's bytes plus `k * stride` in the buffer. That holds for an
+    /// array of one member (`array_stride`), a matrix's columns
+    /// (`matrix_stride`, or 4 for a row-major one) and an array of structs
+    /// (the struct's std140 size); anything else is refused by name.
+    pub fn strided(&self, base: u32, stride: u32, len: u32, lanes: u32) -> Result<(BlockBytes, u32), Refusal> {
+        let first = self.block_bytes(base, lanes)?;
+        if len < 2 {
+            return Ok((first, 0));
+        }
+        let next = self.block_bytes(base + stride, lanes)?;
+        let step = next.lane[0].wrapping_sub(first.lane[0]);
+        for k in 1..len {
+            let e = self.block_bytes(base + k * stride, lanes)?;
+            let n = lanes.clamp(1, 4) as usize;
+            let linear = e.block == first.block
+                && (0..n).all(|l| Some(e.lane[l]) == step.checked_mul(k).and_then(|o| first.lane[l].checked_add(o)));
+            if !linear {
+                return Err(Refusal::NotStrided);
+            }
+        }
+        Ok((first, step))
     }
 
     /// A read of `lanes` dwords from `d`, each mapped on its own: `Default`
@@ -120,8 +214,36 @@ impl<'a> UboRows<'a> {
     }
 }
 
+/// The runs of adjacent lanes of a read: `(first lane, lanes)`, each run's
+/// bytes 4 apart, so one `ld` burst reads it. `bytes[..lanes]` in order.
+pub fn runs(bytes: &[u32; 4], lanes: u32) -> impl Iterator<Item = (u32, u32)> + '_ {
+    let n = lanes.clamp(1, 4);
+    let mut l = 0;
+    core::iter::from_fn(move || {
+        if l >= n {
+            return None;
+        }
+        let first = l;
+        l += 1;
+        while l < n && bytes[l as usize].checked_sub(bytes[l as usize - 1]) == Some(4) {
+            l += 1;
+        }
+        Some((first, l - first))
+    })
+}
+
+/// What a member read adds its byte offset to: the address of the draw's
+/// copy of the stage's flat array, or of a block's bound range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Base {
+    /// The flat array (a default row past the shared prefix).
+    Array,
+    /// Block `k` of `Reflection::blocks`, read in place.
+    Block(u16),
+}
+
 /// Whether, and from where, a stage reads its uniform-block members with
-/// `ld` (docs/notes/pvr-ubo-memory-load.md §2, §3, §8.4).
+/// `ld` (docs/notes/pvr-ubo-memory-load.md §2, §3, §8.4, §9).
 ///
 /// **Off by default.** Off, every uniform dword is a shared-register read
 /// and no [`SelOp::Ld`] or [`SelOp::Add64`] is made. The online chain
@@ -137,8 +259,12 @@ pub struct MemberLoads {
     /// registers: from the start of the uniform data, so the shared prefix
     /// `uniform_sh_dwords`. The chain adds the descriptors' size after
     /// selection, which makes it the record's `ubo_addr_off1 - 1`
-    /// (`base + uniform_sh_dwords`, §8.4).
+    /// (`base + uniform_sh_dwords`, §8.4). It holds the address of the
+    /// draw's copy of the flat array ([`Base::Array`]).
     pub pair: u16,
+    /// The blocks `Reflection::blocks` lists: block `k`'s address pair is
+    /// [`Self::block_pair`]`(k)`, right after the array's pair (§9).
+    pub blocks: u16,
 }
 
 /// The byte offset a member read adds to the block address.
@@ -153,18 +279,36 @@ pub enum MemberOffset {
 }
 
 impl MemberLoads {
+    /// The low register of block `k`'s address pair: two per block after
+    /// the array's pair. `None` past the blocks.
+    pub fn block_pair(self, k: u16) -> Option<u16> {
+        if k >= self.blocks {
+            return None;
+        }
+        self.pair.checked_add(2)?.checked_add(k.checked_mul(2)?)
+    }
+
+    /// The first register past the pairs.
+    pub fn end(self) -> u16 {
+        self.pair.saturating_add(2).saturating_add(self.blocks.saturating_mul(2))
+    }
+
     /// The groups of one member read, §2's sequence: `add64_32` of the
-    /// shared pair and the byte offset into the pair `addr`, `addr + 1`;
+    /// shared pair of `base` and the byte offset into the pair `addr`, `addr + 1`;
     /// `ld` of `burst` dwords into the run `dst` .. `dst + burst - 1`; and
     /// the `wdf` after which the run holds the data. `addr` and `dst` must
     /// be fresh values, `addr + 1` and the run's later registers too.
     ///
     /// `None` when the option is off, or for a burst outside
     /// 1..=[`MAX_LD_BURST`] (a read wider than a vec4 is two reads).
-    pub fn load(self, offset: MemberOffset, burst: u8, addr: VReg, dst: VReg) -> Option<[SelGroup; 3]> {
+    pub fn load(self, base: Base, offset: MemberOffset, burst: u8, addr: VReg, dst: VReg) -> Option<[SelGroup; 3]> {
         if !self.on || !(1..=MAX_LD_BURST).contains(&burst) {
             return None;
         }
+        let pair = match base {
+            Base::Array => self.pair,
+            Base::Block(k) => self.block_pair(k)?,
+        };
         let sh = |reg: u16| Some(SelSrc::Fixed { bank: Bank::Shared, reg, mods: Mods::default() });
         let off = match offset {
             MemberOffset::Dword(d) => SelSrc::Imm(d.checked_mul(4)?),
@@ -175,7 +319,7 @@ impl MemberLoads {
                 op: SelOp::Add64,
                 ty: OpType::U32,
                 dst: Some(SelDst::Virtual(addr)),
-                srcs: [sh(self.pair), sh(self.pair.checked_add(1)?), Some(off)],
+                srcs: [sh(pair), sh(pair.checked_add(1)?), Some(off)],
             },
             SelGroup {
                 op: SelOp::Ld { burst },
@@ -247,10 +391,10 @@ mod load_tests {
         out
     }
 
-    const ON: MemberLoads = MemberLoads { on: true, pair: 8 };
+    const ON: MemberLoads = MemberLoads { on: true, pair: 8, blocks: 0 };
 
     fn seq(m: MemberLoads, off: MemberOffset, burst: u8) -> (Vec<SelGroup>, Vec<VReg>) {
-        let g = m.load(off, burst, VReg(10), VReg(20)).expect("on");
+        let g = m.load(Base::Array, off, burst, VReg(10), VReg(20)).expect("on");
         (g.to_vec(), (0..u32::from(burst)).map(|k| VReg(20 + k)).collect())
     }
 
@@ -260,11 +404,11 @@ mod load_tests {
 
     #[test]
     fn off_makes_no_groups() {
-        assert_eq!(MemberLoads::default().load(MemberOffset::Dword(0), 1, VReg(0), VReg(2)), None);
+        assert_eq!(MemberLoads::default().load(Base::Array, MemberOffset::Dword(0), 1, VReg(0), VReg(2)), None);
         assert!(!MemberLoads::default().on);
-        assert_eq!(ON.load(MemberOffset::Dword(0), 5, VReg(0), VReg(2)), None);
-        assert_eq!(ON.load(MemberOffset::Dword(0), 0, VReg(0), VReg(2)), None);
-        assert_eq!(ON.load(MemberOffset::Dword(u32::MAX), 1, VReg(0), VReg(2)), None, "past 2^32 bytes");
+        assert_eq!(ON.load(Base::Array, MemberOffset::Dword(0), 5, VReg(0), VReg(2)), None);
+        assert_eq!(ON.load(Base::Array, MemberOffset::Dword(0), 0, VReg(0), VReg(2)), None);
+        assert_eq!(ON.load(Base::Array, MemberOffset::Dword(u32::MAX), 1, VReg(0), VReg(2)), None, "past 2^32 bytes");
     }
 
     /// The words of the groups, and each group's listing holding `facts`.
@@ -377,7 +521,7 @@ mod load_tests {
     /// 300. A check of our rewrite, not of the hardware (§3).
     #[test]
     fn a_pair_past_sh255_is_read_through_idx0() {
-        let (g, out) = seq(MemberLoads { on: true, pair: 300 }, MemberOffset::Dword(4095), 1);
+        let (g, out) = seq(MemberLoads { on: true, pair: 300, blocks: 0 }, MemberOffset::Dword(4095), 1);
         pinned(
             &build(&g, &[], &out),
             &[
@@ -400,8 +544,8 @@ mod load_tests {
     /// `wdf`.
     #[test]
     fn two_reads_keep_their_runs_apart() {
-        let mut g = ON.load(MemberOffset::Dword(0), 4, VReg(10), VReg(20)).unwrap().to_vec();
-        g.extend(ON.load(MemberOffset::Dword(4092), 4, VReg(12), VReg(24)).unwrap());
+        let mut g = ON.load(Base::Array, MemberOffset::Dword(0), 4, VReg(10), VReg(20)).unwrap().to_vec();
+        g.extend(ON.load(Base::Array, MemberOffset::Dword(4092), 4, VReg(12), VReg(24)).unwrap());
         let out: Vec<VReg> = (20..28).map(VReg).collect();
         let b = build(&g, &[], &out);
         let runs: Vec<&str> = b.iter().filter(|(t, _)| t.contains("ld_immbl")).map(|(t, _)| t.as_str()).collect();
@@ -571,6 +715,63 @@ void main() { o = b.r[1] + vec4(b.s[0], 0.0) + k.c[3]; }
             assert_eq!(r.uniforms[usize::from(sm.row)].dwords, 8);
             assert!(matches!(t.read(s, 8), Ok(Row::Member { .. })));
             assert_eq!(t.read(mr + 12, 8), Err(Refusal::LeavesRow));
+        });
+    }
+
+    /// The bytes each lane of a read finds in the buffer (§9): a
+    /// column_major column is one run of adjacent bytes, a row_major
+    /// column one byte per row, 16 apart.
+    #[test]
+    fn a_read_maps_each_lane_to_its_std140_byte() {
+        let src = "#version 300 es
+precision highp float;
+layout(std140, row_major) uniform R { mat4 r; mat2x3 s; mat3 t; } b;
+layout(std140) uniform C { mat4 c; } k;
+out vec4 o;
+void main() { o = b.r[1] + vec4(b.s[0], 0.0) + k.c[3] + vec4(b.t[2], 0.0); }
+";
+        with_rows(src, |r, t| {
+            /* r at byte 0 of R, s at 64 (a row_major mat2x3 is three
+             * 16-byte rows), t at 112; c at byte 0 of C */
+            let (mr, ms, mt, mc) = (off(r, "r"), off(r, "s"), off(r, "t"), off(r, "c"));
+            let row_col1 = t.block_bytes(mr + 4, 4).unwrap();
+            assert_eq!((row_col1.block, row_col1.lane), (0, [4, 20, 36, 52]));
+            assert_eq!(runs(&row_col1.lane, 4).collect::<Vec<_>>(), [(0, 1), (1, 1), (2, 1), (3, 1)]);
+            let col3 = t.block_bytes(mc + 12, 4).unwrap();
+            assert_eq!((col3.block, col3.lane), (1, [48, 52, 56, 60]));
+            assert_eq!(runs(&col3.lane, 4).collect::<Vec<_>>(), [(0, 4)]);
+            /* a mat2x3 column: three rows of a row_major matrix */
+            assert_eq!(t.block_bytes(ms, 3).unwrap().lane[..3], [64, 80, 96]);
+            assert_eq!(t.byte(ms + 4 + 2), Some((0, 64 + 2 * 16 + 4)));
+            /* a mat3 column is 4 dwords in the flat array; the 4th is padding */
+            assert_eq!(t.block_bytes(mt + 8, 3).unwrap().lane[..3], [112 + 8, 112 + 16 + 8, 112 + 32 + 8]);
+            assert_eq!(t.block_bytes(mt + 8, 4), Err(Refusal::Padding));
+            assert_eq!(t.byte(mt + 3), None);
+        });
+    }
+
+    /// A read at a run-time index: element 0's bytes and the bytes from one
+    /// element to the next, the array stride; elements that leave the
+    /// block are refused.
+    #[test]
+    fn an_indexed_read_strides_by_the_array_stride() {
+        let src = "#version 300 es
+precision highp float;
+layout(std140) uniform Big { vec4 a0[255]; vec4 a1[255]; vec4 a2[255]; vec4 a3[255]; vec4 tail[4]; } b;
+uniform int i;
+out vec4 o;
+void main() { o = b.a2[i]; }
+";
+        with_rows(src, |r, t| {
+            let a2 = off(r, "a2");
+            let (at, step) = t.strided(a2, 4, 255, 4).unwrap();
+            assert_eq!((at.block, at.lane, step), (0, [8160, 8164, 8168, 8172], 16));
+            /* one element: no step */
+            assert_eq!(t.strided(a2, 4, 1, 4).unwrap().1, 0);
+            /* every second element: twice the stride */
+            assert_eq!(t.strided(a2, 8, 127, 4).unwrap().1, 32);
+            /* past the block's last member is the default block */
+            assert_eq!(t.strided(off(r, "tail"), 4, 5, 4), Err(Refusal::DefaultAndBlock));
         });
     }
 }

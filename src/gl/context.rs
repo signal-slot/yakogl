@@ -86,8 +86,10 @@ pub const MAX_ATTRIB_BINDS: usize = crate::shaderc::SHC_MAX_DECLARED_ATTRIBS;
 /// twelve on every GPU.
 pub const MAX_STAGE_UNIFORM_BLOCKS: usize = 12;
 /// GL_MAX_UNIFORM_BLOCK_SIZE, in bytes. Uniform blocks are flattened into
-/// each stage's default block behind the default-block uniforms and filled
-/// from the bound range at draw time (program.rs `fill_uniform_blocks`).
+/// each stage's default block behind the default-block uniforms. A stage
+/// whose code reads its blocks in place (the PowerVR) gets the bound ranges
+/// at draw time (program.rs `bind_uniform_blocks`); any other stage's rows
+/// are filled from them (`fill_uniform_blocks`).
 ///
 /// V3D: 16384, ES 3.0's minimum. The QPU reads every dword of the stage's
 /// array through the uniform stream (a QUNIFORM_UNIFORM word's `data` is a
@@ -96,8 +98,8 @@ pub const MAX_STAGE_UNIFORM_BLOCKS: usize = 12;
 /// reads dword 4095 of a 16384-byte block by constant and by uniform index.
 ///
 /// PowerVR: 16384 as well. The USC reads block members with `ld` from the
-/// per-draw copy of the stage array in memory, not from shared registers
-/// (docs/notes/pvr-ubo-memory-load.md).
+/// bound buffer range itself, not from shared registers and not from a
+/// copy (docs/notes/pvr-ubo-memory-load.md §9).
 ///
 /// GC7000: 16384 as well. A block member is read with `load` from the
 /// per-draw copy of the stage array in memory (select.rs `block_read` and
