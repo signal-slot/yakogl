@@ -5,7 +5,8 @@
 **Status: gm2_fsmisc_1..8 and gm2_fsarith_1..2 byte-equal; gm2_fsarith_3..7
 open** (plan #367 lower-fs-arith, issues #32/#33). Section 5 is the design
 for terrain fs `1637` (plan #508 study-arith-terrain; references
-gm2_terrarith_1..9, not lowered yet). The fragment ARITH family
+gm2_terrarith_1..9); gm2_terrarith_2, _3 and _8 are byte-equal (plan #508
+fix-arith-terrain, section 5.6). The fragment ARITH family
 of docs/notes/mali-glmark2-forecast.md: the arithmetic the Mali online
 compiler (`src/shaderc/online/mali/`) refused in glmark2's fragment shaders.
 The references are Mesa 26.2.1 on drm-shim (`tools/mali/testdata/
@@ -255,3 +256,45 @@ nir.sha}`. With rules 1 to 5 the fix's test can hold 1, 2, 3, 5, 6, 8 and 9
 byte-equal and 4 with plan #494's rule; 7 is the vectorisation of separate
 scalar chains, left as `differs` unless the fix takes it on. 1637 itself
 also needs 6 and 7 of 5.3 before its fixture line can move to `ok`.
+
+### 5.6 What fix-arith-terrain lowered
+
+Rules 1 to 3 of 5.3, in `nir_fs/mod_floor.rs` and one-line calls from the
+walk and the pair graph; the test is `tests/mali_gm2_terrain_arith.rs`.
+
+- **Rule 1.** `floor` of a computed fp16 lane is taken when its operand is
+  a product by a constant, a sum or a fused product (`floor_operand`); the
+  pair graph has the `(Ffloor, Ffloor)` arm for two such lanes. A `floor`
+  two operations read is one node (`made`): the pair graph builds a tree
+  again for each reader, and `va_count_constants` then counted the
+  constant under the `floor` twice, so that gm2_terrarith_8's 3.0 missed
+  the promotion threshold (an `IADD_IMM.i32` where Mesa pushes
+  `0x42004200`). `j - 4.0 * floor(..)` needs the production `(Neg, FmaC)`,
+  admitted only for the negated product of a constant and a `floor`
+  (`floor_products`).
+- **Rule 2.** `mod` by a constant is `ffma(-K, floor(x * c), x)`, the
+  negation folded into the constant (`instr_float.rs`, beside the quotient
+  form's arm).
+- **Rule 3.** In a mediump shader that holds a highp `mod` by a constant,
+  a highp-class product, sum, `floor`, negation or that `mod` whose
+  operands are constants, a mediump varying's lanes as loaded, fp16 values
+  or the helper's own values is `Fs::alu32`'s (`highp_helper`,
+  `Fs::helper32`); the results are roots of a highp island (`Fs::int_hi`),
+  so the island's arms take what reads them and the colour narrows them.
+  The helper's `1 / K` is folded at fp32 (gm2_terrarith_3's `0x3c28e83f`).
+
+Byte-equal: gm2_terrarith_2, _3, _8. What stays, each pinned in the test:
+
+| Reference | Now | What it needs |
+|---|---|---|
+| gm2_terrarith_1 | `FsOperandForm` | Mesa's `dot(v, vec3(k))` as `k * (v.x + v.y + v.z)` (the listing's two `FADD.v2f16` of single halves, then `FMA.v2f16 r0, 0x34000000.h11, r2.h00, r0^`): ours keeps `fma(v.x, k, fma(v.y, k, v.z * k))`, whose sum is an `Op` second in a sum. A reassociation of the dot product, not a `floor` form |
+| gm2_terrarith_4 | `FsOperandForm` | rule 5, plan #494's U9 |
+| gm2_terrarith_5 | `ColourForm` | `floor` of two varying lanes as a pair read further (the arm takes computed operands only: with it ours compiled to 21 words against Mesa's 23, the `step` products vectorised where Mesa keeps each lane) |
+| gm2_terrarith_6 | `ColourForm` | rule 4 (`fsat` from `fmax(K - dot, 0.0)`) |
+| gm2_terrarith_7 | compiles, differs | the vectorisation of two scalar chains |
+| gm2_terrarith_9 | `MixedPrecision` | the helper's result read by a mediump operation: Mesa narrows it at the return, a lane at a time, high lane first (`FADD.f32 r3.h0`, `FADD.f32 r2.h0`, `MKVEC.v2i16 r2, r2^.h0, r3^.h0`), and widens the next call's argument (`F16_TO_F32 r3, r2.h1`). The walk refuses the mediump reader (`reads_result`) so that the island's arms do not compute it at fp32; the pair graph has no leaf for a pair of two such narrowings as an operand, nor `lane_tree` one for a single one |
+
+terrain fs `1637` itself is past the ARITH refusal. The next one the walk
+meets is gm2_terrarith_9's: `MixedPrecision`, a mediump operation on the
+highp helper's result (the octave's nested helper calls). That is the
+fixture's line for it now; behind it lie rules 4 to 7 of 5.3.
