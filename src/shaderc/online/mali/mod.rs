@@ -632,7 +632,7 @@ pub struct FsPrecision {
     /// lower_precision.cpp:1022-1035). The walk reads each lane at 32 bits
     /// and narrows it (`f2fmp`, fshighp_color's `V2F32_TO_V2F16 r0, u2.w0,
     /// u2.w1`).
-    pub fp32_uniforms: u64,
+    pub fp32_uniforms: u128,
     /// The colour is an ES 3.00 output declared highp: Mesa stores it at
     /// fp32 (`blend[0].type` = `nir_type_float32`, `BLEND.v4.f32`), where
     /// gl_FragColor (mediump in ES 1.00) and a mediump output are fp16
@@ -1376,7 +1376,7 @@ fn compile_stage<'s>(
             for (k, u) in m.uniforms.iter().enumerate() {
                 let float = matches!(u.gl_type, 0x1406 | 0x8B50..=0x8B52 | 0x8B5A..=0x8B5C);
                 if u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK && float && fp32(u.name) {
-                    fs.fp32_uniforms |= 1u64.checked_shl(k as u32).ok_or(MaliError::FsUniform)?;
+                    fs.fp32_uniforms |= 1u128.checked_shl(k as u32).ok_or(MaliError::FsUniform)?;
                 }
             }
         }
@@ -1482,7 +1482,7 @@ fn compile_stage<'s>(
             /* a chain of struct members' checks reads its words as Mesa's
              * selection does ([`nir_fs::member_chain`]) */
             let apart = reads_member_words_apart(m, &f, false) && !nir_fs::member_chain(&f);
-            let member = if apart { Err(MaliError::FsUniform) } else { Ok(()) };
+            let member = if apart { nir_fs::split_member_pairs(&mut f, m) } else { Ok(()) };
             f.bool_words_apart = reads_member_words_apart(m, &f, true);
             member
                 .and_then(|()| nir_fs::convert_inputs16(&mut f, matrix_inputs(m)))

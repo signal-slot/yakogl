@@ -65,7 +65,7 @@ pub(super) fn instr_uniform(
              * each lane a 32-bit word narrowed by its own `f2fmp`
              * (fshighp_color: `V2F32_TO_V2F16 r0, u2.w0, u2.w1`) */
             let k = m.uniforms.iter().position(|u| decl.is_some_and(|d| core::ptr::eq(u, d)));
-            let wide = k.is_some_and(|k| prec.fp32_uniforms & 1u64.checked_shl(k as u32).unwrap_or(0) != 0);
+            let wide = k.is_some_and(|k| prec.fp32_uniforms & 1u128.checked_shl(k as u32).unwrap_or(0) != 0);
             for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
                 if wide {
                     let l = f.uniform_lane(dword_off + c as u16, 32, at)?;
