@@ -40,7 +40,6 @@ use super::ir;
 use super::store;
 #[cfg(feature = "gpu-vivante")]
 use super::vivante::wide128;
-#[cfg(any(test, feature = "gpu-v3d", feature = "gpu-mali", feature = "gpu-vivante"))]
 use crate::shaderc::sha256::sha256;
 use crate::shaderc::{IfLowering, LodKey, ShcBackend, ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use crate::util::{cstr_bytes, CStrWriter, Global, EINVAL, ENOMEM, ENOSPC, ENOTSUP};
@@ -77,8 +76,15 @@ pub struct Compiled {
     /// change the code, so they are part of the key.
     switches: u8,
     /// The source, kept because a blend variant is the same text compiled
-    /// again for one blend state.
+    /// again for one blend state: what the preprocessor makes of the
+    /// application's source ([`super::pp::compact`], issue #29125), which
+    /// compiles to the same code in a fraction of the bytes.
     source: &'static [u8],
+    /// The SHA-256 of the application's source `source` was made from: the
+    /// first link of the key of every record compiled again from this one
+    /// ([`record_key`]), so that key is the one a compile of the source
+    /// itself, or the precompiled table, gives.
+    source_sha: [u8; 32],
     /// A fragment shader compiled for a program whose vertex shader writes a
     /// constant W ([`link_online`], `shaderc::set_fs_w_constant`): its blend
     /// variants are compiled the same way.
@@ -124,6 +130,52 @@ pub struct Compiled {
     /// keep extent, tagged by [`codegen_priv`]; null for the other GPUs):
     /// [`backend_priv`].
     backend_priv: *const c_void,
+}
+
+/// A shader's text as a compile reads it, and the SHA-256 of the
+/// application's source it stands for ([`Compiled::source_sha`]): the
+/// source itself, or a record's kept text.
+#[derive(Clone, Copy)]
+struct Glsl<'s> {
+    text: &'s [u8],
+    sha: [u8; 32],
+    /// `text` is a record's kept text, made by [`super::pp::compact`]
+    /// already ([`compact_into_keep`] leaves it as it is).
+    compact: bool,
+}
+
+impl<'s> Glsl<'s> {
+    /// The application's own source.
+    fn of(text: &'s [u8]) -> Glsl<'s> {
+        Glsl { text, sha: sha256(text), compact: false }
+    }
+}
+
+/// The text a record keeps of `source` ([`super::pp::compact`], issue
+/// #29125), copied into the open keep arena: made at the start of the
+/// compile, in its scratch, which is rewound before the compile uses it.
+/// So it is part of the compile's run ([`store::with_scratch`] counts
+/// runs), and the compile has the whole scratch. `None` when `source` is a
+/// record's kept text already, when the text is no shorter, or when it
+/// does not fit: the record keeps `source.text` then.
+fn compact_into_keep(scratch: &super::arena::Arena<'_>, source: Glsl<'_>) -> Option<&'static [u8]> {
+    if source.compact {
+        return None;
+    }
+    let text = core::str::from_utf8(source.text).ok()?;
+    let mark = scratch.used();
+    let kept = (|| {
+        let c = super::pp::compact(scratch, scratch.alloc_str(text).ok()?).ok()?;
+        if c.len() >= text.len() {
+            return None;
+        }
+        let k: &'static [u8] = store::keep().alloc_copy(c.as_bytes()).ok()?;
+        Some(k)
+    })();
+    // SAFETY: nothing allocated after `mark` is read again: the text kept
+    // was copied into the keep arena, and `c` and its tokens are dropped.
+    unsafe { scratch.reset_to(mark) };
+    kept
 }
 
 /// The name pool of a record: the uniform rows whose name the 64-byte
@@ -393,7 +445,7 @@ pub fn publish(
     shader: ShcShader,
     kept: Kept,
 ) -> Result<&'static Compiled, usize> {
-    publish_as(txn, sha, stage, blend_key, source, map, Facts::plain(), shader, kept)
+    publish_as(txn, sha, stage, blend_key, Glsl::of(source), None, map, Facts::plain(), shader, kept)
 }
 
 /// What a compile was asked for beyond its source, stage, blend key, zero
@@ -584,7 +636,8 @@ fn publish_as(
     sha: [u8; 32],
     stage: u32,
     blend_key: u32,
-    source: &[u8],
+    source: Glsl<'_>,
+    text_kept: Option<&'static [u8]>,
     map: Option<&crate::shaderc::ShcAttribMap>,
     facts: Facts<'_>,
     mut shader: ShcShader,
@@ -598,7 +651,12 @@ fn publish_as(
     let full = || keep.left();
     /* What the open arena hands out is good until the extent it becomes is
      * freed, which is after the last holder of the record lets go. */
-    let src: &'static [u8] = keep.alloc_copy(source).map_err(|_| full())?;
+    /* the text the compile kept ([`compact_into_keep`]), or the text as
+     * it came */
+    let src: &'static [u8] = match text_kept {
+        Some(t) => t,
+        None => keep.alloc_copy(source.text).map_err(|_| full())?,
+    };
     let attrib_map: Option<&'static crate::shaderc::ShcAttribMap> = match map {
         Some(m) => Some(&keep.alloc_copy(core::slice::from_ref(m)).map_err(|_| full())?[0]),
         None => None,
@@ -621,6 +679,7 @@ fn publish_as(
                 blend_key,
                 switches: switches_now(),
                 source: src,
+                source_sha: source.sha,
                 w_constant: facts.w_constant,
                 lod_key: facts.lod_key,
                 if_lowering: facts.if_lowering,
@@ -864,6 +923,9 @@ pub struct Base {
     stage: u32,
     blend_key: u32,
     pub source: &'static [u8],
+    /// [`Compiled::source_sha`]; `None` for a precompiled row, whose
+    /// `source` is the application's source itself (hashed when asked).
+    pub source_sha: Option<[u8; 32]>,
     w_constant: bool,
     lod_key: LodKey,
     if_lowering: IfLowering,
@@ -883,6 +945,7 @@ impl Base {
             stage: r.stage,
             blend_key: r.blend_key,
             source: r.source,
+            source_sha: None,
             w_constant: r.w_constant,
             lod_key: r.lod_key,
             if_lowering: r.if_lowering,
@@ -903,6 +966,7 @@ impl Base {
             stage: r.stage,
             blend_key: r.blend_key,
             source: r.source,
+            source_sha: Some(r.source_sha),
             w_constant: r.w_constant,
             lod_key: r.lod_key,
             if_lowering: r.if_lowering,
@@ -912,6 +976,16 @@ impl Base {
             fs_reads: r.fs_reads,
             consts: r.consts,
             snir: r.snir,
+        }
+    }
+
+    /// The text to compile this shader again from ([`Compiled::glsl`]).
+    fn glsl(&self) -> Glsl<'static> {
+        /* a precompiled row's source is the application's own */
+        Glsl {
+            text: self.source,
+            sha: self.source_sha.unwrap_or_else(|| sha256(self.source)),
+            compact: self.source_sha.is_some(),
         }
     }
 }
@@ -1000,8 +1074,12 @@ pub struct RecordView {
     pub key: [u8; 32],
     pub stage: u32,
     pub blend_key: u32,
-    /// The source, without its NUL.
+    /// The text the record keeps, without its NUL: what the preprocessor
+    /// made of the source ([`super::pp::compact`]), or the source.
     pub source: &'static [u8],
+    /// `Compiled::source_sha`: the SHA-256 of the application's source,
+    /// which names the source the record was compiled from.
+    pub source_sha: [u8; 32],
     /// `Compiled::w_constant`.
     pub w_constant: bool,
     /// `Compiled::lod_key`.
@@ -1034,6 +1112,7 @@ pub fn each_record(mut f: impl FnMut(&RecordView)) {
             stage: r.stage,
             blend_key: r.blend_key,
             source: r.source,
+            source_sha: r.source_sha,
             w_constant: r.w_constant,
             lod_key: r.lod_key,
             if_lowering: r.if_lowering,
@@ -1152,7 +1231,7 @@ fn open_keep(end: store::KeepEnd, stage: u32, log: &mut CStrWriter) -> Result<st
 /// `end` of the keep region's largest free run (see [`store::KeepEnd`]).
 fn compile_and_publish(
     stage: u32,
-    glsl: &[u8],
+    glsl: Glsl<'_>,
     blend_key: u32,
     end: store::KeepEnd,
     log: &mut CStrWriter,
@@ -1171,7 +1250,7 @@ fn compile_and_publish(
 #[allow(clippy::too_many_arguments)]
 fn compile_and_publish_linked(
     stage: u32,
-    glsl: &[u8],
+    glsl: Glsl<'_>,
     blend_key: u32,
     zero: &ZeroList,
     map: Option<&crate::shaderc::ShcAttribMap>,
@@ -1203,12 +1282,17 @@ fn cached_or_precompiled(sha: &[u8; 32], stage: u32, blend_key: u32) -> Option<S
 /// constant W, the sampler-state key, an `if` lowering other than the
 /// default, the fragment shader's reads and moved expressions). The blend
 /// key and the stage are the cache's other two keys.
-fn record_key(glsl: &[u8], zero: &ZeroList, map: Option<&crate::shaderc::ShcAttribMap>, facts: Facts<'_>) -> [u8; 32] {
+fn record_key(
+    glsl: Glsl<'_>,
+    zero: &ZeroList,
+    map: Option<&crate::shaderc::ShcAttribMap>,
+    facts: Facts<'_>,
+) -> [u8; 32] {
     let zero_key = zero.key();
     let reads_key = facts.fs_reads.key();
     let moved = facts.fs_reads.moved;
-    let sha = crate::shaderc::record_key::record_key(
-        glsl,
+    let sha = crate::shaderc::record_key::record_key_of(
+        glsl.sha,
         (zero.n != 0).then_some(&zero_key[..]),
         map,
         facts.w_constant,
@@ -1253,7 +1337,7 @@ fn record_key(glsl: &[u8], zero: &ZeroList, map: Option<&crate::shaderc::ShcAttr
 fn compile_and_publish_keyed(
     sha: [u8; 32],
     stage: u32,
-    glsl: &[u8],
+    source: Glsl<'_>,
     blend_key: u32,
     zero: &ZeroList,
     map: Option<&crate::shaderc::ShcAttribMap>,
@@ -1264,6 +1348,7 @@ fn compile_and_publish_keyed(
     /* The compile's keep arena. Dropped on every failure below, which gives
      * back whatever the code generator had already put in it. */
     let txn = open_keep(end, stage, log)?;
+    let glsl = source.text;
     let mut names = [""; MAX_ZERO];
     let names = zero.names(&mut names);
     /* the switches the code generator reads, put back after the compile */
@@ -1280,7 +1365,9 @@ fn compile_and_publish_keyed(
         crate::shaderc::set_compile_lod_key(facts.lod_key),
         crate::shaderc::set_compile_if_lowering(facts.if_lowering),
     );
+    let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
+        text_kept = compact_into_keep(scratch, source);
         /* a stage of a shader NIR program is made only with its program
          * ([`snir_program_stage`]); the old path does not compile it again */
         #[cfg(feature = "mali-shader-nir")]
@@ -1340,7 +1427,7 @@ fn compile_and_publish_keyed(
         Some(Err(e)) => return Err(report(log, stage, e)),
         None => return Err(report(log, stage, CompileError::Reentered)),
     };
-    match publish_as(txn, sha, stage, blend_key, glsl, map, facts, shader, kept) {
+    match publish_as(txn, sha, stage, blend_key, source, text_kept, map, facts, shader, kept) {
         Ok(rec) => Ok(rec),
         Err(left) => Err(report(log, stage, CompileError::OutOfMemory { which: Which::Keep, left })),
     }
@@ -1424,7 +1511,7 @@ pub unsafe extern "C" fn online_compile(
     // the application's source).
     let text = unsafe { cstr_bytes(glsl) };
     /* A shader object's record: the top of the region (store::KeepEnd). */
-    match compile_and_publish(stage, text, 0, store::KeepEnd::High, &mut log) {
+    match compile_and_publish(stage, Glsl::of(text), 0, store::KeepEnd::High, &mut log) {
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
             unsafe { out.write(sh) };
@@ -1447,7 +1534,7 @@ static VARIANT_NO_ROOM_AT: Global<Option<u64>> = Global::new(None);
 /// full (see [`VARIANT_NO_ROOM_AT`]).
 fn variant_of(
     stage: u32,
-    glsl: &[u8],
+    glsl: Glsl<'_>,
     blend_key: u32,
     map: Option<&crate::shaderc::ShcAttribMap>,
     facts: Facts<'_>,
@@ -1460,7 +1547,7 @@ fn variant_of(
 fn variant_keyed(
     sha: [u8; 32],
     stage: u32,
-    glsl: &[u8],
+    glsl: Glsl<'_>,
     blend_key: u32,
     map: Option<&crate::shaderc::ShcAttribMap>,
     facts: Facts<'_>,
@@ -1534,7 +1621,7 @@ pub unsafe extern "C" fn online_blend_variant(
         let _ = log.write_str("online shaderc: a blend variant of a vertex shader");
         return -EINVAL;
     }
-    match variant_of(SHC_STAGE_FRAGMENT, base.source, blend_key, None, Facts::of(&base), &mut log) {
+    match variant_of(SHC_STAGE_FRAGMENT, base.glsl(), blend_key, None, Facts::of(&base), &mut log) {
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
             unsafe { out.write(sh) };
@@ -1960,7 +2047,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         #[cfg(feature = "mali-shader-nir")]
         if vr.snir == SnirPartner(Some(fr.sha)) {
             let src = super::mali_codegen::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
-            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, vr.sha, fr.sha, log) {
+            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, log) {
                 Some(Ok(sh)) => {
                     let old = *fs;
                     *fs = sh;
@@ -2028,7 +2115,7 @@ fn link_substituted(
     }
     match compile_and_publish_linked(
         SHC_STAGE_FRAGMENT,
-        fr.source,
+        fr.glsl(),
         fr.blend_key,
         zero,
         None,
@@ -2149,7 +2236,7 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
          * draw-time variant of this program (`v3d_f32_rt_variant`) is
          * compiled with the same one */
         let facts = Facts { lod_key: fr.lod_key, ..Facts::plain() };
-        match publish_as(txn, sha, SHC_STAGE_FRAGMENT, V3D_PROGRAM_KEY, fr.source, None, facts, shader, kept) {
+        match publish_as(txn, sha, SHC_STAGE_FRAGMENT, V3D_PROGRAM_KEY, fr.glsl(), None, None, facts, shader, kept) {
             Ok(rec) => rec,
             Err(left) => {
                 return report(log, SHC_STAGE_FRAGMENT, CompileError::OutOfMemory { which: Which::Keep, left });
@@ -2209,7 +2296,7 @@ pub fn v3d_f32_rt_variant(
         consts: LinkConsts::NONE,
         snir: SnirPartner::NONE,
     };
-    let mut fs = match variant_of(SHC_STAGE_FRAGMENT, pr.source, 0, None, facts, &mut log) {
+    let mut fs = match variant_of(SHC_STAGE_FRAGMENT, pr.glsl(), 0, None, facts, &mut log) {
         Ok(sh) => sh,
         Err(rc) => return rc,
     };
@@ -2287,7 +2374,7 @@ pub unsafe extern "C" fn online_compile_vs_linked(
     }
     match compile_and_publish_linked(
         SHC_STAGE_VERTEX,
-        text,
+        Glsl::of(text),
         0,
         &ZeroList::EMPTY,
         Some(map),
@@ -2324,13 +2411,16 @@ pub unsafe extern "C" fn online_compile_vs_linked(
 fn snir_program_stage(
     stage: u32,
     src: super::mali_codegen::Sources<'_>,
+    stage_glsl: Glsl<'_>,
     partner: [u8; 32],
     fs_object: [u8; 32],
     log: &mut CStrWriter,
 ) -> Option<Result<ShcShader, i32>> {
-    let (text, map) = if stage == SHC_STAGE_VERTEX { (src.vs, src.map) } else { (src.fs, None) };
+    /* `stage_glsl`: this stage's text of `src`, with its source's hash */
+    let map = if stage == SHC_STAGE_VERTEX { src.map } else { None };
+    let glsl = stage_glsl;
     let facts = Facts { snir: SnirPartner(Some(partner)), ..Facts::plain() };
-    let sha = record_key(text, &ZeroList::EMPTY, map, facts);
+    let sha = record_key(glsl, &ZeroList::EMPTY, map, facts);
     if let Some(hit) = cached_or_precompiled(&sha, stage, 0) {
         return Some(Ok(hit));
     }
@@ -2344,7 +2434,9 @@ fn snir_program_stage(
         Ok(t) => t,
         Err(rc) => return Some(Err(rc)),
     };
+    let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
+        text_kept = compact_into_keep(scratch, glsl);
         (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()).and_then(
             |(sh, b)| {
                 /* copied out of the scratch while it is still lent */
@@ -2353,7 +2445,7 @@ fn snir_program_stage(
         )
     });
     let (shader, kept) = built.flatten()?;
-    match publish_as(txn, sha, stage, 0, text, map, facts, shader, kept) {
+    match publish_as(txn, sha, stage, 0, glsl, text_kept, map, facts, shader, kept) {
         Ok(rec) => Some(Ok(rec.shader)),
         Err(left) => Some(Err(report(log, stage, CompileError::OutOfMemory { which: Which::Keep, left }))),
     }
@@ -2370,7 +2462,7 @@ fn snir_program_stage(
 #[inline(never)]
 fn awaiting_refusal(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
     let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
-    if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, vs_text, 0, store::KeepEnd::High, log) {
+    if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(vs_text), 0, store::KeepEnd::High, log) {
         let waits = (super::mali_codegen::codegen().awaits_program)(&vs);
         release(&vs);
         if let Some(e) = waits {
@@ -2417,7 +2509,7 @@ fn vs_for_fragment(
     #[cfg(feature = "mali-shader-nir")]
     if let Some(fr) = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT) {
         let src = super::mali_codegen::Sources { vs: text, fs: fr.source, map };
-        match snir_program_stage(SHC_STAGE_VERTEX, src, fr.sha, fr.sha, log) {
+        match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, log) {
             Some(Ok(sh)) => {
                 // SAFETY: out is non-null and points at the caller's shc_shader.
                 unsafe { out.write(sh) };
@@ -2438,7 +2530,7 @@ fn vs_for_fragment(
             let facts = Facts { consts, ..Facts::of(&fr) };
             let linked = match compile_and_publish_linked(
                 SHC_STAGE_FRAGMENT,
-                fr.source,
+                fr.glsl(),
                 fr.blend_key,
                 &ZeroList::EMPTY,
                 None,
@@ -2496,7 +2588,7 @@ fn vs_for_fragment(
         let facts = Facts { fs_reads: reads, ..Facts::plain() };
         return match compile_and_publish_linked(
             SHC_STAGE_VERTEX,
-            text,
+            Glsl::of(text),
             0,
             &ZeroList::EMPTY,
             map,
@@ -2832,7 +2924,7 @@ pub fn wide128_variant(
     for (u, k) in key[8..].iter_mut().enumerate() {
         *k = planes.companion_of(u as u8).unwrap_or(0);
     }
-    let mut sha = record_key(base.source, &ZeroList::EMPTY, base.attrib_map, facts);
+    let mut sha = record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts);
     for extra in [&b"wide128-planes"[..], &key[..]] {
         let mut both = [0u8; 64];
         both[..32].copy_from_slice(&sha);
@@ -2864,7 +2956,7 @@ pub fn wide128_variant(
         }
     }
     let _restore = Restore(wide128::set_compile_planes(planes));
-    match variant_keyed(sha, base.stage, base.source, 0, base.attrib_map, facts, &mut log) {
+    match variant_keyed(sha, base.stage, base.glsl(), 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
             0
@@ -2915,7 +3007,7 @@ pub fn rt_planes_variant(
         return -EINVAL;
     }
     let facts = Facts { lod_key: lod, ..Facts::of(&base) };
-    let mut sha = record_key(base.source, &ZeroList::EMPTY, base.attrib_map, facts);
+    let mut sha = record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts);
     for extra in [&b"wide128-rt"[..], &[rt.mask][..]] {
         let mut both = [0u8; 64];
         both[..32].copy_from_slice(&sha);
@@ -2929,7 +3021,7 @@ pub fn rt_planes_variant(
         }
     }
     let _restore = Restore(rtp::set_compile_rt_planes(rt));
-    match variant_keyed(sha, base.stage, base.source, 0, base.attrib_map, facts, &mut log) {
+    match variant_keyed(sha, base.stage, base.glsl(), 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
             0
@@ -3044,7 +3136,7 @@ pub unsafe extern "C" fn online_sampler_variant(
             consts: LinkConsts::NONE,
             snir: SnirPartner::NONE,
         };
-        return match variant_of(SHC_STAGE_FRAGMENT, base.source, 0, None, facts, &mut log) {
+        return match variant_of(SHC_STAGE_FRAGMENT, base.glsl(), 0, None, facts, &mut log) {
             Ok(sh) => {
                 V3D_VARIANTS_BUILT.fetch_add(1, Relaxed);
                 // SAFETY: out is non-null and points at the caller's shc_shader.
@@ -3062,7 +3154,7 @@ pub unsafe extern "C" fn online_sampler_variant(
         return -EINVAL; /* a variant of the plain shader only; blending comes after */
     }
     let facts = Facts { lod_key: LodKey::from_bits(key), ..Facts::of(&base) };
-    match variant_of(base.stage, base.source, 0, base.attrib_map, facts, &mut log) {
+    match variant_of(base.stage, base.glsl(), 0, base.attrib_map, facts, &mut log) {
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
             unsafe { out.write(sh) };
@@ -3168,6 +3260,7 @@ mod cache_tests {
                     blend_key: 0,
                     switches: 0,
                     source: b"",
+                    source_sha: [0; 32],
                     w_constant: false,
                     lod_key: LodKey::NONE,
                     if_lowering: IfLowering::Default,

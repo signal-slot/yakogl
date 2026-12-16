@@ -569,8 +569,13 @@ mod tests {
     ///
     /// The negative control is the same sequence with every record placed at
     /// the bottom (store::set_single_ended, the placement before
-    /// store::KeepEnd): it runs out at program 22 while about 230 KB is
-    /// free, as it did on ea8ab0d6 (v3d-slint's report, 2026-09-24).
+    /// store::KeepEnd). It ran out at program 22 while about 230 KB was
+    /// free, as it did on ea8ab0d6 (v3d-slint's report, 2026-09-24). Since
+    /// records keep the preprocessed text (pp::compact, issue #29125) the 30
+    /// programs hold 246,976 bytes and fit either way, so the control is
+    /// what the placement is for: with every record at one end the freed
+    /// stage records strand holes, and the largest free run left after
+    /// program 30 is smaller (84,160 bytes against 277,312, 2026-12-16).
     #[test]
     fn femtovgs_thirty_programs_link_and_stay_alive_together() {
         let _s = store::test_lock();
@@ -585,7 +590,7 @@ mod tests {
          * generator refused for a part it does not build yet (-ENOTSUP: a
          * compiler gap, its own outcome, never read as the region's), and the
          * failure that ended the pass. */
-        let run = |single: bool| -> (usize, Vec<&str>, String) {
+        let run = |single: bool| -> (usize, Vec<&str>, String, usize) {
             store::set_single_ended(single);
             let before = store::keep_in_use();
             let mut programs: Vec<(ShcShader, ShcShader)> = Vec::new();
@@ -625,37 +630,31 @@ mod tests {
                 );
             }
             let n = programs.len();
+            let largest = store::keep_largest_free();
             for (v, f) in &programs {
                 release(f);
                 release(v);
             }
             assert_eq!(store::keep_in_use(), before, "every record was given back");
-            (n, gaps, failure)
+            (n, gaps, failure, largest)
         };
-        let start = store::keep_in_use();
-        let (n, gaps, failure) = run(false);
-        std::println!("two ends: {n} programs linked; refused for a compiler gap: {gaps:?}");
+        let (n, gaps, failure, free2) = run(false);
+        std::println!("two ends: {n} programs linked, largest free run {free2}; refused for a compiler gap: {gaps:?}");
         /* No gaps since the counted loop (ea8ab0d6): before it, the two
          * filter_image programs were refused here. A gap that comes back is
          * a compiler regression, and says so here rather than as memory. */
         assert!(gaps.is_empty(), "the chain refused femtovg programs: {gaps:?}");
         assert_eq!(failure, "", "every program links and stays alive");
         assert_eq!(n, 30, "all of femtovg's programs are held at once");
-        let (n1, gaps1, failure) = run(true);
-        std::println!("one end: {n1} programs; {failure}");
+        let (n1, gaps1, failure, free1) = run(true);
+        std::println!("one end: {n1} programs, largest free run {free1}; {failure}");
         assert!(gaps.starts_with(&gaps1), "the same gaps, as far as the pass got: {gaps1:?}");
+        /* the negative control: one end strands the freed stage records'
+         * holes (see the doc) */
         assert!(
-            failure.contains("keep full on this"),
-            "the negative control (one end) runs out, by the keep region: {failure}"
+            n1 < n || free1 < free2,
+            "one end runs out, or leaves a smaller free run ({free1} against {free2}): {failure}"
         );
-        assert!(n1 < n);
-        /* The count moves with the programs' size: 21 on ea8ab0d6; 22 since
-         * the fragment shaders' look-up switch is their last pair and a
-         * THRSW merges back onto placed words (v3d-m5/vid, 2026-09-26:
-         * program 22 fits with 10688 bytes left, 23 fails with 8542). */
-        if start == 0 && gaps.is_empty() {
-            assert_eq!(n1, 22, "from an empty region program 23 fails, as measured on v3d-m5/vid: {failure}");
-        }
     }
 
     /// A stage is its reflection and no code: nothing to upload, and the

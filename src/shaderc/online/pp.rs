@@ -77,6 +77,9 @@ pub struct Preprocessed<'a> {
     /// `#pragma STDGL invariant(all)` was seen in live code: every output is
     /// invariant (section 4.6.1).
     pub all_invariant: bool,
+    /// The directives of live code that [`compact`] writes back: each
+    /// `#version`, `#extension` and `#pragma` line, `#` included, in order.
+    pub kept: &'a [&'a [Token<'a>]],
 }
 
 /// One `#define`.
@@ -144,6 +147,7 @@ pub fn preprocess<'a>(a: &Arena<'a>, src: &'a str) -> R<'a, Preprocessed<'a>> {
         file: 0,
         invocation_line: None,
         all_invariant: false,
+        kept: AVec::new(),
     };
     pp.run()?;
     let tokens = pp.out.into_slice();
@@ -155,7 +159,102 @@ pub fn preprocess<'a>(a: &Arena<'a>, src: &'a str) -> R<'a, Preprocessed<'a>> {
     // SAFETY: as above; nothing refers to `toks` past this point.
     unsafe { a.give_back(toks) };
     let all_invariant = pp.all_invariant;
-    Ok(Preprocessed { tokens, version, lexer_version, all_invariant })
+    let kept = pp.kept.into_slice();
+    Ok(Preprocessed { tokens, version, lexer_version, all_invariant, kept })
+}
+
+/// The text a compiled shader is kept as (backend.rs `publish_as`): what
+/// [`preprocess`] makes of `src`, written back as GLSL.
+///
+/// A record keeps its source because a variant (a blend state, a
+/// sampler-state key) and the V3D's link compile it again. Only the
+/// preprocessor's output is ever read from it, and of a three.js shader
+/// most of the text is code its `#ifdef`s leave out: 82,471 bytes of its
+/// shadow fragment shader are 22,924 here (issue #29125). So the text is
+/// the live tokens, macros expanded, a space between each two, and the
+/// live `#version`, `#extension` and `#pragma` lines in their places;
+/// comments, `#define`, `#undef`, `#line` and the dead groups are gone.
+/// Every token stays on its own line number, by newlines, so a later
+/// compile's diagnostics name the application's lines, and preprocessing
+/// this text gives the same tokens as `src` does
+/// (`compact_gives_the_same_tokens`). One difference in lines: a token a
+/// macro's replacement list gave carries the `#define`'s line, and here it
+/// is on the line of the macro's use, the line the text has reached.
+///
+/// Nothing is left to expand: `__LINE__`, `__FILE__`, `__VERSION__` and
+/// `GL_ES` are written as their values, and no `#define` is written back.
+pub fn compact<'a>(a: &Arena<'a>, src: &'a str) -> R<'a, &'a str> {
+    let p = preprocess(a, src)?;
+    let mut out: AVec<'a, u8> = AVec::with_capacity(a, src.len().min(p.tokens.len() * 8 + 64))?;
+    /* the line the text is on, and whether anything is written on it */
+    let (mut line, mut used) = (1u32, false);
+    /* starts a token on line `at`: newlines up to it, else a space */
+    let mut start = |out: &mut AVec<'a, u8>, at: u32, own_line: bool| -> R<'a, ()> {
+        if at > line {
+            for _ in line..at {
+                out.push(a, b'\n')?;
+            }
+            line = at;
+        } else if used && own_line {
+            /* a directive needs a line of its own; never seen (a directive
+             * follows the tokens of earlier lines), and a line shift here
+             * would show in the token test */
+            out.push(a, b'\n')?;
+            line += 1;
+        } else if used {
+            out.push(a, b' ')?;
+        }
+        used = true;
+        Ok(())
+    };
+    let mut kept = p.kept.iter().peekable();
+    for t in p.tokens.iter().filter(|t| t.kind != Tok::Eof) {
+        while let Some(d) = kept.next_if(|d| d[0].line <= t.line) {
+            write_directive(a, &mut out, d, &mut start)?;
+        }
+        start(&mut out, t.line, false)?;
+        if t.kind == Tok::IntLit && !t.text.starts_with(|c: char| c.is_ascii_digit()) {
+            /* a predefined macro's value: its token keeps the name as its
+             * text (`predefined_value`), so the value is written */
+            let mut digits = [0u8; 10];
+            let mut n = digits.len();
+            let mut v = t.int;
+            loop {
+                n -= 1;
+                digits[n] = b'0' + (v % 10) as u8;
+                v /= 10;
+                if v == 0 {
+                    break;
+                }
+            }
+            out.extend_from_slice(a, &digits[n..])?;
+        } else {
+            out.extend_from_slice(a, t.text.as_bytes())?;
+        }
+    }
+    for d in kept {
+        write_directive(a, &mut out, d, &mut start)?;
+    }
+    out.push(a, b'\n')?;
+    core::str::from_utf8(out.into_slice()).map_err(|_| Error::new(0, "", "a compacted source is not valid UTF-8"))
+}
+
+/// One kept directive line, `#` and its tokens, on the line it was on.
+fn write_directive<'a>(
+    a: &Arena<'a>,
+    out: &mut AVec<'a, u8>,
+    d: &[Token<'a>],
+    start: &mut impl FnMut(&mut AVec<'a, u8>, u32, bool) -> R<'a, ()>,
+) -> R<'a, ()> {
+    start(out, d[0].line, true)?;
+    for (k, t) in d.iter().enumerate() {
+        /* `#version`, not `# version`: nothing between the two */
+        if k > 1 {
+            out.push(a, b' ')?;
+        }
+        out.extend_from_slice(a, t.text.as_bytes())?;
+    }
+    Ok(())
 }
 
 /// Find the `#version` directive before tokenizing, because it decides which
@@ -283,6 +382,8 @@ struct Pp<'x, 'a> {
     seen_version: bool,
     /// `#pragma STDGL invariant(all)`; see [`Preprocessed::all_invariant`].
     all_invariant: bool,
+    /// See [`Preprocessed::kept`].
+    kept: AVec<'a, &'a [Token<'a>]>,
     /// What `#line` did: added to a token's own line to give `__LINE__`
     /// (section 3.4, "the following line has line number line").
     /// Diagnostics keep the application's own lines, which is what an info
@@ -388,22 +489,33 @@ impl<'a> Pp<'_, 'a> {
             "else" => self.d_else(name, body),
             "endif" => self.d_endif(name, body),
             _ if !self.active() => Ok(()),
+            "version" | "extension" | "pragma" => {
+                /* a copy: the lexer's tokens are given back at the end */
+                let copy: &'a [Token<'a>] = self.a.alloc_copy(line)?;
+                self.kept.push(self.a, copy)?;
+                match name.text {
+                    "version" => self.d_version(name, body),
+                    "extension" => self.d_extension(name, body),
+                    _ => {
+                        self.d_pragma(body);
+                        Ok(())
+                    }
+                }
+            }
             "define" => self.d_define(name, body),
             "undef" => self.d_undef(name, body),
-            "version" => self.d_version(name, body),
             "error" => Err(Error::new(name.line, body.first().map_or("", |t| t.text), "#error")),
-            "pragma" => {
-                /* Section 4.6.1's `#pragma STDGL invariant(all)`; any other
-                 * pragma is unrecognised and ignored (section 3.4). */
-                let words = ["STDGL", "invariant", "(", "all", ")"];
-                if body.len() == words.len() && body.iter().zip(words).all(|(t, w)| t.text == w) {
-                    self.all_invariant = true;
-                }
-                Ok(())
-            }
-            "extension" => self.d_extension(name, body),
             "line" => self.d_line(name, body),
             _ => Err(Error::new(name.line, name.text, "invalid preprocessor directive")),
+        }
+    }
+
+    /// Section 4.6.1's `#pragma STDGL invariant(all)`; any other pragma is
+    /// unrecognised and ignored (section 3.4).
+    fn d_pragma(&mut self, body: &'a [Token<'a>]) {
+        let words = ["STDGL", "invariant", "(", "all", ")"];
+        if body.len() == words.len() && body.iter().zip(words).all(|(t, w)| t.text == w) {
+            self.all_invariant = true;
         }
     }
 
@@ -1725,5 +1837,91 @@ int x = A;"),
             panic!("a 48-byte scratch buffer cannot hold this shader's tokens");
         };
         assert_eq!(e.msg, "compiler scratch buffer exhausted", "and not a language error");
+    }
+
+    /// [`compact`] keeps what the compiler reads: preprocessing its text
+    /// gives the same tokens (kind and text), version, lexical rules and
+    /// `invariant(all)` as preprocessing the source, and each token's line
+    /// is its own, but for a macro's replacement token, which is on the
+    /// line the text has reached (its use) instead of its `#define`'s. Over every shader of
+    /// tools/shaders, and hand cases for each thing it writes back or drops:
+    /// a dead group, macros (object- and function-like, one spanning
+    /// lines), `__LINE__` after `#line`, `#extension`, `#pragma STDGL
+    /// invariant(all)`, comments before `#version`, an ES 3.00 shader.
+    ///
+    /// Revert check: write a space where `compact` writes the newlines up
+    /// to a token's line, and case 0's text no longer preprocesses (its code
+    /// is on the `#version` line).
+    #[test]
+    fn compact_gives_the_same_tokens() {
+        fn same(name: &str, src: &str) -> Option<(usize, usize)> {
+            let mut buf = std::vec![0u8; 1 << 22];
+            let a = Arena::new(&mut buf);
+            let src = a.alloc_str(src).unwrap();
+            let Ok(want) = preprocess(&a, src) else {
+                return None;
+            };
+            let text = compact(&a, src).unwrap_or_else(|e| panic!("{name}: {}", e.msg));
+            let got = preprocess(&a, text).unwrap_or_else(|e| panic!("{name}: line {}: {}\n{text}", e.line, e.msg));
+            /* an integer by its value: a predefined macro's token keeps the
+             * macro's name as its text */
+            let key = |t: &Token<'_>, line: u32| {
+                let text =
+                    if t.kind == Tok::IntLit { std::format!("{}", t.int) } else { std::string::String::from(t.text) };
+                (t.kind, text, line)
+            };
+            /* the line the text has reached: a replacement token's earlier
+             * line moves up to it */
+            let mut reached = 1;
+            let w: std::vec::Vec<_> = want
+                .tokens
+                .iter()
+                .map(|t| {
+                    reached = reached.max(t.line);
+                    key(t, reached)
+                })
+                .collect();
+            let g: std::vec::Vec<_> = got.tokens.iter().map(|t| key(t, t.line)).collect();
+            assert_eq!(g, w, "{name}: the tokens\n{text}");
+            assert_eq!(
+                (got.version, got.lexer_version, got.all_invariant),
+                (want.version, want.lexer_version, want.all_invariant),
+                "{name}"
+            );
+            Some((src.len(), text.len()))
+        }
+        let cases = [
+            "#version 100\n// c\n#define A 1.0\n#ifdef B\nfloat dead;\n#else\nfloat x = A;\n#endif\nvoid main() {}\n",
+            "/* before */\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+            "#extension GL_OES_standard_derivatives : enable\nprecision mediump float;\n#pragma STDGL invariant(all)\n\
+             void main() { gl_FragColor = vec4(dFdx(1.0)); }\n",
+            "#version 300 es\n#define F(x, y) ((x) + \\\n (y))\nfloat f = F(1.0,\n 2.0);\n#line 40\nint l = __LINE__;\n\
+             int v = __VERSION__ + GL_ES;\nvoid main() {}\n",
+        ];
+        for (k, c) in cases.iter().enumerate() {
+            /* a build that reports ES 2.0 refuses GLSL ES 3.00 */
+            if cfg!(feature = "report-es2") && c.contains("#version 300 es") {
+                continue;
+            }
+            same(&std::format!("case {k}"), c).expect("a hand case preprocesses");
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/shaders");
+        let mut dirs = std::vec![root];
+        let (mut files, mut before, mut after) = (0usize, 0usize, 0usize);
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if p.extension().is_some_and(|x| x == "vert" || x == "frag") {
+                    let src = std::fs::read_to_string(&p).unwrap();
+                    if let Some((b, a)) = same(&p.display().to_string(), &src) {
+                        (files, before, after) = (files + 1, before + b, after + a);
+                    }
+                }
+            }
+        }
+        std::println!("compact: {files} shaders, {before} bytes of source, {after} kept");
+        assert!(files > 250, "the corpus was read: {files}");
     }
 }
