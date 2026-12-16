@@ -98,16 +98,23 @@ const RENDERBUFFER_ZERO: GlRenderbuffer = GlRenderbuffer {
     pitch: 0,
 };
 
-/// Per context slot and texture name: the kick that last rendered into the
+/// Per share group and texture name: the kick that last rendered into the
 /// texture (stamped when a draw resolves it as its target, and moved to the
 /// kick the backend put the draw in once it has recorded it:
 /// `draw::restamp_draw`). Texture writes wait for that kick
 /// (`texture_target_use`): the GPU may still be writing the texels. A table
 /// here rather than a `GlTexture` field keeps the C view of the struct
 /// unchanged.
+///
+/// Keyed by the share group, as the texture is: a context that samples or
+/// writes a texture another context of its group rendered into sees that
+/// context's kick, so its waits and its copies' keys cover the other
+/// context's render too, and eglMakeCurrent need not wait for the GPU when
+/// it switches contexts. (Kept per context, the table hid such a kick, and
+/// a finish at every switch stood in for it.)
 static TARGET_USE: Global<[[u32; MAX_TEXTURES]; MAX_CONTEXTS]> = Global::zeroed();
 
-/// Per context slot and texture name, for a depth texture a draw renders
+/// Per share group and texture name (as [`TARGET_USE`]), for a depth texture a draw renders
 /// depth into: the level it rendered (the backend keeps one depth plane per
 /// object, not per level), and the render kick whose depth the texels
 /// already hold (`texture::resolve_depth`; 0: none). The depth a draw
@@ -134,22 +141,28 @@ pub(super) fn reset_loss_seen(index: u8) {
     unsafe { LOSS_SEEN.get()[index as usize % MAX_CONTEXTS] = backend::gpu_work_lost() };
 }
 
-/// A context slot starts: no texture of it was rendered into. The marks of
-/// the context that had the slot before ([`TARGET_USE`], [`DEPTH_TARGET`])
-/// name kicks of that context, and its textures went with its share group
-/// without [`clear_target_mark`]. Kept, a texture made in the same slot
-/// would look rendered at an old kick, and after the backend's kick count
-/// starts again (its shutdown and init) a new render kick of the same
-/// number would look resolved already: the draw would sample stale texels
-/// without the resolve or the depth view.
-pub(super) fn reset_target_marks(index: u8) {
-    let ctx = index as usize % MAX_CONTEXTS;
+/// A share group slot starts: no texture of it was rendered into. The marks
+/// of the group that had the slot before ([`TARGET_USE`], [`DEPTH_TARGET`])
+/// name kicks of that group, and its textures went with it without
+/// [`clear_target_mark`]. Kept, a texture made in the same slot would look
+/// rendered at an old kick, and after the backend's kick count starts again
+/// (its shutdown and init) a new render kick of the same number would look
+/// resolved already: the draw would sample stale texels without the resolve
+/// or the depth view.
+pub(super) fn reset_target_marks(group: u8) {
+    let g = group as usize % MAX_CONTEXTS;
     // SAFETY: single-threaded by contract; no other reference is live.
     let used = unsafe { TARGET_USE.get() };
-    used[ctx] = [0; MAX_TEXTURES];
+    used[g] = [0; MAX_TEXTURES];
     // SAFETY: as above.
     let depth = unsafe { DEPTH_TARGET.get() };
-    depth[ctx] = [DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES];
+    depth[g] = [DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES];
+}
+
+/// The row of [`TARGET_USE`] and [`DEPTH_TARGET`] that `c`'s textures use:
+/// its share group's.
+fn marks_row(c: &GlContext) -> usize {
+    c.group as usize % MAX_CONTEXTS
 }
 
 /// Per context slot: glDrawBuffers({GL_NONE}) on the default framebuffer.
@@ -223,18 +236,18 @@ pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
 /// draw in once it has recorded it (`draw::draw_stamp`).
 fn stamp_target_use(c: &GlContext, loc: MemLoc) {
     if let MemLoc::Texture(i) = loc {
-        let ctx = c.index as usize % MAX_CONTEXTS;
-        let kick = draw::draw_stamp(draw::StampAt::Target { ctx: ctx as u8, ti: i as u16 });
-        set_target_use(ctx, i, kick);
+        let group = marks_row(c);
+        let kick = draw::draw_stamp(draw::StampAt::Target { group: group as u8, ti: i as u16 });
+        set_target_use(group, i, kick);
     }
 }
 
-/// Texture `ti` of context slot `ctx` was last rendered into by `kick`
+/// Texture `ti` of share group `group` was last rendered into by `kick`
 /// ([`texture_target_use`]).
-pub(crate) fn set_target_use(ctx: usize, ti: usize, kick: u32) {
+pub(crate) fn set_target_use(group: usize, ti: usize, kick: u32) {
     // SAFETY: single-threaded by contract; no other reference is live.
     let t = unsafe { TARGET_USE.get() };
-    if let Some(e) = t.get_mut(ctx % MAX_CONTEXTS).and_then(|row| row.get_mut(ti)) {
+    if let Some(e) = t.get_mut(group % MAX_CONTEXTS).and_then(|row| row.get_mut(ti)) {
         *e = kick;
     }
 }
@@ -277,21 +290,21 @@ pub fn stamp_depth_target(c: &GlContext, a: &GlAttachment) {
     stamp_target_use(c, MemLoc::Texture(ti));
     // SAFETY: single-threaded by contract; no other reference is live.
     let d = unsafe { DEPTH_TARGET.get() };
-    d[c.index as usize % MAX_CONTEXTS][ti].level = a.level.clamp(0, u8::MAX as GLint) as u8;
+    d[marks_row(c)][ti].level = a.level.clamp(0, u8::MAX as GLint) as u8;
 }
 
 /// Texture `ti`'s [`DepthTarget`] in `c`.
 pub fn depth_target(c: &GlContext, ti: usize) -> DepthTarget {
     // SAFETY: single-threaded by contract; no other reference is live.
     let d = unsafe { DEPTH_TARGET.get() };
-    d[c.index as usize % MAX_CONTEXTS].get(ti).copied().unwrap_or(DepthTarget { level: 0, resolved: 0 })
+    d[marks_row(c)].get(ti).copied().unwrap_or(DepthTarget { level: 0, resolved: 0 })
 }
 
 /// The texels of texture `ti` hold the depth render kick `kick` left.
 pub fn set_depth_resolved(c: &GlContext, ti: usize, kick: u32) {
     // SAFETY: single-threaded by contract; no other reference is live.
     let d = unsafe { DEPTH_TARGET.get() };
-    if let Some(e) = d[c.index as usize % MAX_CONTEXTS].get_mut(ti) {
+    if let Some(e) = d[marks_row(c)].get_mut(ti) {
         e.resolved = kick;
     }
 }
@@ -300,7 +313,7 @@ pub fn set_depth_resolved(c: &GlContext, ti: usize, kick: u32) {
 pub fn texture_target_use(c: &GlContext, ti: usize) -> u32 {
     // SAFETY: single-threaded by contract; no other reference is live.
     let t = unsafe { TARGET_USE.get() };
-    t[c.index as usize % MAX_CONTEXTS].get(ti).copied().unwrap_or(0)
+    t[marks_row(c)].get(ti).copied().unwrap_or(0)
 }
 
 /* --------------------------------------------------------------------------- */
@@ -1937,13 +1950,13 @@ fn orphan_moved(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
     if type_ == GL_TEXTURE {
         // SAFETY: single-threaded by contract; no other reference is live.
         let t = unsafe { TARGET_USE.get() };
-        let row = &mut t[c.index as usize % MAX_CONTEXTS];
+        let row = &mut t[marks_row(c)];
         if (from as usize) < MAX_TEXTURES && (to as usize) < MAX_TEXTURES {
             row[to as usize] = row[from as usize];
             row[from as usize] = 0;
             // SAFETY: as above.
             let d = unsafe { DEPTH_TARGET.get() };
-            let row = &mut d[c.index as usize % MAX_CONTEXTS];
+            let row = &mut d[marks_row(c)];
             row[to as usize] = row[from as usize];
             row[from as usize] = DepthTarget { level: 0, resolved: 0 };
         }
@@ -1969,17 +1982,17 @@ pub fn texture_deleted(c: &mut GlContext, texture: GLuint) -> bool {
     held
 }
 
-/// Forget the render-into marks of texture slot `ti` of `c` ([`TARGET_USE`],
+/// Forget the render-into marks of texture slot `ti` of `c`'s share group ([`TARGET_USE`],
 /// [`DEPTH_TARGET`]): its texture is freed, and the next one handed the slot
 /// (glGenTextures takes the lowest free) must not look like a render target.
 fn clear_target_mark(c: &GlContext, ti: usize) {
-    let ctx = c.index as usize % MAX_CONTEXTS;
+    let g = marks_row(c);
     // SAFETY: single-threaded by contract; no other reference is live.
-    if let Some(e) = unsafe { TARGET_USE.get() }[ctx].get_mut(ti) {
+    if let Some(e) = unsafe { TARGET_USE.get() }[g].get_mut(ti) {
         *e = 0;
     }
     // SAFETY: as above.
-    if let Some(e) = unsafe { DEPTH_TARGET.get() }[ctx].get_mut(ti) {
+    if let Some(e) = unsafe { DEPTH_TARGET.get() }[g].get_mut(ti) {
         *e = DepthTarget { level: 0, resolved: 0 };
     }
 }
@@ -9258,7 +9271,7 @@ mod tests {
     fn a_freed_texture_slot_gives_the_next_texture_no_render_into_mark() {
         let gl = TestGl::new(4, 4);
         let a = tex_with_storage(4, 4);
-        set_target_use(gl.ctx().index as usize, a as usize, 7);
+        set_target_use(gl.ctx().group as usize, a as usize, 7);
         set_depth_resolved(gl.ctx(), a as usize, 7);
         assert_eq!(texture_target_use(gl.ctx(), a as usize), 7);
         // SAFETY: plain GL calls.
@@ -9269,25 +9282,25 @@ mod tests {
         assert_eq!(depth_target(gl.ctx(), b as usize).resolved, 0);
     }
 
-    /// A context made in the slot of a destroyed one finds none of its
+    /// A share group made in the slot of a released one finds none of its
     /// render-into marks: the textures that had them went with the old
-    /// context, and a kept `resolved` would match a new kick of the same
+    /// group, and a kept `resolved` would match a new kick of the same
     /// number once the backend counts its kicks from 1 again, so a draw
     /// would sample stale texels (tests/gc_scene_kicks_depth_tpu.rs).
     #[test]
-    fn a_context_slot_starts_with_no_render_into_marks() {
+    fn a_share_group_slot_starts_with_no_render_into_marks() {
         let gl = TestGl::new(4, 4);
         // SAFETY: tests are serialised; contexts of the pool, made current again after.
         unsafe {
             let old = crate::gl::context::gl_context_create(4, 4);
             assert!(!old.is_null());
-            let slot = (*old).index;
+            let slot = (*old).group;
             set_target_use(slot as usize, 1, 5);
             set_depth_resolved(&*old, 1, 5);
             crate::gl::context::gl_context_destroy(old);
             let new = crate::gl::context::gl_context_create(4, 4);
             assert!(!new.is_null());
-            assert_eq!((*new).index, slot, "the freed slot is handed out again");
+            assert_eq!((*new).group, slot, "the freed group slot is handed out again");
             assert_eq!(texture_target_use(&*new, 1), 0);
             assert_eq!(depth_target(&*new, 1).resolved, 0);
             crate::gl::context::gl_context_destroy(new);
@@ -9305,7 +9318,7 @@ mod tests {
         // SAFETY: plain GL calls.
         unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, a, 0) };
         let fb2 = bound_fb();
-        set_target_use(gl.ctx().index as usize, a as usize, 9);
+        set_target_use(gl.ctx().group as usize, a as usize, 9);
         // SAFETY: plain GL calls.
         unsafe { glDeleteTextures(1, &a) };
         assert_eq!(texture_target_use(gl.ctx(), a as usize), 9, "still in fb1");
