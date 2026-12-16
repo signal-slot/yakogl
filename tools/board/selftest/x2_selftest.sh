@@ -168,6 +168,23 @@ x2run() {
     X2_RD=$(ls -d "$S/x2logs-$name"/*/ 2>/dev/null | head -1)
     X2_RD=${X2_RD%/}
 }
+# x2eval EXPR: eval EXPR, a check on the last x2run; when it fails, it leaves
+# in $S/why what the run left (exit code, its output without the step lines,
+# meta.txt, the fake board's command log and running list), which check prints
+# under the FAIL line, so a failure on a CI runner says what it read
+x2eval() {
+    eval "$1" && return 0
+    {
+        echo "        X2_RC=$X2_RC"
+        echo "        output, without the step= lines (last 15):"
+        hs "$X2_OUT" | grep -v ' board.sh step=' | tail -n 15 | sed 's/^/          /'
+        for f in "$X2_RD/meta.txt" "$S/x2b/log" "$S/x2b/running"; do
+            echo "        $f (last 20):"
+            if [ -f "$f" ]; then tail -n 20 "$f" | sed 's/^/          /'; else echo "          (none)"; fi
+        done
+    } > "$S/why"
+    return 1
+}
 # line KEY=VALUE-PREFIX FILE: the first line number that starts so (0 when none)
 line() { grep -n -m1 -F -- "$1" "$2" | cut -d: -f1 | grep . || echo 0; }
 x2measured='board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP'
@@ -175,79 +192,79 @@ x2measured='board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for 
 x2board slint-launcher ""
 x2run run noopt
 check "x2, slint-launcher running, no X2_STOP_APPS: refused rc 3 'something is running (containers 1)', kept in meta.txt" \
-    eval '[ "$X2_RC" = 3 ] && hs "$X2_OUT" | grep -q "board.sh x2: something is running (containers 1)$" &&
+    x2eval '[ "$X2_RC" = 3 ] && hs "$X2_OUT" | grep -q "board.sh x2: something is running (containers 1)$" &&
           grep -qx "refused=something is running (containers 1)" "$X2_RD/meta.txt" && grep -qx "refused_rc=3" "$X2_RD/meta.txt"'
 check "x2, no X2_STOP_APPS: no container listed, stopped or started, nothing staged, the container still running" \
-    eval '! grep -q "podman ps --format\|podman stop\|podman start\|^scp \|^jump" "$S/x2b/log" && grep -qx slint-launcher "$S/x2b/running"'
+    x2eval '! grep -q "podman ps --format\|podman stop\|podman start\|^scp \|^jump" "$S/x2b/log" && grep -qx slint-launcher "$S/x2b/running"'
 check "x2 record: meta.txt names the Armadillo-X2 as the board measured, standing in for the Verdin iMX8MP (a refused run too)" \
-    eval 'grep -qxF "$x2measured" "$X2_RD/meta.txt" && grep -qx "board=x2" "$X2_RD/meta.txt"'
+    x2eval 'grep -qxF "$x2measured" "$X2_RD/meta.txt" && grep -qx "board=x2" "$X2_RD/meta.txt"'
 
 x2board slint-launcher ""
 x2run run optin X2_STOP_APPS=1
 check "x2, X2_STOP_APPS=1, slint-launcher running: the undo printed, the run jumps and comes back (no refusal)" \
-    eval 'hs "$X2_OUT" | grep -q "board.sh x2: X2_STOP_APPS: undo: podman start slint-launcher$" && grep -qx jump "$S/x2b/log" &&
+    x2eval 'hs "$X2_OUT" | grep -q "board.sh x2: X2_STOP_APPS: undo: podman start slint-launcher$" && grep -qx jump "$S/x2b/log" &&
           ! grep -q "^refused" "$X2_RD/meta.txt" && grep -qx "back=1" "$X2_RD/meta.txt" && grep -qxF "$x2measured" "$X2_RD/meta.txt"'
 check "x2, X2_STOP_APPS=1: undo=podman start slint-launcher is in meta.txt before podman stop runs (the board saw it there), before app_stop" \
-    eval 'grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" &&
+    x2eval 'grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" &&
           [ "$(line "undo=podman start slint-launcher" "$X2_RD/meta.txt")" -gt 0 ] &&
           [ "$(line "undo=podman start slint-launcher" "$X2_RD/meta.txt")" -lt "$(line "app_stop=slint-launcher" "$X2_RD/meta.txt")" ] &&
           grep -qx "apps_stopped=slint-launcher" "$X2_RD/meta.txt"'
 check "x2, X2_STOP_APPS=1: list, then stop -t 5, then the readiness read again says containers=0, then staging and the jump" \
-    eval 'l=$(line "ssh podman ps --format" "$S/x2b/log"); s=$(line "ssh podman stop -t 5 slint-launcher" "$S/x2b/log");
+    x2eval 'l=$(line "ssh podman ps --format" "$S/x2b/log"); s=$(line "ssh podman stop -t 5 slint-launcher" "$S/x2b/log");
           j=$(line "jump" "$S/x2b/log"); c=$(line "scp " "$S/x2b/log");
           [ "$l" -gt 0 ] && [ "$l" -lt "$s" ] && [ "$s" -lt "$c" ] && [ "$c" -lt "$j" ] &&
           grep -q "^board_state=openrc settled .* containers=1 " "$X2_RD/meta.txt" &&
           grep -q "^board_state_stopped=openrc settled .* containers=0 " "$X2_RD/meta.txt"'
 check "x2, X2_STOP_APPS=1, no autostart: after the return slint-launcher is not running, the undo runs once and is recorded" \
-    eval '[ "$(grep -c "^ssh podman start slint-launcher$" "$S/x2b/log")" = 1 ] &&
+    x2eval '[ "$(grep -c "^ssh podman start slint-launcher$" "$S/x2b/log")" = 1 ] &&
           [ "$(line "ssh podman start slint-launcher" "$S/x2b/log")" -gt "$(line "jump" "$S/x2b/log")" ] &&
           grep -qx "app_back=slint-launcher not running after the return: undo run once (podman start slint-launcher, rc 0), running now" "$X2_RD/meta.txt" &&
           grep -qx slint-launcher "$S/x2b/running"'
 check "x2, X2_STOP_APPS=1: the record is redacted (no board host name), and no autostart or config command ran" \
-    eval '! grep -rq "x2-fake.invalid" "$X2_RD" && ! grep -q "atmark\|rc-update\|rc-service\|set_autostart\|podman update" "$S/x2b/log"'
+    x2eval '! grep -rq "x2-fake.invalid" "$X2_RD" && ! grep -q "atmark\|rc-update\|rc-service\|set_autostart\|podman update" "$S/x2b/log"'
 
 x2board slint-launcher slint-launcher
 x2run run optback X2_STOP_APPS=1
 check "x2, X2_STOP_APPS=1, the container autostarts: after the return it is running again, recorded, no undo run" \
-    eval 'grep -qx "app_back=slint-launcher running again after the return" "$X2_RD/meta.txt" && ! grep -q "podman start" "$S/x2b/log"'
+    x2eval 'grep -qx "app_back=slint-launcher running again after the return" "$X2_RD/meta.txt" && ! grep -q "podman start" "$S/x2b/log"'
 
 x2board "slint-launcher slint-home-automation" ""
 x2run run opttwo X2_STOP_APPS=1
 check "x2, X2_STOP_APPS=1, two containers: both undo lines recorded before the first stop, both stopped, both started after the return" \
-    eval 'grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" && grep -qx "stop slint-home-automation: undo recorded before it" "$S/x2b/log" &&
+    x2eval 'grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" && grep -qx "stop slint-home-automation: undo recorded before it" "$S/x2b/log" &&
           [ "$(line "undo=podman start slint-home-automation" "$X2_RD/meta.txt")" -lt "$(line "app_stop=slint-launcher" "$X2_RD/meta.txt")" ] &&
           [ "$(grep -c "^app_back=.* not running after the return: undo run once .* running now$" "$X2_RD/meta.txt")" = 2 ]'
 
 x2board "" ""
 x2run run optnone X2_STOP_APPS=1
 check "x2, X2_STOP_APPS=1, nothing running (the board as the 11-27 probe read it): nothing listed, stopped or started; one readiness read" \
-    eval '! grep -q "podman ps --format\|podman stop\|podman start" "$S/x2b/log" && grep -qx jump "$S/x2b/log" &&
+    x2eval '! grep -q "podman ps --format\|podman stop\|podman start" "$S/x2b/log" && grep -qx jump "$S/x2b/log" &&
           [ "$(grep -c "rc-status -r" "$S/x2b/log")" = 1 ] && ! grep -q "^undo=\|^app_" "$X2_RD/meta.txt"'
 
 x2board slint-launcher "" unsettled
 x2run run optunsettled X2_STOP_APPS=1
 check "x2, X2_STOP_APPS=1, OpenRC unsettled: refused on that word before anything is stopped" \
-    eval '[ "$X2_RC" = 3 ] && hs "$X2_OUT" | grep -q "OpenRC is .unsettled., not settled" && ! grep -q "podman ps --format\|podman stop" "$S/x2b/log" &&
+    x2eval '[ "$X2_RC" = 3 ] && hs "$X2_OUT" | grep -q "OpenRC is .unsettled., not settled" && ! grep -q "podman ps --format\|podman stop" "$S/x2b/log" &&
           grep -qx slint-launcher "$S/x2b/running"'
 
 x2board slint-launcher "" badsha
 x2run run optbadsha X2_STOP_APPS=1
 check "x2, X2_STOP_APPS=1, a refusal after the stop (the image reads back wrong): no jump, the undo runs and is recorded" \
-    eval '[ "$X2_RC" = 3 ] && ! grep -qx jump "$S/x2b/log" && grep -q "^ssh podman start slint-launcher$" "$S/x2b/log" &&
+    x2eval '[ "$X2_RC" = 3 ] && ! grep -qx jump "$S/x2b/log" && grep -q "^ssh podman start slint-launcher$" "$S/x2b/log" &&
           grep -qx "app_back=slint-launcher not running after the refusal: undo run once (podman start slint-launcher, rc 0), running now" "$X2_RD/meta.txt" &&
           grep -q "^refused=the staged image reads back as" "$X2_RD/meta.txt" && grep -qx slint-launcher "$S/x2b/running"'
 
 x2board slint-launcher ""
 x2run stage optstage X2_STOP_APPS=1
 check "x2 stage, X2_STOP_APPS=1: stopped for the stage, started again at its end (no jump), verdict=staged" \
-    eval '[ "$X2_RC" = 0 ] && hs "$X2_OUT" | grep -q "^verdict=staged board=x2 " && ! grep -qx jump "$S/x2b/log" &&
+    x2eval '[ "$X2_RC" = 0 ] && hs "$X2_OUT" | grep -q "^verdict=staged board=x2 " && ! grep -qx jump "$S/x2b/log" &&
           grep -qx "app_back=slint-launcher not running after the stage: undo run once (podman start slint-launcher, rc 0), running now" "$X2_RD/meta.txt" &&
           grep -qx slint-launcher "$S/x2b/running"'
 
 x2board "" ""
 x2run run sel SEL=4272
 check "x2 run, SEL=4272 (gl_test case 222's dtpu page): w1 = 534510b0 in LPGPR2, LPGPR0 kept, sel recorded" \
-    eval 'grep -q "snvs_lpgpr write 0x0000000a 0x00000000 0x534510b0 0x00000000" "$S/x2b/log" && grep -qx "sel=4272" "$X2_RD/meta.txt"'
+    x2eval 'grep -q "snvs_lpgpr write 0x0000000a 0x00000000 0x534510b0 0x00000000" "$S/x2b/log" && grep -qx "sel=4272" "$X2_RD/meta.txt"'
 for sel in 0x1000 0x1004; do
     out=$(SEL=$sel dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
     check "x2 dry run, SEL=$sel (a glmark2 PERF page): w1 = 5345${sel#0x} in LPGPR2" \
@@ -270,28 +287,28 @@ check "x2, X2_STOP_APPS=yes: rc 2, the two values named" eval '[ "$rc" = 2 ] && 
 x2board slint-launcher ""
 x2run run cnoopt X2_STOP_CONTAINERS=0
 check "x2, X2_STOP_CONTAINERS=0, slint-launcher running: the refusal unchanged (rc 3, the same line and meta.txt), no UNDO line, nothing listed or stopped" \
-    eval '[ "$X2_RC" = 3 ] && hs "$X2_OUT" | grep -q "board.sh x2: something is running (containers 1)$" &&
+    x2eval '[ "$X2_RC" = 3 ] && hs "$X2_OUT" | grep -q "board.sh x2: something is running (containers 1)$" &&
           grep -qx "refused=something is running (containers 1)" "$X2_RD/meta.txt" && ! hs "$X2_OUT" | grep -q "^UNDO" &&
           ! grep -q "podman ps --format\|podman stop\|podman start\|^scp \|^jump" "$S/x2b/log" && grep -qx slint-launcher "$S/x2b/running"'
 x2board slint-launcher ""
 x2run run conopt X2_STOP_CONTAINERS=1
 check "x2, X2_STOP_CONTAINERS=1: 'UNDO: podman start slint-launcher' printed before podman stop ran (the board read it in the output), the run jumps and comes back" \
-    eval 'hs "$X2_OUT" | grep -qx "UNDO: podman start slint-launcher" && grep -qx "stop slint-launcher: UNDO line printed before it" "$S/x2b/log" &&
+    x2eval 'hs "$X2_OUT" | grep -qx "UNDO: podman start slint-launcher" && grep -qx "stop slint-launcher: UNDO line printed before it" "$S/x2b/log" &&
           grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" && grep -qx jump "$S/x2b/log" && grep -qx "back=1" "$X2_RD/meta.txt"'
 check "x2, X2_STOP_CONTAINERS=1: only podman stop (no rm, no autostart or config command), the names in meta.txt and on the verdict line" \
-    eval '! grep -q "podman rm\|podman update\|atmark\|rc-update\|rc-service\|tailscale\|sshd\|modprobe\|rmmod" "$S/x2b/log" &&
+    x2eval '! grep -q "podman rm\|podman update\|atmark\|rc-update\|rc-service\|tailscale\|sshd\|modprobe\|rmmod" "$S/x2b/log" &&
           grep -qx "apps_stopped=slint-launcher" "$X2_RD/meta.txt" &&
           hs "$X2_OUT" | grep -q "^board.sh x2 conopt rc=.* containers_stopped=slint-launcher"'
 x2board "slint-launcher slint-home-automation" ""
 x2run run contwo X2_STOP_CONTAINERS=1
 check "x2, X2_STOP_CONTAINERS=1, two containers: both UNDO lines before the first stop, the verdict line names both" \
-    eval '[ "$(hs "$X2_OUT" | grep -n -m1 "^UNDO: podman start slint-home-automation$" | cut -d: -f1)" -gt 0 ] &&
+    x2eval '[ "$(hs "$X2_OUT" | grep -n -m1 "^UNDO: podman start slint-home-automation$" | cut -d: -f1)" -gt 0 ] &&
           [ "$(grep -c "UNDO line printed before it" "$S/x2b/log")" = 2 ] &&
           hs "$X2_OUT" | grep -q " containers_stopped=slint-launcher,slint-home-automation"'
 x2board "" ""
 x2run run connone X2_STOP_CONTAINERS=1
 check "x2, X2_STOP_CONTAINERS=1, nothing running: no UNDO line, nothing stopped, no containers_stopped on the verdict line" \
-    eval '! hs "$X2_OUT" | grep -q "^UNDO" && ! grep -q "podman stop" "$S/x2b/log" && ! hs "$X2_OUT" | grep -q containers_stopped'
+    x2eval '! hs "$X2_OUT" | grep -q "^UNDO" && ! grep -q "podman stop" "$S/x2b/log" && ! hs "$X2_OUT" | grep -q containers_stopped'
 out=$(X2_STOP_CONTAINERS=1 dry x2 run "$S/img/x2.bin" "$S/logs" x 2>&1)
 rc=$?
 check "x2 dry run, X2_STOP_CONTAINERS=1: rc 0, the list, then the UNDO podman start line, then the podman stop line, then the second readiness read" \
@@ -310,7 +327,7 @@ check "x2, X2_STOP_CONTAINERS=1 with X2_STOP_APPS=0: rc 2, both named, no board 
 # the lease off the eMMC: /tmp on the x2 (its /var/tmp is the eMMC), /var/tmp elsewhere unchanged
 out=$(dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
 check "x2 dry run: the lease is /tmp/yakogl-board.lease (the tmpfs), never /var/tmp (the X2's eMMC)" \
-    eval 'hs "$out" | grep -q "take /tmp/yakogl-board.lease" && ! hs "$out" | grep -q "/var/tmp"'
+    x2eval 'hs "$out" | grep -q "take /tmp/yakogl-board.lease" && ! hs "$out" | grep -q "/var/tmp"'
 out=$(dry imx8mp run "$S/img/imx8mp.bin" "$S/logs" 2>&1)
 check "imx8mp dry run: the lease stays /var/tmp/yakogl-board.lease" grep -q "take /var/tmp/yakogl-board.lease" <<HS
 $out
@@ -339,20 +356,20 @@ done
 x2board slint-launcher "" refuse1
 x2run run refusedapps X2_STOP_APPS=1
 check "x2, X2_STOP_APPS=1, the loader refuses: the stopped container is started again (the refusal's undo)" \
-    eval '[ "$X2_RC" = 3 ] && grep -q "^app_back=slint-launcher not running after the refusal: undo run once" "$X2_RD/meta.txt" &&
+    x2eval '[ "$X2_RC" = 3 ] && grep -q "^app_back=slint-launcher not running after the refusal: undo run once" "$X2_RD/meta.txt" &&
           grep -qx slint-launcher "$S/x2b/running"'
 
 # no ping from this machine (a forwarded ssh port): the ssh reply with a new boot_id is the return
 x2board "" "" noping
 x2run run noping
 check "x2, the board never answers ping: back through ssh (a new boot_id), the timeline says ping n/a, verdict not not_back" \
-    eval 'grep -qx jump "$S/x2b/log" && grep -qx "back=1" "$X2_RD/meta.txt" && ! grep -q "^rc_cycle=" "$X2_RD/meta.txt" &&
+    x2eval 'grep -qx jump "$S/x2b/log" && grep -qx "back=1" "$X2_RD/meta.txt" && ! grep -q "^rc_cycle=" "$X2_RD/meta.txt" &&
           grep -q "^timeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back [0-9]*s, route --crash$" "$X2_RD/meta.txt" &&
           ! hs "$X2_OUT" | grep -q "not_back"'
 x2board "" ""
 x2run run pingok
 check "x2, ping lost once and answering again at the ssh return: the timeline as before (ping lost, ping back, ssh back), no ping n/a" \
-    grep -q "^timeline=jump 0s, ping lost [0-9]*s, ping back [0-9]*s, ssh back [0-9]*s, route --crash$" "$X2_RD/meta.txt"
+    x2eval 'grep -q "^timeline=jump 0s, ping lost [0-9]*s, ping back [0-9]*s, ssh back [0-9]*s, route --crash$" "$X2_RD/meta.txt"'
 check "x2 dry runs here: nothing written on the host, no stub ran" eval '[ ! -e "$S/logs" ] && untouched'
 
 echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"

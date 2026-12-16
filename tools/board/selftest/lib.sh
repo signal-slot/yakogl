@@ -122,13 +122,20 @@ mine() {
     *) true ;;
     esac
 }
-check() { # check DESCRIPTION COMMAND...
+check() { # check DESCRIPTION COMMAND...: a failure prints what COMMAND left in $S/why
     mine || return 0
     local what=$1
     shift
     n=$((n + 1))
     echo "${CKLINE-}" >> "$ran"
-    if "$@"; then echo "  PASS  $what"; else echo "  FAIL  $what"; fails=$((fails + 1)); fi
+    : > "$S/why"
+    if "$@"; then
+        echo "  PASS  $what"
+    else
+        echo "  FAIL  $what"
+        cat "$S/why"
+        fails=$((fails + 1))
+    fi
 }
 same() { # same DESCRIPTION FILE-A FILE-B: the files are equal (the diff printed when not)
     mine || return 0
