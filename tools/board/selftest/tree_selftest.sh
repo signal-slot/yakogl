@@ -194,6 +194,62 @@ done
 check "the common dry runs wrote nothing on the host" eval '[ ! -e "$S/tree" ] && [ ! -e "$S/cmb" ]'
 BO=0
 
+# am62p: the U-Boot variables the runner writes are put back (arm_undo records,
+# arm_restore writes), against a fake board whose environment is a file of
+# name=value lines (U-Boot keeps its variables sorted by name: so does the fake)
+BO=1
+evalb 'eval "$(sed -n "/^bget() {/,/^}/p" "$B")"
+eval "$(sed -n "/^arm_undo() {/,/^}/p;/^arm_restore() {/,/^}/p" "$HERE/board/lib/uboot.sh")"'
+b() {
+    local c=${1% 2>/dev/null}
+    eval "set -- $c"
+    [ "$1 $2" = "sudo -n" ] || return 9
+    case $3 in
+    fw_printenv) sed -n "s/^$5=//p" "$S/uenv" ;;
+    fw_setenv)
+        if [ $# -ge 5 ]; then
+            if grep -q "^$4=" "$S/uenv"; then
+                awk -v n="$4" -v v="$5" 'index($0, n "=") == 1 { print n "=" v; next } { print }' "$S/uenv" > "$S/uenv.new" && mv "$S/uenv.new" "$S/uenv"
+            else printf '%s=%s\n' "$4" "$5" >> "$S/uenv"; fi
+        else grep -v "^$4=" "$S/uenv" > "$S/uenv.new"; mv "$S/uenv.new" "$S/uenv"; fi
+        sort "$S/uenv" > "$S/uenv.new" && mv "$S/uenv.new" "$S/uenv" ;;
+    esac
+}
+note() { echo "board.sh $BOARD: $*"; }
+arm_cycle() {
+    arm_undo yako_once yako_src yako_file yako_server > "$S/undo.txt"
+    b "sudo -n fw_setenv yako_once tok" && b "sudo -n fw_setenv yako_src net" &&
+        b "sudo -n fw_setenv yako_file img-1.bin" && b "sudo -n fw_setenv yako_server server.example"
+}
+BOARD=am62p DRY=0
+printf '%s\n' 'bootcmd=run bootit' 'baudrate=115200' | sort > "$S/uenv"
+cp "$S/uenv" "$S/uenv.before"
+arm_cycle
+b "sudo -n fw_setenv yako_once"
+arm_restore > "$S/rest.txt" 2>&1
+check "arm_restore, variables unset before the run: the environment is byte-equal to the one before" eval 'cmp -s "$S/uenv" "$S/uenv.before" && grep -q "put back" "$S/rest.txt"'
+check "the UNDO line names all four variables" eval 'for v in yako_once yako_src yako_file yako_server; do grep -q "^UNDO: .*fw_setenv $v" "$S/undo.txt" || exit 1; done'
+printf '%s\n' 'bootcmd=run bootit' 'yako_src=mmc' 'yako_file=/boot/old dir/my image.bin' 'yako_once=old' 'yako_server=198.51.100.7' | sort > "$S/uenv"
+cp "$S/uenv" "$S/uenv.before"
+arm_cycle
+b "sudo -n fw_setenv yako_once"
+arm_restore > "$S/rest.txt" 2>&1
+check "arm_restore, variables set before the run (one with spaces): the environment is byte-equal to the one before" eval 'cmp -s "$S/uenv" "$S/uenv.before"'
+cp "$S/uenv" "$S/uenv.before"
+arm_restore > "$S/rest2.txt" 2>&1
+check "a second arm_restore does nothing" eval '[ ! -s "$S/rest2.txt" ] && cmp -s "$S/uenv" "$S/uenv.before"'
+arm_cycle
+cp "$S/uenv" "$S/uenv.before"
+DRY=1 arm_restore > /dev/null 2>&1
+check "arm_restore on a dry run writes nothing" eval 'cmp -s "$S/uenv" "$S/uenv.before"'
+BOARD=imx8mp arm_restore > /dev/null 2>&1
+check "arm_restore on another board writes nothing" eval 'cmp -s "$S/uenv" "$S/uenv.before"'
+unset -f b note arm_cycle bget arm_undo arm_restore
+check "board.sh calls arm_restore in the arm step's check and in uboot_on_exit" eval '
+    [ "$(sed -n "/^uboot_on_exit() {/,/^}/p" "$HERE/board/lib/uboot.sh" | grep -c "arm_restore")" = 1 ] &&
+    [ "$(grep -c "^        arm_restore\$" "$HERE/board/lib/uboot.sh")" = 1 ]'
+BO=0
+
 check "no stub ran in any dry run (no board, TFTP root or bridge touched)" untouched
 
 part_end
