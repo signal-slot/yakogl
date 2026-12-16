@@ -662,12 +662,15 @@ std::thread_local! {
     /// Set by the test of the no-context rule: the copy in of a parameter
     /// keeps the call's context, as a site that sets no class would.
     pub(crate) static UNMEASURED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Turns [`relocate`] off, for the test that compares a compile with
+    /// and without it. Per thread, as every switch here: a test that lowers
+    /// on another thread at the same time never sees it (issue #29132: a
+    /// process-wide switch changed another test's lowering mid-test).
+    pub(crate) static RELOCATE_OFF: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Turns the constant local-index folding off ([`Lower::statement`]),
+    /// for the test that compares the lowering with and without it.
+    pub(crate) static FOLD_OFF: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
-
-/// Turns [`relocate`] off, for the test that compares a compile with and
-/// without it (under `store::test_lock`, so no other compile sees it).
-#[cfg(test)]
-pub(crate) static RELOCATE_OFF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Give the front end's scratch back before the back end runs: `l` (built by
 /// [`compile_to_ir`] over `text`, which the caller allocated just before
@@ -684,7 +687,7 @@ pub(crate) static RELOCATE_OFF: core::sync::atomic::AtomicBool = core::sync::ato
 /// table itself is allocated above everything and released with the rest.
 pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -> R<'a, Lowered<'a>> {
     #[cfg(test)]
-    if RELOCATE_OFF.load(core::sync::atomic::Ordering::Relaxed) {
+    if RELOCATE_OFF.with(|o| o.get()) {
         return Ok(l);
     }
     a.forget_free();
@@ -1378,11 +1381,6 @@ struct Lower<'x, 'a> {
     /// known, and whether evaluating one has an effect (`i++`).
     folded: AVec<'a, (ExprId, i64, bool)>,
 }
-
-/// Turns the constant local-index folding off, for the test that compares
-/// the lowering with and without it (under `store::test_lock`).
-#[cfg(test)]
-pub(crate) static FOLD_OFF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// How a `return` that cannot be expressed as the shape of an `if` leaves
 /// the body: it stores its value, sets `flag` and, inside a loop, breaks.
@@ -2085,7 +2083,7 @@ impl<'a> Lower<'_, 'a> {
     /// tmp_array cases have 36 such writes into a 40-element local.
     fn statement(&mut self, id: StmtId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
         #[cfg(test)]
-        let off = FOLD_OFF.load(core::sync::atomic::Ordering::Relaxed);
+        let off = FOLD_OFF.with(|o| o.get());
         #[cfg(not(test))]
         let off = false;
         let saved = core::mem::take(&mut self.folded);
@@ -17344,8 +17342,6 @@ mod relocate_tests {
     /* The helpers of the two whole-compile tests below, which run where a
      * whole compile of the stand-in or the table's corpus can (the GC7000
      * build, and every build with the table). */
-    #[cfg(any(feature = "gpu-vivante", not(feature = "no-shader-table")))]
-    use core::sync::atomic::Ordering;
 
     /// What a compile produced: its words, and its uniform rows as bytes.
     #[cfg(any(feature = "gpu-vivante", not(feature = "no-shader-table")))]
@@ -17431,9 +17427,9 @@ mod relocate_tests {
         let _serial = store::test_lock();
         let src = super::scratch_tests::standin();
         let (on, out_on) = compile(crate::shaderc::SHC_STAGE_FRAGMENT, &src);
-        RELOCATE_OFF.store(true, Ordering::Relaxed);
+        RELOCATE_OFF.with(|o| o.set(true));
         let (off, out_off) = compile(crate::shaderc::SHC_STAGE_FRAGMENT, &src);
-        RELOCATE_OFF.store(false, Ordering::Relaxed);
+        RELOCATE_OFF.with(|o| o.set(false));
         std::println!(
             "whole compile scratch peak: {on} bytes with the front end given back (compiled: {}), {off} without (compiled: {})",
             out_on.is_some(),
@@ -17467,9 +17463,9 @@ mod relocate_tests {
             } else {
                 crate::shaderc::SHC_STAGE_FRAGMENT
             };
-            RELOCATE_OFF.store(true, Ordering::Relaxed);
+            RELOCATE_OFF.with(|o| o.set(true));
             let (_, plain) = compile(stage, text);
-            RELOCATE_OFF.store(false, Ordering::Relaxed);
+            RELOCATE_OFF.with(|o| o.set(false));
             let (_, moved) = compile(stage, text);
             if plain.is_none() && moved.is_none() {
                 continue;
@@ -17829,16 +17825,44 @@ mod const_local_index_tests {
         for u in [0u32, 1, 2, 3, 5] {
             let mut outs = std::vec::Vec::new();
             for off in [true, false] {
-                FOLD_OFF.store(off, core::sync::atomic::Ordering::Relaxed);
+                FOLD_OFF.with(|o| o.set(off));
                 let a = Arena::new(&mut buf);
                 let l = compile_to_ir(&a, Stage::Fragment, src).expect("compiles");
                 let block = [u, 0, 0, 0];
                 let out = run(&l.module, &Inputs { io: &[], uniforms: &block }).expect("runs");
                 outs.push(out.output_f32(ir::IoSlot::FragColor(0)).expect("colour"));
             }
-            FOLD_OFF.store(false, core::sync::atomic::Ordering::Relaxed);
+            FOLD_OFF.with(|o| o.set(false));
             assert_eq!(outs[0], outs[1], "u = {u}: unfolded vs folded");
         }
+    }
+
+    /// The folding switch is the setting thread's alone. Another test that
+    /// turns folding off while this thread lowers does not change what this
+    /// thread makes (issue #29132: with a process-wide switch,
+    /// `the_table_moves_nothing_else_on_the_reference_pairs` lowered one
+    /// source twice and got two modules once in a full run).
+    ///
+    /// Revert check: make FOLD_OFF a process-wide AtomicBool again and the
+    /// second lowering is the unfolded one.
+    #[test]
+    fn another_threads_folding_switch_leaves_this_lowering_alone() {
+        let src = "precision mediump float;\nuniform float u;\nvoid main() {\n\
+                     float a[4];\n for (int k = 0; k < 4; k++) a[k] = u;\n int i = 1;\n a[i] = 2.0;\n\
+                     gl_FragColor = vec4(a[1], a[2], a[3], a[0]);\n}";
+        let mut buf = std::vec![0u8; 1 << 20];
+        let mut lower = || {
+            let a = Arena::new(&mut buf);
+            std::format!("{:?}", compile_to_ir(&a, Stage::Fragment, src).expect("compiles").module)
+        };
+        let before = lower();
+        std::thread::spawn(|| FOLD_OFF.with(|o| o.set(true))).join().expect("the other thread");
+        assert_eq!(lower(), before, "another thread's switch reached this lowering");
+        /* and the switch does change the lowering on its own thread */
+        FOLD_OFF.with(|o| o.set(true));
+        let unfolded = lower();
+        FOLD_OFF.with(|o| o.set(false));
+        assert_ne!(unfolded, before, "the source does not depend on folding");
     }
 }
 
