@@ -455,8 +455,6 @@ pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x
     let factored = |n: u8| f.mat_col != 0 && matches!(pr.nodes[n as usize], P::Op(Alu::Fadd, _));
     for (k, other) in [(1, x), (0, y)] {
         if sa[k] == sb[k] && splat_rcp(f, sa[k]) && !in_order(other) && !(k == 0 && factored(other)) {
-            halfswap::dbg(f, "B", sa[1 - k], sb[1 - k]);
-            halfswap::dbg_prods(pr, 0);
             return Err(MaliError::ColourForm);
         }
     }
