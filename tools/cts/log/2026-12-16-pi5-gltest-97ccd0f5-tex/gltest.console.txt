@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of the gl_test image at 97ccd0f5 (V3D 7.1, cases 2 115 118): the Zephyr part of the record, from the board layer's first line to the record end (the boot loader's lines are left out)
+06:36:04 board: watchdog armed
+06:36:04 board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+06:36:04 *** Booting Zephyr OS build af17c0c8aa2a ***
+06:36:04 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:36:04 v3d_gl_test: build 97ccd0f5a (the record at the end or at 75 s)
+06:36:04 board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+06:36:04 V3D clock 500000000 -> 960000000 Hz (0)
+06:36:04 v3d_gl_test: the list 2,115,118 (3 cases) on one context
+06:36:04 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+06:36:04 osal(v3d71): PM watchdog armed (8047 ms left of its period)
+06:36:04 I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+06:36:04 I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+06:36:04 osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+06:36:04 osal(v3d71): ready: carve-out 48 MiB at phys 0x2a9b000, GPU VA 0x181000..0x3100000
+06:36:04 yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+06:36:04 yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+06:36:04 gl_test: 2x2 texture @0x369100: ff0000ff ff00ff00 ffff0000 ffffffff | row1 ffff0000 ffffffff
+06:36:04 gl_test: 2x2 texture on the full-screen quad:
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test:   top-left = blue              (16,16) = 0xffff0000  want 0xffff0000  ok  [check 1]
+06:36:04 gl_test:   top-right = white            (48,16) = 0xffffffff  want 0xffffffff  ok  [check 2]
+06:36:04 gl_test:   bottom-left = red            (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+06:36:04 gl_test:   bottom-right = green         (48,48) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+06:36:04 gl_test: 4x4 texture @0x369100: ff0000ff ff0000ff ff00ff00 ff00ff00 | row1 ff0000ff ff0000ff
+06:36:04 gl_test: 4x4 texture on the full-screen quad:
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test:   top-left = blue              (16,16) = 0xffff0000  want 0xffff0000  ok  [check 5]
+06:36:04 gl_test:   top-right = white            (48,16) = 0xffffffff  want 0xffffffff  ok  [check 6]
+06:36:04 gl_test:   bottom-left = red            (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+06:36:04 gl_test:   bottom-right = green         (48,48) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+06:36:04 gl_test: 8x8 texture @0x369400: ff0000ff ff0000ff ff0000ff ff0000ff | row1 ff0000ff ff0000ff
+06:36:04 gl_test: 8x8 texture on the full-screen quad:
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test:   top-left = blue              (16,16) = 0xffff0000  want 0xffff0000  ok  [check 9]
+06:36:04 gl_test:   top-right = white            (48,16) = 0xffffffff  want 0xffffffff  ok  [check 10]
+06:36:04 gl_test:   bottom-left = red            (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 11]
+06:36:04 gl_test:   bottom-right = green         (48,48) = 0xff00ff00  want 0xff00ff00  ok  [check 12]
+06:36:04 gl_test: 64x64 texture @0x3f9000: ff0000ff ff0000ff ff0000ff ff0000ff | row1 ff0000ff ff0000ff
+06:36:04 gl_test: 64x64 texture on the full-screen quad:
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px BBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWW
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:04 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+06:36:59 gl_test:   top-left = blue              (16,16) = 0xffff0000  want 0xffff0000  ok  [check 13]
+06:36:59 gl_test:   top-right = white            (48,16) = 0xffffffff  want 0xffffffff  ok  [check 14]
+06:36:59 gl_test:   bottom-left = red            (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 15]
+06:36:59 gl_test:   bottom-right = green         (48,48) = 0xff00ff00  want 0xff00ff00  ok  [check 16]
+06:36:59 gl_test: gradient texture (R = 36 x, G = 36 y, B = 128), 8x8 grid (top-down rows):
+06:36:59 gl_test:  row  4: ff80fc00 ff80fc24 ff80fc48 ff80fc6c ff80fc90 ff80fcb4 ff80fcd8 ff80fcfc
+06:36:59 gl_test:  row 12: ff80d800 ff80d824 ff80d848 ff80d86c ff80d890 ff80d8b4 ff80d8d8 ff80d8fc
+06:36:59 gl_test:  row 20: ff80b400 ff80b424 ff80b448 ff80b46c ff80b490 ff80b4b4 ff80b4d8 ff80b4fc
+06:36:59 gl_test:  row 28: ff809000 ff809024 ff809048 ff80906c ff809090 ff8090b4 ff8090d8 ff8090fc
+06:36:59 gl_test:  row 36: ff806c00 ff806c24 ff806c48 ff806c6c ff806c90 ff806cb4 ff806cd8 ff806cfc
+06:36:59 gl_test:  row 44: ff804800 ff804824 ff804848 ff80486c ff804890 ff8048b4 ff8048d8 ff8048fc
+06:36:59 gl_test:  row 52: ff802400 ff802424 ff802448 ff80246c ff802490 ff8024b4 ff8024d8 ff8024fc
+06:36:59 gl_test:  row 60: ff800000 ff800024 ff800048 ff80006c ff800090 ff8000b4 ff8000d8 ff8000fc
+06:36:59 gl_test:   texel (0,7) at top-left      ( 4, 4) = 0xff80fc00  want 0xff80fc00  ok  [check 17]
+06:36:59 gl_test:   texel (7,0) at bottom-right  (60,60) = 0xff8000fc  want 0xff8000fc  ok  [check 18]
+06:36:59 gl_test:   texel (2,5)                  (20,20) = 0xff80b448  want 0xff80b448  ok  [check 19]
+06:36:59 gl_test:   texel (5,2)                  (44,44) = 0xff8048b4  want 0xff8048b4  ok  [check 20]
+06:36:59 gl_test:   mip: magnified -> level 0    (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 21]
+06:36:59 gl_test:   mip: 2x2 px quad -> level 1  (30,30) = 0xff00ff00  want 0xff00ff00  ok  [check 22]
+06:36:59 gl_test:   mip: 1x1 px quad -> level 2  (40,40) = 0xffff0000  want 0xffff0000  ok  [check 23]
+06:36:59 gl_test:   generated level 2 = average  (40,40) = 0xff800080  want 0xff800080  ok  [check 24]
+06:36:59 gl_test:   trilinear at level 2         (40,40) = 0xff800080  want 0xff800080  ok  [check 25]
+06:36:59 gl_test: 4x4 texture @0x369700: ff0000ff ff0000ff ff00ff00 ff00ff00 | row1 ff0000ff ff0000ff
+06:36:59 gl_test:   2 units: red*0.5 + yellow*0.25 (16,48) = 0xff0040bf  want 0xff0040bf  ok  [check 26]
+06:36:59 gl_test:   2 units: blue*0.5 + yellow*0.25 (16,16) = 0xff804040  want 0xff804040  ok  [check 27]
+06:36:59 gl_test:   swapped: yellow*0.5 + red*0.25 (16,48) = 0xff0080bf  want 0xff0080bf  ok  [check 28]
+06:36:59 gl_test:   swapped: yellow*0.5 + blue*0.25 (16,16) = 0xff408080  want 0xff408080  ok  [check 29]
+06:36:59 gl_test: case 2 texture: PASS
+06:36:59 tex_cube controls: face table 0 wrong faces, 0 wrong (s, t) of 6144 pixels; LINEAR vs NEAREST 3456 of 3456 interior pixels; neighbouring faces apart on 6144 of 6144; the probe can tell them apart
+06:36:59 tex_cube face +X NEAREST: 1024 of 1024 judged, 0 over 0.00; max error R 0.00 G 0.00 B 0.00 A 0.00; edge pixels 0, largest edge error 0.00 (not judged); PASS
+06:36:59 tex_cube face +X LINEAR: 576 of 576 judged, 0 over 3.98; max error R 0.56 G 0.56 B 0.00 A 0.00; edge pixels 448, largest edge error 126.00 (not judged); PASS
+06:36:59 tex_cube face -X NEAREST: 1024 of 1024 judged, 0 over 0.00; max error R 0.00 G 0.00 B 0.00 A 0.00; edge pixels 0, largest edge error 0.00 (not judged); PASS
+06:36:59 tex_cube face -X LINEAR: 576 of 576 judged, 0 over 3.98; max error R 0.56 G 0.56 B 0.00 A 0.00; edge pixels 448, largest edge error 126.00 (not judged); PASS
+06:36:59 tex_cube face +Y NEAREST: 1024 of 1024 judged, 0 over 0.00; max error R 0.00 G 0.00 B 0.00 A 0.00; edge pixels 0, largest edge error 0.00 (not judged); PASS
+06:36:59 tex_cube face +Y LINEAR: 576 of 576 judged, 0 over 3.98; max error R 0.56 G 0.56 B 0.00 A 0.00; edge pixels 448, largest edge error 174.00 (not judged); PASS
+06:36:59 tex_cube face -Y NEAREST: 1024 of 1024 judged, 0 over 0.00; max error R 0.00 G 0.00 B 0.00 A 0.00; edge pixels 0, largest edge error 0.00 (not judged); PASS
+06:36:59 tex_cube face -Y LINEAR: 576 of 576 judged, 0 over 3.98; max error R 0.56 G 0.56 B 0.00 A 0.00; edge pixels 448, largest edge error 174.00 (not judged); PASS
+06:36:59 tex_cube face +Z NEAREST: 1024 of 1024 judged, 0 over 0.00; max error R 0.00 G 0.00 B 0.00 A 0.00; edge pixels 0, largest edge error 0.00 (not judged); PASS
+06:36:59 tex_cube face +Z LINEAR: 576 of 576 judged, 0 over 3.98; max error R 0.56 G 0.56 B 0.00 A 0.00; edge pixels 448, largest edge error 112.00 (not judged); PASS
+06:36:59 tex_cube face -Z NEAREST: 1024 of 1024 judged, 0 over 0.00; max error R 0.00 G 0.00 B 0.00 A 0.00; edge pixels 0, largest edge error 0.00 (not judged); PASS
+06:36:59 tex_cube face -Z LINEAR: 576 of 576 judged, 0 over 3.98; max error R 0.56 G 0.56 B 0.00 A 0.00; edge pixels 448, largest edge error 174.00 (not judged); PASS
+06:36:59 gl_test: case 115 texcube: PASS
+06:36:59 tex_mip controls: 16 reference colours accepted, 30 wrong-TMU colours rejected, 0 exceptions; the check can tell them apart
+06:36:59 tex_mip uploaded NEAREST_MIPMAP_NEAREST 42x42: LOD 0.602..1.112, levels 1..1; 0 of 1764 pixels invalid; centre 80,160,200,255; PASS
+06:36:59 tex_mip uploaded LINEAR_MIPMAP_NEAREST 42x42: LOD 0.602..1.112, levels 1..1; 0 of 1764 pixels invalid; centre 80,160,200,255; PASS
+06:36:59 tex_mip uploaded NEAREST_MIPMAP_LINEAR 42x42: LOD 0.602..1.112, levels 0..2 blended; 0 of 1764 pixels invalid; centre 49,191,137,255; PASS
+06:36:59 tex_mip uploaded LINEAR_MIPMAP_LINEAR 42x42: LOD 0.602..1.112, levels 0..2 blended; 0 of 1764 pixels invalid; centre 49,191,137,255; PASS
+06:36:59 tex_mip uploaded NEAREST_MIPMAP_NEAREST 14x14: LOD 2.187..2.697, levels 2..3; 0 of 196 pixels invalid; centre 160,80,40,255; PASS
+06:36:59 tex_mip uploaded LINEAR_MIPMAP_NEAREST 14x14: LOD 2.187..2.697, levels 2..3; 0 of 196 pixels invalid; centre 160,80,40,255; PASS
+06:36:59 tex_mip uploaded NEAREST_MIPMAP_LINEAR 14x14: LOD 2.187..2.697, levels 2..3 blended; 0 of 196 pixels invalid; centre 175,65,71,255; PASS
+06:36:59 tex_mip uploaded LINEAR_MIPMAP_LINEAR 14x14: LOD 2.187..2.697, levels 2..3 blended; 0 of 196 pixels invalid; centre 175,65,71,255; PASS
+06:36:59 tex_mip generated NEAREST_MIPMAP_NEAREST 14x14: LOD 2.187..2.697, levels 2..3; 0 of 196 pixels invalid; centre 130,130,150,255; PASS
+06:36:59 tex_mip generated LINEAR_MIPMAP_NEAREST 14x14: LOD 2.187..2.697, levels 2..3; 0 of 196 pixels invalid; centre 130,130,150,255; PASS
+06:36:59 tex_mip generated NEAREST_MIPMAP_LINEAR 14x14: LOD 2.187..2.697, levels 2..3 blended; 0 of 196 pixels invalid; centre 130,130,150,255; PASS
+06:36:59 tex_mip generated LINEAR_MIPMAP_LINEAR 14x14: LOD 2.187..2.697, levels 2..3 blended; 0 of 196 pixels invalid; centre 130,130,150,255; PASS
+06:36:59 gl_test: case 118 texmip: PASS
+06:36:59 gl_test: all: 0 of 3 cases failed (3 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 16
+06:36:59 gl_test: done
+06:36:59 v3d_gl_test RECORD (the UART), build 97ccd0f5a, 1 s after boot: DONE
+06:36:59 --- the OSAL ---
+06:36:59 osal(v3d71): jobs 36 submitted, 36 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+06:36:59 osal(v3d71): carve-out 2654208 bytes used now, 2698240 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+06:36:59 osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+06:36:59 log: 0 causes logged once, 0 repeats not printed
+06:36:59 --- the verdicts ---
+06:36:59 
+06:36:59 v3d_gl_test: case 2 PASS
+06:36:59 v3d_gl_test: case 115 PASS
+06:36:59 v3d_gl_test: case 118 PASS
+06:36:59 v3d_gl_test: 3 of 3 cases passed (1312 ms)
+06:36:59 v3d_gl_test: build 97ccd0f5a
+06:36:59 v3d_gl_test RECORD end, build 97ccd0f5a

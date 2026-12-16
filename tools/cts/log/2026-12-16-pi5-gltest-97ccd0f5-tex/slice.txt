@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-16-pi5-gltest-97ccd0f5-tex: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gltest
+commit=97ccd0f5ac96aea46a65d5856dba0fff1b687a9b
+date=2026-12-16
+result=cases
+listed=all
+scope=gl_test cases 2,115,118 (CONFIG_V3D_GL_TEST_CASES; texture, seamless cube, mipmap) through src/v3d's 7.1 table (CONFIG_YAKOGL_GPU_V3D71, gpu-v3d71) with the product texture path, tiled copies in whole pages
