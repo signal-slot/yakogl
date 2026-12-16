@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of a shape reduced from dEQP-GLES2.functional.shaders.random.all_features.fragment.85 (VK-GL-CTS 93bca01); Mesa 26.2.1 reference drawn with tools/mali/deqp_ref.sh --instrument shim (G610 drm-shim); plan #494 item negzero-fs.
