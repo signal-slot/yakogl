@@ -515,7 +515,11 @@ fn int_pair16(f: &Fs<'_>, p: Val, q: Val) -> bool {
 /// loaded at byte 48, after `m0`, `m1`, `m2[3]` and `m3[0]` none of which
 /// but `m0` is read; deqp_fclane3_uapi_mixed_scalar_struct's struct at
 /// byte 20, after an `ivec4` and a `bool`). [`pair_members16`] pairs the
-/// words' narrowings by it. A matrix array member is not placed.
+/// words' narrowings by it. A matrix array member's elements are placed as
+/// the matrices they are (deqp_cf2b_chainprod_array's `mat4 m2[3]` and `mat2
+/// m3[3]`: `V2F32_TO_V2F16 r1, u12.w0, u12.w1` and on, every column's pairs
+/// as `m0`'s; unplaced, each lane was narrowed alone, `FADD.f32 r1.h0,
+/// u12.w0, 0x0.neg`).
 pub fn member_words(m: &Module<'_>, f: &mut Fs<'_>) {
     use crate::gl::consts::{GL_FLOAT_MAT2, GL_FLOAT_MAT3, GL_FLOAT_MAT4, GL_FLOAT_VEC2, GL_FLOAT_VEC3, GL_FLOAT_VEC4};
     f.npacked = 0;
@@ -553,7 +557,7 @@ pub fn member_words(m: &Module<'_>, f: &mut Fs<'_>) {
         let member = u.name.contains('.') && !u.name.starts_with("gl_");
         for v in leaves() {
             let c = comps(v.gl_type);
-            if member && nir::matrix_array(v).is_none() {
+            if member {
                 for id in f.nir.order[..f.nir.len].iter().copied() {
                     let Kind::Uniform { dword: d, .. } = f.nir.nodes[id as usize].kind else { continue };
                     if d < v.dword_off || d >= v.dword_off + v.dwords.max(1) || table[..n].iter().any(|e| e.0 == d) {
@@ -561,10 +565,17 @@ pub fn member_words(m: &Module<'_>, f: &mut Fs<'_>) {
                     }
                     let k = d - v.dword_off;
                     /* a matrix's column, an array's element, or the member */
-                    let (at, vec) = match (nir::matrix_cols(v.gl_type), nir::array_element(v)) {
-                        (Some((_, rows, stride)), _) => (k / stride * rows + k % stride, k / stride * stride),
-                        (None, Some((stride, ec))) => (k / stride * ec + k % stride, k / stride * stride),
-                        (None, None) => (k, 0),
+                    let (at, vec) = match (nir::matrix_array(v), nir::matrix_cols(v.gl_type), nir::array_element(v)) {
+                        /* a matrix array's element: its columns as a
+                         * matrix's, the elements one after another, each
+                         * of columns x rows packed dwords */
+                        (Some((cols, rows, stride, elem)), ..) => {
+                            let (e, w) = (k / elem, k % elem);
+                            (e * cols * rows + w / stride * rows + w % stride, e * elem + w / stride * stride)
+                        }
+                        (None, Some((_, rows, stride)), _) => (k / stride * rows + k % stride, k / stride * stride),
+                        (None, None, Some((stride, ec))) => (k / stride * ec + k % stride, k / stride * stride),
+                        (None, None, None) => (k, 0),
                     };
                     if n < MAX_PACKED {
                         table[n] = (d, base + at, v.dword_off + vec);
