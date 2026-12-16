@@ -586,8 +586,11 @@ grep -q '^scope=rows 53, 55 of tools/cts/imx8mp-gles3-tree.txt (entries 52, 54),
 	&& ok "rows list: scope= names the exact rows and entries" || bad "rows list: scope: $(grep '^scope' "$ns/slice.txt")"
 grep -qF "\`$nname\`, rows 53, 55 of" "$ns/README.md" \
 	&& ok "rows list: the README names the rows" || bad "rows list: README"
-grep -qE '^dEQP-GLES3\.' "$ns/cases.tsv" && ! grep -q 'e53' "$ns/README.md" \
-	&& ok "rows list: the entry between the rows is not in the slice" || bad "rows list: e53 in the slice"
+grep -qE '^dEQP-GLES3\.' "$ns/cases.tsv" \
+	&& ok "rows list: cases.tsv lists cases" || bad "rows list: cases.tsv lists no dEQP-GLES3 case: $(head -3 "$ns/cases.tsv")"
+! grep -q 'e53' "$ns/README.md" \
+	&& ok "rows list: the entry between the rows is not in the slice" \
+	|| bad "rows list: e53 in the slice: $(grep -n 'e53' "$ns/README.md")"
 python3 -I "$here/imx8mp-gles3-merge.py" --table "$TABLE" --mustpass "$MUST" --check --partial "$ns" > "$tmp/m9.txt" 2>&1 \
 	&& ok "rows list: merge --check --partial passes" || bad "rows list: merge --check: $(cat "$tmp/m9.txt")"
 rm -rf "$nl/r"
