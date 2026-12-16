@@ -175,8 +175,8 @@ fn switches_at_boot() -> bool {
         && crate::vivante::knobs_lane_z::mode() == crate::vivante::knobs_lane_z::LANE_Z_LITERALS_PROFILE;
     #[cfg(all(test, feature = "shaderc-online"))]
     let user = user
-        && !crate::shaderc::online::lower::RELOCATE_OFF.load(core::sync::atomic::Ordering::Relaxed)
-        && !crate::shaderc::online::lower::FOLD_OFF.load(core::sync::atomic::Ordering::Relaxed)
+        && !crate::shaderc::online::lower::RELOCATE_OFF.with(|o| o.get())
+        && !crate::shaderc::online::lower::FOLD_OFF.with(|o| o.get())
         && crate::shaderc::online::powervr::unroll::early_exit_on();
     user
 }
