@@ -266,6 +266,40 @@ config YAKOGL_DRV_GPU_PVR_REPOST_MS
 	  The fence wait's one re-post happens this many milliseconds in. 20
 	  is the time without YAKOGL_DRV_GPU_PVR_REPOST_EARLY.
 
+config YAKOGL_DRV_GPU_PVR_WAIT_RERING_MS
+	int "Period, in ms, of the fence wait's KCCB doorbell re-ring (0: none)"
+	range 0 1000
+	default 1 if YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS
+	default 0
+	help
+	  With a period N above 0 the render service's fence wait rings the
+	  kernel CCB doorbell again at N, 2N, 3N ... milliseconds of a wait
+	  whose fence has not moved, whatever the run-time switch
+	  pvr_render_wait_rering says (the yakogl-drivers build value
+	  YAKOGL_PVR_WAIT_RERING_MS, gpu::pvr::wait_knobs). No command is
+	  posted and nothing is logged. 0, the default, is no build-time
+	  re-ring: only the switch rings, at 7, 15, 23 ... ms.
+	  YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS is the period 1 and wins over a
+	  value given here. An experiment value (docs/notes/pvr-rering-knob.md);
+	  the defaults are tests/pvr_wait_knobs.rs's contract.
+
+config YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS
+	int "Millisecond of a fence wait at which the waited kick is re-posted"
+	range 1 20
+	default YAKOGL_DRV_GPU_PVR_REPOST_MS if YAKOGL_DRV_GPU_PVR_REPOST_EARLY
+	default 20
+	help
+	  A fence wait posts the kick posted last once more when the fence has
+	  not moved for this many milliseconds, under the run-time switch
+	  pvr_render_wait_repost (the yakogl-drivers build value
+	  YAKOGL_PVR_WAIT_REPOST_MS); the log line names the millisecond. 20,
+	  the default, is the wait as it has been since 2026-09-24. With
+	  YAKOGL_DRV_GPU_PVR_REPOST_EARLY that option's
+	  YAKOGL_DRV_GPU_PVR_REPOST_MS is the millisecond and wins over a
+	  value given here. A value under 20 is the early re-post, with what
+	  YAKOGL_DRV_GPU_PVR_REPOST_EARLY's help says of it: not shown to be
+	  safe, off until a board run has shown it.
+
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
 	help
