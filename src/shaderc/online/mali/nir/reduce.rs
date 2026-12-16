@@ -14,6 +14,9 @@
 
 use super::*;
 
+#[path = "red_chain.rs"]
+mod red_chain;
+
 /// The node a lane `v` is of.
 pub(super) fn lane_node(v: Val) -> Option<u16> {
     match v {
@@ -299,7 +302,7 @@ pub(super) fn vs_reduce(
         return Ok(acc);
     }
     match (a, op, n) {
-        (AluOp::Ball, AluOp::Feq, 2) => {
+        (AluOp::Ball, AluOp::Feq, 2) if side(0).or_else(|| side(1)).is_some() => {
             let v = side(0).or_else(|| side(1)).ok_or(MaliError::Arithmetic)?;
             if v[3] != Val::Const(F32_ZERO) {
                 return Err(MaliError::Arithmetic);
@@ -316,6 +319,17 @@ pub(super) fn vs_reduce(
             let mx = vs.alu(Alu::Fmax, mx, v[1], u)?;
             vs.alu(Alu::Fcmp(Cmpf::Lt), v[3], mx, u)
         }
-        _ => Err(MaliError::Arithmetic),
+        _ => {
+            /* a vector `==` / `!=` of computed lanes on both sides: the
+             * lanes' compares and their chain ([`red_chain`]) */
+            let mut lanes = [(u, u); 4];
+            let mut known = [None; 4];
+            for i in 0..n {
+                let j = s.swizzle[i] as usize;
+                lanes[i] = (lane(w, cs[0], j), lane(w, cs[1], j));
+                known[i] = t(i);
+            }
+            red_chain::vs_red_chain(vs, m, a, op, &lanes[..n], &known[..n])
+        }
     }
 }
