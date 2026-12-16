@@ -53,8 +53,9 @@ fn vs_source_with(n: usize, es3: bool, flat: &[usize], psiz: bool) -> String {
 }
 
 /// A fragment shader reading `v0..v{n}` and writing `v{pick} / 1024`: the
-/// others are read (and so inputs) through a multiply by zero the compiler
-/// may not remove (floats are not folded across `v * 0.0`).
+/// others are read (and so inputs) through `step(1.0e30, v)`, which is 0.0
+/// for every value the tests feed in and which the compiler cannot remove.
+/// (A multiply by zero did this until `x * 0.0` was folded, issue #29107.)
 fn fs_source(n: usize, pick: usize, es3: bool) -> String {
     fs_source_with(n, pick, es3, &[])
 }
@@ -77,7 +78,11 @@ fn fs_source_with(n: usize, pick: usize, es3: bool, flat: &[usize]) -> String {
     let out = if es3 { "o" } else { "gl_FragColor" };
     s.push_str("void main() {\nvec4 acc = vec4(0.0);\n");
     for i in 0..n {
-        s.push_str(&std::format!("acc += v{i} * {};\n", if i == pick { "1.0" } else { "0.0" }));
+        if i == pick {
+            s.push_str(&std::format!("acc += v{i};\n"));
+        } else {
+            s.push_str(&std::format!("acc += step(vec4(1.0e30), v{i});\n"));
+        }
     }
     s.push_str(&std::format!("{out} = acc / 1024.0;\n}}\n"));
     s
