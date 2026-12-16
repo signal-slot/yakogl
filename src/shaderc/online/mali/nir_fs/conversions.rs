@@ -70,19 +70,64 @@ pub(super) fn colour_word(f: &Fs<'_>, a: Val, b: Val) -> bool {
 /// `ffma`, whose lane [`lane_tree`] makes a half of its pair's operation or
 /// an operation of its own as `nir_opt_vectorize` does ([`Fs::pair_lane`],
 /// [`split_sum`], [`split_product`]), or a `min` or `max` of lanes that are
-/// not computed ([`mates`]). A lane of another vector operation (a compare's
-/// `b2f`, deqp_intval3_opfs_step_float_vec2_mediump's `step(in0, in1)`, which
-/// Mesa makes one `FCMP_OR.v2f16.ge.f1 r0, r1^.h10, r0^.h00`; `clamp`'s `min`
-/// of a `max`, deqp_highpfs_pt_clamp_vec2_float_float's `MKVEC.v2i16` of the
-/// two `FMAX` under one `FMIN.v2f16`) has no arm that pairs it: refused.
+/// not computed ([`mates`]). So is a lane of the operator suite's one-lane
+/// built-ins (F-KBUILTIN: `abs`, `ceil`, `floor`, `exp2`, `sqrt`'s `frcp`,
+/// `inversesqrt`; deqp_c1_fkbuiltin_abs_mediump_vec2's `FADD.v2f16 r1,
+/// r1^.abs.h00, 0x0.neg`, then `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`), of a
+/// `clamp` whose lanes Mesa keeps apart ([`clamp_paired`]) and of a highp
+/// `step`'s fp32 compare (deqp_vrinflow_step_vec2's `FCMP_OR.f32.ge.m1`,
+/// `MUX.v2i16` per lane). A mediump `step` (deqp_intval3_opfs_step_float_vec2_mediump,
+/// which Mesa makes one `FCMP_OR.v2f16.ge.f1 r0, r1^.h10, r0^.h00`) has no
+/// arm that pairs it: refused. `clamp(vec2, float, float)`'s one
+/// `FMIN.v2f16` is [`vectorise`]'s.
 pub(super) fn const_then_lane(f: &Fs<'_>, v: Val) -> bool {
     match f.alu_of(v) {
         Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _)) => true,
+        Some((Alu::Fmin, _)) if clamp_paired(f, v) == Some(false) => true,
         Some((Alu::Fmin | Alu::Fmax, s)) => s[..2].iter().all(|&x| f.alu_of(x).is_none()),
+        Some((Alu::Fabs | Alu::Fceil | Alu::Ffloor | Alu::Fexp2 | Alu::Frcp | Alu::Frsq, _)) => true,
+        Some((Alu::B2f, [m, ..])) => {
+            matches!(f.alu_of(m), Some((Alu::Fcmp(_), [x, y, _])) if f.hp_lane(x) && f.hp_lane(y))
+        }
         _ if raw_transc(f, v) => true,
         _ if super::ffwd_pow::ffwd_lane(f, v) => true,
         _ => false,
     }
+}
+
+/// Lane `v` is `clamp(x, lo, hi)` of loads' lanes (`fmin(fmax(x, lo),
+/// hi)`): whether its upper bound pairs with another lane's of the same
+/// clamp. When none does, Mesa keeps each lane its own `FMAX.v2f16` and
+/// `FMIN.v2f16` on `.h00` (deqp_c1_fkbuiltin_clamp_mediump_vec2's `clamp(in0, in1, in2)` of
+/// vec2s; the `fmax`es split as `in0.wy` pairs no way). An upper bound
+/// shared by both lanes (`clamp(vec2, float, float)`,
+/// deqp_highpfs_pt_clamp_vec2_float_float's one `FMIN.v2f16 r0, r0^,
+/// r1^.h00` over the `MKVEC.v2i16` of the two `FMAX`) or an aligned pair
+/// of one varying's components makes the `fmin`s one operation of two
+/// lanes ([`clamp_paired`] `Some(true)`, [`vectorise`]'s half of it).
+pub(super) fn clamp_paired(f: &Fs<'_>, v: Val) -> Option<bool> {
+    let Val::Lane(n, _) = v else { return None };
+    let Some((Alu::Fmin, [m, hi, _])) = f.alu_of(v) else { return None };
+    let Some((Alu::Fmax, [x, lo, _])) = f.alu_of(m) else { return None };
+    if [x, lo, hi].iter().any(|&s| f.alu_of(s).is_some()) {
+        return None;
+    }
+    let pairs = |a: Val, b: Val| {
+        a == b
+            || match (f.input_lane(a), f.input_lane(b)) {
+                (Some((v, i)), Some((w, j))) => v == w && i / 2 == j / 2,
+                _ => false,
+            }
+    };
+    let at = f.origin[n as usize];
+    Some((0..f.nir.n).any(|k| {
+        k != n as usize
+            && f.origin[k] == at
+            && match f.alu_of(Val::Lane(k as _, 0)) {
+                Some((Alu::Fmin, [_, h2, _])) => pairs(hi, h2),
+                _ => false,
+            }
+    }))
 }
 
 /// Varying location `v` keeps every declared component, in consecutive
