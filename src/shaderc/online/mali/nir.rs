@@ -71,6 +71,7 @@ use crate::shaderc::online::ir::{
 mod alu16;
 mod alu16u;
 mod alu_sized;
+mod atan_vs;
 mod build;
 mod cfg;
 mod chain16;
