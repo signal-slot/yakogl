@@ -1270,8 +1270,7 @@ pub(super) fn walk<'s>(
                      * is the op-by-op fold below, and a mediump one is
                      * fp16 in Mesa (K11 of
                      * docs/notes/mali-fmares2-lowering.md), no form here */
-                    if a == AluOp::Fsign && atan_vs::is_atan_fsign(m, id.0 as usize) && !matches!(x(0), Val::Const(_))
-                    {
+                    if a == AluOp::Fsign && atan_vs::is_atan_fsign(m, id.0 as usize) && !matches!(x(0), Val::Const(_)) {
                         if medium {
                             return Err(MaliError::Arithmetic);
                         }
@@ -1280,22 +1279,34 @@ pub(super) fn walk<'s>(
                     }
                     if let Some((t, sx)) = atan_vs::atan_sign(m, a, &s).filter(|_| !medium) {
                         let u = Val::Undef;
-                        let tv = |i: usize| lane(w, ir::Src { val: t.val, swizzle: [t.swizzle[s[0].swizzle[i] as usize & 3]; 4] }, 0);
-                        let xv = |i: usize| lane(w, ir::Src { val: sx.val, swizzle: [sx.swizzle[s[1].swizzle[i] as usize & 3]; 4] }, 0);
-                        if (0..lanes).all(|i| !matches!(tv(i), Val::Const(_) | Val::Undef) || tv(i) == Val::Undef) {
-                            if l == 0 {
-                                let live = |i: usize| tv(i) != Val::Undef && xv(i) != Val::Undef;
-                                for (i, h) in held.iter_mut().enumerate().take(lanes).filter(|&(i, _)| live(i)) {
-                                    let xi = vs_widen(&mut vs, xv(i))?;
-                                    *h = vs.alu(Alu::Iand, xi, Val::Const(0x8000_0000), u)?;
-                                }
-                                for (i, h) in held2.iter_mut().enumerate().take(lanes).filter(|&(i, _)| live(i)) {
-                                    *h = vs.alu(Alu::Iand, tv(i), Val::Const(0x7fff_ffff), u)?;
-                                }
+                        let tv = |i: usize| {
+                            lane(w, ir::Src { val: t.val, swizzle: [t.swizzle[s[0].swizzle[i] as usize & 3]; 4] }, 0)
+                        };
+                        let xv = |i: usize| {
+                            lane(w, ir::Src { val: sx.val, swizzle: [sx.swizzle[s[1].swizzle[i] as usize & 3]; 4] }, 0)
+                        };
+                        if l == 0 {
+                            let live = |i: usize| !matches!(tv(i), Val::Const(_) | Val::Undef) && xv(i) != Val::Undef;
+                            for (i, h) in held.iter_mut().enumerate().take(lanes).filter(|&(i, _)| live(i)) {
+                                let xi = vs_widen(&mut vs, xv(i))?;
+                                *h = vs.alu(Alu::Iand, xi, Val::Const(0x8000_0000), u)?;
                             }
-                            *o = if held[l] == Val::Undef { u } else { vs.alu(Alu::Ior, held2[l], held[l], u)? };
+                            for (i, h) in held2.iter_mut().enumerate().take(lanes).filter(|&(i, _)| live(i)) {
+                                *h = vs.alu(Alu::Iand, tv(i), Val::Const(0x7fff_ffff), u)?;
+                            }
+                        }
+                        /* a lane of constants among the others (`atan(vec4(c,
+                         * c, 0, 0))`, random.trigonometric.vertex.17) is
+                         * NIR's constant fold of the same `ior`/`iand` */
+                        if let (Val::Const(ct), Val::Const(cx)) = (tv(l), xv(l)) {
+                            *o = Val::Const((ct & 0x7fff_ffff) | (cx & 0x8000_0000));
                             continue;
                         }
+                        if matches!(tv(l), Val::Const(_)) {
+                            return Err(MaliError::Arithmetic);
+                        }
+                        *o = if held[l] == Val::Undef { u } else { vs.alu(Alu::Ior, held2[l], held[l], u)? };
+                        continue;
                     }
                     if !reduces && (0..super::super::nir_fs::ir_arity(a)).any(|k| x(k) == Val::Undef) {
                         *o = Val::Undef;
