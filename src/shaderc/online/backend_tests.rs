@@ -1383,7 +1383,10 @@ fn a_sample_kill_variant_carries_the_discard_epilogue() {
 /// base, 308 and 1348 in the variant, and no sensitivity for the look-up
 /// at a computed coordinate. Before `shadow_linear` (both filters read when
 /// the shader runs, the plain sample beside the gather): 118 groups and 2
-/// samples, and 434 groups and 10 samples, for either filter.
+/// samples, and 434 groups and 10 samples, for either filter. Before the
+/// pure machine operations were shared (`prepare::share_common`; each
+/// look-up recomputed its `textureSize`): 269 and 1057 groups in the base,
+/// and 92 and 327 in the LINEAR program.
 /// ES 3.00 shaders: a build that reports ES 2.0 refuses them.
 #[cfg(all(feature = "gpu-powervr", not(feature = "report-es2")))]
 #[test]
@@ -1424,7 +1427,7 @@ fn a_shadow_look_up_costs_its_compares_and_the_levels_it_reads() {
     }
     assert_eq!(
         got,
-        [((269, 3), (46, 1), (92, 1)), ((1057, 15), (117, 5), (327, 5))],
+        [((255, 3), (46, 1), (92, 1)), ((907, 15), (117, 5), (259, 5))],
         "(groups, samples) of the base, NEAREST and LINEAR programs, for one and five look-ups"
     );
     let fs = compile_out(SHC_STAGE_FRAGMENT, &std::format!("{head}o = vec4(texture(s, v.xyz * 0.5));\n}}\n"));
