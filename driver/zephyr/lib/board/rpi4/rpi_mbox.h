@@ -21,6 +21,9 @@
 /* raspberrypi-firmware.h:144, bcm2711-rpi.dtsi:96; the BCM2712's V3D node has
  * clocks = <&firmware_clocks 5> too (driver/docs/rpi5-v3d71-facts.md). */
 #define RPI_FW_CLK_V3D 5
+/* raspberrypi-firmware.h (RPI_FIRMWARE_ARM_CLK_ID): the Cortex-A72 cores'
+ * clock. */
+#define RPI_FW_CLK_ARM 3
 
 /* Map the mailbox. Returns 0 or a negative errno. */
 int rpi_mbox_init(void);
