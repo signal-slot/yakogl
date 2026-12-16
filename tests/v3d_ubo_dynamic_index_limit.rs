@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! What a uniform-index read of a long uniform array does today on the V3D.
+//! What a uniform-index read of a long uniform array does on the V3D.
 //!
-//! `Op::LoadUniformIdx` (src/shaderc/online/v3d/prepare.rs:1403-1408) loads
-//! every element of the array as a plain uniform and selects one per lane, and
-//! refuses with `PrepError::NotYet("a uniform array too long to select from
-//! (no ldunifa yet)")` when `len * comps > MAX_SELECTED` (prepare.rs:1404,
-//! `MAX_SELECTED = 256`). The threshold is **256 components** per indexed
-//! array (`comps` = the components read: 4 for a vec4 element, 3 for a vec3,
-//! 2 for a vec2, 1 for a float): vec4[64], vec3[85], vec2[128] and float[255]
-//! (float[256] is out of reach: array_len is a u8) still compile; vec4[65], vec3[86] and vec2[129] do not. It holds for block
-//! member arrays and default-block arrays alike (both lower to
-//! `LoadUniformIdx`) and does not depend on the block size.
+//! `Op::LoadUniformIdx` (src/shaderc/online/v3d/prepare.rs) loads every
+//! element of the array as a plain uniform and selects one per lane while
+//! `len * comps <= MAX_SELECTED` (256 components: `comps` = the components
+//! read, 4 for a vec4 element, 3 for a vec3, 2 for a vec2, 1 for a float):
+//! vec4[64], vec3[85], vec2[128] and float[255]. A longer array (vec4[65],
+//! vec3[86], vec2[129]) is read through the TMU from a copy of its dwords
+//! that the driver makes for the draw (issue #29117): the stream word
+//! QUNIFORM_STORAGE_ADDR is the copy's address, here a region of the
+//! interpreter's memory. It holds for block member arrays and default-block
+//! arrays alike (both lower to `LoadUniformIdx`) and does not depend on the
+//! block size.
 //!
-//! This file pins, per kind of array: the longest array still compiles and
-//! reads its first and last element on the host QPU sim, and one element more
-//! gives today's refusal as a compile failure carrying that message. When
-//! ldunifa lands the refusal cases are to be turned into reads.
+//! This file pins, per kind of array: the longest array the select takes,
+//! and one element more, read through the TMU, each read its first and last
+//! element on the host QPU sim.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_ubo_dynamic_index_limit
@@ -26,8 +26,8 @@
 use std::sync::Mutex;
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::v3d::chain::{compile_program, Prim, Target};
-use yakogl::shaderc::online::v3d::select::TLB_Z_PER_PIXEL;
-use yakogl::shaderc::online::v3d::sim::{self, Env, FsInputs, Inputs, Varying, LANES};
+use yakogl::shaderc::online::v3d::select::{QUNIFORM_STORAGE_ADDR, TLB_Z_PER_PIXEL};
+use yakogl::shaderc::online::v3d::sim::{self, Env, FsInputs, Inputs, Region, Varying, LANES};
 use yakogl::shaderc::online::{lower, sema};
 
 /// The compiler keeps its output in one arena that every compile resets.
@@ -63,25 +63,34 @@ fn run(fs: &str, i: u32) -> Result<f32, String> {
         block[usize::from(r.dword_off)] = i;
     }
     let mut stream = Vec::new();
+    let mut memory: Vec<Region> = Vec::new();
     for u in p.fs.code.uniforms.iter() {
         stream.push(match u.contents {
             0 => u.data,
             1 => *block.get(u.data as usize).ok_or(format!("stream dword {} past the block", u.data))?,
-            c => return Err(format!("uniform contents {c} (UNIFA / UBO address) not modelled by this test")),
+            QUNIFORM_STORAGE_ADDR => {
+                /* a copy of block dwords [start, start + len), each copy at
+                 * its own address with unmapped space after it */
+                let (start, len) = ((u.data & 0xffff) as usize, (u.data >> 16) as usize);
+                let words =
+                    block.get(start..start + len).ok_or(format!("a copy of [{start}, +{len}) past the block"))?;
+                let base = 0x0100_0000 + memory.len() as u32 * 0x0002_0000;
+                memory.push(Region { base, words: words.iter().map(|&w| Some(w)).collect() });
+                base
+            }
+            c => return Err(format!("uniform contents {c} (UNIFA) not modelled by this test")),
         });
     }
     let zero = [0u32; LANES];
     let one = [1.0f32.to_bits(); LANES];
     let varyings = p.fs.input_slots.iter().map(|_| Varying { vary: zero, c: zero }).collect();
     let inputs = FsInputs { w: one, w_centroid: one, z: zero, x: zero, y: zero, back_facing: [false; LANES], varyings };
-    let env = Env { threads: p.fs.threads, ..Env::default() };
+    let env = Env { threads: p.fs.threads, memory, ..Env::default() };
     let o = sim::run(p.fs.code.words, &stream, &Inputs::Fragment(Box::new(inputs)), &env)
         .map_err(|e| format!("sim: {e}"))?;
     let w = o.tlb.iter().find(|w| w.config == Some(TLB_Z_PER_PIXEL)).ok_or("no depth write")?;
     Ok(f32::from_bits(w.value[0].ok_or("undefined depth")?))
 }
-
-const REFUSAL: &str = "a uniform array too long to select from";
 
 /// `ty` elements of `len` in a std140 block (`block`) or the default block;
 /// `u_i` selects; the element's component `comp` is the depth.
@@ -132,19 +141,14 @@ fn pin_ok(block: bool, ty: &str, len: usize) {
     }
 }
 
-fn pin_refused(block: bool, ty: &str, len: usize) {
-    let why = read(block, ty, len, 'x', 0).expect_err("one element past 256 components must not compile today");
-    assert!(why.starts_with("compile:") && why.contains(REFUSAL), "{ty}[{len}] block={block}: {why}");
-}
-
 #[test]
 fn block_vec4_64_reads_first_and_last() {
     pin_ok(true, "vec4", 64);
 }
 
 #[test]
-fn block_vec4_65_is_refused() {
-    pin_refused(true, "vec4", 65);
+fn block_vec4_65_is_read_through_the_tmu() {
+    pin_ok(true, "vec4", 65);
 }
 
 #[test]
@@ -153,8 +157,8 @@ fn block_vec3_85_reads_first_and_last() {
 }
 
 #[test]
-fn block_vec3_86_is_refused() {
-    pin_refused(true, "vec3", 86);
+fn block_vec3_86_is_read_through_the_tmu() {
+    pin_ok(true, "vec3", 86);
 }
 
 #[test]
@@ -163,8 +167,8 @@ fn block_vec2_128_reads_first_and_last() {
 }
 
 #[test]
-fn block_vec2_129_is_refused() {
-    pin_refused(true, "vec2", 129);
+fn block_vec2_129_is_read_through_the_tmu() {
+    pin_ok(true, "vec2", 129);
 }
 
 #[test]
@@ -180,8 +184,8 @@ fn default_vec4_64_reads_first_and_last() {
 }
 
 #[test]
-fn default_vec4_65_is_refused() {
-    pin_refused(false, "vec4", 65);
+fn default_vec4_65_is_read_through_the_tmu() {
+    pin_ok(false, "vec4", 65);
 }
 
 #[test]
@@ -190,8 +194,8 @@ fn default_vec2_128_reads_first_and_last() {
 }
 
 #[test]
-fn default_vec2_129_is_refused() {
-    pin_refused(false, "vec2", 129);
+fn default_vec2_129_is_read_through_the_tmu() {
+    pin_ok(false, "vec2", 129);
 }
 
 #[test]

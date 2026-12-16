@@ -5206,6 +5206,9 @@ fn the_compiler_and_the_job_builder_agree_on_the_wpos_codes() {
     /* gl_PointCoord.y's pair, agreed with v3d-m5 (2026-09-24); the
      * compiler's twins join this test when select.rs carries them */
     assert_eq!((V3D_QUNIFORM_FB_PNTC_Y_SCALE, V3D_QUNIFORM_FB_PNTC_Y_OFFSET), (0x10002, 0x10003));
+    /* the address of a copy of uniform storage words (issue #29117) */
+    assert_eq!(crate::shaderc::online::v3d::select::QUNIFORM_STORAGE_ADDR, V3D_QUNIFORM_STORAGE_ADDR);
+    assert_eq!(V3D_QUNIFORM_STORAGE_ADDR, 0x10004);
 }
 
 /* ---- the tiled copies kept across jobs (M6 tiled-copy cache) ------------- */
@@ -10523,6 +10526,77 @@ fn a_uniform_block_of_16384_bytes_reaches_the_stream_whole() {
     for (k, why) in [(0, "m0[0].x"), (4095, "m15[63].w, the block's last dword"), (64 * 4 * 15 + 1, "m15[0].y")] {
         assert!(read.contains(&data[k].to_bits()), "{why}: dword {k} is not in the stream");
     }
+    // SAFETY: a live name.
+    unsafe { glDeleteBuffers(1, &buf) };
+    gl_release(p, &[1], &[rb]);
+}
+
+/// One `vec4 v[1024]` block read at a run-time index (issue #29117): the
+/// array is too long to select from, so the program reads it through the
+/// TMU from a copy the job builder makes of the stage's storage words. The
+/// draw reaches the job builder (not refused), and its fragment stream has
+/// one QUNIFORM_STORAGE_ADDR entry whose range is the 4096 dwords of the
+/// array inside the stage's storage, holding the buffer's values.
+#[test]
+#[cfg(not(feature = "report-es2"))]
+fn a_long_uniform_array_read_per_lane_names_its_storage_words() {
+    use crate::gl::buffer::*;
+    use crate::gl::consts::*;
+    use crate::gl::es3::glBindBufferBase;
+    use crate::gl::framebuffer::*;
+    use crate::gl::program::*;
+    use crate::shaderc::online::v3d::select::QUNIFORM_STORAGE_ADDR;
+    use std::ffi::CString;
+    const VS: &str = "#version 300 es\nin highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
+    const FS: &str = "#version 300 es\nuniform Big { highp vec4 v[1024]; };\nuniform highp int u_i;\n\
+                      layout(location = 0) out highp vec4 o;\nvoid main() { o = v[u_i]; }\n";
+    let rig = gl_rig();
+    let rb = gl_renderbuffer(GL_RGBA8, 4, 4);
+    let data: Vec<f32> = (0..4096).map(|k| k as f32 + 0.5).collect();
+    let mut buf = 0;
+    // SAFETY: plain GL calls on live names; `data` is 16384 bytes.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 1);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        crate::gl::state::glViewport(0, 0, 4, 4);
+        glGenBuffers(1, &mut buf);
+        glBindBuffer(GL_UNIFORM_BUFFER, buf);
+        glBufferData(GL_UNIFORM_BUFFER, 16384, data.as_ptr() as *const c_void, GL_STATIC_DRAW);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 0, buf);
+    }
+    let (p, _) = gl_program_of(VS, FS, true);
+    // SAFETY: a live program and names; plain GL calls.
+    unsafe {
+        let big = CString::new("Big").unwrap();
+        let b = glGetUniformBlockIndex(p, big.as_ptr());
+        assert_ne!(b, GL_INVALID_INDEX);
+        glUniformBlockBinding(p, b, 0);
+        let u_i = CString::new("u_i").unwrap();
+        glUniform1i(glGetUniformLocation(p, u_i.as_ptr()), 700);
+    }
+    let before = rig.draws().len();
+    gl_quad([-1.0, -1.0, 0.0], [1.0, 1.0, 0.0]);
+    // SAFETY: plain GL calls.
+    unsafe {
+        crate::gl::state::glFinish();
+        assert_eq!(crate::gl::state::glGetError(), GL_NO_ERROR, "{:?}", rig.gl.logs());
+    }
+    let draws = rig.draws();
+    assert_eq!(draws.len(), before + 1, "the quad is drawn, not refused: {:?}", rig.gl.logs());
+    let d = draws.last().expect("the quad");
+    let copies: Vec<(usize, usize)> = d
+        .fs_uniforms
+        .iter()
+        .filter(|u| u.contents == QUNIFORM_STORAGE_ADDR)
+        .map(|u| ((u.data & 0xffff) as usize, (u.data >> 16) as usize))
+        .collect();
+    assert_eq!(copies.len(), 1, "one copy of the array: {:?}", d.fs_uniforms);
+    let (start, len) = copies[0];
+    assert_eq!(len, 4096, "the copy is the array's 4096 dwords");
+    assert!(start + len <= d.fs_storage.len(), "the range lies in the storage: {start} + {len}");
+    let words: Vec<u32> = data.iter().map(|f| f.to_bits()).collect();
+    assert_eq!(d.fs_storage[start..start + len], words[..], "the range holds the buffer's values");
     // SAFETY: a live name.
     unsafe { glDeleteBuffers(1, &buf) };
     gl_release(p, &[1], &[rb]);

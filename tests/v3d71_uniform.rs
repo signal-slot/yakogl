@@ -249,8 +249,11 @@ fn every_refusal_is_named() {
         assert_eq!(e, Refusal::FragCoordY { contents: c });
         assert!(e.to_string().starts_with("gl_FragCoord/gl_PointCoord y transform"));
     }
-    // anything else, 6 (the next Mesa kind), 48 (levels) and the far end
-    for c in [6, 7, 42, 43, 48, 0x20000, u32::MAX] {
+    // anything else, 6 (the next Mesa kind), 48 (levels), the far end and
+    // 0x10004, the address of a copy of uniform storage words (the 4.2 and
+    // 7.1 C writers write it, v3d_frame.h; the 7.1 table's check does not
+    // know it yet, issue #29117)
+    for c in [6, 7, 42, 43, 48, 0x10004, 0x20000, u32::MAX] {
         let e = w(c, 0).unwrap_err();
         assert_eq!(e, Refusal::Unknown { contents: c });
         assert_eq!(e.to_string(), format!("uniform contents {c:#x} is not supported on 7.1"));

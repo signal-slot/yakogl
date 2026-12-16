@@ -14,8 +14,10 @@
 //! lane per instance, 16 lanes a run, four runs for 64 instances), the block
 //! is a uniform stream of dwords holding distinct values, and every
 //! instance's position offset and colour are compared with its element's
-//! dwords. `vec4 inst[65]` (260 components) is refused at compile, as
-//! tests/v3d_ubo_dynamic_index_limit.rs pins for the fragment stage.
+//! dwords. `vec4 inst[65]` (260 components, past the select's bound) is
+//! read through the TMU from a copy of its dwords the driver makes (issue
+//! #29117): the stream's QUNIFORM_STORAGE_ADDR word is that copy's address
+//! in the interpreter's memory, and the same check holds.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_ubo_instanced_index
@@ -25,7 +27,8 @@
 use std::sync::Mutex;
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::v3d::chain::{compile_program, Prim, Target};
-use yakogl::shaderc::online::v3d::sim::{self, Env, Inputs, VsInputs, LANES};
+use yakogl::shaderc::online::v3d::select::QUNIFORM_STORAGE_ADDR;
+use yakogl::shaderc::online::v3d::sim::{self, Env, Inputs, Region, VsInputs, LANES};
 use yakogl::shaderc::online::{lower, sema};
 
 /// The compiler keeps its output in one arena that every compile resets.
@@ -34,8 +37,6 @@ static COMPILING: Mutex<()> = Mutex::new(());
 const TARGET: Target = Target { vpm_size: 65536 };
 
 const FS: &str = "#version 300 es\nprecision highp float;\nin highp vec4 v;\nout highp vec4 o;\nvoid main (void)\n{\n    o = v;\n}\n";
-
-const REFUSAL: &str = "a uniform array too long to select from";
 
 /// A block of 1024 `vec4` ending in `inst[len]`: 14 pad members of 64, one
 /// pad member for the rest, then `inst`.
@@ -69,11 +70,22 @@ fn run(src: &str, base: u32) -> Result<Vec<[u32; LANES]>, String> {
         compile_program(&v.module, &f.module, Prim::Triangles, TARGET, &a).map_err(|e| format!("compile: {e:?}"))?;
     let block: Vec<u32> = (0..usize::from(v.reflection.uniform_dwords)).map(|k| value(k).to_bits()).collect();
     let mut stream = Vec::new();
+    let mut memory: Vec<Region> = Vec::new();
     for u in p.vs.code.uniforms.iter() {
         stream.push(match u.contents {
             0 | 40 | 41 => u.data,
             1 => *block.get(u.data as usize).ok_or(format!("stream dword {} past the block", u.data))?,
             2..=5 => 1.0f32.to_bits(),
+            QUNIFORM_STORAGE_ADDR => {
+                /* a copy of block dwords [start, start + len), each copy at
+                 * its own address with unmapped space after it */
+                let (start, len) = ((u.data & 0xffff) as usize, (u.data >> 16) as usize);
+                let words =
+                    block.get(start..start + len).ok_or(format!("a copy of [{start}, +{len}) past the block"))?;
+                let base = 0x0100_0000 + memory.len() as u32 * 0x0002_0000;
+                memory.push(Region { base, words: words.iter().map(|&w| Some(w)).collect() });
+                base
+            }
             c => return Err(format!("uniform contents {c} (UBO address) not modelled by this test")),
         });
     }
@@ -85,22 +97,23 @@ fn run(src: &str, base: u32) -> Result<Vec<[u32; LANES]>, String> {
             rows.push([[0.0f32, 0.0, 0.0, 1.0][c.min(3)].to_bits(); LANES]);
         }
     }
-    let env = Env { threads: p.vs.threads, ..Env::default() };
+    let env = Env { threads: p.vs.threads, memory, ..Env::default() };
     let o = sim::run(p.vs.code.words, &stream, &Inputs::Vertex(VsInputs { vpm: rows }), &env)
         .map_err(|e| format!("sim: {e}"))?;
     o.vpm_out.iter().map(|r| r.ok_or("an output row is not written".to_string())).collect()
 }
 
-#[test]
-fn block_vec4_64_instance_id_reads_its_element() {
-    let src = vs(64);
-    for base in (0..64u32).step_by(LANES) {
+/// Every instance `0..len` (in runs of 16) moves by and is coloured with
+/// its own element of `inst[len]`, which starts at dword `(1024 - len) * 4`.
+fn check(len: usize) {
+    let src = vs(len);
+    for base in (0..len as u32).step_by(LANES) {
         let out = run(&src, base).unwrap_or_else(|why| panic!("instances {base}..: {why}\n{src}"));
         let v = &out[out.len() - 4..];
-        for l in 0..LANES {
+        for l in 0..LANES.min(len - base as usize) {
             let i = (base as usize) + l;
-            /* inst starts at dword 960 * 4; element i is 4 dwords */
-            let d = 3840 + i * 4;
+            /* element i is 4 dwords */
+            let d = (1024 - len) * 4 + i * 4;
             let want_v = [value(d + 2), value(d + 3), 0.25, 0.75];
             let got_v: Vec<f32> = (0..4).map(|c| f32::from_bits(v[c][l])).collect();
             assert_eq!(got_v, want_v, "instance {i}: colour from dwords {}..{}", d + 2, d + 3);
@@ -122,7 +135,14 @@ fn block_vec4_64_instance_id_reads_its_element() {
 }
 
 #[test]
-fn block_vec4_65_instance_id_is_refused() {
-    let why = run(&vs(65), 0).expect_err("65 vec4 (260 components) must not compile today");
-    assert!(why.starts_with("compile:") && why.contains(REFUSAL), "{why}");
+fn block_vec4_64_instance_id_reads_its_element() {
+    check(64);
+}
+
+/// 65 vec4 (260 components): read through the TMU. The run of instances
+/// 64..80 gives instance ids past the array in its lanes 1..15: clamped to
+/// the last element, which only lane 0's check reads.
+#[test]
+fn block_vec4_65_instance_id_reads_its_element() {
+    check(65);
 }

@@ -224,6 +224,30 @@ struct v3d_uniform_storage {
 	uint32_t count;
 };
 
+/*
+ * The GPU address of a copy of a stage's uniform storage words (issue
+ * #29117). The compiler reads a uniform array too long to select from, at
+ * an index that may differ per lane, with TMU general reads
+ * (src/shaderc/online/v3d/select.rs, QUNIFORM_STORAGE_ADDR); nothing else
+ * keeps the words in GPU memory (a QUNIFORM_UNIFORM word is copied into the
+ * stream), so the uniform writer copies words [start, start + len) of the
+ * storage into its own list, 4-byte aligned, and the stream word is the
+ * copy's address. `data` is start | len << 16. Our own contents code, next
+ * to the FB_* ones; in Mesa QUNIFORM_UBO_ADDR plays this role for a buffer
+ * already in GPU memory (v3d_uniforms.c).
+ */
+#define V3D_QUNIFORM_STORAGE_ADDR 0x10004u
+
+/* The word of entry `i` of the stream `u`, whose words are being written at
+ * `stream` in `cl`: the address of an earlier entry of the same range (one
+ * copy per range and stream), else of a new copy put in `cl` behind
+ * everything written so far. False, and nothing copied, when the range is
+ * empty or not inside `st` (cl->bad_field), or does not fit (cl->overflow).
+ * Shared by the uniform writers (v3d_frame.c, v3d_job.c, v3d_job71.c,
+ * v3d_frame71_tri.c). */
+bool v3d_storage_address(struct v3d_cl *cl, const struct v3d_uniform_storage *st, const struct v3d_uniform *u,
+			 uint32_t i, const uint8_t *stream, uint32_t *out);
+
 struct v3d_triangle_frame {
 	struct v3d_clear_frame clear;   /* target, size, clear colour, tile alloc */
 	struct v3d_uniform_storage vs_storage, fs_storage;

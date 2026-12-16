@@ -77,6 +77,12 @@
  *     written inputs as they were; each of the 55 inputs the groups are
  *     packed from, changed alone, is written again; a new job writes every
  *     group.
+ * 22. The address of a copy of uniform storage words
+ *     (QUNIFORM_STORAGE_ADDR, our own contents code, issue #29117): the
+ *     stream word is the address of a 4-byte-aligned copy of the storage
+ *     words its data names in the indirect buffer; a second entry of the
+ *     same range reads the same copy; a range past the storage or an empty
+ *     one is REFUSED, with the lists as they were.
  *
  * Built against a Mesa 26.2.1 tree with build-v3d (tools/v3d/README.md):
  *
@@ -1026,6 +1032,64 @@ static void part_tmu(void)
 	      "words 46/47 of unit 4 when the draw bound only 9, 1 and 0xffffffff: BAD_FIELD, nothing left");
 	struct v3d_job_clear c = { .rgba8 = 0xff202020u, .z = 1.0f };
 	check(v3d_job_end(&j, &c, NULL, NULL), "the textured job ends");
+}
+
+/* ---- 22. the address of a copy of uniform storage words ------------------ */
+
+/* QUNIFORM_STORAGE_ADDR (v3d_frame.h, issue #29117): the stream word is the
+ * GPU address of a copy of the storage words [start, start + len) in the
+ * indirect buffer, 4-byte aligned; a second entry of the same range in the
+ * stream reuses the copy; a range past the storage, or empty, is refused
+ * with the lists as they were. */
+static void part_storage_addr(void)
+{
+	static const uint32_t words[8] = { 0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u, 0x16u, 0x17u };
+	static const struct v3d_uniform fs_u[] = {
+		{ V3D_QUNIFORM_UNIFORM, 0 },
+		{ V3D_QUNIFORM_STORAGE_ADDR, 2 | 3u << 16 },
+		{ V3D_QUNIFORM_STORAGE_ADDR, 2 | 3u << 16 },
+		{ V3D_QUNIFORM_STORAGE_ADDR, 5 | 3u << 16 },
+	};
+	struct v3d_fs_prog fs = fs_prog();
+	fs.uniforms = fs_u;
+	fs.num_uniforms = 4;
+	struct v3d_vs_prog vs = vs_prog(0x00201000u, vs_u, 5), cs = vs_prog(0x00202000u, cs_u, 3);
+	struct v3d_vertex_attr attrs[2] = { { 0x00300000u, 32, 4 }, { 0x00300010u, 32, 4 } };
+	struct v3d_uniform_storage vst = { vs_words, 4 }, fst = { words, 8 };
+	struct v3d_job_state st = m5_state();
+	struct v3d_job_draw d = {
+		.st = &st, .fs = &fs, .vs = &vs, .cs = &cs, .vs_storage = vst, .fs_storage = fst,
+		.attrs = attrs, .num_attrs = 2, .prim = V3D_PRIM_TRIANGLES, .count = 3,
+	};
+	struct v3d_job_target t = { W, H, TARGET, W * 4, TILE_ALLOC };
+	lists_init(&rl, RCL_OFF - BCL_OFF);
+	struct v3d_job j;
+	check(v3d_job_begin(&j, &t, &rl.bcl, &rl.rcl, &rl.ind), "the storage-address job begins");
+	struct v3d_job_draw_layout lo;
+	check(v3d_job_draw(&j, &d, &lo) == V3D_JOB_OK, "a draw reading two copies of storage words goes in");
+	uint32_t a = ind_word(lo.fs_uniforms + 4), b = ind_word(lo.fs_uniforms + 12);
+	check(a % 4 == 0 && a >= BO_GPU && ind_word(a) == 0x12u && ind_word(a + 4) == 0x13u &&
+		      ind_word(a + 8) == 0x14u,
+	      "the first copy holds storage words 2, 3 and 4, 4-byte aligned");
+	check(ind_word(lo.fs_uniforms + 8) == a, "a second entry of the same range reads the same copy");
+	check(b != a && b % 4 == 0 && ind_word(b) == 0x15u && ind_word(b + 4) == 0x16u && ind_word(b + 8) == 0x17u,
+	      "another range gets its own copy: storage words 5, 6 and 7");
+
+	struct v3d_uniform bad_u[1];
+	struct v3d_fs_prog bf = fs;
+	bf.uniforms = bad_u;
+	bf.num_uniforms = 1;
+	struct v3d_job_draw r = d;
+	r.fs = &bf;
+	bad_u[0] = (struct v3d_uniform){ V3D_QUNIFORM_STORAGE_ADDR, 6 | 3u << 16 };
+	snapshot();
+	check(v3d_job_draw(&j, &r, NULL) == V3D_JOB_BAD_FIELD && unchanged(),
+	      "a range past the storage: BAD_FIELD, nothing left");
+	bad_u[0] = (struct v3d_uniform){ V3D_QUNIFORM_STORAGE_ADDR, 2 };
+	check(v3d_job_draw(&j, &r, NULL) == V3D_JOB_BAD_FIELD && unchanged(),
+	      "an empty range: BAD_FIELD, nothing left");
+	struct v3d_job_clear c = { .rgba8 = 0xff202020u, .z = 1.0f };
+	check(v3d_job_end(&j, &c, NULL, NULL), "the storage-address job ends");
 }
 
 /* ---- 6. gl_FragCoord.y's transform --------------------------------------- */
@@ -2852,9 +2916,10 @@ int main(void)
 	 * part 18 (no colour buffer): 2 builds + 4 + 3 + 1 refusal;
 	 * part 19 (occlusion queries): 2 builds + 4;
 	 * part 20 (the render image): 1 build + 5 + 3 refusals;
-	 * part 21 (varying flag words 1 and 2): 1 build + 7 + 1 refusal */
+	 * part 21 (varying flag words 1 and 2): 1 build + 7 + 1 refusal;
+	 * part 22 (uniform storage copies): 2 builds + 3 + 2 refusals + 1 */
 	const int planned = 14 + 11 + 6 + 51 + 2 + 47 + 3 + 3 + 19 + 63 + 21 + 31 + 13 + 10 + 8 + 7 + 15 + 11 + 28 +
-			    28 + 8 + 6 + 10 + 6 + 9 + 9;
+			    28 + 8 + 6 + 10 + 6 + 9 + 9 + 8;
 	part_identity();
 	part_rollback();
 	part_decode();
@@ -2876,6 +2941,7 @@ int main(void)
 	part_pack_skip();
 	part_occlusion();
 	part_flag_words();
+	part_storage_addr();
 	printf("job_check: %d checks run (planned %d), %d failed\n", checks, planned, failures);
 	return (failures == 0 && checks == planned) ? 0 : 1;
 }

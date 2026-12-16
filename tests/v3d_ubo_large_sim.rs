@@ -10,8 +10,12 @@
 //! f32). The value read reaches the TLB as `gl_FragDepth` (unclamped, f32).
 //!
 //! Probe, not a feature: a case that fails today is `#[ignore]`d with the
-//! limiting code. Only the `contents == 1` (QUNIFORM_UNIFORM) stream words
-//! are modelled; a program that needs UNIFA/QUNIFORM_UBO_ADDR is reported.
+//! limiting code. The stream's QUNIFORM_UNIFORM words are the block's
+//! dwords, and a QUNIFORM_STORAGE_ADDR word (an array too long to select
+//! from, read through the TMU: issue #29117) is the address of a copy of
+//! the dwords it names, put in the interpreter's memory as the driver puts
+//! it in the job (`v3d_storage_address`); a program that needs UNIFA is
+//! reported.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_ubo_large_sim
@@ -21,8 +25,8 @@
 use std::sync::Mutex;
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::v3d::chain::{compile_program, Prim, Target};
-use yakogl::shaderc::online::v3d::select::TLB_Z_PER_PIXEL;
-use yakogl::shaderc::online::v3d::sim::{self, Env, FsInputs, Inputs, Varying, LANES};
+use yakogl::shaderc::online::v3d::select::{QUNIFORM_STORAGE_ADDR, TLB_Z_PER_PIXEL};
+use yakogl::shaderc::online::v3d::sim::{self, Env, FsInputs, Inputs, Region, Varying, LANES};
 use yakogl::shaderc::online::{lower, sema};
 
 /// The compiler keeps its output in one arena that every compile resets.
@@ -48,6 +52,17 @@ fn value(k: usize) -> f32 {
     k as f32 + 0.5
 }
 
+/// The address of a copy of the block dwords a QUNIFORM_STORAGE_ADDR word's
+/// `data` names (start | len << 16), each copy at its own address with
+/// unmapped space after it, added to `memory`.
+fn copy(block: &[u32], data: u32, memory: &mut Vec<Region>) -> Result<u32, String> {
+    let (start, len) = ((data & 0xffff) as usize, (data >> 16) as usize);
+    let words = block.get(start..start + len).ok_or(format!("a copy of [{start}, {}) past the block", start + len))?;
+    let base = 0x0100_0000 + memory.len() as u32 * 0x0002_0000;
+    memory.push(Region { base, words: words.iter().map(|&w| Some(w)).collect() });
+    Ok(base)
+}
+
 /// The depth lane 0 writes for `fs`, with `u_i` = `i`, or why the form is not
 /// run (compile error, an access the model does not carry, a sim refusal).
 fn run(fs: &str, i: u32) -> Result<f32, String> {
@@ -69,18 +84,20 @@ fn run(fs: &str, i: u32) -> Result<f32, String> {
         block[usize::from(r.dword_off)] = i;
     }
     let mut stream = Vec::new();
+    let mut memory = Vec::new();
     for u in p.fs.code.uniforms.iter() {
         stream.push(match u.contents {
             0 => u.data,
             1 => *block.get(u.data as usize).ok_or(format!("stream dword {} past the block", u.data))?,
-            c => return Err(format!("uniform contents {c} (UNIFA / UBO address) not modelled by this test")),
+            QUNIFORM_STORAGE_ADDR => copy(&block, u.data, &mut memory)?,
+            c => return Err(format!("uniform contents {c} (UNIFA) not modelled by this test")),
         });
     }
     let zero = [0u32; LANES];
     let one = [1.0f32.to_bits(); LANES];
     let varyings = p.fs.input_slots.iter().map(|_| Varying { vary: zero, c: zero }).collect();
     let inputs = FsInputs { w: one, w_centroid: one, z: zero, x: zero, y: zero, back_facing: [false; LANES], varyings };
-    let env = Env { threads: p.fs.threads, ..Env::default() };
+    let env = Env { threads: p.fs.threads, memory, ..Env::default() };
     let o = sim::run(p.fs.code.words, &stream, &Inputs::Fragment(Box::new(inputs)), &env)
         .map_err(|e| format!("sim: {e}"))?;
     let w = o.tlb.iter().find(|w| w.config == Some(TLB_Z_PER_PIXEL)).ok_or("no depth write")?;
@@ -142,18 +159,26 @@ fn dynamic_index_1023() {
 }
 
 /// One array of 65 vec4 (260 dwords) by a uniform index: `Op::LoadUniformIdx`
-/// selects among at most 256 components (64 vec4 entries); 64 passes above.
+/// selects among at most 256 components (64 vec4 entries, above); a longer
+/// array is read from its copy through the TMU.
 #[test]
-#[ignore = "src/shaderc/online/v3d/prepare.rs:1396: LoadUniformIdx selects among at most MAX_SELECTED = 256 components (no ldunifa yet), so a dynamically indexed vec4 array is at most 64 entries"]
 fn dynamic_index_in_one_65_entry_array() {
     check(1, 65, 64, true);
 }
 
-/// One array of 255 vec4 (1020 dwords): the same limit.
+/// One array of 255 vec4 (1020 dwords), read through the TMU too.
 #[test]
-#[ignore = "src/shaderc/online/v3d/prepare.rs:1396: LoadUniformIdx selects among at most MAX_SELECTED = 256 components (no ldunifa yet)"]
 fn dynamic_index_in_one_255_entry_array() {
     check(1, 255, 254, true);
+}
+
+/// The whole block as one array, `vec4 m0[1024]`, by a uniform index:
+/// the first, a middle and the last entry.
+#[test]
+fn dynamic_index_in_one_1024_entry_array() {
+    check(1, 1024, 0, true);
+    check(1, 1024, 700, true);
+    check(1, 1024, 1023, true);
 }
 
 /// One array of 256 vec4 (the block of 1024 vec4 as 4 x 256).

@@ -168,6 +168,7 @@ pub const V3D_QUNIFORM_FB_WPOS_Y_SCALE: u32 = 0x10000;
 pub const V3D_QUNIFORM_FB_WPOS_Y_OFFSET: u32 = 0x10001;
 pub const V3D_QUNIFORM_FB_PNTC_Y_SCALE: u32 = 0x10002;
 pub const V3D_QUNIFORM_FB_PNTC_Y_OFFSET: u32 = 0x10003;
+pub const V3D_QUNIFORM_STORAGE_ADDR: u32 = 0x10004;
 
 /* "Compare Function", "Stencil Op", "Blend Factor", "Blend Mode", "Primitive",
  * index types (v3d_cl.h, v3d_frame.h): the same numbers at 4.2 and 7.1. */
