@@ -658,14 +658,17 @@ fn the_program_computes_the_model_for_every_filter() {
     assert!(runs > 300, "{runs} runs");
 }
 
-/// The variant for a sampler with one level to read (`LodKey::mip_free`,
-/// which the GL core sets for a shadow sampler only when its minification
-/// and magnification filters are the same within the level) computes
-/// `pcf_model` too, with one gather at level 0 and no level of detail: on
-/// a 2D sampler under every level-of-detail form, on a native 2D array and
-/// on a stacked one, for every such filter word over one level and over a
-/// chain the filter does not use. Without the one-level form the program
-/// gathers twice.
+/// The LINEAR variant for a sampler with one level to read
+/// (`LodKey::mip_free`, which the GL core sets for a shadow sampler only
+/// when its minification and magnification filters are the same within
+/// the level and the compare mode is on, and `LodKey::shadow_linear`)
+/// computes `pcf_model` too, with one gather at level 0, no plain sample
+/// and no level of detail: on a 2D sampler under every level-of-detail
+/// form, on a native 2D array and on a stacked one, for every such filter
+/// word over one level and over a chain the filter does not use. Without
+/// the one-level form the program gathers twice; without `shadow_linear`
+/// it also samples the plain depth (textureLod's sample has a replaced
+/// level too).
 #[test]
 fn the_one_level_variant_computes_the_model_with_one_gather() {
     let marker = sampler_marker("s");
@@ -689,7 +692,7 @@ fn the_one_level_variant_computes_the_model_with_one_gather() {
         .collect();
     /* NEAREST both ways takes no compare per texel (bit 0 clear) */
     assert_eq!(one_level, [0x1, 0x401], "LINEAR both ways, over one level and over five");
-    let key = LodKey { mip_free: 1, ..LodKey::NONE };
+    let key = LodKey { mip_free: 1, shadow_linear: 1, ..LodKey::NONE };
     let layers = 4.0f32;
     let mut runs = 0;
     for (sampler, e, native) in forms {
@@ -739,12 +742,9 @@ fn the_one_level_variant_computes_the_model_with_one_gather() {
                      * gathers, after textureLod's own sample */
                     let (px, levels) = run_keyed(&src, *native, key, [op, word], &val);
                     let (full_px, full_levels) = run(&src, *native, [op, word], &val);
-                    assert_eq!(levels.last(), Some(&0.0f32.to_bits()), "{e}: the last gather at level 0");
-                    assert_eq!(
-                        full_levels.len(),
-                        levels.len() + 1,
-                        "{sampler} {e} native {native}: one gather where the base program makes two"
-                    );
+                    assert_eq!(levels, [0.0f32.to_bits()], "{sampler} {e} native {native}: one gather, at level 0");
+                    /* and the plain sample's level word: textureLod's or the bias */
+                    assert_eq!(full_levels.len() - 2, usize::from(e.ends_with(", l)")), "the base program's");
                     let cmp = |x: f32| {
                         let holds =
                             (op & 1 != 0 && dref < x) || (op & 2 != 0 && dref == x) || (op & 4 != 0 && x < dref);
@@ -770,6 +770,87 @@ fn the_one_level_variant_computes_the_model_with_one_gather() {
         }
     }
     assert_eq!(runs, 6 * 2 * 4 * 2, "runs");
+}
+
+/// The NEAREST variant for a sampler with one level to read
+/// (`LodKey::mip_free` without `LodKey::shadow_linear`: NEAREST both ways,
+/// the compare mode on) is the plain sample and its one compare, with no
+/// gather: its pixel is the base program's, whose filter word 0 takes the
+/// plain compare, on a 2D sampler under every level-of-detail form, on a
+/// native 2D array and on a stacked one. Without `shadow_linear` the
+/// variant also gathers (the LINEAR arm beside the plain one).
+#[test]
+fn the_nearest_variant_is_the_plain_compare_alone() {
+    let marker = sampler_marker("s");
+    let state = usc_exec::tex_state(marker);
+    let (u, v) = (0.3137f32, 0.7712f32);
+    let forms: &[(&str, &str, bool)] = &[
+        ("sampler2DShadow", "textureLod(s, c.xyz, l)", false),
+        ("sampler2DShadow", "textureGrad(s, c.xyz, g.xy, g.zw)", false),
+        ("sampler2DShadow", "texture(s, c.xyz, l)", false),
+        ("sampler2DShadow", "texture(s, c.xyz)", false),
+        ("sampler2DArrayShadow", "textureGrad(s, c, g.xy, g.zw)", true),
+        ("sampler2DArrayShadow", "textureGrad(s, c, g.xy, g.zw)", false),
+    ];
+    /* NEAREST both ways over one level: no compare per texel */
+    let word = filter_word(
+        &Sampler { mag: Filter::Nearest, min: MinFilter::Nearest, wrap_s: Wrap::Repeat, wrap_t: Wrap::Repeat },
+        1,
+    );
+    assert_eq!(word, 0);
+    let key = LodKey { mip_free: 1, ..LodKey::NONE };
+    let layers = 4.0f32;
+    let mut seen = [false; 2];
+    let mut runs = 0;
+    for (sampler, e, native) in forms {
+        let array = *sampler == "sampler2DArrayShadow";
+        let src = fragment(sampler, &format!("o = vec4({e});"));
+        let src = if array && !native { stacked(&src) } else { src };
+        let layer = 2u32;
+        let uv = if array && !native {
+            let (su, sv) =
+                usc_exec::array_uv(state, layers.to_bits(), [u.to_bits(), v.to_bits(), (layer as f32).to_bits()]);
+            [f32::from_bits(su), f32::from_bits(sv)]
+        } else {
+            [u, v]
+        };
+        let mut texture = usc_exec::marker_at_level(marker, 0);
+        if array && *native {
+            texture = usc_exec::marker_at_layer(texture, layer);
+        }
+        let mut taps = usc_exec::gather_model(texture, uv[0].to_bits(), uv[1].to_bits(), [0, 0]).map(f32::from_bits);
+        taps.sort_by(f32::total_cmp);
+        /* a reference below, between and above the footprint's depths */
+        for dref in [taps[0] - 1.0, (taps[1] + taps[2]) * 0.5, taps[3] + 1.0] {
+            let lanes = if array { [u, v, layer as f32, dref] } else { [u, v, dref, 1.0] };
+            let val = |n: &str, k: u32| -> u32 {
+                match n {
+                    "c" => lanes[k as usize].to_bits(),
+                    "g" => [0.01f32, 0.0, 0.0, 0.01][k as usize].to_bits(),
+                    "l" => 0.0f32.to_bits(),
+                    "pvr_layers_s" => layers.to_bits(),
+                    _ => 0,
+                }
+            };
+            for op in [1u32, 6] {
+                let (px, levels) = run_keyed(&src, *native, key, [op, word], &val);
+                let (full_px, full_levels) = run(&src, *native, [op, word], &val);
+                /* the plain sample's level word: textureLod's or the bias */
+                let lod = usize::from(e.ends_with(", l)"));
+                assert_eq!(levels.len(), lod, "{sampler} {e} native {native}: no gather, {levels:?}");
+                assert_eq!(full_levels.len(), lod + 2, "{sampler} {e} native {native}: the base program gathers");
+                assert_eq!(px, full_px, "{sampler} {e} native {native} dref {dref} op {op}: the base program's pixel");
+                match px & 0xff {
+                    0 => seen[0] = true,
+                    255 => seen[1] = true,
+                    other => panic!("{sampler} {e} native {native}: one compare is 0 or 1, not {other}"),
+                }
+                runs += 1;
+            }
+        }
+    }
+    assert_eq!(seen, [true, true], "both outcomes");
+    assert_eq!(runs, 6 * 3 * 2, "runs");
 }
 
 /* ---- the gather sampler of a native 2D array ------------------------------ */

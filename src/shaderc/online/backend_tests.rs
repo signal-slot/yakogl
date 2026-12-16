@@ -1203,8 +1203,9 @@ fn a_constant_w_program_samples_as_the_switch_off_does() {
 
 /// The C ABI's `uint64_t` of a [`LodKey`]: `mip_free` bits 0..15 (in a
 /// V3D build `fixed_depth`, and `mip_free` is not carried),
-/// `ret32` 16..31, `mag_switch` 32..47, `cube_noseam` 48..62, `sample_kill` 63. Bindings 16
-/// and up of `mip_free` and `ret32` are not carried: the GL core keys
+/// `shadow_linear` 16..31 (in a V3D build `ret32`, and `shadow_linear` is
+/// not carried), `mag_switch` 32..47, `cube_noseam` 48..62, `sample_kill`
+/// 63. Bindings 16 and up of the first two pairs are not carried: the GL core keys
 /// bindings below CAP_SAMPLERS, 16, which this test also pins (a larger
 /// CAP_SAMPLERS needs another layout).
 #[test]
@@ -1215,8 +1216,11 @@ fn the_lod_key_layout_is_pinned() {
     assert_eq!(LodKey { fixed_depth: 1, ..n }.bits(), u64::from(v3d));
     assert_eq!(LodKey { fixed_depth: 0x8000, ..n }.bits(), if v3d { 1 << 15 } else { 0 });
     assert!(!LodKey { fixed_depth: 1, ..n }.is_none());
-    assert_eq!(LodKey { ret32: 1, ..n }.bits(), 1 << 16);
-    assert_eq!(LodKey { ret32: 0x8000, ..n }.bits(), 1 << 31);
+    assert_eq!(LodKey { ret32: 1, ..n }.bits(), if v3d { 1 << 16 } else { 0 });
+    assert_eq!(LodKey { ret32: 0x8000, ..n }.bits(), if v3d { 1 << 31 } else { 0 });
+    assert_eq!(LodKey { shadow_linear: 1, ..n }.bits(), if v3d { 0 } else { 1 << 16 });
+    assert_eq!(LodKey { shadow_linear: 0x8000, ..n }.bits(), if v3d { 0 } else { 1 << 31 });
+    assert!(!LodKey { shadow_linear: 1, ..n }.is_none());
     assert_eq!(LodKey { mag_switch: 1, ..n }.bits(), 1 << 32);
     assert_eq!(LodKey { mag_switch: 0x8000, ..n }.bits(), 1 << 47);
     assert_eq!(LodKey { cube_noseam: 1, ..n }.bits(), 1 << 48);
@@ -1226,7 +1230,8 @@ fn the_lod_key_layout_is_pinned() {
     let low = 0x8001;
     let k = LodKey {
         mip_free: if v3d { 0 } else { low },
-        ret32: 0x4002,
+        shadow_linear: if v3d { 0 } else { 0x4002 },
+        ret32: if v3d { 0x4002 } else { 0 },
         mag_switch: 0x8003,
         sample_kill: true,
         cube_noseam: 0x4005,
@@ -1234,7 +1239,7 @@ fn the_lod_key_layout_is_pinned() {
     };
     assert_eq!(LodKey::from_bits(k.bits()), k);
     assert_eq!(
-        LodKey { mip_free: 1 << 16, ret32: 1 << 16, fixed_depth: 1 << 16, ..n }.bits(),
+        LodKey { mip_free: 1 << 16, shadow_linear: 1 << 16, ret32: 1 << 16, fixed_depth: 1 << 16, ..n }.bits(),
         0,
         "bindings 16 and up are not keyed"
     );
@@ -1274,7 +1279,15 @@ fn the_sensitivity_names_the_look_ups_the_key_can_change() {
     let es2 = u32::from(crate::REPORT_ES2);
     assert_eq!(
         sensitivity(&vs),
-        LodKey { mip_free: 0, mag_switch: es2, sample_kill: false, ret32: 0, cube_noseam: 0, fixed_depth: 0 }
+        LodKey {
+            mip_free: 0,
+            shadow_linear: 0,
+            mag_switch: es2,
+            sample_kill: false,
+            ret32: 0,
+            cube_noseam: 0,
+            fixed_depth: 0
+        }
     );
     let plain = compile_out(SHC_STAGE_FRAGMENT, FS_READS_V);
     /* the PowerVR's fragment shaders are all sensitive to the sample
@@ -1286,7 +1299,15 @@ fn the_sensitivity_names_the_look_ups_the_key_can_change() {
         let fs = compile_out(SHC_STAGE_FRAGMENT, FS_SAMPLES_UV);
         assert_eq!(
             sensitivity(&fs),
-            LodKey { mip_free: 1, mag_switch: 0, sample_kill: true, ret32: 0, cube_noseam: 0, fixed_depth: 0 }
+            LodKey {
+                mip_free: 1,
+                shadow_linear: 0,
+                mag_switch: 0,
+                sample_kill: true,
+                ret32: 0,
+                cube_noseam: 0,
+                fixed_depth: 0
+            }
         );
         crate::shaderc::shc_set_lod_variants(0, -1);
         assert_eq!(sensitivity(&fs), LodKey { sample_kill: true, ..LodKey::NONE }, "switch (a) off");
@@ -1343,33 +1364,43 @@ fn a_sample_kill_variant_carries_the_discard_epilogue() {
     release(&d);
 }
 
-/// What a `sampler2DShadow` look-up costs, in instruction groups, with
-/// one and with five look-ups (a PCF shadow, as three.js writes it), in
-/// the base program and in the variant for a sampler with one level to
-/// read (`LodKey::mip_free`). Each compare is `alphatst`, its `wdf` and a
-/// `psel` (`powervr::select` `shadow_compare`); the variant gathers one
-/// footprint at the base level with no level of detail (`pcf_taps`). The
-/// first look-up's coordinate is a varying, which the exact gradients
-/// already made sensitive; a look-up at a computed coordinate is sensitive
-/// for its shadow compare alone (`pcf_reads_levels`).
+/// What a `sampler2DShadow` look-up costs, in instruction groups and
+/// `smp`s, with one and with five look-ups (a PCF shadow, as three.js
+/// writes it), in the base program and in the two variants for a sampler
+/// with one level to read and one filter (`LodKey::mip_free`, and
+/// `LodKey::shadow_linear` for LINEAR). Each compare is `alphatst`, its
+/// `wdf` and a `psel` (`powervr::select` `shadow_compare`). The NEAREST
+/// variant is the plain sample and its one compare; the LINEAR variant is
+/// one gathered footprint at the base level and its four compares, with no
+/// plain sample, no level of detail and no select on sampler meta dword
+/// 13 or on the compare mode (`shadow_filter`). The first look-up's
+/// coordinate is a varying, which the exact gradients already made
+/// sensitive; a look-up at a computed coordinate is sensitive for its
+/// shadow compare alone (`pcf_reads_levels`).
 ///
 /// Before (main at bab76aaa8e: 15 ALU groups a compare, and the variant
 /// only dropped the depth sample's gradients): 334 and 1374 groups in the
 /// base, 308 and 1348 in the variant, and no sensitivity for the look-up
-/// at a computed coordinate.
+/// at a computed coordinate. Before `shadow_linear` (both filters read when
+/// the shader runs, the plain sample beside the gather): 118 groups and 2
+/// samples, and 434 groups and 10 samples, for either filter.
 /// ES 3.00 shaders: a build that reports ES 2.0 refuses them.
 #[cfg(all(feature = "gpu-powervr", not(feature = "report-es2")))]
 #[test]
 fn a_shadow_look_up_costs_its_compares_and_the_levels_it_reads() {
     let _serial = test_lock();
-    let groups = |sh: &ShcShader| {
+    /* (groups, samples) */
+    let cost = |sh: &ShcShader| {
         let bytes: Vec<u8> = code_of(sh).iter().flat_map(|w| w.to_le_bytes()).collect();
-        let (mut n, mut off) = (0usize, 0usize);
+        let (mut n, mut smp, mut off) = (0usize, 0usize, 0usize);
         while off < bytes.len() {
-            off += crate::shaderc::online::powervr::decode::decode_group(&bytes, off).expect("decodes").total;
+            let g = crate::shaderc::online::powervr::decode::decode_group(&bytes, off).expect("decodes");
+            let ops = |(_, phase, r)| crate::shaderc::online::powervr::isa::ops_for(r, phase).any(|o| o.name == "smp");
+            smp += usize::from(g.instrs().any(ops));
+            off += g.total;
             n += 1;
         }
-        n
+        (n, smp)
     };
     let head = "#version 300 es\nprecision highp float;\nuniform highp sampler2DShadow s;\nin vec4 v;\n\
                 out vec4 o;\nvoid main() {\n";
@@ -1378,16 +1409,24 @@ fn a_shadow_look_up_costs_its_compares_and_the_levels_it_reads() {
                 r += texture(s, v.xyz + vec3(0.001, 0.0, 0.0));\nr += texture(s, v.xyz - vec3(0.001, 0.0, 0.0));\n\
                 r += texture(s, v.xyz + vec3(0.0, 0.001, 0.0));\nr += texture(s, v.xyz - vec3(0.0, 0.001, 0.0));\n\
                 o = vec4(r * 0.2);\n";
+    let nearest = LodKey { mip_free: 1, ..LodKey::NONE };
+    let linear = LodKey { mip_free: 1, shadow_linear: 1, ..LodKey::NONE };
     let mut got = Vec::new();
     for body in [one, five] {
         let fs = compile_out(SHC_STAGE_FRAGMENT, &std::format!("{head}{body}}}\n"));
-        assert_eq!(sensitivity(&fs).mip_free, 1, "a shadow look-up is sensitive to the levels the sampler has");
-        let v = sampler_variant(&fs, LodKey { mip_free: 1, ..LodKey::NONE });
-        got.push((groups(&fs), groups(&v)));
-        release(&v);
+        let sense = sensitivity(&fs);
+        assert_eq!((sense.mip_free, sense.shadow_linear), (1, 1), "a shadow look-up is sensitive to its sampler");
+        let (n, l) = (sampler_variant(&fs, nearest), sampler_variant(&fs, linear));
+        got.push((cost(&fs), cost(&n), cost(&l)));
+        release(&l);
+        release(&n);
         release(&fs);
     }
-    assert_eq!(got, [(269, 118), (1057, 434)], "groups (base, one level) for one and five look-ups");
+    assert_eq!(
+        got,
+        [((269, 3), (46, 1), (92, 1)), ((1057, 15), (117, 5), (327, 5))],
+        "(groups, samples) of the base, NEAREST and LINEAR programs, for one and five look-ups"
+    );
     let fs = compile_out(SHC_STAGE_FRAGMENT, &std::format!("{head}o = vec4(texture(s, v.xyz * 0.5));\n}}\n"));
     assert_eq!(sensitivity(&fs).mip_free, 1, "a look-up at a computed coordinate");
     release(&fs);
@@ -1489,7 +1528,15 @@ fn a_mag_switch_variant_remaps_the_level_and_keeps_the_layout() {
     assert_eq!(rc, 0);
     let lv = sampler_variant(
         &linked,
-        LodKey { mip_free: 0, mag_switch: 1, sample_kill: false, ret32: 0, cube_noseam: 0, fixed_depth: 0 },
+        LodKey {
+            mip_free: 0,
+            shadow_linear: 0,
+            mag_switch: 1,
+            sample_kill: false,
+            ret32: 0,
+            cube_noseam: 0,
+            fixed_depth: 0,
+        },
     );
     let loc = |s: &ShcShader| s.attribs[..s.num_attribs as usize].iter().map(|a| a.location).collect::<Vec<_>>();
     assert_eq!(loc(&lv), loc(&linked), "the map's locations");

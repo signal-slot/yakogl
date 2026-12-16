@@ -223,11 +223,25 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
 /// Is the compile in progress the sampler-state variant in which binding
 /// `sampler` has one level to read (`shaderc::LodKey::mip_free`)? For a
 /// shadow sampler the key also says that its minification and
-/// magnification filters are the same within a level (the GL core's
-/// `stage_lod_key`), so the level of detail cannot change a texel of the
-/// compare per texel either ([`Sel::pcf_taps`]).
+/// magnification filters are the same within a level and that the compare
+/// mode is on (the GL core's `stage_lod_key`), so the level of detail cannot
+/// change a texel of the compare per texel either ([`Sel::pcf_taps`]), and
+/// [`shadow_filter`] says which filter it is.
 fn mip_free(sampler: u8) -> bool {
     sampler < 32 && crate::shaderc::compile_lod_key().mip_free & (1 << sampler) != 0
+}
+
+/// The filter within the level of a shadow look-up of `sampler`, when the
+/// compile's key says it: [`mip_free`] at a shadow binding also says that
+/// the minification and magnification filters are the same and that the
+/// compare mode is on (the GL core's `stage_lod_key`), and
+/// `shaderc::LodKey::shadow_linear` which filter that is. `Some(true)`:
+/// LINEAR, the compare per texel of one footprint is the look-up;
+/// `Some(false)`: NEAREST, the one texel the TPU samples, compared. `None`:
+/// the sampler's meta words say it when the shader runs
+/// ([`Sel::shadow_compare`]).
+fn shadow_filter(sampler: u8) -> Option<bool> {
+    mip_free(sampler).then(|| crate::shaderc::compile_lod_key().shadow_linear & (1 << sampler) != 0)
 }
 
 /// Is `op` a shadow look-up whose compare per texel takes the level(s) the
@@ -405,8 +419,9 @@ type UvGradients = [[SelSrc; 2]; 2];
 /// What a shadow look-up's compare per texel reads ([`Sel::pcf_taps`]):
 /// the footprints gathered at the two levels (the same one twice unless a
 /// MIPMAP_LINEAR filter blends), those levels as integers, the blend
-/// weight of the second, whether the filter within the level is NEAREST,
-/// and the coordinate the footprints are at. A cube's ([`Sel::pcf_cube_taps`])
+/// weight of the second, whether the filter within the level is NEAREST
+/// (`None`: LINEAR, as the key says, [`shadow_filter`]), and the
+/// coordinate the footprints are at. A cube's ([`Sel::pcf_cube_taps`])
 /// also says which tap of each footprint is past a corner of the face, and
 /// its face is square: the level's width both ways.
 ///
@@ -417,7 +432,7 @@ struct Pcf {
     corners: Option<[[SelSrc; 4]; 2]>,
     levels: [SelSrc; 2],
     t: Option<SelSrc>,
-    nearest: SelSrc,
+    nearest: Option<SelSrc>,
     uv: [SelSrc; 2],
     square: bool,
 }
@@ -2045,7 +2060,9 @@ impl<'a> Sel<'a> {
              * (docs/es3/pvr-2darray.md section 7.2). Which of the
              * two the pixel takes, and the filter, are the sampler's to say
              * when the shader runs (sampler meta dword 13, the back end's
-             * `shadow_filter_word`), so one program serves every filter. */
+             * `shadow_filter_word`), so one program serves every filter --
+             * unless the draw's key says the filter (`shadow_filter`), and
+             * the variant has that filter's look-up alone. */
             ir::Op::Tex {
                 dim: dim @ (ir::TexDim::D2 | ir::TexDim::Cube | ir::TexDim::D2Array),
                 shadow: true,
@@ -2056,13 +2073,23 @@ impl<'a> Sel<'a> {
                 lod,
                 offset,
             } if self.tex_dst.is_none() && (!proj || dim == ir::TexDim::D2) => {
-                let depth = VReg(self.next_vreg);
-                self.next_vreg += LANES;
-                let plain = ir::Op::Tex { dim, shadow: false, proj, ret: ir::ScalarType::F32, sampler, coord, lod, offset };
-                self.tex_dst = Some(depth);
-                let sampled = self.instr(id, &plain);
-                self.tex_dst = None;
-                sampled?;
+                /* the key may say the filter (`shadow_filter`): then only
+                 * its look-up, the plain sample for NEAREST and the compare
+                 * per texel for LINEAR */
+                let filter = shadow_filter(sampler);
+                let depth = if filter == Some(true) {
+                    None
+                } else {
+                    let depth = VReg(self.next_vreg);
+                    self.next_vreg += LANES;
+                    let plain =
+                        ir::Op::Tex { dim, shadow: false, proj, ret: ir::ScalarType::F32, sampler, coord, lod, offset };
+                    self.tex_dst = Some(depth);
+                    let sampled = self.instr(id, &plain);
+                    self.tex_dst = None;
+                    sampled?;
+                    Some(SelSrc::Virtual { v: depth, mods: Mods::default() })
+                };
                 /* textureProj on a 2D shadow sampler: the reference is
                  * divided too (r / q, ES 3.00 8.8), as the plain look-up's
                  * coordinates are */
@@ -2072,6 +2099,7 @@ impl<'a> Sel<'a> {
                     _ => self.src(coord, 3)?,
                 };
                 let pcf = match dim {
+                    _ if filter == Some(false) => None,
                     ir::TexDim::D2 => {
                         let [u, v, _] = self.tex_coords(coord, 2, proj)?;
                         Some(self.pcf_taps(sampler, lod, [u, v], [u, v], None, None, offset)?)
@@ -2098,7 +2126,7 @@ impl<'a> Sel<'a> {
                     ir::TexDim::Cube => Some(self.pcf_cube_taps(sampler, lod, coord)?),
                     _ => None,
                 };
-                self.shadow_compare(id, sampler, SelSrc::Virtual { v: depth, mods: Mods::default() }, reference, pcf)
+                self.shadow_compare(id, sampler, depth, reference, pcf, filter.is_some())
             }
             ir::Op::Tex { .. } => Err(SelectError::Unsupported(
                 "a texture fetch no GLSL ES 3.00 function makes (a projective cube or array, an offset on a cube), is not selected",
@@ -3502,13 +3530,20 @@ impl<'a> Sel<'a> {
     /// unwrapped u). Taken when sampler meta dword 13 bit 0 says so
     /// (`PCO_SAMPLER_META_RSVD0`, which pco never reads; the back end's
     /// `shadow_filter_word`), else the filtered depth's compare.
+    ///
+    /// `keyed`: the compile's key says the filter ([`shadow_filter`]) and
+    /// that the compare mode is on. Then the look-up has one of `d` (NEAREST)
+    /// and `pcf` (LINEAR, `nearest` `None`), and neither dword 13 nor bit 4
+    /// is read. Else it has both, and `d` is also the result when the
+    /// compare mode is NONE.
     fn shadow_compare(
         &mut self,
         id: ir::InstrId,
         sampler: u8,
-        d: SelSrc,
+        d: Option<SelSrc>,
         r: SelSrc,
         pcf: Option<Pcf>,
+        keyed: bool,
     ) -> Result<(), SelectError> {
         use ir::AluOp::{Bcsel, Fadd, Ffma, Fle, Fmax, Fmin, Fmul, I2f, Iand, Ine};
         let imm = |x: u32| Some(SelSrc::Imm(x));
@@ -3539,7 +3574,11 @@ impl<'a> Sel<'a> {
             s.emit(SelGroup { op: SelOp::WaitData, ty: OpType::F32, dst: None, srcs: [None; 3] })?;
             s.fresh_typed(SelOp::Machine(MachineOp::PselOne), OpType::F32, [None; 3])
         };
-        let mut compared = compare(self, d)?;
+        let plain = match d {
+            Some(d) => Some(compare(self, d)?),
+            None => None,
+        };
+        let mut per_texel = None;
         if let Some(Pcf { taps, corners, levels, t, nearest, uv: [u, v], square }) = pcf {
             /* mix(a, b, t) = ffma(t, b - a, a), as the front end lowers it */
             let mix = |s: &mut Self, a: SelSrc, b: SelSrc, t: SelSrc| -> Result<SelSrc, SelectError> {
@@ -3573,7 +3612,8 @@ impl<'a> Sel<'a> {
                  * the level (the layer's for a native array, the stacked
                  * image's for a stacked one, the face's width both ways for
                  * a cube); fract(x) = x - floor(x), floor a source modifier
-                 * on this machine; 0 or 1 for NEAREST */
+                 * on this machine; 0 or 1 for NEAREST (`nearest` `None`:
+                 * LINEAR, the key says so) */
                 let [w, h] = self.tex_size_2d(sampler, level)?;
                 let h = if square { w } else { h };
                 let mut fr = [SelSrc::Imm(0); 2];
@@ -3582,22 +3622,40 @@ impl<'a> Sel<'a> {
                     let s = g(self, Ffma, [Some(coord), Some(nf), f(-0.5)])?;
                     let fl = self.modified(s, Mods { neg: true, abs: false, flr: true })?;
                     let fract = g(self, Fadd, [Some(s), Some(fl), None])?;
-                    let upper = g(self, Fle, [f(0.5), Some(fract), None])?;
-                    let step = g(self, Bcsel, [Some(upper), f(1.0), f(0.0)])?;
-                    fr[axis] = g(self, Bcsel, [Some(nearest), Some(step), Some(fract)])?;
+                    fr[axis] = match nearest {
+                        Some(nearest) => {
+                            let upper = g(self, Fle, [f(0.5), Some(fract), None])?;
+                            let step = g(self, Bcsel, [Some(upper), f(1.0), f(0.0)])?;
+                            g(self, Bcsel, [Some(nearest), Some(step), Some(fract)])?
+                        }
+                        None => fract,
+                    };
                 }
                 let x0 = mix(self, c[0], c[1], fr[0])?;
                 let x1 = mix(self, c[2], c[3], fr[0])?;
                 at_level[k] = mix(self, x0, x1, fr[1])?;
             }
-            let pcf = match t {
+            per_texel = Some(match t {
                 Some(t) => mix(self, at_level[0], at_level[1], t)?,
                 None => at_level[0],
+            });
+        }
+        let dst = Some(SelDst::Virtual(Self::reg(ir::ValueId(id.0), 0)));
+        if keyed {
+            /* the key's one look-up, and the compare mode is on */
+            let Some(compared) = plain.or(per_texel) else {
+                return Err(SelectError::Unsupported("a keyed shadow look-up with neither a sample nor a footprint"));
             };
+            return self.emit(SelGroup { op: SelOp::Copy, ty: OpType::F32, dst, srcs: [Some(compared), None, None] });
+        }
+        let (Some(d), Some(mut compared)) = (d, plain) else {
+            return Err(SelectError::Unsupported("a shadow look-up without its depth sample"));
+        };
+        if let Some(pcf) = per_texel {
             let meta = word(self, 13)?;
             let pcf_bit = g(self, Iand, [Some(meta), imm(1), None])?;
-            let per_texel = g(self, Ine, [Some(pcf_bit), imm(0), None])?;
-            compared = g(self, Bcsel, [Some(per_texel), Some(pcf), Some(compared)])?;
+            let on = g(self, Ine, [Some(pcf_bit), imm(0), None])?;
+            compared = g(self, Bcsel, [Some(on), Some(pcf), Some(compared)])?;
         }
         /* bit 4: TEXTURE_COMPARE_MODE is NONE, and "r = Dt" (3.8.15.1) */
         let off_bit = g(self, Iand, [Some(op), imm(16), None])?;
@@ -3605,7 +3663,7 @@ impl<'a> Sel<'a> {
         self.emit(SelGroup {
             op: SelOp::Alu(Bcsel),
             ty: op_type(Bcsel),
-            dst: Some(SelDst::Virtual(Self::reg(ir::ValueId(id.0), 0))),
+            dst,
             srcs: [Some(off), Some(d), Some(compared)],
         })
     }
@@ -3655,7 +3713,7 @@ impl<'a> Sel<'a> {
         let g = |s: &mut Self, op: ir::AluOp, x: [Option<SelSrc>; 3]| s.fresh_typed(SelOp::Alu(op), op_type(op), x);
         let ([d1, d2], t, nearest) = if mip_free(sampler) {
             /* one level, the base: no level of detail to compute */
-            ([SelSrc::Imm(0); 2], None, self.pcf_one_level_nearest(sampler)?)
+            ([SelSrc::Imm(0); 2], None, None)
         } else {
             let grads = match lod {
                 ir::TexLod::Grad { ddx, ddy } => {
@@ -3688,7 +3746,7 @@ impl<'a> Sel<'a> {
                 Ok([wf, hf])
             })?;
             let (d, t, nearest) = self.pcf_levels(sampler, lambda)?;
-            (d, Some(t), nearest)
+            (d, Some(t), Some(nearest))
         };
         let n = if t.is_some() { 2 } else { 1 };
 
@@ -3814,17 +3872,6 @@ impl<'a> Sel<'a> {
         Ok(([d1, d2], t, nearest))
     }
 
-    /// [`Self::pcf_levels`]' NEAREST flag for a sampler with one level to
-    /// read ([`mip_free`]). The key says its minification and magnification
-    /// filters are the same within the level, so the magnification bit
-    /// (sampler meta dword 13 bit 1) says it at any level of detail.
-    fn pcf_one_level_nearest(&mut self, sampler: u8) -> Result<SelSrc, SelectError> {
-        use ir::AluOp::{Iand, Ine};
-        let meta = self.fresh_group(SelOp::TexWord { binding: sampler, word: 13 }, [None; 3])?;
-        let x = self.fresh_typed(SelOp::Alu(Iand), op_type(Iand), [Some(meta), Some(SelSrc::Imm(2)), None])?;
-        self.fresh_typed(SelOp::Alu(Ine), op_type(Ine), [Some(x), Some(SelSrc::Imm(0)), None])
-    }
-
     /// The footprints a cube shadow look-up's compare per texel weighs
     /// ([`Self::shadow_compare`]), seamless as ES 3.0 filters a cube and as
     /// dEQP's reference compares one (texref.rs `sample_cube_compare`):
@@ -3883,7 +3930,7 @@ impl<'a> Sel<'a> {
         };
         let (face, st, grads) = self.cube_face(d, dd)?;
         let ([d1, d2], t, nearest) = if one {
-            ([SelSrc::Imm(0); 2], None, self.pcf_one_level_nearest(sampler)?)
+            ([SelSrc::Imm(0); 2], None, None)
         } else {
             let lambda = self.pcf_lambda(lod, grads, |s| {
                 let [w, _] = s.tex_size_2d(sampler, SelSrc::Imm(0))?;
@@ -3891,7 +3938,7 @@ impl<'a> Sel<'a> {
                 Ok([wf, wf])
             })?;
             let (d, t, nearest) = self.pcf_levels(sampler, lambda)?;
-            (d, Some(t), nearest)
+            (d, Some(t), Some(nearest))
         };
         let n = if t.is_some() { 2 } else { 1 };
         let native = crate::shaderc::native_cube_enabled();
@@ -6736,6 +6783,34 @@ void main() {{ colour = vec4(0.0); {body} }}
             assert_eq!(got, exp, "projective: reference {refv} against depth 0.5");
             assert!(uv.borrow().iter().all(|&p| p == (0.25, 0.75)), "sampled at s / q, t / q: {:?}", uv.borrow());
         }
+        /* The NEAREST variant (`shadow_filter`: `LodKey::mip_free` without
+         * `shadow_linear` at a shadow binding): the plain sample alone and
+         * its compare, the clamp as in the base program, and neither
+         * dword 13 nor the compare-off bit read (the key says the compare
+         * mode is on, so bit 4 is never set with it). Revert check: without
+         * `shadow_filter` each look-up samples three times, and bit 4 gives
+         * the depth. */
+        struct Back(crate::shaderc::LodKey);
+        impl Drop for Back {
+            fn drop(&mut self) {
+                crate::shaderc::set_compile_lod_key(self.0);
+            }
+        }
+        let _back = Back(crate::shaderc::set_compile_lod_key(crate::shaderc::LodKey {
+            mip_free: 1,
+            ..crate::shaderc::LodKey::NONE
+        }));
+        for refv in [0.25f32, 0.5, 0.75] {
+            uv.borrow_mut().clear();
+            let cases: std::vec::Vec<(u32, f32)> = (0..8u32).map(|b| (b | FIXED, 0.5f32)).collect();
+            let got = run(refv, &cases);
+            let exp: std::vec::Vec<f32> = (0..8).map(|b| want(b, refv, 0.5)).collect();
+            assert_eq!(got, exp, "NEAREST variant: reference {refv} against depth 0.5");
+            assert_eq!(uv.borrow().len(), cases.len(), "NEAREST variant: one sample a look-up");
+        }
+        let got = run(1.5, &[(2 | FIXED, 1.0), (2, 1.0), (4 | FIXED, 1.0), (4, 1.0)]);
+        assert_eq!(got, [1.0, 0.0, 0.0, 1.0], "NEAREST variant: the fixed-point clamp");
+        assert_eq!(run(0.25, &[(16 | 7, 0.625)]), [1.0], "NEAREST variant: bit 4 is not read");
     }
 
     /// A cube and a 2D array shadow look-up select too: the depth through
