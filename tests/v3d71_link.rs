@@ -250,8 +250,17 @@ fn the_7_1_record_has_the_4_2_reflection_and_its_own_words() {
             let l42 = codegen::link_sources(vs.as_bytes(), None, LodKey::NONE, fs.as_bytes(), &[], a, store::keep());
             let (s71, b71) = l71.unwrap_or_else(|e| panic!("{name} 7.1: {e:?}"));
             let (s42, b42) = l42.unwrap_or_else(|e| panic!("{name} 4.2: {e:?}"));
-            assert_eq!((b71.0.len(), b71.1.len()), (b42.0.len(), b42.1.len()), "{name}: the block table");
-            assert_eq!((b71.2[0].len(), b71.2[1].len()), (b42.2[0].len(), b42.2[1].len()), "{name}: uniform rows");
+            assert_eq!(
+                (b71.blocks.len(), b71.members.len()),
+                (b42.blocks.len(), b42.members.len()),
+                "{name}: the block table"
+            );
+            assert_eq!(
+                (b71.rows[0].len(), b71.rows[1].len()),
+                (b42.rows[0].len(), b42.rows[1].len()),
+                "{name}: uniform rows"
+            );
+            assert_eq!(b71.outputs, b42.outputs, "{name}: the fragment outputs");
             (s71, s42)
         })
         .expect("scratch");

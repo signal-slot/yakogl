@@ -124,6 +124,10 @@ pub struct OutputRow<'a> {
     pub components: u8,
     /// Elements of an array output; each takes the next location.
     pub count: u8,
+    /// Declared as an array: `out vec4 o[1]` is one that `count` (1)
+    /// cannot tell from `out vec4 o`, and only an array has elements a name
+    /// such as `o[0]` finds (glGetFragDataLocation).
+    pub is_array: bool,
 }
 
 /// Everything the GL core needs to name a shader's interface.
@@ -537,6 +541,7 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
                         gl_type,
                         components: ty.base.slot_width(),
                         count: fit_u8(count, line, name)?,
+                        is_array: ty.array_len.is_some(),
                     },
                 )?;
                 output_loc += count;
