@@ -4,6 +4,8 @@
 
 commit 05769bf2c24a00a8c69c608c2310c0edab3f807c
 
+Entry 51 ran in the same session (860 begun, 480 pass, 380 fail) but is not part of this slice any more: it was rerun with the console read, and the current record of entry 51 is `../2026-12-14-x2-gles3-05769bf2-rows52-52`, so each entry has one record. Its row, verdict line, cases, console and meta files are removed here; the session text below still speaks of the six rows that ran. This slice is current for entries 52-56.
+
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP.
 
 Run 2026-12-03, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2 (crash-route kexec): the slice
@@ -63,7 +65,6 @@ IMX8MP_BOARD=x2 tools/cts/imx8mp-gles3-board.sh tally $REC
 The rows' lines, in table order (the run order and the four page lines are in `verdicts.txt`). Verbatim from `tools/board.sh x2` (`back_after` is the jump to ssh; `DEV` and "never a row" are board.sh's words, rows here by the owner's decision of 2026-11-27):
 
 ```
-board.sh x2 e51 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0878,017c01e0,00000000 back_after=85s (kexec-dev: a development run, never a row)
 board.sh x2 e52 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0842,000f02a9,00000009 back_after=52s (kexec-dev: a development run, never a row)
 board.sh x2 e53 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08cc,00000086,00000000 back_after=38s (kexec-dev: a development run, never a row)
 board.sh x2 e54 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08d8,00000000,0000008c back_after=38s (kexec-dev: a development run, never a row)
@@ -75,7 +76,6 @@ board.sh x2 e56 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 
 | entry | rc | verdict | resets | back_after | uptime | pages | begun | pass | fail | n.s. | other | none |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| e51 | 0 | done | absent | 85s | - | 0 | 860 | 480 | 380 | 0 | 0 | - |
 | e52 | 0 | done | absent | 52s | - | 4 | 705 | 681 | 15 | 9 | 0 | - |
 | e53 | 0 | done | absent | 38s | - | 0 | 134 | 134 | 0 | 0 | 0 | - |
 | e54 | 0 | done | absent | 38s | - | 0 | 140 | 0 | 0 | 140 | 0 | - |
@@ -87,7 +87,6 @@ board.sh x2 e56 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 The failing names `results.tsv` holds per entry (`imx8mp-gles3-merge.py --notpass` reads them from
 there; the other statuses come from the per-case sources beside it):
 
-- e51: none named
 - e52: 15 failing: dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat; dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64; dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat; dEQP-GLES3.functional.state_query.integers.implementation_color_read_getinteger,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64; dEQP-GLES3.functional.state_query.integers.max_samples_getfloat; dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64; dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat; dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64; dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat; dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger; dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat; dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger; dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat; dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger; dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color
 - e53: none named
 - e54: none named
@@ -115,7 +114,6 @@ entry printed `complete=1`, `0 warnings` and a summary line that agrees with the
 
 ```
 e54 deqp: summary: 140 cases begun, 140 with a result, 0 without   (done: 0 passed, 0 failed, 140 not supported)
-e51 deqp: summary: 860 cases begun, 860 with a result, 0 without   (done: 480 passed, 380 failed, 0 not supported)
 e52 deqp: summary: 705 cases begun, 705 with a result, 0 without   (done: 681 passed, 15 failed, 9 not supported)
 e53 deqp: summary: 134 cases begun, 134 with a result, 0 without   (done: 134 passed, 0 failed, 0 not supported)
 e55 deqp: summary: 126 cases begun, 126 with a result, 0 without   (done: 0 passed, 0 failed, 126 not supported)
@@ -181,19 +179,3 @@ not observed on the X2.
 
 `imx8mp-gles3-merge.py --check` reads the verdict lines above; `results.tsv` and `rows.md` of the
 same tally stand beside this README.
-
-## Console names, 2026-12-13
-
-Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP: one crash-route kexec per entry with tools/board.sh x2 (through tools/cts/imx8mp-gles3-board.sh, `NAMES=0`, `X2_PING=ssh X2_KEEP_KEY=1`), the 05769bf2 table image (sha256 `851891a6`, rebuilt byte-identical from 05769bf2 with stage 1 from VK-GL-CTS `93bca01`), the console of each run read through the console lease and cut with `tools/cts/x2-console-split.py`. The count records are unchanged; the page loop is not used, so the page selector's overlapping bit fields (pages 32 and up) do not matter. `eNN.console.txt` runs from the kernel's jump line to the image's own reset line (`I: sample done (-1): resetting the SoC`); the HH:MM:SS stamps are when the split tool ran, not the board's times. `results.tsv` names every failing case of the entry from its console, and `cases.tsv` is regenerated by `tools/cts/slices.py cases` (it lists only the cases of `tools/cts/gles3-mustpass.txt`; a failing case outside that list is named in `results.tsv` and the console only). `board.sh x2` printed `resets=unread` (no `BOARD_UART`); the recoveries were read from the console instead.
-
-Verdict lines (verbatim from tools/board.sh x2; `back_after` is the jump to ssh):
-
-```
-board.sh x2 e51 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=unread record=594b0878,017c01e0,00000000 back_after=89s
-```
-
-| entry | console result | board time (jump to ssh back included) | GPU recoveries in the console | watchdog stop |
-|---|---|---|---|---|
-| e51 (row 52) | 860 begun, 480 pass, 380 fail | 1 min 36 s | 0 | none |
-
-No `recovering the GPU` or `stall dump` line, no `gc_wdog_arm: FAILED`, `re-init failed` or `deqp: fatal`; each run ended with `deqp: summary: ... 0 without` and the image's own reset.

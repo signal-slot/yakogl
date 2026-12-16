@@ -8,4 +8,4 @@ date=2026-11-16
 result=cases
 listed=notpass
 replaces=2026-11-imx8mp-gles3-x2-05769bf2-rows52-57
-scope=rows 52-57 of tools/cts/imx8mp-gles3-tree.txt (entries 51-56)
+scope=rows 53-57 of tools/cts/imx8mp-gles3-tree.txt (entries 52-56, counted from 0), measured on the Armadillo-X2; entry 51, also run in this session, is kept in the 2026-12-14 rows52-52 slice

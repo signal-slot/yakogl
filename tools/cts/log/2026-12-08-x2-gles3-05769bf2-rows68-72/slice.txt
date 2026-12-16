@@ -7,4 +7,4 @@ commit=05769bf2c24a00a8c69c608c2310c0edab3f807c
 date=2026-12-08
 result=cases
 listed=notpass
-scope=rows 68-72 of tools/cts/imx8mp-gles3-tree.txt (entries 67-71, counted from 0), measured on the Armadillo-X2; entry 66, also run in this session, is kept in the rows58-67 slice
+scope=rows 69-72 of tools/cts/imx8mp-gles3-tree.txt (entries 68-71, counted from 0), measured on the Armadillo-X2; entries 66 and 67, also run in this session, are kept in the rows58-67 slice and the 2026-12-14 rows68-68 slice
