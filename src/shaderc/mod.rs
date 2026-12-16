@@ -610,6 +610,15 @@ pub fn uniform_blocks(sh: &ShcShader) -> ShcBlocks {
     }
 }
 
+/// The ES 3.00 fragment outputs of `sh`, as glGetFragDataLocation reads
+/// them ([`ShcFragOutput`]): from our compiler's record or precompiled row
+/// ([`uniform_blocks`]). Empty for a vertex shader, for an ES 1.00 one and
+/// for an offline table shader (the Mesa reference), whose outputs are not
+/// known.
+pub fn fragment_outputs(sh: &ShcShader) -> &'static [ShcFragOutput] {
+    uniform_blocks(sh).outputs
+}
+
 /// Whether `sh`'s code reads its uniform-block members in place, from the
 /// ranges bound to its blocks (the PowerVR's online compiler,
 /// docs/notes/pvr-ubo-memory-load.md §9), and if so, the dwords of its flat

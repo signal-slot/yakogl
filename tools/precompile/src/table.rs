@@ -60,7 +60,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use yakogl::shaderc::online::backend::RecordView;
 use yakogl::shaderc::{
-    ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcShader, ShcUniform, SHC_STAGE_FRAGMENT,
+    ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcFragOutput, ShcShader, ShcUniform, SHC_STAGE_FRAGMENT,
 };
 
 /// Where a row came from: the job, and the step of it that made the record
@@ -110,6 +110,7 @@ pub struct Row {
     pub members: Vec<ShcBlockMember>,
     pub arrays: Vec<u16>,
     pub unused: Vec<u16>,
+    pub outputs: Vec<ShcFragOutput>,
     pub origin: (Origin, Step),
     code: Vec<u32>,
     uniforms: Vec<ShcUniform>,
@@ -156,6 +157,8 @@ impl Row {
         let blocks: Vec<ShcBlock> = r.blocks.blocks.iter().map(|b| ShcBlock { name: leak(b.name), ..*b }).collect();
         let members: Vec<ShcBlockMember> =
             r.blocks.members.iter().map(|m| ShcBlockMember { name: leak(m.name), ..*m }).collect();
+        let outputs: Vec<ShcFragOutput> =
+            r.blocks.outputs.iter().map(|o| ShcFragOutput { name: leak(o.name), ..*o }).collect();
         /* the row owns everything its shader points at; it is not a record */
         sh.priv_ = core::ptr::null();
         let mut row = Row {
@@ -177,6 +180,7 @@ impl Row {
             members,
             arrays: r.blocks.arrays.to_vec(),
             unused: r.blocks.unused.to_vec(),
+            outputs,
             origin,
             code,
             uniforms,
@@ -769,19 +773,27 @@ fn print_map(m: &ShcAttribMap, ident: &str) -> Result<String, String> {
     Ok(s)
 }
 
-/// `ShcBlocks { ... }` of row `r`: its uniform blocks, inline.
+/// `ShcBlocks { ... }` of row `r`: its uniform blocks and fragment
+/// outputs, inline.
 fn blocks_text(r: &Row) -> String {
-    if r.blocks.is_empty() && r.members.is_empty() && r.arrays.is_empty() && r.unused.is_empty() {
+    if r.blocks.is_empty() && r.members.is_empty() && r.arrays.is_empty() && r.unused.is_empty() && r.outputs.is_empty()
+    {
         return "ShcBlocks::EMPTY".to_string();
     }
     let list = |v: Vec<String>| if v.is_empty() { "&[]".to_string() } else { format!("&[{}]", v.join(", ")) };
     format!(
-        "ShcBlocks {{ blocks: {}, members: {}, arrays: {}, unused: {} }}",
+        "ShcBlocks {{ blocks: {}, members: {}, arrays: {}, unused: {}, outputs: {} }}",
         list(r.blocks.iter().map(print_block).collect()),
         list(r.members.iter().map(print_member).collect()),
         list(r.arrays.iter().map(|a| a.to_string()).collect()),
         list(r.unused.iter().map(|a| a.to_string()).collect()),
+        list(r.outputs.iter().map(print_output).collect()),
     )
+}
+
+fn print_output(o: &ShcFragOutput) -> String {
+    let ShcFragOutput { name, location, array_size } = *o;
+    format!("ShcFragOutput {{ name: \"{}\", location: {location}, array_size: {array_size} }}", rs_str(name))
 }
 
 /// Each column's entry for row `r`, in [`COLUMNS`] order.
@@ -936,9 +948,9 @@ pub fn emit(
             "",
             "#[allow(unused_imports)]",
             "use super::{",
-            "    ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcBlocks, ShcPrecompiledLink,",
-            "    ShcPrecompiledReflection, ShcPrecompiledRow, ShcSource, ShcUniform, ShcVarying, SHC_STAGE_FRAGMENT,",
-            "    SHC_STAGE_VERTEX,",
+            "    ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcBlocks, ShcFragOutput,",
+            "    ShcPrecompiledLink, ShcPrecompiledReflection, ShcPrecompiledRow, ShcSource, ShcUniform, ShcVarying,",
+            "    SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX,",
             "};",
         ]
         .map(String::from),
@@ -1114,6 +1126,7 @@ mod tests {
             members: Vec::new(),
             arrays: Vec::new(),
             unused: Vec::new(),
+            outputs: Vec::new(),
             origin: (Origin::Alone { src: "a.vert".into() }, Step::Compile),
             code: Vec::new(),
             uniforms: Vec::new(),

@@ -653,16 +653,33 @@ pub fn compile(
     compile_linked(stage, glsl, blend_key, &[], scratch, keep)
 }
 
-/// A compile's uniform-block table (`reflect::block_table`) and its uniform
-/// rows (the vertex stage's and the fragment stage's; one of them empty for a
-/// one-stage compile), in the compile's scratch; the online back end copies
-/// what it needs into the keep record next to the shader
+/// What a compile's reflection says that `ShcShader` does not carry, in the
+/// compile's scratch: the uniform-block table (`reflect::block_table`), the
+/// uniform rows (the vertex stage's and the fragment stage's; one of them
+/// empty for a one-stage compile) and the fragment outputs. The online back
+/// end copies what it needs into the keep record next to the shader
 /// (`backend::keep_blocks`).
-pub type Blocks<'s> = (
-    &'s [super::reflect::BlockDesc<'s>],
-    &'s [super::reflect::BlockMember<'s>],
-    [&'s [super::reflect::UniformRow<'s>]; 2],
-);
+#[derive(Clone, Copy)]
+pub struct Blocks<'s> {
+    pub blocks: &'s [super::reflect::BlockDesc<'s>],
+    pub members: &'s [super::reflect::BlockMember<'s>],
+    pub rows: [&'s [super::reflect::UniformRow<'s>]; 2],
+    /// The fragment stage's outputs (empty for a vertex shader).
+    pub outputs: &'s [super::reflect::OutputRow<'s>],
+}
+
+impl<'s> Blocks<'s> {
+    /// One stage's.
+    pub fn of(r: &super::reflect::Reflection<'s>) -> Blocks<'s> {
+        Blocks { blocks: r.blocks, members: r.block_members, rows: [r.uniforms, &[]], outputs: r.outputs }
+    }
+
+    /// A program's (the V3D builds one stage-pair's code at link): the
+    /// fragment stage's blocks and outputs, both stages' uniform rows.
+    pub fn of_program(vs: &super::reflect::Reflection<'s>, fs: &super::reflect::Reflection<'s>) -> Blocks<'s> {
+        Blocks { blocks: fs.blocks, members: fs.block_members, rows: [vs.uniforms, fs.uniforms], outputs: fs.outputs }
+    }
+}
 
 /// [`compile`], for a fragment shader linked to a vertex shader that declares
 /// the varyings in `zero` but never writes them: they read as 0
@@ -900,7 +917,7 @@ fn compile_vivante<'s>(
         .and_then(|l| lower::relocate(scratch, l, src, mark))
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
     let uniforms = reflect::uniform_rows(&lowered.reflection, scratch)?;
-    let blocks = (lowered.reflection.blocks, lowered.reflection.block_members, [lowered.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&lowered.reflection);
     let attrib = |e| CompileError::BackEnd(BackEndError::Attrib(e));
     /* The rows of the block members: their dwords are read from the block's
      * copy in memory, not the constant file (`select::select_blocks`). */
@@ -978,7 +995,7 @@ pub fn compile_linked_blocks<'s>(
         return Err(CompileError::NotImplemented(Stage::CodeGen));
     }
     let l = lower_source(stage, glsl, zero, scratch)?;
-    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&l.reflection);
     /* More attribute locations declared than the V3D has attribute records
      * (16; a matrix takes one a column): which of them alias is known only
      * at link (glBindAttribLocation), so the layout waits for it -- a record
@@ -1038,7 +1055,7 @@ pub fn compile_vs_mapped_blocks<'s>(
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     let l = lower_vertex_mapped(glsl, Some(map), scratch)?;
     let sh = super::v3d_abi::stage_shader(crate::shaderc::SHC_STAGE_VERTEX, &l.module, &l.reflection, scratch, keep)?;
-    Ok((sh, (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]])))
+    Ok((sh, Blocks::of(&l.reflection)))
 }
 
 /// The primitive class a program's binary is built for.
@@ -1147,7 +1164,7 @@ pub fn link_sources<'s>(
     })?;
     let fs = lower_source(crate::shaderc::SHC_STAGE_FRAGMENT, fs_glsl, zero, scratch)?;
     let sh = compile_program(&vs, &fs, ProgramKey { vs_lod: vs_key, ..ProgramKey::LINK }, scratch, keep)?;
-    Ok((sh, (fs.reflection.blocks, fs.reflection.block_members, [vs.reflection.uniforms, fs.reflection.uniforms])))
+    Ok((sh, Blocks::of_program(&vs.reflection, &fs.reflection)))
 }
 
 /// The PowerVR build: the USC chain (`powervr::chain`). A vertex shader goes
@@ -1311,7 +1328,7 @@ fn compile_powervr<'s>(
     } else {
         compile_fragment_for(&lowered.module, &lowered.reflection, scratch, blend_key)
     };
-    let blocks = (lowered.reflection.blocks, lowered.reflection.block_members, [lowered.reflection.uniforms, &[][..]]);
+    let blocks = Blocks::of(&lowered.reflection);
     match r {
         Ok(sh) => Ok((sh, blocks)),
         /* Too many attributes for one location's registers each: the link
