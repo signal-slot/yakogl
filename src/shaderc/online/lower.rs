@@ -5030,7 +5030,19 @@ impl<'a> Lower<'_, 'a> {
                             && r.name.starts_with(prefix)
                             && matches!(r.name.as_bytes()[prefix.len()], b'.' | b'['))
                 };
-                if !self.reflection.uniforms.iter().any(names_row) {
+                /* `m[k]` of an array of samplers names no row of its own:
+                 * the array is ONE row `m`, element k at binding + k
+                 * (`reflect::sampler_row`), which `operand` reads when the
+                 * body samples the parameter. three.js passes its shadow
+                 * maps so: `getShadow(directionalShadowMap[0], ...)`. */
+                let element_of_array = |r: &reflect::UniformRow<'_>| {
+                    split_element(prefix).is_some_and(|(row, _)| r.name == row && r.dword_off == reflect::NO_BLOCK)
+                };
+                if let Some(r) = self.reflection.uniforms.iter().find(|r| element_of_array(r)) {
+                    if split_element(prefix).is_some_and(|(_, k)| k >= u32::from(r.array_len)) {
+                        return Err(self.err("[]", "index out of range"));
+                    }
+                } else if !self.reflection.uniforms.iter().any(names_row) {
                     return Err(self.err(name, "a sampler argument chosen at run time is not lowered yet"));
                 }
                 /* A member that is not a sampler may still be assigned in
@@ -16384,6 +16396,58 @@ mod sampler_param_tests {
             &format!("{h}uniform S u[2];\nvec4 g(sampler2D t) {{ return texture2D(t, vec2(0.5)); }}\nvec4 f(S a) {{ return g(a.source); }}\nvoid main() {{ gl_FragColor = f(u[1]) + g(z); }}"),
             &["u[1].source", "z"],
         );
+    }
+
+    /// An element of an array of samplers as the argument (issue #29115,
+    /// three.js `getShadow(directionalShadowMap[0], ...)`): the parameter
+    /// samples element k of the one row `m`, binding + k. A second sampler
+    /// `z` comes first, so `m` does not start at binding 0. Element 0 and a
+    /// shadow sampler as well, and an index past the array is refused.
+    ///
+    /// Revert check: without `element_of_array` in `inline`, every shader
+    /// here is refused with "a sampler argument chosen at run time is not
+    /// lowered yet".
+    #[test]
+    fn an_element_of_a_sampler_array_is_a_sampler_argument() {
+        let compile = |src: &str| -> Result<(std::vec::Vec<u8>, u8, u8), std::string::String> {
+            let mut buf = [0u8; 1 << 19];
+            let a = Arena::new(&mut buf);
+            let l = compile_to_ir(&a, Stage::Fragment, src).map_err(|e| e.msg.to_string())?;
+            let got = l
+                .module
+                .instrs
+                .iter()
+                .filter_map(|o| match o {
+                    Op::Tex { sampler, .. } => Some(*sampler),
+                    _ => None,
+                })
+                .collect();
+            let binding = |n: &str| l.reflection.uniforms.iter().find(|u| u.name == n).unwrap().binding;
+            Ok((got, binding("m"), binding("z")))
+        };
+        /* ES 1.00, which every build compiles (a report-es2 build refuses
+         * ES 3.00); the rule is the same in both languages */
+        let h = "precision mediump float;\nuniform sampler2D z;\nvarying vec4 c;\n";
+        let (got, m, z) = compile(&format!(
+            "{h}uniform sampler2D m[3];\nfloat f(sampler2D s, vec2 uv) {{ return texture2D(s, uv).r; }}\nvoid main() {{ gl_FragColor = vec4(f(m[2], c.xy) + f(m[0], c.zw) + texture2D(z, c.xy).r); }}"
+        ))
+        .expect("compiles");
+        assert_eq!(got, [m + 2, m, z]);
+        assert_ne!(m, 0, "m starts past z");
+        /* a shadow sampler is ES 3.00's */
+        if !cfg!(feature = "report-es2") {
+            let h = "#version 300 es\nprecision mediump float;\nuniform sampler2D z;\nin vec4 c;\nout vec4 o;\n";
+            let (got, m, z) = compile(&format!(
+                "{h}uniform mediump sampler2DShadow m[1];\nfloat f(mediump sampler2DShadow s, vec3 uv) {{ return texture(s, uv); }}\nvoid main() {{ o = vec4(f(m[0], c.xyz) + texture(z, c.xy).r); }}"
+            ))
+            .expect("compiles");
+            assert_eq!(got, [m, z]);
+        }
+        let e = compile(&format!(
+            "{h}uniform sampler2D m[2];\nfloat f(sampler2D s, vec2 uv) {{ return texture2D(s, uv).r; }}\nvoid main() {{ gl_FragColor = vec4(f(m[2], c.xy) + texture2D(z, c.xy).r); }}"
+        ))
+        .expect_err("past the array");
+        assert!(e.contains("out of range"), "{e}");
     }
 
     /// A struct holding a sampler has other members, read as the argument
