@@ -199,7 +199,7 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
     /* a sampler-state variant for a sampler with no mipmap filter: the
      * level cannot change a texel, so the TPU's own is exact
      * (`shaderc::LodKey::mip_free`) */
-    if sampler < 32 && crate::shaderc::compile_lod_key().mip_free & (1 << sampler) != 0 {
+    if mip_free(sampler) {
         return None;
     }
     let n = match dim {
@@ -218,6 +218,32 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
     };
     let d = m.inputs.iter().find(|d| d.kind == ir::IoKind::Varying && d.location == loc)?;
     matches!(d.interp, ir::INTERP_SMOOTH | ir::INTERP_CENTROID).then_some(n)
+}
+
+/// Is the compile in progress the sampler-state variant in which binding
+/// `sampler` has one level to read (`shaderc::LodKey::mip_free`)? For a
+/// shadow sampler the key also says that its minification and
+/// magnification filters are the same within a level (the GL core's
+/// `stage_lod_key`), so the level of detail cannot change a texel of the
+/// compare per texel either ([`Sel::pcf_taps`]).
+fn mip_free(sampler: u8) -> bool {
+    sampler < 32 && crate::shaderc::compile_lod_key().mip_free & (1 << sampler) != 0
+}
+
+/// Is `op` a shadow look-up whose compare per texel takes the level(s) the
+/// sampler's filter reads ([`Sel::pcf_taps`], [`Sel::pcf_cube_taps`]), so
+/// that a sampler with one level to read ([`mip_free`]) makes it smaller?
+/// Asked by the online back end for the look-up's sensitivity.
+pub fn pcf_reads_levels(op: &ir::Op) -> bool {
+    matches!(
+        *op,
+        ir::Op::Tex {
+            dim: ir::TexDim::D2 | ir::TexDim::Cube | ir::TexDim::D2Array,
+            shadow: true,
+            ret: ir::ScalarType::F32,
+            ..
+        }
+    )
 }
 
 /// Does this fragment shader sample with exact plane gradients, so that a
@@ -383,11 +409,14 @@ type UvGradients = [[SelSrc; 2]; 2];
 /// and the coordinate the footprints are at. A cube's ([`Sel::pcf_cube_taps`])
 /// also says which tap of each footprint is past a corner of the face, and
 /// its face is square: the level's width both ways.
+///
+/// `t` is `None` when the sampler has one level to read
+/// ([`mip_free`]): then only the first footprint and level are filled.
 struct Pcf {
     taps: [[SelSrc; 4]; 2],
     corners: Option<[[SelSrc; 4]; 2]>,
     levels: [SelSrc; 2],
-    t: SelSrc,
+    t: Option<SelSrc>,
     nearest: SelSrc,
     uv: [SelSrc; 2],
     square: bool,
@@ -3481,7 +3510,7 @@ impl<'a> Sel<'a> {
         r: SelSrc,
         pcf: Option<Pcf>,
     ) -> Result<(), SelectError> {
-        use ir::AluOp::{Bcsel, Fadd, Feq, Ffma, Fle, Flt, Fmax, Fmin, Fmul, I2f, Iand, Ine, Ior};
+        use ir::AluOp::{Bcsel, Fadd, Ffma, Fle, Fmax, Fmin, Fmul, I2f, Iand, Ine};
         let imm = |x: u32| Some(SelSrc::Imm(x));
         let f = |x: f32| Some(SelSrc::Imm(x.to_bits()));
         let g = |s: &mut Self, op: ir::AluOp, x: [Option<SelSrc>; 3]| s.fresh_typed(SelOp::Alu(op), op_type(op), x);
@@ -3493,23 +3522,22 @@ impl<'a> Sel<'a> {
         let lo = g(self, Fmax, [Some(r), f(0.0), None])?;
         let clamped = g(self, Fmin, [Some(lo), f(1.0), None])?;
         let r = g(self, Bcsel, [Some(fixed), Some(clamped), Some(r)])?;
+        /* the compare function alone: `alphatst` reads bits 0..2 as a
+         * VkCompareOp, and bits 3 and 4 are ours */
+        let func = g(self, Iand, [Some(op), imm(7), None])?;
 
-        /* 1.0 when `r OP depth` holds, else 0.0 */
+        /* 1.0 when `r OP depth` holds, else 0.0, as pco compares
+         * (pco_nir_tex.c lower_tex_shadow, pco_trans_nir.c lower_alphatst):
+         * `alphatst` sets p0, the `wdf` it needs, `psel` reads p0 */
         let compare = |s: &mut Self, depth: SelSrc| -> Result<SelSrc, SelectError> {
-            let less = g(s, Flt, [Some(r), Some(depth), None])?;
-            let equal = g(s, Feq, [Some(r), Some(depth), None])?;
-            let greater = g(s, Flt, [Some(depth), Some(r), None])?;
-            let mut any = None;
-            for (holds, bit) in [(less, 1u32), (equal, 2), (greater, 4)] {
-                let wanted = g(s, Iand, [Some(op), imm(bit), None])?;
-                let hit = g(s, Bcsel, [Some(holds), Some(wanted), imm(0)])?;
-                any = Some(match any {
-                    None => hit,
-                    Some(acc) => g(s, Ior, [Some(acc), Some(hit), None])?,
-                });
-            }
-            let pass = g(s, Ine, [any, imm(0), None])?;
-            g(s, Bcsel, [Some(pass), f(1.0), f(0.0)])
+            s.emit(SelGroup {
+                op: SelOp::Machine(MachineOp::AlphaTst),
+                ty: OpType::F32,
+                dst: None,
+                srcs: [Some(depth), Some(r), Some(func)],
+            })?;
+            s.emit(SelGroup { op: SelOp::WaitData, ty: OpType::F32, dst: None, srcs: [None; 3] })?;
+            s.fresh_typed(SelOp::Machine(MachineOp::PselOne), OpType::F32, [None; 3])
         };
         let mut compared = compare(self, d)?;
         if let Some(Pcf { taps, corners, levels, t, nearest, uv: [u, v], square }) = pcf {
@@ -3520,7 +3548,8 @@ impl<'a> Sel<'a> {
                 g(s, Ffma, [Some(t), Some(d), Some(a)])
             };
             let mut at_level = [SelSrc::Imm(0); 2];
-            for (k, (taps, level)) in taps.into_iter().zip(levels).enumerate() {
+            let n = if t.is_some() { 2 } else { 1 };
+            for (k, (taps, level)) in taps.into_iter().zip(levels).enumerate().take(n) {
                 /* the four compares: (i0, j0), (i1, j0), (i0, j1), (i1, j1) */
                 let mut c = [SelSrc::Imm(0); 4];
                 for (cj, tap) in c.iter_mut().zip(taps) {
@@ -3561,7 +3590,10 @@ impl<'a> Sel<'a> {
                 let x1 = mix(self, c[2], c[3], fr[0])?;
                 at_level[k] = mix(self, x0, x1, fr[1])?;
             }
-            let pcf = mix(self, at_level[0], at_level[1], t)?;
+            let pcf = match t {
+                Some(t) => mix(self, at_level[0], at_level[1], t)?,
+                None => at_level[0],
+            };
             let meta = word(self, 13)?;
             let pcf_bit = g(self, Iand, [Some(meta), imm(1), None])?;
             let per_texel = g(self, Ine, [Some(pcf_bit), imm(0), None])?;
@@ -3621,41 +3653,48 @@ impl<'a> Sel<'a> {
     ) -> Result<Pcf, SelectError> {
         use ir::AluOp::{F2i, Fddx, Fddy, Fmul, I2f};
         let g = |s: &mut Self, op: ir::AluOp, x: [Option<SelSrc>; 3]| s.fresh_typed(SelOp::Alu(op), op_type(op), x);
-        let grads = match lod {
-            ir::TexLod::Grad { ddx, ddy } => {
-                let mut d = [[SelSrc::Imm(0); 2]; 2];
-                for (k, dd) in [ddx, ddy].into_iter().enumerate() {
-                    for j in 0..2 {
-                        d[k][j] = self.src(ir::Src::id(dd), j as u32)?;
+        let ([d1, d2], t, nearest) = if mip_free(sampler) {
+            /* one level, the base: no level of detail to compute */
+            ([SelSrc::Imm(0); 2], None, self.pcf_one_level_nearest(sampler)?)
+        } else {
+            let grads = match lod {
+                ir::TexLod::Grad { ddx, ddy } => {
+                    let mut d = [[SelSrc::Imm(0); 2]; 2];
+                    for (k, dd) in [ddx, ddy].into_iter().enumerate() {
+                        for j in 0..2 {
+                            d[k][j] = self.src(ir::Src::id(dd), j as u32)?;
+                        }
                     }
+                    Some(d)
                 }
-                Some(d)
-            }
-            ir::TexLod::Implicit | ir::TexLod::Bias(_) if self.m.stage == SHC_STAGE_FRAGMENT => {
-                let mut d = [[SelSrc::Imm(0); 2]; 2];
-                for (k, op) in [Fddx, Fddy].into_iter().enumerate() {
-                    for j in 0..2 {
-                        d[k][j] = g(self, op, [Some(duv[j]), None, None])?;
+                ir::TexLod::Implicit | ir::TexLod::Bias(_) if self.m.stage == SHC_STAGE_FRAGMENT => {
+                    let mut d = [[SelSrc::Imm(0); 2]; 2];
+                    for (k, op) in [Fddx, Fddy].into_iter().enumerate() {
+                        for j in 0..2 {
+                            d[k][j] = g(self, op, [Some(duv[j]), None, None])?;
+                        }
                     }
+                    Some(d)
                 }
-                Some(d)
-            }
-            _ => None,
+                _ => None,
+            };
+            let lambda = self.pcf_lambda(lod, grads, |s| {
+                let [w, h] = s.tex_size_2d(sampler, SelSrc::Imm(0))?;
+                let wf = g(s, I2f, [Some(w), None, None])?;
+                let mut hf = g(s, I2f, [Some(h), None, None])?;
+                if let Some(r) = v_scale {
+                    hf = g(s, Fmul, [Some(hf), Some(r), None])?;
+                }
+                Ok([wf, hf])
+            })?;
+            let (d, t, nearest) = self.pcf_levels(sampler, lambda)?;
+            (d, Some(t), nearest)
         };
-        let lambda = self.pcf_lambda(lod, grads, |s| {
-            let [w, h] = s.tex_size_2d(sampler, SelSrc::Imm(0))?;
-            let wf = g(s, I2f, [Some(w), None, None])?;
-            let mut hf = g(s, I2f, [Some(h), None, None])?;
-            if let Some(r) = v_scale {
-                hf = g(s, Fmul, [Some(hf), Some(r), None])?;
-            }
-            Ok([wf, hf])
-        })?;
-        let ([d1, d2], t, nearest) = self.pcf_levels(sampler, lambda)?;
+        let n = if t.is_some() { 2 } else { 1 };
 
         let offset = offset.map(|[du, dv, _]| super::sel::lookup_word(du, dv));
         let mut taps = [[SelSrc::Imm(0); 4]; 2];
-        for (tap, level) in taps.iter_mut().zip([d1, d2]) {
+        for (tap, level) in taps.iter_mut().zip([d1, d2]).take(n) {
             if let Some((lo, hi)) = layer {
                 self.emit(SelGroup {
                     op: SelOp::SampleAddr,
@@ -3684,7 +3723,10 @@ impl<'a> Sel<'a> {
             })?;
             *tap = [0, 1, 2, 3].map(|j| SelSrc::Virtual { v: VReg(at.0 + j), mods: Mods::default() });
         }
-        let levels = [g(self, F2i, [Some(d1), None, None])?, g(self, F2i, [Some(d2), None, None])?];
+        let levels = match t {
+            Some(_) => [g(self, F2i, [Some(d1), None, None])?, g(self, F2i, [Some(d2), None, None])?],
+            None => [SelSrc::Imm(0); 2],
+        };
         Ok(Pcf { taps, corners: None, levels, t, nearest, uv, square: false })
     }
 
@@ -3772,6 +3814,17 @@ impl<'a> Sel<'a> {
         Ok(([d1, d2], t, nearest))
     }
 
+    /// [`Self::pcf_levels`]' NEAREST flag for a sampler with one level to
+    /// read ([`mip_free`]). The key says its minification and magnification
+    /// filters are the same within the level, so the magnification bit
+    /// (sampler meta dword 13 bit 1) says it at any level of detail.
+    fn pcf_one_level_nearest(&mut self, sampler: u8) -> Result<SelSrc, SelectError> {
+        use ir::AluOp::{Iand, Ine};
+        let meta = self.fresh_group(SelOp::TexWord { binding: sampler, word: 13 }, [None; 3])?;
+        let x = self.fresh_typed(SelOp::Alu(Iand), op_type(Iand), [Some(meta), Some(SelSrc::Imm(2)), None])?;
+        self.fresh_typed(SelOp::Alu(Ine), op_type(Ine), [Some(x), Some(SelSrc::Imm(0)), None])
+    }
+
     /// The footprints a cube shadow look-up's compare per texel weighs
     /// ([`Self::shadow_compare`]), seamless as ES 3.0 filters a cube and as
     /// dEQP's reference compares one (texref.rs `sample_cube_compare`):
@@ -3803,7 +3856,11 @@ impl<'a> Sel<'a> {
         for (k, dk) in d.iter_mut().enumerate() {
             *dk = self.src(coord, k as u32)?;
         }
+        /* one level, the base, for a sampler with no other to read
+         * ([`mip_free`]): no gradients and no level of detail */
+        let one = mip_free(sampler);
         let dd = match lod {
+            _ if one => None,
             ir::TexLod::Grad { ddx, ddy } => {
                 let mut dd = [[SelSrc::Imm(0); 3]; 2];
                 for (j, v) in [ddx, ddy].into_iter().enumerate() {
@@ -3825,18 +3882,26 @@ impl<'a> Sel<'a> {
             _ => None,
         };
         let (face, st, grads) = self.cube_face(d, dd)?;
-        let lambda = self.pcf_lambda(lod, grads, |s| {
-            let [w, _] = s.tex_size_2d(sampler, SelSrc::Imm(0))?;
-            let wf = g(s, I2f, [Some(w), None, None])?;
-            Ok([wf, wf])
-        })?;
-        let ([d1, d2], t, nearest) = self.pcf_levels(sampler, lambda)?;
+        let ([d1, d2], t, nearest) = if one {
+            ([SelSrc::Imm(0); 2], None, self.pcf_one_level_nearest(sampler)?)
+        } else {
+            let lambda = self.pcf_lambda(lod, grads, |s| {
+                let [w, _] = s.tex_size_2d(sampler, SelSrc::Imm(0))?;
+                let wf = g(s, I2f, [Some(w), None, None])?;
+                Ok([wf, wf])
+            })?;
+            let (d, t, nearest) = self.pcf_levels(sampler, lambda)?;
+            (d, Some(t), nearest)
+        };
+        let n = if t.is_some() { 2 } else { 1 };
         let native = crate::shaderc::native_cube_enabled();
         let mut taps = [[SelSrc::Imm(0); 4]; 2];
         let mut corners = [[SelSrc::Imm(0); 4]; 2];
         let mut levels = [SelSrc::Imm(0); 2];
-        for (k, level) in [d1, d2].into_iter().enumerate() {
-            levels[k] = g(self, F2i, [Some(level), None, None])?;
+        for (k, level) in [d1, d2].into_iter().enumerate().take(n) {
+            if t.is_some() {
+                levels[k] = g(self, F2i, [Some(level), None, None])?;
+            }
             let [w, _] = self.tex_size_2d(sampler, levels[k])?;
             let n = g(self, I2f, [Some(w), None, None])?;
             let rn = g(self, Frcp, [Some(n), None, None])?;
@@ -5300,6 +5365,29 @@ impl<'a> Sel<'a> {
                     continue;
                 }
             }
+            /* A shadow compare's `alphatst` and its `wdf`
+             * (`Sel::shadow_compare`) die with the `psel` after them that
+             * reads the p0 they set. */
+            let next = self.groups.as_slice().get(i + 1).map(|x| x.op);
+            let after_test = i.checked_sub(1).map(|k| self.groups.as_slice()[k].op);
+            if g.op == SelOp::WaitData && after_test == Some(SelOp::Machine(MachineOp::AlphaTst)) {
+                if next != Some(SelOp::Machine(MachineOp::PselOne)) {
+                    return Err(SelectError::Unsupported("an alpha test with no p0 select after its wait"));
+                }
+                if dead[i + 1] {
+                    dead[i] = true;
+                    continue;
+                }
+            }
+            if g.op == SelOp::Machine(MachineOp::AlphaTst) {
+                if next != Some(SelOp::WaitData) {
+                    return Err(SelectError::Unsupported("an alpha test with no wait after it"));
+                }
+                if dead[i + 1] {
+                    dead[i] = true;
+                    continue;
+                }
+            }
             /* A block member's `wdf` (`Sel::load_member`, right after its
              * `ld`) dies with the `ld`: nothing writes between them, so
              * the run is live here exactly when it is after the `ld`. */
@@ -6525,9 +6613,26 @@ void main() {{ colour = vec4(0.0); {body} }}
                             ref f => panic!("an unexpected source {f:?}"),
                         };
                         let fl = |x: u32| f32::from_bits(x);
+                        let mut p0 = false;
                         for g in sel.groups {
                             let x: std::vec::Vec<u32> = g.srcs.iter().flatten().map(|s| read(s, &v)).collect();
                             let r = match g.op {
+                                /* the compare: p0 = `r OP d`, the function
+                                 * in bits 0..2 (`MachineOp::AlphaTst`) */
+                                SelOp::Machine(MachineOp::AlphaTst) => {
+                                    let (d, r, f) = (fl(x[0]), fl(x[1]), x[2]);
+                                    assert_eq!(f & !7, 0, "only the compare function reaches alphatst");
+                                    p0 = (f & 1 != 0 && r < d) || (f & 2 != 0 && r == d) || (f & 4 != 0 && r > d);
+                                    continue;
+                                }
+                                SelOp::WaitData => continue,
+                                SelOp::Machine(MachineOp::PselOne) => {
+                                    if p0 {
+                                        1.0f32.to_bits()
+                                    } else {
+                                        0
+                                    }
+                                }
                                 SelOp::Sample { proj, .. } => {
                                     /* the coordinate the TPU samples at: its own
                                      * divide by the third word when `proj` */

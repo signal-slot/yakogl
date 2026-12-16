@@ -41,6 +41,7 @@ use yakogl::shaderc::online::powervr::isa::ops_for;
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::texref::{self, Compare, CompareFunc, Filter, Level, MinFilter, Sampler, Texture, Wrap};
 use yakogl::shaderc::online::{lower, store};
+use yakogl::shaderc::{set_compile_lod_key, LodKey};
 
 mod usc_exec;
 
@@ -441,7 +442,20 @@ fn sampler_marker(name: &str) -> u32 {
 /// (dwords 12 and 13), the uniforms `val`; the packed pixel and the level
 /// words of the samples with a replaced level, in program order.
 fn run(src: &str, native: bool, meta: [u32; 2], val: &dyn Fn(&str, u32) -> u32) -> (u32, Vec<u32>) {
+    run_keyed(src, native, LodKey::NONE, meta, val)
+}
+
+/// [`run`] of the program compiled for the draw's sampler-state key `key`
+/// (`LodKey::mip_free`: the variant for a sampler with one level to read).
+fn run_keyed(src: &str, native: bool, key: LodKey, meta: [u32; 2], val: &dyn Fn(&str, u32) -> u32) -> (u32, Vec<u32>) {
     with_native_array(native, || {
+        struct Back(LodKey);
+        impl Drop for Back {
+            fn drop(&mut self) {
+                set_compile_lod_key(self.0);
+            }
+        }
+        let _back = Back(set_compile_lod_key(key));
         usc_exec::set_smp_meta(meta);
         store::with_scratch(|a| {
             let _keep = store::begin_keep().expect("keep");
@@ -642,6 +656,120 @@ fn the_program_computes_the_model_for_every_filter() {
         }
     }
     assert!(runs > 300, "{runs} runs");
+}
+
+/// The variant for a sampler with one level to read (`LodKey::mip_free`,
+/// which the GL core sets for a shadow sampler only when its minification
+/// and magnification filters are the same within the level) computes
+/// `pcf_model` too, with one gather at level 0 and no level of detail: on
+/// a 2D sampler under every level-of-detail form, on a native 2D array and
+/// on a stacked one, for every such filter word over one level and over a
+/// chain the filter does not use. Without the one-level form the program
+/// gathers twice.
+#[test]
+fn the_one_level_variant_computes_the_model_with_one_gather() {
+    let marker = sampler_marker("s");
+    let state = usc_exec::tex_state(marker);
+    let size = |d: u32| usc_exec::tex_size_2d(state, d);
+    let (u, v) = (0.3137f32, 0.7712f32);
+    let forms: &[(&str, &str, bool)] = &[
+        ("sampler2DShadow", "textureLod(s, c.xyz, l)", false),
+        ("sampler2DShadow", "textureGrad(s, c.xyz, g.xy, g.zw)", false),
+        ("sampler2DShadow", "texture(s, c.xyz, l)", false),
+        ("sampler2DShadow", "texture(s, c.xyz)", false),
+        ("sampler2DArrayShadow", "textureGrad(s, c, g.xy, g.zw)", true),
+        ("sampler2DArrayShadow", "textureGrad(s, c, g.xy, g.zw)", false),
+    ];
+    /* the filters the key allows: no mipmap filter in use, and the same
+     * filter within the level both ways (bits 1 and 2 of the word) */
+    let one_level: Vec<u32> = [words(1), words(5)]
+        .concat()
+        .into_iter()
+        .filter(|w| w & (8 | 16) == 0 && (w & 2 != 0) == (w & 4 != 0))
+        .collect();
+    /* NEAREST both ways takes no compare per texel (bit 0 clear) */
+    assert_eq!(one_level, [0x1, 0x401], "LINEAR both ways, over one level and over five");
+    let key = LodKey { mip_free: 1, ..LodKey::NONE };
+    let layers = 4.0f32;
+    let mut runs = 0;
+    for (sampler, e, native) in forms {
+        let array = *sampler == "sampler2DArrayShadow";
+        let src = fragment(sampler, &format!("o = vec4({e});"));
+        let src = if array && !native { stacked(&src) } else { src };
+        for &word in &one_level {
+            for lambda in [-0.6f32, 0.7, 2.6, 6.0] {
+                let layer = 2u32;
+                let uv = if array && !native {
+                    let (su, sv) = usc_exec::array_uv(
+                        state,
+                        layers.to_bits(),
+                        [u.to_bits(), v.to_bits(), (layer as f32).to_bits()],
+                    );
+                    [f32::from_bits(su), f32::from_bits(sv)]
+                } else {
+                    [u, v]
+                };
+                let texture = |d: f32| {
+                    let m = usc_exec::marker_at_level(marker, d.to_bits());
+                    if array && *native {
+                        usc_exec::marker_at_layer(m, layer)
+                    } else {
+                        m
+                    }
+                };
+                let taps = |d: f32| {
+                    usc_exec::gather_model(texture(d), uv[0].to_bits(), uv[1].to_bits(), [0, 0]).map(f32::from_bits)
+                };
+                let mut sorted = taps(0.0);
+                sorted.sort_by(f32::total_cmp);
+                let dref = (sorted[1] + sorted[2]) * 0.5;
+                let gx = lambda.exp2() / size(0)[0] as f32;
+                let lanes = if array { [u, v, layer as f32, dref] } else { [u, v, dref, 1.0] };
+                let val = |n: &str, k: u32| -> u32 {
+                    match n {
+                        "c" => lanes[k as usize].to_bits(),
+                        "g" => [gx, 0.0, 0.0, gx][k as usize].to_bits(),
+                        "l" => lambda.to_bits(),
+                        "pvr_layers_s" => layers.to_bits(),
+                        _ => 0,
+                    }
+                };
+                for op in [1u32, 6] {
+                    /* the levels of the samples with a replaced level: the
+                     * gathers, after textureLod's own sample */
+                    let (px, levels) = run_keyed(&src, *native, key, [op, word], &val);
+                    let (full_px, full_levels) = run(&src, *native, [op, word], &val);
+                    assert_eq!(levels.last(), Some(&0.0f32.to_bits()), "{e}: the last gather at level 0");
+                    assert_eq!(
+                        full_levels.len(),
+                        levels.len() + 1,
+                        "{sampler} {e} native {native}: one gather where the base program makes two"
+                    );
+                    let cmp = |x: f32| {
+                        let holds =
+                            (op & 1 != 0 && dref < x) || (op & 2 != 0 && dref == x) || (op & 4 != 0 && x < dref);
+                        if holds {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    };
+                    /* any level of detail: the word picks level 0 */
+                    let want = pcf_model(word, lambda, uv, |d| taps(d as f32).map(cmp), size);
+                    let want = (want.clamp(0.0, 1.0) * 255.0).round() as u32;
+                    assert!(
+                        (px & 0xff).abs_diff(want) <= 1,
+                        "{sampler} {e} native {native} word {word:#x} lambda {lambda} op {op}: ours {}, the model \
+                         {want}",
+                        px & 0xff
+                    );
+                    assert_eq!(px, full_px, "{sampler} {e} native {native} word {word:#x}: the base program's pixel");
+                    runs += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(runs, 6 * 2 * 4 * 2, "runs");
 }
 
 /* ---- the gather sampler of a native 2D array ------------------------------ */

@@ -516,6 +516,17 @@ pub enum MachineOp {
     FredB(Trig),
     Fsinc(Trig),
     PselTrig,
+    /// `alphatst(d, r, op)` (pco's `lower_alphatst`): p0 set when `r OP d`
+    /// holds, `op` the compare function in bits 0..2 (Vulkan's
+    /// VkCompareOp: 1 less, 2 equal, 4 greater). No destination. A backend
+    /// operation on data-return channel 0, so a [`SelOp::WaitData`] follows
+    /// it before p0 is read (pco_schedule.c puts a `wdf` after every user of
+    /// a channel), then [`MachineOp::PselOne`].
+    AlphaTst,
+    /// `psel(p0, 1.0, 0.0)` (pco's `group_map(O_PSEL)`, as
+    /// `lower_alphatst` builds it): 1.0 where p0 is set, 0.0 where it is
+    /// clear. No operand.
+    PselOne,
     /// `p0 = (x == 0)` and nothing else (`tstz.p0`, pco's own form of a
     /// predicate write): a loop's test, on `counter >= trip`, so p0 holds
     /// while the counter is below the trip count.
@@ -618,7 +629,8 @@ impl SelOp {
             SelOp::Machine(MachineOp::PckCov | MachineOp::LoopTest | MachineOp::Tstz | MachineOp::MovS1) => 1,
             SelOp::Machine(MachineOp::Ushr | MachineOp::Uge | MachineOp::UmulHi) => 2,
             SelOp::Machine(MachineOp::Iabs | MachineOp::U2f | MachineOp::F2u | MachineOp::Fsat) => 1,
-            SelOp::Machine(MachineOp::SavMsk) => 0,
+            SelOp::Machine(MachineOp::SavMsk | MachineOp::PselOne) => 0,
+            SelOp::Machine(MachineOp::AlphaTst) => 3,
             SelOp::Machine(MachineOp::FredA(_) | MachineOp::Fsinc(_)) => 1,
             SelOp::Machine(MachineOp::FredB(_) | MachineOp::PselTrig) => 2,
             /* the emc (special 0 for the set-up) */
