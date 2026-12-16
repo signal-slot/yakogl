@@ -607,8 +607,9 @@ pub(super) fn reread(f: &mut Fs<'_>, b: usize, to: Val) {
 /// and `b`, after it: one `fadd` of two lanes where `a` stood, `a`'s lane
 /// the low one when `a_low`, its operand the narrowings' pair or their
 /// `vec2` right before it, then their two `fabs` one where the first
-/// stood. `*k` follows the nodes that move before it. The `vec2` made and
-/// the `fabs` of two lanes, if any.
+/// stood. Two checks against 0.0, each the `fabs` of its lane, are one
+/// `fabs` of two lanes where `a` stood. `*k` follows the nodes that move
+/// before it. The `vec2` made and the `fabs` of two lanes, if any.
 pub(super) fn join_checks(
     f: &mut Fs<'_>,
     k: &mut usize,
@@ -620,7 +621,13 @@ pub(super) fn join_checks(
     let defect = MaliError::Defect(Defect::IrIndex);
     let (lo, hi) = if a_low { (a, b) } else { (b, a) };
     let (x, y) = (f.nir.nodes[lo], f.nir.nodes[hi]);
-    let (Val::Const(p), Val::Const(q)) = (x.src[1], y.src[1]) else { return Err(defect) };
+    /* a check against 0.0 is the `fabs` itself (`u - 0.0` is `u`) */
+    let bare = x.kind == Kind::Alu(Alu::Fabs);
+    let consts = match (x.src[1], y.src[1]) {
+        (Val::Const(p), Val::Const(q)) if !bare => Val::Const(p | q << 16),
+        _ if bare => Val::Undef,
+        _ => return Err(defect),
+    };
     let src = match (x.src[0], y.src[0]) {
         (Val::Lane(n, c), Val::Lane(m, d)) if n == m => Val::Pair(
             n,
@@ -641,8 +648,7 @@ pub(super) fn join_checks(
         }
     };
     let j = (*k..f.nir.len).find(|&j| f.nir.order[j] as usize == b).ok_or(defect)?;
-    f.nir.nodes[a] =
-        NirNode { kind: Kind::Alu(Alu::Fadd), src: [src, Val::Const(p | q << 16), Val::Undef], bits: 16, width: 2 };
+    f.nir.nodes[a] = NirNode { kind: x.kind, src: [src, consts, Val::Undef], bits: 16, width: 2 };
     /* `a` holds the pair: its own readers read its lane, `b`'s the other */
     if a == hi {
         reread(f, a, Val::Lane(a as u16, 1));
@@ -650,6 +656,10 @@ pub(super) fn join_checks(
     reread(f, b, Val::Lane(a as u16, u8::from(b == hi)));
     f.nir.order.copy_within(j + 1..f.nir.len, j);
     f.nir.len -= 1;
+    if bare {
+        made.1 = Some(a as u16);
+        return Ok(made);
+    }
     /* the two `fabs` of the pair's lanes: one of two lanes where the
      * first stood */
     let abs_of = |f: &Fs<'_>, c: u8| {
@@ -801,13 +811,50 @@ pub(super) fn pair_members16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let Kind::Uniform { dword, .. } = f.nir.nodes[u as usize].kind else { return None };
         member_lane(f, dword)
     };
-    /* the checks' `fadd(x, -K)`, then their `fabs` */
-    let check = |f: &Fs<'_>, id: usize| -> Option<(u16, u16)> {
+    /* the checks' `fadd(x, -K)`, then their `fabs`; a check against 0.0
+     * is the `fabs` of the lane (true), which pairs with another such
+     * (value.initial's float_vec4: `vec2 %5.y, %9.x`, then `fmax` of the
+     * `fabs` of its lanes, `MKVEC.v2i16` and `FMAX.v2f16 r1, r1^.abs.h00,
+     * r1^.abs.h11`) */
+    let check = |f: &Fs<'_>, id: usize| -> Option<(u16, u16, bool)> {
         match f.nir.nodes[id] {
-            NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, src: [x, Val::Const(_), _] } => lane(f, x),
+            NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, src: [x, Val::Const(_), _] } => {
+                lane(f, x).map(|(r, l)| (r, l, false))
+            }
+            NirNode { kind: Kind::Alu(Alu::Fabs), bits: 16, width: 1, src: [x, ..] } => {
+                lane(f, x).map(|(r, l)| (r, l, true))
+            }
             _ => None,
         }
     };
+    /* checks against 0.0 alone (dEQP's `value.initial` programs), one of
+     * which reads a word [`member_words`] does not place (a matrix array
+     * member's): the tree was measured other than Mesa's (value.initial's
+     * array_in_struct.mat4_mat2 and nested_structs_arrays.mat4_mat2), so
+     * it is refused */
+    let narrowing =
+        |f: &Fs<'_>, v: Val| matches!(v, Val::Lane(n, _) if f.nir.nodes[n as usize].kind == Kind::Alu(Alu::F2f16));
+    let bare_chain = !f.nir.order[..f.nir.len].iter().any(|&id| {
+        matches!(f.nir.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, src: [x, Val::Const(_), _], .. }
+            if narrowing(f, x))
+    });
+    for &id in &f.nir.order[..if bare_chain { f.nir.len } else { 0 }] {
+        let NirNode { kind: Kind::Alu(Alu::Fabs), bits: 16, width: 1, src: [Val::Lane(n, c), ..] } =
+            f.nir.nodes[id as usize]
+        else {
+            continue;
+        };
+        let nd = f.nir.nodes[n as usize];
+        if nd.kind != Kind::Alu(Alu::F2f16) || c >= nd.width {
+            continue;
+        }
+        let Val::Lane(u, _) = nd.src[c as usize] else { continue };
+        if let Kind::Uniform { dword, .. } = f.nir.nodes[u as usize].kind {
+            if member_lane(f, dword).is_none() {
+                return Err(MaliError::ColourForm);
+            }
+        }
+    }
     /* a vector member's lanes, the two of each aligned pair (`x, y` and
      * `z, w` of a `vec4`, a column's): one vector operation already in the
      * GL front end's NIR */
@@ -817,10 +864,10 @@ pub(super) fn pair_members16(f: &mut Fs<'_>) -> Result<(), MaliError> {
     while k < f.nir.len {
         let a = f.nir.order[k] as usize;
         k += 1;
-        let Some((r, l)) = check(f, a) else { continue };
-        let Some(j) = (k..f.nir.len)
-            .find(|&j| check(f, f.nir.order[j] as usize).is_some_and(|(q, m)| q == r && m != l && m / 2 == l / 2))
-        else {
+        let Some((r, l, bare)) = check(f, a) else { continue };
+        let Some(j) = (k..f.nir.len).find(|&j| {
+            check(f, f.nir.order[j] as usize).is_some_and(|(q, m, z)| q == r && m != l && m / 2 == l / 2 && z == bare)
+        }) else {
             continue;
         };
         let (vec2, abs) = join_checks(f, &mut k, a, f.nir.order[j] as usize, l % 2 == 0)?;
@@ -831,7 +878,8 @@ pub(super) fn pair_members16(f: &mut Fs<'_>) -> Result<(), MaliError> {
          * `fabs`, then the `fmax`s) */
         let after = last[..nlast].iter().find(|e| e.0 == r).map(|e| e.1);
         if let (Some(after), Some(abs)) = (after, abs) {
-            for id in vec2.into_iter().chain([a as u16, abs]).rev() {
+            let abs = Some(abs).filter(|&x| x != a as u16);
+            for id in vec2.into_iter().chain([a as u16]).chain(abs).rev() {
                 let from = f.nir.order[..f.nir.len].iter().position(|&o| o == id).ok_or(defect)?;
                 f.nir.order.copy_within(from + 1..f.nir.len, from);
                 let at = f.nir.order[..f.nir.len - 1].iter().position(|&o| o == after).ok_or(defect)?;
@@ -856,10 +904,10 @@ pub(super) fn pair_members16(f: &mut Fs<'_>) -> Result<(), MaliError> {
      * earlier's lane first (deqp_fclane2_struct_arrmember_float's `m2[1]`
      * and `m2[2]`: `FADD_IMM.v2f16 r3, r3^, #0xC6334076`, then `FMAX.v2f16
      * r3, r3^.abs.h11, r3^.abs.h00`) */
-    let one = |f: &Fs<'_>, id: usize| -> Option<u16> {
-        check(f, id)?;
+    let one = |f: &Fs<'_>, id: usize| -> Option<(u16, bool)> {
+        let (_, _, bare) = check(f, id)?;
         match f.nir.nodes[id].src[0] {
-            Val::Lane(n, _) if f.nir.nodes[n as usize].width == 2 => Some(n),
+            Val::Lane(n, _) if f.nir.nodes[n as usize].width == 2 => Some((n, bare)),
             _ => None,
         }
     };
