@@ -769,3 +769,67 @@ chains, not terrain's other passes.
 - The packet stamp's unit (ratio 0.907 against CR_TIMER, board2): not
   checked again here; the per-frame drain spans (about 274 ms) cover the
   previous drain's console print as well, so they cannot check it.
+
+## The post time on the kick lines (item hwperf-post-times-r, plan #518)
+
+The first two items of "Left" above are what `am62p-slow-terrain.md` ("Open")
+needs: each kick's post time beside its firmware stamps. The line has carried
+it since `a0eed8023`:
+
+```
+pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none> k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none>
+```
+
+- **Where the time is taken.** `kick_times::post_recorded` (the hook
+  `render.rs` calls at the end of `submit`, after the kick command is on the
+  KCCB and after the kick-times hook `kick_times::posted`) reads `cntvct_el0`
+  and stores it per `seq` in the render's `PostRing`. Nothing else in the
+  kick path changes; the hook does nothing without the `pvr-hwperf` feature
+  (`CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF`). With `pvr-kick-times` on as well,
+  `posted` runs first and reads the fences once, so the recorded time is
+  that much after the post itself.
+- **How it reaches the firmware's clock.** The firmware's own correlation
+  table (`RGXFWIF_TIME_CORR`, "The clock and its conversion") is not used:
+  the host side of it is the DDK's `rgxtimecorr.c`, which we do not have, and
+  ours is zeroed. The drain's caller reads `cntvct_el0` and `RGX_CR_TIMER`
+  back to back and passes the pair (`yd_pvr_hwperf_drain_join`,
+  `hwperf::ClockPair`); `cpu_to_cr` turns the post's counter value into
+  `CR_TIMER` ticks, and the line prints it in ns like the other `*_ns`
+  fields. `post_ns=none` means the ring no longer had the kick (`seq` 0, or
+  more than `POST_RING` kicks since).
+- **The field is last on the line**, so a reader of the older format still
+  reads the line, and `tools/pvr-hwperf/decode.py` skips kick lines that
+  lack it (logs from before the field).
+
+`decode.py` prints one row a kick from these lines (the `ta` and `3d` lines
+of one `seq`), and a summary of each column:
+
+| column | from | clocks |
+|---|---|---|
+| post-to-post | `post_ns` of `seq` less `post_ns` of `seq - 1` | CPU only |
+| post to geometry start | the `ta` line's `k2s_ns`, `src=ref` | CPU post, firmware start |
+| geometry end to fragment start | `3d` `k2s_ns` less `ta` `k2s_ns` less `ta` `gpu_ns`, both `src=ref` | firmware only (the post cancels) |
+
+Limits a reader has to keep in mind:
+
+- **Post-to-post is CPU time whatever the packet stamp's unit is.** Both
+  posts go through the same pair, so the difference is the counter
+  difference rounded to a `CR_TIMER` tick. It is the host's time from one
+  post to the next: its own submission work plus any wait it did in between.
+- **Post to geometry start mixes the two clocks.** It is right as far as the
+  packet stamp is raw `CR_TIMER`. The board2 session ("Clock") found the
+  stamps' span short of `CR_TIMER`'s wall and left the unit open. If the
+  stamp runs at another rate, this interval is off by that rate times the
+  time since the stamp's zero, the same for neighbouring kicks: differences
+  between kicks stay good, the absolute value does not. `neg_n` on the
+  `pvr-hwperf-k2s:` line counts the posts that came out after their start,
+  the sign a wrong pair leaves.
+- **Geometry end to fragment start has no post in it** (it cancels), so it
+  is as good as the stamps themselves and only scales with their unit.
+- A drain prints `KICK_LINES` (80) tasks, in finish order: about 40 kicks. A
+  kick whose neighbour is beyond that has no post-to-post, and `decode.py`
+  prints `-` for it and leaves it out of the mean.
+- The line holds no raw `cntvct` value and no raw start stamp. A reader who
+  wants to redo the conversion with another rate for the packet stamp needs
+  both; that is a change to the line (two more fields at its end), not done
+  here.

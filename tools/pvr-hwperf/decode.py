@@ -25,9 +25,19 @@ microseconds at the core clock of --core-mhz (default 800, PVR_CORE_CLOCK_HZ of
 pvr_fw_boot.c), recomputed from the raw ticks (1 tick = 256 core clocks,
 hwperf::ticks_to_ns). The log's own *_ns fields are checked against that clock.
 
-The drain prints lane totals only (it summarises with no task slice), so the
-max GPU time and job-ref rows are not in the log: the max column prints "-"
-and the drain says that no job refs are present. Standard library only.
+A drain given a join also prints one line a task (at most 80 a drain):
+
+  pvr-hwperf kick seq=.. lane=.. src=ref|fb|none k2s_ns=.. gpu_ns=..
+      post_ns=..|none                                 (post_ns: newer logs)
+
+and the kick lines that carry post_ns give two more tables: one row a line,
+and one row a kick (seq) with post-to-post, post-to-geometry-start and
+geometry-end-to-fragment-start, each with a summary line. Kick lines without
+post_ns (an older log) are skipped.
+
+The lane table comes from lane totals only, so the max GPU time is not in the
+log: the max column prints "-" and the drain says that no job refs are
+present. Standard library only.
 """
 import argparse
 import re
@@ -228,6 +238,76 @@ def show_kicks(d, w):
     t = d["tot"]["tasks"]
     if t > len(kicks):
         w(f"  note: the drain has {t} tasks, {len(kicks)} kick lines: the sum covers only those\n")
+    show_per_kick(kicks, w)
+
+
+def mean_us(vals):
+    return ns_us(round(Fraction(sum(vals), len(vals))))
+
+
+def show_per_kick(kicks, w):
+    """One row a kick (the ta and 3d lines of one seq), from its own post.
+
+    post_to_post is this kick's post less the post of the kick before it
+    (seq - 1), both on the CPU's clock. post_to_geom is the ta line's k2s and
+    geom_to_frag is the 3d line's k2s less the ta line's k2s and GPU time
+    (geometry end to fragment start); both need src=ref, else "-".
+    """
+    by, twice = {}, 0
+    for k in kicks:
+        if k["seq"] == 0 or k["lane"] not in ("ta", "3d"):
+            continue
+        e = by.setdefault(k["seq"], {})
+        if k["lane"] in e:
+            twice += 1
+            continue
+        e[k["lane"]] = k
+    if not by:
+        return
+    post = {}
+    for seq, e in by.items():
+        ps = {k["post_ns"] for k in e.values() if k["post_ns"] is not None}
+        if len(ps) == 1:
+            post[seq] = ps.pop()
+
+    def own(e, lane):
+        k = e.get(lane)
+        return k if k and k["src"] == "ref" and k["post_ns"] is not None else None
+
+    w(f"  per kick, each from its own post ({len(by)} kicks; ta and 3d lines joined by seq):\n")
+    w(f"  {'seq':>6} {'post_us':>13} {'post_to_post_us':>15} {'post_to_geom_us':>15} {'geom_us':>10}"
+      f" {'geom_to_frag_us':>15} {'frag_us':>10}\n")
+    p2p, p2g, g2f = [], [], []
+    for seq in sorted(by):
+        e = by[seq]
+        cols = ["-"] * 6
+        if seq in post:
+            cols[0] = ns_us(post[seq])
+            if seq - 1 in post and post[seq] >= post[seq - 1]:
+                p2p.append(post[seq] - post[seq - 1])
+                cols[1] = ns_us(p2p[-1])
+        ta, td = own(e, "ta"), own(e, "3d")
+        if ta:
+            p2g.append(ta["k2s_ns"])
+            cols[2] = ns_us(ta["k2s_ns"])
+        if "ta" in e:
+            cols[3] = ns_us(e["ta"]["gpu_ns"])
+        if ta and td and td["k2s_ns"] >= ta["k2s_ns"] + ta["gpu_ns"]:
+            g2f.append(td["k2s_ns"] - ta["k2s_ns"] - ta["gpu_ns"])
+            cols[4] = ns_us(g2f[-1])
+        if "3d" in e:
+            cols[5] = ns_us(e["3d"]["gpu_ns"])
+        w(f"  {seq:>6} {cols[0]:>13} {cols[1]:>15} {cols[2]:>15} {cols[3]:>10} {cols[4]:>15} {cols[5]:>10}\n")
+    for name, vals, sum_too in (("post-to-post", p2p, True), ("post-to-geom-start", p2g, False),
+                                ("geom-end-to-frag-start", g2f, False)):
+        if vals:
+            w(f"  {name}: {len(vals)} of {len(by)} kicks, mean {mean_us(vals)} us"
+              + (f", sum {ns_us(sum(vals))} us" if sum_too else "")
+              + f", min {ns_us(min(vals))} us, max {ns_us(max(vals))} us\n")
+        else:
+            w(f"  {name}: 0 of {len(by)} kicks\n")
+    if twice:
+        w(f"  note: {twice} kick lines repeat a seq and lane already seen; the first is used\n")
 
 
 def show(drains, warns, hz, out):
