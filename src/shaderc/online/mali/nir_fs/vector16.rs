@@ -1281,8 +1281,11 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
     }
     let b2f = |v: Val| b2f(v) || and_select(v);
     if !c.iter().all(|&v| matches!(v, Val::Const(_)) || b2f(v)) || !c.iter().any(|&v| b2f(v)) {
+        eprintln!("BC: colour lane not b2f: {:?} {:?} mixsel={:?} chain={:?} measured={:?}", c, c.map(|v| f.alu_of(v)), c.map(|v| f.mix_select(v)), c.map(|v| f.chain_of(v)), c.map(|v| f.mix_measured(v)));
         return false;
     }
+    eprintln!("BC: lanes ok nlook={} disc={} nifs={} nloops={}", f.nlook, f.discards, f.nir.nifs, f.nir.nloops);
+    for k in (0..f.nir.n).filter(|&k| f.live[k / 64] >> (k % 64) & 1 != 0) { let nd = f.nir.nodes[k]; if let Kind::Alu(op) = nd.kind { if nd.bits == 16 && !matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg | Alu::Fabs | Alu::Fmin | Alu::Fmax | Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ior | Alu::Iand | Alu::Ixor | Alu::Inot | Alu::B2f | Alu::Bcsel | Alu::F2f16 | Alu::Vec2) { eprintln!("BC: bad16 {:?}", op); } if nd.bits == 32 && !(op.is_int() || matches!(op, Alu::B2f | Alu::Bcsel)) { eprintln!("BC: maybe-bad32 {:?}", op); } } else if !matches!(nd.kind, Kind::Preload { .. } | Kind::Uniform { .. } | Kind::Input { .. }) { eprintln!("BC: badkind {:?}", nd.kind); } }
     let live = |k: usize| f.live[k / 64] >> (k % 64) & 1 != 0;
     /* an fp32 operand of an fp32 compare (the walk's compare arm: an
      * integer's float, an fp16 lane widened), read by such compares alone
