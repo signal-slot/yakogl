@@ -20,6 +20,13 @@ rowkey: key_python_row tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpas
 row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
 run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt "$c" --check || exit 1; done'
 
+# tools/board.sh's pi5 wait in the console file mode (console_file_wait), on
+# a console file a writer appends in steps: the capture goes on past the
+# first end line ('glmark2: score', 'deqp: summary:') to the image's last
+# line, and a file without one ends at the bound with a timeout said.
+row: tools   board-pi5-capture-selftest.sh (board.sh pi5: a console file appended in steps is captured to the image's last line)
+run: selftest_row tools/cts/board-pi5-capture-selftest.sh
+
 # The OK3572-C dEQP tree tooling without a board: ok3572-deqp-images.sh
 # --run (one `tools/board.sh ok3572-c run` per row, here a fake board.sh),
 # the row reader ok3572_tree_row.py (t6-console-row.py with the OK3572-C's
