@@ -1187,6 +1187,65 @@ pub(super) fn vectorise(
                     let v = pr.push(P::Leaf(Leaf::Lane { x, half, first: true }), at)?;
                     return pr.push(P::Op(Alu::Fneg, [v, 0, 0]), at);
                 }
+                /* `exp2` beside a constant (F-KBUILTIN): of a varying's lane,
+                 * the expansion on the load's fp32 word narrowed alone
+                 * ([`exp2_lane`]), else `exp`'s tree; then the word with the
+                 * constant's half, where a reference draws it: a constant
+                 * first in a colour word, `MKVEC.v2i16 0x0.h0, x.h0`
+                 * (deqp_c1_fkbuiltin_exp2_mediump_vec2's first word), the
+                 * lane first in the colour's second word, `MKVEC.v2i16 x.h0,
+                 * u.h0` (its second, `1.0` a pushed word), or the lane beside
+                 * 0.0, `U16_TO_U32 x.h0` (deqp_fclane3_rnd_exp2_mediump_float's
+                 * colour, deqp_c1_fkbuiltin_exp_mediump_float's operand). The
+                 * lane before another constant in the first word
+                 * (tests/mali_fs_arith.rs) has no reference */
+                (None, None, Val::Const(c), _) | (None, None, _, Val::Const(c))
+                    if (exp2_of_lane(f, b) && colour_word(f, a, b))
+                        || (exp2_of_lane(f, a) || exp_of_lane(f, a)) && f16(c)? == 0
+                        || exp2_of_lane(f, a) && f.colour.is_some_and(|w| (a, b) == (w[2], w[3])) =>
+                {
+                    let half = f16(c)?;
+                    let first = matches!(a, Val::Const(_));
+                    let v = if first { b } else { a };
+                    let x = if exp2_of_lane(f, v) {
+                        exp2_lane(f, pr, v, (f.key(v), pair))?
+                    } else {
+                        lane_tree(f, pr, v, pair, ubo)?
+                    };
+                    match (first, half) {
+                        (false, 0) => P::Leaf(Leaf::Zext(x)),
+                        _ => P::Leaf(Leaf::Lane { x, half, first }),
+                    }
+                }
+                /* a lane of `clamp(vec2, float, float)` beside a constant
+                 * ([`clamp_paired`]): Mesa's one `FMIN.v2f16` of the clamp's
+                 * two lanes, the word its half and the constant's
+                 * (deqp_highpfs_pt_clamp_vec2_float_float: `FMIN.v2f16 r0,
+                 * r0^, r1^.h00`, then `MKVEC.v2i16 r1, r0.h1, u2.w0.h0` and
+                 * `MKVEC.v2i16 r0, 0x0.h0, r0^.h0`) */
+                (None, None, Val::Const(c), _) | (None, None, _, Val::Const(c))
+                    if clamp_paired(f, a) == Some(true) || clamp_paired(f, b) == Some(true) =>
+                {
+                    let half = f16(c)?;
+                    let first = matches!(a, Val::Const(_));
+                    let v = if first { b } else { a };
+                    let Val::Lane(n, _) = v else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                    let lanes =
+                        f.ir_vals.get(f.origin[n as usize] as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let i = lanes.iter().position(|&x| x == v).ok_or(MaliError::ColourForm)?;
+                    /* the other lane's word ([`lane_word`]'s lane beside a
+                     * constant) reads the other half: the two are mates */
+                    let (Val::Lane(lo, 0), Val::Lane(hi, 0)) = (lanes[i & !1], lanes[i | 1]) else {
+                        return Err(MaliError::ColourForm);
+                    };
+                    pr.mate[lo as usize] = Some((lo, hi));
+                    pr.mate[hi as usize] = Some((lo, hi));
+                    let x = lane_tree(f, pr, v, pair, ubo)?;
+                    match (first, half) {
+                        (false, 0) => P::Leaf(Leaf::Zext(x)),
+                        _ => P::Leaf(Leaf::Lane { x, half, first }),
+                    }
+                }
                 /* a constant, then a computed lane, as an operation's operand:
                  * the lane alone and the constant first, `MKVEC.v2i16
                  * <constant>.h0, x.h0` (dEQP's operator colour `color.yz =
@@ -1206,4 +1265,30 @@ pub(super) fn vectorise(
     let v = pr.push(p, place)?;
     pr.org[v as usize] = column_origin(f, a);
     Ok(v)
+}
+
+/// Lane `v` is `exp` of a varying's lane, `exp2(x * log2(e))`
+/// (deqp_c1_fkbuiltin_exp_mediump_float); not `pow`'s `exp2(log2(x) *
+/// y)` (fsvec_pow_mediump).
+fn exp_of_lane(f: &Fs<'_>, v: Val) -> bool {
+    let Some((Alu::Fexp2, [p, ..])) = f.alu_of(v) else { return false };
+    let lane = |x: Val| f.alu_of(x).is_none() && f.varying_lane(x);
+    matches!(f.alu_of(p), Some((Alu::Fmul, [x, y, _]))
+        if lane(x) && matches!(y, Val::Const(_)) || lane(y) && matches!(x, Val::Const(_)))
+}
+
+/// Lane `v` is `exp2` of a varying's lane (F-KBUILTIN's lone `exp2`).
+fn exp2_of_lane(f: &Fs<'_>, v: Val) -> bool {
+    let varying = |x: Val| f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+    matches!(f.alu_of(v), Some((Alu::Fexp2, [x, ..])) if varying(x))
+}
+
+/// [`exp2_of_lane`]'s lane alone: `bi_fexp_32` of the load's fp32 word
+/// ([`Leaf::RawLane`]), the narrowing its reader's.
+fn exp2_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, place: (u32, u8)) -> Result<u8, MaliError> {
+    let Some((Alu::Fexp2, [x, ..])) = f.alu_of(v) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let (loc, i) = f.input_lane(x).ok_or(MaliError::Defect(Defect::IrIndex))?;
+    let (k, c) = index(f, loc, i)?;
+    let raw = lone_node(pr, P::Leaf(Leaf::RawLane { k, c }), place)?;
+    lone_node(pr, P::Op(Alu::Fexp2, [raw, 0, 0]), place)
 }
