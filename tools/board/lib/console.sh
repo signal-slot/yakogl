@@ -151,10 +151,10 @@ console_file_wait() {
         meta console_file_end "the image's last line, $(($(date +%s) - t0)) s after the reboot"
     elif [ "$ended" = 1 ]; then
         meta console_file_end "timeout: the image's last line ($PI5_FILE_LAST_RE) not in the console file $bound s after the reboot (RUN_BOUND); what it printed after its first end line is not in the record"
-        note "timeout: the image's first end line is in the console file but its last line ($PI5_FILE_LAST_RE) is not, $bound s after the reboot (RUN_BOUND): the capture ends here, and what the image printed after that line is not in the record" >&2
+        note "timeout: the image's first end line is in the console file but its last line ($PI5_FILE_LAST_RE) is not, $bound s after the reboot (RUN_BOUND): the capture ends here, cut off (boot_verdict=cut_off, never a pass), and what the image printed after that line is not in the record" >&2
     else
         meta console_file_end "timeout: no end line in the console file $bound s after the reboot (RUN_BOUND)"
-        note "timeout: no end line in the console file $bound s after the reboot (RUN_BOUND): the capture ends here" >&2
+        note "timeout: no end line in the console file $bound s after the reboot (RUN_BOUND): the capture ends here, cut off (boot_verdict=no_end_line, never a pass)" >&2
     fi
 }
 
