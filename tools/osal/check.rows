@@ -35,6 +35,16 @@ run: tools/host_c_check.sh build/osal-check/baremetal_config_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal -DYAKOGL_OSAL_BAREMETAL src/osal/baremetal.c
   tools/osal/baremetal_config_check.c
 
+# The room every PowerVR OSAL leaves after a USC program for the
+# instruction prefetch (src/osal/osal_internal.h, osal_pvr_usc_span; used
+# by zephyr.c, linux.c and baremetal.c): baremetal.c, linked unchanged,
+# maps a 4088-byte program two pages and starts the next one after its
+# 32-byte tail (the AM62P GPU reset of 2026-12-16).
+row: run     usc_prefetch_check (a USC program's 32-byte prefetch tail is mapped)
+run: tools/host_c_check.sh build/osal-check/usc_prefetch_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal -DYAKOGL_OSAL_BAREMETAL src/osal/baremetal.c
+  tools/osal/usc_prefetch_check.c
+
 # The Linux host OSAL's fake device-VA allocator (src/osal/linux_heap.h,
 # which src/osal/linux.c uses and no cargo test reaches -- the Rust host
 # tests run against src/gl/testutil.rs's mock OSAL; linux.c itself is linked
