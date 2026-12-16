@@ -714,6 +714,11 @@ impl<'m, 'a> Walk<'m, 'a> {
             Some(&SOp::Alu(AluOp::Fneg, [y, _, _])) => Some(y),
             _ => None,
         };
+        if alu == AluOp::Fadd {
+            if let Some(r) = self.mix_by_a_bool(a, s[0], s[1])? {
+                return Ok(Some(r));
+            }
+        }
         Ok(Some(match alu {
             AluOp::Fmul => {
                 let (x, y) = (s[0], s[1]);
@@ -756,6 +761,30 @@ impl<'m, 'a> Walk<'m, 'a> {
             },
             _ => return Ok(None),
         }))
+    }
+
+    /// `x + y` when it is `mix(a, b, float(c))` as builtin_call.rs lowers
+    /// it, `B2f(c) * (b - a) + a` (in either order of each operation), as
+    /// the select `Bcsel(c, b, a)`: Mesa's `flrp(a, b, b2f(c))` rule
+    /// (nir_opt_algebraic.py:517). GLSL ES 3.00 section 8.3 defines mix as
+    /// `x * (1 - a) + y * a`, which is exactly y at a = 1.0, while
+    /// `a + (b - a)` can round away from b; so the select is the defined
+    /// value as well as shorter (three.js's sRGB step, issue #29107).
+    /// None when the sum is not of that form.
+    fn mix_by_a_bool(&mut self, a: &Arena<'a>, x: S, y: S) -> Result<Option<S>, PrepError> {
+        let op = |w: &Self, s: S| w.ops.as_slice().get(s.0 as usize).copied();
+        for (prod, base) in [(x, y), (y, x)] {
+            let Some(SOp::Alu(AluOp::Fmul, [m0, m1, _])) = op(self, prod) else { continue };
+            for (t, d) in [(m0, m1), (m1, m0)] {
+                if let (Some(SOp::Alu(AluOp::B2f, [c, _, _])), Some(SOp::Fsub([b, from]))) = (op(self, t), op(self, d))
+                {
+                    if from == base {
+                        return Ok(Some(self.push(a, SOp::Alu(AluOp::Bcsel, [c, b, base]))?));
+                    }
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// The value of `x` when it is a constant.
@@ -3272,6 +3301,23 @@ mod tests {
         let c = colour_of("gl_FragColor = vec4(v.x * 0.0, 0.0 * v.y, v.z * -0.0, v.w * u.y * 0.0 + u.x);")
             .expect("prepares");
         assert_eq!(c, ["0", "0", "0", "u0"].map(String::from), "x * 0.0, 0.0 * x, x * -0.0 are 0.0");
+    }
+
+    /// `mix(a, b, float(c))` is a select of `b` where c holds and `a` where
+    /// it does not: what three.js's sRGB step writes with
+    /// `vec3(lessThanEqual(..))`. Not `a + (b - a)`, which can round away
+    /// from b. A t that is not a converted bool stays an interpolation.
+    #[test]
+    fn a_mix_by_a_converted_bool_is_a_select() {
+        let c = colour_of(
+            "gl_FragColor = vec4(mix(v.x, v.y, float(v.z <= u.x)), \
+             mix(v.yz, v.zw, vec2(lessThanEqual(v.xy, u.xy))), mix(v.x, v.y, u.z));",
+        )
+        .expect("prepares");
+        assert_eq!(c[0], "sel(Fle(v0.2, u0), v0.1, v0.0)", "mix(a, b, float(c))");
+        assert_eq!(c[1], "sel(Fle(v0.0, u0), v0.2, v0.1)", "mix(a, b, vec2(bvec2)), lane x");
+        assert_eq!(c[2], "sel(Fle(v0.1, u1), v0.3, v0.2)", "lane y");
+        assert_eq!(c[3], "Fadd(Fmul(u2, Fsub(v0.1, v0.0)), v0.0)", "a float t stays a + t * (b - a)");
     }
 
     #[test]
