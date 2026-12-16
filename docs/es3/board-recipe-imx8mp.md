@@ -1289,15 +1289,8 @@ resource's environment; never write their values):
    says recoveries were not observed. Then `python3 -I tools/cts/imx8mp-gles3-redact.py --check "$REC"` (`--fix`
    on a hit); `records/` is gitignored.
 7. **The slice README** (no board):
-   ```sh
-   D=tools/cts/log/<date>-x2-gles3-$HEAD8-rows$AA-$BB
-   python3 -I tools/cts/imx8mp-gles3-slice.py --commit "$COMMIT" --rows $AA-$BB --date <the session's day, UTC> \
-     --run-date <the session's day, UTC> --window <HH:MM/HH:MM> --lines "$REC.log" --lines "$REC.tally.txt" \
-     --records "$REC" --results "$REC/results.tsv" --artefacts $TMPDIR/artefacts.txt \
-     --preflight $TMPDIR/preflight.txt --out "$D"
-   cp "$REC/results.tsv" "$REC/rows.md" "$D/"
-   python3 -I tools/cts/imx8mp-gles3-merge.py --check --partial "$D"
-   ```
+   The slice writer's command is the one of step 5 in "Running on the Armadillo-X2: the one-commit campaign
+   sessions (c00 onward)" (`--campaign`, the `imx8mp-gles3-x2` name); the pre-`--campaign` command is gone.
    The README says "measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2 (crash-route
    kexec)", names the owner's
    decision and its records as `records/x2/<dir>`; `imx8mp-gles3-acceptance.sh` c1 fails an X2 slice without that
@@ -1358,15 +1351,10 @@ export DEQP_CASELIST=<the full dEQP-GLES3 case list: dEQP-GLES3-cases.txt of a D
 TREE_ROWS=$ROWS NAMES=0 tools/cts/imx8mp-gles3-board.sh tree "$REC" > "$REC.log" 2>&1
 IMX8MP_BOARD=x2 tools/cts/imx8mp-gles3-board.sh tally "$REC" > "$REC.tally.txt" 2>&1
 python3 -I tools/cts/imx8mp-gles3-redact.py --fix "$REC"     # kexec.log carries the board's address
-# 6. the slice
-D=tools/cts/log/<date>-x2-gles3-$HEAD8-rows$AA-$BB
-python3 -I tools/cts/imx8mp-gles3-slice.py --commit "$COMMIT" --rows $AA-$BB --date <day, UTC> --run-date <day, UTC> \
-  --window <HH:MM/HH:MM> --lines "$REC.log" --lines "$REC.tally.txt" --records "$REC" --results "$REC/results.tsv" \
-  --artefacts $TMPDIR/artefacts.txt --preflight $TMPDIR/preflight.txt --out "$D"
-cp "$REC/results.tsv" "$REC/rows.md" "$D/"
-python3 -I tools/cts/imx8mp-gles3-merge.py --check --partial tools/cts/log/*-x2-gles3-$HEAD8-rows*   # exit 0
-python3 -I tools/cts/imx8mp-gles3-redact.py --check "$D"
 ```
+6. the slice: step 5 of "Running on the Armadillo-X2: the one-commit campaign sessions (c00 onward)" (`--campaign`,
+   `<date>-imx8mp-gles3-x2-<sha8>-rowsAA-BB`). The writer without `--campaign` that this block once showed no longer
+   describes a slice that `slices.py` reads.
 
 `slice.py`'s X2 README opens with "Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin
 i.MX8MP." Add `verdicts.txt` (the `board.sh x2 e<NN> rc=` lines), the `.license` files of `results.tsv` and
@@ -1390,8 +1378,10 @@ README of an earlier X2 slice does. What the first X2 slice measured for the nex
 
 The Verdin i.MX8MP is away (off the farm since 2026-11-16, no return date), so every session of this campaign is
 measured on the Armadillo-X2 (same i.MX 8M Plus, GC7000UL), and each record and README says so. One campaign
-commit serves all sessions; the slices are `tools/cts/log/<date>-x2-gles3-<sha8>-rowsAA-BB` (one slice per
-session; the READMEs of `2026-12-1x-x2-gles3-5b091df8-rows01-13` and its successors quote what ran). Later
+commit serves all sessions; the slices are `tools/cts/log/<date>-imx8mp-gles3-x2-<sha8>-rowsAA-BB` (`-rowsAA` for
+one row; one slice per session; the READMEs of `2026-12-11-imx8mp-gles3-x2-5b091df8-rows01-13` and its successors
+quote what ran). `<sha8>` is the campaign commit, a parameter of the procedure: take it from the campaign
+declaration, never from a document's count. Later
 sessions only add a slice; none re-measures an earlier one. This section is the procedure those sessions used; the
 `9bc82915` section above is the campaign's X2 run. Names only below: `BOARD_HOST` comes from the board resource's
 environment and `BOARD_UART` from the console resource's; never write their values into a file.
@@ -1438,30 +1428,76 @@ environment and `BOARD_UART` from the console resource's; never write their valu
    resource's tool is the only client, capture the console as one continuous file and let
    `tools/cts/x2-console-split.py` write each run's `console.txt` from it; `tools/cts/imx8mp-console-scan.py`
    scans it. The SNVS record stays the authority; the console only names cases and recoveries.
-5. **The slice writer, then the checks** (no board):
+5. **The slice writer, then the checks** (no board). The console capture is split first, then the records are
+   redacted and tallied, then the slice is written straight under its final name:
    ```sh
-   python3 -I tools/cts/imx8mp-gles3-redact.py --fix "$REC"            # the records name the board's address
+   tools/cts/x2-console-split.py <one continuous capture of the console> "$REC"      # each run's console.txt
+   python3 -I tools/cts/imx8mp-gles3-redact.py --fix "$REC"                          # the records name the board's address
+   IMX8MP_BOARD=x2 tools/cts/imx8mp-gles3-board.sh --board x2 tally "$REC" > "$REC.tally.txt" 2>&1
+   D=tools/cts/log/<date>-imx8mp-gles3-x2-$HEAD8-rows$AA-$BB       # -rows$AA for one row
    python3 -I tools/cts/imx8mp-gles3-slice.py --campaign --commit "$COMMIT" --rows $AA-$BB \
      --date <day, UTC> --run-date <day, UTC> --window <HH:MM/HH:MM> --lines "$REC.log" --lines "$REC.tally.txt" \
      --records "$REC" --results "$REC/results.tsv" --artefacts $TMPDIR/artefacts.txt \
      --preflight $TMPDIR/preflight.txt --out "$D"
    cp "$REC/rows.md" "$D/"                          # the README names it; results.tsv is already tally-results.tsv
    python3 -I tools/cts/slices.py check "$D"
-   python3 -I tools/cts/imx8mp-gles3-merge.py --check --partial tools/cts/log/*-x2-gles3-$HEAD8-rows*
+   python3 -I tools/cts/imx8mp-gles3-merge.py --check --partial tools/cts/log/*-imx8mp-gles3-x2-$HEAD8-rows*
    python3 -I tools/cts/imx8mp-gles3-redact.py --check "$D"
    ```
-   `--campaign` writes the slice in the format `slices.py` reads: `slice.txt` (set gles3, `result=cases`,
-   `listed=all`), `cases.tsv` (every case of the entry, its status from the entry's console line, NoResult for a
-   case without one), `tally-results.tsv` (the count table, renamed because a `listed=all` slice holds no
-   `results.tsv`) and the README, which says the slice was measured on the Armadillo-X2. It refuses a slice whose
-   consoles do not cover its entries: rerun the entry with the console, or leave it to a later slice. The slice is
-   committed under the name the earlier campaign slices carry (`<date>-x2-gles3-<sha8>-rowsAA-BB`, `board=x2` in
-   `slice.txt`); the writer's `--out` must end in the name it computes, so rename the directory and fix the name and
-   `board=` lines to what `slices.py check` accepts before the check. Add `verdicts.txt` (the `board.sh x2 e<NN>
-   rc=` lines) and the session's notes by hand, as the earlier READMEs do. The README holds no address, host name,
-   UART path or credential: `imx8mp-gles3-redact.py --check` and acceptance check c8 read every file of the slice.
-   A pull request with a result adds the slice directory and nothing else; no count, score or run commit goes
-   into a document.
+   The slice's name is `<date>-imx8mp-gles3-x2-<sha8>-rowsAA-BB` and its `slice.txt` says `board=imx8mp` (the
+   Armadillo-X2 is named in `scope=` and in the README, not in `board=`); `--out` must end in the name the writer
+   computes from `--commit`, `--rows` and `--date`, so no rename follows. `--campaign` writes the slice in the format
+   `slices.py` reads: `slice.txt` (set gles3, `result=cases`, `listed=all`), `cases.tsv` (every case of the
+   entry, its status from the entry's console line, NoResult for a case without one), `tally-results.tsv` (the
+   count table, renamed because a `listed=all` slice holds no `results.tsv`) and the README, which says the slice
+   was measured on the Armadillo-X2. It refuses a slice whose consoles do not cover its entries: rerun the entry
+   with the console, or leave it to a later slice. Add the session's notes by hand, as the earlier READMEs do (the
+   section list below). The README holds no address, host name, UART path or credential:
+   `imx8mp-gles3-redact.py --check` and acceptance check c8 read every file of the slice. A pull request with a
+   result adds the slice directory and nothing else; no count, score or run commit goes into a document.
+6. **How a console-read entry is recorded.** The sessions ran with `NAMES=0` (no name-page boots), so a record
+   names no failing case (`tally-results.tsv` says `none named`); every case's status is the one on its
+   `deqp: <status> <case>` console line, and `cases.tsv` carries them. The consoles are not copied into the slice
+   (they print addresses). The README's "Console" section says, in this order: that the console was captured as
+   one continuous file from before the first jump to Linux's login prompt after the last entry, with no gap (each
+   kept reply began at the offset the previous one ended); that `x2-console-split.py` cut it at the jump lines
+   (`sysrq: Trigger a crash`) and wrote each run's `console.txt` (`selector N: ok` for every entry); that every
+   entry ends `deqp: summary: N cases begun, N with a result, 0 without` and its counts are the record's
+   (`imx8mp-gles3-slice.py` checks every count against LPGPR1..3 before it writes `cases.tsv`); the result of
+   `tools/cts/imx8mp-console-scan.py` over the consoles (`recoveries 0` on every row, no `NO FINISH` line, no
+   `GC7000 stall dump` or `recover:` line); and how each entry ended: by the image's own SoC reset
+   (`I: sample done (N): resetting the SoC`, N being the image's exit value, `0` or `-1`; U-Boot then prints
+   `reset cause: watchdog`, which is how that reset reads on this board), not by the watchdog expiring.
+   Because the console tool held the bridge's one connection, `board.sh` ran with an empty `X2_CONSOLE_LOG` and
+   printed `resets=unread`; the README's lines are `board.sh x2 tally`'s, recomputed after the split with
+   `resets=0`, and it says so. Earlier slices of the campaign, run before the split tool, print `resets=absent`.
+   Per case, the README lists what failed by group (case prefix, count, the console's reason text, such as
+   "Image verification failed"), not as a count in a document.
+7. **An entry that hung or reset.** The README's "What ran" names it by entry number and group, says how it ended
+   (hang, GPU reset by the stall dump or `recover:` lines, the watchdog's expiry, or ssh not coming back) and quotes
+   the console lines that show it (`GC7000 stall dump`, `recover:`, no `NO FINISH`...), and its `board.sh x2`
+   line is kept verbatim in the verdict lines. A slice in which nothing happened says it in one sentence: "No
+   entry hung, and none reset the GPU or ended through the watchdog's expiry." An entry that ran but cannot be a
+   row of its slice (its run ended `rc=5 verdict=not_back`, the record not read) gets its own README section "Entry
+   N (row M): ran, not in this slice" with its verbatim line and what the console shows, and is run again alone
+   as a one-row slice (`rows35` after an `rc=5`), under its own name; an entry that needs the wall of a whole session by itself (entry 26) is a one-row slice too (`rows27`). A hung or resetting entry is split with the
+   table generator as "Rerunning a hung entry..." and the stop rule above say, as its own slice; a slow entry is
+   given its own session wall (`timeout` per call, 1200 s for ordinary entries). The session goes on after a
+   hang that the image recovers from, and stops after a board that does not come back.
+8. **The verdict lines as they were printed.** The README's "Verdict lines" section opens with the sentence
+   "Verbatim from `tools/board.sh x2` (`back_after` is the jump to ssh; `DEV` and "never a row" are board.sh's
+   words, rows here by the owner's decision of 2026-11-27)", then one line per entry, as `board.sh x2 tally`
+   printed them:
+   ```
+   board.sh x2 e81 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=594b0920,55555555,55555555 back_after=36s (kexec-dev: a development run, never a row)
+   board.sh x2 e85 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0850,00480000,00000000 back_after=37s (kexec-dev: a development run, never a row)
+   ```
+   The entry number is the selector's (0-based), one more than the table row of the slice name. `result=record:DEQP`
+   and `record:DEQP_CASES` are the two record encodings: with `DEQP` the second word is fail << 16 | pass; with
+   `DEQP_CASES` it is a per-case two-bit code (`55555555` is all pass for its 16 cases). An entry that did not come back prints
+   `rc=5 verdict=not_back boot_verdict=not_back result=none resets=0 record=absent back_after=?s`. The README
+   follows with "Per entry" (rc, verdict, resets, back_after, begun, pass, fail, not supported, other, none) and the
+   "Not-pass list" (the failing groups from the console), then "Console" and "Slice".
 
 ## RGBA32 two-plane sampling run (one session)
 
