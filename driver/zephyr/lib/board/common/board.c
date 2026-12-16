@@ -94,15 +94,20 @@ void board_wdog_release(void)
  * returned, so the boot lines of the board, the OSAL and the drivers all
  * wait in the buffer, and a small one drops most of them: the Pi 4's
  * slint-three image (1024 bytes) printed "--- 58 messages dropped ---" and
- * none of its board lines (issue #29112). Every YakoGL example and sample
- * sets CONFIG_LOG_MODE_MINIMAL=y, which prints at once. This line says so,
- * written straight to the console's character output (as record.c writes
- * the record line), where the buffer cannot drop it.
+ * none of its board lines (issue #29112). With a 16 KiB buffer the same
+ * image dropped nothing. Writing at once (CONFIG_LOG_MODE_MINIMAL, as every
+ * YakoGL example sets, or IMMEDIATE) keeps every line too, but stalls the
+ * caller while the UART sends: that image's frame rate fell from 59.3 to
+ * 56.0 fps with IMMEDIATE. So both ways are named. This line is written
+ * straight to the console's character output (as record.c writes the
+ * record line), where the buffer cannot drop it.
  */
 static int board_log_mode_note(void)
 {
-	static const char note[] = "board: deferred log mode: boot lines wait in the log buffer and may be "
-				   "dropped; YakoGL's examples set CONFIG_LOG_MODE_MINIMAL=y\n";
+	static const char note[] = "board: deferred log mode: boot lines wait in the log buffer (CONFIG_LOG_BUFFER_SIZE="
+				   STRINGIFY(CONFIG_LOG_BUFFER_SIZE) ") until the log thread runs and are dropped when "
+				   "it is full; a larger buffer keeps them, or CONFIG_LOG_MODE_MINIMAL=y prints at "
+				   "once (and waits for the UART)\n";
 	printk_hook_fn_t out = __printk_get_hook();
 
 	if (out != NULL) {
