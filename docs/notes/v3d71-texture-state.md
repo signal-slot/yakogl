@@ -268,6 +268,8 @@ module docs `:23-36`), so `gpu32` (`:389-390`) finds it page-aligned, and the
 Zephyr OSAL's `z_gpu_alloc` (`src/osal/zephyr_v3d71.c:359`, align `:366`)
 starts a request of a page or more on a page. A texture whose layout is under
 a page now occupies a whole 4 KiB page.
+Case 115 judges its interior LINEAR and NEAREST pixels and leaves the face-edge
+pixels out, so seamless edges are still shown by the probes (section 7), not by this case.
 
 ## 8. What is refused, by name, and where
 
@@ -304,6 +306,8 @@ core by `tests/v3d71_refusal_names.rs`.
   had refused cases 2 and 115 at their first draw with `REF_ADDRESS`: the
   Zephyr OSAL placed a small tiled copy off a 4 KiB page; the whole-page copy
   (section 7) fixed that. The host evidence for the three cases is below.
+  Case 115 does not judge the face-edge pixels: seamless edges through the GL core
+  stay shown by the probes (`c675a6e6c:tools/cts/RESULTS.md:1068-1070`).
 * 2D arrays, 3D textures, compressed formats and the TFU on non-2D shapes are
   refused, not drawn.
 
