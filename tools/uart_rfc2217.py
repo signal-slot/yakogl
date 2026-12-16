@@ -173,8 +173,12 @@ def open_link(cmd, args, timeout, unreachable):
             early += link.feed(chunk)
     except OSError as e:
         s.close()
-        print("%s: connection failed: %s" % (cmd, e.strerror or type(e).__name__), file=sys.stderr)
-        return None, 5
+        # A server that answers "busy" and closes without reading what we
+        # sent resets the connection (Linux sends RST when unread data is
+        # left): the answer already read still decides.
+        if b"busy" not in early:
+            print("%s: connection failed: %s" % (cmd, e.strerror or type(e).__name__), file=sys.stderr)
+            return None, 5
     if b"busy" in early:
         s.close()
         print("%s: busy (another client holds the adapter %s)" % (cmd, WHO), file=sys.stderr)
@@ -212,8 +216,9 @@ def probe(args):
     except socket.timeout:
         pass  # held open and quiet: a free console with nothing to say
     except OSError as e:
-        print("probe: connection failed: %s" % (e.strerror or type(e).__name__), file=sys.stderr)
-        return 5
+        if b"busy" not in data:  # a reset after a busy answer is still busy
+            print("probe: connection failed: %s" % (e.strerror or type(e).__name__), file=sys.stderr)
+            return 5
     finally:
         s.close()
     if b"busy" in data:
