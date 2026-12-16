@@ -317,7 +317,7 @@
 #      next_offset of a serial_read);
 #   2. start, in the background: BOARD_UART=file:$TMPDIR/pi5.console
 #      BOARD_HOST=... tools/board.sh pi5 run <image> <logdir> [name];
-#   3. loop until board.sh has exited or the end line is in the file:
+#   3. loop until board.sh has exited (pi4: or the end line is in the file):
 #      serial_read since=<next_offset> max_bytes=16384 timeout_ms=5000, and
 #      append the reply through the helper, a quoted heredoc of the reply
 #      copied as it came:
@@ -329,6 +329,14 @@
 #      from next_offset loses nothing. Bytes appended before step 2's capture
 #      starts are skipped, so the loop may begin at once.
 #   4. wait for board.sh's verdict line and exit code as for a bridge run.
+# The pi5's wait in this mode (console_file_wait) ends on the image's last
+# line, not on the first line of the end expression: after 'deqp: summary:'
+# it goes on to 'v3d_deqp: build B DONE|INCOMPLETE|STOPPED', after 'glmark2:
+# score N:' to 'glmark2: PASS|FAIL' (the record screen, the yk-record line
+# and the verdict come in a later step of the file than the first end line
+# may). So keep step 3 going until board.sh has exited. Without the last line
+# the capture ends at RUN_BOUND and says so (a 'timeout:' note, and meta.txt's
+# console_file_end). BOARD_END_RE set: its first match is the end, as before.
 # BOARD_CONSOLE_LOG=<path> (pi5, reterminal, imx95 uboot-mmc) names the same mode: board.sh then runs
 # as with BOARD_UART=file:<path>, whatever BOARD_UART or PI5_UART say, so a
 # task that leases the console but has no BOARD_UART can make a record. No
@@ -737,6 +745,14 @@ pi5)
     # at RUN_BOUND)
     END_RE_DEFAULT='^(deqp: summary: |v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)|v3d_gl_test RECORD end|v3d_clear: (PASS|FAIL)|v3d_triangle: (PASS|FAIL)|v3d_tfu: (PASS|FAIL)|v3d_tex: FAIL|v3d_cube: FAIL|rpi5_tex: (done|FAIL)|rpi5_cube_ours: (done|FAIL)|v3d_gl_test: FAIL|rpi5_hello: counted |rpi5_(dtb|ident): (done|FAIL)|rpi5_mbox: (done|FAIL)|rpi5_(dispregs|dlmap): (done|FAIL)|rpi5_scanout(16|32): (PASS|FAIL)|rpi5_wdog: FAIL)'
     LEGACY_RE=$END_RE_DEFAULT
+    # The console file mode's end (console_file_wait): two lines of the end
+    # expression are not the image's last line. A dEQP image prints its record
+    # screen after 'deqp: summary:' (it ends on 'v3d_deqp: build B DONE|...'),
+    # a glmark2 image its list, its yk-record line and board_finish's lines
+    # after 'glmark2: score N:' (it ends on 'glmark2: PASS|FAIL'). A console
+    # with a line of PI5_FILE_EARLY_RE is whole when PI5_FILE_LAST_RE is in it.
+    PI5_FILE_EARLY_RE='^(deqp: summary: |glmark2: score [0-9]+: )'
+    PI5_FILE_LAST_RE='^(v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)|glmark2: (PASS|FAIL))'
     BOARD_HOST=${BOARD_HOST:-${PI5_HOST:-}}
     BOARD_UART=${BOARD_UART:-${PI5_UART:-}}
     # BOARD_CONSOLE_LOG: the console file mode without BOARD_UART (header)
@@ -1321,6 +1337,54 @@ if end > 0:
             o.write(stamp + b" " + l.replace(b"\r", b"").replace(b"\0", b"") + b"\n")
 print(done + end)
 ' "$RD/console.raw" "$RD/console.txt" "$CF_DONE" "${1:-}") || CF_DONE=$(stat -c %s "$RD/console.raw")
+}
+
+# console_file_whole: the pi5's console.txt holds the image's last line: no
+# line of PI5_FILE_EARLY_RE in it, or PI5_FILE_LAST_RE too. With BOARD_END_RE
+# set the caller's expression is the end, and its first match is whole.
+console_file_whole() {
+    [ -z "${BOARD_END_RE:-}" ] || return 0
+    grep -aqE "$PI5_FILE_EARLY_RE" < <(plain "$RD/console.txt" 2>/dev/null) || return 0
+    grep -aqE "$PI5_FILE_LAST_RE" < <(plain "$RD/console.txt" 2>/dev/null)
+}
+
+# console_file_wait T0 BOUND: the pi5's wait for the image's end in the file
+# mode (run_tryboot, in place of the bridge's loop); sets the caller's ended
+# as that loop does (1: end_seen).
+# Why it is its own wait: the bridge's loop stops at the first line of the end
+# expression and keeps TAIL_S seconds more, which on a live line is everything
+# the image still prints. A console file is appended in steps, one serial_read
+# reply at a time, and the next step can come later than that: the capture
+# then stopped between 'glmark2: score' and the yk-record and 'glmark2: PASS'
+# lines of the same image (the first GM row of
+# tools/cts/log/2026-12-15-pi5-glmark2-04aaf6ba), and would between 'deqp:
+# summary:' and a dEQP image's record screen. So here the wait ends when the
+# image's last line is in the file (console_file_whole), whenever its step
+# comes, or at BOUND seconds after T0 (RUN_BOUND), and it says which:
+# meta.txt's console_file_end, and a note when the bound ended it.
+console_file_wait() {
+    local t0=$1 bound=$2 whole=0
+    ended=0
+    while :; do
+        console_from_file
+        if end_seen "$RD/console.txt"; then
+            ended=1
+            if console_file_whole; then whole=1; break; fi
+        fi
+        # (the file is read once more at the bound: a step that came during
+        # the last sleep counts)
+        [ $(($(date +%s) - t0)) -lt "$bound" ] || break
+        sleep 2
+    done
+    if [ "$whole" = 1 ]; then
+        meta console_file_end "the image's last line, $(($(date +%s) - t0)) s after the reboot"
+    elif [ "$ended" = 1 ]; then
+        meta console_file_end "timeout: the image's last line ($PI5_FILE_LAST_RE) not in the console file $bound s after the reboot (RUN_BOUND); what it printed after its first end line is not in the record"
+        note "timeout: the image's first end line is in the console file but its last line ($PI5_FILE_LAST_RE) is not, $bound s after the reboot (RUN_BOUND): the capture ends here, and what the image printed after that line is not in the record" >&2
+    else
+        meta console_file_end "timeout: no end line in the console file $bound s after the reboot (RUN_BOUND)"
+        note "timeout: no end line in the console file $bound s after the reboot (RUN_BOUND): the capture ends here" >&2
+    fi
 }
 
 # am62p_file_capture SRC FILE: the am62p's capture in the file mode (run_uboot
@@ -2814,18 +2878,24 @@ run_tryboot() {
         uart_is_bridge && echo "DRY host\$ derive <rundir>/console.txt ('HH:MM:SS line') from <rundir>/console.ts as it grows, and once more after the capture stops"
         uart_is_file && echo "DRY host\$ read the console file's new bytes into <rundir>/console.raw and console.txt every 2 s, and once more after the end (its last line too)"
         echo "DRY host\$ wait for the end line ($END_RE) or a result yk-record: line, <= $bound s; then $TAIL_S s more"
+        [ "$BOARD" = pi5 ] && uart_is_file && [ -z "${BOARD_END_RE:-}" ] && echo "DRY host\$ the console file: after a line of $PI5_FILE_EARLY_RE the wait goes on to the image's last line ($PI5_FILE_LAST_RE), within the same $bound s; a timeout is said"
         echo "DRY host\$ stop the reader; wait for a boot_id other than the one read (<= $backs s more)"
         throttled_record after
         pi4_undo
         exit 0
     fi
     note "$NAME: tryboot at $(date +%T), waiting for the record's end (at most $bound s)"
-    while [ $(($(date +%s) - t0)) -lt "$bound" ]; do
-        uart_is_bridge && console_from_ts
-        uart_is_file && console_from_file
-        if end_seen "$RD/console.txt"; then ended=1; break; fi
-        sleep 2
-    done
+    if [ "$BOARD" = pi5 ] && uart_is_file; then
+        # the pi5's console file: to the image's last line, not its first end line
+        console_file_wait "$t0" "$bound"
+    else
+        while [ $(($(date +%s) - t0)) -lt "$bound" ]; do
+            uart_is_bridge && console_from_ts
+            uart_is_file && console_from_file
+            if end_seen "$RD/console.txt"; then ended=1; break; fi
+            sleep 2
+        done
+    fi
     [ "$ended" = 1 ] && sleep "$TAIL_S"
     stop_cap
     uart_is_bridge && console_from_ts
