@@ -1990,12 +1990,11 @@ const MESA_SURVIVORS: &[&str] = &[
 /// [`MESA_SURVIVORS`]. es100/xlink's vertex shader joined on 2026-11-30
 /// (plan #419 noise-fix2: its packing changed, order.rs `reorder_before`,
 /// so the first mutable instruction is another one, which no draw tells
-/// from the plain read).
-const OUR_SURVIVORS: &[&str] = &[
-    "es100/deriv.vert + es100/texbranch.frag fs instruction 49: fmul a -> a.l",
-    "es100/xlink.vert + es100/xlink.frag vs instruction 6: fmul a -> a.l",
-    "gl_test_es100/passthrough.vert + es100/uniidx_c.frag fs instruction 1: fmul a -> a.l",
-];
+/// from the plain read). Both es100/xlink's and es100/uniidx_c's left on
+/// 2026-12-16 (issue #29107): each mutated `fmul` was a product with 0.0
+/// (xlink's `vec4(a_pos, 0.0, 1.0)` column, uniidx_c's `c.y * 0.0`), which
+/// prepare.rs now folds to 0.0, so no such `fmul` is left to mutate.
+const OUR_SURVIVORS: &[&str] = &["es100/deriv.vert + es100/texbranch.frag fs instruction 49: fmul a -> a.l"];
 
 const TMU_UNOBSERVABLE: &[(&str, &str)] = &[];
 
@@ -3503,8 +3502,12 @@ fn our_programs_agree_with_the_ir_and_with_mesa() {
     assert_eq!(
         (compared_total, mutants_caught, mutants_none),
         /* 2026-11-30 (plan #419 noise-fix2): one mutant fewer caught in
-         * each build, es100/xlink's vertex shader (OUR_SURVIVORS). */
-        if es2 { (44_182, 364, 27) } else { (49_526, 407, 30) },
+         * each build, es100/xlink's vertex shader (OUR_SURVIVORS).
+         * 2026-12-16 (issue #29107, x * 0.0 folds): two survivors fewer in
+         * each build. xlink's first mutable instruction is another one now,
+         * and it is caught (+1 caught); uniidx_c's only fmul was
+         * `c.y * 0.0`, so it has nothing to mutate (+1 nothing). */
+        if es2 { (44_182, 365, 28) } else { (49_526, 408, 31) },
         "the controls moved"
     );
     // A mutant no draw could compare is a blind spot, so each pair that has
