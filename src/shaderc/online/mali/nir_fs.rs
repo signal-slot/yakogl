@@ -89,6 +89,7 @@ mod layout;
 mod leaves;
 mod mat_sum;
 mod mates;
+mod mod_floor;
 mod operands;
 mod order;
 mod pair_forms;
