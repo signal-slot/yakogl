@@ -191,6 +191,7 @@ pub(super) fn kept_whole(
             nd.kind != Kind::Tex
                 && nd.kind != Kind::Alu(Alu::F2i)
                 && !f.int_island(Val::Lane(id, 0), 0)
+                && !f.transc32_lane(Val::Lane(id, 0))
                 && reads(&src[..arity])
                 && reached(id, nd.width)
         });

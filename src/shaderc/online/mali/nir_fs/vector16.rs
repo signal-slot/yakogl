@@ -1472,6 +1472,7 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
         matches!(op, Alu::I2f | Alu::U2f | Alu::Frcp | Alu::Fmul | Alu::Fadd | Alu::Ffma | Alu::Bcsel)
             || (island && float32_op(op))
             || (sign && op == Alu::B2f)
+            || (island && matches!(op, Alu::Fsin | Alu::Fcos | Alu::Flog2))
     };
     narrowed_int
         && (0..f.nir.n).filter(|&k| live(k)).all(|k| match f.nir.nodes[k] {

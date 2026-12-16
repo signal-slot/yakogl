@@ -40,6 +40,10 @@ pub(super) fn instr_builtin(
                  * link as `exp2`'s (arith step 1b; deqp_arith_op_angle
                  * _sin_fs_mediump: `FMA.f32 r0, r2, u2.w0, u2.w1` of
                  * the loaded lane, no `F16_TO_F32`; [`Leaf::RawLane`]) */
+                if f.transc32_operand(x) {
+                    *o = f.op32(op, [x, Val::Undef, Val::Undef], at)?;
+                    continue;
+                }
                 let xv = f.fp16_operand(x);
                 if f.varying_lane(xv) {
                     *o = f.node(op, [xv, Val::Undef, Val::Undef], at)?;
@@ -298,4 +302,22 @@ pub(super) fn instr_builtin(
         _ => return Ok(None),
     }
     Ok(Some(out))
+}
+
+impl Fs<'_> {
+    /// `v` is the fp32 `sin` or `cos` of a value of a highp varying's
+    /// island ([`Fs::hp32`]).
+    pub(super) fn transc32_lane(&self, v: Val) -> bool {
+        let Val::Lane(n, _) = v else { return false };
+        match self.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::Fsin | Alu::Fcos | Alu::Flog2), bits: 32, width: 1, src } => {
+                !self.prec.highp && (self.hp_lane(src[0]) || self.transc32_lane(src[0]))
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn transc32_operand(&self, x: Val) -> bool {
+        !self.prec.highp && (self.hp_lane(x) || self.transc32_lane(x))
+    }
 }
