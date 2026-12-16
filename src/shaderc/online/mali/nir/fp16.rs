@@ -244,6 +244,17 @@ pub(super) fn vs_stored_sum(vs: &Nir<'_>, m: &Module<'_>, s: ir::Src, v: Val) ->
                  * r0, r1^.neg, r0^, r4^`, then `FADD.f32 r0.h0, r0^, 0x0.neg`
                  * read by the mediump `* 0.50 + 0.50` */
                 Alu::Ffma => vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0 && vs_is_reflect1(vs, v),
+                /* a highp `atan`'s copysign ([`vs_is_copysign`]):
+                 * deqp_fmavs2_trig_atan_highp_float's `LSHIFT_OR.i32`, then
+                 * `FADD.f32 r0.h0, r0^, 0x0.neg` read by the mediump `*
+                 * 0.50 + 0.50` */
+                Alu::Ior => vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0 && vs_is_copysign(vs, v),
+                /* and `atan(y, x)`'s last select ([`vs_is_atan2_select`],
+                 * deqp_fmavs2_trig_atan2_highp_vec2) */
+                Alu::Bcsel => {
+                    vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0
+                        && (vs_is_atan2_select(vs, v) || vs_is_refract_select(vs, v))
+                }
                 _ => kernel(v),
             }
         }

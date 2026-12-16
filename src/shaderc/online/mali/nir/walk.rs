@@ -1335,6 +1335,29 @@ pub(super) fn walk<'s>(
                          * `normalize`'s product of a vec3 and its `rsq` four
                          * lanes (builtin_call.rs), the last undefined */
                         AluOp::Fmul if x(0) == Val::Undef || x(1) == Val::Undef => Val::Undef,
+                        /* `atan`'s `fabs(t) * fsign(x)` is Mesa's
+                         * `copysign(t, x)` ([`vs_atan_sign`]) */
+                        AluOp::Fmul
+                            if vs_atan_sign(m, &s).is_some()
+                                && !(matches!(x(0), Val::Const(_)) && matches!(x(1), Val::Const(_))) =>
+                        {
+                            let (t, xv) = vs_atan_sign(m, &s).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                            let (t, xv) = (lane(w, t, l), lane(w, xv, l));
+                            let sign = vs.alu(Alu::Iand, xv, Val::Const(0x8000_0000), Val::Undef)?;
+                            let mag = vs.alu(Alu::Iand, t, Val::Const(0x7fff_ffff), Val::Undef)?;
+                            vs.alu(Alu::Ior, mag, sign, Val::Undef)?
+                        }
+                        /* `refract`'s `eta * (eta * (1.0 - d * d))`
+                         * ([`refract_eta2`]) */
+                        AluOp::Fmul if !medium && refract_eta2(m, &s).is_some() => {
+                            let e = refract_eta2(m, &s).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                            let e = vs_widen(&mut vs, lane(w, e, l))?;
+                            let inner = vs.alu(Alu::Fmul, e, x(1), Val::Undef)?;
+                            vs.alu(Alu::Fmul, e, inner, Val::Undef)?
+                        }
+                        /* `asin`'s sign times its body, Mesa's operand order
+                         * ([`is_asin_sign`]) */
+                        AluOp::Fmul if is_asin_sign(m, &s) => vs.alu(Alu::Fmul, x(1), x(0), Val::Undef)?,
                         /* `smoothstep`'s last product: the front end's `(t *
                          * t) * (3.0 - 2.0 * t)` is Mesa's `t * (t * (3.0 -
                          * 2.0 * t))` (builtin_functions.cpp `_smoothstep`, as
@@ -1555,6 +1578,25 @@ pub(super) fn walk<'s>(
                         AluOp::Ffma if (0..3).all(|i| matches!(x(i), Val::Const(_))) => {
                             vs.alu(Alu::Ffma, x(0), x(1), x(2))?
                         }
+                        /* `asin`'s series, Mesa's `ffma(x * (1/6), x, 1.0)`
+                         * ([`asin_series`]) */
+                        AluOp::Ffma if asin_series(m, &s).is_some() => {
+                            let xs = asin_series(m, &s).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                            let xl = vs_widen(&mut vs, lane(w, xs, l))?;
+                            let p = vs.alu(Alu::Fmul, xl, Val::Const(SIXTH), Val::Undef)?;
+                            vs.alu(Alu::Ffma, p, xl, Val::Const(F32_ONE))?
+                        }
+                        /* `refract`'s `eta * I - t * N` (the fragment walk's
+                         * `refract_ffma`) */
+                        AluOp::Ffma if !medium && super::super::nir_fs::refract_ffma(m, &s) => {
+                            if held[l] == Val::Undef {
+                                vs_refract(&mut vs, &xs, lanes, &mut held)?;
+                            }
+                            held[l]
+                        }
+                        /* a step of `asin`, `acos`, `atan` or `atan(y, x)`
+                         * ([`is_trig_ffma`], deqp_fmavs2_trig_*) */
+                        AluOp::Ffma if is_trig_ffma(m, &s) => vs.alu(Alu::Ffma, x(0), x(1), x(2))?,
                         AluOp::Ffma => return Err(MaliError::FusedMultiplyAdd),
                         AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4 if l == 0 => {
                             vs.note(Prod::Dot);
@@ -1792,8 +1834,10 @@ pub(super) fn walk<'s>(
                              * lane's `0 < x`, then every lane's `x < 0`,
                              * then each lane's `fadd` (made at lane 0,
                              * `held`; a vec2's four `FCMP_OR.f32.lt.f1`
-                             * before its two `FADD.f32`) */
-                            if l == 0 {
+                             * before its two `FADD.f32`). Made at the first
+                             * lane that reaches this arm: a constant lane 0
+                             * folds in another, and the vector is refused */
+                            if held[l] == Val::Undef {
                                 let zero = Val::Const(F32_ZERO);
                                 if (0..lanes).any(|i| matches!(xs[0][i], Val::Const(_))) {
                                     return Err(MaliError::Arithmetic);
@@ -1815,6 +1859,9 @@ pub(super) fn walk<'s>(
                         /* `abs` is the `.abs` modifier on its consumer and
                          * `floor` one `FROUND.f32.rtn` (vsarith_181_fmactrl,
                          * docs/notes/mali-vs-abs-if.md) */
+                        /* `fabs` of a value never negative is the value
+                         * ([`vs_not_negative`]) */
+                        AluOp::Fabs if vs_not_negative(&vs, x(0)) => x(0),
                         AluOp::Fabs => vs.alu(Alu::Fabs, x(0), Val::Undef, Val::Undef)?,
                         AluOp::Ffloor => vs.alu(Alu::Ffloor, x(0), Val::Undef, Val::Undef)?,
                         /* `fract(a)` is `fadd(a, fneg(ffloor(a)))`
@@ -1886,6 +1933,27 @@ pub(super) fn walk<'s>(
                                 _ => vs.alu(Alu::Fmul, Val::Const(F32_HALF), e, Val::Undef)?,
                             };
                             vs.alu(Alu::Fexp2, m, Val::Undef, Val::Undef)?
+                        }
+                        /* `asin`'s root: every lane's `frsq`, then every
+                         * lane's `frcp` ([`is_asin_root`]), made at the
+                         * first lane walked (`held`) */
+                        AluOp::Fsqrt
+                            if is_asin_root(m, &s) && !(0..lanes).any(|i| matches!(xs[0][i], Val::Const(_))) =>
+                        {
+                            if held[l] == Val::Undef {
+                                let mut r = [Val::Undef; 4];
+                                for (i, ri) in r.iter_mut().enumerate().take(lanes) {
+                                    if xs[0][i] != Val::Undef {
+                                        *ri = vs.alu(Alu::Frsq, xs[0][i], Val::Undef, Val::Undef)?;
+                                    }
+                                }
+                                for (i, ri) in r.iter().enumerate().take(lanes) {
+                                    if *ri != Val::Undef {
+                                        held[i] = vs.alu(Alu::Frcp, *ri, Val::Undef, Val::Undef)?;
+                                    }
+                                }
+                            }
+                            held[l]
                         }
                         AluOp::Fsqrt => {
                             let r = vs.alu(Alu::Frsq, x(0), Val::Undef, Val::Undef)?;

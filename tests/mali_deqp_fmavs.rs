@@ -13,9 +13,11 @@
 //!
 //! The arithmetic forms are lowered (nir.rs): an attribute matrix times an
 //! attribute vector at 16 bits (`is_attr_vec_mat_term`, `vs_mat16_inputs`)
-//! and `reflect` of floats (`is_reflect1`). The trigonometric (`acos`,
-//! `asin`, `atan`, `atan2`, `tan`) and `refract` forms need the fragment
-//! walk's helpers and stay refused, for a later step.
+//! and `reflect` of floats (`is_reflect1`). The trigonometric forms are
+//! lowered by fmavs-trig-lower2 (nir/trig.rs, tests/mali_deqp_fmavs_trig.rs):
+//! `acos`, `asin` and `random_allfeat51` byte-equal, `atan2_highp_float`
+//! compiling with its `a_in1` load placed elsewhere than Mesa's; the
+//! mediump `atan` and the `refract` forms stay refused.
 //!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
 //! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
@@ -45,21 +47,25 @@ const LOWERED: &[&str] = &[
     /* `reflect` of highp floats: `ffma(-(N + N), I * N, I)`, narrowed where
      * the mediump local takes it (nir.rs `is_reflect1`, `vs_stored_sum`) */
     "reflect_highp_float",
+    /* fmavs-trig-lower2 (nir/trig.rs): `acos` and `asin` of highp lanes,
+     * and `asin(tan(..))` of constants folded */
+    "acos_highp_float",
+    "asin_highp_vec4",
+    "random_allfeat51",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+/* `atan(y, x)`: the lowering's words, but the `a_in1` load stands after
+ * the first compare and in other registers (`LD_ATTR_IMM.v3 @r2:r3:r4`,
+ * Mesa's `@r4:r5:r6` before the `FCMP`) */
+const DIFFERS: &[&str] = &["atan2_highp_float"];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("acos_highp_float", TEXT_FMA),
-    ("asin_highp_vec4", TEXT_FMA),
-    ("atan2_highp_float", TEXT_FMA),
-    ("atan_mediump_float", TEXT_FMA),
-    ("inv_hp_sub_lowp", TEXT_FMA),
-    ("random_allfeat51", TEXT_FMA),
-    ("refract_highp_float_float", TEXT_FMA),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("atan_mediump_float", TEXT_ARITH), ("inv_hp_sub_lowp", TEXT_FMA), ("refract_highp_float_float", TEXT_FMA)];
+
+const TEXT_ARITH: &str =
+    "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
@@ -90,7 +96,6 @@ const MESA_WORDS: &[(&str, &str, &str, usize)] = &[
 /// `acos(in0)` of a highp float
 /// (`operator.angle_and_trigonometry.acos.highp_float_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn acos_highp_float() {
     mali_ref::assert_matches("deqp_fmavs_acos_highp_float");
 }
@@ -98,7 +103,6 @@ fn acos_highp_float() {
 /// `asin(in0)` of a highp vec4
 /// (`operator.angle_and_trigonometry.asin.highp_vec4_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn asin_highp_vec4() {
     mali_ref::assert_matches("deqp_fmavs_asin_highp_vec4");
 }
@@ -106,7 +110,7 @@ fn asin_highp_vec4() {
 /// `atan(in0, in1)` of highp floats
 /// (`operator.angle_and_trigonometry.atan2.highp_float_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs; pinned by refusals_pinned"]
 fn atan2_highp_float() {
     mali_ref::assert_matches("deqp_fmavs_atan2_highp_float");
 }
@@ -137,7 +141,6 @@ fn mat_dyn_lowp_mat3_vec3() {
 /// `asin(tan(b * a).rgab)` of a global initialised by constants
 /// (`random.all_features.vertex.51`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn random_allfeat51() {
     mali_ref::assert_matches("deqp_fmavs_random_allfeat51");
 }
