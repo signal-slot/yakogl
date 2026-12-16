@@ -114,6 +114,27 @@ pub const QUNIFORM_FB_WPOS_Y_SCALE: u32 = 0x1_0000;
 pub const QUNIFORM_FB_PNTC_Y_SCALE: u32 = 0x1_0002;
 pub const QUNIFORM_FB_PNTC_Y_OFFSET: u32 = 0x1_0003;
 pub const QUNIFORM_FB_WPOS_Y_OFFSET: u32 = 0x1_0001;
+/// The GPU address of a copy of the stage's uniform storage words `[start,
+/// start + len)`, `data` = `start | len << 16` (both 16 bits): a V3D-private
+/// code next to the WPOS and PNTC ones, in the role of Mesa's
+/// QUNIFORM_UBO_ADDR (v3d_uniforms.c). The draw keeps no uniform array in
+/// GPU memory (QUNIFORM_UNIFORM words are copied into the stream), so the
+/// job builder copies those words into its indirect buffer, 4-byte aligned,
+/// and writes their address (driver/src/v3d/v3d_frame.h,
+/// V3D_QUNIFORM_STORAGE_ADDR). A uniform array indexed per lane and too long
+/// to select from is read from there by TMU general reads
+/// ([`SOp::MemLoad`]).
+pub const QUNIFORM_STORAGE_ADDR: u32 = 0x1_0004;
+/// The `data` of a [`QUNIFORM_STORAGE_ADDR`] word for the storage words
+/// `[start, start + len)`.
+pub const fn storage_addr_data(start: u16, len: u16) -> u32 {
+    start as u32 | (len as u32) << 16
+}
+/// A TMU general access's address (V3D_QPU_WADDR_TMUA, qpu_instr.h): the
+/// write retires the access with the default configuration, 0xffffffff
+/// (op Regular, per-pixel, one 32-bit word: nir_to_vir.c:43-52, 640-670;
+/// Mesa writes TMUA, not TMUAU, exactly for that word, :463-466).
+pub const WADDR_TMUA: u8 = 12;
 /// The TMU write addresses a 2D look-up uses (V3D_QPU_WADDR_TMUS/T/B, and
 /// TMUSLOD for one at an explicit level; qpu_instr.h).
 pub const WADDR_TMUS: u8 = 33;
@@ -994,6 +1015,9 @@ impl<'a> Sel<'a> {
                     as_value[x.0 as usize] = true;
                 }
             }
+            if let SOp::MemLoad { addr } = *op {
+                as_value[addr[0].0 as usize] = true;
+            }
         }
         /* A Bnot of a comparison that is selected reads it as a value. */
         for (i, op) in p.ops.iter().enumerate() {
@@ -1157,6 +1181,31 @@ impl<'a> Sel<'a> {
                     }
                     Operand::None
                 }
+                /* A TMU general read of one word per lane (prepare.rs
+                 * SOp::MemLoad; Mesa's ntq_emit_tmu_general for a load,
+                 * nir_to_vir.c:502-725): the lane's address written to TMUA
+                 * retires the access with the default configuration (a
+                 * regular per-pixel 32-bit read), then one ldtmu, queued
+                 * like a look-up's (ntq_add_pending_tmu_flush). Its word is
+                 * read through SOp::TexLane lane 0 as a 32-bit look-up
+                 * word is. */
+                SOp::MemLoad { addr } => {
+                    let read = p.ops.iter().any(|q| matches!(*q, SOp::TexLane { tex, .. } if tex[0].0 as usize == i));
+                    if !read {
+                        continue;
+                    }
+                    let queued: u32 = self.pending.as_slice().iter().map(|e| e.1.count_ones()).sum();
+                    if queued + 1 > TMU_OUTPUT_WORDS || self.pending.len() >= MAX_TMU_QUEUE {
+                        self.flush_tmu(a)?;
+                    }
+                    let at = self.val(a, addr[0])?;
+                    self.push(a, VOp::Mul { op: MulOp::Mov, dst: Dst::Magic(WADDR_TMUA), a: at, b: Operand::None })?;
+                    self.pending.push(a, (i as u32, 1, true))?;
+                    if !self.pipelined {
+                        self.flush_tmu(a)?;
+                    }
+                    Operand::None
+                }
                 /* Lane l of a look-up: word l / 2, its low (even l) or high
                  * f16 half, as an f32. A look-up still queued is flushed
                  * first (ntq_get_src, nir_to_vir.c:856-868: a def not in
@@ -1203,7 +1252,7 @@ impl<'a> Sel<'a> {
                     }
                 }
                 /* Loaded where it is read (Sel::val). */
-                SOp::Uniform(_) | SOp::TexSizeWord { .. } => continue,
+                SOp::Uniform(_) | SOp::TexSizeWord { .. } | SOp::StorageAddr { .. } => continue,
                 /* A uniform branch (prepare.rs SOp::IfBranch; Mesa's
                  * ntq_emit_uniform_if, nir_to_vir.c:4293-4390): the
                  * condition's flag, then a jump to the else arm where it
@@ -2059,8 +2108,10 @@ pub enum Pressure {
 /// `16 / threads` runs at fewer threads (Mesa's get_required_tex_tmu_writes
 /// and the `while (tmu_writes > 16 / c->threads) c->threads /= 2` of
 /// v3d_vir_emit_tex, v3d_tex.c; chain.rs `build` applies it). 0 for a
-/// program with no look-up. A general TMU access (TMUA, TMUD) is not one of
-/// these and this back end selects none.
+/// program with no look-up. A general TMU read ([`SOp::MemLoad`]) is one
+/// TMUA write, which never asks for fewer threads (Mesa's
+/// `while (tmu_writes > 16 / c->threads)` for it, nir_to_vir.c:700-701),
+/// and is not counted here.
 pub fn tmu_input_writes(ops: &[VOp]) -> u32 {
     let (mut most, mut run) = (0u32, 0u32);
     for op in ops {
@@ -2143,7 +2194,7 @@ fn issue_order<'a>(p: &Prepared<'_>, a: &Arena<'a>) -> Result<&'a [u32], SelectE
     let in_range = a.alloc_filled(n, false)?;
     let needed = a.alloc_filled(n, false)?;
     let tmp = a.alloc_filled(n, 0u32)?;
-    let issued = |x: u32| matches!(p.ops[x as usize], SOp::Tex { .. }) && words[x as usize] != 0;
+    let issued = |x: u32| matches!(p.ops[x as usize], SOp::Tex { .. } | SOp::MemLoad { .. }) && words[x as usize] != 0;
     let mut start = 0usize;
     while start < n {
         /* the stretch [start, end): nothing moves across a boundary, so
@@ -2191,7 +2242,7 @@ fn issue_order<'a>(p: &Prepared<'_>, a: &Arena<'a>) -> Result<&'a [u32], SelectE
                     }
                     /* a look-up of the range reached through one of its
                      * lanes: `tb` reads a result not returned yet */
-                    if matches!(p.ops[x], SOp::Tex { .. }) {
+                    if matches!(p.ops[x], SOp::Tex { .. } | SOp::MemLoad { .. }) {
                         dependent = true;
                     }
                     for y in p.ops[x].operands() {
@@ -2252,6 +2303,9 @@ fn deferred_loads<'a>(p: &Prepared<'_>, small_imms: bool, a: &Arena<'a>) -> Resu
             SOp::Uniform(dw) => Some(Uniform { contents: QUNIFORM_UNIFORM, data: dw as u32 }),
             SOp::TexSizeWord { sampler, lane } => {
                 Some(Uniform { contents: QUNIFORM_TEXTURE_WIDTH + u32::from(lane), data: u32::from(sampler) })
+            }
+            SOp::StorageAddr { start, len } => {
+                Some(Uniform { contents: QUNIFORM_STORAGE_ADDR, data: storage_addr_data(start, len) })
             }
             SOp::Const(bits) if !(small_imms && small_imm_index(bits).is_some()) => Some(Uniform::constant(bits)),
             _ => None,

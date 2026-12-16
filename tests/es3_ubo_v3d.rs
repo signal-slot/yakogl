@@ -19,14 +19,16 @@
 //! the flat vec4 array of N elements. (The 16384-byte block is one
 //! vec4[1024] in the dEQP cases (`ubo.2_level_array`, `max_block_size`) and
 //! in Mapbox GL JS' line program: `a_single_vec4_array_of_1024_elements_*`
-//! declare it so, read by constant index; the ignored one, by a run-time
-//! index, waits on ldunifa.) A distinct float in every component (`value`,
-//! below 1024), bound
+//! declare it so, read by constant index and by a run-time index.) A
+//! distinct float in every component (`value`, below 1024), bound
 //! with glUniformBlockBinding and glBindBufferRange. The element is a
-//! constant index (the last element, N - 1, always among them), not a
-//! `uniform int` set per draw as the task asked: a run-time index into an
-//! array longer than the selection chain (64 vec4) is what ldunifa is for
-//! (src/shaderc/online/v3d/prepare.rs, "no ldunifa yet"). The V3D build
+//! constant index (the last element, N - 1, always among them) in the
+//! chunked cases. A run-time index into an array longer than the selection
+//! chain (64 vec4) is read through the TMU from a copy of the array's
+//! dwords that the driver makes (src/shaderc/online/v3d/prepare.rs,
+//! `uniform_array_from_memory`; issue #29117): the stream word
+//! QUNIFORM_STORAGE_ADDR is that copy's address, here a region of the
+//! interpreter's memory holding the dwords the GL core handed over. The V3D build
 //! reports MAX_UNIFORM_BLOCK_SIZE 16384 and reads every dword of a stage's
 //! array through the uniform stream (cb52fae8, docs/notes/v3d-ubo-path.md),
 //! so a block of the reported size no longer leaves the default block
@@ -36,9 +38,8 @@
 //!   follow the limit when it moves;
 //! - the ES 3.0 tests state exactly 16384 bytes (1024 vec4, the last one
 //!   included) and two blocks of one program whose sizes sum past 16384.
-//!   They run (773be1b1). Two tests stay `#[ignore]`d, both waiting on
-//!   ldunifa: the run-time index into vec4[1024] and the run-time index over
-//!   128 vec4.
+//!   They run (773be1b1), and so do the run-time index into vec4[1024]
+//!   and the run-time index over 128 vec4.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_ubo_v3d
@@ -65,8 +66,8 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::v3d::chain::{compile_program, Prim, Target, V3dProgram};
-use yakogl::shaderc::online::v3d::select::Uniform;
-use yakogl::shaderc::online::v3d::sim::{self, Env, FsInputs, Inputs, VsInputs, LANES};
+use yakogl::shaderc::online::v3d::select::{Uniform, QUNIFORM_STORAGE_ADDR};
+use yakogl::shaderc::online::v3d::sim::{self, Env, FsInputs, Inputs, Region, VsInputs, LANES};
 use yakogl::shaderc::online::{lower, sema};
 
 /* ---- a context on the host: the smallest OSAL and back end that make one --- */
@@ -213,9 +214,9 @@ fn err() -> GLenum {
 
 const VS_PLAIN: &str = "#version 300 es\nin highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
 
-/// Vec4 per array of a block: an array read at a run-time index is selected
-/// from element by element, 256 dwords at most (`MAX_SELECTED`,
-/// v3d/prepare.rs, "no ldunifa yet"): 64 vec4.
+/// Vec4 per array of a block: the longest array read at a run-time index
+/// that is selected from element by element, 256 dwords (`MAX_SELECTED`,
+/// v3d/prepare.rs): 64 vec4.
 const CHUNK: usize = 64;
 
 /// `n` vec4 as arrays `<prefix>0 .. <prefix>k` of at most CHUNK.
@@ -382,21 +383,36 @@ static COMPILING: Mutex<()> = Mutex::new(());
 const TARGET: Target = Target { vpm_size: 65536 };
 
 /// The uniform stream of a compiled stage over the block the GL core handed
-/// the back end: contents 1 reads dword `data` of it, 0 is a constant.
-fn stream(uniforms: &[Uniform], block: &[u32]) -> Result<Vec<u32>, String> {
-    uniforms
-        .iter()
-        .map(|u| match u.contents {
-            0 => Ok(u.data),
+/// the back end: contents 1 reads dword `data` of it, 0 is a constant, and
+/// QUNIFORM_STORAGE_ADDR is the address of a copy of the dwords `[start,
+/// start + len)` its `data` names (start | len << 16), which goes into the
+/// memory returned beside the stream, each copy at its own address with
+/// unmapped space after it.
+fn stream(uniforms: &[Uniform], block: &[u32]) -> Result<(Vec<u32>, Vec<Region>), String> {
+    let mut memory: Vec<Region> = Vec::new();
+    let mut out = Vec::new();
+    for u in uniforms {
+        out.push(match u.contents {
+            0 => u.data,
             /* the viewport scale and offset (contents 2-5), unity here */
-            2..=5 => Ok(1.0f32.to_bits()),
+            2..=5 => 1.0f32.to_bits(),
             1 => block
                 .get(u.data as usize)
                 .copied()
-                .ok_or_else(|| format!("uniform dword {} of a block of {} dwords", u.data, block.len())),
-            c => Err(format!("uniform contents {c} (data {:#x}) not modelled by this test", u.data)),
-        })
-        .collect()
+                .ok_or_else(|| format!("uniform dword {} of a block of {} dwords", u.data, block.len()))?,
+            QUNIFORM_STORAGE_ADDR => {
+                let (start, len) = ((u.data & 0xffff) as usize, (u.data >> 16) as usize);
+                let words = block
+                    .get(start..start + len)
+                    .ok_or_else(|| format!("a copy of dwords [{start}, +{len}) of a block of {}", block.len()))?;
+                let base = 0x0100_0000 + memory.len() as u32 * 0x0002_0000;
+                memory.push(Region { base, words: words.iter().map(|&w| Some(w)).collect() });
+                base
+            }
+            c => return Err(format!("uniform contents {c} (data {:#x}) not modelled by this test", u.data)),
+        });
+    }
+    Ok((out, memory))
 }
 
 fn with_program<R>(vs: &str, fs: &str, f: impl FnOnce(&V3dProgram<'_>) -> R) -> Result<R, String> {
@@ -415,12 +431,12 @@ fn with_program<R>(vs: &str, fs: &str, f: impl FnOnce(&V3dProgram<'_>) -> R) -> 
 /// The four components of lane 0's colour write: the program packs a highp
 /// vec4 colour as two words of f16 pairs (x, y) and (z, w).
 fn fs_colour(p: &V3dProgram<'_>, block: &[u32]) -> Result<[f32; 4], String> {
-    let s = stream(p.fs.code.uniforms, block)?;
+    let (s, memory) = stream(p.fs.code.uniforms, block)?;
     let one = [1.0f32.to_bits(); LANES];
     let zero = [0u32; LANES];
     let varyings = p.fs.input_slots.iter().map(|_| sim::Varying { vary: zero, c: zero }).collect();
     let inputs = FsInputs { w: one, w_centroid: one, z: zero, x: zero, y: zero, back_facing: [false; LANES], varyings };
-    let env = Env { threads: p.fs.threads, ..Env::default() };
+    let env = Env { threads: p.fs.threads, memory, ..Env::default() };
     let o = sim::run(p.fs.code.words, &s, &Inputs::Fragment(Box::new(inputs)), &env)?;
     let w: Vec<u32> = o.tlb.iter().filter(|w| w.config.is_none()).filter_map(|w| w.value[0]).collect();
     if w.len() != 2 {
@@ -434,11 +450,11 @@ fn fs_colour(p: &V3dProgram<'_>, block: &[u32]) -> Result<[f32; 4], String> {
 
 /// The vec4 the vertex program writes after its position rows (lane 0).
 fn vs_vec4(p: &V3dProgram<'_>, block: &[u32]) -> Result<[f32; 4], String> {
-    let s = stream(p.vs.code.uniforms, block)?;
+    let (s, memory) = stream(p.vs.code.uniforms, block)?;
     let rec = p.attributes.iter().find(|e| e.0 == 0).and_then(|e| e.1).ok_or("a_position is read")? as usize;
     let rows: Vec<[u32; LANES]> =
         (0..usize::from(p.vs.vattr_sizes[rec])).map(|c| [[-1.0f32, -1.0, 0.0, 1.0][c].to_bits(); LANES]).collect();
-    let env = Env { threads: p.vs.threads, ..Env::default() };
+    let env = Env { threads: p.vs.threads, memory, ..Env::default() };
     let o = sim::run(p.vs.code.words, &s, &Inputs::Vertex(VsInputs { vpm: rows }), &env)?;
     let out: Vec<[u32; LANES]> = o.vpm_out.iter().filter_map(|r| *r).collect();
     let n = out.len();
@@ -624,23 +640,26 @@ fn a_single_vec4_array_of_1024_elements_is_reflected_and_read() {
 }
 
 /// The block the dEQP cases use: one `vec4 v[1024]`, read at a run-time
-/// index. The V3D code generator refuses the run-time index into an array
-/// this long (src/shaderc/online/v3d/prepare.rs, "no ldunifa yet"), the
-/// same defect as the 128-vec4 test below.
+/// index, in the fragment stage and in the vertex stage (Mapbox GL JS'
+/// line program). The array is too long to select from, so it is read
+/// through the TMU from its copy.
 #[test]
-#[ignore = "needs ldunifa: a run-time index into vec4[1024] is refused by v3d/prepare.rs (MAX_SELECTED)"]
 fn a_single_vec4_array_of_1024_elements_is_read_at_a_run_time_index() {
     let decl = "layout(std140) uniform Data0 { highp vec4 v[1024]; };\nuniform int u_idx;\n";
-    let fs = fs_picking(decl, "v[u_idx]");
-    let got = read_back(VS_PLAIN, &fs, Stage::Fragment, &[ES3_BLOCK], 1023).unwrap();
-    assert_eq!(got, core::array::from_fn(|k| value(0, 1023, k)));
+    for i in [0, 700, 1023] {
+        let want: [f32; 4] = core::array::from_fn(|k| value(0, i, k));
+        let fs = fs_picking(decl, "v[u_idx]");
+        let got = read_back(VS_PLAIN, &fs, Stage::Fragment, &[ES3_BLOCK], i as i32).unwrap();
+        assert_eq!(got, want, "fragment, element {i}");
+        let vs = vs_picking(decl, "v[u_idx]");
+        let got = read_back(&vs, FS_FLAT_IN, Stage::Vertex, &[ES3_BLOCK], i as i32).unwrap();
+        assert_eq!(got, want, "vertex, element {i}");
+    }
 }
 
 /// A run-time index into one array of 128 vec4 (512 dwords): the selection
-/// chain stops at 256 dwords; a block read through `ldunifa` is the V3D's
-/// way past it (Mesa reads a UBO at a uniform index that way).
+/// chain stops at 256 dwords; past it the array is read through the TMU.
 #[test]
-#[ignore = "needs ubo-v3d: a run-time index past 64 vec4 (ldunifa)"]
 fn a_run_time_index_selects_from_an_array_of_128_vec4() {
     let decl = "layout(std140) uniform Data0 { highp vec4 v[128]; };\nuniform int u_idx;\n";
     let fs = fs_picking(decl, "v[u_idx]");

@@ -72,6 +72,11 @@ pub const V3D_QUNIFORM_FB_WPOS_Y_OFFSET: u32 = 0x10001;
 /// Their `data` is 0.
 pub const V3D_QUNIFORM_FB_PNTC_Y_SCALE: u32 = 0x10002;
 pub const V3D_QUNIFORM_FB_PNTC_Y_OFFSET: u32 = 0x10003;
+/// The GPU address of a copy of the stage's uniform storage words `[start,
+/// start + len)`, `data` = `start | len << 16` (`v3d_frame.h`,
+/// `v3d_storage_address`): a uniform array the program reads through the
+/// TMU. The compiler's twin is `select.rs`'s `QUNIFORM_STORAGE_ADDR`.
+pub const V3D_QUNIFORM_STORAGE_ADDR: u32 = 0x10004;
 
 /// `struct v3d_fs_prog`.
 #[repr(C)]

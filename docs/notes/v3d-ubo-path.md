@@ -31,7 +31,7 @@ builder copies `words[data]` into the stage's uniform stream, per draw
 |---|---|---|
 | constant | one `ldunif` per word from the stream | same: nothing new in the compiler |
 | dynamic, same in every lane | compare-select over every element's stream words (`prepare.rs:1393-1420`), at most 256 components per read | the block in GPU memory, `UBO_ADDR` + index into UNIFA, `ldunifa` |
-| dynamic, differs per lane | the same compare-select (correct per lane) | TMU general read at the lane's address |
+| dynamic, differs per lane | the same compare-select (correct per lane) | TMU general read at the lane's address (done, issue #29117: below) |
 
 **Constant index.** Confirmed: it needs no new instruction, only a bigger
 stream. `tests/v3d_ubo_large_sim.rs:105-123` reads entries 0, 383, 384 and
@@ -79,6 +79,26 @@ simulator extension (a general read from `Env::memory`, 32-bit, per lane) and
 a selection feature (TMUA address = block base + index * stride + member, the
 config word `0xffffffff`), plus `ldtmu`. Correct only through the TMU, as
 claimed, because UNIFA takes lane 0's address.
+
+**Done (issue #29117).** Past `MAX_SELECTED` the compiler reads the array
+through the TMU for every index, uniform or not: one per-pixel 32-bit read
+per component (a TMUA write and one `ldtmu`, Mesa's
+`ntq_emit_tmu_general` with the config word `0xffffffff`, which needs no
+config uniform), at `copy + clamp(index) * stride * 4 + component * 4`,
+with the index clamped to the array as the select chain does
+(`prepare.rs` `uniform_array_from_memory`). The base is a new stream word,
+`QUNIFORM_STORAGE_ADDR` (0x10004, `data` = start | len << 16): the job
+builder copies the stage's storage words `[start, start + len)` into the
+indirect buffer, 4-byte aligned, one copy per range and stream, and
+writes its address (`v3d_frame.h` `v3d_storage_address`, called by all
+four uniform writers; `tools/v3d/job_check.c` part 22). The TMU reads it
+through L2T, which the per-job cache flush already cleans for the texture
+arena. A fragment shader that also takes a derivative is refused by name
+(`HELPER_LOAD`): the per-pixel read gives helper lanes nothing, and the
+per-quad form is not built. The simulator's general TMU read now falls
+back to `Env::memory` (`sim.rs`). Not yet on the 7.1 GL table: its Rust
+stream check (`uniform71.rs`) refuses the contents by name. Not run on the
+board yet.
 
 ## Mesa's choice
 

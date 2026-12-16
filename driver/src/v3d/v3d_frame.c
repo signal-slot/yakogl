@@ -420,6 +420,32 @@ bool v3d_wpos_uniform(const struct v3d_wpos *w, uint32_t fb_height, uint32_t con
 	return true;
 }
 
+bool v3d_storage_address(struct v3d_cl *cl, const struct v3d_uniform_storage *st, const struct v3d_uniform *u,
+			 uint32_t i, const uint8_t *stream, uint32_t *out)
+{
+	/* an earlier entry of the same range: the copy made for it */
+	for (uint32_t j = 0; j < i; j++) {
+		if (u[j].contents == V3D_QUNIFORM_STORAGE_ADDR && u[j].data == u[i].data) {
+			const uint8_t *w = stream + j * 4;
+			*out = (uint32_t)w[0] | (uint32_t)w[1] << 8 | (uint32_t)w[2] << 16 | (uint32_t)w[3] << 24;
+			return true;
+		}
+	}
+	const uint32_t start = u[i].data & 0xffffu, len = u[i].data >> 16;
+	if (!st->words || len == 0 || start > st->count || len > st->count - start) {
+		cl->bad_field = true;
+		return false;
+	}
+	uint8_t *d = v3d_cl_reserve(cl, len * 4, 4);
+	if (!d)
+		return false;
+	for (uint32_t k = 0; k < len; k++)
+		for (uint32_t b = 0; b < 4; b++)
+			d[k * 4 + b] = (uint8_t)(st->words[start + k] >> (8 * b));
+	*out = cl->gpu + (uint32_t)(d - cl->buf);
+	return true;
+}
+
 #if V3D_CL_VER == 42 /* the 4.2 triangle frame (M5); 7.1's is v3d_frame71_tri.c */
 static float abs_f(float v)
 {
@@ -504,6 +530,10 @@ static bool write_uniforms(struct v3d_cl *cl, const struct v3d_uniform *u, uint3
 				cl->bad_field = true;
 				return false;
 			}
+			break;
+		case V3D_QUNIFORM_STORAGE_ADDR:
+			if (!v3d_storage_address(cl, st, u, i, p, &v))
+				return false;
 			break;
 		default:
 			cl->bad_field = true;

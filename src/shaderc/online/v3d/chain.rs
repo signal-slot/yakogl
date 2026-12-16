@@ -1166,12 +1166,18 @@ mod tests {
     /// text; `None` when every one is. A look-up writes only TMUS, TMUT,
     /// TMUB and TMUDREF (its coordinates, bias and a shadow reference) and a
     /// `wrtmuc` per P0/P1 uniform (contents 40/41, which the driver resolves
-    /// to that texture's state), so it reads nothing but the texture. Every
-    /// other TMU register (TMUD, TMUA, TMUAU, TMUC, TMUOFF, TMUHS*) is a
-    /// general memory access or a form this back end does not select, and is
-    /// reported. `uniforms` are the stream's contents codes.
+    /// to that texture's state), so it reads nothing but the texture. A TMUA
+    /// write is a read of one word of a uniform array the driver copied
+    /// (select.rs SOp::MemLoad, its address clamped inside the copy), and
+    /// is allowed only in a stream that asks for such a copy
+    /// (QUNIFORM_STORAGE_ADDR). Every other TMU register (TMUD, TMUAU,
+    /// TMUC, TMUOFF, TMUHS*) is a general memory access or a form this back
+    /// end does not select, and is reported. `uniforms` are the stream's
+    /// contents codes.
     fn first_tmu_memory_access(instrs: &[Instr], uniforms: &[(u32, u32)]) -> Option<String> {
-        let tmu = |magic: bool, w: u8| magic && ((11..=13).contains(&w) || (32..=46).contains(&w));
+        let copied = uniforms.iter().any(|&(c, _)| c == super::super::select::QUNIFORM_STORAGE_ADDR);
+        let storage_read = |w: u8| copied && w == super::super::select::WADDR_TMUA;
+        let tmu = |magic: bool, w: u8| magic && ((11..=13).contains(&w) || (32..=46).contains(&w)) && !storage_read(w);
         /* a look-up's writes: TMUS, TMUSLOD (a 2D explicit level, every
          * vertex-stage 2D look-up), TMUSCM (a cube) or TMUSF (a texelFetch)
          * retires it; TMUT, TMUR (a cube's r), TMUI (an array look-up's
@@ -2322,7 +2328,8 @@ mod tests {
     }
 
     /// No program this back end emits reaches memory through the TMU: its
-    /// only TMU accesses are 2D look-ups of bound textures (see
+    /// only TMU accesses are look-ups of bound textures, and reads of a
+    /// uniform array the driver copied for the draw, inside the copy (see
     /// first_tmu_memory_access, run by check_all on every test and every
     /// compiled corpus pair). An indirectly indexed local reaches the back
     /// end as a select chain (the front end's) or is refused ("local array",

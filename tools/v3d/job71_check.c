@@ -1442,7 +1442,7 @@ static int run_tmu(const char *path)
 /* ------------------------------------------------------------------------ */
 /* refusals: each a copy of the board's triangle job changed in one way */
 
-#define REFUSALS 23
+#define REFUSALS 24
 
 static bool refused(int which, const char **what)
 {
@@ -1491,6 +1491,7 @@ static bool refused(int which, const char **what)
 	case 20: *what = "a P0 payload past the return words (0x10)"; fu[0].data = 0x10; break;
 	case 21: *what = "a P1 payload past bit 2 (0x8)"; fu[1].data = 0x8; break;
 	case 22: *what = "a P1 of a binding with no sampler address"; tb.sampler = 0; break;
+	case 23: *what = "a uniform storage address with no storage"; u[3].contents = V3D_QUNIFORM_STORAGE_ADDR; break;
 	default: return false;
 	}
 	if (which >= 18) {
