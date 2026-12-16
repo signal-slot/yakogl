@@ -472,10 +472,10 @@ struct AttribStaging<'a> {
 /// it read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum StampAt {
-    /// The render-into stamp of texture `ti` in context slot `ctx`
+    /// The render-into stamp of texture `ti` in share group `group`
     /// (`framebuffer::texture_target_use`).
     Target {
-        ctx: u8,
+        group: u8,
         ti: u16,
     },
     /// `GlTexture::last_use` of texture slot `ti` of share group `group`.
@@ -607,7 +607,7 @@ fn restamp_draw(kicks: Option<&mut StagingKicks<'_>>) {
     let mut kicks = kicks;
     for &at in &s.at[..s.n] {
         match (at, kicks.as_deref_mut()) {
-            (StampAt::Target { ctx, ti }, _) => framebuffer::set_target_use(ctx as usize, ti as usize, k),
+            (StampAt::Target { group, ti }, _) => framebuffer::set_target_use(group as usize, ti as usize, k),
             (StampAt::Texture { group, ti }, _) => {
                 if let Some(t) = context::objects(group).textures.get_mut(ti as usize) {
                     t.last_use = k;
@@ -11664,6 +11664,57 @@ mod tests {
             assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
         }
         (fbo, colour, depth)
+    }
+
+    /// Context A of a share group renders into a colour and a depth texture,
+    /// its kick is submitted and still running, and then context B of the
+    /// same group (made current with no wait, as eglMakeCurrent does) uses
+    /// the textures. B sees A's render kick: B's draw sampling the colour
+    /// texture carries it as the binding's `target_kick` (what a backend's
+    /// copy of the texels waits for and is keyed on), and B's write into the
+    /// texture waits for it first. Kept per context, B saw 0 and only a
+    /// finish at every context switch kept it right (three.js drawn into a
+    /// Slint window: a page context renders, Slint's context samples).
+    #[test]
+    fn a_context_of_the_share_group_sees_the_render_another_context_left_running() {
+        let gl = Gl::new(16, 16);
+        textured(&gl);
+        let (_fbo, colour, depth) = colour_depth_fbo();
+        let render = draw_tri(&gl);
+        // SAFETY: plain GL call.
+        unsafe { glFlush() };
+        assert!(gl.kick_pending(render.kick), "A's render is submitted and still running");
+        let a: *mut GlContext = gl.ctx();
+        let (group, mut surface, format) = (gl.ctx().group, gl.ctx().default_surface, gl.ctx().default_format);
+        // SAFETY: A's surface outlives B; tests are serialised; A is made current again below.
+        let b = unsafe { context::gl_context_create_for_surface(&mut surface, 16, 16, format, 1, group) };
+        assert!(!b.is_null());
+        // SAFETY: `b` is the live context just made, current now.
+        let bc = unsafe { &*b };
+        assert_eq!(bc.group, group);
+        for (what, ti) in [("colour", colour), ("depth", depth)] {
+            assert_eq!(framebuffer::texture_target_use(bc, ti as usize), render.kick, "B sees A's {what} render");
+        }
+        gl.clear_recordings();
+        textured(&gl);
+        // SAFETY: plain GL call.
+        unsafe { glBindTexture(GL_TEXTURE_2D, colour) };
+        let sampled = draw_tri(&gl);
+        assert_eq!(sampled.draw.textures[0].target_kick, render.kick, "B's draw names A's render kick");
+        let finishes = gl.finishes();
+        let texel = [0u8; 4];
+        // SAFETY: `texel` holds one RGBA pixel.
+        unsafe {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, texel.as_ptr() as *const c_void)
+        };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert!(gl.finishes() > finishes, "B's write waited for the GPU first");
+        assert!(!gl.kick_pending(render.kick), "A's render is done before B writes the texels");
+        // SAFETY: `b` is ours; A is live.
+        unsafe {
+            context::gl_context_destroy(b);
+            context::gl_context_set_current(a);
+        }
     }
 
     /// glmark2 shadow's frame on the PowerVR (pvr-depth-resolve): the frame

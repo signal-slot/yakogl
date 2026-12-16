@@ -2066,17 +2066,20 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
         return e.fail(EGL_BAD_MATCH); /* one surface serves both */
     }
     let si = di;
-    if let Some(cur) = e.cur_ctx {
-        /* The frame recorded so far is submitted. Switching to another
-         * context also waits for it (the contexts share the backend's
-         * frame sets); moving the same context to another surface, the
-         * double/triple-buffering case, must not, or the frame in flight
-         * serialises the next one (gl_slint: 33 fps instead of GPU-bound). */
+    if e.cur_ctx.is_some() {
+        /* The frame recorded so far is submitted (EGL 1.5 3.7.3: the
+         * context is flushed). Nothing waits for it, whether the same
+         * context moves to another surface or another context comes in:
+         * the GPU runs the kicks in submission order, and what the next
+         * context does with this one's work waits on that work's own kick.
+         * A texture's render-into kick is kept per share group
+         * (framebuffer::TARGET_USE), so a context of the same group sees
+         * it; reads back to the CPU (glReadPixels and the like) wait for
+         * the GPU themselves. A wait here serialised every frame of an
+         * application that draws a page into a texture with one context and
+         * shows it with another (5.9 ms a frame on the AM62P). */
         flush_pending_clear();
         backend::flush();
-        if ci != cur {
-            backend::finish();
-        }
     }
     let s = &mut e.surf[si];
     let (w, h, format, samples) = (s.width, s.height, s.format, s.samples);
@@ -6394,7 +6397,7 @@ mod tests {
     }
 
     #[test]
-    fn switching_contexts_waits_for_the_frame_and_each_keeps_its_own_state() {
+    fn switching_contexts_submits_the_frame_without_a_wait_and_each_keeps_its_own_state() {
         let gl = TestGl::new(8, 8);
         let mut egl = Egl::new(&gl);
         egl.free_testgl_context();
@@ -6405,7 +6408,11 @@ mod tests {
         gl.clear_recordings();
 
         assert_eq!(egl.make_current(s, c2), TRUE);
-        assert_eq!((gl.flushes(), gl.finishes()), (1, 1), "the contexts share the backend's frame sets");
+        assert_eq!(
+            (gl.flushes(), gl.finishes()),
+            (1, 0),
+            "the frame is submitted; nothing waits for it (the GPU keeps the order)"
+        );
         assert_eq!(context::current().unwrap().clear_color, [0.0; 4], "a new context starts from the defaults");
         // SAFETY: plain GL call on c2; plain EGL call.
         unsafe {
@@ -6417,7 +6424,7 @@ mod tests {
         assert_eq!(context::current().unwrap().clear_color, [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(egl.make_current(s, c2), TRUE);
         assert_eq!(context::current().unwrap().clear_color, [0.0, 1.0, 0.0, 1.0]);
-        assert_eq!((gl.flushes(), gl.finishes()), (3, 3));
+        assert_eq!((gl.flushes(), gl.finishes()), (3, 0));
     }
 
     /// A clear is a command of the context that issued it (review R-04):
@@ -8114,7 +8121,7 @@ mod tests {
     }
 
     #[test]
-    fn switching_contexts_completes_the_frame_before_the_other_context_reads_it() {
+    fn the_other_context_reads_back_the_frame_once_it_is_done() {
         let gl = TestGl::new(8, 8);
         let mut egl = Egl::new(&gl);
         egl.free_testgl_context();
@@ -8123,7 +8130,8 @@ mod tests {
         assert_eq!(egl.make_current(s, a), TRUE);
         clear_frame();
         assert_eq!(egl.make_current(s, b), TRUE);
-        assert!(!gl.kick_pending(1), "the contexts share the frame sets: A's frame is done");
+        assert!(gl.kick_pending(1), "the switch submitted A's frame and did not wait for it");
+        assert_eq!(gl.finishes(), 0);
         let gpu = surf(s).mem.gpu;
         gl.gpu_render(gpu, &[0x42; 16]);
         let mut px = [0u8; 4];
@@ -8132,6 +8140,7 @@ mod tests {
             crate::gl::framebuffer::glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px.as_mut_ptr() as *mut c_void)
         };
         assert_eq!(px, [0x42; 4]);
+        assert!(gl.finishes() > 0 && !gl.kick_pending(1), "the read-back waited for A's frame itself");
         /* the pbuffer's clear at creation, then the read-back's invalidate */
         assert_eq!(gl.cache_ops(), [CacheOp::Flush { gpu, off: 0, len: 16 }, CacheOp::Invd { gpu, off: 0, len: 16 }]);
         assert_eq!(gl_error(), GL_NO_ERROR);
