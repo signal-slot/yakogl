@@ -27,6 +27,8 @@ cat > "$work/fake.py" <<'PY'
 #   MODE ok     acknowledge the baud rate, send the payload, keep the line open
 #        wrong  answer the baud rate with 9600
 #        busy   send "busy" and close
+#        busyreset  send "busy", let the client's bytes arrive, close unread:
+#               Linux then resets the connection (RST) after the answer
 #        close  accept and close
 import re, socket, struct, sys, threading, time
 mode, portfile, recvfile = sys.argv[1:4]
@@ -47,6 +49,9 @@ def serve(c):
         c.sendall(b"busy\r\n"); c.settimeout(1)
         try: c.recv(4096)
         except OSError: pass
+        c.close(); return
+    if mode == "busyreset":
+        c.sendall(b"busy\r\n"); time.sleep(0.5)
         c.close(); return
     c.sendall(bytes((IAC, DO, 44, IAC, WILL, 44, IAC, DO, 0, IAC, WILL, 0, IAC, DO, 3, IAC, WILL, 3)))
     buf, sent = b"", False
@@ -106,6 +111,8 @@ python3 "$cli" probe "127.0.0.1:$port" 2>/dev/null; check "probe: bare host:port
 ! grep -q 127.0.0.1 "$work/err"; check "probe: no address in messages" $?
 start busy
 python3 "$cli" probe "127.0.0.1:$port" 2>"$work/err"; check "probe: busy exits 4" $([ $? -eq 4 ] && echo 0 || echo 1)
+start busyreset
+python3 "$cli" probe "127.0.0.1:$port" 2>/dev/null; check "probe: busy, then a reset, exits 4" $([ $? -eq 4 ] && echo 0 || echo 1)
 start close
 python3 "$cli" probe "127.0.0.1:$port" 2>/dev/null; check "probe: closed at once exits 5" $([ $? -eq 5 ] && echo 0 || echo 1)
 python3 -c "import socket; s=socket.socket(); s.bind(('127.0.0.1',0)); print(s.getsockname()[1])" > "$work/free"
@@ -132,6 +139,9 @@ check "capture: wrong baud exits 42" $([ $? -eq 42 ] && echo 0 || echo 1)
 start busy
 python3 "$cli" capture "127.0.0.1:$port" "$work/raw3" "$work/ts3" 2>/dev/null
 check "capture: busy exits 4" $([ $? -eq 4 ] && echo 0 || echo 1)
+start busyreset
+python3 "$cli" capture "127.0.0.1:$port" "$work/raw5" "$work/ts5" 2>/dev/null
+check "capture: busy, then a reset, exits 4" $([ $? -eq 4 ] && echo 0 || echo 1)
 python3 "$cli" capture "127.0.0.1:$(cat "$work/free")" "$work/raw4" "$work/ts4" 2>/dev/null
 check "capture: unreachable exits 4" $([ $? -eq 4 ] && echo 0 || echo 1)
 
