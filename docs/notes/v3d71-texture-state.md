@@ -259,9 +259,10 @@ corners; `407f5906e:tools/cts/RESULTS.md:1069`), and `rpi5_cube_ours` PASS
 `v3d_cube71: PASS seamless=yes 0 of 3456 px wrong` through our job builder
 (`407f5906e:tools/cts/RESULTS.md:1070`). So U8 is answered yes: the 7.1.10 TMU filters
 across cube edges. What no board row covers yet is a cube map drawn through the
-GL core's table on the board: the gl_test cube case (115) was refused by
-`REF_ADDRESS` in the slice set board `pi5`, set `gltest` (`-tex`), before any
-job (section 9).
+GL core's table on the board, and the slice `tools/cts/log/2026-12-16-pi5-gltest-97ccd0f5-tex/`
+has it: the gl_test cube case (115) runs through the GL core and the 7.1 table on the
+Pi 5, its interior LINEAR pixels and NEAREST pixels judged right. Its judgement leaves the
+face-edge pixels out, so the edge answer is still the probes' (section 9).
 
 ## 8. What is refused, by name, and where
 
@@ -290,16 +291,14 @@ core by `tests/v3d71_refusal_names.rs`.
 * A mipmapped cube through the GL core on the board (the TFU path is host-tested, section 6).
 * The per-revision host test (`texrev71`) and the parameter-2 test against
   Mesa's 7.1 CLIF (`tmucfg71`), sections 3 and 4.
-* The board, texture cases 2, 115 and 118 through the table: the slice set
-  board `pi5`, set `gltest`, the `-tex` slices, shows case 118 PASS (textured
-  draws and the `glGenerateMipmap` chain through the TFU with `IOC`, through
-  the GL core). Cases 2 and 115 are refused at their first draw by
-  `REF_ADDRESS` (`src/v3d/table71tex.rs`): the Zephyr OSAL
-  (`src/osal/zephyr_v3d71.c`) places a small tiled copy off a 4 KiB page, so
-  no job of those cases ran and the GL-path cube case (115) has no answer yet
-  (U8). That cause needs a fix and a re-run of the slice. The probes' rows
-  (`c675a6e6c:tools/cts/RESULTS.md:1068-1070`) remain the board answer for
-  seamless filtering. The host evidence for the three cases is below.
+* The board, texture cases 2, 115 and 118 through the table: the slice
+  `tools/cts/log/2026-12-16-pi5-gltest-97ccd0f5-tex/` shows all three through
+  the GL core with no refusal (textured draws, the `glGenerateMipmap` chain through the TFU
+  with `IOC`, and the cube case). The earlier `REF_ADDRESS` refusal of cases 2 and 115
+  is gone since the small-copy fix (`997940b9b`). What stays open: case 115 does not
+  judge the face-edge pixels, so seamless edges through the GL core are shown by the
+  probes (`c675a6e6c:tools/cts/RESULTS.md:1068-1070`), not by this case.
+  The host evidence for the three cases is below.
 * 2D arrays, 3D textures, compressed formats and the TFU on non-2D shapes are
   refused, not drawn.
 
