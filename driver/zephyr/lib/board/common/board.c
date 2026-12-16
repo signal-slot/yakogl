@@ -8,6 +8,7 @@
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/printk-hooks.h>
 #include <errno.h>
 
 #include <gles_osal.h>
@@ -85,6 +86,36 @@ void board_wdog_release(void)
 {
 	s_released = true;
 }
+
+#if defined(CONFIG_LOG_PRINTK) && defined(CONFIG_LOG_MODE_DEFERRED)
+/*
+ * In deferred log mode printk() is a message in the log buffer, printed by
+ * the log thread. That thread cannot run before every SYS_INIT function has
+ * returned, so the boot lines of the board, the OSAL and the drivers all
+ * wait in the buffer, and a small one drops most of them: the Pi 4's
+ * slint-three image (1024 bytes) printed "--- 58 messages dropped ---" and
+ * none of its board lines (issue #29112). Every YakoGL example and sample
+ * sets CONFIG_LOG_MODE_MINIMAL=y, which prints at once. This line says so,
+ * written straight to the console's character output (as record.c writes
+ * the record line), where the buffer cannot drop it.
+ */
+static int board_log_mode_note(void)
+{
+	static const char note[] = "board: deferred log mode: boot lines wait in the log buffer and may be "
+				   "dropped; YakoGL's examples set CONFIG_LOG_MODE_MINIMAL=y\n";
+	printk_hook_fn_t out = __printk_get_hook();
+
+	if (out != NULL) {
+		for (size_t i = 0; i + 1 < sizeof(note); i++) {
+			out(note[i]);
+		}
+	}
+	return 0;
+}
+
+/* After the UART console's hook (PRE_KERNEL_1), before any boot line. */
+SYS_INIT(board_log_mode_note, PRE_KERNEL_2, 0);
+#endif
 
 #ifdef CONFIG_YAKOGL_BOARD_BOOT_TIME
 void board_boot_time(const char *where)
