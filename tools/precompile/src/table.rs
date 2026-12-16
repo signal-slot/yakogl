@@ -160,7 +160,9 @@ impl Row {
         sh.priv_ = core::ptr::null();
         let mut row = Row {
             key: r.key,
-            sha: yakogl::shaderc::sha256::sha256(r.source),
+            /* the application's source's hash: the record keeps only the
+             * preprocessed text, which two sources can share */
+            sha: r.source_sha,
             source,
             stage: r.stage,
             blend_key: r.blend_key,

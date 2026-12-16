@@ -190,7 +190,10 @@ struct Plan {
     sources: Vec<Source>,
     /// A source text -> its first index in `sources` (a record names its
     /// source by text).
-    by_text: HashMap<String, usize>,
+    /// A source's index by the SHA-256 of its text: a record names its
+    /// source by that hash (`RecordView::source_sha`), as it keeps only
+    /// the preprocessed text.
+    by_sha: HashMap<[u8; 32], usize>,
     jobs: Vec<Job>,
     /// The sources refused by design, with their messages.
     refused: Vec<(String, String)>,
@@ -257,10 +260,10 @@ impl Plan {
             }
         }
         let mut sources = Vec::with_capacity(names.len());
-        let mut by_text = HashMap::new();
+        let mut by_sha = HashMap::new();
         for (i, s) in names.iter().enumerate() {
             let text = std::fs::read_to_string(list.abs(s)).map_err(|e| format!("{s}: {e}"))?;
-            by_text.entry(text.clone()).or_insert(i);
+            by_sha.entry(yakogl::shaderc::sha256::sha256(text.as_bytes())).or_insert(i);
             sources.push(Source { name: s.clone(), text });
         }
         /* the sources refused by design are left out, with every pair naming one */
@@ -288,7 +291,7 @@ impl Plan {
                     .map(|s| Job::Alone { src: s.clone() }),
             );
         }
-        Ok(Plan { list, sources, by_text, jobs, refused, pairs_dropped, internal: internal_n })
+        Ok(Plan { list, sources, by_sha, jobs, refused, pairs_dropped, internal: internal_n })
     }
 
     fn text(&self, rel: &str) -> &str {
@@ -435,7 +438,7 @@ fn take(plan: &Plan, made: &mut Made, origin: (Origin, Step)) -> Result<(), Stri
             err = Some(format!("record {} was compiled under {:?}", drive::hex(&r.key), r.if_lowering));
             return;
         }
-        let Some(&src) = std::str::from_utf8(r.source).ok().and_then(|t| plan.by_text.get(t)) else {
+        let Some(&src) = plan.by_sha.get(&r.source_sha) else {
             err = Some(format!("record {} has a source this run did not compile", drive::hex(&r.key)));
             return;
         };
@@ -847,8 +850,8 @@ mod tests {
 
     /// `backend::each_record`, which every row is read through, visits a live
     /// record with what a row copies out of it: the key a plain compile's
-    /// look-up uses (the source's SHA-256, nothing chained), the source
-    /// without its NUL, no facts, and the shader as handed out; a job's
+    /// look-up uses (the source's SHA-256, nothing chained), the hash that
+    /// names its source, no facts, and the shader as handed out; a job's
     /// release empties the cache.
     #[test]
     fn each_record_visits_the_live_records_as_compiled() {
@@ -862,7 +865,7 @@ mod tests {
                 r.key,
                 r.stage,
                 r.blend_key,
-                r.source == text.as_bytes(),
+                r.source_sha == yakogl::shaderc::sha256::sha256(text.as_bytes()),
                 r.w_constant,
                 r.lod_key,
                 r.shader.priv_,
