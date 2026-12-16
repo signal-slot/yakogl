@@ -113,24 +113,36 @@ pub(super) fn vsel_select(f: &Fs<'_>, v: Val) -> bool {
     }
 }
 
-/// `m` is an fp16 compare whose operands are sums and products of varying
-/// lanes and constants (the compares gm2_fcsel_1..5 draw). Mesa pairs
-/// other operand trees of two `if`s' compares (`nir_opt_vectorize` across
-/// the `if`s: gm2_nonfin_5's `max(dot(N, L), 0.0)` as one
-/// `FADD.v2f16.clamp_0_inf` of two lanes), which the lone lanes of
-/// [`mask_node`] do not: such a select keeps its refusal.
+/// `m` is an fp16 compare, its operands any trees [`lane_tree`] builds
+/// (it refuses the rest), or the `&&` of two ([`and_cmps`]): the
+/// conditions of the `if`s whose selects the arms of `vectorise` take.
+/// The compares gm2_fcsel_1..5 draw are sums and products of varying
+/// lanes; cel fs fea0's (gm2_fsarith_5, gm2_celop_4, gm2_nonfin_5) read
+/// its lit arithmetic (`normalize`, `max`, `pow`, `length`), each
+/// operand one lane, as [`mask_node`] builds it. The one word that looked
+/// like a pairing of those trees across the `if`s,
+/// `FADD.v2f16.clamp_0_inf r4, r0, 0x0.neg` of `max(dot(N, L), 0.0)`, is
+/// `bi_lower_swizzle`'s FCLAMP (`operands.rs` `op`); docs/notes/mali-fs-operand.md.
 pub(super) fn plain_cmp(f: &Fs<'_>, m: Val) -> bool {
-    fn plain(f: &Fs<'_>, v: Val, depth: u8) -> bool {
-        match (v, f.alu_of(v)) {
-            (Val::Const(_), _) => true,
-            (_, None) => f.input_lane(v).is_some(),
-            (_, Some((op @ (Alu::Fadd | Alu::Fmul | Alu::Ffma), s))) => {
-                depth < 6 && s[..op.arity()].iter().all(|&x| plain(f, x, depth + 1))
-            }
-            _ => false,
-        }
+    match f.alu_of(m) {
+        Some((Alu::Fcmp(_), _)) => true,
+        Some((Alu::Iand, _)) => and_cmps(f, m).is_some(),
+        _ => false,
     }
-    matches!(f.alu_of(m), Some((Alu::Fcmp(_), [a, b, _])) if plain(f, a, 0) && plain(f, b, 0))
+}
+
+/// `m` is the 16-bit `&&` of two fp16 compares' masks, the condition `a &&
+/// b` of a flattened `if` (cel fs fea0's specular step): Some((`a`, `b`)),
+/// in the front end's order. Mesa keeps each compare and ands the masks,
+/// the first read through its low half (gm2_celop_1: `FCMP_OR.v2f16.lt.m1
+/// r1, 0x0, r1^.h00, 0x0`, `FCMP_OR.v2f16.lt.m1 r0, 0x34000000.h11, r0^.h00,
+/// 0x0`, then `LSHIFT_AND.v2i16 r0, r1^.h00, 0x0.b00, r0^`). An `iand` of
+/// another boolean, an `ior`, an `inot` or a nest of `&&`s has no
+/// reference here.
+pub(super) fn and_cmps(f: &Fs<'_>, m: Val) -> Option<(Val, Val)> {
+    let Some((Alu::Iand, [a, b, _])) = f.alu_of(m) else { return None };
+    let cmp = |v: Val| f.mask16(v) && matches!(f.alu_of(v), Some((Alu::Fcmp(_), _)));
+    (f.mask16(m) && cmp(a) && cmp(b)).then_some((a, b))
 }
 
 /// Lane `t`, fp16 arithmetic of constants and of `e`, a select of two
@@ -179,6 +191,18 @@ pub(super) fn mask_node(
     place: (u32, u8),
     ubo: &UboLayout,
 ) -> Result<u8, MaliError> {
+    /* the `&&` of two compares ([`and_cmps`]): both compares and the
+     * `iand` stand where the `iand` does, before the arithmetic of the
+     * `if` the selects read (Mesa's `nir_move_comparisons` moves the
+     * compares down to the `iand`, which stays; gm2_celop_4 pushes the
+     * compare's 0.6 before the blend's 0.8: `FCMP_OR.v2f16.lt.m1 r2,
+     * u6.w0, ..`, then `MOV.i32 r2, u6.w1`) */
+    if let Some((a, b)) = and_cmps(f, m) {
+        let at = (f.key(m), place.1);
+        let x = mask_node(f, pr, a, at, ubo)?;
+        let y = mask_node(f, pr, b, at, ubo)?;
+        return lone_node(pr, P::Op(Alu::Iand, [x, y, 0]), at);
+    }
     let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err(MaliError::FsOperandForm) };
     let x = lane_tree(f, pr, s[0], place.1, ubo)?;
     let y = lane_tree(f, pr, s[1], place.1, ubo)?;
@@ -833,11 +857,22 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
          * is `bcsel(a, b, 0.0)`, nir_opt_algebraic.py:1695: the shader
          * object's `v_vtxOut * compare_float(..)`, before the link folds
          * the varying): `MUX.v2i16 0, b, mask.h00` */
-        (Some((Alu::Bcsel, [m, t, e])), ..) if f.mask16(m) && matches!(f.alu_of(m), Some((Alu::Fcmp(_), _))) => {
-            let Some((c, s)) = f.alu_of(m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
-            let x = lane_tree(f, pr, s[0], pair, ubo)?;
-            let y = lane_tree(f, pr, s[1], pair, ubo)?;
-            let mask = lone_node(pr, P::Op(c, [x, y, 0]), place)?;
+        /* (also on the `&&` of two compares, [`mask_node`]'s: gm2_celop_3's
+         * z lane, `MUX.v2i16 r2, r3^.h00, r2^.h00, r0.h00` of the blend on
+         * the `LSHIFT_AND`'s mask; two constant sides are the arm below) */
+        (Some((Alu::Bcsel, [m, t, e])), ..)
+            if f.mask16(m)
+                && (matches!(f.alu_of(m), Some((Alu::Fcmp(_), _)))
+                    || (and_cmps(f, m).is_some() && !matches!((t, e), (Val::Const(_), Val::Const(_))))) =>
+        {
+            let mask = match f.alu_of(m) {
+                Some((c @ Alu::Fcmp(_), s)) => {
+                    let x = lane_tree(f, pr, s[0], pair, ubo)?;
+                    let y = lane_tree(f, pr, s[1], pair, ubo)?;
+                    lone_node(pr, P::Op(c, [x, y, 0]), place)?
+                }
+                _ => mask_node(f, pr, m, place, ubo)?,
+            };
             let t = lane_tree(f, pr, t, pair, ubo)?;
             let e = lane_tree(f, pr, e, pair, ubo)?;
             P::Op(Alu::Bcsel, [mask, t, e])
