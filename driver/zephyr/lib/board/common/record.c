@@ -10,6 +10,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/printk-hooks.h>
+#include <zephyr/logging/log_ctrl.h>
 
 #include <yakogl_drivers.h>
 #include "yakogl_board.h"
@@ -26,8 +27,16 @@ static struct yd_record_writer s_writer;
  * result line so, at the end of a run that logged much, and board.sh found
  * no record (verdict=no_record). In that mode the line goes to the
  * console's own character output instead, the routine printk() writes with
- * when it does not log (printk-hooks.h), with interrupts locked so that
- * nothing on this CPU writes into the middle of it.
+ * when it does not log (printk-hooks.h).
+ *
+ * The log thread writes to the same console, on any CPU. Written while it
+ * was printing, the line came out mixed with a log line, character by
+ * character ("osayk-l(record: 594b0zep201 ...", the same board, the next
+ * run), and was no record either. So the queued messages are printed first
+ * (log_flush(): it returns once the log thread has none left), and the line
+ * is written with interrupts locked, so that nothing on this CPU cuts into
+ * it. In an interrupt (the fatal handler's record) log_flush() cannot sleep
+ * and is left out; the fatal path makes logging synchronous itself.
  */
 static void print_line(const uint32_t w[4])
 {
@@ -37,7 +46,12 @@ static void print_line(const uint32_t w[4])
 	int n = snprintk(line, sizeof(line), YK_RECORD_LINE_FMT, w[0], w[1], w[2], w[3]);
 
 	if (out != NULL && n > 0 && (size_t)n < sizeof(line)) {
-		unsigned int key = irq_lock();
+		unsigned int key;
+
+		if (!k_is_in_isr()) {
+			log_flush();
+		}
+		key = irq_lock();
 
 		for (int i = 0; i < n; i++) {
 			out(line[i]);
