@@ -45,8 +45,10 @@ pub(super) const LINK_VEC2: u8 = 9;
 /// against constants other than 0.0 (kind 4 is the same element against
 /// zeros): its columns' trees as kind 4's, each lane `fabs(fadd(u, -K))`.
 pub(super) const LINK_ARR_MAT4: u8 = 10;
-/// The struct-member words [`member_words`] places.
-pub(super) const MAX_PACKED: usize = 64;
+/// The struct-member words [`member_words`] places: as many as the FAU
+/// holds (a word past the table was left unplaced and narrowed alone;
+/// deqp_cf2b_chainprod_nested's struct reads 96).
+pub(super) const MAX_PACKED: usize = 128;
 /// The masks and joins [`Fs::chain_tree`]'s model makes, the dead included.
 pub(super) const MAX_CHAIN_NODES: usize = 64;
 
