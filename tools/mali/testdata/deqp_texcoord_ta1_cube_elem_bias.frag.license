@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Signal Slot, Inc.
+textureCube(u_var[2], v_dir, 1.0) of 'uniform samplerCube u_var[3]' declared after a sampler2D nothing reads: the biased cube look-up of an array element other than the first (plan #494 item fix-tex-arrayelem, cause TA1).

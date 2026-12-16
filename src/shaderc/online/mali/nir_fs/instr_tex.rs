@@ -100,9 +100,6 @@ pub(super) fn instr_tex(
             if !cube_dir_measured(f, m, coord, dir, bias == Val::Undef) {
                 return Err(MaliError::TexCoord);
             }
-            if sampler_array_element(m, sampler) {
-                return Err(MaliError::TexArrayElement);
-            }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
             f.origin[n as usize] = at as u16;
             let mut t =
@@ -133,9 +130,6 @@ pub(super) fn instr_tex(
             let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
             if !cube_dir_measured(f, m, coord, dir, true) {
                 return Err(MaliError::TexCoord);
-            }
-            if sampler_array_element(m, sampler) {
-                return Err(MaliError::TexArrayElement);
             }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
             f.origin[n as usize] = at as u16;
@@ -786,13 +780,60 @@ pub(super) fn cube_face(f: &Fs<'_>, dir: [Val; 3]) -> Option<(usize, FaceLanes)>
     (a.0 == b.0 && a.1 != b.1 && a.2 == b.2 && a.3 == b.3).then_some((k, lanes))
 }
 
-/// Sampler binding `b` is an element of a sampler array other than its
-/// first. Mesa numbers an array's elements together, so `sa[1]` read alone
-/// is descriptor index 1 (fstex_cubeno_texarrayelement_implicit: the
-/// handle `0x20011801`); [`layout`] counts the samplers read and gives it
-/// 0, `sa[0]`'s texture. Refused until the index counts the array.
-pub(super) fn sampler_array_element(m: &Module<'_>, b: u8) -> bool {
-    m.uniforms.iter().any(|u| {
-        u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK && b > u.binding && u16::from(b - u.binding) < u.array_len
-    })
+/// Mesa's descriptor index of sampler binding `b` (the texture and sampler
+/// index `nir_lower_samplers` gives a look-up: its uniform's first index
+/// plus the element's), `read` the bindings a live look-up or size query
+/// reads. Mesa numbers the sampler uniforms that survive its link in
+/// declaration order, and an array's elements together:
+/// - a sampler or sampler array of its own is kept when an element is
+///   read, the array cut after the last element read (`update_array_sizes`
+///   of the GLSL link): `sa[1]` of `samplerCube sa[2]` read alone is index
+///   1 (fstex_cubeno_texarrayelement_implicit: the handle `0x20011801`),
+///   and a sampler declared before it and not read takes no index;
+/// - a struct's sampler members are all kept, whole, when the struct is
+///   (deqp_texcoord_uapi_unused_cube_elem: `u_var.m3[1]` is index 6, after
+///   `m0`, `m1`, `m2[3]` and `m3[0]`, none of them read), and an array of
+///   structs has each member's elements together
+///   (deqp_texcoord_uapi_struct_in_array: `u_var[0].m1` is index 3, after
+///   `m0` of the three elements).
+///
+/// Not seen from here: a struct of which only non-sampler members are read
+/// (taken as removed), and an array of structs cut after its last element
+/// read (taken whole).
+pub(super) fn sampler_desc_index(m: &Module<'_>, b: u8, read: impl Fn(u8) -> bool) -> u8 {
+    /* a row's name without its indices: the rows of one member of an
+     * array of structs share it (`u[0].m1`, `u[1].m1`) */
+    fn key(n: &str) -> impl Iterator<Item = u8> + '_ {
+        let mut depth = 0u32;
+        n.bytes().filter(move |&c| {
+            depth += u32::from(c == b'[');
+            let keep = depth == 0;
+            depth -= u32::from(c == b']' && depth > 0);
+            keep
+        })
+    }
+    fn root(n: &str) -> impl Iterator<Item = u8> + '_ {
+        key(n).take_while(|&c| c != b'.')
+    }
+    let sampler = |u: &&ir::UniformDecl<'_>| u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK;
+    let range = |u: &ir::UniformDecl<'_>| u32::from(u.binding)..u32::from(u.binding) + u32::from(u.array_len.max(1));
+    let reads = |u: &ir::UniformDecl<'_>, from: u32| (from..range(u).end).any(|y| u8::try_from(y).is_ok_and(&read));
+    let mut index = 0u8;
+    for (i, u) in m.uniforms.iter().enumerate().filter(|(_, u)| sampler(u)) {
+        if m.uniforms[..i].iter().filter(sampler).any(|p| key(p.name).eq(key(u.name))) {
+            continue;
+        }
+        let member = u.name.contains('.');
+        let kept = member
+            && m.uniforms.iter().filter(sampler).any(|v| root(v.name).eq(root(u.name)) && reads(v, range(v).start));
+        for v in m.uniforms.iter().filter(sampler).filter(|v| key(v.name).eq(key(u.name))) {
+            for x in range(v) {
+                if x == u32::from(b) {
+                    return index;
+                }
+                index += u8::from(if member { kept } else { reads(v, x) });
+            }
+        }
+    }
+    index
 }

@@ -64,8 +64,6 @@ const TOO_LARGE: &str =
 const UBO_FALLBACK: &str =
     "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
-const CUBE_ELEMENT: &str =
-    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
 
 /// The byte-equal references (full names).
 const LOWERED: &[&str] = &["deqp_ivtex_arrinstruct", "deqp_ivtex_nested", "deqp_ivtex_structinarr"];
@@ -77,17 +75,17 @@ const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 /// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
 /// compiles.
 const REFUSED: &[(&str, &str)] = &[
-    ("deqp_intval_uniapi_mixvec", CUBE_ELEMENT),
+    ("deqp_intval_uniapi_mixvec", FRAG_LANE),
     ("deqp_intval_uniapi_texmixed", FRAG_LANE),
     ("deqp_ivtex_rand21", UBO_FALLBACK),
-    ("deqp_ivtex_rand24", CUBE_ELEMENT),
+    ("deqp_ivtex_rand24", FRAG_LANE),
     ("deqp_ivtex_rand25", FRAG_LANE),
     ("deqp_ivtex_rand29", FRAG_LANE),
     ("deqp_ivtex_rand3", INT_VALUE),
     ("deqp_ivtex_rand37", FRAG_LANE),
     ("deqp_ivtex_rand72", FRAG_LANE),
     ("deqp_ivtex_rand79", INT_VALUE),
-    ("deqp_ivtex_rand82", CUBE_ELEMENT),
+    ("deqp_ivtex_rand82", FRAG_LANE),
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
 

@@ -1189,6 +1189,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
             "no test or corpus shader gives U32_TO_F32 or S32_TO_F32 a constant source (the only way a narrowed \
              source reaches them: the constant lowering's table byte or half)",
         ),
+        E::TexArrayElement => Some(
+            "no raiser left: a look-up of a sampler array element other than the first reads Mesa's descriptor \
+             index (nir_fs::sampler_desc_index; deqp_texcoord_ta1_*, fstex_cubeno_texarrayelement_*)",
+        ),
         E::IntColour => Some("ES 1.00 has no fragment output but gl_FragColor and gl_FragData, both vec4"),
         E::FauFull => Some(
             "the sysvals are at most 6 words (VS) and 4 (FS) of 128, pushed first; uniforms that do not fit are \
@@ -1241,7 +1245,6 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         | E::TexKind
         | E::TexCount
         | E::TexCoord
-        | E::TexArrayElement
         | E::TexCoordShared
         | E::TexLanes
         | E::TexHighp
@@ -1415,9 +1418,6 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         /* a cube at the implicit level is lowered in a mediump shader
          * (fstex_cube); a highp shader's has no reference */
         (FS, "precision highp float; uniform samplerCube s; varying vec3 v; void main(){ gl_FragColor = textureCube(s, v); }", MaliError::TexKind),
-        /* an element of a cube sampler array past the first: Mesa numbers
-         * the array's elements together (fstex_cubeno_texarrayelement_*) */
-        (FS, "precision mediump float; uniform samplerCube s[2]; varying vec3 v; void main(){ gl_FragColor = textureCube(s[1], v); }", MaliError::TexArrayElement),
         /* a mediump computed coordinate (case 121's form) beside another
          * look-up: no reference draws it (texmore_2's two read a varying) */
         (FS, "precision mediump float; uniform sampler2D s; uniform sampler2D t; uniform vec4 u; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v) + texture2D(t, vec2(u.w * 0.5)); }", MaliError::TexCount),
@@ -4159,7 +4159,7 @@ fn testdata_references(prefix: &str) -> Vec<(String, String, String, String)> {
 /// second word of a vec4 (Mesa pushes the uniform from its first word, as
 /// main does), a plain sampler after a sampler array and a sampler beside a
 /// non-sampler uniform array (neither an array element,
-/// `nir_fs::sampler_array_element`). Both programs the shim's to the byte
+/// `nir_fs::sampler_desc_index`). Both programs the shim's to the byte
 /// along the draw's linked path.
 #[test]
 fn mediump_texture_cube_directions_of_the_measured_shapes_are_byte_equal_to_mesa_26_2_1() {
@@ -4183,19 +4183,25 @@ fn mediump_texture_cube_directions_of_the_measured_shapes_are_byte_equal_to_mesa
 ///   for `a2.x`), ours the lanes read (docs/notes/mali-cube-textures.md
 ///   (h), "The raw load's width");
 /// - a varying z beside the pair, a sum of two products one of which is
-///   `* 2.0` (which one Mesa fuses is not measured);
-/// - an element of a sampler array other than the first: Mesa numbers the
-///   array's elements together (`sa[1]` is index 1), ours by the elements
-///   read (index 0, the texture of `sa[0]`).
+///   `* 2.0` (which one Mesa fuses is not measured).
 ///
 /// The all-constant direction (`fstex_cubeno_texcoord_allconst`,
 /// `vec3(1.0, 0.0, 0.0)`) compiles to the shim's words
-/// (`nir_fs::cube_dir_measured`'s three constants).
+/// (`nir_fs::cube_dir_measured`'s three constants). An element of a sampler
+/// array other than the first (`fstex_cubeno_texarrayelement_implicit`,
+/// `_bias`) does too since plan #494 fix-tex-arrayelem, and is held to them
+/// here: Mesa numbers the array's elements together (`sa[1]` is index 1),
+/// and so does `nir_fs::sampler_desc_index`.
 #[test]
 fn cube_look_ups_mesa_compiles_otherwise_are_refused_by_the_name_of_their_reference() {
     let refs = testdata_references("fstex_cubeno_");
     assert!(!refs.is_empty());
     for (name, vs, fs, json) in &refs {
+        if name.starts_with("fstex_cubeno_texarrayelement_") {
+            let r = std::panic::catch_unwind(|| check_linked(vs, fs, json));
+            assert!(r.is_ok(), "{name}: not the shim's words");
+            continue;
+        }
         refused_or_compared(name, vs, fs, json);
     }
 }

@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Signal Slot, Inc.
+The vertex shader paired with the fragment shader of deqp_texcoord_ta1_cube_elem: it writes the direction varying.

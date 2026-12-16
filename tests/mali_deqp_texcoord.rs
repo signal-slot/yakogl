@@ -14,6 +14,10 @@
 //! drm-shim, `--uniform-values`); the five `uapi_*` pairs with a scratch
 //! `gl_ref.py` that gives each struct-member sampler its own unit (the note,
 //! section 3: the words are the same with the units reversed).
+//! The four `ta1_*` pairs are not dEQP's text: they are the look-up of `uniform_api`'s
+//! sampler arrays alone, an element other than the first
+//! (plan #494 item fix-tex-arrayelem, cause TA1; the `uapi_*` pairs that read
+//! one meet the compare harness's colour first), drawn the same way.
 //!
 //! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
 //! `deqp_texcoord_*` reference on disk (`mali_ref::assert_contract`): each of
@@ -56,6 +60,14 @@ const LOWERED: &[&str] = &[
      * (nir_fs.rs `conversion_order`'s `coord_load`, `varying_coord_tree`'s
      * shared pair; docs/notes/mali-deqp-irindex.md 5.10) */
     "disc_texture",
+    /* TA1 (plan #494 fix-tex-arrayelem): a cube look-up of a sampler-array
+     * element other than the first reads Mesa's descriptor index, the
+     * array's elements numbered together
+     * (nir_fs/instr_tex.rs `sampler_desc_index`) */
+    "ta1_cube_elem",
+    "ta1_cube_elem_bias",
+    "ta1_cube_struct_elem",
+    "ta1_2d_two_arrays",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -74,6 +86,10 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("rnd_bias_mul", 26),
     ("rnd_int_lane", 19),
     ("rnd_swizzle_const", 19),
+    ("ta1_2d_two_arrays", 13),
+    ("ta1_cube_elem", 17),
+    ("ta1_cube_elem_bias", 18),
+    ("ta1_cube_struct_elem", 17),
     ("uapi_array_in_struct", 104),
     ("uapi_struct_cube", 38),
     ("uapi_struct_cube_both", 40),
@@ -141,6 +157,30 @@ fn rnd_int_lane() {
 #[test]
 fn rnd_swizzle_const() {
     mali_ref::assert_matches("deqp_texcoord_rnd_swizzle_const");
+}
+
+/// `textureCube(u_var[1], v_dir)` of `uniform samplerCube u_var[3]`: Mesa numbers the array's elements together, so the look-up reads descriptor index 1 (handle `0x20011801`), not the first sampler read.
+#[test]
+fn ta1_cube_elem() {
+    mali_ref::assert_matches("deqp_texcoord_ta1_cube_elem");
+}
+
+/// `textureCube(u_var[2], v_dir, 1.0)` after a `sampler2D` nothing reads: the unread sampler takes no index, the element is index 2 on `cube.computed_bias`.
+#[test]
+fn ta1_cube_elem_bias() {
+    mali_ref::assert_matches("deqp_texcoord_ta1_cube_elem_bias");
+}
+
+/// `textureCube(u_var.m1[1], v_dir)` of `struct { sampler2D m0; samplerCube m1[3]; }`: a struct's sampler members all keep their indices, so the element is index 2 though nothing reads `m0` or `m1[0]`.
+#[test]
+fn ta1_cube_struct_elem() {
+    mali_ref::assert_matches("deqp_texcoord_ta1_cube_struct_elem");
+}
+
+/// `texture2D(u_a[0], v_coord) + texture2D(u_b[1], v_coord)` of two `sampler2D [2]` arrays: Mesa's link cuts `u_a` after its last element read, so `u_b[1]` is index 2 (two cube look-ups in one shader are another gap, so the 2D look-up shows the index both kinds share).
+#[test]
+fn ta1_2d_two_arrays() {
+    mali_ref::assert_matches("deqp_texcoord_ta1_2d_two_arrays");
 }
 
 /// `uniform_api`'s compare harness over a struct of `sampler2D`, `samplerCube` and arrays of both, every look-up at `vec2(0.0)` / `vec3(0.0)`: Mesa computes the constant cube sequence once and every cube look-up reads it (`uniform_api.info_query.array_in_struct.sampler2D_samplerCube_fragment`).
