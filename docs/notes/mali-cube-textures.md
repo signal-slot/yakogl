@@ -849,17 +849,22 @@ Measured otherwise, and so refused:
 - a fused product with a negative constant first (`a2 * -3.0 + 0.25`,
   `_operandform_fmanegk`): Mesa reads -3.0 from the FAU word, ours reads 3.0
   negated (`FsOperandForm`, as in the colour);
-- an element of a sampler array other than the first
-  (`textureCube(sa[1], ..)`, `_texarrayelement_implicit`, `_bias`;
-  `TexArrayElement`):
+- (lifted, plan #494 fix-tex-arrayelem) an element of a sampler array other
+  than the first (`textureCube(sa[1], ..)`, `_texarrayelement_implicit`,
+  `_bias`; it was `TexArrayElement`):
   - Mesa numbers an array's elements together, so `sa[1]` is descriptor
     index 1 (handle `0x20011801`).
-  - Our `layout` counts the samplers read, which gives index 0: `sa[0]`'s
-    texture.
-  - The same defect is on main for `texture2D(ta[1], ..)`.
-  - Not an element, and taken: a plain sampler declared after a sampler
-    array (`fstex_cubedir_arrthenplain`), and a sampler whose binding falls
-    in the range of a uniform array that is not a sampler
+  - `layout` now gives each look-up Mesa's index
+    (`nir_fs/instr_tex.rs` `sampler_desc_index`), for a 2D look-up too: a
+    sampler or array of its own counts up to its last element read, a
+    struct's sampler members all count, and an array of structs has each
+    member's elements together (`deqp_texcoord_ta1_*`,
+    `deqp_texcoord_uapi_*`'s handles).
+  - A descriptor index nothing reads (`sa[0]` above) is a hole in
+    `MaliShader::samplers`; it holds binding 0.
+  - Not an element, and taken as before: a plain sampler declared after a
+    sampler array (`fstex_cubedir_arrthenplain`), and a sampler whose
+    binding falls in the range of a uniform array that is not a sampler
     (`fstex_cubedir_besideuniformarray`: a non-sampler uniform has binding
     0 and its own `array_len`).
 
