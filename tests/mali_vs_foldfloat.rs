@@ -14,9 +14,10 @@
 //!   `sin(1.5)`, `sin(float(true))` and the `tan`s of `b` fold, and the program is
 //!   byte-equal to Mesa's;
 //! - `all_features_12` (random.all_features.vertex.12): its `sin`s of
-//!   constants fold, and the vertex walk stops later, at the fused
-//!   multiply-add of a built-in (`MaliError` "a fused multiply-add other than
-//!   a matrix product's"). The item that lowers that one turns this pin into
+//!   constants fold, and the vertex walk stops later: past the built-ins'
+//!   fused multiply-adds (fmavs-trig-lower2), at an operation outside the
+//!   arithmetic lowered (`MaliError` "arithmetic other than +, -, * and a dot
+//!   or matrix product"). The item that lowers that one turns this pin into
 //!   a byte-compare and adds the name to the contract's lowered list.
 //!
 //! The pairs are verbatim from the `.qpa` of `tools/mali/deqp-host-measure.sh`
@@ -42,7 +43,7 @@ fn vs_foldfloat_trigonometric_2() {
 fn vs_foldfloat_all_features_12() {
     mali_ref::assert_gap_or_compiles_ref(
         "deqp_vs_foldfloat_all_features_12",
-        "a fused multiply-add other than a matrix product's",
+        "arithmetic other than +, -, * and a dot or matrix product",
     );
 }
 

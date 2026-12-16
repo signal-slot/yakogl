@@ -115,6 +115,7 @@ mod state;
 mod step_loops;
 mod steps;
 mod tex16;
+mod trig;
 mod types;
 mod uniforms;
 mod vectorize16;
@@ -129,5 +130,5 @@ use self::{
 pub use self::{build::*, dce::*, narrowings::*, registration::*, state::*, types::*, uniforms::*};
 pub(super) use self::{
     class::*, consts::*, div_clamp::*, fuse::*, int_fold::*, ladder::*, late_rules::*, layout::*, liveness::*,
-    members16::*, opt_move::*, shapes::*, steps::*, tex16::*,
+    members16::*, opt_move::*, shapes::*, steps::*, tex16::*, trig::*,
 };
