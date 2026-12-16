@@ -9,6 +9,7 @@
  */
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/printk-hooks.h>
 
 #include <yakogl_drivers.h>
 #include "yakogl_board.h"
@@ -18,10 +19,41 @@
 static struct yd_record_writer s_writer;
 
 /*
+ * The yk-record console line. printk() reaches the console at once, unless
+ * the image logs in deferred mode with CONFIG_LOG_PRINTK (its default):
+ * then printk() is a message in the log buffer, and a full buffer drops it
+ * ("--- N messages dropped ---"). The AM62P load test of 2026-12-16 lost its
+ * result line so, at the end of a run that logged much, and board.sh found
+ * no record (verdict=no_record). In that mode the line goes to the
+ * console's own character output instead, the routine printk() writes with
+ * when it does not log (printk-hooks.h), with interrupts locked so that
+ * nothing on this CPU writes into the middle of it.
+ */
+static void print_line(const uint32_t w[4])
+{
+#if defined(CONFIG_LOG_PRINTK) && defined(CONFIG_LOG_MODE_DEFERRED)
+	char line[sizeof(YK_RECORD_LINE_PREFIX) + 4 * 9 + 1];
+	printk_hook_fn_t out = __printk_get_hook();
+	int n = snprintk(line, sizeof(line), YK_RECORD_LINE_FMT, w[0], w[1], w[2], w[3]);
+
+	if (out != NULL && n > 0 && (size_t)n < sizeof(line)) {
+		unsigned int key = irq_lock();
+
+		for (int i = 0; i < n; i++) {
+			out(line[i]);
+		}
+		irq_unlock(key);
+		return;
+	}
+#endif
+	printk(YK_RECORD_LINE_FMT, w[0], w[1], w[2], w[3]);
+}
+
+/*
  * Interrupts are locked around the writer and the sink, not a spinlock: the
  * fatal handler stores a record too, and it may have interrupted a store.
- * The line is printed after the lock, through printk, so that no log level
- * or log backend can drop it.
+ * The line is printed after the lock (print_line), where no log level or
+ * log buffer can drop it.
  */
 static void emit(int store, const uint32_t w[4], unsigned int key)
 {
@@ -30,7 +62,7 @@ static void emit(int store, const uint32_t w[4], unsigned int key)
 	}
 	irq_unlock(key);
 	if (store) {
-		printk(YK_RECORD_LINE_FMT, w[0], w[1], w[2], w[3]);
+		print_line(w);
 	}
 }
 
