@@ -813,6 +813,22 @@ pub(super) fn vectorise(
         (Some((op @ Alu::Fclamp(clamp::ZERO_ONE), sa)), Some((o2, sb))) if o2 == op => {
             P::Op(op, [vectorise(f, pr, sa[0], sb[0], pair, ubo)?, 0, 0])
         }
+        /* two lanes of `floor`: NIR's `ffloor` of the pair of their
+         * operands, one `FROUND.v2f16.rtn` (gm2_terrarith_1's `16x2 %10 =
+         * ffloor %8`, gm2_terrarith_2, _8; docs/notes/mali-fs-arith.md 5.3
+         * rule 1). Of two varying lanes (gm2_terrarith_5) Mesa's words
+         * around it are others: left refused */
+        (Some((Alu::Ffloor, sa)), Some((Alu::Ffloor, sb)))
+            if mod_floor::floor_operand(f, sa[0]) && mod_floor::floor_operand(f, sb[0]) =>
+        {
+            let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
+            /* read again, it is the one operation it is in NIR
+             * ([`mod_floor::made`]) */
+            if let Some(v) = mod_floor::made(pr, x, place) {
+                return Ok(v);
+            }
+            P::Op(Alu::Ffloor, [x, 0, 0])
+        }
         /* the front end's `ffma` (`mix`): its three sources in order */
         (Some((Alu::Ffma, sa)), Some((Alu::Ffma, sb))) => {
             let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
