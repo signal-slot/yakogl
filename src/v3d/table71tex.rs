@@ -20,6 +20,21 @@
 //! (`content_gen`) and the render-into stamp (`target_kick`). An unstamped
 //! binding (`content_gen` 0, an EGLImage) is copied for the one draw.
 //!
+//! A copy starts on a 4 KiB page of the V3D's address space
+//! ([`COPY_PAGE`]). The texture record itself takes any 64-byte aligned
+//! base (v3d_packet.xml, `Texture Shader State` for 7.1: `Texture base
+//! pointer` is a 32-bit address whose bits 0..5 carry flags;
+//! `texstate71::Refusal::BaseNotAligned`). The page is the layout's:
+//! `v3d_setup_slices` puts level 0 on a 4 KiB offset and page-aligns level
+//! 1's size (`texture71::layout`, `page_align_offset` and
+//! `UIFCFG_PAGE_SIZE`) for buffers that always start on a page, the only
+//! placement Mesa's records and the board's passes describe. So the copy's
+//! allocation is asked for in whole pages ([`copy_bytes`]): the Zephyr OSAL
+//! (`z_gpu_alloc`, src/osal/zephyr_v3d71.c) starts a request of a page or
+//! more on a page and a smaller one on any 256-byte granule, which refused
+//! every texture smaller than a page (a 2x2 texture, a 4x4 cube map) with
+//! [`REF_ADDRESS`].
+//!
 //! At most [`MAX_COPIES`] copies are live. When a draw needs one more, the
 //! least recently used live copy that this draw has not bound already is
 //! **marked dead, not freed**: a draw queued earlier, or the job in flight,
@@ -268,6 +283,7 @@ pub struct Bound71 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CopyInfo {
     pub gpu: u32,
+    /// The layout's bytes (the allocation is [`copy_bytes`] of them).
     pub bytes: usize,
     pub base_gpu: u64,
     pub chain: bool,
@@ -361,8 +377,17 @@ pub struct Textures {
 /// The 1x1 black (0, 0, 0, 1) RGBA8 texels of the stand-in, six faces.
 static BLACK: [u8; 24] = [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255];
 
+/// The page a tiled copy starts on (module docs, "Tiled copies").
+pub const COPY_PAGE: u32 = 4096;
+
+/// The bytes asked of the OSAL for a copy whose layout is `layout_size`
+/// bytes: whole pages, so that the copy starts on one (module docs).
+pub const fn copy_bytes(layout_size: u32) -> usize {
+    (layout_size as usize).next_multiple_of(COPY_PAGE as usize)
+}
+
 fn gpu32(m: &OsalGpuMem) -> Option<u32> {
-    u32::try_from(m.gpu).ok().filter(|&a| a != 0 && a % 4096 == 0)
+    u32::try_from(m.gpu).ok().filter(|&a| a != 0 && a.is_multiple_of(COPY_PAGE))
 }
 
 /// The levels a binding's copy holds: the chain when the min filter uses
@@ -427,7 +452,7 @@ impl Textures {
     pub fn info<C: FromIterator<CopyInfo>>(&self) -> C {
         C::from_iter(self.copies.iter().map(|c| CopyInfo {
             gpu: c.gpu,
-            bytes: c.mem.size,
+            bytes: c.layout.size as usize,
             base_gpu: c.key.base_gpu,
             chain: c.chain,
             dead: c.dead,
@@ -511,7 +536,7 @@ impl Textures {
             return Err(refuse(REF_MEMORY));
         }
         let mut mem = OsalGpuMem::ZERO;
-        if osal::gpu_alloc(0, layout.size as usize, OSAL_MEM_DATA, &mut mem) != 0 || mem.cpu.is_null() {
+        if osal::gpu_alloc(0, copy_bytes(layout.size), OSAL_MEM_DATA, &mut mem) != 0 || mem.cpu.is_null() {
             if !mem.impl_.is_null() || mem.gpu != 0 {
                 osal::gpu_free(&mut mem);
             }
