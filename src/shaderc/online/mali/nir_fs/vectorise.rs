@@ -955,6 +955,7 @@ pub(super) fn vectorise(
                 } else if halfswap::colour_lanes(f, a, b, (k, i, j)) {
                     P::Leaf(Leaf::Lanes { k, c: i, e: k, d: j })
                 } else {
+                    halfswap::dbg(f, "A", a, b);
                     return Err(MaliError::ColourForm);
                 }
             }

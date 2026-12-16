@@ -39,6 +39,7 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             && nd.width == 1
             && matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fmin | Alu::Fmax))
             && f.pair_lane(Val::Lane(n as u16, 0), None).is_none()
+            && halfswap::operand_lanes(f, Val::Lane(n as u16, 0)).is_none()
     };
     /* `minmax`: the sources of an `fmin` or `fmax`, where two lanes of
      * one varying are shared only in one aligned pair of its components
@@ -138,6 +139,9 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
 pub(super) fn vector_lanes(f: &Fs<'_>, v: Val) -> Option<([Val; 4], usize)> {
     if let Some((lanes, _, w)) = f.pair_lane(v, None) {
         return Some((lanes, w));
+    }
+    if let Some(l) = halfswap::operand_lanes(f, v) {
+        return Some(l);
     }
     let Val::Lane(n, 0) = v else { return None };
     let kernel = raw_transc(f, v);

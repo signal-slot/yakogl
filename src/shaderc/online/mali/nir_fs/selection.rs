@@ -311,7 +311,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = admitted | zero_kept_products(f, &pr);
+    let admitted = admitted | halfswap::repaired(&pr);
     if f.prods & !admitted != 0 {
+        halfswap::dbg_prods(&pr, f.prods & !admitted);
         return Err(MaliError::FsOperandForm);
     }
     /* a look-up's word swapped is an output word: an operation reading it
@@ -390,6 +392,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     if matches!(pr.nodes[b as usize], P::Leaf(Leaf::Pack { .. })));
                 let admitted = if wide_factor { admitted | prod(Form::Mk, Place::FmaB) } else { admitted };
                 if f.prods & !admitted != 0 {
+        halfswap::dbg_prods(&pr, f.prods & !admitted);
                     return Err(MaliError::FsOperandForm);
                 }
                 Some((xy, true))
@@ -462,6 +465,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     let difference = cube_difference_lanes(f, nd.src);
                     let admitted = if difference { ADMITTED | prod(Form::Mk, Place::NegSrc) } else { ADMITTED };
                     if f.prods & !admitted != 0 {
+        halfswap::dbg_prods(&pr, f.prods & !admitted);
                         return Err(MaliError::FsOperandForm);
                     }
                     let z = if difference {
