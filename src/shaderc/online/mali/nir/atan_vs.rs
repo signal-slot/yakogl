@@ -117,9 +117,8 @@ fn vs_is_copysign(vs: &Nir<'_>, v: Val) -> bool {
 /// `atan2`'s: the select of `fneg(arc)` and `arc`, `arc` the `ffma(b2f(flip),
 /// pi/2, atan)`.
 pub(super) fn vs_is_atan_result(vs: &Nir<'_>, v: Val) -> bool {
-    let arc = |v: Val| {
-        matches!(vs_alu_of(vs, v), Some((Alu::Ffma, [_, Val::Const(HALF_PI), a])) if vs_is_copysign(vs, a))
-    };
+    let arc =
+        |v: Val| matches!(vs_alu_of(vs, v), Some((Alu::Ffma, [_, Val::Const(HALF_PI), a])) if vs_is_copysign(vs, a));
     vs_is_copysign(vs, v) || matches!(vs_alu_of(vs, v), Some((Alu::Bcsel, [_, _, a])) if arc(a))
 }
 
