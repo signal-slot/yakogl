@@ -900,7 +900,9 @@ fn finish_outputs<'a>(
 /// same `rcp(extent)` again (24 iterations, 102 reciprocals).
 ///
 /// A group is shared only when its value cannot differ between the two
-/// points: an ALU operation or a move into a virtual register written once,
+/// points: an ALU operation, a move, or a machine operation that is a
+/// function of its sources alone ([`pure_machine`]) into a virtual register
+/// written once,
 /// every source a virtual register written at most once, a uniform, a
 /// special register, a vertex input or an immediate. A fixed temporary is
 /// never a shareable source (the sample blocks are rewritten per sample)
@@ -972,7 +974,7 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
         for s in g.srcs.iter_mut().flatten() {
             *s = rename(*s, to);
         }
-        let shareable = matches!(g.op, SelOp::Alu(_) | SelOp::Copy)
+        let shareable = (matches!(g.op, SelOp::Alu(_) | SelOp::Copy) || pure_machine(g.op))
             && matches!(g.dst, Some(SelDst::Virtual(v)) if once(v))
             && g.srcs.iter().flatten().all(pure_src);
         if shareable {
@@ -1000,6 +1002,17 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
     let discard = sel.discard.map(|s| rename(s, to));
     let alpha_to_one = sel.alpha_to_one.map(|(a, f)| (rename(a, to), rename(f, to)));
     Ok(Selected { groups: out.into_slice(), vregs: sel.vregs, outputs, inputs: sel.inputs, discard, alpha_to_one })
+}
+
+/// A machine operation whose value is a function of its sources alone: no
+/// predicate, special register or execution mask read or written, one
+/// destination. [`share_common`] shares these as it shares ALU operations.
+/// Before, it shared none: every shadow look-up of one sampler recomputed
+/// its `textureSize` (`ushr`, `uge`, `ubfe`) and every clamp that
+/// [`prepare_fused`] had made one `fsat` was computed again (issue #29129).
+fn pure_machine(op: SelOp) -> bool {
+    use super::sel::MachineOp as M;
+    matches!(op, SelOp::Machine(M::Ubfe | M::Ushr | M::Tstz | M::Iabs | M::Fsat | M::U2f | M::F2u | M::Uge | M::UmulHi))
 }
 
 /// `sel` with each `fadd` of a product it alone reads made one `fmad`:
@@ -1955,6 +1968,43 @@ mod tests {
         assert_eq!(p.groups.iter().filter(|x| x.srcs[0] == Some(temp(20))).count(), 2);
         assert_eq!(p.groups.iter().filter(|x| x.dst == Some(SelDst::Virtual(VReg(8)))).count(), 2);
         assert_eq!(p.outputs, &outputs[..]);
+    }
+
+    /// A pure machine operation (`ushr`, `uge`, `fsat`...) repeated on the
+    /// same sources is computed once, as an ALU operation is; a `psel` of
+    /// p0 is never shared, since p0 differs between the two points (an
+    /// `alphatst` sets it in between).
+    ///
+    /// Revert check: drop `pure_machine` from `share_common` and the second
+    /// `ushr` and `uge` stay.
+    #[test]
+    fn a_repeated_pure_machine_operation_is_computed_once_and_a_psel_is_not() {
+        use super::super::sel::MachineOp as M;
+        let groups = [
+            g(SelOp::Copy, 1, [Some(fixed(Bank::Shared, 5, NONE)), None, None]),
+            g(SelOp::Machine(M::Ushr), 2, [Some(virt(1, NONE)), Some(SelSrc::Imm(28)), None]),
+            g(SelOp::Machine(M::Uge), 3, [Some(virt(2, NONE)), Some(SelSrc::Imm(1)), None]),
+            g(SelOp::Machine(M::PselOne), 4, [None; 3]),
+            /* The same again: the copy, `ushr` and `uge` go, the `psel` stays. */
+            g(SelOp::Copy, 5, [Some(fixed(Bank::Shared, 5, NONE)), None, None]),
+            g(SelOp::Machine(M::Ushr), 6, [Some(virt(5, NONE)), Some(SelSrc::Imm(28)), None]),
+            g(SelOp::Machine(M::Uge), 7, [Some(virt(6, NONE)), Some(SelSrc::Imm(1)), None]),
+            g(SelOp::Machine(M::PselOne), 8, [None; 3]),
+            g(SelOp::Alu(AluOp::Iadd), 9, [Some(virt(3, NONE)), Some(virt(7, NONE)), None]),
+            g(SelOp::Alu(AluOp::Fadd), 10, [Some(virt(4, NONE)), Some(virt(8, NONE)), None]),
+        ];
+        let outputs = [(IoSlot::Position, [Some(virt(9, NONE)), Some(virt(10, NONE)), None, None])];
+        let sel =
+            Selected { groups: &groups, vregs: 16, outputs: &outputs, inputs: &[], discard: None, alpha_to_one: None };
+        let mut buf = std::vec![0u8; 64 << 10];
+        let arena = Arena::new(&mut buf);
+        let p = share_common(&sel, &arena).expect("shares");
+        let count = |op: SelOp| p.groups.iter().filter(|x| x.op == op).count();
+        assert_eq!(count(SelOp::Machine(M::Ushr)), 1, "{:?}", p.groups);
+        assert_eq!(count(SelOp::Machine(M::Uge)), 1, "{:?}", p.groups);
+        assert_eq!(count(SelOp::Machine(M::PselOne)), 2, "{:?}", p.groups);
+        let iadd = p.groups.iter().find(|x| x.op == SelOp::Alu(AluOp::Iadd)).expect("the iadd");
+        assert_eq!(iadd.srcs[..2], [Some(virt(3, NONE)), Some(virt(3, NONE))], "the reader of 7 reads 3");
     }
 
     /// A move of sh255 stays direct; a move of sh256 or sh279 becomes
