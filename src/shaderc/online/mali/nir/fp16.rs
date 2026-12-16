@@ -244,6 +244,10 @@ pub(super) fn vs_stored_sum(vs: &Nir<'_>, m: &Module<'_>, s: ir::Src, v: Val) ->
                  * r0, r1^.neg, r0^, r4^`, then `FADD.f32 r0.h0, r0^, 0x0.neg`
                  * read by the mediump `* 0.50 + 0.50` */
                 Alu::Ffma => vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0 && vs_is_reflect1(vs, v),
+                /* a highp `atan`'s or `atan2`'s result ([`atan_vs`]):
+                 * deqp_fmaloc_fma_atan's `color.x = res`, `LSHIFT_OR.i32`,
+                 * then `FADD.f32 r0.h0, r0^, 0x0.neg` */
+                Alu::Ior | Alu::Bcsel => atan_vs::vs_is_atan_result(vs, v),
                 _ => kernel(v),
             }
         }

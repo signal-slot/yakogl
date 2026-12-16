@@ -1232,6 +1232,47 @@ pub(super) fn walk<'s>(
                         *o = if x(1) == Val::Undef { x(2) } else { x(1) };
                         continue;
                     }
+                    /* atan's sign: the front end's `fabs(t) * fsign(x)`
+                     * (builtin_call.rs `atan`) is Mesa's `nir_copysign(t,
+                     * x)`, `ior(iand(t, 0x7fffffff), iand(x, 0x80000000))`
+                     * with the sign's mask built first (nir_builtin_builder.h;
+                     * deqp_fmaloc_fma_atan: `LSHIFT_AND.i32 r1, r2^, 0x0.b00,
+                     * u9.w0`, `LSHIFT_AND.i32 r0, r0^, 0x0.b00, 0x7FFFFFFF`,
+                     * `LSHIFT_OR.i32`), on the vector before it is
+                     * scalarised: every lane's sign mask, every lane's
+                     * magnitude, then each lane's `ior` (made at lane 0,
+                     * `held`). The `fsign` only it reads is not built
+                     * ([`atan_vs::is_atan_fsign`]). An `atan` of constants
+                     * is the op-by-op fold below, and a mediump one is
+                     * fp16 in Mesa (K11 of
+                     * docs/notes/mali-fmares2-lowering.md), no form here */
+                    if a == AluOp::Fsign && atan_vs::is_atan_fsign(m, id.0 as usize) && !matches!(x(0), Val::Const(_))
+                    {
+                        if medium {
+                            return Err(MaliError::Arithmetic);
+                        }
+                        *o = Val::Undef;
+                        continue;
+                    }
+                    if let Some((t, sx)) = atan_vs::atan_sign(m, a, &s).filter(|_| !medium) {
+                        let u = Val::Undef;
+                        let tv = |i: usize| lane(w, ir::Src { val: t.val, swizzle: [t.swizzle[s[0].swizzle[i] as usize & 3]; 4] }, 0);
+                        let xv = |i: usize| lane(w, ir::Src { val: sx.val, swizzle: [sx.swizzle[s[1].swizzle[i] as usize & 3]; 4] }, 0);
+                        if (0..lanes).all(|i| !matches!(tv(i), Val::Const(_) | Val::Undef) || tv(i) == Val::Undef) {
+                            if l == 0 {
+                                let live = |i: usize| tv(i) != Val::Undef && xv(i) != Val::Undef;
+                                for (i, h) in held.iter_mut().enumerate().take(lanes).filter(|&(i, _)| live(i)) {
+                                    let xi = vs_widen(&mut vs, xv(i))?;
+                                    *h = vs.alu(Alu::Iand, xi, Val::Const(0x8000_0000), u)?;
+                                }
+                                for (i, h) in held2.iter_mut().enumerate().take(lanes).filter(|&(i, _)| live(i)) {
+                                    *h = vs.alu(Alu::Iand, tv(i), Val::Const(0x7fff_ffff), u)?;
+                                }
+                            }
+                            *o = if held[l] == Val::Undef { u } else { vs.alu(Alu::Ior, held2[l], held[l], u)? };
+                            continue;
+                        }
+                    }
                     if !reduces && (0..super::super::nir_fs::ir_arity(a)).any(|k| x(k) == Val::Undef) {
                         *o = Val::Undef;
                         continue;
@@ -1555,6 +1596,26 @@ pub(super) fn walk<'s>(
                         AluOp::Ffma if (0..3).all(|i| matches!(x(i), Val::Const(_))) => {
                             vs.alu(Alu::Ffma, x(0), x(1), x(2))?
                         }
+                        /* `nir_atan`'s Horner polynomial in `u * u`, its
+                         * fix-up `ffma(|u|, res, bias)` and atan2's
+                         * `ffma(b2f(flip), pi/2, atan)` ([`atan_vs`]) of an
+                         * fp32 operand: each lane's `FMA.f32`, the
+                         * coefficients FAU words (deqp_fmaloc_fma_atan: five
+                         * `FMA.f32 r4, r4^, r3, u6.w1`, then `FMA.f32 r0,
+                         * r0^.abs, r3^, r1^`). Of a mediump operand Mesa's
+                         * are fp16 (`FMA.v2f16`, `FRCP.f16`, `MUX.v2i16`;
+                         * K11 of docs/notes/mali-fmares2-lowering.md), no
+                         * form in this fp32 walk: refused by name */
+                        AluOp::Ffma
+                            if atan_vs::is_atan_poly(m, &s)
+                                || atan_vs::is_atan_fixup(m, &s)
+                                || atan_vs::is_atan2_arc(m, &s) =>
+                        {
+                            if medium {
+                                return Err(MaliError::Arithmetic);
+                            }
+                            vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                        }
                         AluOp::Ffma => return Err(MaliError::FusedMultiplyAdd),
                         AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4 if l == 0 => {
                             vs.note(Prod::Dot);
@@ -1815,6 +1876,15 @@ pub(super) fn walk<'s>(
                         /* `abs` is the `.abs` modifier on its consumer and
                          * `floor` one `FROUND.f32.rtn` (vsarith_181_fmactrl,
                          * docs/notes/mali-vs-abs-if.md) */
+                        /* `abs` of a select of values known not to be
+                         * negative is the select (nir_opt_algebraic.py's
+                         * `('fabs', 'a(is_not_negative)')`): atan2's `tan`,
+                         * `bcsel(|x| == |y|, 1.0, |s| * |1 / t|)`, and the
+                         * `u` `nir_atan` reduces it to
+                         * (deqp_fmaloc_fma_atan2: `FCMP_OR.f32.ge.m1 r4,
+                         * 0x3F800000, r0, 0x0` and `FMA.f32 r3, r3^, r5^,
+                         * r4^`, no `.abs`) */
+                        AluOp::Fabs if !medium && atan_vs::vs_abs_is_self(&vs, x(0)) => x(0),
                         AluOp::Fabs => vs.alu(Alu::Fabs, x(0), Val::Undef, Val::Undef)?,
                         AluOp::Ffloor => vs.alu(Alu::Ffloor, x(0), Val::Undef, Val::Undef)?,
                         /* `fract(a)` is `fadd(a, fneg(ffloor(a)))`
