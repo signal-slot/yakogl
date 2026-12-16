@@ -1816,6 +1816,7 @@ pub extern "C" fn gl_group_alloc(share: u8) -> u8 {
     // last group left it).
     unsafe { core::ptr::write_bytes(&mut GROUPS.get()[g] as *mut GlObjects, 0, 1) };
     super::names::reset_group(g);
+    super::framebuffer::reset_target_marks(g as u8);
     refs[g] = 1;
     g as u8
 }
@@ -1915,7 +1916,6 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     super::state::reset_context_hints(c.index);
     super::framebuffer::reset_loss_seen(c.index);
     super::framebuffer::reset_default_draw_buffer(c.index);
-    super::framebuffer::reset_target_marks(c.index);
     super::draw::reset_pending_clear(c.index);
     super::vao::reset_context(c.index);
     Some(c)
