@@ -790,6 +790,60 @@ pub const PSEL_TRIG: Template = Template {
     iss: &[("is1", "ft0"), ("is4", "ft1")],
 };
 
+/// `group_map(O_ALPHATST)`: `alphatst(drc0, d, r, op)` sets p0 when
+/// `r OP d` holds (`pwen`; `ifb` is the op table's constant, as pco sets
+/// it). `d`, `r` and `op` in `s0`, `s1` and `s2`. No destination. A `wdf`
+/// follows it, then [`PSEL_ONE`] reads p0 (pco_trans_nir.c
+/// `lower_alphatst`, the shadow compare of `lower_tex_shadow`).
+pub const ALPHA_TEST: Template = Template {
+    name: "alphatst",
+    bitwise: false,
+    dst: false,
+    dst_w1: false,
+    header: &[],
+    steps: &[Step { op: "alphatst", phase: super::isa::PH_BACKEND, fields: &[("pwen", "1")] }],
+    slots: [Some(Arg::Op(0)), Some(Arg::Op(1)), Some(Arg::Op(2)), None, None, None],
+    mux: None,
+    iss: &[],
+};
+
+/// `group_map(O_PSEL)` as `lower_alphatst` uses it, `psel(p0, 1.0, 0.0)`:
+/// `imadd64` of zeros with p0 as the carry puts p0 in ft0, `mbyp` of 1.0
+/// (s3, special 64) in ft1, a `tst` for zero on ft0, and `movc` taking 0.0
+/// (fte, from `is0 = s4`, special 0) when p0 is clear and 1.0 when it is
+/// set. [`PSEL_TRIG`] with `mbyp` in place of its `fmul`.
+pub const PSEL_ONE: Template = Template {
+    name: "psel",
+    bitwise: false,
+    dst: true,
+    dst_w1: false,
+    header: &[],
+    steps: &[
+        Step { op: "imadd64", phase: PH_0, fields: &[("s", "0"), ("s2neg", "0"), ("cin", "1")] },
+        mbyp(PH_1),
+        Step {
+            op: "tst",
+            phase: PH_2_TST,
+            fields: &[("tst_op", "z"), ("pwen", "0"), ("type", "u32"), ("p2end", "1"), ("elem", "0")],
+        },
+        Step {
+            op: "movc",
+            phase: PH_2_MOV,
+            fields: &[("movw0", "fte"), ("movw1", "ft0"), ("maskw0", "eall"), ("p2end", "0")],
+        },
+    ],
+    slots: [
+        Some(Arg::Special(0)),
+        Some(Arg::Special(0)),
+        Some(Arg::Special(0)),
+        Some(Arg::Special(64)),
+        Some(Arg::Special(0)),
+        None,
+    ],
+    mux: Some("s4"),
+    iss: &[("is1", "ft0"), ("is4", "ft1")],
+};
+
 /// The template a selection operation is built from, when it has one.
 pub fn template_for(op: SelOp) -> Option<&'static Template> {
     match op {
@@ -803,6 +857,8 @@ pub fn template_for(op: SelOp) -> Option<&'static Template> {
         SelOp::Machine(MachineOp::FredB(Trig::Cos)) => Some(&FRED_B_COS),
         SelOp::Machine(MachineOp::Fsinc(_)) => Some(&FSINC),
         SelOp::Machine(MachineOp::PselTrig) => Some(&PSEL_TRIG),
+        SelOp::Machine(MachineOp::AlphaTst) => Some(&ALPHA_TEST),
+        SelOp::Machine(MachineOp::PselOne) => Some(&PSEL_ONE),
         SelOp::Machine(MachineOp::LoopTest) => Some(&KILL_TEST),
         SelOp::Machine(MachineOp::Ushr) => Some(&USHR),
         SelOp::Machine(MachineOp::Tstz) => Some(&TSTZ),

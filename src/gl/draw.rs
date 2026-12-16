@@ -1935,9 +1935,16 @@ fn cube_filters_see_seams(min: GLenum, mag: GLenum) -> bool {
     mag == GL_LINEAR || matches!(min, GL_LINEAR | GL_LINEAR_MIPMAP_NEAREST | GL_LINEAR_MIPMAP_LINEAR)
 }
 
+/// Is `gl_type` a shadow sampler type?
+fn is_shadow_type(gl_type: u16) -> bool {
+    gl_type as u32 == GL_SAMPLER_2D_SHADOW || matches!(gl_type, GL_SAMPLER_CUBE_SHADOW_T | GL_SAMPLER_2D_ARRAY_SHADOW_T)
+}
+
 /// One stage's key for this draw: of the bindings in `sense`, those whose
 /// bound sampler has no mipmap filter in use (`mip_free`: a NEAREST or
-/// LINEAR minification, or a texture of one level, `sampling_fields`' rule),
+/// LINEAR minification, or a texture of one level, `sampling_fields`' rule;
+/// for a shadow sampler, also the same filter within the level for
+/// minification and magnification),
 /// those with mag LINEAR and min NEAREST_MIPMAP_* (`mag_switch`), those
 /// whose texture is stored in a class of 32-bit channels (`ret32`: R32F, a
 /// depth texture, and RGBA32F / RGBA32UI / RGBA32I, which the V3D's TMU
@@ -1981,7 +1988,13 @@ fn stage_lod_key(c: &GlContext, sense: u64, sh: &ShcShader, units: &[u8; CAP_SAM
                     | GL_NEAREST_MIPMAP_LINEAR
                     | GL_LINEAR_MIPMAP_LINEAR
             );
-        if s.mip_free & bit != 0 && !mipmapped {
+        /* a shadow sampler's compare per texel picks its filter within the
+         * level by the level of detail (ES 3.0.6 3.8.11: min where it is
+         * above 0, mag elsewhere); without it (`pcf_taps` on one level) the
+         * two filters must be the same */
+        let one_filter = !is_shadow_type(gl_type)
+            || (mag == GL_LINEAR) == matches!(min, GL_LINEAR | GL_LINEAR_MIPMAP_NEAREST | GL_LINEAR_MIPMAP_LINEAR);
+        if s.mip_free & bit != 0 && !mipmapped && one_filter {
             k.mip_free |= bit;
         }
         if s.mag_switch & bit != 0
@@ -10270,6 +10283,65 @@ mod tests {
         let c = gl.ctx();
         let p = &c.objs_ref().programs[obj_index(prog)];
         assert_eq!(stage_lod_key(c, 0, &p.rfs, &p.fs_sampler_unit), 0, "no sensitivity, no key");
+    }
+
+    /// `LodKey::mip_free` on a shadow binding (issue #29129): a shadow
+    /// look-up is sensitive to it whatever its coordinate (its compare per
+    /// texel reads the level(s) the filter picks,
+    /// `powervr::select::pcf_reads_levels`), and the GL core keys it for a
+    /// depth texture of one level only while the minification and
+    /// magnification filters are the same within the level (the variant
+    /// reads one NEAREST bit for both). Revert check: without the
+    /// sensitivity the fragment stage's is 0 here (the coordinate is
+    /// computed, so it takes no exact gradients); without the filter rule
+    /// the mixed pairs are keyed.
+    #[cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+    #[test]
+    fn a_shadow_binding_is_mip_free_while_one_filter_reads_one_level() {
+        const VS: &str = "#version 300 es\nin vec4 p; out vec3 v; void main(){ v = p.xyz; gl_Position = p; }";
+        const FS: &str = "#version 300 es\nprecision mediump float; uniform mediump sampler2DShadow s; in vec3 v; \
+                          out vec4 o; void main(){ o = vec4(texture(s, v * 0.5 + 0.25)); }";
+        let gl = Gl::new(16, 16);
+        let _be = OnlineBackEnd::install();
+        let prog = online_program(VS, FS);
+        let mut depth = 0;
+        // SAFETY: plain GL calls; a 4x4 depth texture of one level, no data.
+        unsafe {
+            glGenTextures(1, &mut depth);
+            glBindTexture(GL_TEXTURE_2D, depth);
+            glTexImage2D(
+                GL_TEXTURE_2D,
+                0,
+                GL_DEPTH_COMPONENT24 as GLint,
+                4,
+                4,
+                0,
+                GL_DEPTH_COMPONENT,
+                GL_UNSIGNED_INT,
+                core::ptr::null(),
+            );
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE as GLint);
+        }
+        set_filters(depth, 0, GL_LINEAR, GL_LINEAR);
+        draw_tri(&gl);
+        let sense = prog_gpu(&gl, prog).lod_sense[1];
+        assert_eq!(shaderc::LodKey::from_bits(sense).mip_free, 1, "the shadow look-up's binding 0");
+        let key = |gl: &Gl| -> u32 {
+            let c = gl.ctx();
+            let p = &c.objs_ref().programs[obj_index(prog)];
+            shaderc::LodKey::from_bits(stage_lod_key(c, sense, &p.rfs, &p.fs_sampler_unit)).mip_free
+        };
+        for (min, mag, keyed) in [
+            (GL_LINEAR, GL_LINEAR, 1),
+            (GL_NEAREST, GL_NEAREST, 1),
+            (GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR, 1),
+            (GL_NEAREST, GL_LINEAR, 0),
+            (GL_LINEAR, GL_NEAREST, 0),
+            (GL_NEAREST_MIPMAP_LINEAR, GL_LINEAR, 0),
+        ] {
+            set_filters(depth, 0, min, mag);
+            assert_eq!(key(&gl), keyed, "min {min:#x} mag {mag:#x}");
+        }
     }
 
     /* ---- 128-bit plane-join variants (GC7000, wide128_select) ---- */

@@ -550,6 +550,26 @@ fn run_binary_decoded(
             off += g.total;
             continue;
         }
+        /* `psel(p0, 1.0, 0.0)` (`shapes::PSEL_ONE`): s3 when p0 is set,
+         * s4 (fte, `is0 = s4`) when it is clear. */
+        if names == ["imadd64", "mbyp", "tst", "movc"] {
+            let lo = g.lower.as_ref().map(srcs).unwrap_or([None; 6]);
+            let up = g.upper.as_ref().map(srcs).unwrap_or([None; 6]);
+            if fname(g.lower.as_ref().ok_or("no lower")?, "is0") != Some("s4") {
+                return Err("a psel whose is0 is not s4".into());
+            }
+            for s in &lo[..3] {
+                if s.is_none_or(|o| regbank.name_of(o.bank) != Some("special") || o.index != 0) {
+                    return Err("a psel whose s0..s2 are not zero".into());
+                }
+            }
+            let one = read(up[3].ok_or("psel with no s3")?, &temp, &vtx)?;
+            let zero = read(up[4].ok_or("psel with no s4")?, &temp, &vtx)?;
+            let d = g.dst.as_ref().map(dsts).unwrap_or([None; 2])[0].ok_or("psel with no destination")?;
+            temp.insert(d.index, if p0 { one } else { zero });
+            off += g.total;
+            continue;
+        }
         /* One operation per group, except `flush_p0`'s imadd32 + tst and the
          * select/compare shapes, modelled below. */
         if names.len() > 1 && names != ["imadd32", "tst"] {
@@ -630,6 +650,24 @@ fn run_binary_decoded(
                     }
                     o => return Err(format!("a fred part {o:?}")),
                 }
+            }
+            /* `alphatst` (`shapes::ALPHA_TEST`): p0 set when `s1 OP s0`
+             * holds, the function in bits 0..2 of s2 (Vulkan's
+             * VkCompareOp: less, equal, greater). Which operand is the
+             * reference is the AM62P's to confirm (dEQP's shadow cases);
+             * this is the order pco's Vulkan use implies. */
+            "alphatst" => {
+                if r.get("pwen") != Some(1) {
+                    return Err("an alphatst that writes no predicate".into());
+                }
+                let x = |i: usize| -> Result<u32, String> {
+                    read(s[i].ok_or(format!("alphatst with no s{i}"))?, &temp, &vtx)
+                };
+                let (d, rf, f) = (f32::from_bits(x(0)?), f32::from_bits(x(1)?), x(2)?);
+                if f & !7 != 0 {
+                    return Err(format!("an alphatst function {f:#x} outside bits 0..2"));
+                }
+                p0 = (f & 1 != 0 && rf < d) || (f & 2 != 0 && rf == d) || (f & 4 != 0 && rf > d);
             }
             "fsinc" => {
                 let src = s[0].ok_or("fsinc with no s0")?;

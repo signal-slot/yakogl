@@ -41,6 +41,7 @@ use yakogl::shaderc::online::powervr::isa::ops_for;
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::texref::{self, Compare, CompareFunc, Filter, Level, MinFilter, Sampler, Texture, Wrap};
 use yakogl::shaderc::online::{lower, store};
+use yakogl::shaderc::{set_compile_lod_key, LodKey};
 
 mod usc_exec;
 
@@ -517,7 +518,20 @@ struct Program {
 }
 
 fn compile_program(src: &str, native: bool) -> Program {
+    compile_keyed(src, native, LodKey::NONE)
+}
+
+/// [`compile_program`] for the draw's sampler-state key `key`
+/// (`LodKey::mip_free`: the variant for a sampler with one level to read).
+fn compile_keyed(src: &str, native: bool, key: LodKey) -> Program {
     with_native_cube(native, || {
+        struct Back(LodKey);
+        impl Drop for Back {
+            fn drop(&mut self) {
+                set_compile_lod_key(self.0);
+            }
+        }
+        let _back = Back(set_compile_lod_key(key));
         store::with_scratch(|a| {
             let _keep = store::begin_keep().expect("keep");
             let text = a.alloc_str(src).unwrap();
@@ -721,4 +735,100 @@ fn the_program_computes_the_model_for_every_filter() {
     }
     assert!(runs > 500, "{runs} runs");
     assert!(seams > 50, "{seams} footprints across an edge");
+}
+
+/// The variant for a sampler with one level to read (`LodKey::mip_free`,
+/// which the GL core sets for a shadow sampler only when its minification
+/// and magnification filters are the same within the level) gathers the
+/// four taps once, at level 0, with no level of detail, and gives the base
+/// program's pixel and `cube_model`'s: on the native cube and the stacked
+/// image, under `textureGrad`, a bias and the implicit level, inside a
+/// face, by an edge and by a corner, for LINEAR both ways over one level
+/// and over a chain the filter does not use.
+#[test]
+fn the_one_level_variant_gathers_each_tap_once() {
+    let marker = sampler_marker("s");
+    let state = usc_exec::tex_state(marker);
+    let size = |d: u32| usc_exec::tex_size_2d(state, d)[0];
+    let n0 = size(0);
+    let edge = 1.0 - 0.4 / n0 as f32;
+    let dirs: Vec<[f32; 3]> = [(0.0, 0.31, -0.42), (5.0, edge, 0.13), (3.0, edge, edge)]
+        .iter()
+        .map(|&(f, sc, tc)| face_direction(f, sc, tc).map(|c| c * 1.3))
+        .collect();
+    let forms = ["textureGrad(s, c, g.xyz, h.xyz)", "texture(s, c, l)", "texture(s, c)"];
+    let one_level: Vec<u32> = [words(1), words(5)]
+        .concat()
+        .into_iter()
+        .filter(|w| w & (8 | 16) == 0 && (w & 2 != 0) == (w & 4 != 0))
+        .collect();
+    assert_eq!(one_level, [0x1, 0x401], "LINEAR both ways, over one level and over five");
+    let key = LodKey { mip_free: 1, ..LodKey::NONE };
+    let mut runs = 0;
+    for native in [true, false] {
+        for e in forms {
+            let src = fragment(&format!("o = vec4({e});"));
+            let (one, full) = (compile_keyed(&src, native, key), compile_program(&src, native));
+            for &dir in &dirs {
+                let (face, st, _) = cube_face(dir, None);
+                let texel = |tap: &Tap| -> f32 {
+                    let (u, v) = if native {
+                        let [sc, tc] = tap.at.map(|a| a * 2.0 + -1.0);
+                        let p = face_direction(tap.face, sc, tc);
+                        usc_exec::cube_uv(state, p.map(f32::to_bits), Some(0.0f32.to_bits()))
+                    } else {
+                        (tap.at[0].to_bits(), ((tap.at[1] + tap.face) * (1.0f32 / 6.0)).to_bits())
+                    };
+                    let m = usc_exec::marker_at_level(marker, 0.0f32.to_bits());
+                    f32::from_bits(usc_exec::gather_model(m, u, v, [0, 0])[0])
+                };
+                let taps = level_taps(face, st, n0);
+                let mut sorted = taps.map(|t| texel(&t));
+                sorted.sort_by(f32::total_cmp);
+                let dref = (sorted[1] + sorted[2]) * 0.5;
+                let lanes = [dir[0], dir[1], dir[2], dref];
+                let (g, h) = ([0.013f32, -0.007, 0.021], [-0.004f32, 0.017, 0.009]);
+                let val = |n: &str, k: u32| -> u32 {
+                    let k = k as usize;
+                    match n {
+                        "c" => lanes[k].to_bits(),
+                        "g" if k < 3 => g[k].to_bits(),
+                        "h" if k < 3 => h[k].to_bits(),
+                        "l" => 1.5f32.to_bits(),
+                        _ => 0,
+                    }
+                };
+                for &word in &one_level {
+                    for op in [1u32, 6] {
+                        let (px, levels) = run(&one, [op, word], &val);
+                        let (full_px, full_levels) = run(&full, [op, word], &val);
+                        let n = levels.len();
+                        assert!(n >= 4, "{e}: the gathers' levels: {levels:?}");
+                        assert_eq!(levels[n - 4..], [0.0f32.to_bits(); 4], "{e} native {native}: at level 0");
+                        assert_eq!(full_levels.len(), n + 4, "{e} native {native}: four gathers fewer than the base");
+                        let cmp = |x: f32| {
+                            let holds =
+                                (op & 1 != 0 && dref < x) || (op & 2 != 0 && dref == x) || (op & 4 != 0 && x < dref);
+                            if holds {
+                                1.0
+                            } else {
+                                0.0
+                            }
+                        };
+                        /* any level of detail: the word picks level 0 */
+                        let want = cube_model(word, 2.0, face, st, size, |_, t| cmp(texel(t)));
+                        let want = (want.clamp(0.0, 1.0) * 255.0).round() as u32;
+                        assert!(
+                            (px & 0xff).abs_diff(want) <= 1,
+                            "{e} native {native} dir {dir:?} word {word:#x} op {op}: ours {}, the model {want}",
+                            px & 0xff
+                        );
+                        assert_eq!(px, full_px, "{e} native {native} dir {dir:?} word {word:#x}: the base program's");
+                        runs += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(runs, 2 * 3 * 3 * 2 * 2, "runs");
 }
