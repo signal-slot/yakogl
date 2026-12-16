@@ -247,6 +247,7 @@ const fn backend_with(
         ds_write,
         stencil_resolve,
         max_samples: 0,
+        max_index_size: 0,
     }
 }
 

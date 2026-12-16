@@ -120,6 +120,7 @@ const fn backend_table(name: &'static core::ffi::CStr, native_layered: bool, mip
         ds_write: None,
         stencil_resolve: None,
         max_samples: 0,
+        max_index_size: 0,
     }
 }
 

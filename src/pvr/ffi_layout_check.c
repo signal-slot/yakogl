@@ -266,7 +266,8 @@ int32_t pvr_vdm_emit_index_list(uint32_t *dw, uint32_t topology, uint64_t index_
 				uint32_t index_count, struct pvr_vdm_field_refusal *why);
 int32_t pvr_vdm_emit_index_list_instanced(uint32_t *dw, uint32_t topology,
 					  uint64_t index_buf_dev_addr, uint32_t index_count,
-					  uint32_t instance_count, struct pvr_vdm_field_refusal *why);
+					  uint32_t instance_count, uint32_t index_size,
+					  struct pvr_vdm_field_refusal *why);
 uint32_t pvr_vdm_emit_terminate(uint32_t *dw);
 int pvr_pds_render_kick_usc_program(uint64_t fs_usc_exec_offset, uint32_t fs_temps, uint32_t sample_rate,
 				    uint32_t *data_out, uint32_t *code_out,

@@ -172,7 +172,7 @@ fn an_indexed_draw_is_the_board_s() {
     ] {
         let (theirs, their_over) = mesa(mode);
         let at = d54(&theirs);
-        let (ours, over) = regs_at_idvs(&build(primitive, 0, count, Some(Indices { gpu: at })).unwrap());
+        let (ours, over) = regs_at_idvs(&build(primitive, 0, count, Some(Indices::u16(at))).unwrap());
         assert_eq!(d54(&ours), at, "{mode}: d54 (the index buffer)");
         for r in [39, 33, 35, 36, 56] {
             assert_eq!(ours.get(&r), theirs.get(&r), "{mode}: r{r}");
@@ -194,7 +194,7 @@ fn an_indexed_draw_is_the_board_s() {
 #[test]
 fn u8_indices_are_drawn_as_the_core_widened_them() {
     let (theirs, their_over) = mesa("u8_ibo");
-    let (ours, over) = regs_at_idvs(&build(Topology::Triangles, 0, 6, Some(Indices { gpu: d54(&theirs) })).unwrap());
+    let (ours, over) = regs_at_idvs(&build(Topology::Triangles, 0, 6, Some(Indices::u16(d54(&theirs)))).unwrap());
     let index_type = |o: u32| (o >> 8) & 3;
     assert_eq!((index_type(their_over), theirs[&39]), (IndexType::UINT8.0, 6), "the dump");
     assert_eq!((index_type(over), ours[&39]), (IndexType::UINT16.0, 12), "ours");
@@ -204,13 +204,37 @@ fn u8_indices_are_drawn_as_the_core_widened_them() {
     }
 }
 
+/// u32 indices (issue #29106): the u16 element-buffer draw of the board's
+/// dump with the flags override's index type U32 (3 in bits 8-9) and
+/// INDEX_BUFFER_SIZE 4 * count (r39 = 24), as Mesa 26.2.1 writes a u32
+/// draw (pan_cmdstream.h:189-197, pan_csf.c:1668, 1712-1714); every other
+/// register the same. The dump has no u32 draw of its own.
+#[test]
+fn u32_indices_are_index_type_u32() {
+    let (theirs, their_over) = mesa("u16_ibo");
+    let at = d54(&theirs);
+    let (ours, over) = regs_at_idvs(&build(Topology::Triangles, 0, 6, Some(Indices::u32(at))).unwrap());
+    let index_type = |o: u32| (o >> 8) & 3;
+    assert_eq!((index_type(over), ours[&39]), (IndexType::UINT32.0, 24), "ours");
+    assert_eq!(over & !(3 << 8), their_over & !(3 << 8), "the override apart from the index type");
+    assert_eq!(d54(&ours), at, "d54 (the index buffer)");
+    for r in [33, 35, 36, 56] {
+        assert_eq!(ours.get(&r), theirs.get(&r), "r{r}");
+    }
+    /* a u32 list at an address that is 2- but not 4-aligned */
+    assert_eq!(
+        build(Topology::Triangles, 0, 6, Some(Indices::u32(at + 2))),
+        Err(FrameError::Invalid(INVALID_INDEX_ALIGN))
+    );
+}
+
 /// An index address that is not 2-byte aligned and an indexed draw with a
 /// first vertex are the caller's defects, refused before any word.
 #[test]
 fn an_odd_index_address_or_an_index_bias_is_invalid() {
-    let at = Some(Indices { gpu: 0x7fff_ffec_0100 });
+    let at = Some(Indices::u16(0x7fff_ffec_0100));
     assert_eq!(
-        build(Topology::Triangles, 0, 6, at.map(|i| Indices { gpu: i.gpu + 1 })),
+        build(Topology::Triangles, 0, 6, at.map(|i| Indices::u16(i.gpu + 1))),
         Err(FrameError::Invalid(INVALID_INDEX_ALIGN))
     );
     assert_eq!(build(Topology::Triangles, 3, 6, at), Err(FrameError::Invalid(INVALID_INDEXED_FIRST_VERTEX)));

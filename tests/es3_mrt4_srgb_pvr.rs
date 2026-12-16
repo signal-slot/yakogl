@@ -187,6 +187,7 @@ static BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// THE one write of the draw-target count in this file: the PowerVR test

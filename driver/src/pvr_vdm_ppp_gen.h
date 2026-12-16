@@ -340,10 +340,12 @@ int32_t pvr_vdm_emit_vdm_state(uint32_t *dw, const struct pvr_vdm_vs_state *vs,
 int32_t pvr_vdm_emit_index_list(uint32_t *dw, uint32_t topology,
                                 uint64_t index_buf_dev_addr, uint32_t index_count,
                                 struct pvr_vdm_field_refusal *why);
-/* As above for instance_count instances (> 1 adds INDEX_LIST3 = count - 1). */
+/* As above for instance_count instances (> 1 adds INDEX_LIST3 = count - 1)
+ * of index_size-byte indices: 2 (B16) or 4 (B32); another size of an
+ * indexed draw is PVR_VDM_FIELD_REFUSED. */
 int32_t pvr_vdm_emit_index_list_instanced(uint32_t *dw, uint32_t topology,
                                           uint64_t index_buf_dev_addr, uint32_t index_count,
-                                          uint32_t instance_count,
+                                          uint32_t instance_count, uint32_t index_size,
                                           struct pvr_vdm_field_refusal *why);
 uint32_t pvr_vdm_emit_terminate(uint32_t *dw);                                            /* 1 */
 

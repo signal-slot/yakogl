@@ -304,12 +304,14 @@ struct gles_draw {
 	float    line_width;     /* pixels (lines); points are 1 px */
 	uint32_t index_count;
 	uint64_t index_buf_gpu;  /* index buffer; 0 => non-indexed sequential */
-	/* bytes per index (1, 2 or 4). The GL core stages u8 and u32 arrays into
-	 * u16 today, so this is 2 whenever index_buf_gpu is set; a backend whose
-	 * vertex fetch takes the other widths reads it rather than assuming. */
+	/* bytes per index (1, 2 or 4). The GL core hands over 2, or 4 for
+	 * GL_UNSIGNED_INT indices on a backend that takes them
+	 * (yakogl_backend.max_index_size); u8 indices are widened to u16. A
+	 * backend reads it rather than assuming. */
 	uint8_t  index_size;
-	/* u16 indices the GL core widened/copied at draw time (staging reused
-	 * by the next draw): the backend snapshots them like `cpu` attributes. */
+	/* indices of index_size bytes the GL core widened/copied at draw time
+	 * (staging reused by the next draw): the backend snapshots them like
+	 * `cpu` attributes. */
 	const void *index_cpu; uint32_t index_bytes;
 	/* optional 2nd/Nth draw for multi-draw batching */
 	uint32_t index_count2; uint64_t index_buf2_gpu;
@@ -734,6 +736,13 @@ struct yakogl_backend {
 	 * an FBO. 0: multisample FBOs are off and the GL core keeps its
 	 * single-sample behaviour. */
 	uint32_t max_samples;
+	/* The widest index, in bytes, the GPU reads from memory in an indexed
+	 * draw. 4: 32-bit indices are handed over as they are (index_size 4)
+	 * and GL_MAX_ELEMENT_INDEX is 2^24 - 1. 0 or 2: u16 only; the GL core
+	 * narrows 32-bit indices, refuses a draw with an index above 0xffff
+	 * (counted, yakogl_draws_refused) and reports GL_MAX_ELEMENT_INDEX
+	 * 0xffff, below ES 3.0's minimum. */
+	uint32_t max_index_size;
 };
 
 extern const struct yakogl_backend *g_backend;  /* the backend of this build (src/backend.rs) */

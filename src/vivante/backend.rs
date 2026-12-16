@@ -5003,6 +5003,19 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     max_samples: 4,
     #[cfg(not(feature = "msaa-fbo"))]
     max_samples: 0,
+    /* FE_INDEX_STREAM_CONTROL takes UNSIGNED_INT (state.xml.h:124) on a
+     * part with chipFeatures_32_BIT_INDICES: Mesa 26.2.1 etnaviv binds an
+     * R32_UINT index buffer only then (etnaviv_screen.c:603-608) and maps
+     * index size 4 to TYPE_UNSIGNED_INT (etnaviv_translate.h:439-450); the
+     * feature is the hwdb's REG_FE20BitIndex (etna_hwdb.c:45), 1 for both
+     * GC7000 revision 0x6204 entries of the NXP database (the i.MX8MP,
+     * hwdb/nxp/gc_feature_database.h:18982, 19876) and both GC8000
+     * revision 0x6205 entries of ST's (the STM32MP257F,
+     * hwdb/st/gc_feature_database.h:4867, 5798). gc_draw maps
+     * index_size 4 to GC_INDEX_TYPE_U32; indexed draws are never split
+     * (draw_parts), so no index address is stepped. BOARD-UNVERIFIED: no
+     * u32 draw has run on either board yet */
+    max_index_size: 4,
     /* the array's own divisor in the stream's divisor state (0x14680 + 4i),
      * as Mesa etnaviv programs it on every HALTI2+ part (this GPU is HALTI5):
      * one DRAW_INSTANCED, gl_InstanceID 0..n-1. Whether this FE takes more

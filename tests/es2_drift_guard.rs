@@ -539,6 +539,7 @@ mod v3d {
         ds_write: None,
         stencil_resolve: None,
         max_samples: 0,
+        max_index_size: 0,
     };
 
     static LOCK: Mutex<()> = Mutex::new(());

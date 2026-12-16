@@ -24,7 +24,7 @@
 //!
 //! | Refusal (source) | Why GL cannot reach it |
 //! |---|---|
-//! | `backend71::REF_INDEX_TYPE` | the GL core widens 8-bit and 32-bit indices to u16 before the back end sees them |
+//! | `backend71::REF_INDEX_TYPE` | the GL core hands over 16-bit and 32-bit indices only, both types the packet takes |
 //! | `backend71::REF_STREAM_POOL`, `REF_LENT_DRAWS` | `LENT_REFUSALS`: the table measures the queue against the pools and the draw budget it lends and flushes first, so the refusal is the caller's own, never a draw's (the over-size draw is `REF_POOLS`, tested here) |
 //! | `backend71::REF_TARGET` | a defect of the caller: fill71's descriptor is built from the framebuffer |
 //! | `table71::REF_CLEAR_PROGRAM` | the clear program builds (tests/v3d71_gltest_shaders.rs) |

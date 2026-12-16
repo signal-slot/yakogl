@@ -135,13 +135,15 @@ pub const INVALID_NO_PSIZ: &str =
     "mali frame: a no_psiz program outside its binary, not 128-byte aligned in it, or given for a fragment shader";
 pub const NOT_BUILT_NO_CLEAR: &str =
     "mali frame: a frame without a colour clear needs the preload of the old image, which is not built yet";
-/// An index buffer whose address is not 2-byte aligned for its u16
-/// indices: the GL core's contract (`GlesDraw::index_buf_gpu`).
-pub const INVALID_INDEX_ALIGN: &str = "mali frame: a u16 index buffer at an odd address";
+/// An index buffer whose address is not a multiple of its index size, or
+/// an index size other than 2 or 4: the GL core's contract
+/// (`GlesDraw::index_buf_gpu`, `index_size`).
+pub const INVALID_INDEX_ALIGN: &str =
+    "mali frame: an index buffer of u16 or u32 at an address not a multiple of the index size";
 /// An indexed draw with a first vertex: Mesa's VERTEX_OFFSET of an indexed
 /// draw is the index bias (pan_csf.c:1713-1714), which ES 2.0 does not have.
-/// The indices' bytes (2 * count) do not fit INDEX_BUFFER_SIZE's 32 bits.
-pub const INVALID_INDEX_BYTES: &str = "mali frame: an indexed draw of more than 2^31 indices";
+/// The indices' bytes (size * count) do not fit INDEX_BUFFER_SIZE's 32 bits.
+pub const INVALID_INDEX_BYTES: &str = "mali frame: an indexed draw whose indices are more than 2^32 bytes";
 pub const INVALID_INDEXED_FIRST_VERTEX: &str = "mali frame: an indexed draw with a first vertex (an index bias)";
 /// The backend table's `max_instance_divisor`: the largest divisor the GL
 /// core can hand over (`GlesAttrib::divisor` is 16 bits), so an instanced
@@ -1754,12 +1756,30 @@ impl SampledTexture {
     }
 }
 
-/// The u16 indices of an indexed draw: [`DrawCall::vertex_count`] of them
-/// at `gpu`, Mesa's `batch->indices`. The GL core widens u8 and u32
-/// indices to u16 (`GlesDraw::index_size`), so u16 is the one type here.
+/// The indices of an indexed draw: [`DrawCall::vertex_count`] of them at
+/// `gpu`, Mesa's `batch->indices`, `size` bytes each: 2 (u16) or 4 (u32).
+/// The GL core widens u8 indices to u16 (`GlesDraw::index_size`), so these
+/// are the two types here. The tiler reads either: Mesa 26.2.1 writes the
+/// flags override's index type from the index size
+/// (`panfrost_translate_index_size`, pan_cmdstream.h:189-197, U32 for 4;
+/// pan_csf.c:1668) and INDEX_BUFFER_SIZE as `index_size * count`
+/// (pan_csf.c:1712-1714).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Indices {
     pub gpu: u64,
+    pub size: u32,
+}
+
+impl Indices {
+    /// u16 indices at `gpu`.
+    pub const fn u16(gpu: u64) -> Indices {
+        Indices { gpu, size: 2 }
+    }
+
+    /// u32 indices at `gpu`.
+    pub const fn u32(gpu: u64) -> Indices {
+        Indices { gpu, size: 4 }
+    }
 }
 
 /// One draw: `vertex_count` vertices from `first_vertex`, or, with
@@ -3001,7 +3021,7 @@ fn check_draw(
     let targets = || core::iter::once(t).chain(more.iter().map_while(Option::as_ref));
     require(vs.stage == ShaderStage::VERTEX && fs.stage == ShaderStage::FRAGMENT, NOT_BUILT_STAGE)?;
     if let Some(i) = d.indices {
-        if i.gpu % 2 != 0 {
+        if !matches!(i.size, 2 | 4) || !i.gpu.is_multiple_of(u64::from(i.size)) {
             return Err(FrameError::Invalid(INVALID_INDEX_ALIGN));
         }
         if d.first_vertex != 0 {
@@ -4345,7 +4365,7 @@ fn emit_draw(
         Some(i) => {
             cs.move64(reg::INDEX_BUFFER, i.gpu)?;
             cs.move32(reg::VERTEX_OFFSET, 0)?;
-            let bytes = d.vertex_count.checked_mul(2).ok_or(FrameError::Invalid(INVALID_INDEX_BYTES))?;
+            let bytes = d.vertex_count.checked_mul(i.size).ok_or(FrameError::Invalid(INVALID_INDEX_BYTES))?;
             cs.move32(reg::INDEX_BUFFER_SIZE, bytes)?;
         }
         None => {
@@ -4357,7 +4377,11 @@ fn emit_draw(
      * index type and the secondary shader (pan_csf.c:1263-1269) */
     let over = PrimitiveFlags {
         draw_mode: d.primitive.draw_mode(),
-        index_type: if d.indices.is_some() { IndexType::UINT16 } else { IndexType::NONE },
+        index_type: match d.indices {
+            Some(Indices { size: 4, .. }) => IndexType::UINT32,
+            Some(_) => IndexType::UINT16,
+            None => IndexType::NONE,
+        },
         secondary_shader: secondary.is_some(),
         low_depth_cull: false,
         high_depth_cull: false,

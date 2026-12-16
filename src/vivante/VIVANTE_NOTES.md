@@ -170,9 +170,6 @@ Files:
   equal what the open stream last wrote is skipped. Within a group every
   register is written, and the order they are written in matters more than
   the number of them.
-- **32-bit indices end to end.** The backend encodes them, but
-  `src/gl/draw.rs` still widens u8 and u32 index arrays into u16 (it refuses
-  an index above 0xffff) and sets `index_size = 2` for every indexed draw.
 - **`GlesDraw::target_alpha_bits`** is honoured for 0 bits only (2026-09-25): a draw
   into a colour format with no alpha (GL_RGB, GL_RGB565) leaves the alpha byte of its
   RGBA8 storage alone, so it keeps the 1 the clear wrote there (the GL core rounds a

@@ -7609,6 +7609,13 @@ pub static yakogl_backend_v3d: YakoglBackend = YakoglBackend {
     max_samples: 4,
     #[cfg(not(feature = "msaa-fbo"))]
     max_samples: 0,
+    /* INDEXED_PRIM_LIST's Index type takes 8, 16 and 32 bits: Mesa 26.2.1
+     * writes `ffs(index_size) - 1` for every index size
+     * (src/gallium/drivers/v3d/v3dx_draw.c:1312, 1324, 1334), and
+     * v3d_job.c (draw_is_supported, the `index_type > V3D_INDEX_TYPE_32`
+     * check) passes the type through; record_arrays_and_draw maps
+     * index_size 4 to V3D_INDEX_TYPE_32 */
+    max_index_size: 4,
 };
 
 // The 4.2 table's tests: they drive `yakogl_backend_v3d` against a fake of

@@ -777,9 +777,9 @@ int32_t pvr_vdm_emit_vdm_state(uint32_t *dw, const struct pvr_vdm_vs_state *vs,
 /* VDMCTRL_INDEX_LIST0..3 of one draw, in the order Mesa's
  * pvr_emit_vdm_index_list() emits them: LIST0, then the address (LIST1),
  * the count (LIST2) and the instance count (LIST3) that LIST0 says are
- * present. */
+ * present. `index_size`: bytes per index of an indexed draw, 2 or 4. */
 static int32_t index_list(uint32_t *dw, uint32_t topology, uint64_t index_buf_dev_addr,
-                          uint32_t index_count, uint32_t instance_count,
+                          uint32_t index_count, uint32_t instance_count, uint32_t index_size,
                           struct pvr_vdm_field_refusal *why)
 {
    const bool indexed = index_buf_dev_addr != 0;
@@ -795,6 +795,11 @@ static int32_t index_list(uint32_t *dw, uint32_t topology, uint64_t index_buf_de
     * measured). index_count and instance_count are 32 bits. */
    if (why)
       why->field = 0;
+   /* an index size the list has no B16/B32 for (B8 is not handed over) */
+   if (indexed && index_size != 2u && index_size != 4u) {
+      pvr_refuse(why, "VDMCTRL_INDEX_LIST0.index_size (bytes per index, 2 or 4)", index_size, 4, 0);
+      return PVR_VDM_FIELD_REFUSED;
+   }
    if (!pvr_field_fits(why, "VDMCTRL_INDEX_LIST0.primitive_topology", topology, 4, 0) ||
        (indexed &&
         (!pvr_field_fits(why, "VDMCTRL_INDEX_LIST0.index_base_addrmsb (address bits 39:32)",
@@ -804,13 +809,17 @@ static int32_t index_list(uint32_t *dw, uint32_t topology, uint64_t index_buf_de
       return PVR_VDM_FIELD_REFUSED;
    /* Indexed draws use the on-silicon-proven encoding (the DDK
     * rgx_triangle_test's INDEX_LIST0 0x78020680): u16 indices, address and
-    * count present. Non-indexed ones the Mesa clear-rect form: the count
-    * only. */
+    * count present. u32 indices are B32, as Mesa 26.2.1 writes a
+    * VK_INDEX_TYPE_UINT32 draw (pvr_arch_cmd_buffer.c:8692-8694,
+    * pvr_csb_enum_helpers.h:230-235); BOARD-UNVERIFIED. Non-indexed ones
+    * the Mesa clear-rect form: the count only. */
    pvr_pack(&dw[n], VDMCTRL_INDEX_LIST0, l) {
       l.index_addr_present = indexed;
       l.index_count_present = true;
       l.index_instance_count_present = instanced;
-      l.index_size = indexed ? ROGUE_VDMCTRL_INDEX_SIZE_B16 : ROGUE_VDMCTRL_INDEX_SIZE_B8;
+      l.index_size = !indexed           ? ROGUE_VDMCTRL_INDEX_SIZE_B8
+                     : index_size == 4u ? ROGUE_VDMCTRL_INDEX_SIZE_B32
+                                        : ROGUE_VDMCTRL_INDEX_SIZE_B16;
       l.primitive_topology = topology;
       l.index_base_addrmsb = PVR_DEV_ADDR(index_buf_dev_addr);
    }
@@ -838,15 +847,16 @@ int32_t pvr_vdm_emit_index_list(uint32_t *dw, uint32_t topology,
                                 uint64_t index_buf_dev_addr, uint32_t index_count,
                                 struct pvr_vdm_field_refusal *why)
 {
-   return index_list(dw, topology, index_buf_dev_addr, index_count, 1, why);
+   return index_list(dw, topology, index_buf_dev_addr, index_count, 1, 2, why);
 }
 
 int32_t pvr_vdm_emit_index_list_instanced(uint32_t *dw, uint32_t topology,
                                           uint64_t index_buf_dev_addr, uint32_t index_count,
-                                          uint32_t instance_count,
+                                          uint32_t instance_count, uint32_t index_size,
                                           struct pvr_vdm_field_refusal *why)
 {
-   return index_list(dw, topology, index_buf_dev_addr, index_count, instance_count, why);
+   return index_list(dw, topology, index_buf_dev_addr, index_count, instance_count, index_size,
+                     why);
 }
 
 uint32_t pvr_vdm_emit_terminate(uint32_t *dw)

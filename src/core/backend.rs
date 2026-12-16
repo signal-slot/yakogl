@@ -1354,10 +1354,10 @@ pub struct GlesDraw {
     pub index_count: u32,
     /// The index buffer; 0 means a non-indexed sequential draw.
     pub index_buf_gpu: u64,
-    /// Bytes per index (1, 2 or 4). The GL core stages u8 and u32 arrays into
-    /// u16 today, so this is 2 whenever `index_buf_gpu` is set; a backend
-    /// whose vertex fetch takes the other widths reads it rather than
-    /// assuming.
+    /// Bytes per index (1, 2 or 4). The GL core hands over 2, or 4 for
+    /// GL_UNSIGNED_INT indices on a backend that takes them
+    /// (`YakoglBackend::max_index_size`); u8 indices are widened to u16. A
+    /// backend reads it rather than assuming.
     pub index_size: u8,
     pub index_cpu: *const c_void,
     pub index_bytes: u32,
@@ -1904,6 +1904,20 @@ pub struct YakoglBackend {
     /// mirror is `max_samples` in `src/backend.h` (offset 232, checked by
     /// `src/abi_layout.rs`). See `docs/notes/es3-msaa-renderbuffers.md`.
     pub max_samples: u32,
+    /// The widest index, in bytes, this GPU reads from memory in an indexed
+    /// draw. 4: its vertex fetch takes 32-bit indices, so the GL core hands
+    /// GL_UNSIGNED_INT indices over as they are (`GlesDraw::index_size` 4,
+    /// an element buffer read in place) and reports GL_MAX_ELEMENT_INDEX
+    /// 2^24 - 1. 0 or 2 (the default): 16-bit indices only. The GL core then
+    /// narrows 32-bit indices to u16, refuses a draw with an index above
+    /// 0xffff (counted by [`note_draw_refused`], no GL error) and reports
+    /// GL_MAX_ELEMENT_INDEX 0xffff, below ES 3.0's minimum of 2^24 - 1 (a
+    /// known gap of such a back end, not hidden). 8-bit indices are widened
+    /// to u16 on every back end. Each back end sets 4 only for a vertex
+    /// fetch checked against Mesa or the hardware documentation (the
+    /// comment at its table names the source). [`max_element_index`] reads
+    /// it.
+    pub max_index_size: u32,
 }
 
 // SAFETY: the table is immutable; `name` points at a static string.
@@ -2161,6 +2175,24 @@ pub fn front_facing_shader_variant() -> bool {
 /// as one draw (`YakoglBackend::max_instance_divisor`, 0 read as 1).
 pub fn max_instance_divisor() -> u32 {
     table().map_or(1, |t| t.max_instance_divisor.max(1))
+}
+
+/// Whether the backend reads 32-bit indices from memory
+/// (`YakoglBackend::max_index_size` 4). False with no backend.
+pub fn takes_u32_indices() -> bool {
+    table().is_some_and(|t| t.max_index_size >= 4)
+}
+
+/// GL_MAX_ELEMENT_INDEX: the largest index a draw may use on this backend.
+/// 2^24 - 1 (ES 3.0's minimum, table 6.28) where the backend takes 32-bit
+/// indices; 0xffff where it takes u16 only, since the GL core narrows every
+/// index to u16 for it (`YakoglBackend::max_index_size`).
+pub fn max_element_index() -> u32 {
+    if takes_u32_indices() {
+        0xFF_FFFF
+    } else {
+        0xFFFF
+    }
 }
 
 /// Wait for kick `kick_id` alone (`YakoglBackend::wait_kick`): `None` when

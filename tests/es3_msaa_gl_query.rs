@@ -114,6 +114,7 @@ static BACKEND_MS4: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 4,
+    max_index_size: 0,
 };
 
 static LOCK: Mutex<()> = Mutex::new(());

@@ -126,6 +126,7 @@ const fn backend(name: &'static core::ffi::CStr, max_instance_divisor: u32) -> Y
         ds_write: None,
         stencil_resolve: None,
         max_samples: 0,
+        max_index_size: 0,
     }
 }
 

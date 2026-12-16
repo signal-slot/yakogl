@@ -513,13 +513,15 @@ extern "C" {
         why: *mut PvrVdmFieldRefusal,
     ) -> i32;
     /// As above for `instance_count` instances (> 1 adds INDEX_LIST3 = count - 1:
-    /// one dword more).
+    /// one dword more) of `index_size`-byte indices: 2 (B16) or 4 (B32);
+    /// another size of an indexed draw is refused.
     pub fn pvr_vdm_emit_index_list_instanced(
         dw: *mut u32,
         topology: u32,
         index_buf_dev_addr: u64,
         index_count: u32,
         instance_count: u32,
+        index_size: u32,
         why: *mut PvrVdmFieldRefusal,
     ) -> i32;
     /// 1 dword.

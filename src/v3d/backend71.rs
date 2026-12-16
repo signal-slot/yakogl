@@ -56,8 +56,8 @@
 //! clear quad) among the draws and a new job wherever a whole clear follows
 //! queued draws. Inside the sink, `assemble_view` admits the framebuffer
 //! again for limits71's tile size, turns each `DrawView` into a [`Draw71`]
-//! ([`draw_of_view`]: arrays or u16 indices; the rest is refused by name,
-//! [`FILLED_REFUSALS`]) and runs steps 4 to 6 with fill71's
+//! ([`draw_of_view`]: arrays or 8, 16 or 32-bit indices; the rest is
+//! refused by name, [`FILLED_REFUSALS`]) and runs steps 4 to 6 with fill71's
 //! `V3dJob71Clear`.
 //!
 //! # Lent storage (no allocator)
@@ -293,8 +293,8 @@ pub struct Draw71<'a> {
 /// `count` indices from `offset`), as Mesa's `v3d_draw_vbo` does at 7.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Indices71 {
-    /// `V3D_INDEX_TYPE_*` (the packet's `Index type`); [`draw_of`] admits
-    /// `V3D_INDEX_TYPE_16` only ([`REF_INDEX_TYPE`]).
+    /// `V3D_INDEX_TYPE_*` (the packet's `Index type`): 8, 16 or 32 bits;
+    /// [`draw_of`] refuses any other value ([`REF_INDEX_TYPE`]).
     pub index_type: u32,
     /// GPU address of the index buffer's first byte.
     pub buffer: u32,
@@ -1143,11 +1143,14 @@ pub fn assemble(
 /// [`LentBuilder71`] calls) does not carry yet.
 pub const FILLED_REFUSALS: [&str; 2] = [REF_INDEX_TYPE, REF_TARGET];
 
-/// An indexed draw of 8-bit or 32-bit indices. The GL core widens both to
-/// u16 before the back end (src/gl/draw.rs `draw_elements`), so only a
-/// GlesDraw that bypasses it reaches this.
-pub const REF_INDEX_TYPE: &str =
-    "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only";
+/// An indexed draw whose index type is none of the packet's three. The
+/// `Index type` field of `INDEXED_PRIM_LIST` and `INDEXED_INSTANCED_PRIM_LIST`
+/// takes 8, 16 and 32 bits at every V3D version (Mesa 26.2.1
+/// src/broadcom/cle/v3d_packet.xml:562-605, no version bound; v3dx_draw.c:
+/// 1312, 1324 writes `ffs(index_size) - 1`), and v3d_job71.c refuses a type
+/// above `V3D_INDEX_TYPE_32` itself. The GL core hands over 16 and 32 bits
+/// only, so only a GlesDraw that bypasses it reaches this.
+pub const REF_INDEX_TYPE: &str = "an indexed draw whose index type is not 8, 16 or 32 bits (the packet's Index type)";
 const REF_TARGET: &str = "fill71's target descriptor is not the framebuffer's (size or render target count)";
 
 /* fill71 lends a program's uniform list as `&[uniform71::Word]`; `Draw71`
@@ -1175,7 +1178,7 @@ fn indices_of(indexed: bool, index_type: u32, buffer: u32, buffer_bytes: u32, of
 /// A draw [`fill71::fill_each`] lends, as the builder takes it. The views
 /// point into `v` and the lists and blocks it borrows.
 pub fn draw_of_view<'v>(v: &'v fill71::DrawView<'_>) -> Result<Draw71<'v>, Refusal> {
-    if v.indexed && v.index_type != ffi71::V3D_INDEX_TYPE_16 {
+    if v.indexed && v.index_type > ffi71::V3D_INDEX_TYPE_32 {
         return Err(own(REF_INDEX_TYPE));
     }
     Ok(Draw71 {
@@ -1202,7 +1205,7 @@ pub fn draw_of_view<'v>(v: &'v fill71::DrawView<'_>) -> Result<Draw71<'v>, Refus
 /// (host-test: [`fill71::FilledDraw`] is the owned form).
 #[cfg(feature = "host-test")]
 pub fn draw_of(fd: &fill71::FilledDraw) -> Result<Draw71<'_>, Refusal> {
-    if fd.indexed && fd.index_type != ffi71::V3D_INDEX_TYPE_16 {
+    if fd.indexed && fd.index_type > ffi71::V3D_INDEX_TYPE_32 {
         return Err(own(REF_INDEX_TYPE));
     }
     Ok(Draw71 {

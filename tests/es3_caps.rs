@@ -118,6 +118,10 @@ static BACKEND: YakoglBackend = YakoglBackend {
      * draws and resolves a 4x framebuffer (src/pvr/backend.rs
      * `yakogl_backend_pvr`, tests/pvr_msaa_rb.rs), the others keep 0 */
     max_samples: if cfg!(feature = "gpu-powervr") { 4 } else { 0 },
+    /* every GPU's table takes u32 indices (src/pvr/backend.rs,
+     * src/vivante/backend.rs, src/v3d/backend.rs, src/mali/backend.rs
+     * `max_index_size`), so MAX_ELEMENT_INDEX is ES 3.0's 2^24 - 1 */
+    max_index_size: 4,
 };
 
 static LIBRARY: std::sync::Mutex<()> = std::sync::Mutex::new(());

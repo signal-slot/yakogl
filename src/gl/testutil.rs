@@ -111,7 +111,7 @@ pub struct RecordedDraw {
     /// Per attribute: the staged bytes (`cpu`, `cpu_bytes`), empty when the
     /// attribute is fetched from GPU memory.
     pub attrib_data: Vec<Vec<u8>>,
-    /// The staged u16 indices (`index_cpu`, `index_bytes`), empty otherwise.
+    /// The staged indices (`index_cpu`, `index_bytes`), empty otherwise.
     pub index_data: Vec<u8>,
     /// The kick the draw was recorded into.
     pub kick: u32,
@@ -635,19 +635,23 @@ impl Mock {
         /* the vertices fetched */
         let mut indices: Vec<u8> = Vec::new();
         let indexed = d.index_buf_gpu != 0 || !d.index_cpu.is_null();
+        /* bytes per index: 4 for u32 indices handed over as they are */
+        let isz = if d.index_size == 4 { 4 } else { 2 };
         if d.index_cpu.is_null() {
-            let n = d.index_count as usize * 2;
+            let n = d.index_count as usize * isz;
             self.gpu_reads(&mut snaps, "the index buffer", d.index_buf_gpu, n, false);
             indices = self.dev_bytes(d.index_buf_gpu, n).unwrap_or_default();
         } else {
             indices.extend_from_slice(&rec.index_data);
         }
         if d.index_count2 != 0 {
-            let n = d.index_count2 as usize * 2;
+            let n = d.index_count2 as usize * isz;
             self.gpu_reads(&mut snaps, "the second index buffer", d.index_buf2_gpu, n, false);
             indices.extend(self.dev_bytes(d.index_buf2_gpu, n).unwrap_or_default());
         }
-        let verts = if indexed {
+        let verts = if indexed && isz == 4 {
+            indices.as_chunks::<4>().0.iter().map(|q| u32::from_ne_bytes(*q) as usize + 1).max().unwrap_or(0)
+        } else if indexed {
             indices.as_chunks::<2>().0.iter().map(|q| u16::from_ne_bytes(*q) as usize + 1).max().unwrap_or(0)
         } else {
             d.index_count as usize
@@ -1472,6 +1476,7 @@ static MOCK_BACKEND: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// [`MOCK_BACKEND`] with the capabilities of the GC7000: a vertex fetch that
@@ -1514,6 +1519,7 @@ static MOCK_BACKEND_GC7000: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// [`MOCK_BACKEND_GC7000`]'s chain layout (one row pitch, every level on
@@ -1557,6 +1563,7 @@ static MOCK_BACKEND_MALI_ROWS: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// [`MOCK_BACKEND`] whose texture unit has no ETC1, as the V3D's has none:
@@ -1600,6 +1607,7 @@ static MOCK_BACKEND_ETC1_DECODED: YakoglBackend = YakoglBackend {
     ds_write: None,
     stencil_resolve: None,
     max_samples: 0,
+    max_index_size: 0,
 };
 
 /// [`MOCK_BACKEND`] that takes an instanced draw's arrays with any divisor up
@@ -1631,6 +1639,11 @@ static MOCK_BACKEND_QUERIES: YakoglBackend = YakoglBackend {
 /// (`max_samples`), the stand-in of a back end with the capability on:
 /// GL_MAX_SAMPLES 4, renderbuffers stored with 4, FBO draws of 4 samples.
 static MOCK_BACKEND_MS4: YakoglBackend = YakoglBackend { max_samples: 4, ..MOCK_BACKEND };
+
+/// [`MOCK_BACKEND`] that reads 32-bit indices from memory
+/// (`max_index_size` 4), as the V3D does: GL_UNSIGNED_INT indices reach it
+/// as they are. The plain mock reads u16 only.
+static MOCK_BACKEND_U32_INDICES: YakoglBackend = YakoglBackend { max_index_size: 4, ..MOCK_BACKEND };
 
 /* ---- the guard ------------------------------------------------------------- */
 
@@ -2064,6 +2077,14 @@ impl TestGl {
         // SAFETY: tests are serialised by SERIAL; the table is a static
         // that outlives the test.
         unsafe { crate::backend::g_backend = &MOCK_BACKEND_DIVISORS };
+    }
+
+    /// Install the mock backend variant that reads 32-bit indices
+    /// ([`MOCK_BACKEND_U32_INDICES`]).
+    pub fn backend_takes_u32_indices(&self) {
+        // SAFETY: tests are serialised by SERIAL; the table is a static
+        // that outlives the test.
+        unsafe { crate::backend::g_backend = &MOCK_BACKEND_U32_INDICES };
     }
 
     /// Install the mock backend variant that waits for one kick

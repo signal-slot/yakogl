@@ -103,7 +103,7 @@
 #include "pvr_pds_render_gen.h"
 #include "pvr_vdm_ppp_gen.h"
 
-#define PLANNED 468
+#define PLANNED 479
 
 static int checks, failures;
 
@@ -1018,8 +1018,34 @@ static void vdm_nonsize_fields(void)
 	refused("INDEX_LIST address 0x50000002", rc, dw, 8, &why,
 		"VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits 1:0)", 2, 0, 0);
 	poison(dw, 8);
-	rc = pvr_vdm_emit_index_list_instanced(dw, 16, 0x50000000ull, 3, 4, &why);
+	rc = pvr_vdm_emit_index_list_instanced(dw, 16, 0x50000000ull, 3, 4, 2, &why);
 	refused("INDEX_LIST instanced topology 16", rc, dw, 8, &why, "VDMCTRL_INDEX_LIST0.primitive_topology", 16, 15, 0);
+	/* index_size (INDEX_LIST0 bits 18:17, csbgen vdm.h: B8 0, B16 1, B32 2):
+	 * 2 is B16, 4 is B32 (as Mesa's pvr_vdmctrl_index_size_from_type for
+	 * VK_INDEX_TYPE_UINT32); another
+	 * size of an indexed list is refused; a non-indexed list stays B8 */
+	poison(dw, 8);
+	memset(&why, 0, sizeof(why));
+	rc = pvr_vdm_emit_index_list_instanced(dw, 6, 0x50000000ull, 3, 1, 4, &why);
+	check(rc == 3 && ((dw[0] >> 17) & 3u) == 2u && dw[1] == 0x50000000u && dw[2] == 3 &&
+		      dw[3] == POISON && !why.field,
+	      "INDEX_LIST: 4-byte indices are B32");
+	poison(dw, 8);
+	rc = pvr_vdm_emit_index_list_instanced(dw, 6, 0x50000000ull, 3, 1, 2, &why);
+	check(rc == 3 && ((dw[0] >> 17) & 3u) == 1u && !why.field,
+	      "INDEX_LIST: 2-byte indices are B16");
+	poison(dw, 8);
+	rc = pvr_vdm_emit_index_list_instanced(dw, 6, 0, 3, 1, 4, &why);
+	check(rc == 2 && ((dw[0] >> 17) & 3u) == 0u && !why.field,
+	      "INDEX_LIST: a non-indexed list stays B8 whatever the size");
+	poison(dw, 8);
+	rc = pvr_vdm_emit_index_list_instanced(dw, 6, 0x50000000ull, 3, 1, 1, &why);
+	refused("INDEX_LIST 1-byte indices", rc, dw, 8, &why, "VDMCTRL_INDEX_LIST0.index_size (bytes per index, 2 or 4)",
+		1, 4, 0);
+	poison(dw, 8);
+	rc = pvr_vdm_emit_index_list_instanced(dw, 6, 0x50000000ull, 3, 1, 3, &why);
+	refused("INDEX_LIST 3-byte indices", rc, dw, 8, &why, "VDMCTRL_INDEX_LIST0.index_size (bytes per index, 2 or 4)",
+		3, 4, 0);
 	sweep = true;
 	for (uint32_t v = 0; v <= 15; v++) {
 		sweep &= pvr_vdm_emit_index_list(dw, v, 0x50000000ull, 3, NULL) == 3 &&
