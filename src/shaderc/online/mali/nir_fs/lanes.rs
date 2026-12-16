@@ -453,11 +453,37 @@ pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x
      * `FMA.v2f16 r0, r5.h00, r0^, 0x0.neg`) */
     let factored = |n: u8| f.mat_col != 0 && matches!(pr.nodes[n as usize], P::Op(Alu::Fadd, _));
     for (k, other) in [(1, x), (0, y)] {
-        if sa[k] == sb[k] && splat_rcp(f, sa[k]) && !in_order(other) && !(k == 0 && factored(other)) {
+        if sa[k] == sb[k]
+            && splat_rcp(f, sa[k])
+            && !in_order(other)
+            && !(k == 0 && factored(other))
+            && !mated_dividend(f, pr, sa, sb, k, other)
+        {
             return Err(MaliError::ColourForm);
         }
     }
     Ok(())
+}
+
+/// CF9: the dividend `other` of [`divided_pair`] is a pair of one load's
+/// lanes that [`vector_mates`] made of two quotients of a swizzled varying
+/// (`sa` and `sb` the sources of the two products, `k` the reciprocal's
+/// place in both). dEQP's operator harness reads `in0 = v_in0.yzwx`: of
+/// `in0 / in1`'s four quotients the first and the last share the varying's
+/// (x, y), out of lane order, and the middle two its (z, w), the load's
+/// second pair. Mesa multiplies each of the load's pairs by the reciprocal's
+/// lane and swizzles the quotients after
+/// (deqp_cf9_divpair_div_vec4_float_mp: `FRCP.f16 r0, r0^.h00`, `FMA.v2f16
+/// r1, r1^.h10, r0.h00, 0x0.neg`, `FMA.v2f16 r0, r2^, r0^.h00, 0x0.neg`,
+/// then the colour's words `MKVEC.v2i16 r2, r0.h1, r1.h1` and `MKVEC.v2i16
+/// r0, r1.h0, r0^.h0`). A pair no mate made stays refused.
+fn mated_dividend(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], k: usize, other: u8) -> bool {
+    let Val::Lane(r, _) = sa[k] else { return false };
+    let product = |s: [Val; 3]| f.nir.uses(r).map(|(u, _)| u).find(|&u| f.nir.nodes[u as usize].src == s);
+    let (Some(a), Some(b)) = (product(sa), product(sb)) else { return false };
+    matches!(pr.nodes[other as usize], P::Leaf(Leaf::Half { swz: Swz::H01 | Swz::H10, .. }))
+        && pr.apart.get(a as usize).copied().unwrap_or(false)
+        && pr.mate.get(a as usize).copied().flatten() == Some((a, b))
 }
 
 /// Pair node `x` is a varying's first two lanes times the reciprocal of
