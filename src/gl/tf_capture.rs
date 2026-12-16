@@ -226,7 +226,7 @@ pub(super) fn capture(
     };
     /* the vertex block as a draw would upload it: the bound uniform
      * buffers' members and gl_DepthRange in their rows first */
-    super::program::fill_uniform_blocks(c, d.program);
+    super::program::fill_uniform_blocks(c, d.program, [true, true]);
     {
         let range = c.depth_range;
         let p = &mut c.objs().programs[obj_index(d.program)];

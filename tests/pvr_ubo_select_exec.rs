@@ -29,7 +29,7 @@ use yakogl::shaderc::online::powervr::encode::encode_group;
 use yakogl::shaderc::online::powervr::prepare::{index_high_shared, prepare_counted};
 use yakogl::shaderc::online::powervr::sel::{Bank, Mods, OpType, SelDst, SelGroup, SelOp, SelSrc, VReg};
 use yakogl::shaderc::online::powervr::select::Selected;
-use yakogl::shaderc::online::powervr::ubo_rows::{MemberLoads, MemberOffset};
+use yakogl::shaderc::online::powervr::ubo_rows::{Base, MemberLoads, MemberOffset};
 use yakogl::shaderc::online::powervr::verify::check_ld_waits;
 
 mod usc_exec;
@@ -70,8 +70,12 @@ fn inputs(base: u64, pair: u16, offset: u32) -> usc_exec::Inputs {
 /// The read of `burst` dwords at `off` from the pair at `pair`, through the
 /// compiler's passes, then the output moves: the program's bytes.
 fn program(pair: u16, off: MemberOffset, burst: u8) -> Vec<u8> {
-    let loads = MemberLoads { on: true, pair };
-    let mut groups = loads.load(off, burst, VReg(10), VReg(20)).expect("the option is on").to_vec();
+    program_from(MemberLoads { on: true, pair, blocks: 0 }, Base::Array, off, burst)
+}
+
+/// [`program`] from `base`'s pair of `loads`.
+fn program_from(loads: MemberLoads, base: Base, off: MemberOffset, burst: u8) -> Vec<u8> {
+    let mut groups = loads.load(base, off, burst, VReg(10), VReg(20)).expect("the option is on").to_vec();
     for k in 0..u16::from(burst) {
         groups.push(SelGroup {
             op: SelOp::Copy,
@@ -174,4 +178,24 @@ fn a_wrong_address_misses_the_block() {
     let mut inp = inputs(BASE, 8, 0);
     inp.shared[8] = (BASE as u32).wrapping_add(4 * BLOCK_DW);
     assert!(usc_exec::run_binary(&image, &inp, true).is_err());
+}
+
+/// A block read in place (docs/notes/pvr-ubo-memory-load.md §9): block 2's
+/// pair is the fourth after the array's at sh8 (sh8, sh10, sh12, sh14), and
+/// a read from it reads the memory that pair names, at a byte offset, not
+/// the array's.
+#[test]
+fn a_block_pair_after_the_array_pair() {
+    let loads = MemberLoads { on: true, pair: 8, blocks: 3 };
+    assert_eq!(loads.block_pair(2), Some(14));
+    assert_eq!(loads.block_pair(3), None, "three blocks");
+    assert_eq!(loads.end(), 16);
+    let image = program_from(loads, Base::Block(2), MemberOffset::Bytes(SelSrc::Imm(4 * 77)), 1);
+    for base in [BASE, CARRY_BASE] {
+        let mut inp = inputs(base, 14, 0);
+        /* the array's pair names no memory: a read through it fails */
+        inp.shared[8] = 0x40;
+        inp.shared[9] = 0;
+        assert_eq!(run(&image, &inp), [block_word(77)], "base {base:#x}");
+    }
 }

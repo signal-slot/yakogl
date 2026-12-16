@@ -205,24 +205,31 @@ pub fn backend_priv(sh: &ShcShader) -> *const c_void {
     }
 }
 
-/// The PowerVR online record's `ubo_addr_off1` (docs/notes/pvr-ubo-memory-load.md
-/// §8.4): the shared register of the stage's block-address pair plus one,
-/// absolute, which the back end writes per draw; 0 when the stage reads no
-/// uniform-block member with `ld` (and for a table row, or a record of
-/// another back end). The chain leaves it behind the record's `priv_`
-/// (`powervr::chain::UboRecord`) until `ShcShader` carries the field. A
-/// stage with a pair also reports `uniform_sh_dwords`: the prefix of its
+/// The PowerVR online record's uniform-block record
+/// (`powervr::chain::UboRecord`, docs/notes/pvr-ubo-memory-load.md §8.4,
+/// §9): the address pairs the back end writes per draw and the flat array's
+/// dwords the code reads. `None` for a stage that declares no uniform
+/// block, a table row, and a record of another back end. The chain leaves
+/// it behind the record's `priv_` until `ShcShader` carries the fields. A
+/// stage with a record also reports `uniform_sh_dwords`: the prefix of its
 /// flat array the shared registers hold.
 #[cfg(all(feature = "gpu-powervr", not(feature = "gpu-mali")))]
-pub fn pvr_ubo_addr_off1(sh: &ShcShader) -> u16 {
+pub fn pvr_ubo_record(sh: &ShcShader) -> Option<super::powervr::chain::UboRecord> {
     let p = backend_priv(sh) as *const super::powervr::chain::UboRecord;
     if p.is_null() {
-        return 0;
+        return None;
     }
     // SAFETY: on this build only the PowerVR chain leaves a code generator's
     // record, a `UboRecord` in the record's keep extent (`backend_priv`
     // checked the tag and the region), live while `sh`'s record is.
-    unsafe { (*p).ubo_addr_off1 }
+    Some(unsafe { *p })
+}
+
+/// [`pvr_ubo_record`]'s `ubo_addr_off1`: the shared register of the stage's
+/// first address pair plus one, absolute; 0 when there is no record.
+#[cfg(all(feature = "gpu-powervr", not(feature = "gpu-mali")))]
+pub fn pvr_ubo_addr_off1(sh: &ShcShader) -> u16 {
+    pvr_ubo_record(sh).map_or(0, |r| r.ubo_addr_off1)
 }
 
 /// How many compiled shaders the cache indexes.

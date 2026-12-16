@@ -502,11 +502,14 @@ pub(crate) enum StampAt {
 
 /// Distinct stamps one draw (and the pending clear it emits first) can
 /// take: its targets, the textures of every unit of both stages, the vertex
-/// and index buffers, and every staging block.
+/// and index buffers, every staging block, and the uniform buffers a stage
+/// reads in place (one buffer per binding point at most,
+/// `program::bind_uniform_blocks`).
 const DRAW_STAMPS_CAP: usize = (CAP_COLOR_ATTACHMENTS + 1)
     + 2 * CAP_SAMPLERS
     + (MAX_DRAW_ATTRIBS + 1)
-    + (MAX_VERTEX_ATTRIBS + MAX_DRAW_ATTRIBS + 2);
+    + (MAX_VERTEX_ATTRIBS + MAX_DRAW_ATTRIBS + 2)
+    + context::MAX_UNIFORM_BUFFER_BINDINGS;
 
 /// The stamps the draw being built took ([`draw_stamp`]), so they can be
 /// moved to the kick that holds the draw once the backend has recorded it
@@ -4721,7 +4724,16 @@ fn build_common(
         );
         fill_depth_range_uniforms(&mut o.programs[obj_index(program)], c.depth_range);
     }
-    super::program::fill_uniform_blocks(c, program);
+    /* A stage whose code reads its uniform blocks in place
+     * (docs/notes/pvr-ubo-memory-load.md §9) gets the ranges bound to them,
+     * and its buffers are stamped with this draw: nothing of a block is
+     * copied into its array, and it hands over only the array's dwords the
+     * code reads. Every other stage's members are copied into its array. */
+    // SAFETY: d.vs and d.fs point at the program's or its variants' records,
+    // live for the draw.
+    let in_place = unsafe { [shaderc::block_reads_in_place(&*d.vs), shaderc::block_reads_in_place(&*d.fs)] };
+    super::program::fill_uniform_blocks(c, program, [in_place[0].is_none(), in_place[1].is_none()]);
+    super::program::bind_uniform_blocks(c, program, d, [in_place[0].is_some(), in_place[1].is_some()]);
     /* glBlendColor lives in the block a blend variant reads, right after the
      * application's own uniforms; put it in the host-side array too, so the
      * backend's snapshot carries it (the array keeps BLEND_CONSTS_DWORDS
@@ -4741,8 +4753,8 @@ fn build_common(
          * and, on the V3D, uniform blocks: staging_stage_dwords); the FS
          * half starts behind the VS block as uploaded */
         let room = staging_stage_dwords(&p.rvs, &p.rfs) as u16;
-        let vs_dw = p.rvs.uniform_dwords.min(room);
-        let fs_dw = fs_uniform_dwords.min(room);
+        let vs_dw = p.rvs.uniform_dwords.min(room).min(in_place[0].unwrap_or(u16::MAX));
+        let fs_dw = fs_uniform_dwords.min(room).min(in_place[1].unwrap_or(u16::MAX));
         let fs_app_dw = p.rfs.uniform_dwords.min(fs_dw);
         let fs_off = (vs_dw as usize * 4 + 15) & !15usize;
         /* a back end that reads the host arrays only (the V3D) never reads the

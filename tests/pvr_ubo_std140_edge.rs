@@ -4,32 +4,31 @@
 //! the PowerVR twin of tests/v3d_ubo_std140_edge.rs and
 //! tests/v3d_ubo_matrix_layouts.rs, for plan #378.
 //!
-//! Today the GL core copies a block's bytes into the stage's flattened uniform
-//! array while it fills the draw (src/gl/program.rs `fill_uniform_blocks` /
-//! `copy_block_member`): a row_major matrix is transposed, a mat3 / mat2x3
-//! column is strided to 4 dwords (a mat2 column to 2), an array element sits
-//! at the row's own stride, a bool is normalised to 0 / 1, ints and uints are
-//! copied. After the raise the online compiler reads block members with a USC
-//! `ld` from the per-draw copy of that array
-//! (docs/notes/pvr-ubo-memory-load.md, option A), so the rewrites must
-//! survive: the `ld` reads what the core wrote.
+//! Until issue #29062 the GL core copied a block's bytes into the stage's
+//! flattened uniform array at every draw (src/gl/program.rs
+//! `fill_uniform_blocks` / `copy_block_member`): a row_major matrix
+//! transposed, a mat3 / mat2x3 column strided to 4 dwords (a mat2 column to
+//! 2), an array element at the row's own stride, a bool normalised to 0 / 1,
+//! ints and uints copied. The PowerVR's code now reads each member in place
+//! from the bound range, at the byte the member's std140 layout names
+//! (docs/notes/pvr-ubo-memory-load.md §9;
+//! `ShcBlockMember::byte_of`, which the GL core still copies with for the
+//! other GPUs). So the rewrites must hold for the addresses: each flat dword
+//! the code names maps to the std140 byte that holds its value.
 //!
 //! Live cases (small blocks, under 6144 bytes): each shape compiles and links
-//! on the PowerVR build, and the `draw` hook pins the flattened dwords the
-//! stage array holds for it. The buffer holds dword k = 0xA5000000 | k, with
-//! a `uint mk` marker first (dword 0); bool cases hold other values so the
-//! normalisation shows.
+//! on the PowerVR build; the `draw` hook sees no member copied into the
+//! stage array, the bound range handed over for the block, and, read through
+//! `byte_of` from that range, the flattened dwords each shape's rows hold.
+//! The buffer holds dword k = 0xA5000000 | k, with a `uint mk` marker first
+//! (dword 0); bool cases hold other values, which the code compares with 0
+//! (`I2b` in the lowering), so a 7 reads true as a 1 did.
 //!
 //! `ld_*` cases: the member is read by an `ld` followed by a `wdf` in the
-//! vertex listing (since `ubo-chain`), from the address pair the record
-//! names (`ubo_addr_off1`, read with `backend::pvr_ubo_addr_off1` until
-//! `ShcShader` carries it) plus a constant whose `ld` window covers the
-//! element's place in the stage array: the `ld` reads the core's per-draw
-//! copy of that array, not the buffer, so the element is where the draw
-//! stages its value (`Case::ld_offset` is its std140 offset; the core
-//! packs arrays and transposes a row_major matrix). `ubo-backend` retires
-//! or moves in-crate the staged-dword cases only if the per-draw copy stops
-//! being the stage array the hook sees.
+//! vertex listing, from block 0's address pair (the record's
+//! `ubo_addr_off1 - 1` holds the array's pair, block 0's follows) plus a
+//! constant whose `ld` window covers the element's std140 byte offset
+//! (`Case::ld_offset`): the `ld` reads the bound buffer itself.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_ubo_std140_edge
@@ -40,7 +39,7 @@
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard};
-use yakogl::backend::{GlesDraw, GlesHeap, YakoglBackend};
+use yakogl::backend::{GlesDraw, GlesHeap, GlesUbo, YakoglBackend};
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
@@ -98,10 +97,38 @@ static OSAL: OsalOps = OsalOps {
     display_busy: None,
 };
 
-/// What the draw hook saw of one draw.
+/// What the draw hook saw of one draw: the vertex stage's array, and its
+/// member rows as the code reads them in the bound ranges (`in_place`).
 #[derive(Clone, Debug, Default)]
 struct Rec {
     vs_dwords: Vec<u32>,
+    /// Each range's `(gpu, bytes, size)`.
+    vs_ubos: Vec<(u64, u32, u32)>,
+    vs_rows: Vec<u32>,
+}
+
+/// The member rows of `sh` as its code reads them: each flat dword from the
+/// byte `ShcBlockMember::byte_of` names in the range handed over for the
+/// member's block, 0 past the range; other dwords 0.
+unsafe fn in_place(sh: &ShcShader, ubos: &[GlesUbo]) -> Vec<u32> {
+    let t = yakogl::shaderc::uniform_blocks(sh);
+    let mut rows = vec![0u32; usize::from(sh.uniform_dwords)];
+    for (blk, u) in t.blocks.iter().zip(ubos) {
+        for m in t.members_of(blk) {
+            let Some(row) = sh.uniform_table().get(usize::from(m.row)) else { continue };
+            for rel in 0..u32::from(row.dwords) {
+                let Some(b) = m.byte_of(row.dwords, rel) else { continue };
+                let at = usize::from(row.dword_off) + rel as usize;
+                if rows.len() <= at {
+                    rows.resize(at + 1, 0);
+                }
+                if !u.cpu.is_null() && b as u64 + 4 <= u64::from(u.bytes) {
+                    rows[at] = (u.cpu as *const u8).add(b as usize).cast::<u32>().read_unaligned();
+                }
+            }
+        }
+    }
+    rows
 }
 
 static DRAWS: Mutex<Vec<Rec>> = Mutex::new(Vec::new());
@@ -116,7 +143,10 @@ unsafe fn stage(cpu: *const c_void, dwords: u16) -> Vec<u32> {
 
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
-    DRAWS.lock().unwrap().push(Rec { vs_dwords: stage(d.vs_uniform_cpu, d.vs_uniform_dwords) });
+    let ubos = &d.vs_ubos[..usize::from(d.num_vs_ubos)];
+    let vs_rows = in_place(&*d.vs, ubos);
+    let vs_ubos = ubos.iter().map(|u| (u.gpu, u.bytes, u.size)).collect();
+    DRAWS.lock().unwrap().push(Rec { vs_dwords: stage(d.vs_uniform_cpu, d.vs_uniform_dwords), vs_ubos, vs_rows });
     0
 }
 
@@ -236,9 +266,9 @@ fn pat(k: usize) -> u32 {
     0xA500_0000 | k as u32
 }
 
-/// Binds `data` to block B at binding 0 and draws one triangle; returns the
-/// vertex stage's flattened uniform dwords the hook saw.
-fn draw_block(vs: &str, data: &[u32]) -> Result<Vec<u32>, String> {
+/// Binds `data` to block B at binding 0 and draws one triangle; returns what
+/// the hook saw of the vertex stage.
+fn draw_block(vs: &str, data: &[u32]) -> Result<Rec, String> {
     DRAWS.lock().unwrap().clear();
     let p = link(vs)?;
     let bytes: Vec<u8> = data.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -271,7 +301,7 @@ fn draw_block(vs: &str, data: &[u32]) -> Result<Vec<u32>, String> {
     assert_eq!(err, GL_NO_ERROR);
     let draws = DRAWS.lock().unwrap();
     assert_eq!(draws.len(), 1, "one draw reached the back end");
-    Ok(draws[0].vs_dwords.clone())
+    Ok(draws[0].clone())
 }
 
 /// The online compiler's listing of the vertex stage (every group of the USC
@@ -324,31 +354,32 @@ fn groups(listing: &str) -> Vec<String> {
     out
 }
 
-/// The `add64_32` reads the address pair's low dword from shared register
-/// `pair` (an operand below sh256 is named directly), and adds a constant
-/// `k` such that one `ld` window `[k, k + 4 * burst)` covers byte `off`:
-/// `k` an `imm32` the program loads into the sum's offset operand, or the
-/// value of the constant register it names (`prepare::const_reg`).
+/// Every `add64_32` reads an address pair's low dword from shared register
+/// `pair` (an operand below sh256 is named directly), and one of them adds
+/// a constant `k` such that one `ld` window `[k, k + 4 * burst)` covers byte
+/// `off`: `k` an `imm32` the program loads into the sum's offset operand, or
+/// the value of the constant register a sum names (`prepare::const_reg`).
 fn assert_ld_window(l: &str, pair: u16, off: u32, case: &str) {
     use yakogl::shaderc::online::powervr::prepare::const_reg;
     let gs = groups(l);
-    let add = gs
-        .iter()
-        .find(|g| g.lines().any(|x| is_op(x, "add64_32")))
-        .unwrap_or_else(|| panic!("{case}: no add64_32:\n{l}"));
-    let lo = add.lines().find(|x| x.trim_start().starts_with("lower_src:")).expect("an add64_32 reads sources");
-    assert_eq!(
-        (field(lo, "sb0").as_deref(), field(lo, "s0")),
-        (Some("shared"), Some(pair.to_string())),
-        "{case}: the sum's low dword is not sh{pair}:\n{add}"
-    );
-    let special = (field(lo, "sb2").as_deref() == Some("special")).then(|| field(lo, "s2")).flatten();
+    let adds: Vec<&String> = gs.iter().filter(|g| g.lines().any(|x| is_op(x, "add64_32"))).collect();
+    assert!(!adds.is_empty(), "{case}: no add64_32:\n{l}");
+    let mut specials = Vec::new();
+    for add in &adds {
+        let lo = add.lines().find(|x| x.trim_start().starts_with("lower_src:")).expect("an add64_32 reads sources");
+        assert_eq!(
+            (field(lo, "sb0").as_deref(), field(lo, "s0")),
+            (Some("shared"), Some(pair.to_string())),
+            "{case}: the sum's low dword is not sh{pair}:\n{add}"
+        );
+        if field(lo, "sb2").as_deref() == Some("special") {
+            specials.extend(field(lo, "s2"));
+        }
+    }
     let imms: Vec<u32> = gs.iter().filter_map(|g| field(g, "imm32")?.parse().ok()).collect();
     let burst = gs.iter().filter_map(|g| field(g, "burstlen")?.parse::<u32>().ok()).max().unwrap_or(0);
-    let added = |k: u32| match &special {
-        Some(r) => const_reg(k).is_some_and(|c| c.to_string() == *r),
-        None => imms.contains(&k),
-    };
+    let added =
+        |k: u32| imms.contains(&k) || specials.iter().any(|r| const_reg(k).is_some_and(|c| c.to_string() == *r));
     assert!(
         (off.saturating_sub(4 * burst - 4)..=off).step_by(4).any(added),
         "{case}: no ld window of {burst} dwords covers byte {off}:\n{l}"
@@ -369,8 +400,10 @@ struct Case {
     /// Buffer length in dwords; dword k holds `pat(k)` unless overridden.
     dwords: usize,
     data: Vec<(usize, u32)>,
-    /// Contiguous runs of staged dwords (None = padding, not checked), each
-    /// found after the previous one, the first after the marker.
+    /// Contiguous runs of the flattened dwords the code reads (None =
+    /// padding, not checked), each found after the previous one, the first
+    /// after the marker. A bool reads as the buffer's word, which the code
+    /// compares with 0.
     runs: Vec<Vec<Option<u32>>>,
 }
 
@@ -479,7 +512,8 @@ fn cases() -> Vec<Case> {
             vec![],
             vec![vec![pv(4), pv(5), pv(8), pv(9), pv(12), pv(13)]],
         ),
-        /* bool is 0 / 1 in the stage array; ints and uints are copied */
+        /* a bool is read as the buffer's word (the code compares it with
+         * 0); ints and uints as they are */
         case(
             "bool_bvec3",
             "uint mk; bool b; bvec3 bv;",
@@ -488,7 +522,7 @@ fn cases() -> Vec<Case> {
             (4 + 2) * 4,
             8,
             vec![(1, 7), (4, 0), (5, 9), (6, 3)],
-            vec![vec![Some(1)], vec![Some(0), Some(1), Some(1)]],
+            vec![vec![Some(7)], vec![Some(0), Some(9), Some(3)]],
         ),
         case(
             "bvec4",
@@ -498,7 +532,7 @@ fn cases() -> Vec<Case> {
             (4 + 3) * 4,
             8,
             vec![(4, 7), (5, 0), (6, 9), (7, 3)],
-            vec![vec![Some(1), Some(0), Some(1), Some(1)]],
+            vec![vec![Some(7), Some(0), Some(9), Some(3)]],
         ),
         case(
             "int_ivec3_uint",
@@ -548,12 +582,28 @@ fn every_shape_compiles_and_links() {
     }
 }
 
+/// The draw copies no member into the stage array and hands over the bound
+/// range instead; read through `byte_of` from that range, the member rows
+/// hold each shape's rewritten dwords.
 #[test]
-fn the_stage_array_holds_the_rewritten_dwords() {
+fn the_member_rows_map_to_the_rewritten_dwords() {
     let _g = context();
     for c in cases() {
-        let staged = draw_block(&vs(c.members, c.expr), &data_of(&c)).unwrap_or_else(|e| panic!("{}: {e}", c.name));
-        // The marker is a uint: copied as it is.
+        let before = block_words_copied();
+        let rec = draw_block(&vs(c.members, c.expr), &data_of(&c)).unwrap_or_else(|e| panic!("{}: {e}", c.name));
+        assert_eq!(block_words_copied().wrapping_sub(before), 0, "{}: block words copied on the CPU", c.name);
+        assert!(
+            !rec.vs_dwords.contains(&pat(0)),
+            "{}: the marker reached the stage array {:x?}",
+            c.name,
+            rec.vs_dwords
+        );
+        assert_eq!(rec.vs_ubos.len(), 1, "{}: one block, one range", c.name);
+        let (gpu, bytes, size) = rec.vs_ubos[0];
+        assert_eq!(bytes as usize, 4 * c.dwords, "{}: the bound range's bytes", c.name);
+        assert!(size <= bytes && gpu != 0, "{}: the range holds the block, in place: {:?}", c.name, rec.vs_ubos[0]);
+        let staged = rec.vs_rows;
+        // The marker is a uint: read as it is.
         let mut at =
             staged.iter().position(|&w| w == pat(0)).unwrap_or_else(|| panic!("{}: no marker in {staged:x?}", c.name));
         at += 1;
@@ -568,33 +618,21 @@ fn the_stage_array_holds_the_rewritten_dwords() {
 /* ---- the member is read by ld ------------------------------------------------- */
 
 /// The vertex listing has an `ld` followed by a `wdf` (the wait on the load's
-/// result, before the destination is read). The `ld`'s address is the pair
-/// at the record's `ubo_addr_off1 - 1` plus a constant byte offset whose
-/// window covers the element's place in the stage array the `ld` reads:
-/// where the draw stages the element's pattern value (std140 dword
-/// `ld_offset / 4`; the core packs arrays and transposes a row_major
-/// matrix). A bool case's values are normalised, so it takes `ld_offset`,
-/// which its staged rows keep.
+/// result, before the destination is read). Every `ld`'s address is block
+/// 0's pair, right after the array's pair at the record's
+/// `ubo_addr_off1 - 1`, plus a constant byte offset, and one `ld` window
+/// covers the element's std140 byte `ld_offset`: the `ld` reads the bound
+/// buffer, not a copy laid out by the core.
 fn ld_then_wdf(c: &Case) {
     let _g = context();
     let text = vs(c.members, c.ld_expr);
-    let off = if c.data.is_empty() {
-        let staged = draw_block(&text, &data_of(c)).unwrap_or_else(|e| panic!("{}: {e}", c.name));
-        let k = staged
-            .iter()
-            .position(|&w| w == pat(c.ld_offset as usize / 4))
-            .unwrap_or_else(|| panic!("{}: std140 dword {} not staged in {staged:x?}", c.name, c.ld_offset / 4));
-        4 * k as u32
-    } else {
-        c.ld_offset
-    };
     let (l, off1) = listing(&text).unwrap_or_else(|e| panic!("{}: {e}", c.name));
     let at = |op| l.lines().position(|x| is_op(x, op));
     let ld = at("ld").unwrap_or_else(|| panic!("{}: no ld:\n{l}", c.name));
     let wdf = at("wdf").unwrap_or_else(|| panic!("{}: no wdf:\n{l}", c.name));
     assert!(ld < wdf, "{}: wdf before the ld:\n{l}", c.name);
     assert_ne!(off1, 0, "{}: the record names no address pair", c.name);
-    assert_ld_window(&l, off1 - 1, off, c.name);
+    assert_ld_window(&l, off1 - 1 + 2, c.ld_offset, c.name);
 }
 
 macro_rules! ld_case {

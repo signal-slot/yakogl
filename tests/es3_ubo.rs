@@ -35,7 +35,7 @@
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard, Once};
-use yakogl::backend::{GlesDraw, GlesHeap, YakoglBackend};
+use yakogl::backend::{GlesDraw, GlesHeap, GlesUbo, YakoglBackend};
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
@@ -80,8 +80,40 @@ struct Stage {
 /// The last draw's two stages.
 static DRAWN: Mutex<Option<(Stage, Stage)>> = Mutex::new(None);
 
-unsafe fn stage_of(sh: *const yakogl::shaderc::ShcShader, cpu: *const c_void, dwords: u16) -> Stage {
+/// A stage that reads its blocks in place (the PowerVR,
+/// docs/notes/pvr-ubo-memory-load.md §9) gets no member in its array: the
+/// block holds each member row as the code reads it instead -- every dword
+/// from the byte `ShcBlockMember::byte_of` names in the range the draw
+/// hands over for the member's block, 0 past the range. So the checks read
+/// the same rows on every GPU.
+unsafe fn stage_of(sh: *const yakogl::shaderc::ShcShader, cpu: *const c_void, dwords: u16, ubos: &[GlesUbo]) -> Stage {
     let Some(sh) = sh.as_ref() else { return Stage::default() };
+    let mut st = flat_stage_of(sh, cpu, dwords);
+    if yakogl::shaderc::block_reads_in_place(sh).is_some() {
+        let t = yakogl::shaderc::uniform_blocks(sh);
+        assert_eq!(ubos.len(), t.blocks.len(), "a range for each block of the stage");
+        for (blk, u) in t.blocks.iter().zip(ubos) {
+            for m in t.members_of(blk) {
+                let Some(row) = sh.uniform_table().get(usize::from(m.row)) else { continue };
+                for rel in 0..u32::from(row.dwords) {
+                    let Some(b) = m.byte_of(row.dwords, rel) else { continue };
+                    let at = usize::from(row.dword_off) + rel as usize;
+                    if st.block.len() <= at {
+                        st.block.resize(at + 1, 0);
+                    }
+                    st.block[at] = if u.cpu.is_null() || b as u64 + 4 > u64::from(u.bytes) {
+                        0
+                    } else {
+                        (u.cpu as *const u8).add(b as usize).cast::<u32>().read_unaligned()
+                    };
+                }
+            }
+        }
+    }
+    st
+}
+
+unsafe fn flat_stage_of(sh: &yakogl::shaderc::ShcShader, cpu: *const c_void, dwords: u16) -> Stage {
     let rows = sh
         .uniform_table()
         .iter()
@@ -100,8 +132,8 @@ unsafe fn stage_of(sh: *const yakogl::shaderc::ShcShader, cpu: *const c_void, dw
 
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
-    let vs = stage_of(d.vs, d.vs_uniform_cpu, d.vs_uniform_dwords);
-    let fs = stage_of(d.fs, d.fs_uniform_cpu, d.fs_uniform_dwords);
+    let vs = stage_of(d.vs, d.vs_uniform_cpu, d.vs_uniform_dwords, &d.vs_ubos[..usize::from(d.num_vs_ubos)]);
+    let fs = stage_of(d.fs, d.fs_uniform_cpu, d.fs_uniform_dwords, &d.fs_ubos[..usize::from(d.num_fs_ubos)]);
     *DRAWN.lock().unwrap_or_else(|e| e.into_inner()) = Some((vs, fs));
     0
 }

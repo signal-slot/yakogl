@@ -610,6 +610,26 @@ pub fn uniform_blocks(sh: &ShcShader) -> ShcBlocks {
     }
 }
 
+/// Whether `sh`'s code reads its uniform-block members in place, from the
+/// ranges bound to its blocks (the PowerVR's online compiler,
+/// docs/notes/pvr-ubo-memory-load.md §9), and if so, the dwords of its flat
+/// uniform array the code reads (`UboRecord::array_dwords`): the draw then
+/// copies no member into the array, hands over no more of it than these,
+/// and hands over the bound ranges instead (`GlesDraw::vs_ubos`). `None`
+/// for every other shader: its code reads the member rows of the flat
+/// array, which the GL core fills from the bound ranges at each draw.
+pub fn block_reads_in_place(sh: &ShcShader) -> Option<u16> {
+    #[cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali")))]
+    {
+        online::backend::pvr_ubo_record(sh).map(|r| r.array_dwords)
+    }
+    #[cfg(not(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali"))))]
+    {
+        let _ = sh;
+        None
+    }
+}
+
 /// Row `k` of `sh`'s uniform table as the source names it, whatever its
 /// length: the 64-byte [`ShcUniform::name`] field holds 63 characters, and
 /// the online compiler's record keeps the whole name of a row the field cut
