@@ -1213,7 +1213,23 @@ impl<'s> Fs<'s> {
             }
         };
         let r = self.node(Alu::B2f, [mask, u, u], at)?;
-        if self.ncmp_chain < MAX_CMP_CHAIN && entry(self, r).is_none() {
+        if entry(self, r).is_none() {
+            /* the table keeps the latest products: a factor is a product
+             * made shortly before its own (dEQP's compare_mat4 reads the
+             * fifteen of its columns), so the oldest gives way. A shader
+             * whose struct holds more than [`MAX_CMP_CHAIN`] products
+             * (array_in_struct.mat4_mat2: a `mat4`, a `mat2`, three `mat4`,
+             * then `mat2`s) kept the first ones instead, and a later
+             * `mat2`'s second column, no product to the table, joined in
+             * front of the first: `fmax(c1, c0)`, no link of
+             * [`Fs::narrowed_link`], so [`Fs::chain_product`] had no mask
+             * (deqp_cf2b_chainprod_array: `FMAX.v2f16 r3, r3^.h00, r4^.h00`
+             * of columns 0 and 1 for every `mat2`) */
+            if self.ncmp_chain == MAX_CMP_CHAIN {
+                self.cmp_chain.copy_within(1.., 0);
+                self.cmp_level.copy_within(1.., 0);
+                self.ncmp_chain -= 1;
+            }
             self.cmp_chain[self.ncmp_chain] = (r, leaves, base);
             self.cmp_level[self.ncmp_chain] = lv;
             self.ncmp_chain += 1;
