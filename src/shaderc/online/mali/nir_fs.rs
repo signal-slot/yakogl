@@ -114,6 +114,10 @@ mod words;
 /* the fp16 swizzle forms of design-halfswap-rest's contracts C7 and C8 */
 mod halfswap_rest;
 
+/* the struct-member uniform words of contract F-FU1 */
+mod struct_uniform;
+pub use self::struct_uniform::*;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,

@@ -32,8 +32,9 @@
 //!   two members read at one lane each (`val.b.y + val.a.x`, words 5 and 0).
 //!   Mesa narrows each lane alone (`FADD.f32 r0.h0, u2.w0` and `FADD.f32
 //!   r1.h0, u2.w1`); it pairs two narrowings only when their words are
-//!   neighbours, whose loads it joins (`uniform_struct`). These routes pair
-//!   them anyway: refused until they draw Mesa's words.
+//!   neighbours, whose loads it joins (`uniform_struct`). The walk's pair
+//!   is split into the two narrowings (`nir_fs/struct_uniform.rs`, plan
+//!   #494's contract F-FU1): byte-equal, with the members' values.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_structmember
@@ -42,9 +43,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-/// `MaliError::FsUniform`'s text.
-const FS_UNIFORM: &str = "a mediump fragment shader uniform other than";
 
 #[test]
 fn structmember_uniform_struct() {
@@ -62,6 +60,10 @@ fn structmember_uniform_struct_partial_vec4() {
 }
 
 #[test]
-fn structmember_uniform_struct_vec4_is_refused() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_audit_o_linkage_uniform_struct_vec4", FS_UNIFORM);
+fn structmember_uniform_struct_vec4() {
+    let name = "deqp_audit_o_linkage_uniform_struct_vec4";
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
