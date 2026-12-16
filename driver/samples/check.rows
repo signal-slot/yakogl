@@ -9,6 +9,18 @@
 row: zephyr  rpi_5 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
 
+# glmark2-es2 for the Raspberry Pi 5 (V3D 7.1; driver/samples/zephyr/glmark2,
+# boards/rpi_5.conf and rpi_5.overlay, off-screen), built with
+# -DYAKOGL_WERROR=ON: the 7.1 back end, the 7.1 OSAL
+# (src/osal/zephyr_v3d71.c) and the BCM2712 board layer compile into the
+# glmark2 image without a warning (P12 row M1, docs/notes/rpi5-gate-rows.md).
+# It needs a glmark2 checkout (GLMARK2_SRC; the row is a gap without).
+row: zephyr  rpi_5 glmark2 image (V3D 7.1, off-screen), -Werror on our C files
+run: zephyr_werror_image rpi_5 glmark2 rpi_5-glmark2 -DGLMARK2_SRC=$GLMARK2_SRC
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+needs: $GLMARK2_SRC/src/default-benchmarks.h
+  no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
+
 # gl_test for the Forlinx OK3572-C (RK3572, Mali-G310; boards/ok3572_c.conf,
 # read-back only, no display), built with -DYAKOGL_WERROR=ON as the other
 # boards' gl_test images are: the GL core, the in-process compiler, the Mali
