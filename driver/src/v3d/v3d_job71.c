@@ -383,6 +383,12 @@ static bool write_uniforms(struct v3d_cl *cl, const struct v3d_uniform *u, uint3
 				return false;
 			}
 			break;
+		case V3D_QUNIFORM_STORAGE_ADDR:
+			/* a uniform array the program reads through the TMU:
+			 * the address of a copy of its storage words (v3d_frame.h) */
+			if (!v3d_storage_address(cl, st, u, i, p, &v))
+				return false;
+			break;
 		default:
 			cl->bad_field = true;
 			return false;

@@ -114,10 +114,16 @@ only bound is `dw < m.uniform_dwords` (`prepare.rs:1390`), i.e. the block the GL
 core fills. There is no 1536 in the V3D compiler or back end; the cap is the GL
 core's.
 
-**Run-time index.** `LoadUniformIdx` (`prepare.rs:1403-1437`) loads every
-element and selects with the index, up to `MAX_SELECTED` = 256 values, and
-refuses a longer array with `NotYet("... (no ldunifa yet)")` (`:1406-1408`).
-Mesa's path for that is `ldunifa` with `QUNIFORM_UBO_ADDR`
+**Run-time index.** `LoadUniformIdx` (`prepare.rs`) loads every
+element and selects with the index, up to `MAX_SELECTED` = 256 values. A
+longer array (issue #29117) is read through the TMU, one 32-bit general
+read per component at the lane's address, from a copy of the array's
+storage words that the job builder puts in the job's indirect buffer (the
+stream word `QUNIFORM_STORAGE_ADDR`, `v3d_frame.h`
+`v3d_storage_address`); the index is clamped to the array as the select
+chain clamps it. A fragment shader that also takes a derivative is refused
+by name (`HELPER_LOAD`), because the per-pixel read Mesa uses there is not
+the per-quad one helper lanes need. Mesa's path for that is `ldunifa` with `QUNIFORM_UBO_ADDR`
 (`nir_to_vir.c:3188-3197,3241-3360`; `v3d_uniforms.c:320-340` writes the
 buffer's address as a relocation) and for the general UBO `load_ubo` through the
 TMU (`nir_to_vir.c:216-225,525-575`). A 16384-byte block read at constant
@@ -407,7 +413,8 @@ raise is in `cb52fae8`; the host run that follows it is the one of
 run before the raise. Every Fail is "Image compare failed" (the shaders
 compiled and linked and the draw ran; the linux OSAL reads back black), and
 **no case was refused at compile or link, so none hit the `no ldunifa yet`
-refusal**: there are no refusal shapes to list. Verdict: `ldunifa` is **not
+refusal** (the refusal of that time; since issue #29117 such an array is
+read through the TMU): there are no refusal shapes to list. Verdict: `ldunifa` is **not
 shown to be needed** by `functional.ubo`; the run cannot show the opposite
 either, because the black read-back hides a wrong run-time index. So the
 `ldunifa-study` design stays unstarted and becomes its own item only when a

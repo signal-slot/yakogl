@@ -6,17 +6,19 @@
 //! `highp vec4 m[64]` behind a default block (`uniform highp int u_i`). The
 //! shader forwards entry `e` as the varying `v`, by constant index (entries
 //! 0, 383, 384 and 1023; dword 4095 is the last component of entry 1023) and
-//! by the uniform `u_i` within its member (a run-time index selects among
-//! at most 256 components, `prepare.rs:1394`, so a member holds at most 64
-//! entries). The QPU interpreter runs the vertex program with a uniform
+//! by the uniform `u_i` within its member, and by `u_i` in one array of
+//! 1024 entries (longer than the 256 components `prepare.rs` selects
+//! among, so read through the TMU from a copy the driver makes: issue
+//! #29117). The QPU interpreter runs the vertex program with a uniform
 //! stream built from a block whose dword k holds k + 0.5 (exact in f32), and
 //! the four VPM output rows of the varying (the value that reaches the
 //! fragment stage's input) are compared with the dwords.
 //!
 //! The simulator runs a vertex stage (`Inputs::Vertex`), so the host draw
-//! path of `v3d_uniform_host` is not needed. Only the `contents == 1`
-//! (QUNIFORM_UNIFORM) stream words are modelled; a program that needs a
-//! UBO address is reported.
+//! path of `v3d_uniform_host` is not needed. The stream's QUNIFORM_UNIFORM
+//! words are the block's dwords, and a QUNIFORM_STORAGE_ADDR word the
+//! address of a copy of the dwords it names in the interpreter's memory;
+//! any other address word is reported.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_ubo_large_vs
@@ -26,7 +28,8 @@
 use std::sync::Mutex;
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::v3d::chain::{compile_program, Prim, Target};
-use yakogl::shaderc::online::v3d::sim::{self, Env, Inputs, VsInputs, LANES};
+use yakogl::shaderc::online::v3d::select::QUNIFORM_STORAGE_ADDR;
+use yakogl::shaderc::online::v3d::sim::{self, Env, Inputs, Region, VsInputs, LANES};
 use yakogl::shaderc::online::{lower, sema};
 
 /// The compiler keeps its output in one arena that every compile resets.
@@ -72,11 +75,22 @@ fn run(vs: &str, i: u32) -> Result<[f32; 4], String> {
         block[usize::from(r.dword_off)] = i;
     }
     let mut stream = Vec::new();
+    let mut memory: Vec<Region> = Vec::new();
     for u in p.vs.code.uniforms.iter() {
         stream.push(match u.contents {
             0 | 40 | 41 => u.data,
             1 => *block.get(u.data as usize).ok_or(format!("stream dword {} past the block", u.data))?,
             2..=5 => 1.0f32.to_bits(),
+            QUNIFORM_STORAGE_ADDR => {
+                /* a copy of block dwords [start, start + len), each copy at
+                 * its own address with unmapped space after it */
+                let (start, len) = ((u.data & 0xffff) as usize, (u.data >> 16) as usize);
+                let words =
+                    block.get(start..start + len).ok_or(format!("a copy of [{start}, +{len}) past the block"))?;
+                let base = 0x0100_0000 + memory.len() as u32 * 0x0002_0000;
+                memory.push(Region { base, words: words.iter().map(|&w| Some(w)).collect() });
+                base
+            }
             c => return Err(format!("uniform contents {c} (UBO address) not modelled by this test")),
         });
     }
@@ -88,7 +102,7 @@ fn run(vs: &str, i: u32) -> Result<[f32; 4], String> {
             rows.push([[0.0f32, 0.0, 0.0, 1.0][c.min(3)].to_bits(); LANES]);
         }
     }
-    let env = Env { threads: p.vs.threads, ..Env::default() };
+    let env = Env { threads: p.vs.threads, memory, ..Env::default() };
     let o = sim::run(p.vs.code.words, &stream, &Inputs::Vertex(VsInputs { vpm: rows }), &env)
         .map_err(|e| format!("sim: {e}"))?;
     let out: Vec<[u32; LANES]> =
@@ -141,4 +155,12 @@ fn dynamic_index_384_first_entry_at_dword_1536() {
 #[test]
 fn dynamic_index_1023_last_dword_4095() {
     check(16, 64, 1023, true);
+}
+
+/// One array of 1024 entries by `u_i`: read through the TMU.
+#[test]
+fn dynamic_index_in_one_1024_entry_array() {
+    check(1, 1024, 0, true);
+    check(1, 1024, 700, true);
+    check(1, 1024, 1023, true);
 }

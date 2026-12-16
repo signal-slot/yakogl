@@ -211,8 +211,11 @@
 //!   configuration from the stream) retires the access: a write when TMUD
 //!   came first, else a read whose word LDTMU takes. Only the two
 //!   configurations Mesa uses for them (0xffffffff, per-pixel; 0xffffff7f,
-//!   per-quad) and one 32-bit word per lane, at 4-byte-aligned addresses;
-//!   a read of an address nothing wrote is refused. TIDX reads
+//!   per-quad) and one 32-bit word per lane, at 4-byte-aligned addresses.
+//!   A read takes the word the program wrote there, else the word of the
+//!   caller's [`Env::memory`] (what the driver put in memory before the
+//!   run: the uniform array copy a QUNIFORM_STORAGE_ADDR word points at);
+//!   a read of an address neither holds is refused. TIDX reads
 //!   [`Env::thread`]; EIDX the lane number.
 //!
 //! Unmodelled: derivatives (unless [`Env::quads`] assumes a quad layout),
@@ -291,7 +294,8 @@ pub use crate::shaderc::online::texref::Sampler;
 /// returns.
 pub use crate::shaderc::online::texref::Texture;
 
-/// What a run may read besides its inputs: LDUNIFA's memory and the
+/// What a run may read besides its inputs: the memory LDUNIFA and TMU
+/// general reads take ([`Region`]), and the
 /// textures, by the index P0 carries, and the samplers, by the index P1
 /// carries (a texture with no sampler entry samples NEAREST, its own
 /// minification filter, CLAMP_TO_EDGE: `Sampler::of`); and the QPU thread
@@ -339,8 +343,8 @@ pub struct Env {
     pub compare: Vec<Option<crate::shaderc::online::texref::CompareFunc>>,
 }
 
-/// A piece of memory LDUNIFA can read: 32-bit words from `base` on (a byte
-/// address), `None` where nothing defined is stored.
+/// A piece of memory LDUNIFA and a TMU general read can read: 32-bit words
+/// from `base` on (a byte address), `None` where nothing defined is stored.
 #[derive(Clone, Debug)]
 pub struct Region {
     pub base: u32,
@@ -870,6 +874,14 @@ impl Machine<'_> {
         Ok(())
     }
 
+    /// The defined word of [`Env::memory`] at the byte address `addr`.
+    fn memory_word(&self, addr: u32) -> Option<u32> {
+        self.env.memory.iter().find_map(|r| {
+            let off = addr.checked_sub(r.base)? as usize / 4;
+            r.words.get(off).copied().flatten()
+        })
+    }
+
     /// One LDUNIFA read: the word at the UNIFA address, which then moves on
     /// by 4 bytes.
     fn ldunifa(&mut self, what: &str) -> R<u32> {
@@ -882,11 +894,7 @@ impl Machine<'_> {
         if addr % 4 != 0 {
             return unmodelled(format!("{what}: LDUNIFA at the unaligned address {addr:#x}"));
         }
-        let word = self.env.memory.iter().find_map(|r| {
-            let off = addr.checked_sub(r.base)? as usize / 4;
-            r.words.get(off).copied()
-        });
-        let Some(Some(v)) = word else {
+        let Some(v) = self.memory_word(addr) else {
             return unmodelled(format!("{what}: LDUNIFA at {addr:#x}, where no defined word is"));
         };
         self.unifa = Some((at, addr.wrapping_add(4)));
@@ -965,10 +973,13 @@ impl Machine<'_> {
                 }
                 let mut word = [0; LANES];
                 for l in 0..LANES {
-                    word[l] = match self.scratch.get(&addr[l]) {
-                        Some(v) => *v,
+                    word[l] = match self.scratch.get(&addr[l]).copied().or_else(|| self.memory_word(addr[l])) {
+                        Some(v) => v,
                         None => {
-                            return unmodelled(format!("{what}: a TMU read of {:#x}, which nothing wrote", addr[l]))
+                            return unmodelled(format!(
+                                "{what}: a TMU read of {:#x}, which nothing wrote and no Env::memory region holds",
+                                addr[l]
+                            ))
                         }
                     };
                 }

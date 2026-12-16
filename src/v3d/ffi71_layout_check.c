@@ -138,6 +138,7 @@ _Static_assert(V3D_QUNIFORM_CONSTANT == 0 && V3D_QUNIFORM_UNIFORM == 1 &&
 _Static_assert(V3D_QUNIFORM_FB_WPOS_Y_SCALE == 0x10000 && V3D_QUNIFORM_FB_WPOS_Y_OFFSET == 0x10001 &&
 		       V3D_QUNIFORM_FB_PNTC_Y_SCALE == 0x10002 && V3D_QUNIFORM_FB_PNTC_Y_OFFSET == 0x10003,
 	       "our own gl_FragCoord.y / gl_PointCoord.y contents");
+_Static_assert(V3D_QUNIFORM_STORAGE_ADDR == 0x10004, "our own uniform storage address contents");
 _Static_assert(V3D_MAX_ATTRS == 16, "V3D_MAX_ATTRS");
 _Static_assert(V3D_COMPARE_FUNC_NEVER == 0 && V3D_COMPARE_FUNC_LESS == 1 &&
 		       V3D_COMPARE_FUNC_EQUAL == 2 && V3D_COMPARE_FUNC_LEQUAL == 3 &&

@@ -129,7 +129,18 @@ pub enum SOp {
     },
     /// Lane `lane` (r, g, b, a) of the look-up `tex[0]`, of the sampler's
     /// result type `ret` (a float, or an integer sampler's raw integer).
+    /// Lane 0 of a [`SOp::MemLoad`] (`ret` [`TexRet::Uint`]) is its word.
     TexLane { tex: [S; 1], lane: u8, ret: TexRet },
+    /// The GPU address of the stage's uniform storage words `[start, start +
+    /// len)` (dword indices into the uniform block): a word of the uniform
+    /// stream the driver fills (select.rs QUNIFORM_STORAGE_ADDR).
+    StorageAddr { start: u16, len: u16 },
+    /// One 32-bit word per lane read from memory at the lane's byte address
+    /// `addr[0]` by a TMU general read (select.rs: a TMUA write, then one
+    /// `ldtmu`; Mesa's ntq_emit_tmu_general for a load). Its word is read
+    /// through [`SOp::TexLane`] lane 0, as a look-up's 32-bit word is. Only
+    /// made for an address inside a [`SOp::StorageAddr`] copy.
+    MemLoad { addr: [S; 1] },
     /// The width (`lane` 0), height (1) or depth (2) of the base level of the
     /// texture at sampler binding `sampler`, or its layer count (3), an
     /// integer: a word of the uniform stream the driver fills (Mesa's
@@ -199,6 +210,7 @@ impl SOp {
                 &srcs[..tex_operands(*cube || *layer || *vol, *bias || *lod, *shadow)]
             }
             SOp::TexLane { tex, .. } => tex,
+            SOp::MemLoad { addr } => addr,
             SOp::Phi { init } => init,
             SOp::PhiNext { ops } => ops,
             SOp::LoopEnd { exit, has_exit: true, .. } => exit,
@@ -510,6 +522,16 @@ struct Walk<'m, 'a> {
     /// `if` (a branch arm may be skipped, a select arm runs on every path),
     /// and inside a kept loop nested in another.
     break_to: Option<BreakTo<'a>>,
+}
+
+/// An [`Op::LoadUniformIdx`]'s array: `len` elements of `comps` components,
+/// element k at dword `base_dw + k * stride_dw` of the uniform block.
+#[derive(Clone, Copy)]
+struct UniformArray {
+    base_dw: usize,
+    stride_dw: usize,
+    len: usize,
+    comps: usize,
 }
 
 /// What a `break` of a counted loop checks before it becomes a branch
@@ -1053,6 +1075,92 @@ impl<'m, 'a> Walk<'m, 'a> {
         self.push(a, SOp::Alu(AluOp::Bcsel, [c, t, e]))
     }
 
+    /// [`Op::LoadUniformIdx`] of a short array: every element loaded as a
+    /// plain uniform, and `idx` picks one per lane (a chain of selects).
+    fn uniform_array_selected(&mut self, a: &Arena<'a>, u: UniformArray, idx: S) -> Result<[Option<S>; 4], PrepError> {
+        let mut out = [None; 4];
+        let last = (u.len - 1) as u32;
+        for (c, o) in out.iter_mut().enumerate().take(u.comps) {
+            let mut v = None;
+            for k in 0..u.len {
+                let dw = u.base_dw + k * u.stride_dw + c;
+                if dw >= self.m.uniform_dwords as usize {
+                    return Err(PrepError::UniformOutOfBlock);
+                }
+                let e = self.push(a, SOp::Uniform(dw as u16))?;
+                v = Some(match v {
+                    None => e,
+                    Some(prev) => {
+                        let kk = k as u32;
+                        /* the last element: i > len - 2; the others: i == k */
+                        let cond = if kk == last {
+                            let below = self.push(a, SOp::Const(kk - 1))?;
+                            self.op2(a, AluOp::Ilt, below, idx)?
+                        } else {
+                            let kc = self.push(a, SOp::Const(kk))?;
+                            self.op2(a, AluOp::Ieq, idx, kc)?
+                        };
+                        self.sel(a, cond, e, prev)?
+                    }
+                });
+            }
+            *o = v;
+        }
+        Ok(out)
+    }
+
+    /// [`Op::LoadUniformIdx`] of an array too long to select from: read
+    /// from a copy of its storage words in GPU memory (Mesa's ntq_emit_tmu_general for a
+    /// load_ubo whose offset differs between lanes, nir_to_vir.c:3576-3584;
+    /// issue #29117). The driver copies the words `[base, base + span)` and gives their
+    /// address ([`SOp::StorageAddr`]); `span` ends at the last element's
+    /// last component read. The index is clamped as the select chain does
+    /// (ir.md: element 0 for i <= 0, the last for i >= len - 1, signed), so
+    /// every address is inside the copy whatever the index: lane address =
+    /// copy + clamp(i) * stride * 4 + c * 4, and one TMU read of one word
+    /// per component.
+    fn uniform_array_from_memory(
+        &mut self,
+        a: &Arena<'a>,
+        u: UniformArray,
+        idx: S,
+    ) -> Result<[Option<S>; 4], PrepError> {
+        let end = u.base_dw + (u.len - 1) * u.stride_dw + u.comps;
+        if end > self.m.uniform_dwords as usize {
+            return Err(PrepError::UniformOutOfBlock);
+        }
+        let (Ok(start), Ok(span)) = (u16::try_from(u.base_dw), u16::try_from(end - u.base_dw)) else {
+            return Err(PrepError::UniformOutOfBlock);
+        };
+        let copy = self.push(a, SOp::StorageAddr { start, len: span })?;
+        let zero = self.push(a, SOp::Const(0))?;
+        let last = self.push(a, SOp::Const((u.len - 1) as u32))?;
+        let i = self.op2(a, AluOp::Imin, idx, last)?;
+        let i = self.op2(a, AluOp::Imax, i, zero)?;
+        /* bytes per element: a shift for a power of two (a vec4's 16) */
+        let bytes = (u.stride_dw * 4) as u32;
+        let off = if bytes.is_power_of_two() {
+            let sh = self.push(a, SOp::Const(bytes.trailing_zeros()))?;
+            self.op2(a, AluOp::Ishl, i, sh)?
+        } else {
+            let b = self.push(a, SOp::Const(bytes))?;
+            self.op2(a, AluOp::Imul, i, b)?
+        };
+        let at = self.op2(a, AluOp::Iadd, copy, off)?;
+        let mut out = [None; 4];
+        for (c, o) in out.iter_mut().enumerate().take(u.comps) {
+            let addr = if c == 0 {
+                at
+            } else {
+                let cb = self.push(a, SOp::Const(c as u32 * 4))?;
+                self.op2(a, AluOp::Iadd, at, cb)?
+            };
+            let load = self.push(a, SOp::MemLoad { addr: [addr] })?;
+            *o = Some(self.push(a, SOp::TexLane { tex: [load], lane: 0, ret: TexRet::Uint })?);
+        }
+        Ok(out)
+    }
+
     /// The high 32 bits of the unsigned 64-bit product (nir_lower_alu.c,
     /// umul_high under lower_mul_high: Hacker's Delight, Figure 8-2).
     fn umul_high(&mut self, a: &Arena<'a>, x: S, y: S) -> Result<S, PrepError> {
@@ -1443,41 +1551,21 @@ impl<'m, 'a> Walk<'m, 'a> {
              * i == k, the last for i >= len - 1 (eval.rs clamps the same way).
              * Right for an index that differs between lanes too, and needs no
              * UNIFA / QUNIFORM_UBO_ADDR (Mesa's path for a uniform index,
-             * which reads its address from lane 0). Bounded by name. */
+             * which reads its address from lane 0). Bounded: a longer array
+             * is read from memory ([`Walk::uniform_array_from_memory`]). */
             Op::LoadUniformIdx { base_dw, stride_dw, len, index, comps } => {
                 const MAX_SELECTED: usize = 256;
                 let (len, comps) = (len as usize, (comps as usize).min(4));
-                if len == 0 || len * comps > MAX_SELECTED {
-                    return Err(PrepError::NotYet("a uniform array too long to select from (no ldunifa yet)"));
+                if len == 0 {
+                    return Err(PrepError::NotYet("an indexed uniform array of no element"));
                 }
                 let idx = self.src(index, 0)?;
-                let last = (len - 1) as u32;
-                for (c, o) in out.iter_mut().enumerate().take(comps) {
-                    let mut v = None;
-                    for k in 0..len {
-                        let dw = base_dw as usize + k * stride_dw as usize + c;
-                        if dw >= self.m.uniform_dwords as usize {
-                            return Err(PrepError::UniformOutOfBlock);
-                        }
-                        let e = self.push(a, SOp::Uniform(dw as u16))?;
-                        v = Some(match v {
-                            None => e,
-                            Some(prev) => {
-                                let kk = k as u32;
-                                /* the last element: i > len - 2; the others: i == k */
-                                let cond = if kk == last {
-                                    let below = self.push(a, SOp::Const(kk - 1))?;
-                                    self.op2(a, AluOp::Ilt, below, idx)?
-                                } else {
-                                    let kc = self.push(a, SOp::Const(kk))?;
-                                    self.op2(a, AluOp::Ieq, idx, kc)?
-                                };
-                                self.sel(a, cond, e, prev)?
-                            }
-                        });
-                    }
-                    *o = v;
-                }
+                let array = UniformArray { base_dw: base_dw as usize, stride_dw: stride_dw as usize, len, comps };
+                out = if len * comps > MAX_SELECTED {
+                    self.uniform_array_from_memory(a, array, idx)?
+                } else {
+                    self.uniform_array_selected(a, array, idx)?
+                };
             }
             /* A 2D look-up (femtovg's texture2D, texture2DProj and their bias
              * forms): the lookup and its four lanes. Projection divides s and
@@ -2163,7 +2251,7 @@ impl<'m, 'a> Walk<'m, 'a> {
                 continue;
             }
             match ops[i] {
-                SOp::Const(_) | SOp::Uniform(_) => {}
+                SOp::Const(_) | SOp::Uniform(_) | SOp::StorageAddr { .. } => {}
                 /* a loop-carried lane of a local every value of which is
                  * uniform (uniform_locals) */
                 SOp::Phi { .. }
@@ -2188,7 +2276,7 @@ impl<'m, 'a> Walk<'m, 'a> {
     /// branch), counted, and taken back out. Moves are not counted
     /// (negation and absolute value become input modifiers), as Mesa does
     /// not count its move-like operations. The flag says whether an arm
-    /// holds a look-up.
+    /// holds a look-up or a TMU read ([`SOp::MemLoad`]).
     ///
     /// Also returns the work both arms do alike, to go before the branch
     /// ([`Walk::hoist_common`]): each else-arm operation equal to a then-arm
@@ -2233,7 +2321,7 @@ impl<'m, 'a> Walk<'m, 'a> {
                 matches!(o, SOp::Fsub(_)) || matches!(o, SOp::Alu(op, _) if !matches!(op, AluOp::Fneg | AluOp::Fabs))
             })
             .count();
-        let look_up = self.ops.as_slice()[n0..].iter().any(|o| matches!(o, SOp::Tex { .. }));
+        let look_up = self.ops.as_slice()[n0..].iter().any(|o| matches!(o, SOp::Tex { .. } | SOp::MemLoad { .. }));
         let common = self.common_work(a, n0, n1)?;
         while self.ops.len() > n0 {
             self.ops.pop();
@@ -2582,6 +2670,7 @@ fn compact<'a>(ops: &[SOp], roots: &mut [S], a: &Arena<'a>) -> Result<&'a [SOp],
             }
             SOp::Fsub(s) => SOp::Fsub(s.map(|x| S(map[x.0 as usize]))),
             SOp::TexLane { tex, lane, ret } => SOp::TexLane { tex: [S(map[tex[0].0 as usize])], lane, ret },
+            SOp::MemLoad { addr } => SOp::MemLoad { addr: [S(map[addr[0].0 as usize])] },
             SOp::Phi { init } => SOp::Phi { init: [S(map[init[0].0 as usize])] },
             SOp::PhiNext { ops } => SOp::PhiNext { ops: [S(map[ops[0].0 as usize]), S(map[ops[1].0 as usize])] },
             SOp::LoopEnd { count, exit, has_exit } => {
@@ -2610,6 +2699,7 @@ fn position_free(op: &SOp) -> bool {
         SOp::Const(_)
             | SOp::Undef
             | SOp::Uniform(_)
+            | SOp::StorageAddr { .. }
             | SOp::TexSizeWord { .. }
             | SOp::Varying { .. }
             | SOp::Attr { .. }
@@ -2622,6 +2712,32 @@ fn position_free(op: &SOp) -> bool {
 fn refuse_undef(ops: &[SOp]) -> Result<(), PrepError> {
     if ops.contains(&SOp::Undef) {
         return Err(PrepError::NotYet(UNDEFINED_READ));
+    }
+    Ok(())
+}
+
+/// The refusal for a fragment shader with a [`SOp::MemLoad`] and a
+/// derivative.
+pub const HELPER_LOAD: &str =
+    "a per-lane read of a long uniform array in a fragment shader that takes a derivative (no per-quad TMU read)";
+
+/// A fragment shader's [`SOp::MemLoad`] is a per-pixel TMU read (TMUA's
+/// default configuration), which gives no word in a helper lane (a lane of
+/// the quad the primitive does not cover). Mesa reads per pixel only a load
+/// whose value no derivative needs (ACCESS_SKIP_HELPERS, nir_to_vir.c
+/// :654-664) and per quad otherwise (TMUAU with a configuration uniform,
+/// which this back end does not select). So a fragment shader that has
+/// both such a read and a derivative (`dFdx`, `dFdy`, or a look-up at an
+/// implicit level of detail, which the TMU takes from the quad's
+/// coordinates) is refused by name, never run with undefined helper lanes.
+fn refuse_helper_loads(ops: &[SOp]) -> Result<(), PrepError> {
+    let derivative = |o: &SOp| match *o {
+        SOp::Alu(AluOp::Fddx | AluOp::Fddy, _) => true,
+        SOp::Tex { lod, fetch, .. } => !lod && !fetch,
+        _ => false,
+    };
+    if ops.iter().any(|o| matches!(o, SOp::MemLoad { .. })) && ops.iter().any(derivative) {
+        return Err(PrepError::NotYet(HELPER_LOAD));
     }
     Ok(())
 }
@@ -2684,6 +2800,7 @@ pub fn prepare_fragment_with<'a>(
     });
     let ops = compact(w.ops.as_slice(), &mut roots[..n], a)?;
     refuse_undef(ops)?;
+    refuse_helper_loads(ops)?;
     let color: [[S; 4]; MAX_RTS] = core::array::from_fn(|rt| core::array::from_fn(|lane| roots[4 * rt + lane]));
     let discard = discard_root.map(|r| roots[r]);
     let depth = depth_root.map(|r| roots[r]);
@@ -3411,6 +3528,76 @@ mod tests {
             assert!(w[1].starts_with("sel(Flt(") && w[1].ends_with(", 0.75, 0.125)"), "{w:?}");
         })
         .unwrap();
+    }
+
+    /// The prepared ops of `v = p[int(a)]`, `p` a plain `uniform vec4[len]`,
+    /// for the four lanes of `v`. GLSL ES 1.00, so a build that reports
+    /// ES 2.0 runs it too; a uniform block's array takes the same path
+    /// (tests/v3d_ubo_tmu_sim.rs, ES 3.0 builds).
+    fn indexed_array_read<R>(len: usize, f: impl FnOnce(&[SOp], [S; 4]) -> R) -> R {
+        let src = format!(
+            "uniform highp vec4 p[{len}];\nattribute highp vec4 a_position;\nattribute highp float a;\n\
+             varying highp vec4 v;\nvoid main() {{ gl_Position = a_position; v = p[int(a)]; }}"
+        );
+        store::with_scratch(|ar| {
+            let m = lower::compile_to_ir(ar, Stage::Vertex, ar.alloc_str(&src).unwrap()).map_err(|e| e.msg).unwrap();
+            let p = prepare_vertex(&m.module, &[(0, 0), (0, 1), (0, 2), (0, 3)], ar).unwrap();
+            f(p.ops, core::array::from_fn(|c| p.varyings[c].unwrap()))
+        })
+        .unwrap()
+    }
+
+    /// An array longer than the select takes is read from the driver's copy
+    /// of its words: the copy's address, the index clamped to [0, len - 1]
+    /// (signed), times 16 bytes, plus 4 bytes per component, and one TMU
+    /// read per component whose word is the lane.
+    #[test]
+    fn a_long_uniform_array_is_read_from_its_copy() {
+        indexed_array_read(128, |ops, v| {
+            let op = |x: S| ops[x.0 as usize];
+            let alu = |x: S, want: AluOp| match op(x) {
+                SOp::Alu(o, s) if o == want => s,
+                other => panic!("{want:?} expected, {other:?}"),
+            };
+            let konst = |x: S| match op(x) {
+                SOp::Const(c) => c,
+                other => panic!("a constant expected, {other:?}"),
+            };
+            let mut addr0 = None;
+            for (c, &lane) in v.iter().enumerate() {
+                let SOp::TexLane { tex: [load], lane: 0, ret: TexRet::Uint } = op(lane) else {
+                    panic!("component {c}: {:?}", op(lane))
+                };
+                let SOp::MemLoad { addr: [at] } = op(load) else { panic!("component {c}: {:?}", op(load)) };
+                if c == 0 {
+                    addr0 = Some(at);
+                    continue;
+                }
+                let [base, off, _] = alu(at, AluOp::Iadd);
+                assert_eq!(Some(base), addr0, "component {c} is the element's address plus 4c");
+                assert_eq!(konst(off), 4 * c as u32);
+            }
+            let [copy, off, _] = alu(addr0.unwrap(), AluOp::Iadd);
+            assert_eq!(op(copy), SOp::StorageAddr { start: 0, len: 512 }, "the whole array, once");
+            let [i, sh, _] = alu(off, AluOp::Ishl);
+            assert_eq!(konst(sh), 4, "16 bytes an element");
+            let [i, zero, _] = alu(i, AluOp::Imax);
+            assert_eq!(konst(zero), 0);
+            let [idx, last, _] = alu(i, AluOp::Imin);
+            assert_eq!(konst(last), 127);
+            assert!(matches!(op(idx), SOp::Alu(AluOp::F2i, _)), "the index: {:?}", op(idx));
+            assert_eq!(ops.iter().filter(|o| matches!(o, SOp::StorageAddr { .. })).count(), 1);
+            assert_eq!(ops.iter().filter(|o| matches!(o, SOp::MemLoad { .. })).count(), 4);
+        });
+    }
+
+    /// 64 vec4 (256 components) is still the select chain: no copy, no read.
+    #[test]
+    fn a_short_uniform_array_is_still_selected() {
+        indexed_array_read(64, |ops, _| {
+            assert!(!ops.iter().any(|o| matches!(o, SOp::StorageAddr { .. } | SOp::MemLoad { .. })), "{ops:?}");
+            assert_eq!(ops.iter().filter(|o| matches!(o, SOp::Uniform(_))).count(), 256);
+        });
     }
 
     #[test]
