@@ -37,16 +37,26 @@
 //! the quotient's xyz and a 2D one its xy; the instruction reads what the
 //! sampler's shape needs.
 //!
-//! # Not selected: the gradient and offset hand-ons
+//! # The offset hand-on
 //!
-//! `textureProjGrad` and the `textureProj*Offset` forms are the divide and
-//! then a gradient or an offset look-up. The gradient and offset families
-//! ([`Sel::tex_grad`], [`Sel::tex_offset`]) take the whole `Op::Tex` and read
-//! its coordinate as an IR value, and the quotient is a register of this
-//! selection, not an IR value; so there is no way yet to hand it on, and
-//! these forms are refused by name ([`PROJ_HAND_ON_NOT_SELECTED`]) rather
-//! than handed on undivided. Handing them on needs an entry in each family
-//! that takes the coordinate as a selected operand.
+//! The `textureProj*Offset` forms (`textureProjOffset`, `textureProjLodOffset`,
+//! `textureProjGradOffset`) are the divide and then an offset look-up, in
+//! Mesa's pass order (`nir_lower_tex` `lower_txp` before etnaviv's offset
+//! passes). The quotient is a register of this selection, not an IR value,
+//! so it goes to the offset family through [`Sel::tex_offset_at`], the entry
+//! that takes the coordinate as a selected operand; that family moves it by
+//! the offset and emits the form's instruction (`textureProjGradOffset`'s
+//! `texldd` included, with the gradients as written: they are the
+//! derivatives of the divided coordinate already).
+//!
+//! # Not selected: the gradient hand-on
+//!
+//! `textureProjGrad` (no offset) is the divide and then a gradient look-up.
+//! The gradient family ([`Sel::tex_grad`]) does not select yet and takes the
+//! whole `Op::Tex`, reading its coordinate as an IR value; so this form is
+//! refused by name ([`PROJ_HAND_ON_NOT_SELECTED`]) rather than handed on
+//! undivided. Handing it on needs an entry in that family that takes the
+//! coordinate as a selected operand, as the offset family has.
 
 use super::super::ir;
 use super::super::vivante::alloc::{OpType, SelDst, SelInstr, SelSrc, Tex, VReg};
@@ -58,11 +68,10 @@ use super::{Sel, SelectError};
 /// a sampler other than 2D or 3D, or a fetch. GLSL ES 3.00 has neither.
 pub(super) const PROJ_NOT_SELECTED: &str = "a GC7000 projective look-up (textureProj) is not selected yet";
 
-/// The refusal of a projective look-up that would go on to the gradient or
-/// the offset family: the divided coordinate has no way into either yet
-/// (module comment).
-pub(super) const PROJ_HAND_ON_NOT_SELECTED: &str = "a GC7000 projective look-up with a gradient or an offset \
-                                                    (textureProjGrad, textureProj*Offset) is not selected yet";
+/// The refusal of a projective look-up that would go on to the gradient
+/// family: the divided coordinate has no way into it yet (module comment).
+pub(super) const PROJ_HAND_ON_NOT_SELECTED: &str =
+    "a GC7000 projective look-up with a gradient (textureProjGrad) is not selected yet";
 
 /// The refusal of a level, bias or implicit form the plain path does not
 /// take, and this family's [`Sel::tex_lod`] does not either (a fetch, a
@@ -72,7 +81,8 @@ pub(super) const LOD_NOT_SELECTED: &str =
 
 impl Sel<'_> {
     /// A float, non-shadow look-up with `proj: true`: the divide by lane w,
-    /// then `texld`, `texldb` or `texldl` of the quotient.
+    /// then `texld`, `texldb` or `texldl` of the quotient, or, with an
+    /// offset, the offset family's look-up of it ([`Sel::tex_offset_at`]).
     pub(super) fn tex_proj(&mut self, id: ir::InstrId, op: &ir::Op) -> Result<(), SelectError> {
         let ir::Op::Tex { dim, sampler, coord, lod, offset, .. } = *op else {
             return Err(SelectError::Unsupported(PROJ_NOT_SELECTED));
@@ -80,11 +90,11 @@ impl Sel<'_> {
         if !matches!(dim, ir::TexDim::D2 | ir::TexDim::D3) {
             return Err(SelectError::Unsupported(PROJ_NOT_SELECTED));
         }
-        if offset.is_some() || matches!(lod, ir::TexLod::Grad { .. }) {
-            return Err(SelectError::Unsupported(PROJ_HAND_ON_NOT_SELECTED));
-        }
         if matches!(lod, ir::TexLod::Fetch(_)) {
             return Err(SelectError::Unsupported(PROJ_NOT_SELECTED));
+        }
+        if offset.is_none() && matches!(lod, ir::TexLod::Grad { .. }) {
+            return Err(SelectError::Unsupported(PROJ_HAND_ON_NOT_SELECTED));
         }
         /* A texture instruction applies no source modifier, and neither
          * does the divide here change what `Sel::tex` hands the ES 1.00
@@ -92,6 +102,11 @@ impl Sel<'_> {
         let c = self.src(coord)?;
         let c = self.plain(c)?;
         let q = self.proj_divide(c)?;
+        if offset.is_some() {
+            /* Mesa's order: `lower_txp` divides, then the offset is moved
+             * into the quotient (`tex_offset.rs`, module comment). */
+            return self.tex_offset_at(id, op, q);
+        }
         self.level_lookup(id, sampler, q, lod, PROJ_NOT_SELECTED)
     }
 
