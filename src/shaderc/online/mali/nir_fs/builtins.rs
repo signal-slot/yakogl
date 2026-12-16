@@ -67,7 +67,7 @@ pub(in super::super) fn libm_call(
 
 /// The sources `t` and `x` of atan's `fabs(t) * fsign(x)`, `t` the
 /// `ffma(fabs(u), res, bcsel(..))` of builtin_call.rs `atan`.
-pub(super) fn atan_sign(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option<(ir::Src, ir::Src)> {
+pub(in super::super) fn atan_sign(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option<(ir::Src, ir::Src)> {
     let alu = |s: ir::Src| match m.def(s.val) {
         Some(ir::Op::Alu(op, ss)) => Some((*op, *ss)),
         _ => None,
@@ -165,7 +165,7 @@ pub(super) fn const_square_step(m: &Module<'_>, s: ir::Src) -> bool {
 /// `ffma(fneg(t), N, fmul(eta, I))` with `t` a built-in's scalar step
 /// ([`scalar_step`]): the front end's `refract` (builtin_call.rs), `eta * I
 /// - t * N`.
-pub(super) fn refract_ffma(m: &Module<'_>, s: &[ir::Src; 3]) -> bool {
+pub(in super::super) fn refract_ffma(m: &Module<'_>, s: &[ir::Src; 3]) -> bool {
     scalar_step(m, s[0].val, 0)
         && matches!(m.def(s[0].val), Some(ir::Op::Alu(AluOp::Fneg, _)))
         && matches!(m.def(s[2].val), Some(ir::Op::Alu(AluOp::Fmul, _)))
