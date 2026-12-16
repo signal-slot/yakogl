@@ -656,7 +656,9 @@ fn cube_sampler_words_are_mesas_es2_words() {
             draw(CUBEBIAS_VERT, &cubebias_frag(), &POS4, 4, |p| unsafe {
                 glUniform1i(uniform(p, c"u_sampler"), 0);
                 glUniform1f(uniform(p, c"u_bias"), 1.0);
-                glUniform1f(uniform(p, c"u_ref"), 0.0);
+                /* declared by dEQP's shader but never read: not active (ES 3.0
+                 * 2.12.6), so it has no location */
+                assert_eq!(glGetUniformLocation(p, c"u_ref".as_ptr()), -1, "u_ref is not active");
                 glUniform4f(uniform(p, c"u_colorScale"), 1.0, 1.0, 1.0, 1.0);
                 glUniform4f(uniform(p, c"u_colorBias"), 0.0, 0.0, 0.0, 0.0);
             })

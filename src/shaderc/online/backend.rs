@@ -725,18 +725,17 @@ fn keep_blocks(
     /* The table rows declared as arrays, by name as the members below (a
      * back end filters rows; the V3D program's table holds both stages'). */
     let is_array = |k: usize| rows.iter().flat_map(|r| r.iter()).any(|r| r.is_array && r.name.as_bytes() == name_of(k));
-    let n_arrays = (0..table.len()).filter(|&k| is_array(k)).count();
-    let arrays: &'static [u16] = if n_arrays == 0 {
-        &[]
-    } else {
-        let ka = keep.alloc_filled(n_arrays, 0u16).ok()?;
-        for (d, k) in ka.iter_mut().zip((0..table.len()).filter(|&k| is_array(k))) {
-            *d = k as u16;
-        }
-        ka
-    };
+    let arrays = keep_rows(keep, table.len(), is_array)?;
+    /* The table rows no stage's reflection row of that name uses. Both
+     * stages' rows are asked, so a V3D program's table, which is the
+     * fragment stage's, calls a row used when either stage uses it: never
+     * unused where it is used. A row no reflection row names stays used. */
+    let unused = keep_rows(keep, table.len(), |k| {
+        let mut named = rows.iter().flat_map(|r| r.iter()).filter(|r| r.name.as_bytes() == name_of(k)).peekable();
+        named.peek().is_some() && named.all(|r| !r.used)
+    })?;
     if blocks.is_empty() {
-        return Some(Kept { blocks: ShcBlocks { arrays, ..ShcBlocks::EMPTY }, names });
+        return Some(Kept { blocks: ShcBlocks { arrays, unused, ..ShcBlocks::EMPTY }, names });
     }
     let kb =
         keep.alloc_filled(blocks.len(), ShcBlock { name: "", data_size: 0, first_member: 0, num_members: 0 }).ok()?;
@@ -774,7 +773,25 @@ fn keep_blocks(
         };
     }
     let kb: &'static [ShcBlock] = kb;
-    Some(Kept { blocks: ShcBlocks { blocks: kb, members: km, arrays }, names })
+    Some(Kept { blocks: ShcBlocks { blocks: kb, members: km, arrays, unused }, names })
+}
+
+/// The indices below `n` for which `pick` holds, in the keep region; no
+/// allocation when there are none.
+fn keep_rows(
+    keep: &'static crate::shaderc::online::arena::Arena<'static>,
+    n: usize,
+    pick: impl Fn(usize) -> bool,
+) -> Option<&'static [u16]> {
+    let count = (0..n).filter(|&k| pick(k)).count();
+    if count == 0 {
+        return Some(&[]);
+    }
+    let out = keep.alloc_filled(count, 0u16).ok()?;
+    for (d, k) in out.iter_mut().zip((0..n).filter(|&k| pick(k))) {
+        *d = k as u16;
+    }
+    Some(out)
 }
 
 /// The uniform blocks behind a shader: the online back end's record's, or

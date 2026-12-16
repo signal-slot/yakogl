@@ -109,6 +109,7 @@ pub struct Row {
     pub blocks: Vec<ShcBlock>,
     pub members: Vec<ShcBlockMember>,
     pub arrays: Vec<u16>,
+    pub unused: Vec<u16>,
     pub origin: (Origin, Step),
     code: Vec<u32>,
     uniforms: Vec<ShcUniform>,
@@ -173,6 +174,7 @@ impl Row {
             blocks,
             members,
             arrays: r.blocks.arrays.to_vec(),
+            unused: r.blocks.unused.to_vec(),
             origin,
             code,
             uniforms,
@@ -767,15 +769,16 @@ fn print_map(m: &ShcAttribMap, ident: &str) -> Result<String, String> {
 
 /// `ShcBlocks { ... }` of row `r`: its uniform blocks, inline.
 fn blocks_text(r: &Row) -> String {
-    if r.blocks.is_empty() && r.members.is_empty() && r.arrays.is_empty() {
+    if r.blocks.is_empty() && r.members.is_empty() && r.arrays.is_empty() && r.unused.is_empty() {
         return "ShcBlocks::EMPTY".to_string();
     }
     let list = |v: Vec<String>| if v.is_empty() { "&[]".to_string() } else { format!("&[{}]", v.join(", ")) };
     format!(
-        "ShcBlocks {{ blocks: {}, members: {}, arrays: {} }}",
+        "ShcBlocks {{ blocks: {}, members: {}, arrays: {}, unused: {} }}",
         list(r.blocks.iter().map(print_block).collect()),
         list(r.members.iter().map(print_member).collect()),
         list(r.arrays.iter().map(|a| a.to_string()).collect()),
+        list(r.unused.iter().map(|a| a.to_string()).collect()),
     )
 }
 
@@ -1108,6 +1111,7 @@ mod tests {
             blocks: Vec::new(),
             members: Vec::new(),
             arrays: Vec::new(),
+            unused: Vec::new(),
             origin: (Origin::Alone { src: "a.vert".into() }, Step::Compile),
             code: Vec::new(),
             uniforms: Vec::new(),

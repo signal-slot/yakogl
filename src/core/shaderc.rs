@@ -380,14 +380,29 @@ pub struct ShcBlocks {
     /// an online-compiled shader; empty for a table shader, where
     /// the GL core falls back to `array_len > 1`.
     pub arrays: &'static [u16],
+    /// The uniform table rows the stage declares but never uses: no
+    /// expression names their variable after preprocessing (a use inside an
+    /// `#if` that is not taken is none). ES 3.0 2.12.6 lets such a uniform
+    /// be inactive, and the GL core leaves it out of the active uniforms
+    /// when no stage of the program uses it. The rows themselves stay in
+    /// the table, with their offsets. Known only for a shader our compiler
+    /// made (a record or a precompiled row); empty for an offline table
+    /// shader, whose every row is then active.
+    pub unused: &'static [u16],
 }
 
 impl ShcBlocks {
-    pub const EMPTY: ShcBlocks = ShcBlocks { blocks: &[], members: &[], arrays: &[] };
+    pub const EMPTY: ShcBlocks = ShcBlocks { blocks: &[], members: &[], arrays: &[], unused: &[] };
 
     /// Row `k` of the uniform table is declared as an array.
     pub fn is_array_row(&self, k: usize) -> bool {
         self.arrays.iter().any(|&r| usize::from(r) == k)
+    }
+
+    /// Row `k` of the uniform table is declared and never used
+    /// ([`Self::unused`]).
+    pub fn is_unused_row(&self, k: usize) -> bool {
+        self.unused.iter().any(|&r| usize::from(r) == k)
     }
 
     /// The members of block `b`.

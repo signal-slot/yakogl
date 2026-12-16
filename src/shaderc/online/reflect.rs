@@ -72,6 +72,15 @@ pub struct UniformRow<'a> {
     /// appears at all. Where the two would differ, reporting both is honest
     /// and letting one pass for the other is not.
     pub statically_used: bool,
+    /// The shader mentions the variable this row belongs to in an
+    /// expression after preprocessing: `s` for the row `s.a`, `a` for
+    /// `a[2]`. A static use, which is what ES 3.0 2.12.6 lets a compiler
+    /// call "active". Set on every row. Unlike `statically_used`, it never
+    /// takes a row out of the table (the rows and their offsets are the
+    /// same either way); the online back end lists the rows without it in
+    /// its record (`backend::keep_blocks`, `ShcBlocks::unused`), and the GL
+    /// core leaves those out of the active uniforms.
+    pub used: bool,
     /// The declaration is an array, whatever its length. `float f[1]` is an
     /// array of one element, which glGetActiveUniform names `f[0]` (dEQP's
     /// reference names every array `name[0]`, es2fUniformApiTests.cpp
@@ -589,7 +598,8 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
             StorageQualifier::Uniform => {
                 if ty.base.is_sampler() {
                     let row = sampler_row(name, &ty.base, count, ty.array_len.is_some(), &mut binding, line)?;
-                    samplers.push(a, UniformRow { statically_used: mentions(ast, name), ..row })?;
+                    let used = mentions(ast, name);
+                    samplers.push(a, UniformRow { statically_used: used, used, ..row })?;
                     /* The PowerVR target has no hardware array or 3D texture
                      * indexing: its selection offsets the image address by the
                      * layer in the SHADER, and needs the image's layer count,
@@ -620,11 +630,12 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
                                 array_len: None,
                                 implicit_size: false,
                             };
-                            block_dw = push_block_member(a, &mut uniforms, block_dw, hidden, &fty, 1, line)?;
+                            block_dw = push_block_member(a, &mut uniforms, block_dw, hidden, &fty, 1, line, true)?;
                         }
                     }
                     continue;
                 }
+                let used = mentions(ast, name);
                 if let BaseType::Struct(sname) = ty.base {
                     /* An array of structs is its elements, each flattened
                      * like a lone struct under `name[k]` -- the names GL ES
@@ -646,6 +657,7 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
                                 sname,
                                 line,
                                 0,
+                                used,
                             )?;
                         }
                         continue;
@@ -660,10 +672,11 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
                         sname,
                         line,
                         0,
+                        used,
                     )?;
                     continue;
                 }
-                block_dw = push_block_member(a, &mut uniforms, block_dw, name, &ty, count, line)?;
+                block_dw = push_block_member(a, &mut uniforms, block_dw, name, &ty, count, line, used)?;
             }
             /* A `const` is folded and an unqualified global is internal:
              * neither is part of the shader's interface. */
@@ -684,7 +697,7 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
     if mentions(ast, DEPTH_RANGE) {
         let fty = TypeSpec { base: BaseType::Float, precision: Precision::High, array_len: None, implicit_size: false };
         for m in DEPTH_RANGE_MEMBERS {
-            block_dw = push_block_member(a, &mut uniforms, block_dw, m, &fty, 1, 0)?;
+            block_dw = push_block_member(a, &mut uniforms, block_dw, m, &fty, 1, 0, true)?;
         }
     }
 
@@ -712,7 +725,8 @@ pub const DEPTH_RANGE_MEMBERS: [&str; 3] = crate::shaderc::SHC_DEPTH_RANGE_ROWS;
 /// struct -- which was refused as "a nested struct is not reflected" until
 /// 2026-09-23 (dEQP linkage.uniform_struct_partial_vec4_struct). The rows
 /// are the leaves; an intermediate struct has no row of its own, as GL has
-/// no location for one. Returns the new block size.
+/// no location for one. `used` is the struct variable's static use, which
+/// every row of it takes ([`UniformRow::used`]). Returns the new block size.
 #[allow(clippy::too_many_arguments)]
 fn push_struct_members<'a>(
     a: &Arena<'a>,
@@ -724,6 +738,7 @@ fn push_struct_members<'a>(
     sname: &'a str,
     line: u32,
     depth: u32,
+    used: bool,
 ) -> R<'a, u32> {
     /* A struct cannot contain itself (a member's type must already be
      * declared), so the depth is bounded by the unit; this bounds the stack
@@ -753,6 +768,7 @@ fn push_struct_members<'a>(
                         inner,
                         m.line,
                         depth + 1,
+                        used,
                     )?;
                 }
                 continue;
@@ -767,6 +783,7 @@ fn push_struct_members<'a>(
                 inner,
                 m.line,
                 depth + 1,
+                used,
             )?;
             continue;
         }
@@ -777,17 +794,18 @@ fn push_struct_members<'a>(
         if m.ty.base.is_sampler() {
             let mcount = array_len(ast, &m.ty, m.name, m.line)?;
             let row = sampler_row(full, &m.ty.base, mcount, m.ty.array_len.is_some(), samplers.1, m.line)?;
-            samplers.0.push(a, row)?;
+            samplers.0.push(a, UniformRow { used, ..row })?;
             continue;
         }
         let mcount = array_len(ast, &m.ty, m.name, m.line)?;
-        block_dw = push_block_member(a, out, block_dw, full, &m.ty, mcount, m.line)?;
+        block_dw = push_block_member(a, out, block_dw, full, &m.ty, mcount, m.line, used)?;
     }
     Ok(block_dw)
 }
 
-/// Place one non-sampler uniform in the std430 block; returns the new block
-/// size.
+/// Place one non-sampler uniform in the std430 block, `used` as
+/// [`UniformRow::used`]; returns the new block size.
+#[allow(clippy::too_many_arguments)]
 fn push_block_member<'a>(
     a: &Arena<'a>,
     out: &mut AVec<'a, UniformRow<'a>>,
@@ -796,6 +814,7 @@ fn push_block_member<'a>(
     ty: &TypeSpec<'a>,
     count: u32,
     line: u32,
+    used: bool,
 ) -> R<'a, u32> {
     let Some((size, align, gl_type)) = type_layout(&ty.base) else {
         return Err(Error::new(line, name, "unsupported uniform type"));
@@ -823,6 +842,7 @@ fn push_block_member<'a>(
             binding: 0,
             inner: 1,
             statically_used: true,
+            used,
             is_array: ty.array_len.is_some(),
         },
     )?;
@@ -1134,6 +1154,7 @@ fn sampler_row<'a>(
         binding: fit_u8(*next, line, name)?,
         inner: 1,
         statically_used: true,
+        used: true,
         is_array,
     };
     *next += count;
@@ -1639,6 +1660,41 @@ mod tests {
         assert_eq!(r.uniform_dwords, 4);
         let used: std::vec::Vec<bool> = r.uniforms.iter().map(|u| u.statically_used).collect();
         assert_eq!(used, [true, true, false], "s1 is declared and never mentioned");
+    }
+
+    /// `used` is the static use of the variable a row belongs to, on every
+    /// row: a struct's members and an array's row take their variable's, a
+    /// use under an `#ifdef` that is not taken is none, and an unused row
+    /// keeps its place in the block (the offsets do not move).
+    #[test]
+    fn every_row_says_whether_its_variable_is_used() {
+        let mut buf = [0u8; 1 << 18];
+        let r = ok(
+            &mut buf,
+            "struct L { vec3 c; float k; };\n\
+             uniform float u_dead;\nuniform L u_light;\nuniform L u_off;\nuniform vec2 u_arr[2];\n\
+             uniform float u_ifdef;\nuniform sampler2D u_tex;\n\
+             void main() {\n\
+             #ifdef NOT_DEFINED\n\
+             float x = u_ifdef;\n\
+             #endif\n\
+             vec4 y = vec4(u_light.c, u_arr[1].x) + texture2D(u_tex, vec2(0.0));\n\
+             }",
+        );
+        let used: std::vec::Vec<(&str, u16, bool)> = r.uniforms.iter().map(|u| (u.name, u.dword_off, u.used)).collect();
+        assert_eq!(
+            used,
+            [
+                ("u_dead", 0, false),
+                ("u_light.c", 4, true),
+                ("u_light.k", 7, true),
+                ("u_off.c", 8, false),
+                ("u_off.k", 11, false),
+                ("u_arr", 12, true),
+                ("u_ifdef", 16, false),
+                ("u_tex", NO_BLOCK, true),
+            ]
+        );
     }
 
     #[test]
