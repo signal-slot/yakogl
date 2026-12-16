@@ -81,6 +81,9 @@ struct ProgLocation {
     /// one array per member ("A.B[0].C", `inner` elements per struct): the
     /// array a location of it addresses is the member's own inner array.
     flattened: bool,
+    /// A stage that declares the uniform uses it (`ShcBlocks::unused`).
+    /// Only the link reads it: `build_locations` keeps the active entries.
+    active: bool,
 }
 
 /// The table a link builds (`build_locations`), one per context: committed
@@ -1253,6 +1256,16 @@ fn check_uniform_packing(vs: &ShcShader, fs: &ShcShader, log: &mut [u8; INFO_LOG
 
 /// Merge the two stages' reflection into the program's location table. A
 /// uniform declared in both stages must agree in type and size (GL link rule).
+///
+/// The table holds the ACTIVE uniforms only (ES 3.0 2.12.6: "actually
+/// accessed when the executable code is executed"), here the ones a stage
+/// that declares them uses ([`shaderc::ShcBlocks::unused`] says which rows
+/// are not used). A uniform no stage uses has no location, no index and no
+/// share of GL_ACTIVE_UNIFORM_MAX_LENGTH, and glGetUniformLocation answers
+/// -1 for it. three.js sets every active uniform at every draw, and the
+/// names it declares for code under `#if`s that are not taken cost it a
+/// uniform call each (#29062). The rule checks above still see every
+/// declared row: a type clash is a link error whether used or not.
 fn build_locations(p: &mut GlProgram, tab: &mut ProgLocTable, log: &mut [u8; INFO_LOG_SIZE]) -> i32 {
     tab.count = 0;
     for st in 0..2u8 {
@@ -1302,10 +1315,12 @@ fn build_locations(p: &mut GlProgram, tab: &mut ProgLocTable, log: &mut [u8; INF
                     l.ref_index = i as u16;
                     l.vs_off = -1;
                     l.fs_off = -1;
+                    l.active = false;
                     k
                 }
             };
             let l = &mut tab.u[k];
+            l.active |= !blocks.is_unused_row(i);
             if st == 0 {
                 l.vs_off = off;
             } else {
@@ -1349,6 +1364,15 @@ fn build_locations(p: &mut GlProgram, tab: &mut ProgLocTable, log: &mut [u8; INF
             }
         }
     }
+    /* Keep the active entries, in order: the indices stay dense. */
+    let mut kept = 0usize;
+    for k in 0..tab.count as usize {
+        if tab.u[k].active {
+            tab.u[kept] = tab.u[k];
+            kept += 1;
+        }
+    }
+    tab.count = kept as u16;
     p.fs_sampler_unit = [0; CAP_SAMPLERS];
     p.vs_sampler_unit = [0; CAP_SAMPLERS];
     0
@@ -4011,6 +4035,124 @@ mod tests {
             /* and a lone value still refuses one */
             glUniform1fv(glGetUniformLocation(p, c"g".as_ptr()), 2, two.as_ptr());
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
+        }
+    }
+
+    /// A uniform no stage uses is not active (ES 3.0 2.12.6, #29062): it is
+    /// not counted, listed or measured, and its location is -1. One stage's
+    /// use makes a uniform active even when the other stage declares it and
+    /// does not use it. A use under an `#ifdef` that is not taken is no use:
+    /// three.js declares `modelMatrix`, `viewMatrix` and others in every
+    /// prefix and reads them only under such `#if`s, then sets every active
+    /// uniform at every draw. A struct is active as a whole when its
+    /// variable is used, and an array by its name.
+    ///
+    /// Revert check: make every location entry active in
+    /// `build_locations` (`l.active = true`) and the count is 11, not 6,
+    /// the dead names have locations, and the longest name is the unused
+    /// one.
+    #[cfg(feature = "shaderc-online")]
+    #[test]
+    fn a_uniform_no_stage_uses_is_not_active() {
+        struct BackEnd(*const crate::shaderc::ShcBackend);
+        impl Drop for BackEnd {
+            fn drop(&mut self) {
+                // SAFETY: restoring what was saved, under the suite's guard.
+                unsafe { crate::shaderc::g_shaderc = self.0 };
+            }
+        }
+        let gl = TestGl::new(16, 16);
+        // SAFETY: the guard serialises the suite; the restorer puts it back.
+        let _be = BackEnd(unsafe { crate::shaderc::g_shaderc });
+        // SAFETY: as above; a static table pointer.
+        unsafe { crate::shaderc::g_shaderc = &crate::shaderc::online::SHC_ONLINE };
+        let vs = CString::new(
+            "attribute vec4 a_pos;\n\
+             uniform mat4 u_mvp;\n\
+             uniform mat4 u_model;\n\
+             uniform vec4 u_tint;\n\
+             uniform float u_ifdef;\n\
+             void main() {\n\
+             #ifdef NOT_DEFINED\n\
+             gl_Position = a_pos * u_ifdef;\n\
+             #else\n\
+             gl_Position = u_mvp * a_pos;\n\
+             #endif\n\
+             }\n",
+        )
+        .unwrap();
+        let fs = CString::new(
+            "precision mediump float;\n\
+             struct L { vec3 c; float k; };\n\
+             uniform vec4 u_tint;\n\
+             uniform vec4 u_declared_but_never_read;\n\
+             uniform L u_light;\n\
+             uniform L u_off;\n\
+             uniform vec2 u_arr[3];\n\
+             uniform sampler2D u_tex;\n\
+             void main() { gl_FragColor = u_tint + vec4(u_light.c, u_light.k) + vec4(u_arr[1], 0.0, 0.0)\n\
+             + texture2D(u_tex, vec2(0.5)); }\n",
+        )
+        .unwrap();
+        let shader = |ty: GLenum, text: &CString| {
+            // SAFETY: plain GL calls on a handle this test owns.
+            unsafe {
+                let s = glCreateShader(ty);
+                let p: [*const core::ffi::c_char; 1] = [text.as_ptr()];
+                glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
+                glCompileShader(s);
+                let mut ok: GLint = 0;
+                crate::gl::shader::glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
+                assert_eq!(ok, 1, "{:?} did not compile", text);
+                s
+            }
+        };
+        let (v, f) = (shader(GL_VERTEX_SHADER, &vs), shader(GL_FRAGMENT_SHADER, &fs));
+        // SAFETY: plain GL calls on handles this test owns; every out pointer
+        // has room for what is asked.
+        unsafe {
+            let p = glCreateProgram();
+            glAttachShader(p, v);
+            glAttachShader(p, f);
+            glLinkProgram(p);
+            assert_eq!(get_iv(p, GL_LINK_STATUS), 1, "{}", info_log(p));
+            let n = get_iv(p, GL_ACTIVE_UNIFORMS);
+            let mut got: Vec<String> = Vec::new();
+            for i in 0..n as u32 {
+                let mut buf = [0 as core::ffi::c_char; 64];
+                let (mut len, mut size, mut ty): (GLsizei, GLint, GLenum) = (0, 0, 0);
+                glGetActiveUniform(p, i, 64, &mut len, &mut size, &mut ty, buf.as_mut_ptr());
+                assert_eq!(gl.error(), GL_NO_ERROR, "index {i} of {n}");
+                got.push(core::ffi::CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned());
+            }
+            got.sort();
+            assert_eq!(got, ["u_arr[0]", "u_light.c", "u_light.k", "u_mvp", "u_tex", "u_tint"]);
+            /* the indices are dense: the one past the last is out of range */
+            let mut buf = [0 as core::ffi::c_char; 8];
+            let (mut len, mut size, mut ty): (GLsizei, GLint, GLenum) = (0, 0, 0);
+            glGetActiveUniform(p, n as u32, 8, &mut len, &mut size, &mut ty, buf.as_mut_ptr());
+            assert_eq!(gl.error(), GL_INVALID_VALUE);
+            assert_eq!(get_iv(p, GL_ACTIVE_UNIFORM_MAX_LENGTH), "u_light.c".len() as GLint + 1);
+            for dead in ["u_model", "u_ifdef", "u_declared_but_never_read", "u_off.c", "u_off.k"] {
+                assert_eq!(loc(p, dead), -1, "{dead} is not active");
+            }
+            for live in ["u_mvp", "u_tint", "u_light.c", "u_light.k", "u_arr", "u_arr[2]", "u_tex"] {
+                assert!(loc(p, live) >= 0, "{live} is active");
+            }
+            glUseProgram(p);
+            /* -1 is ignored, as for any name the program does not have */
+            glUniform4f(loc(p, "u_model"), 1.0, 2.0, 3.0, 4.0);
+            assert_eq!(gl.error(), GL_NO_ERROR);
+            /* the used sampler still takes its unit */
+            glUniform1i(loc(p, "u_tex"), 3);
+            let mut unit: GLint = -1;
+            glGetUniformiv(p, loc(p, "u_tex"), &mut unit);
+            assert_eq!((unit, gl.error()), (3, GL_NO_ERROR));
+            /* u_tint: declared by both stages, used by the fragment stage only */
+            glUniform4f(loc(p, "u_tint"), 0.5, 0.25, 0.125, 1.0);
+            let mut tint = [0.0f32; 4];
+            glGetUniformfv(p, loc(p, "u_tint"), tint.as_mut_ptr());
+            assert_eq!((tint, gl.error()), ([0.5, 0.25, 0.125, 1.0], GL_NO_ERROR));
         }
     }
 
