@@ -563,8 +563,6 @@ pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x
             && !(k == 0 && factored(other))
             && !mated_dividend(f, pr, sa, sb, k, other)
         {
-            halfswap::dbg(f, "B", sa[1 - k], sb[1 - k]);
-            halfswap::dbg_prods(pr, 0);
             return Err(MaliError::ColourForm);
         }
     }
