@@ -121,7 +121,9 @@ fn holds_memory() {
     let t1 = now();
     if let Ok(p) = std::env::var("ORDER_PROBE_SPANS") {
         let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
-        writeln!(f, "{t0} {t1}").unwrap();
+        // One write() for the line: writeln! on a File writes each piece
+        // alone, and the pieces of overlapping runs mixed (issue #29097).
+        f.write_all(format!("{t0} {t1}\n").as_bytes()).unwrap();
     }
 }
 EOF
