@@ -132,13 +132,17 @@ static int z_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags,
 	int rc;
 
 	(void)flags;   /* all GL data is SLC-bypassed (pvr_fw_boot.c:1201) */
-	if (!s.inited || !out || size == 0 || size > 0xFFFFFFFFu)
+	if (!s.inited || !out || size == 0)
 		return -EINVAL;
 	if (heap_base != PVR_GENERAL_HEAP_BASE && heap_base != PVR_USCCODE_HEAP_BASE &&
 	    heap_base != PVR_PDSCODEDATA_HEAP_BASE) {
 		LOG_ERR("osal: unknown GPU heap %#llx", (unsigned long long)heap_base);
 		return -EINVAL;
 	}
+	/* a USC program's block covers the instruction prefetch past its end
+	 * (osal_internal.h); out->size below records it, so the free matches */
+	if (!osal_pvr_usc_span(heap_base, &size) || size > 0xFFFFFFFFu)
+		return -EINVAL;
 	rc = pvr_render_alloc(heap_of(heap_base), (uint32_t)size, &bo);
 	if (rc == -ENOMEM) {
 		report_pending_now("an allocation refused"); /* after the pool's own summary */

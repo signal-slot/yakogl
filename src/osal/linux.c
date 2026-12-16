@@ -70,7 +70,7 @@ static void error_log_from_env(void)
 
 #define HEAP_GENERAL 0x8000000000ULL
 #define HEAP_PDS     0xDA00000000ULL
-#define HEAP_USC     0xE000000000ULL
+#define HEAP_USC     OSAL_PVR_USC_HEAP_BASE
 #define PAGE         4096u
 #define MAX_HEAPS    4
 
@@ -239,13 +239,19 @@ __attribute__((destructor)) static void l_exit_report(void)
 static int l_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags, struct osal_gpu_mem *out)
 {
 	int hi = heap_index(heap_base);
-	size_t rsz = (size + PAGE - 1) & ~(size_t)(PAGE - 1);
+	size_t rsz;
 	int64_t off;
 	void *cpu;
 
 	(void)flags;
 	if (!l.inited || !out || size == 0 || hi < 0)
 		return -22;
+	/* a USC program's block covers the instruction prefetch past its end,
+	 * as on the board (osal_internal.h); out->size records it, so the free
+	 * gives back the same pages */
+	if (!osal_pvr_usc_span(heap_base, &size) || size > SIZE_MAX - (PAGE - 1))
+		return -12;
+	rsz = (size + PAGE - 1) & ~(size_t)(PAGE - 1);
 #if defined(YAKOGL_GPU_VIVANTE)
 	if (l.gc_budget && gc_live() + rsz > l.gc_budget) {
 		if (l.gc_refused++ < 16)

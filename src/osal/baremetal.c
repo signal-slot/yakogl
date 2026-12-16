@@ -195,7 +195,9 @@ static int bm_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags,
 	(void)flags;
 
 	size_t msz, co, hb;
-	if (!bm_page_round(size, &msz) || !bm_page_round(b.render_next, &co) ||
+	/* a USC program's block covers the instruction prefetch past its end
+	 * (osal_internal.h) */
+	if (!osal_pvr_usc_span(heap_base, &size) || !bm_page_round(size, &msz) || !bm_page_round(b.render_next, &co) ||
 	    !bm_page_round((size_t)*bump, &hb)) {
 		return -12; /* -ENOMEM */
 	}

@@ -577,7 +577,7 @@ static void eot_tb_upload(const uint32_t *words, uint32_t dwords,
 		if (!R.tile_buf[k].cpu)
 			return;
 	}
-	*bo = pvr_gpu_bo_alloc(PVR_USCCODE_HEAP_BASE, &R.usc_b, bytes);
+	*bo = pvr_gpu_bo_alloc(PVR_USCCODE_HEAP_BASE, &R.usc_b, bytes + PVR_USC_PREFETCH_BYTES);
 	memcpy(bo->cpu, words, bytes);
 	for (unsigned k = 0; k < spills; k++) {
 		uint32_t lo = (uint32_t)(R.tile_buf[k].gpu & 0xFFFFFFFFu);
@@ -627,7 +627,8 @@ static void static_areas_init(void)
 	for (unsigned n = 1; n <= PVR_RENDER_EOT_MAX_RT; n++) {
 		uint32_t bytes = pvr_usc_eot_n_dwords[n] * 4;
 
-		R.eot_n[n] = pvr_gpu_bo_alloc(PVR_USCCODE_HEAP_BASE, &R.usc_b, bytes);
+		R.eot_n[n] = pvr_gpu_bo_alloc(PVR_USCCODE_HEAP_BASE, &R.usc_b,
+					      bytes + PVR_USC_PREFETCH_BYTES);
 		memcpy(R.eot_n[n].cpu, pvr_usc_eot_n_words[n], bytes);
 		R.eot_doutu_n[n] = pvr_pds_pe_build_doutu_src0(R.eot_n[n].heap_off,
 							       PVR_USC_EOT_TEMPS,

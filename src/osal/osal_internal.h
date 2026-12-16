@@ -334,6 +334,36 @@ uint32_t osal_v3d_bin_oom_jobs(void);
 /* ---- g_osal selection glue (defined in src/core/osal/mod.rs) ---------------------- */
 void osal_set_ops(const struct osal_ops *ops);
 
+/* ---- the PowerVR USC code heap: room for the instruction prefetch ----- *
+ * The USC fetches the next instruction before it has decoded the current
+ * one, so it reads up to one instruction past the last one of a program.
+ * When a program ends within that distance of a page end and the next page
+ * is not mapped, the read faults and the firmware resets the GPU (AM62P,
+ * 2026-12-16: a 4088-byte fragment program at the top of the USC bump gave
+ * "HWR dm=3 BIF read VA=0xe00003f000 USC" on every first fragment job).
+ * Mesa allocates every USC program one instruction larger for this
+ * (pvr_gpu_upload_usc in src/imagination/vulkan/pvr_device.c: code_size +
+ * ROGUE_MAX_INSTR_BYTES, hwdef/rogue_hw_defs.h, 32 bytes).
+ *
+ * The heap at OSAL_PVR_USC_HEAP_BASE (RGX_USCCODE_HEAP_BASE) holds only USC
+ * programs, so each PowerVR OSAL grows every request on it by
+ * OSAL_PVR_USC_PREFETCH_BYTES with osal_pvr_usc_span() before it places the
+ * block (false: the grown size would wrap, and the request is refused), and records the grown size, so that its gpu_free gives back the
+ * same span. The OSAL is the layer that records the size it frees: adding
+ * the bytes in the GL core would need the free to know them too. */
+#define OSAL_PVR_USC_HEAP_BASE      0xE000000000ULL
+#define OSAL_PVR_USC_PREFETCH_BYTES 32u
+
+static inline bool osal_pvr_usc_span(uint64_t heap_base, size_t *size)
+{
+	if (heap_base != OSAL_PVR_USC_HEAP_BASE)
+		return true;
+	if (*size > SIZE_MAX - OSAL_PVR_USC_PREFETCH_BYTES)
+		return false; /* no block that large exists: refused, not wrapped */
+	*size += OSAL_PVR_USC_PREFETCH_BYTES;
+	return true;
+}
+
 /* Per-platform ops tables + registrars (each defined in its own TU). Only the
  * ones compiled in are linked; the CMake/Kconfig picks exactly one backend. */
 #if defined(YAKOGL_OSAL_ZEPHYR)
