@@ -51,7 +51,6 @@
 | 48 | - | - | - | - | - | - | - |
 | 49 | - | - | - | - | - | - | - |
 | 50 | - | - | - | - | - | - | - |
-| 51 | 860 | 480 | 380 | 0 | 0 | - | - |
 | 52 | 705 | 681 | 15 | 9 | 0 | - | dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat;dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64;dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat;dEQP-GLES3.functional.state_query.integers.implementation_color_read_getinteger,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64;dEQP-GLES3.functional.state_query.integers.max_samples_getfloat;dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64;dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat;dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64;dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat;dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger;dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat;dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger;dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat;dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger;dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color |
 | 53 | 134 | 134 | 0 | 0 | 0 | - | - |
 | 54 | 140 | 0 | 0 | 140 | 0 | - | - |

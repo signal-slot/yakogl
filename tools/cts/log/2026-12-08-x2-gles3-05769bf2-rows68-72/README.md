@@ -4,7 +4,9 @@
 
 commit 05769bf2c24a00a8c69c608c2310c0edab3f807c
 
-Entry 66 ran in the same session (12 begun, 12 pass, 0 fail) but is not part of this slice: the current record of entry 66 is `../2026-11-16-imx8mp-gles3-05769bf2-rows58-67`, so each entry has one record. This slice is current: entries 67-71 have no other record.
+Entry 67 ran in the same session (230 begun, 47 pass, 171 fail, 12 not supported; 33 name pages, the last of which, `e67-p32`, ended `died_after=render_step_ring` rc=4 and was not retried) but is not part of this slice any more: it was rerun with the console read, and the current record of entry 67 is `../2026-12-14-x2-gles3-05769bf2-rows68-68`, so each entry has one record. Its row, verdict lines (the row's and the 33 pages'), cases and console file are removed here; the session text below still speaks of it. This slice is current for entries 68-71.
+
+Entry 66 ran in the same session (12 begun, 12 pass, 0 fail) but is not part of this slice: the current record of entry 66 is `../2026-11-16-imx8mp-gles3-05769bf2-rows58-67`, so each entry has one record.
 
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP, with `tools/board.sh x2`
 (crash-route kexec; `board.sh` labels it `DEV`, rows here by the owner's decision of 2026-11-27). The slice is
@@ -23,10 +25,9 @@ gles3 stage 1 from VK-GL-CTS `93bca01`, then `IMX8MP_BOARD=x2 imx8mp-deqp-build.
 
 ## Verdict lines
 
-All five entries (`verdicts.txt` has these and every name page's line):
+The four entries of this slice (`verdicts.txt` has these and their name pages' lines):
 
 ```
-board.sh x2 e67 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b088c,00ab002f,0000000c back_after=149s (kexec-dev: a development run, never a row)
 board.sh x2 e68 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b0914,55555555,00000055 back_after=34s (kexec-dev: a development run, never a row)
 board.sh x2 e69 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0810,00000028,00000000 back_after=35s (kexec-dev: a development run, never a row)
 board.sh x2 e70 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0810,00020026,00000000 back_after=33s (kexec-dev: a development run, never a row)
@@ -34,11 +35,8 @@ board.sh x2 e71 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 ```
 
 Every row is `verdict=done`, `boot_verdict=complete`, `resets=absent` (0 resets). Of the name pages
-(37: 33 of e67, 1 of e70, 3 of e71) 36 are `done` with 0 resets; the exception is one page:
-
-```
-board.sh x2 e67-p32 rc=4 verdict=died_after=render_step_ring boot=kexec-dev DEV boot_verdict=complete result=record:PROGRESS resets=absent record=594b050b,00000108,000000cf back_after=145s (kexec-dev: a development run, never a row)
-```
+(37: 33 of e67, 1 of e70, 3 of e71) 36 are `done` with 0 resets; the exception is one page of entry 67,
+whose lines are no longer in this slice (see the top).
 
 `e67-p32` is a name page (a full rerun of e67 under a selector that names four fails), not a row; it ended
 `died_after=render_step_ring` (rc=4) with the board back after 145 s and `resets=absent`. The page was not
@@ -52,7 +50,6 @@ Wall time is from the `=== eNN` line to its `rc=` line (staging and the record r
 
 | entry | row | wall | back_after | begun | pass | fail | n.s. | pages |
 |---|---|---|---|---|---|---|---|---|
-| e67 | 68 | 158 s | 149 s | 230 | 47 | 171 | 12 | 33 (p0-p32, 144-150 s each, 20:51-22:17) |
 | e68 | 69 | 44 s | 34 s | 20 | 20 | 0 | 0 | - |
 | e69 | 70 | 45 s | 35 s | 40 | 40 | 0 | - | - |
 | e70 | 71 | 41 s | 33 s | 40 | 38 | 2 | 0 | 1 |
@@ -61,7 +58,7 @@ Wall time is from the `=== eNN` line to its `rc=` line (staging and the record r
 e67 (cube filtering) is the long entry: about 120 s in the image, far inside the 600 s WDOG1 window, so no
 entry needs re-splitting. e67's 171 fails exceed the 160 names that 40 pages of four can hold; 129 are named
 (the page cap was not reached: 33 pages ran, the last one died). 
-`cases.tsv` lists the named fails that are mustpass cases (60 `Fail`); NotSupported cases (e67: 12) are
+`cases.tsv` lists the named fails of entries 68-71 that are mustpass cases; NotSupported cases are
 counted, not named.
 
 ## Console
@@ -75,22 +72,5 @@ expiring on a hung image was not seen.
 
 ## Not-pass names
 
-`results.tsv` holds the failing names per entry (`imx8mp-gles3-merge.py --notpass` reads them): e67 129
-(filtering.cube combinations and formats), e70 2 (`texture.format.sized.2d.rg32f_npot`, `rg32f_pot`), e71 12
+`results.tsv` holds the failing names per entry (`imx8mp-gles3-merge.py --notpass` reads them): e70 2 (`texture.format.sized.2d.rg32f_npot`, `rg32f_pot`), e71 12
 (`texture.format.sized.2d.rgb32f_*`, `rgb32i_*` and the like).
-
-## Console names, 2026-12-13
-
-Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP: one crash-route kexec per entry with tools/board.sh x2 (through tools/cts/imx8mp-gles3-board.sh, `NAMES=0`, `X2_PING=ssh X2_KEEP_KEY=1`), the 05769bf2 table image (sha256 `851891a6`, rebuilt byte-identical from 05769bf2 with stage 1 from VK-GL-CTS `93bca01`), the console of each run read through the console lease and cut with `tools/cts/x2-console-split.py`. The count records are unchanged; the page loop is not used, so the page selector's overlapping bit fields (pages 32 and up) do not matter. `eNN.console.txt` runs from the kernel's jump line to the image's own reset line (`I: sample done (-1): resetting the SoC`); the HH:MM:SS stamps are when the split tool ran, not the board's times. `results.tsv` names every failing case of the entry from its console, and `cases.tsv` is regenerated by `tools/cts/slices.py cases` (it lists only the cases of `tools/cts/gles3-mustpass.txt`; a failing case outside that list is named in `results.tsv` and the console only). `board.sh x2` printed `resets=unread` (no `BOARD_UART`); the recoveries were read from the console instead.
-
-Verdict lines (verbatim from tools/board.sh x2; `back_after` is the jump to ssh):
-
-```
-board.sh x2 e67 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=unread record=594b088c,00ab002f,0000000c back_after=149s
-```
-
-| entry | console result | board time (jump to ssh back included) | GPU recoveries in the console | watchdog stop |
-|---|---|---|---|---|
-| e67 (row 68) | 230 begun, 47 pass, 171 fail, 12 not supported | 2 min 36 s | 0 | none |
-
-No `recovering the GPU` or `stall dump` line, no `gc_wdog_arm: FAILED`, `re-init failed` or `deqp: fatal`; each run ended with `deqp: summary: ... 0 without` and the image's own reset.
