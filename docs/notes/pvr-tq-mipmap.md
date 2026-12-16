@@ -241,6 +241,53 @@ capture (below) with our addresses, kicked once with N = 1 and once with
 N = 9 jobs in one KICK. Record value: post to `UPDATE` for N = 1, and the
 per-job interval for N = 9, against arm 1's `period`.
 
+## Case 252 (tqprobe): the arm 2 instrument
+
+gl_test case 252 `tqprobe` (`driver/tools/pvrlab/gl_test.c`, "case 252")
+is the timed comparison of arm 2 for one job. Each half box-downsamples one
+256x256 RGBA8 surface to 128x128 and is timed from its post to its fence:
+
+- render: the source as a LINEAR texture drawn over a 128x128 framebuffer
+  (`uv.vert` / `texture.frag`, every pixel centre between four texels), then
+  `glFinish`; one kick, timed from the draw call to `glFinish`'s return;
+- TQ: the transfer context of `driver/rust/src/gpu/pvr/transfer.rs`
+  (`pvr_debug_tq_create` with a parameter block holding the source, the
+  destination and the job's ISP input), one `TQ_3D` job
+  (`pvr_debug_tq_submit`), `pvr_debug_tq_wait` on its fence.
+
+One untimed round of each, then 50 timed rounds of each, and one line:
+
+    tq-probe: render_us=<median> tq_us=<median> n=50 verdict=<PASS|FAIL>
+
+PASS: the TQ's result equals the render's read-back within 1 a channel at
+every pixel (a line before it logs both checksums and the differing
+channels).
+
+**Selecting it.** Not in the regression set; by number:
+`CONFIG_GL_TEST_CASE=252` or `CONFIG_GL_TEST_CASES="252"` on the AM62P
+image, with `CONFIG_GL_TEST_PVR_TQ=y` (`driver/samples/zephyr/gl_test/Kconfig`,
+default n, depends on `GL_TEST_KNOBS`). Without that knob the case prints
+`gl_test: case 252 tqprobe: SKIP (...)` and runs nothing.
+
+**What it still needs before a board run gives a number:**
+
+- The library has to be built with the yakogl-drivers crate's `test-knobs`
+  feature, which carries the `pvr_debug_tq_*` symbols. `driver/zephyr/
+  CMakeLists.txt` (`_yd_features`) does not pass it yet; with
+  `CONFIG_GL_TEST_PVR_TQ=y` and without it the image does not link.
+- The `TQ_3D` command body. Its layout is a DDK capture's (step 1 below;
+  `transfer.rs`, "What is NOT here"). The case asks for it through a weak
+  hook, `gl_test_pvr_tq_body(const struct gl_test_tq_blit *, uint32_t *cmd,
+  uint32_t max_bytes)`: it gets the source, destination and ISP-input
+  addresses (device and CPU) in the parameter block and the sizes, writes
+  the body and the ISP input, cleans the ISP input to memory (the case
+  cleans the source and destination itself, and invalidates the destination
+  before it reads the result), and returns the body's bytes. The default returns 0: the case then logs
+  the render half, prints `tq_us=none ... verdict=FAIL` and submits no TQ
+  job, since a guessed body can hang the 3D data master. A capture's
+  replay defines the hook (a strong symbol in the sample, or a file the
+  sample links); the case does not change.
+
 ## The work and the risks of the whole path
 
 Work, after a go from arm 1 (an estimate):

@@ -163,6 +163,20 @@ config PVR_GL_TEST_MRT4
 	  (docs/notes/mrt4-v3d-pvr.md, "The image knobs"). Test case 245 (mrt4)
 	  then runs instead of printing SKIP.
 
+config GL_TEST_PVR_TQ
+	bool "Case 252 (tqprobe): one transfer-queue blit against one render kick (an experiment)"
+	depends on GL_TEST_KNOBS
+	default n
+	help
+	  Case 252 times one 256x256 to 128x128 RGBA8 downsample through a
+	  render kick and through one TQ_3D job on the experiment-only
+	  transfer context (pvr_debug_tq_*, driver/rust/src/gpu/pvr/
+	  transfer.rs), and prints "tq-probe: render_us=.. tq_us=.. n=..
+	  verdict=..". Off: the case prints SKIP. On: the library must carry
+	  the yakogl-drivers crate's test-knobs feature, which driver/zephyr
+	  does not pass yet, so the image does not link until it does
+	  (docs/notes/pvr-tq-mipmap.md, "Case 252"). Never in a product.
+
 endmenu
 
 menu "gl_test on the STM32MP257F-DK (Vivante GCNanoUltra31)"
