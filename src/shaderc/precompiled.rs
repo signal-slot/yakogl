@@ -711,6 +711,8 @@ mod alone {
         compile_vs_linked: Some(compile_vs_linked),
         lod_sensitivity: Some(lod_sensitivity),
         sampler_variant: Some(sampler_variant),
+        /* the table holds no vertex-input variant */
+        vertex_variant: None,
     };
 }
 #[cfg(all(feature = "precompiled-shaders", not(feature = "shaderc-online")))]

@@ -66,6 +66,17 @@ pub const GLES_ATTRIBF_IUBYTE: GlesAttribFormat = 7;
 pub const GLES_ATTRIBF_ISHORT: GlesAttribFormat = 8;
 pub const GLES_ATTRIBF_IUSHORT: GlesAttribFormat = 9;
 pub const GLES_ATTRIBF_COUNT: usize = 10;
+/* Not a source format: the array's elements as raw words. The fetch moves
+ * `GlesAttrib::components` dwords of each element as they lie, from the
+ * buffer object in place, and the vertex shader decodes the source format
+ * itself: the draw's vertex shader is the program's compiled for the
+ * vertex-input key (`ShcBackend::vertex_variant`, `shaderc::VtxKey`; issue
+ * #29188). A backend sets this bit in `native_attrib_formats` when its
+ * fetch is a plain dword copy and its shader compiler decodes the key (the
+ * PowerVR, as Mesa's pvr driver does); the GL core then hands it every
+ * buffer array it would otherwise convert, when the program's variant can
+ * be had. Outside the source formats' bits (`GLES_ATTRIBF_COUNT`). */
+pub const GLES_ATTRIBF_RAW: GlesAttribFormat = 16;
 
 /// `GLES_ATTRIBF_BIT(f)`: the bit of one format in `native_attrib_formats`.
 pub const fn gles_attribf_bit(f: GlesAttribFormat) -> u32 {

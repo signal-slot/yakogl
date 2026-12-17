@@ -207,6 +207,10 @@ struct ProgGpu {
     lod_var: [ProgLodVariant; PROG_MAX_LOD_VARIANTS],
     /// Draws that asked for a variant: the variants' age.
     lod_clock: u32,
+    /// The vertex-input variants of the program, on the heap from its
+    /// first draw that needs one ([`vtx`]); none before.
+    #[cfg(feature = "gpu-powervr")]
+    vtx: vtx::Variants,
     /// Which sampler bindings a 128-bit plane key would change in each stage
     /// (`shaderc::wide128_sensitivity`; [vertex, fragment]), asked once after
     /// the link ([`wide128_select`]).
@@ -296,6 +300,14 @@ struct ProgLodVariant {
     fs_usc: OsalGpuMem,
 }
 
+/// Vertex-input variants (issue #29188): only the PowerVR's fetch takes raw
+/// words for the vertex shader to decode.
+#[cfg(feature = "gpu-powervr")]
+#[path = "draw_vtx.rs"]
+mod vtx;
+#[cfg(all(feature = "gpu-powervr", feature = "host-test"))]
+pub use vtx::live_variant_blocks;
+
 /// The file-static state of the draw path. Every field is valid when all-zero.
 struct DrawState {
     pg: [[ProgGpu; MAX_PROGRAMS]; MAX_CONTEXTS],
@@ -346,6 +358,8 @@ pub(crate) fn pool_owners() -> (crate::osal::OwnerTally, crate::osal::OwnerTally
             progs.add(&v.vs_usc);
             progs.add(&v.fs_usc);
         }
+        #[cfg(feature = "gpu-powervr")]
+        pg.vtx.tally(&mut progs);
         #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
         for v in &pg.w128_var {
             progs.add(&v.vs_usc);
@@ -1715,6 +1729,8 @@ pub fn invalidate_program_in(group: u8, program: GLuint) {
     for i in 0..PROG_MAX_LOD_VARIANTS {
         free_lod_variant(pg, i);
     }
+    #[cfg(feature = "gpu-powervr")]
+    pg.vtx.free();
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     for v in pg.w128_var.iter_mut() {
         free_w128_variant(v);
@@ -2060,12 +2076,7 @@ fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) ->
         Some(f) => unsafe { f(sh) },
         None => 0,
     };
-    if !pg.lod_sense_known {
-        let sense = |sh: &ShcShader| if sh.sampler_bindings().next().is_some() { ask(sh) } else { 0 };
-        /* the sample-kill bit is not a binding's: `kill_sense` keeps it */
-        pg.lod_sense = [sense(&p.rvs), sense(&p.rfs) & !shaderc::LOD_KEY_SAMPLE_KILL];
-        pg.lod_sense_known = true;
-    }
+    let vs_key = vertex_lod_key(c, pg, p);
     let kill = needs_sample_kill(d, &p.rfs) && {
         if pg.kill_sense == 0 {
             pg.kill_sense = if ask(&p.rfs) & shaderc::LOD_KEY_SAMPLE_KILL != 0 { 2 } else { 1 };
@@ -2077,12 +2088,33 @@ fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) ->
         return [none, shaderc::LodKey { sample_kill: kill, ..none }];
     }
     [
-        stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[0]), &p.rvs, &p.vs_sampler_unit),
+        vs_key,
         shaderc::LodKey {
             sample_kill: kill,
             ..stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[1]), &p.rfs, &p.fs_sampler_unit)
         },
     ]
+}
+
+/// The vertex half of the draw's sampler-state key ([`draw_lod_key`]): it
+/// depends on the bound samplers only, so `draw_elements` can ask for the
+/// draw's vertex-input variant before the draw is built. The program's
+/// sensitivity is asked of the back end the first time.
+fn vertex_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram) -> shaderc::LodKey {
+    if !pg.lod_sense_known {
+        let ask = |sh: &ShcShader| match shaderc::backend().and_then(|b| b.lod_sensitivity) {
+            // SAFETY: a linked program's shader, valid for the call.
+            Some(f) if sh.sampler_bindings().next().is_some() => unsafe { f(sh) },
+            _ => 0,
+        };
+        /* the sample-kill bit is not a binding's: `kill_sense` keeps it */
+        pg.lod_sense = [ask(&p.rvs), ask(&p.rfs) & !shaderc::LOD_KEY_SAMPLE_KILL];
+        pg.lod_sense_known = true;
+    }
+    if pg.lod_sense == [0, 0] {
+        return shaderc::LodKey::NONE;
+    }
+    stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[0]), &p.rvs, &p.vs_sampler_unit)
 }
 
 /// Does draw `d` need its fragment shader compiled for the sample state
@@ -4564,6 +4596,20 @@ fn build_common(
         Some((vs, fs)) => (vs, fs),
         None => (&p.rvs, &p.rfs),
     };
+    /* The vertex-input variant the bound arrays ask for (see
+     * `draw_vtx_key`): the vertex shader compiled for their formats and the
+     * vertex half of the sampler-state key, with the program's interface,
+     * so the fragment shader above stays the draw's. Without it, the keyed
+     * arrays are converted below as before. */
+    #[cfg(feature = "gpu-powervr")]
+    let vtx_key = match vtx::for_draw(c, pg, p, lod_key[0]) {
+        Some((k, vs, usc_gpu)) => {
+            d.vs = vs;
+            d.vs_usc_gpu = usc_gpu;
+            k
+        }
+        None => shaderc::VtxKey::NONE,
+    };
     /* what the plane key below compiles for, once the textures are bound */
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     let (w128_lod, w128_base_vs) = (lod.map_or([shaderc::LodKey::NONE; 2], |i| pg.lod_var[i].key), *base_vs);
@@ -4933,6 +4979,39 @@ fn build_common(
             let last = (a_first as u64 + a_count as u64).checked_sub(1)?;
             (ga.offset as u64).checked_add(last * attrib_stride(&ga) as u64 + elem)
         };
+        #[cfg(feature = "gpu-powervr")]
+        {
+            let raw = vtx_key.at(sa.location);
+            if let Some(vb) = vb.as_deref_mut().filter(|_| !raw.is_none()) {
+                /* the draw's vertex shader decodes this array
+                 * (`raw_attrib_format`): its elements are moved as whole dwords,
+                 * in place, as the fetch reads float32 */
+                pa.components = raw.dwords() as u8;
+                pa.format = GLES_ATTRIBF_RAW;
+                pa.stride = attrib_stride(&ga);
+                /* the vertices' elements in the source format lie inside the
+                 * data store, as for an array fetched as it lies (an indexed
+                 * draw that is not staged passes vertex 0 only, see
+                 * draw_elements) */
+                let elem = u64::from(raw.element_bytes());
+                let offset = (ga.offset as u64).checked_add(a_first as u64 * pa.stride as u64);
+                match (array_end(elem), offset.and_then(|o| u32::try_from(o).ok())) {
+                    (Some(end), Some(offset)) if a_count != 0 && end <= vb.size as u64 => pa.offset = offset,
+                    _ => return Err((GL_INVALID_OPERATION, FUNC)), /* the array runs past the VBO */
+                }
+                pa.buffer_gpu = vb.mem.gpu;
+                pa.buffer_bytes = vb.size as u64;
+                vb.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 });
+                /* the dwords of the last element, up to three bytes past the
+                 * data store: inside the allocation (`raw_attrib_format`) */
+                let (extent, avail) =
+                    (u64::from(pa.components) * 4, (vb.mem.size as u64).saturating_sub(u64::from(pa.offset)));
+                if !fetch_fits(pa, a_count, extent, avail) {
+                    return Err(refuse_fetch(app, pa, a_count, extent, avail));
+                }
+                continue;
+            }
+        }
         if let Some(vb) = vb
             .as_deref_mut()
             .filter(|_| attrib_in_place_layout(&ga) && attrib_format_is_native(src_fmt) && comps >= sa.components)
@@ -5836,10 +5915,17 @@ fn draw_elements(
      * is converted at draw time -- client-side arrays, packed formats
      * (normalised bytes), or an array narrower than its input (a vec2
      * position feeding a vec4) -- because the conversion produces exactly
-     * that many vertices. Only an all-float, in-place VBO draw can use the
-     * index buffer without reading it (build_common applies the same test). */
+     * that many vertices. Only a draw whose buffer arrays are all read in
+     * place can use the index buffer without reading it: float arrays as
+     * wide as their inputs, and the arrays the draw's vertex shader decodes
+     * from raw words (`draw_vtx_key`), when its variant can be had
+     * (build_common applies the same tests and finds the same variant). */
     {
         let p = &c.objs_ref().programs[obj_index(handle)];
+        #[cfg(feature = "gpu-powervr")]
+        let vtx_key = vtx::ready(c, &mut st.pg[c.group as usize][obj_index(handle)], p);
+        #[cfg(not(feature = "gpu-powervr"))]
+        let vtx_key = shaderc::VtxKey::NONE;
 
         for sa in &p.rvs.attribs[..p.rvs.num_attribs as usize] {
             let app = if sa.location < 16 { p.attrib_app_index[sa.location as usize] as usize } else { 0xff };
@@ -5848,7 +5934,8 @@ fn draw_elements(
                 continue;
             }
             let ga = &c.attribs[app];
-            if ga.buffer == 0 || ga.type_ != GL_FLOAT || (ga.size as u32) < sa.components as u32 {
+            let float_in_place = ga.buffer != 0 && ga.type_ == GL_FLOAT && (ga.size as u32) >= sa.components as u32;
+            if !float_in_place && vtx_key.at(sa.location).is_none() {
                 need_range = true;
             }
         }

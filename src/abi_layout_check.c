@@ -254,13 +254,14 @@ _Static_assert(offsetof(struct shc_shader, priv) == 1464, "struct shc_shader.pri
 #if defined(YAKOGL_GPU_MALI)
 _Static_assert(offsetof(struct shc_shader, priv) == 1264, "struct shc_shader.priv");
 #endif
-_Static_assert(sizeof(struct shc_backend) == 48, "struct shc_backend");
+_Static_assert(sizeof(struct shc_backend) == 56, "struct shc_backend");
 _Static_assert(offsetof(struct shc_backend, compile) == 0, "struct shc_backend.compile");
 _Static_assert(offsetof(struct shc_backend, link) == 8, "struct shc_backend.link");
 _Static_assert(offsetof(struct shc_backend, blend_variant) == 16, "struct shc_backend.blend_variant");
 _Static_assert(offsetof(struct shc_backend, compile_vs_linked) == 24, "struct shc_backend.compile_vs_linked");
 _Static_assert(offsetof(struct shc_backend, lod_sensitivity) == 32, "struct shc_backend.lod_sensitivity");
 _Static_assert(offsetof(struct shc_backend, sampler_variant) == 40, "struct shc_backend.sampler_variant");
+_Static_assert(offsetof(struct shc_backend, vertex_variant) == 48, "struct shc_backend.vertex_variant");
 _Static_assert(sizeof(struct gles_attrib) == 48, "struct gles_attrib");
 _Static_assert(offsetof(struct gles_attrib, vi_reg) == 0, "struct gles_attrib.vi_reg");
 _Static_assert(offsetof(struct gles_attrib, components) == 1, "struct gles_attrib.components");

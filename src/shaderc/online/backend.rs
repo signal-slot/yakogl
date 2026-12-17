@@ -41,7 +41,7 @@ use super::store;
 #[cfg(feature = "gpu-vivante")]
 use super::vivante::wide128;
 use crate::shaderc::sha256::sha256;
-use crate::shaderc::{IfLowering, LodKey, ShcBackend, ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+use crate::shaderc::{IfLowering, LodKey, ShcBackend, ShcShader, VtxKey, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use crate::util::{cstr_bytes, CStrWriter, Global, EINVAL, ENOMEM, ENOSPC, ENOTSUP};
 
 /// One compiled shader in the `keep` region, owning everything the
@@ -93,6 +93,10 @@ pub struct Compiled {
     /// ([`online_sampler_variant`]); its blend variants and its link keep
     /// it. [`LodKey::NONE`] for every other compile.
     lod_key: LodKey,
+    /// The vertex-input variant this record was compiled for
+    /// ([`online_vertex_variant`]); [`VtxKey::NONE`] for every other
+    /// compile.
+    vtx_key: VtxKey,
     /// How the compile lowered an `if` with arithmetic arms (the user's
     /// switch when the source was compiled, `shaderc::if_lowering`); every
     /// record compiled again from this one keeps it.
@@ -458,6 +462,8 @@ struct Facts<'a> {
     w_constant: bool,
     /// A sampler-state variant (`Compiled::lod_key`).
     lod_key: LodKey,
+    /// A vertex-input variant (`Compiled::vtx_key`).
+    vtx_key: VtxKey,
     /// The `if` lowering (`Compiled::if_lowering`).
     if_lowering: IfLowering,
     /// The fragment shader's reads a vertex shader is built for
@@ -478,6 +484,7 @@ impl Facts<'_> {
         Facts {
             w_constant: false,
             lod_key: LodKey::NONE,
+            vtx_key: VtxKey::NONE,
             if_lowering: crate::shaderc::if_lowering(),
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -490,6 +497,7 @@ impl Facts<'_> {
         Facts {
             w_constant: rec.w_constant,
             lod_key: rec.lod_key,
+            vtx_key: rec.vtx_key,
             if_lowering: rec.if_lowering,
             fs_reads: rec.fs_reads,
             consts: rec.consts,
@@ -682,6 +690,7 @@ fn publish_as(
                 source_sha: source.sha,
                 w_constant: facts.w_constant,
                 lod_key: facts.lod_key,
+                vtx_key: facts.vtx_key,
                 if_lowering: facts.if_lowering,
                 shader: ShcShader::ZERO,
                 blocks: kept.blocks,
@@ -952,6 +961,7 @@ pub struct Base {
     pub source_sha: Option<[u8; 32]>,
     w_constant: bool,
     lod_key: LodKey,
+    vtx_key: VtxKey,
     if_lowering: IfLowering,
     attrib_map: Option<&'static crate::shaderc::ShcAttribMap>,
     blocks: crate::shaderc::ShcBlocks,
@@ -972,6 +982,8 @@ impl Base {
             source_sha: None,
             w_constant: r.w_constant,
             lod_key: r.lod_key,
+            /* the table has no vertex-input variant */
+            vtx_key: VtxKey::NONE,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
@@ -993,6 +1005,7 @@ impl Base {
             source_sha: Some(r.source_sha),
             w_constant: r.w_constant,
             lod_key: r.lod_key,
+            vtx_key: r.vtx_key,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
@@ -1022,6 +1035,16 @@ pub fn base_of(sh: &ShcShader) -> Option<Base> {
     record_of(sh)
         .map(|p| Base::of_record(unsafe { &*p }))
         .or_else(|| crate::shaderc::precompiled::view(sh).map(Base::of_row))
+}
+
+/// The vertex-input key `sh` was compiled for ([`online_vertex_variant`]):
+/// [`VtxKey::NONE`] for every other shader, a precompiled row's and one this
+/// back end did not compile included. For the GL core's host tests, which
+/// check the variant a draw took.
+pub fn vtx_key_of(sh: &ShcShader) -> VtxKey {
+    // SAFETY: a live record is valid until its last holder releases it, and
+    // the caller holds `sh`.
+    record_of(sh).map_or(VtxKey::NONE, |p| unsafe { (*p).vtx_key })
 }
 
 /// The GL core keeps one more copy of `sh`.
@@ -1125,12 +1148,20 @@ pub struct RecordView {
 /// records at most; one that did not fit is counted in [`stats`] (the second
 /// value) and is not visited, so a caller that must see every record checks
 /// that count.
+///
+/// A vertex-input variant ([`online_vertex_variant`]) is not visited: the
+/// precompiled table has no row for one (its key depends on the arrays a
+/// draw binds, not on the program), and a precompiled image's draws convert
+/// such arrays in the GL core.
 pub fn each_record(mut f: impl FnMut(&RecordView)) {
     // SAFETY: single-threaded by contract.
     let c = unsafe { CACHE.get() };
     for &p in c.slots[..c.used].iter().filter(|p| !p.is_null()) {
         // SAFETY: an indexed record is live (release takes it out first).
         let r = unsafe { &*p };
+        if !r.vtx_key.is_none() {
+            continue;
+        }
         f(&RecordView {
             key: r.sha,
             stage: r.stage,
@@ -1325,6 +1356,25 @@ fn record_key(
         reads_key.as_ref().map(|k| &k[..]),
         (!moved.is_empty()).then_some(moved),
     );
+    /* a vertex-input variant: chained as the facts below are, and only
+     * when keyed, so every other record keeps the key it had (the
+     * precompiled table's rows among them) */
+    let sha = if facts.vtx_key.is_none() {
+        sha
+    } else {
+        let mut words = [0u8; 16];
+        let [lo, hi] = facts.vtx_key.words();
+        words[..8].copy_from_slice(&lo.to_le_bytes());
+        words[8..].copy_from_slice(&hi.to_le_bytes());
+        let mut sha = sha;
+        for extra in [&b"vtx-key"[..], &words[..]] {
+            let mut both = [0u8; 64];
+            both[..32].copy_from_slice(&sha);
+            both[32..].copy_from_slice(&sha256(extra));
+            sha = sha256(&both);
+        }
+        sha
+    };
     /* the vertex shader's constant lanes a fragment shader is compiled with,
      * chained as record_key chains its facts: a fragment shader compiled for
      * one vertex shader is never the record of another */
@@ -1376,18 +1426,20 @@ fn compile_and_publish_keyed(
     let mut names = [""; MAX_ZERO];
     let names = zero.names(&mut names);
     /* the switches the code generator reads, put back after the compile */
-    struct Restore(bool, LodKey, IfLowering);
+    struct Restore(bool, LodKey, IfLowering, VtxKey);
     impl Drop for Restore {
         fn drop(&mut self) {
             crate::shaderc::set_fs_w_constant(self.0);
             crate::shaderc::set_compile_lod_key(self.1);
             crate::shaderc::set_compile_if_lowering(self.2);
+            crate::shaderc::set_compile_vtx_key(self.3);
         }
     }
     let _restore = Restore(
         crate::shaderc::set_fs_w_constant(facts.w_constant),
         crate::shaderc::set_compile_lod_key(facts.lod_key),
         crate::shaderc::set_compile_if_lowering(facts.if_lowering),
+        crate::shaderc::set_compile_vtx_key(facts.vtx_key),
     );
     let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
@@ -2315,6 +2367,7 @@ pub fn v3d_f32_rt_variant(
     let facts = Facts {
         w_constant: false,
         lod_key: pr.lod_key,
+        vtx_key: VtxKey::NONE,
         if_lowering: pr.if_lowering,
         fs_reads: FsReads::NONE,
         consts: LinkConsts::NONE,
@@ -3168,6 +3221,7 @@ pub unsafe extern "C" fn online_sampler_variant(
         let facts = Facts {
             w_constant: false,
             lod_key: k,
+            vtx_key: VtxKey::NONE,
             if_lowering: base.if_lowering,
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -3201,6 +3255,66 @@ pub unsafe extern "C" fn online_sampler_variant(
     }
 }
 
+/// `vertex_variant`: the vertex shader `sh` compiled again for a vertex-input
+/// key (`vtx_lo`, `vtx_hi`: [`VtxKey::words`]) and the sampler-state key
+/// of its stage (`key`, `compare_func`, as [`online_sampler_variant`]
+/// takes them), everything else as `sh` was compiled (the attribute map
+/// among it). The keyed locations read the raw words of their array's
+/// source format and decode them (`vtxfmt`). A key of no location is
+/// [`online_sampler_variant`]. Only the PowerVR's code generator decodes;
+/// another GPU's build refuses a key with `-ENOTSUP`, and its draws keep
+/// the GL core's conversion.
+#[doc(hidden)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn online_vertex_variant(
+    sh: *const ShcShader,
+    key: u64,
+    compare_func: u64,
+    vtx_lo: u64,
+    vtx_hi: u64,
+    out: *mut ShcShader,
+    log: *mut c_char,
+    log_sz: usize,
+) -> i32 {
+    let vtx_key = VtxKey::from_words(vtx_lo, vtx_hi);
+    if vtx_key.is_none() {
+        // SAFETY: the caller's contract, passed straight through.
+        return unsafe { online_sampler_variant(sh, key, compare_func, out, log, log_sz) };
+    }
+    #[cfg(feature = "host-test")]
+    let _serial = store::test_lock();
+    // SAFETY: the caller passes a null log, or one valid for log_sz bytes.
+    let mut log = unsafe { CStrWriter::new(log, log_sz) };
+    if sh.is_null() || out.is_null() {
+        let _ = log.write_str("online shaderc: NULL shader or output");
+        return -EINVAL;
+    }
+    if !cfg!(feature = "gpu-powervr") {
+        let _ = log.write_str("online shaderc: only the PowerVR's vertex stage decodes its inputs");
+        return -ENOTSUP;
+    }
+    // SAFETY: sh is non-null and points at a shc_shader; read by value
+    // because `out` may be the same object.
+    let sh = unsafe { sh.read() };
+    let Some(base) = base_of(&sh) else {
+        let _ = log.write_str("online shaderc: a vertex-input variant of a shader this back end did not compile");
+        return -EINVAL;
+    };
+    if base.blend_key != 0 || base.stage != SHC_STAGE_VERTEX {
+        let _ = log.write_str("online shaderc: a vertex-input variant of a fragment shader");
+        return -EINVAL;
+    }
+    let facts = Facts { lod_key: LodKey::from_words(key, compare_func), vtx_key, ..Facts::of(&base) };
+    match variant_of(SHC_STAGE_VERTEX, base.glsl(), 0, base.attrib_map, facts, &mut log) {
+        Ok(sh) => {
+            // SAFETY: out is non-null and points at the caller's shc_shader.
+            unsafe { out.write(sh) };
+            0
+        }
+        Err(rc) => rc,
+    }
+}
+
 /* ---- registration -------------------------------------------------------- */
 
 /// The in-process back end.
@@ -3211,6 +3325,7 @@ pub static SHC_ONLINE: ShcBackend = ShcBackend {
     compile_vs_linked: Some(online_compile_vs_linked),
     lod_sensitivity: Some(online_lod_sensitivity),
     sampler_variant: Some(online_sampler_variant),
+    vertex_variant: Some(online_vertex_variant),
 };
 
 /// `shc_online_register()`: make this the current back end.
@@ -3300,6 +3415,7 @@ mod cache_tests {
                     source_sha: [0; 32],
                     w_constant: false,
                     lod_key: LodKey::NONE,
+                    vtx_key: VtxKey::NONE,
                     if_lowering: IfLowering::Default,
                     shader: ShcShader::ZERO,
                     blocks: crate::shaderc::ShcBlocks::EMPTY,

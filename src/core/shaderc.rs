@@ -1185,6 +1185,28 @@ pub struct ShcBackend {
             log_sz: usize,
         ) -> i32,
     >,
+    /// The vertex shader compiled again for a vertex-input key, in two
+    /// words (`vtx_lo`, `vtx_hi`: `shaderc::VtxKey::words`, one byte a
+    /// location 0..15), with its stage's sampler-state key (`key`,
+    /// `compare_func`, as `sampler_variant` takes them): each keyed
+    /// location reads the raw words of its array's source format, as the
+    /// vertex fetch moved them, and decodes them (issue #29188). 0 and
+    /// `*out` filled, which the caller releases like a blend variant, or
+    /// < 0 with the meaning `blend_variant` gives it. A key of no location
+    /// is `sampler_variant`. `None`: no such variants (the offline and the
+    /// precompiled tables), and the GL core converts such arrays itself.
+    pub vertex_variant: Option<
+        unsafe extern "C" fn(
+            sh: *const ShcShader,
+            key: u64,
+            compare_func: u64,
+            vtx_lo: u64,
+            vtx_hi: u64,
+            out: *mut ShcShader,
+            log: *mut c_char,
+            log_sz: usize,
+        ) -> i32,
+    >,
 }
 
 /// What `blend_variant` and `sampler_variant` return when the compiler had no

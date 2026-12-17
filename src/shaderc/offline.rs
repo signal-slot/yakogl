@@ -195,6 +195,7 @@ pub static SHC_OFFLINE: ShcBackend = ShcBackend {
     compile_vs_linked: None,
     lod_sensitivity: None,
     sampler_variant: None,
+    vertex_variant: None,
 };
 
 /// Registration hook: lets a build explicitly (re)select the offline backend,
