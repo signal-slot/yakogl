@@ -3,6 +3,7 @@
 # gc-texfunc-select-stale: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices at image 05769bf2 and 9bc82915 (tools/cts/log/*-x2-gles3-05769bf2-*, 2026-11-imx8mp-gles3-9bc82915-rows52-57, measured on the Armadillo-X2).
 # Cause: the board image 05769bf2 predates the texture look-up selection that main has now: its Op::Tex arm (src/shaderc/online/select.rs) refused every ES 3.00 offset, integer-result, 3D and projective look-up with the catch-all Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet") (console of the 05769bf2 run: glCompileShader refused, then "Failed to compile shader program"). Host-reproduced at 3e0c2f9cc with `GPU=vivante MODULE=gles3 tools/cts/host-deqp-run.sh dEQP-GLES3.functional.shaders.texture_functions` (HOST-ONLY; compile outcomes are real), bucketed by tools/cts/cts-refusals.py: none of these cases is refused on current main (they compile and link; render verdicts of the host run are meaningless), so the cause is fixed on main by the later selection work and awaits an X2 rerun to show whether they pass.
 # Fixed on main (selection of texelFetchOffset, textureOffset, textureLodOffset, textureGradOffset, textureProj and textureProjLod); awaits an X2 rerun.
+# Also here: the 5b091df8 rows52-58 texturegrad.samplercubeshadow_*, textureoffset/textureprojoffset/texturelodoffset/textureprojlodoffset/textureprojlod on sampler3d, isampler2d/usampler2d and the integer 2D arrays. The AM62P-tree mustpass of the host run does not list these 33 names, so they were classified from the siblings it does run (the same shapes, none refused on main) and from the selectors: tex_shadow.rs selects the shadow gradient (Texldgpcf) and tex_offset.rs / tex_proj.rs select the others.
 # issue: #24
 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.*
 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_fragment
@@ -121,3 +122,36 @@ dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_f
 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_vertex
 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_fragment
 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_vertex
+dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercubeshadow_fragment
+dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercubeshadow_vertex
+dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_float_vertex
+dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler2darray_vertex
+dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler3d_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler3d_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler3d_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_fixed_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_float_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.isampler2d_vec3_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.isampler2d_vec3_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.isampler2d_vec4_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.isampler2d_vec4_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.isampler3d_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.isampler3d_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.usampler2d_vec3_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.usampler2d_vec3_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.usampler2d_vec4_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.usampler2d_vec4_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.usampler3d_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.usampler3d_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.isampler3d_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_float_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.usampler3d_vertex
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.isampler3d_bias_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.isampler3d_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_bias_fixed_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_bias_float_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_fixed_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_float_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_bias_fragment
+dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_fragment

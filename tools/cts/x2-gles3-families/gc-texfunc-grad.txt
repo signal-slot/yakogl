@@ -35,3 +35,4 @@ dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_fragment
 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_vertex
 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_fragment
 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_vertex
+dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isamplercube_fragment
