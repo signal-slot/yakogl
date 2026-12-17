@@ -169,7 +169,7 @@ pub(super) fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
         for v in &f.nir.nodes[t.node as usize].src[..2] {
             if let Some((n, _)) = alu16(f, *v) {
                 if sp == stack.len() {
-                    return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+                    return Err(MaliError::TooManyValues);
                 }
                 stack[sp] = n;
                 sp += 1;
@@ -187,7 +187,7 @@ pub(super) fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
         for v in &nd.src[..op.arity()] {
             if let Some((m, _)) = alu16(f, *v) {
                 if sp == stack.len() {
-                    return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+                    return Err(MaliError::TooManyValues);
                 }
                 stack[sp] = m;
                 sp += 1;
@@ -368,7 +368,7 @@ pub(super) fn tree_order(f: &mut Fs<'_>) -> Result<usize, MaliError> {
             return Ok(());
         }
         if depth > 64 {
-            return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+            return Err(MaliError::TexCount);
         }
         let nd = f.nir.nodes[n as usize];
         let arity = match nd.kind {
@@ -480,7 +480,7 @@ pub(super) fn pair_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
             .max()
             .unwrap_or(f.origin[t.node as usize]);
         let Some(Val::Pair(id, _)) = coord_pair(f, nd.src[0], nd.src[1], &mut at, origin, 0)? else {
-            return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+            return Err(MaliError::TexCount);
         };
         f.nir.nodes[t.node as usize].src[..2].copy_from_slice(&[Val::Lane(id, 0), Val::Lane(id, 1)]);
     }
@@ -597,7 +597,7 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
                 f.nir.uses(id).all(|(u, _)| step[u as usize] || f.nir.nodes[u as usize].kind == Kind::Alu(Alu::Vec2));
             let op_ok = matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Fabs | Alu::Fneg));
             if !(only && op_ok && nd.bits == 16 && nd.width == 1) {
-                return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+                return Err(MaliError::TexCount);
             }
             continue;
         }
@@ -649,7 +649,7 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
                         if src[..2].iter().any(|s| matches!(s, Val::Const(_))))
                 };
                 if nd.src[..2].iter().any(|&v| inner(v)) {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 }
                 nd.bits == 16 && nd.src[..2].iter().all(|&v| colour(v))
             }
@@ -658,7 +658,7 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             _ => false,
         };
         if !ok {
-            return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+            return Err(MaliError::TexCount);
         }
     }
     Ok(())
@@ -686,7 +686,7 @@ pub(super) fn branch_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             _ => false,
         };
         if !ok {
-            return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+            return Err(MaliError::ControlFlow);
         }
     }
     Ok(())
@@ -721,7 +721,7 @@ pub(super) fn revector_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
         f.nir.nodes[t.node as usize].src[1] = Val::Lane(n, 1);
         if sp == stack.len() {
-            return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+            return Err(MaliError::TooManyValues);
         }
         stack[sp] = n;
         sp += 1;
@@ -741,7 +741,7 @@ pub(super) fn revector_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
                 v @ Val::Lane(m, _) => match f.nir.nodes[m as usize] {
                     NirNode { kind: Kind::Alu(_), bits: 16, width: 1, .. } => {
                         if sp == stack.len() {
-                            return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+                            return Err(MaliError::TooManyValues);
                         }
                         stack[sp] = m;
                         sp += 1;
@@ -786,12 +786,12 @@ pub(super) fn ladder_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             Kind::Alu(op @ (Alu::Fadd | Alu::Fmul)) if nd.bits == 16 => {
                 let k = nd.src[..2].iter().position(|s| matches!(s, Val::Const(_)));
                 if k.is_some_and(|k| with_const(op, nd.src[1 - k])) {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 }
             }
             Kind::Alu(Alu::Fceil | Alu::Fmin | Alu::Fcmp(_) | Alu::Bcsel) if nd.bits == 16 => {}
             Kind::Uniform { .. } | Kind::Phi | Kind::Store { .. } => {}
-            _ => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+            _ => return Err(MaliError::Arithmetic),
         }
     }
     Ok(())

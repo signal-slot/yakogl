@@ -54,7 +54,7 @@ pub fn split_member_pairs(f: &mut Fs<'_>, m: &Module<'_>) -> Result<(), MaliErro
             continue;
         }
         if f.colour.is_some_and(|c| c.iter().any(|v| matches!(*v, Val::Lane(n, _) if n == p))) {
-            return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+            return Err(MaliError::FsUniform);
         }
         let u = Val::Undef;
         f.nir.nodes[p as usize] = NirNode { kind: Kind::Alu(Alu::F2f16), src: [b, u, u], bits: 16, width: 1 };
@@ -78,7 +78,7 @@ pub fn split_member_pairs(f: &mut Fs<'_>, m: &Module<'_>) -> Result<(), MaliErro
             }
         }
         if nmade + 2 > made.len() {
-            return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+            return Err(MaliError::FsUniform);
         }
         (made[nmade], made[nmade + 1]) = (p, q);
         nmade += 2;
@@ -100,7 +100,7 @@ pub fn split_member_pairs(f: &mut Fs<'_>, m: &Module<'_>) -> Result<(), MaliErro
             && read(f, id)
     });
     if nmade == 0 || other {
-        return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+        return Err(MaliError::FsUniform);
     }
     Ok(())
 }

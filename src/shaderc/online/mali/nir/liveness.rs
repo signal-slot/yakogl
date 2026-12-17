@@ -56,7 +56,7 @@ pub(super) fn vs_split_alu_of_phi(
                     if s.phis[..s.nphi].iter().any(|q| q.0 == p && q.2 & VS_PAIR == 0))
         })
     {
-        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+        return Err(MaliError::LoopVertex);
     }
     let work = (s.first..vs.n).any(|j| {
         vs.block[j] == latch

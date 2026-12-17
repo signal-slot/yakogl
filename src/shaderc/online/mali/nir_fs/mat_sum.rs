@@ -86,7 +86,7 @@ impl MatSum {
         let (a, b) = (f32::from_bits(x), f32::from_bits(y));
         let r = if mul { a * b } else { a + b }.to_bits();
         if !nir::plain(x) || !nir::plain(y) || !nir::plain(r) {
-            return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
+            return Err(MaliError::ConstantFold);
         }
         Ok(r)
     }
@@ -104,7 +104,7 @@ impl MatSum {
                 (Some(a), Some(b)) => Term::Leaf(Val::Const(Self::fold(a, b, false)?)),
                 (a, _) if zero(a) => return Ok(y),
                 (_, b) if zero(b) => return Ok(x),
-                (Some(_), _) | (_, Some(_)) => return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }),
+                (Some(_), _) | (_, Some(_)) => return Err(MaliError::ArithConstant),
                 _ => t,
             },
             Term::Mul(x, y) => match (self.konst(x), self.konst(y)) {
@@ -112,7 +112,7 @@ impl MatSum {
                 (a, b) if zero(a) || zero(b) => Term::Leaf(Val::Const(0)),
                 (Some(F32_ONE), _) => return Ok(y),
                 (_, Some(F32_ONE)) => return Ok(x),
-                (Some(F32_MINUS_ONE), _) | (_, Some(F32_MINUS_ONE)) => return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }),
+                (Some(F32_MINUS_ONE), _) | (_, Some(F32_MINUS_ONE)) => return Err(MaliError::ArithConstant),
                 _ => t,
             },
             Term::Leaf(_) => t,
@@ -125,7 +125,7 @@ impl MatSum {
             return Ok(i as u8);
         }
         if self.n == MAT_TERMS {
-            return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+            return Err(MaliError::TooManyValues);
         }
         let i = self.n;
         self.t[i] = t;
@@ -339,7 +339,7 @@ impl MatSum {
                     let u = self.order[k];
                     if self.srcs(u).contains(&Some(r)) {
                         if tail == queue.len() {
-                            return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                            return Err(MaliError::ArithConstant);
                         }
                         queue[tail] = u;
                         tail += 1;

@@ -163,7 +163,7 @@ impl<'s> Model<'s> {
 
     fn push(&mut self, op: Op, src: [u16; 3]) -> Result<u16, MaliError> {
         if self.n >= MAX_INS {
-            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+            return Err(MaliError::IntValue);
         }
         let id = self.n as u16;
         self.ins[self.n] = Ins { op, src };
@@ -227,7 +227,7 @@ impl<'s> Model<'s> {
     /// A new instruction right before the one at order position `at`.
     fn insert(&mut self, at: usize, op: Op, src: [u16; 3]) -> Result<u16, MaliError> {
         if self.n >= MAX_INS {
-            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+            return Err(MaliError::IntValue);
         }
         let id = self.n as u16;
         self.ins[self.n] = Ins { op, src };
@@ -242,7 +242,7 @@ impl<'s> Model<'s> {
     /// A 0.0 a replacement makes: its own constant until the run ends.
     fn new_zero(&mut self) -> Result<u16, MaliError> {
         if ZERO_NEW + self.zeros >= ZERO_NEW_END {
-            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+            return Err(MaliError::IntValue);
         }
         self.zeros += 1;
         Ok(ZERO_NEW + self.zeros - 1)
@@ -370,7 +370,7 @@ impl<'s> Model<'s> {
                     }
                     self.state[u as usize] = st;
                     if tail - head >= MAX_WORK {
-                        return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+                        return Err(MaliError::IntValue);
                     }
                     self.work[tail % MAX_WORK] = u;
                     tail += 1;
@@ -605,7 +605,7 @@ impl<'s> Model<'s> {
         let out = self.order[..self.len].iter().copied().find(|&i| self.ins[i as usize].op == Op::Out);
         let b = self.ins[out.ok_or(MaliError::IntValue)? as usize].src[0];
         if !self.is(b, Op::B2f) {
-            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+            return Err(MaliError::IntValue);
         }
         Ok(self.ins[b as usize].src[0])
     }

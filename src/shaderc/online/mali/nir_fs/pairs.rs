@@ -314,7 +314,7 @@ pub const MAX_PAIRS: usize = MAX_PAIR_NODES;
 impl Pairs {
     pub(super) fn push(&mut self, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
         if self.n >= MAX_PAIRS {
-            return Err({ std::eprintln!("CFTRACE FragmentTooLarge {}:{}", file!(), line!()); MaliError::FragmentTooLarge });
+            return Err(MaliError::FragmentTooLarge);
         }
         self.nodes[self.n] = p;
         self.place[self.n] = place;

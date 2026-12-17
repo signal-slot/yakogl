@@ -77,7 +77,7 @@ pub(super) fn vs_kept_begin(
     kept: &mut Option<KeptLoop>,
 ) -> Result<(), MaliError> {
     if vs.nloops >= MAX_LOOPS || vs.nifs >= MAX_IFS {
-        return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
+        return Err(MaliError::BlockTableFull);
     }
     let nodes = m.nodes_of(body);
     let mut masks = [0u8; MAX_LOCALS];
@@ -138,7 +138,7 @@ pub(super) fn vs_kept_begin(
              * third lane one 16-bit half), or the pairs an earlier kept loop
              * carried ([`vs_pair_groups`]): no other form has a reference */
             if vs_pair_groups(vs, &locals[l], mask, comps, undef_read).is_none() {
-                return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+                return Err(MaliError::LoopVertex);
             }
             pair16[l] = true;
             pair_form[l] = (comps, undef_read);
@@ -209,7 +209,7 @@ pub(super) fn vs_kept_begin(
         let l = usize::from(l);
         if pair16[l] {
             if s.npair == VS_PAIR_LOCALS {
-                return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+                return Err(MaliError::LoopVertex);
             }
             s.pair_at[s.npair] = (l as u16, u16::MAX);
             s.npair += 1;
@@ -222,12 +222,12 @@ pub(super) fn vs_kept_begin(
             for &(a, b) in &groups[..ng] {
                 let (a, b) = (usize::from(a), usize::from(b));
                 if s.nphi == s.phis.len() {
-                    return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+                    return Err(MaliError::LoopVertex);
                 }
                 let lone = a == b;
                 let width = if lone { 1 } else { 2 };
                 let entry = if carried {
-                    let Val::Lane(n, _) = locals[l][a] else { return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }) };
+                    let Val::Lane(n, _) = locals[l][a] else { return Err(MaliError::LoopVertex) };
                     Val::Lane(n, 0)
                 } else if locals[l][a] == Val::Undef {
                     Val::Const(0)
@@ -279,7 +279,7 @@ pub(super) fn vs_kept_begin(
             /* a local the body sets before it reads it: no phi */
             if v == Val::Undef {
                 if !super::super::nir_fs::declared_in(m, nodes, l, c) {
-                    return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+                    return Err(MaliError::LoopVertex);
                 }
                 continue;
             }
@@ -289,7 +289,7 @@ pub(super) fn vs_kept_begin(
             };
             /* a 16-bit (mediump) carried lane has no vertex reference */
             if bits != 32 || s.nphi == s.phis.len() {
-                return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+                return Err(MaliError::LoopVertex);
             }
             /* a lone mediump float lane carried from a constant: one 16-bit
              * phi of one lane, its start the constant's fp16 bits (the

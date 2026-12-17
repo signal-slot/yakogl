@@ -194,7 +194,7 @@ pub(in super::super) fn vs_refract(
     for i in (0..lanes).filter(|&i| live(i)) {
         let t = match vs_alu_of(vs, xs[0][i]) {
             Some((Alu::Fneg, [t, ..])) => t,
-            _ => return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd }),
+            _ => return Err(MaliError::FusedMultiplyAdd),
         };
         p[i] = vs.alu(Alu::Fmul, t, xs[1][i], u)?;
     }

@@ -123,7 +123,7 @@ pub(super) fn vs_clamp(vs: &mut Nir<'_>, a: AluOp, p: Val, q: Val) -> Result<Val
         }
         /* `fmax(fmin(a, 1.0), b)`, a clamp to [b, 1]: no reference */
         return match inner {
-            Some((Alu::Fmin, [_, Val::Const(F32_ONE), _])) if zero_to_one(k) => Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+            Some((Alu::Fmin, [_, Val::Const(F32_ONE), _])) if zero_to_one(k) => Err(MaliError::Arithmetic),
             _ => vs.alu(Alu::Fmax, x, k, u),
         };
     }
@@ -135,7 +135,7 @@ pub(super) fn vs_clamp(vs: &mut Nir<'_>, a: AluOp, p: Val, q: Val) -> Result<Val
             let n = vs.alu(Alu::Fmin, b, k, u)?;
             vs.alu(Alu::Fclamp(clamp::ZERO_ONE), n, u, u)
         }
-        Some((Alu::Fclamp(clamp::ZERO_INF), _)) => Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+        Some((Alu::Fclamp(clamp::ZERO_INF), _)) => Err(MaliError::Arithmetic),
         Some((Alu::Fmax, [_, c, _])) if k == Val::Const(F32_ONE) && zero_to_one(c) => {
             vs.alu(Alu::Fclamp(clamp::ZERO_ONE), x, u, u)
         }
@@ -162,7 +162,7 @@ fn vs_minmax16(vs: &mut Nir<'_>, a: AluOp, p: Val, q: Val) -> Result<Val, MaliEr
             Some(l @ Val::Lane(n, _)) if matches!(vs.nodes[n as usize].kind, Kind::Input { .. }) => {
                 Ok(Val::Lane(vs_node16w(vs, Alu::F2f16, [l, u, SCALAR_F2F16], 1)?, 0))
             }
-            _ => Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+            _ => Err(MaliError::Arithmetic),
         }
     };
     let x = half(vs, p)?;
@@ -249,7 +249,7 @@ pub(super) fn vs_zero_and(vs: &mut Nir<'_>, p: Val, q: Val) -> Result<Val, MaliE
         if [a, b].iter().any(|&s| matches!(vs_alu_of(vs, s), Some((Alu::Umax, _)))))
     };
     if deep(x) || deep(y) {
-        return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+        return Err(MaliError::IntValue);
     }
     /* a uniform's word before a computed one (the second `CSEL.u32.gt r0,
      * u6.w1, r0^` of the reference: z, then the max so far) */

@@ -55,7 +55,7 @@ pub(super) fn instr_alu_forms(
         /* a mediump operation on the helper's result: Mesa's narrowing
          * at the return, not lowered ([`mod_floor::reads_result`]) */
         ir::Op::Alu(a, s) if mod_floor::reads_result(f, m, id, a, &s, vals)? => {
-            return Err({ std::eprintln!("CFTRACE MixedPrecision {}:{}", file!(), line!()); MaliError::MixedPrecision });
+            return Err(MaliError::MixedPrecision);
         }
         ir::Op::Alu(AluOp::Fadd, s)
             if (0..width_of(m, ir::ValueId(id.0)))
@@ -170,7 +170,7 @@ pub(super) fn instr_alu_forms(
                  * 0x40000000, 0x3F800000`), which is not transcribed
                  * for a fragment shader's sums */
                 if unfolded_zero_sum(f, m, a, &out) {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 }
             }
         }
@@ -195,7 +195,7 @@ pub(super) fn instr_alu_forms(
                     if i > 0 {
                         break;
                     }
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 *o = f.node(Alu::Bcsel, [c, y, z], at)?;
             }
@@ -309,7 +309,7 @@ pub(super) fn instr_alu_forms(
                 out = f.alu32(m, a, &s, vals, at)?;
             }
             if unfolded_zero_sum(f, m, a, &out) {
-                return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                return Err(MaliError::ArithConstant);
             }
         }
         /* fp16 arithmetic on the island's narrowed values ([`Fs::narrowed`];
@@ -477,7 +477,7 @@ pub(super) fn instr_alu_forms(
                         || (op == Alu::Fmul && u16(f, v) && matches!(o, Val::Const(_)))
                 };
                 if !ok(x, y) || !ok(y, x) {
-                    return Err({ std::eprintln!("CFTRACE MixedPrecision {}:{}", file!(), line!()); MaliError::MixedPrecision });
+                    return Err(MaliError::MixedPrecision);
                 }
                 /* a product by a constant -0.0 (a folded constant
                  * expression's, not GLSL's `-0.0`, which is `fneg(0.0)`)
@@ -603,7 +603,7 @@ pub(super) fn instr_alu_forms(
         ir::Op::Alu(AluOp::Fmul, s) if width_of(m, ir::ValueId(id.0)) == 1 && neg_literal(m, &s).is_some() => {
             let k = neg_literal(m, &s).ok_or(MaliError::Defect(Defect::IrIndex))?;
             let (c, v) = (lane(vals, s[k], 0), f.fp16_operand(lane(vals, s[1 - k], 0)));
-            let (Val::Const(c), Val::Lane(..)) = (c, v) else { return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }) };
+            let (Val::Const(c), Val::Lane(..)) = (c, v) else { return Err(MaliError::ArithConstant) };
             /* `-0.0 * b`: `fneg(fmul(0.0, b))`, whose product is 0.0
              * (`fmul(a, 0.0)`, nir_opt_algebraic.py:277) before the link,
              * so `b` is read nowhere and the constant is `fneg(0.0)`

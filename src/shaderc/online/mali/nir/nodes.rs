@@ -63,7 +63,7 @@ impl<'s> Nir<'s> {
     /// Node `nd`, appended to the program order.
     pub(in super::super) fn push_node(&mut self, nd: NirNode) -> Result<u16, MaliError> {
         if self.n >= MAX_NODES {
-            return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+            return Err(MaliError::TooManyValues);
         }
         let id = self.n as u16;
         self.nodes[self.n] = nd;

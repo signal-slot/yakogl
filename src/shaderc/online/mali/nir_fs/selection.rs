@@ -43,7 +43,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     for (rt, lanes) in targets(f) {
         let mut h = [0u32; 4];
         for (x, v) in h.iter_mut().zip(lanes) {
-            let Val::Const(b) = v else { return Err({ std::eprintln!("CFTRACE FragOutput {}:{}", file!(), line!()); MaliError::FragOutput }) };
+            let Val::Const(b) = v else { return Err(MaliError::FragOutput) };
             *x = u32::from(f16_rtne(b).ok_or(MaliError::Fp16Inexact)?);
         }
         more[nmore] = (rt, [h[0] | h[1] << 16, h[2] | h[3] << 16]);
@@ -86,7 +86,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* the column sums of two varyings ([`vector_mates`]): their loads and
      * the vertex stage are not Mesa's yet, the operand text as before */
     if two_loads && pr.apart.iter().any(|&a| a) {
-        return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+        return Err(MaliError::FsOperandForm);
     }
     late_rules(&mut pr, roots);
     for r in roots {
@@ -287,7 +287,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             P::Leaf(_) => false,
         });
     if fr1 && !drawn {
-        return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+        return Err(MaliError::FsUniform);
     }
     /* the `vec2` of a uniform's half and another lane as an operand
      * ([`Pairs::half_lane`]): first in a product with a varying's pair, the
@@ -305,7 +305,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         _ => true,
     });
     if !drawn {
-        return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+        return Err(MaliError::FsUniform);
     }
     let admitted = if only_uni(Alu::Fadd, 0) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
@@ -313,13 +313,13 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = admitted | zero_kept_products(f, &pr);
     let admitted = admitted | mod_floor::floor_products(&pr);
     if f.prods & !admitted != 0 {
-        return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+        return Err(MaliError::FsOperandForm);
     }
     /* a look-up's word swapped is an output word: an operation reading it
      * (`t.yx * 2.0`, a swizzle on the operation's source) has no reference */
     let swapped = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::TexSwapped(..)));
     if pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(op, s) if s[..op.arity()].iter().any(|&x| swapped(x)))) {
-        return Err({ std::eprintln!("CFTRACE TexLanes {}:{}", file!(), line!()); MaliError::TexLanes });
+        return Err(MaliError::TexLanes);
     }
     /* the texels read with a gap between them (`.rb`): Mesa writes the
      * ones read, packed ([`tex_mask`]), a layout the leaves here do not
@@ -329,7 +329,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * each pair's word indexes its packed register, [`tex`]) */
     let pairs16 = |j: usize, t: &TexLookup| f.tex_f16(j) && !t.array && aligned_pairs(t.lanes);
     if f.live_look_ups().any(|(j, t)| t.lanes & (t.lanes + 1) != 0 && !pairs16(j, t)) {
-        return Err({ std::eprintln!("CFTRACE TexLanes {}:{}", file!(), line!()); MaliError::TexLanes });
+        return Err(MaliError::TexLanes);
     }
     /* more than one look-up: each at a vec2 varying read whole or two
      * constants (texmore_2's `texture2D(u_tex0, v_uv)` and `texture2D(
@@ -337,7 +337,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * reference */
     let lone = match f.live_look_ups().count() {
         1 => f.live_look_ups().next().map(|(_, t)| *t),
-        _ if f.live_look_ups().any(|(_, t)| t.coord == TexCoord::Computed) => return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount }),
+        _ if f.live_look_ups().any(|(_, t)| t.coord == TexCoord::Computed) => return Err(MaliError::TexCount),
         _ => None,
     };
     /* a computed coordinate: one fp16 lane in both (case 121's `vec2(c.w *
@@ -401,7 +401,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     && !varying_coord_rnd(&pr, xy)
                     && !diff
                 {
-                    return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                    return Err(MaliError::TexCoord);
                 }
                 pr.note(xy, Place::Output, &mut f.prods);
                 let admitted = if sum == Some(true) { ADMITTED | prod(Form::Mk, Place::AddA) } else { ADMITTED };
@@ -417,7 +417,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     if matches!(pr.nodes[b as usize], P::Leaf(Leaf::Pack { .. })));
                 let admitted = if wide_factor { admitted | prod(Form::Mk, Place::FmaB) } else { admitted };
                 if f.prods & !admitted != 0 {
-                    return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                    return Err(MaliError::FsOperandForm);
                 }
                 Some((xy, true))
             } else {
@@ -457,7 +457,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     };
                     pr.note(xy, Place::Output, &mut f.prods);
                     if f.prods & !ADMITTED != 0 {
-                        return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                        return Err(MaliError::FsOperandForm);
                     }
                     for (h, &(i, _, neg)) in l.iter().enumerate() {
                         let swz = if h == 0 { Swz::H00 } else { Swz::H11 };
@@ -489,7 +489,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     let difference = cube_difference_lanes(f, nd.src);
                     let admitted = if difference { ADMITTED | prod(Form::Mk, Place::NegSrc) } else { ADMITTED };
                     if f.prods & !admitted != 0 {
-                        return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                        return Err(MaliError::FsOperandForm);
                     }
                     let z = if difference {
                         CubeLane::Node(lane_tree(f, &mut pr, nd.src[2], 0, ubo)?, Swz::H00)
@@ -539,7 +539,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             nd += 1;
             continue;
         }
-        let Val::Lane(cn, _) = f.nir.nodes[id].src[0] else { return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }) };
+        let Val::Lane(cn, _) = f.nir.nodes[id].src[0] else { return Err(MaliError::DiscardForm) };
         let cmp = f.nir.nodes[cn as usize];
         /* an integer compare of uniform words and constants
          * ([`Fs::discard`]): its sources, read as they are */
@@ -556,7 +556,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
                         Src::of(Idx::Ubo { base, comp: (w - base) as u8 })
                     }
-                    _ => return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }),
+                    _ => return Err(MaliError::DiscardForm),
                 };
             }
             let zero = cmp_leaf(f, &mut pr, Val::Const(0), ubo)?;
@@ -565,7 +565,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             nd += 1;
             continue;
         }
-        let Kind::Alu(Alu::Fcmp(cmpf)) = cmp.kind else { return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }) };
+        let Kind::Alu(Alu::Fcmp(cmpf)) = cmp.kind else { return Err(MaliError::DiscardForm) };
         /* `0.0 < x + y` of the two lanes of one aligned pair of a load:
          * `-x < y` (nir_opt_algebraic.py's `('flt', 0.0, ('fadd', a, b))`
          * to `('flt', ('fneg', a), b)`), the pair's conversion read by its
@@ -576,9 +576,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 (None, Some((loc, c))) if (loc as usize) < MAX_VARYINGS => index(f, loc, c).ok(),
                 _ => None,
             };
-            let (Some((k, c)), Some((j, d))) = (lane(x), lane(y)) else { return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }) };
+            let (Some((k, c)), Some((j, d))) = (lane(x), lane(y)) else { return Err(MaliError::DiscardForm) };
             if j != k || c % 2 != 0 || d != c + 1 {
-                return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm });
+                return Err(MaliError::DiscardForm);
             }
             let leaf = pr.push(P::Leaf(Leaf::Half { k, h: c / 2, swz: Swz::H01 }), (f.key(cmp.src[1]), 0))?;
             *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? =
@@ -674,7 +674,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * `MOV.i32 r5, r2^`): only its own lanes must stay unconverted */
     let own = |t: &TexLookup| if t.load_lane == 1 { 6u8 } else { 0xf };
     if f.live_look_ups().any(|(_, t)| t.load.is_some_and(|k| used[k as usize] & own(t) != 0)) {
-        return Err({ std::eprintln!("CFTRACE TexCoordShared {}:{}", file!(), line!()); MaliError::TexCoordShared });
+        return Err(MaliError::TexCoordShared);
     }
     for (_, t) in f.live_look_ups() {
         if let Some(k) = t.load {
@@ -691,7 +691,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             let RawLane::Input(loc, c) = l else { continue };
             let (k, lane) = index(f, loc, c)?;
             if used[k as usize] & (1 << lane) != 0 {
-                return Err({ std::eprintln!("CFTRACE TexCoordShared {}:{}", file!(), line!()); MaliError::TexCoordShared });
+                return Err(MaliError::TexCoordShared);
             }
             used[k as usize] |= 1 << lane;
         }
@@ -705,7 +705,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
         let (k, lane) = index(f, loc, c)?;
         if used[k as usize] & (1 << lane) != 0 {
-            return Err({ std::eprintln!("CFTRACE TexCoordShared {}:{}", file!(), line!()); MaliError::TexCoordShared });
+            return Err(MaliError::TexCoordShared);
         }
         used[k as usize] |= 1 << lane;
     }
@@ -721,17 +721,17 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         _ => None,
     };
     if lone.is_none() && f.live_look_ups().any(|(_, t)| t.proj) {
-        return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+        return Err(MaliError::TexCount);
     }
     for (loc, c) in proj.into_iter().flatten() {
         let (k, lane) = index(f, loc, c)?;
         if used[k as usize] & (1 << lane) != 0 {
-            return Err({ std::eprintln!("CFTRACE TexCoordShared {}:{}", file!(), line!()); MaliError::TexCoordShared });
+            return Err(MaliError::TexCoordShared);
         }
         used[k as usize] |= 1 << lane;
     }
     if lone.is_none() && f.live_look_ups().any(|(_, t)| t.bias != Val::Undef) {
-        return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+        return Err(MaliError::TexCount);
     }
     /* a bias's one raw lane that a computed 2D coordinate's pair converts
      * too is the load's word read by both, the conversion leaving it live
@@ -748,7 +748,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         let (k, lane) = index(f, loc, c)?;
         let shared = raw_bias[1].is_none() && coord_reads(k, lane);
         if used[k as usize] & (1 << lane) != 0 && !shared {
-            return Err({ std::eprintln!("CFTRACE TexCoordShared {}:{}", file!(), line!()); MaliError::TexCoordShared });
+            return Err(MaliError::TexCoordShared);
         }
         used[k as usize] |= 1 << lane;
     }
@@ -763,7 +763,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             return Err(MaliError::Defect(Defect::IrIndex));
         }
         if used[k] == 0 || (used[k] != full && !v.whole) {
-            return Err({ std::eprintln!("CFTRACE FsVaryingLoad {}:{}", file!(), line!()); MaliError::FsVaryingLoad });
+            return Err(MaliError::FsVaryingLoad);
         }
     }
     let mut live = [false; MAX_PAIRS];
@@ -841,7 +841,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     _ if !alone => {}
                     None => late = Some(k),
                     Some(j) if j == k => {}
-                    Some(_) => return Err({ std::eprintln!("CFTRACE FsVaryingLoad {}:{}", file!(), line!()); MaliError::FsVaryingLoad }),
+                    Some(_) => return Err(MaliError::FsVaryingLoad),
                 }
             }
             late
@@ -1504,7 +1504,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                      * defect (docs/notes/mali-vec-div.md) */
                     let pending = |y: u8| matches!(pr.nodes[y as usize], P::Op(..)) && val[y as usize].is_none();
                     if s[..o.arity()].iter().any(|&y| pending(y)) {
-                        return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                        return Err(MaliError::FsOperandForm);
                     }
                 }
                 op(p, &pr, x, &lv, &mut val, &mut rows)?

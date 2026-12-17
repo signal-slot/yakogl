@@ -307,9 +307,9 @@ impl<'s> Nir<'s> {
             if !inv[i] || !r.live {
                 continue;
             }
-            let Val::Lane(c, _) = r.cond else { return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm }) };
+            let Val::Lane(c, _) = r.cond else { return Err(MaliError::LoopForm) };
             if self.uses(c).next().is_some() {
-                return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                return Err(MaliError::LoopForm);
             }
             let flip = |k: Cmpf| match k {
                 Cmpf::Ge => Some(Cmpf::Lt),
@@ -319,7 +319,7 @@ impl<'s> Nir<'s> {
             self.nodes[c as usize].kind = match self.nodes[c as usize].kind {
                 Kind::Alu(Alu::Fcmp(k)) => Kind::Alu(Alu::Fcmp(flip(k).ok_or(MaliError::LoopForm)?)),
                 Kind::Alu(Alu::Icmp(k)) => Kind::Alu(Alu::Icmp(flip(k).ok_or(MaliError::LoopForm)?)),
-                _ => return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm }),
+                _ => return Err(MaliError::LoopForm),
             };
             for k in 0..self.len {
                 let id = self.order[k] as usize;

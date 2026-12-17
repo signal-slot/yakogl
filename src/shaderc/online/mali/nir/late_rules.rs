@@ -126,7 +126,7 @@ pub(in super::super) fn bcsel_fadd16(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> R
             progress = true;
             for (id, _) in vs.uses(x as u16) {
                 if nw == work.len() {
-                    return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+                    return Err(MaliError::TooManyValues);
                 }
                 work[nw] = id;
                 nw += 1;

@@ -26,7 +26,7 @@ impl<'s> Nir<'s> {
         let (a, b) = if matches!(op, Alu::Fcmp(_)) && bits == 32 { (pz(a), pz(b)) } else { (a, b) };
         let srcs = [a, b, c];
         if srcs[..op.arity()].contains(&Val::Undef) {
-            return Err({ std::eprintln!("CFTRACE PositionLane {}:{}", file!(), line!()); MaliError::PositionLane });
+            return Err(MaliError::PositionLane);
         }
         let consts: [Option<u32>; 3] = srcs.map(|v| match v {
             Val::Const(x) => Some(x),
@@ -99,7 +99,7 @@ impl<'s> Nir<'s> {
             let clamp_inf = !self.user && bits == 32 && matches!(op, Alu::Fmax | Alu::Fmin);
             let ok = |c: u32| plain(c) || (clamp_inf && f32::from_bits(c).is_infinite());
             if consts[..op.arity()].iter().any(|c| !ok(c.unwrap_or(0))) {
-                return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
+                return Err(MaliError::ConstantFold);
             }
             /* exact, from the shared fold (no libm): what the GLSL front
              * end's `floorf`, `ceilf`, `truncf` and compares give
@@ -147,7 +147,7 @@ impl<'s> Nir<'s> {
                  * (gm2_arithconst_3/4, [`const_dot`]) */
                 Alu::Frsq => match fold::fold_float(AluOp::Frsq, consts[0].unwrap_or(0), 0, 0) {
                     Some(r) => f32::from_bits(r),
-                    None => return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold }),
+                    None => return Err(MaliError::ConstantFold),
                 },
                 /* the front end folds a constant expression: a constant
                  * operand here comes from a shape no reference draws */
@@ -192,7 +192,7 @@ impl<'s> Nir<'s> {
                 | Alu::Fpow
                 | Alu::Ldexp
                 | Alu::Fddx
-                | Alu::Fddy => return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold }),
+                | Alu::Fddy => return Err(MaliError::ConstantFold),
                 Alu::F2f16
                 | Alu::Bcsel
                 | Alu::B2f
@@ -220,7 +220,7 @@ impl<'s> Nir<'s> {
             let ieee = (matches!(op, Alu::Fadd | Alu::Fmul | Alu::Fmin | Alu::Fmax) && !r.is_nan())
                 || (op == Alu::Frcp && r.is_infinite());
             if !plain(r.to_bits()) && !ieee {
-                return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
+                return Err(MaliError::ConstantFold);
             }
             self.note_user(Prod::Folded);
             return Ok(Val::Const(r.to_bits()));
@@ -249,7 +249,7 @@ impl<'s> Nir<'s> {
                             && matches!(vs_alu_of(self, s), Some((Alu::Bcsel, [_, Val::Const(_), Val::Const(_)])))
                     }) =>
             {
-                return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm });
+                return Err(MaliError::AlgebraicForm);
             }
             Alu::Fadd if uniform && (is_zero(a) || is_zero(b)) => {
                 self.note_user(Prod::Identity);
@@ -321,20 +321,20 @@ impl<'s> Nir<'s> {
                     && (self.is_const_sum(a) || self.is_const_sum(b)) =>
             {
                 if self.exact_build {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 }
                 let (Some(k), p) = (if consts[0].is_some() { (consts[0], b) } else { (consts[1], a) }) else {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 };
-                let Val::Lane(n, _) = p else { return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }) };
+                let Val::Lane(n, _) = p else { return Err(MaliError::ArithConstant) };
                 let nd = self.nodes[n as usize];
                 let (c, x) = match (nd.src[0], nd.src[1]) {
                     (Val::Const(c), x) | (x, Val::Const(c)) if !matches!(x, Val::Const(_)) => (c, x),
-                    _ => return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }),
+                    _ => return Err(MaliError::ArithConstant),
                 };
                 let r = f32::from_bits(k) + f32::from_bits(c);
                 if !plain(r.to_bits()) {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 }
                 self.note_user(Prod::Folded);
                 return self.alu(Alu::Fadd, Val::Const(r.to_bits()), x, Val::Undef);
@@ -409,7 +409,7 @@ impl<'s> Nir<'s> {
              * `gl_Position = -a_position`, negmul_vs_neg: the fneg moves to
              * the transform's `ffma`, `FMA.f32 r0, r0^.neg, u0.w0, u0.w1`) */
             Alu::Fmul if self.is_alu(a, Alu::Fneg) && self.is_alu(b, Alu::Fneg) => {
-                return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                return Err(MaliError::ArithConstant);
             }
             Alu::Fmul if self.is_alu(a, Alu::Fneg) || self.is_alu(b, Alu::Fneg) => {
                 let (n, other) = if self.is_alu(a, Alu::Fneg) { (a, b) } else { (b, a) };
@@ -468,10 +468,10 @@ impl<'s> Nir<'s> {
                     && (self.is_const_product(a) || self.is_const_product(b)) =>
             {
                 if self.exact_build || self.medium_build {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 }
                 let (k, p) = if consts[0].is_some() { (consts[0], b) } else { (consts[1], a) };
-                let Val::Lane(n, _) = p else { return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }) };
+                let Val::Lane(n, _) = p else { return Err(MaliError::ArithConstant) };
                 let nd = self.nodes[n as usize];
                 let inner = |v: Val| match v {
                     Val::Const(c) => Some(c),
@@ -480,14 +480,14 @@ impl<'s> Nir<'s> {
                 let (c, x) = match (inner(nd.src[0]), inner(nd.src[1])) {
                     (Some(c), None) => (c, nd.src[1]),
                     (None, Some(c)) => (c, nd.src[0]),
-                    _ => return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }),
+                    _ => return Err(MaliError::ArithConstant),
                 };
                 let (Some(k), true) = (k, bits == 32 && nd.bits == 32 && nd.width == 1) else {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 };
                 let r = f32::from_bits(k) * f32::from_bits(c);
                 if !plain(r.to_bits()) {
-                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
+                    return Err(MaliError::ArithConstant);
                 }
                 self.note_user(Prod::Folded);
                 return self.alu(Alu::Fmul, Val::Const(r.to_bits()), x, Val::Undef);

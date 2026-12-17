@@ -18,9 +18,9 @@ pub(super) fn scalar(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8) -> Result<u8,
         (None, Some(k)) => P::Leaf(Leaf::UboHalf(k)),
         (None, None) => match f.ubo_word(v, None) {
             Some((k, h)) => P::Leaf(Leaf::UboWord(k, h)),
-            None => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
+            None => return Err(MaliError::ColourForm),
         },
-        _ => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
+        _ => return Err(MaliError::ColourForm),
     };
     let x = pr.push(p, place)?;
     pr.scalar[x as usize] = true;
@@ -52,7 +52,7 @@ pub(super) fn cmp_leaf(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> R
             let (w, half, base) = ubo.half(d).ok_or(MaliError::FsUniform)?;
             (Leaf::Uniform { base, comp: (w - base) as u8, swz: Swz::H01 }, if half == 0 { Swz::H00 } else { Swz::H11 })
         }
-        _ => return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }),
+        _ => return Err(MaliError::DiscardForm),
     };
     let x = pr.push(P::Leaf(leaf), (f.key(v), 0))?;
     pr.scalar[x as usize] = true;
@@ -179,7 +179,7 @@ pub(super) fn mask_node(
     place: (u32, u8),
     ubo: &UboLayout,
 ) -> Result<u8, MaliError> {
-    let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }) };
+    let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err(MaliError::FsOperandForm) };
     let x = lane_tree(f, pr, s[0], place.1, ubo)?;
     let y = lane_tree(f, pr, s[1], place.1, ubo)?;
     lone_node(pr, P::Op(c, [x, y, 0]), place)
@@ -197,7 +197,7 @@ pub(super) fn cmp_node(
     ubo: &UboLayout,
     at: Option<(u32, u8)>,
 ) -> Result<u8, MaliError> {
-    let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }) };
+    let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err(MaliError::FsOperandForm) };
     let mut leaf = [Leaf::Const(0); 2];
     for (l, v) in leaf.iter_mut().zip(s) {
         let varying = f.input_lane(v).filter(|&(loc, _)| (loc as usize) < MAX_VARYINGS);
@@ -215,11 +215,11 @@ pub(super) fn cmp_node(
             (None, None, Some((loc, c)), _) => {
                 let (k, c) = index(f, loc, c)?;
                 if !pair_read(f, k, c) {
-                    return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                    return Err(MaliError::FsOperandForm);
                 }
                 Leaf::Half { k, h: c / 2, swz: if c % 2 == 0 { Swz::H00 } else { Swz::H11 } }
             }
-            _ => return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }),
+            _ => return Err(MaliError::FsOperandForm),
         };
     }
     let same = |x: u8, l: Leaf| pr.nodes[x as usize] == P::Leaf(l);
@@ -257,12 +257,12 @@ pub(super) fn varying_cmp(f: &Fs<'_>, c: Val) -> bool {
 /// Lane `v`, a flattened `if`'s select of two constants ([`vectorise`]),
 /// as a node of one lane: `MUX.v2i16 else, then, c.h00`.
 pub(super) fn select_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
-    let Some((Alu::Bcsel, [c, t, e])) = f.alu_of(v) else { return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }) };
+    let Some((Alu::Bcsel, [c, t, e])) = f.alu_of(v) else { return Err(MaliError::FsOperandForm) };
     let c = cmp_node(f, pr, c, ubo, None)?;
     let place = (f.key(v), pair);
     let mut x = [0u8; 2];
     for (n, k) in x.iter_mut().zip([t, e]) {
-        let Val::Const(k) = k else { return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }) };
+        let Val::Const(k) = k else { return Err(MaliError::FsOperandForm) };
         *n = pr.push(P::Leaf(Leaf::Const(u32::from(f16_rtne(k).ok_or(MaliError::Fp16Inexact)?))), place)?;
         pr.scalar[*n as usize] = true;
     }
@@ -298,7 +298,7 @@ pub(super) fn lane_word(
      * deqp_arith_op_exponential_pow_fs_mediump: `FADD.f32 r0.h0`, then
      * `U16_TO_U32 r0, r0^.h0`) */
     if half == 0 && !vec_tree(f, a) && !uniform_sum(f, a) && !uniform_tree(f, a) && !raw_transc(f, a) {
-        return Err({ std::eprintln!("CFTRACE ColourZeroHalf {}:{}", file!(), line!()); MaliError::ColourZeroHalf });
+        return Err(MaliError::ColourZeroHalf);
     }
     pr.hint = Some(2 * pair as usize);
     let x = lane_tree(f, pr, a, pair, ubo)?;
@@ -823,7 +823,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
         (Some((Alu::B2f, [m, ..])), ..)
             if f.mask16(m) && matches!(v, Val::Lane(n, _) if f.nir.nodes[n as usize].bits == 16) =>
         {
-            let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }) };
+            let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err(MaliError::FsOperandForm) };
             let x = lane_tree(f, pr, s[0], pair, ubo)?;
             let y = lane_tree(f, pr, s[1], pair, ubo)?;
             let mask = lone_node(pr, P::Op(c, [x, y, 0]), place)?;
@@ -858,10 +858,10 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             let mut k = [0u8; 2];
             for (n, c) in k.iter_mut().zip([p, q]) {
                 let (Val::Lane(cn, _), Some((op @ Alu::Fcmp(_), s))) = (c, f.alu_of(c)) else {
-                    return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                    return Err(MaliError::FsOperandForm);
                 };
                 if f.nir.nodes[cn as usize].bits != 16 {
-                    return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                    return Err(MaliError::FsOperandForm);
                 }
                 let x = lane_tree(f, pr, s[0], pair, ubo)?;
                 let y = lane_tree(f, pr, s[1], pair, ubo)?;
@@ -880,7 +880,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
          * expansion and narrowing ([`transc_rows`]) */
         /* `exp2` of a varying's lane alone (its fp32 word, narrowed alone)
          * has no reference */
-        (Some((Alu::Fexp2, s)), ..) if f.input_lane(s[0]).is_some() => return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }),
+        (Some((Alu::Fexp2, s)), ..) if f.input_lane(s[0]).is_some() => return Err(MaliError::FsOperandForm),
         /* `pow(a, #b)`: `b` the fp32 constant `bi_fexp_32` scales
          * ([`transc_rows`]), a leaf of its own */
         (Some((Alu::Fpow, [a, Val::Const(b), _])), ..) => {
@@ -999,7 +999,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
              * `(0.0 * (k * -3.0)) * 0.0` beside w): the layout placed it
              * nowhere, where Mesa loads it, a place no reference draws */
             if !placed(f, loc, c) {
-                return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                return Err(MaliError::FsOperandForm);
             }
             let (k, c) = index(f, loc, c)?;
             if pair_read(f, k, c) {
@@ -1020,7 +1020,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             let swz = if half == 0 { Swz::H00 } else { Swz::H11 };
             P::Leaf(Leaf::Uniform { base, comp: (w - base) as u8, swz })
         }
-        _ => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
+        _ => return Err(MaliError::ColourForm),
     };
     let x = lone_node(pr, p, place)?;
     if matches!(p, P::Op(..)) {

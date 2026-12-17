@@ -83,7 +83,7 @@ pub(super) fn vs_reduce(
     let n = (1..=4).find(|&n| s.swizzle[n - 1..].iter().all(|&c| c == s.swizzle[3])).unwrap_or(4);
     let (op, cs) = match m.def(s.val) {
         Some(&IrOp::Alu(op, cs)) => (op, cs),
-        _ => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+        _ => return Err(MaliError::Arithmetic),
     };
     /* a compare of two constant vectors folds, lane by lane, then the
      * reduction (`nir_opt_constant_folding` of the `ball_fequal3` GLSL's
@@ -302,7 +302,7 @@ pub(super) fn vs_reduce(
         (AluOp::Ball, AluOp::Feq, 2) => {
             let v = side(0).or_else(|| side(1)).ok_or(MaliError::Arithmetic)?;
             if v[3] != Val::Const(F32_ZERO) {
-                return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                return Err(MaliError::Arithmetic);
             }
             let y = vs.alu(Alu::Fabs, v[1], u, u)?;
             let x = vs.alu(Alu::Fabs, v[0], u, u)?;
@@ -316,6 +316,6 @@ pub(super) fn vs_reduce(
             let mx = vs.alu(Alu::Fmax, mx, v[1], u)?;
             vs.alu(Alu::Fcmp(Cmpf::Lt), v[3], mx, u)
         }
-        _ => Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+        _ => Err(MaliError::Arithmetic),
     }
 }

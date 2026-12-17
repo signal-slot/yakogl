@@ -742,7 +742,7 @@ pub(super) fn pass<'s>(
         p.need.fill(false);
         p.verdict.fill(KEEP);
         locals.fill(false);
-        let Ok(l) = scratch.alloc_copy(locals) else { return Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch }) };
+        let Ok(l) = scratch.alloc_copy(locals) else { return Err(MaliError::OutOfScratch) };
         let mut live = Live { locals: l, outs: end };
         p.block(m.body, &mut live, None, 0);
         if p.failed {

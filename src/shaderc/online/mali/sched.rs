@@ -612,7 +612,7 @@ pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), Ma
     /* the edge rows are the block's size squared: a longer block is
      * refused before they outgrow the scratch arena */
     if max_n > MAX_BLOCK_INSTRS {
-        return Err({ std::eprintln!("CFTRACE InstrTableFull {}:{}", file!(), line!()); MaliError::InstrTableFull });
+        return Err(MaliError::InstrTableFull);
     }
     let oos = |_| MaliError::OutOfScratch;
     let mut tables = Tables {

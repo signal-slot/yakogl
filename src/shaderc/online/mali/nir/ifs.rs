@@ -137,7 +137,7 @@ pub(super) fn vs_if_end(
             /* a side over the peephole limit stays an `if` Mesa keeps, as
              * does one under another kept `if` (no reference flattens two) */
             if f.alu.iter().any(|&a| a > PEEPHOLE_LIMIT_GL) {
-                return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+                return Err(MaliError::ControlFlow);
             }
             /* one under another kept `if`: its selects are noted, and
              * refused at the end of the walk when an output reads one */
@@ -205,7 +205,7 @@ pub(super) fn vs_join(
             return Ok(a);
         }
         if a == Val::Undef || b == Val::Undef {
-            return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+            return Err(MaliError::ControlFlow);
         }
         /* a negation on both sides is one negation of the select, which
          * its readers then take (gm2_cf_earlyret_vs, ideas vs 51b2's
@@ -243,7 +243,7 @@ pub(super) fn vs_join(
                 e.varyings[loc] = Some(a);
                 continue;
             }
-            _ => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
+            _ => return Err(MaliError::ControlFlow),
         };
         let mut out = [Val::Undef; 4];
         for i in 0..4 {
@@ -263,12 +263,12 @@ pub(super) fn vs_join(
             Some(out)
         }
         (None, None) => None,
-        _ => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
+        _ => return Err(MaliError::ControlFlow),
     };
     /* a point size the sides set apart: vsarith_psiz_if orders its loads
      * and stores in a way this walk does not make yet */
     if t.point_size != e.point_size {
-        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+        return Err(MaliError::ControlFlow);
     }
     /* the last local first: `nir_lower_vars_to_ssa` puts each variable's
      * phi at the head of the merge block, so the one of the variable it

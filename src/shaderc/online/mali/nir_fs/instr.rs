@@ -184,7 +184,7 @@ pub(super) fn instr_io(
             let u = Val::Undef;
             out[0] = f.op32(Alu::Icmp(Cmpf::Eq), [Val::Lane(n, 0), Val::Const(0), u], at)?;
         }
-        ir::Op::LoadInput { .. } => return Err({ std::eprintln!("CFTRACE SpecialInput {}:{}", file!(), line!()); MaliError::SpecialInput }),
+        ir::Op::LoadInput { .. } => return Err(MaliError::SpecialInput),
         ir::Op::LoadLocal { local, index: None, comps } => {
             f.rank_local(local.0 as usize)?;
             let s = locals.get(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
@@ -308,7 +308,7 @@ pub(super) fn instr_io(
             /* a product of mixed masks whose masks are no measured
              * arrangement keeps the colour's refusal ([`Fs::mix_measured`]) */
             if lanes.iter().any(|&v| f.mix_measured(v) == Some(false)) {
-                return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                return Err(MaliError::ColourForm);
             }
             /* an integer output of fewer than four lanes: Mesa pads the
              * store to a vec4 of undefined lanes (pan_nir_lower_fs_outputs.c:
@@ -369,10 +369,10 @@ pub(super) fn instr_io(
                     f.colour = Some(lanes)
                 }
                 IoSlot::FragColor(n) if (n as usize) < MAX_TARGETS => f.targets[n as usize - 1] = Some(lanes),
-                _ => return Err({ std::eprintln!("CFTRACE FragOutput {}:{}", file!(), line!()); MaliError::FragOutput }),
+                _ => return Err(MaliError::FragOutput),
             }
         }
-        ir::Op::LoadLocal { .. } | ir::Op::StoreLocal { .. } => return Err({ std::eprintln!("CFTRACE IndexedLocal {}:{}", file!(), line!()); MaliError::IndexedLocal }),
+        ir::Op::LoadLocal { .. } | ir::Op::StoreLocal { .. } => return Err(MaliError::IndexedLocal),
         /* `(x + d) - d` is `x`: `~fadd(fadd(a, b), fneg(b))` of
          * nir_opt_algebraic.py, an inexact rule GLSL's values take (no
          * `precise`), at the link (gl_nir_opts) before any lowering;
@@ -405,7 +405,7 @@ pub(super) fn instr_discard(
         ir::Op::Discard if top && lp.is_none() && f.kept.is_none() => {
             f.discard(Val::Const(u32::MAX), id.0 as usize)?;
         }
-        ir::Op::Discard => return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }),
+        ir::Op::Discard => return Err(MaliError::DiscardForm),
         _ => return Ok(None),
     }
     Ok(Some(out))

@@ -6907,7 +6907,7 @@ fn a_derivative_on_the_flattened_route_is_refused() {
         super::nir_fs::select_highp(&mut p, &mut f, &ubo, s)
     })
     .expect("the scratch arena is free");
-    assert_eq!(e, Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }));
+    assert_eq!(e, Err(MaliError::FsOperandForm));
 }
 
 /// Case 81's branchquad: the discards of case 73 behind tests of lanes y

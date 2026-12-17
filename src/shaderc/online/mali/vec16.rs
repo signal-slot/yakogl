@@ -244,7 +244,7 @@ impl Walk<'_, '_, '_> {
 
     fn push(&mut self, op: Alu, src: [VSrc; 3], w: u8) -> Result<u8, MaliError> {
         if self.nops >= self.ops.len() {
-            return Err({ std::eprintln!("CFTRACE FragmentTooLarge {}:{}", file!(), line!()); MaliError::FragmentTooLarge });
+            return Err(MaliError::FragmentTooLarge);
         }
         self.ops[self.nops] = VOp { op, src, w, live: 0, side: self.side };
         self.nops += 1;
@@ -502,7 +502,7 @@ pub fn program<'s>(
     p.ubo = UboLayout::fs16(m, &g, highp)?;
     /* an `if` whose sides count past bifrost's limit keeps its branch */
     if p.side_count() > nir::PEEPHOLE_LIMIT as usize {
-        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+        return Err(MaliError::ControlFlow);
     }
     p.chunk()?;
     p.pair();
@@ -590,7 +590,7 @@ impl Prog16<'_> {
             }
         }
         if self.nci >= self.cis.len() {
-            return Err({ std::eprintln!("CFTRACE FragmentTooLarge {}:{}", file!(), line!()); MaliError::FragmentTooLarge });
+            return Err(MaliError::FragmentTooLarge);
         }
         self.cis[self.nci] = ci;
         self.order[self.len] = self.nci as u16;
@@ -681,7 +681,7 @@ impl Prog16<'_> {
             }
             /* an `fmax` the clamp did not take: no reference here */
             if o.op == Alu::Fmax {
-                return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                return Err(MaliError::Arithmetic);
             }
             let n = o.op.arity();
             for k in 0..o.w.div_ceil(2) {
@@ -977,7 +977,7 @@ impl Prog16<'_> {
     /// An instruction inserted before program position `k`.
     fn insert(&mut self, k: usize, ci: Ci) -> Result<u16, MaliError> {
         if self.nci >= self.cis.len() || self.len >= self.order.len() {
-            return Err({ std::eprintln!("CFTRACE FragmentTooLarge {}:{}", file!(), line!()); MaliError::FragmentTooLarge });
+            return Err(MaliError::FragmentTooLarge);
         }
         self.cis[self.nci] = ci;
         self.order.copy_within(k..self.len, k + 1);

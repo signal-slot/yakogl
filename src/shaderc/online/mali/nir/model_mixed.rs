@@ -44,7 +44,7 @@ impl Ev {
         };
         match v {
             Val::Lane(n, l) => Ok(kind << 29 | u32::from(flag) << 28 | u32::from(n) << 8 | u32::from(l)),
-            _ => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+            _ => Err(MaliError::IntValue),
         }
     }
 
@@ -122,7 +122,7 @@ pub(super) fn vs_model_mixed(
                 }
                 Ok(v)
             }
-            _ => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+            _ => Err(MaliError::IntValue),
         }
     }
     /* the last value's nodes, when nothing else reads them */
@@ -149,7 +149,7 @@ pub(super) fn vs_model_mixed(
         let vector = vecs & (1 << k) != 0;
         let e = match m {
             Mask::Cmp16(_, _, d) if Some(d) == c => fp16(vs, m, &mut leaves, &mut nl)?,
-            Mask::Cmp16(..) => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+            Mask::Cmp16(..) => return Err(MaliError::IntValue),
             Mask::Zero(_) if !vector => vs.model.zero_leaf(k as u16)?,
             Mask::Neg(_) if !vector => vs.model.bool_leaf(k as u16, true)?,
             Mask::Zero(_) | Mask::Neg(_) | Mask::Pos(_) => vs.model.bool_leaf(k as u16, false)?,
@@ -216,7 +216,7 @@ pub(super) fn vs_model_mixed(
             _ => vs.push_node(nd)?,
         };
         if *nemit == MAX_BOOL_NODES {
-            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+            return Err(MaliError::IntValue);
         }
         vs.chain_emit[e0 + *nemit] = n;
         *nemit += 1;
@@ -244,12 +244,12 @@ pub(super) fn vs_model_mixed(
             Op::Flt => of(vs, src[0]),
             Op::Fmax => {
                 let (Ev::Cmp(a, al), Ev::Cmp(b, bl), Some(c)) = (of(vs, src[0]), of(vs, src[1]), c) else {
-                    return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+                    return Err(MaliError::IntValue);
                 };
                 let Mask::Cmp16(m @ Val::Lane(n, _), ..) =
                     vs_mask_join(vs, Mask::Cmp16(a, al, c), Mask::Cmp16(b, bl, c), floor)?
                 else {
-                    return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+                    return Err(MaliError::IntValue);
                 };
                 floor = Some(n);
                 Ev::Cmp(m, false)
@@ -262,7 +262,7 @@ pub(super) fn vs_model_mixed(
                     Some(&Mask::Neg(v)) => (Ev::Bool(v, vector), v),
                     Some(&Mask::Zero(v)) if vector => (Ev::Zero(v), v),
                     Some(&Mask::Zero(v)) => (Ev::Word(v), v),
-                    _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+                    _ => return Err(MaliError::IntValue),
                 };
                 /* the vector's own nodes stand at its statement */
                 if let (true, Val::Lane(n, _)) = (vector, v) {
@@ -272,15 +272,15 @@ pub(super) fn vs_model_mixed(
             }
             Op::Ieq0 => match of(vs, src[0]) {
                 Ev::Word(x) => Ev::Zero(x),
-                _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+                _ => return Err(MaliError::IntValue),
             },
             Op::Umax => match (of(vs, src[0]), of(vs, src[1])) {
                 (Ev::Word(a), Ev::Word(b)) => Ev::Word(made(vs, n32(Alu::Umax, a, b), &mut floor)?),
-                _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+                _ => return Err(MaliError::IntValue),
             },
             Op::Inot => match of(vs, src[0]) {
                 Ev::Bool(v, neg) => Ev::Bool(v, !neg),
-                _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+                _ => return Err(MaliError::IntValue),
             },
             Op::Iand | Op::Ior => {
                 let and = op == Op::Iand;
@@ -302,7 +302,7 @@ pub(super) fn vs_model_mixed(
                                     Ev::Bool(v, false) => (v, 32),
                                     Ev::Zero(x) => (made(vs, n32(Alu::Icmp(Cmpf::Eq), x, Val::Const(0)), floor)?, 32),
                                     Ev::M16(v) => (v, 16),
-                                    Ev::Word(_) | Ev::None => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+                                    Ev::Word(_) | Ev::None => return Err(MaliError::IntValue),
                                 })
                             };
                         let (a, ab) = side(vs, a, &mut floor)?;
@@ -321,7 +321,7 @@ pub(super) fn vs_model_mixed(
                 vs.model.tag[usize::from(id)] = 0;
                 continue;
             }
-            _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+            _ => return Err(MaliError::IntValue),
         };
         let e = match e {
             Ev::Bool(v, true) if inot_here => Ev::Bool(made(vs, n32(Alu::Inot, v, u), &mut floor)?, false),
@@ -335,7 +335,7 @@ pub(super) fn vs_model_mixed(
         (Ev::Bool(v, false), _) => Ok(Mask::Pos(v)),
         (Ev::Zero(x), _) => Ok(Mask::Zero(x)),
         (Ev::M16(v), _) => Ok(Mask::Pos(made(vs, n32(Alu::I2i32, v, u), &mut floor)?)),
-        _ => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+        _ => Err(MaliError::IntValue),
     }
 }
 

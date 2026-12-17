@@ -35,7 +35,7 @@ pub(super) fn instr_tex(
             let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
             let level = lane(vals, level, 0);
             if dir.contains(&Val::Undef) || level == Val::Undef || dir.iter().all(|v| matches!(v, Val::Const(_))) {
-                return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                return Err(MaliError::TexCoord);
             }
             /* `nir_scalar_is_zero`: the bits 0 */
             let explicit = level != Val::Const(0);
@@ -53,7 +53,7 @@ pub(super) fn instr_tex(
             } else if explicit {
                 /* a mediump level (its 8.8 word from an fp16 value):
                  * no reference */
-                return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind });
+                return Err(MaliError::TexKind);
             } else {
                 dir
             };
@@ -98,10 +98,10 @@ pub(super) fn instr_tex(
              * zero is the implicit level's look-up */
             let bias = bias_taken(f, lane(vals, bias, 0))?;
             if !cube_dir_measured(f, m, coord, dir, bias == Val::Undef) {
-                return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                return Err(MaliError::TexCoord);
             }
             if sampler_array_element(m, sampler) {
-                return Err({ std::eprintln!("CFTRACE TexArrayElement {}:{}", file!(), line!()); MaliError::TexArrayElement });
+                return Err(MaliError::TexArrayElement);
             }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
             f.origin[n as usize] = at as u16;
@@ -132,10 +132,10 @@ pub(super) fn instr_tex(
         } if !prec.highp => {
             let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
             if !cube_dir_measured(f, m, coord, dir, true) {
-                return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                return Err(MaliError::TexCoord);
             }
             if sampler_array_element(m, sampler) {
-                return Err({ std::eprintln!("CFTRACE TexArrayElement {}:{}", file!(), line!()); MaliError::TexArrayElement });
+                return Err(MaliError::TexArrayElement);
             }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
             f.origin[n as usize] = at as u16;
@@ -163,11 +163,11 @@ pub(super) fn instr_tex(
             offset: None,
         } if prec.highp => {
             if lane(vals, level, 0) != Val::Const(0) {
-                return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind });
+                return Err(MaliError::TexKind);
             }
             let (s, t) = (lane(vals, coord, 0), lane(vals, coord, 1));
             if s == Val::Undef || t == Val::Undef {
-                return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                return Err(MaliError::TexCoord);
             }
             let highp = prec.highp_samplers >> (sampler & 31) & 1 != 0;
             let bits = if highp || ret != ir::ScalarType::F32 { 32 } else { 16 };
@@ -199,17 +199,17 @@ pub(super) fn instr_tex(
             let fetch = match lod {
                 ir::TexLod::Implicit => false,
                 ir::TexLod::Fetch(level) if lane(vals, level, 0) == Val::Const(0) => true,
-                _ => return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind }),
+                _ => return Err(MaliError::TexKind),
             };
             let mut src = [Val::Undef; 3];
             for (c, s) in src.iter_mut().enumerate() {
                 let v = lane(vals, coord, c);
-                let Val::Lane(n, _) = v else { return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord }) };
+                let Val::Lane(n, _) = v else { return Err(MaliError::TexCoord) };
                 let bits = f.nir.nodes[n as usize].bits;
                 *s = match (fetch, bits) {
                     (true, 32) if !f.is_f16(v) => v,
                     (false, 16) => f.widen_any(v, at)?,
-                    _ => return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord }),
+                    _ => return Err(MaliError::TexCoord),
                 };
             }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
@@ -242,13 +242,13 @@ pub(super) fn instr_tex(
                 ir::TexLod::Implicit => (false, false),
                 ir::TexLod::Lod(level) if lane(vals, level, 0) == Val::Const(0) => (false, true),
                 ir::TexLod::Fetch(level) if lane(vals, level, 0) == Val::Const(0) => (true, false),
-                _ => return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind }),
+                _ => return Err(MaliError::TexKind),
             };
             let mut src = [Val::Undef; 3];
             for (c, s) in src.iter_mut().enumerate() {
                 let v = lane(vals, coord, c);
                 if v == Val::Undef {
-                    return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                    return Err(MaliError::TexCoord);
                 }
                 f.mark_mixed(v);
                 *s = v;
@@ -270,7 +270,7 @@ pub(super) fn instr_tex(
          * one (pan_compiler.c:120), which no reference draws */
         ir::Op::TexSize { sampler, dim, lod } => {
             if lane(vals, lod, 0) != Val::Const(0) {
-                return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind });
+                return Err(MaliError::TexKind);
             }
             f.tex_size(sampler, dim, at, &mut out)?;
         }
@@ -296,10 +296,10 @@ pub(super) fn instr_tex(
         } if !prec.highp => {
             let (s, t, r) = (lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2));
             if !f.is_f16(s) || !f.is_f16(t) {
-                return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                return Err(MaliError::TexCoord);
             }
             if !matches!(r, Val::Const(_)) {
-                return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind });
+                return Err(MaliError::TexKind);
             }
             let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [s, t, r], bits: 16, width: 1 })?;
             f.origin[n as usize] = at as u16;
@@ -328,7 +328,7 @@ pub(super) fn instr_tex(
         } if !prec.highp => {
             let src = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 3)];
             if !src.iter().all(|&v| bias_lane(f, v).is_some()) {
-                return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                return Err(MaliError::TexCoord);
             }
             let bias = match lod {
                 ir::TexLod::Bias(b) => bias_taken(f, lane(vals, b, 0))?,
@@ -402,7 +402,7 @@ pub(super) fn instr_tex(
             } else {
                 let v = match (f.input_lane(s), f.input_lane(t)) {
                     (Some((v, 0)), Some((w, 1))) if v == w && (v as usize) < MAX_VARYINGS => v,
-                    _ => return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord }),
+                    _ => return Err(MaliError::TexCoord),
                 };
                 let bias = bias_taken(f, bias)?;
                 let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [Val::Undef; 3], bits: 16, width: 1 })?;
@@ -417,7 +417,7 @@ pub(super) fn instr_tex(
         }
         ir::Op::Tex { sampler, coord, .. } => {
             if !matches!(op.es100_tex(), Some((Es100Tex::Tex2D, None))) {
-                return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind });
+                return Err(MaliError::TexKind);
             }
             let (s, t) = (lane(vals, coord, 0), lane(vals, coord, 1));
             let coord = match (f.input_lane(s), f.input_lane(t), s, t) {
@@ -430,7 +430,7 @@ pub(super) fn instr_tex(
                      * has no reference here */
                     let comps = m.inputs.iter().find(|d| d.slot() == IoSlot::Varying(v)).map(|d| d.components);
                     if comps < Some(2) || (comps != Some(2) && !prec.highp) {
-                        return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
+                        return Err(MaliError::TexCoord);
                     }
                     TexCoord::Varying(v)
                 }
@@ -439,7 +439,7 @@ pub(super) fn instr_tex(
                  * fp16 ones of a mediump shader, which the look-up reads
                  * converted (`F16_TO_F32`, [`select`]) */
                 _ if s != Val::Undef && t != Val::Undef => TexCoord::Computed,
-                _ => return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord }),
+                _ => return Err(MaliError::TexCoord),
             };
             let src = match coord {
                 TexCoord::Computed => [s, t, Val::Undef],
@@ -660,7 +660,7 @@ pub(super) fn bias_taken(f: &Fs<'_>, v: Val) -> Result<Val, MaliError> {
         Val::Const(_) => Ok(v),
         _ if f.uniform_dword(v).is_some() || bias_lane(f, v).is_some() || bias_pair(f, v).is_some() => Ok(v),
         _ if f.alu_of(v).is_some() => Ok(v),
-        _ => Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind }),
+        _ => Err(MaliError::TexKind),
     }
 }
 

@@ -235,7 +235,7 @@ impl Fs<'_> {
             for (i, o) in out.iter_mut().enumerate().take(w.min(4)) {
                 let (k, nf, x) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
                 let (Val::Const(k), Some((Alu::Fneg, [fl, ..]))) = (k, self.alu_of(nf)) else {
-                    return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                    return Err(MaliError::Arithmetic);
                 };
                 *o = self.op32(Alu::Ffma, [Val::Const(k ^ 0x8000_0000), fl, x], at)?;
             }

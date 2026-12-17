@@ -90,7 +90,7 @@ pub(super) fn tex_desc(
     let words = match halves {
         0b0001 => 1,
         h if h & 0b1000 != 0 => 2,
-        _ => return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind }),
+        _ => return Err(MaliError::TexKind),
     };
     let r = alu(p, Op::LdPka { words, half: words == 1 }, &[off, handle])?;
     let d = lv.desc.get_mut(k).ok_or(defect)?;
@@ -270,7 +270,7 @@ pub(super) fn clamp_forms(nir: &Nir<'_>) -> Result<(), MaliError> {
             _ => false,
         };
         if bad {
-            return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm });
+            return Err(MaliError::AlgebraicForm);
         }
     }
     Ok(())
@@ -339,7 +339,7 @@ pub(super) fn ubo_load(
     let nd = f.nir.nodes[f.ubo_idx[0] as usize];
     let Kind::UniformIdx { dword, comps, .. } = nd.kind else { return Err(MaliError::Defect(Defect::IrIndex)) };
     if lv.ubo.word(dword) != Some(0) {
-        return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
+        return Err(MaliError::UniformIndexed);
     }
     /* the index: the int uniform's pushed word */
     let idx = match nd.src[0] {
@@ -348,15 +348,15 @@ pub(super) fn ubo_load(
                 let base = lv.ubo.word(d).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 Src::of(Idx::Ubo { base, comp: 0 })
             }
-            _ => return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed }),
+            _ => return Err(MaliError::UniformIndexed),
         },
-        _ => return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed }),
+        _ => return Err(MaliError::UniformIndexed),
     };
     /* the element's bytes: two fp16 components a word */
     let words = u32::from(comps).div_ceil(2);
     let shift = (4 * words).trailing_zeros();
     if words != 2 || 4 * words != 1 << shift {
-        return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
+        return Err(MaliError::UniformIndexed);
     }
     let off = row(p, rows, Row { op: Alu::Ishl, bits: 32, width: 1 }, &[idx, Src::of(Idx::Const(shift))])?;
     if high {
@@ -396,9 +396,9 @@ pub(super) fn ubo_offset(
     let idx = match nd.src[0] {
         Val::Lane(i, 0) => match f.nir.nodes[i as usize].kind {
             Kind::Uniform { dword: d, .. } => Src::of(Idx::Ubo { base: lv.ubo.word(d).ok_or(defect)?, comp: 0 }),
-            _ => return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed }),
+            _ => return Err(MaliError::UniformIndexed),
         },
-        _ => return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed }),
+        _ => return Err(MaliError::UniformIndexed),
     };
     let mut off = row(p, rows, Row { op: Alu::Ishl, bits: 32, width: 1 }, &[idx, Src::of(Idx::Const(shift))])?;
     if base > 0 {

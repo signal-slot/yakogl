@@ -64,7 +64,7 @@ impl InstrSet<'_> {
             return Ok(());
         }
         if self.len == self.entries.len() {
-            return Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch });
+            return Err(MaliError::OutOfScratch);
         }
         self.entries[self.len] = i;
         self.len += 1;
