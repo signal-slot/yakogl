@@ -1856,6 +1856,34 @@ uint32_t yd_sn65dsi8x_health(const struct yd_env *env);
 /* IRQ_STAT (0xE5) as it stands, read only: 0..255, or a negative errno. */
 int yd_sn65dsi8x_irq_stat(const struct yd_env *env);
 
+/* The DSI host's status after the video started (ip::sn65dsi8x::HostStatus). */
+struct yd_dsi_host_status {
+	uint32_t main_sts;       /* Cadence: MCTL_MAIN_STS */
+	uint32_t vid_mode_sts;   /* Cadence: VID_MODE_STS */
+	uint32_t reset;          /* 1: the host was reset by the last host_up */
+};
+
+/* The rest of the chain for a bridge that starts itself (ip::sn65dsi8x::
+ * Chain). Each step returns 0 or a negative errno. source_off / source_on
+ * NULL: no video source; host_down NULL: nothing to do; host_status NULL:
+ * the status line says "n/a". host_up is required. */
+struct yd_sn65dsi8x_chain {
+	void *ctx;
+	int (*source_off)(void *ctx);   /* stop the video source's stream */
+	int (*host_up)(void *ctx);      /* reset the DSI host, link up, video mode on */
+	void (*host_down)(void *ctx);   /* video and link off */
+	int (*source_on)(void *ctx);    /* start the stream */
+	int (*host_status)(void *ctx, struct yd_dsi_host_status *out);
+};
+
+/* The whole chain in order: source off, host reset and up, Init seq 3-7,
+ * source on, Init seq 9-11, one "display link:" status line, and a restart
+ * of the chain on a link error other than PLL_UNLOCK (up to 3 attempts).
+ * Returns IRQ_STAT after the last attempt (0 = clean) or a negative errno. */
+int yd_sn65dsi8x_bring_up(const struct yd_sn65dsi8x_config *cfg, struct yd_sn65dsi8x_data *data,
+			  const struct yd_env *env, const struct yd_sn65dsi8x_chain *chain,
+			  const struct yd_sn65dsi8x_mode *mode, uint32_t lane_rate_hz);
+
 /* ---- PowerVR rgxlayer (gpu::pvr::rgxlayer) ------------------------------ *
  * The TI/Img DDK 25.2's rgxlayer.h, implemented in Rust under the vendored
  * rgxstartstop.c / rgxfwimageutils.c. The functions themselves are declared by
@@ -2819,6 +2847,9 @@ int yd_cdns_dsi_attach(struct yd_cdns_dsi_data *data, const struct yd_env *env,
 int yd_cdns_dsi_transfer(struct yd_cdns_dsi_data *data, const struct yd_env *env, uint8_t channel,
 			 uint8_t datatype, bool lp, const uint8_t *buf, size_t len);
 void yd_cdns_dsi_detach(struct yd_cdns_dsi_data *data);
+/* MCTL_MAIN_STS and VID_MODE_STS as they stand, reads only. */
+void yd_cdns_dsi_status(const struct yd_cdns_dsi_data *data, uint32_t *main_sts,
+			uint32_t *vid_mode_sts);
 
 /* ---- Vivante GC7000 kernel side (gpu::vivante; vivante,gc with
  *      CONFIG_YAKOGL_DRV_GPU_VIVANTE) ------------------------------------------
@@ -3126,6 +3157,10 @@ _Static_assert(offsetof(struct yd_sn65dsi8x_data, irq_stat) == 13, "yd_sn65dsi8x
 _Static_assert(offsetof(struct yd_sn65dsi8x_data, id_tries) == 15, "yd_sn65dsi8x_data.id_tries");
 _Static_assert(offsetof(struct yd_sn65dsi8x_data, dsi_clk_khz) == 16, "yd_sn65dsi8x_data.dsi_clk_khz");
 _Static_assert(offsetof(struct yd_sn65dsi8x_data, lvds_clk_khz) == 20, "yd_sn65dsi8x_data.lvds_clk_khz");
+_Static_assert(sizeof(struct yd_dsi_host_status) == 12, "struct yd_dsi_host_status");
+_Static_assert(offsetof(struct yd_dsi_host_status, reset) == 8, "yd_dsi_host_status.reset");
+_Static_assert(sizeof(struct yd_sn65dsi8x_chain) == 48, "struct yd_sn65dsi8x_chain");
+_Static_assert(offsetof(struct yd_sn65dsi8x_chain, host_status) == 40, "yd_sn65dsi8x_chain.host_status");
 _Static_assert(sizeof(struct yd_pvr_bus) == 32, "struct yd_pvr_bus");
 _Static_assert(offsetof(struct yd_pvr_bus, ctx) == 0, "yd_pvr_bus.ctx");
 _Static_assert(offsetof(struct yd_pvr_bus, read32) == 8, "yd_pvr_bus.read32");

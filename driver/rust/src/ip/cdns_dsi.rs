@@ -256,9 +256,15 @@ fn wait(m: &impl Mmio, env: &impl Env, base: usize, off: u32, mask: u32, us: u32
     }
 }
 
-/// Identify the controller and the D-PHY, and quiesce the controller: link,
-/// lanes, interface and every interrupt source off. Returns the D-PHY's WIZ
-/// base ([`dphy::find_wiz`]).
+/// Identify the controller and the D-PHY, reading only. Returns the D-PHY's
+/// WIZ base ([`dphy::find_wiz`]).
+///
+/// Nothing is written: a previous OS (Linux before a kexec) may have left
+/// the DSS streaming into the host, and turning the host off while its DPI
+/// input still receives corrupts its input FIFO, which shows as colour
+/// components shifted by one or two places (issue #29211; the module text
+/// of `ip::sn65dsi8x`, "the chain around the bridge"). The host is reset
+/// and quiesced in [`attach`]'s caller's order, after the source stopped.
 pub fn init(m: &impl Mmio, env: &impl Env, b: &Bases) -> Result<u32, i32> {
     let id = rd(m, b.dsi, r::ID_REG);
     if get(r::REV_VENDOR_ID, id) != r::VENDOR_CADENCE || get(r::REV_PRODUCT_ID, id) != r::PRODUCT_DSI {
@@ -266,6 +272,12 @@ pub fn init(m: &impl Mmio, env: &impl Env, b: &Bases) -> Result<u32, i32> {
         return Err(-ENODEV);
     }
     ylog!(env, Inf, "Cadence DSI id {:#010x}, IP_CONF {:#010x}", id, rd(m, b.dsi, r::IP_CONF));
+    dphy::probe(m, env, b.dphy)
+}
+
+/// Link, lanes, interface and every interrupt source off: the first step
+/// of [`attach`], once the DPI source has stopped.
+fn quiesce(m: &impl Mmio, b: &Bases) {
     for off in [
         r::MCTL_MAIN_DATA_CTL,
         r::MCTL_MAIN_EN,
@@ -280,7 +292,13 @@ pub fn init(m: &impl Mmio, env: &impl Env, b: &Bases) -> Result<u32, i32> {
     ] {
         wr(m, b.dsi, off, 0);
     }
-    dphy::probe(m, env, b.dphy)
+    wr(m, b.wrap, w::DPI_CONTROL, 0);
+}
+
+/// MCTL_MAIN_STS and VID_MODE_STS as they stand (reads only): the DSI half
+/// of the bridge's status line.
+pub fn status(m: &impl Mmio, b: &Bases) -> (u32, u32) {
+    (rd(m, b.dsi, r::MCTL_MAIN_STS), rd(m, b.dsi, r::VID_MODE_STS))
 }
 
 /// What a link that came up runs at.
@@ -291,7 +309,9 @@ pub struct Link {
 }
 
 /// Bring the link up and start video from the DPI input (module text for
-/// the order). `wiz` is [`init`]'s result.
+/// the order). `wiz` is [`init`]'s result. The DPI source must not stream
+/// yet: the host is quiesced first, and must be fully up before the source
+/// starts (issue #29211).
 pub fn attach(m: &impl Mmio, env: &impl Env, b: &Bases, wiz: u32, req: &Request) -> Result<Link, i32> {
     let t = Timings::from_mode(req)?;
     let pll = dphy::pll_for(u64::from(req.pll_ref_hz), t.rate)?;
@@ -301,6 +321,7 @@ pub fn attach(m: &impl Mmio, env: &impl Env, b: &Bases, wiz: u32, req: &Request)
         return Err(-EINVAL);
     }
     let data_lanes = (1u32 << lanes) - 1;
+    quiesce(m, b);
 
     // The physical line, before LINK_EN (12.9.2.7.1.3).
     wr(m, b.dsi, r::MCTL_DPHY_TIMEOUT1, r::HSTX_TO_VAL | r::CLK_DIV);

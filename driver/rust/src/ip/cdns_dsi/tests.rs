@@ -170,14 +170,14 @@ fn attached(f: Am62pFaults) -> (Am62pModel, TestEnv, Result<Link, i32>) {
     (m, e, r)
 }
 
+/// Issue #29211: init only reads. A DSS left streaming by the previous OS
+/// must not see the host turned off under it.
 #[test]
-fn init_identifies_quiesces_and_finds_the_wiz() {
+fn init_identifies_and_finds_the_wiz_writing_nothing() {
     let m = Am62pModel::new();
     let e = TestEnv::default();
     assert_eq!(init(&m, &e, &bases(&m)), Ok(0xf00));
-    for off in [r::MCTL_MAIN_DATA_CTL, r::MCTL_MAIN_EN, r::MCTL_MAIN_PHY_CTL, r::VID_MODE_STS_CTL] {
-        assert!(m.writes().contains(&(DSI, off, 0)));
-    }
+    assert!(m.writes().is_empty(), "init writes nothing: {:?}", m.writes());
     // The TRM's place for the WIZ, when that is where it is.
     let m = Am62pModel::with_faults(Am62pFaults { wiz_at_zero: true, ..Default::default() });
     assert_eq!(init(&m, &e, &bases(&m)), Ok(0));
@@ -186,6 +186,43 @@ fn init_identifies_quiesces_and_finds_the_wiz() {
     let m = Am62pModel::with_faults(Am62pFaults { foreign_dsi: true, ..Default::default() });
     assert_eq!(init(&m, &e, &bases(&m)), Err(-ENODEV));
     assert!(m.writes().is_empty(), "nothing written to something that is not the DSI host");
+}
+
+/// Attach starts from a quiet host: link, lanes, interface, interrupt
+/// sources and the wrapper's DPI input off, before anything else is written.
+#[test]
+fn attach_quiesces_first() {
+    let (m, _e, r) = attached(Am62pFaults::default());
+    r.expect("link up");
+    let ws = m.writes();
+    let first: Vec<(&str, u32)> = ws.iter().take(11).map(|x| (x.0, x.1)).collect();
+    for off in [
+        r::MCTL_MAIN_DATA_CTL,
+        r::MCTL_MAIN_EN,
+        r::MCTL_MAIN_PHY_CTL,
+        r::MCTL_MAIN_STS_CTL,
+        r::MCTL_DPHY_ERR_CTL1,
+        r::CMD_MODE_STS_CTL,
+        r::DIRECT_CMD_STS_CTL,
+        r::DIRECT_CMD_RD_STS_CTL,
+        r::VID_MODE_STS_CTL,
+        r::TVG_STS_CTL,
+    ] {
+        assert!(first.contains(&(DSI, off)) && ws.contains(&(DSI, off, 0)), "{off:#x} in {first:?}");
+    }
+    assert_eq!(ws[10], (WRAP, w::DPI_CONTROL, 0));
+}
+
+#[test]
+fn status_reads_only() {
+    let (m, _e, r) = attached(Am62pFaults::default());
+    r.expect("link up");
+    let n = m.writes().len();
+    let (main, vid) = status(&m, &bases(&m));
+    // PLL locked, clock lane and four data lanes ready
+    assert_eq!(main & 0x3f, 0x3f, "{main:#x}");
+    assert_eq!(vid, m.peek(DSI, r::VID_MODE_STS));
+    assert_eq!(m.writes().len(), n);
 }
 
 #[test]
@@ -241,7 +278,7 @@ fn attach_follows_the_trm_order() {
         let i = pos(&log, wr_to(DSI, off));
         assert!(lanes_en < i && i < main_ctl, "{off:#x}");
     }
-    let dpi = pos(&log, wr_to(WRAP, w::DPI_CONTROL));
+    let dpi = pos(&log, |a| matches!(*a, Access::W(WRAP, o, v) if o == w::DPI_CONTROL && v & w::DPI_0_EN != 0));
     let if2 = last(&log, |a| matches!(*a, Access::W(DSI, 0xc, v) if v & r::IF2_EN != 0));
     assert!(main_ctl < dpi && dpi < if2);
     assert_eq!(if2, last(&log, |a| matches!(*a, Access::W(..))), "IF2_EN is the last write");

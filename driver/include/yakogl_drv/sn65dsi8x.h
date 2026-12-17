@@ -5,8 +5,10 @@
  * driver/drivers/display/bridge_sn65dsi8x.c, register logic in
  * driver/rust/src/ip/sn65dsi8x.rs).
  *
- * A node with a dsi-host phandle and a mode starts itself at init (attach
- * the DSI host, then the bridge; the AM62P). A node without one waits for
+ * A node with a dsi-host phandle and a mode starts itself at init (the
+ * AM62P): video source off, DSI host reset and up, the bridge, video source
+ * on, the link check and a "display link:" status line
+ * (yd_sn65dsi8x_bring_up). A node without one waits for
  * the display controller that owns the chain to call it (the i.MX8MP):
  *
  *   sn65dsi8x_claim_enable()  once, with the EN level it finds the chain at

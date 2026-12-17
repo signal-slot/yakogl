@@ -297,7 +297,8 @@ pub(crate) fn request(r: &YdCdnsDsiRequest) -> Request {
     }
 }
 
-/// Identify and quiesce the controller, find the D-PHY's WIZ.
+/// Identify the controller and find the D-PHY's WIZ, reading only
+/// (ip::cdns_dsi::init).
 ///
 /// # Safety
 /// `data`, `env` valid for the call; the bases mapped device memory.
@@ -393,4 +394,21 @@ pub unsafe extern "C" fn yd_cdns_dsi_detach(data: *mut YdCdnsDsiData) {
     let (d, hw) = unsafe { (&mut *data, Hw::new()) };
     cdns_dsi::detach(&hw, &bases(d));
     d.link_up = 0;
+}
+
+/// MCTL_MAIN_STS and VID_MODE_STS as they stand (ip::cdns_dsi::status),
+/// reads only.
+///
+/// # Safety
+/// As [`yd_cdns_dsi_init`]; `main_sts`, `vid_mode_sts` valid for a write.
+#[no_mangle]
+pub unsafe extern "C" fn yd_cdns_dsi_status(data: *const YdCdnsDsiData, main_sts: *mut u32, vid_mode_sts: *mut u32) {
+    // SAFETY: the caller's contract.
+    let (d, hw) = unsafe { (&*data, Hw::new()) };
+    let (main, vid) = cdns_dsi::status(&hw, &bases(d));
+    // SAFETY: the caller's contract.
+    unsafe {
+        *main_sts = main;
+        *vid_mode_sts = vid;
+    }
 }

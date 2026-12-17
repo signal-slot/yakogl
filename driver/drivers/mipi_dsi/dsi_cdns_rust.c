@@ -22,6 +22,7 @@
 #include <zephyr/sys/util.h>
 #include <zephyr/logging/log.h>
 #include <yakogl_drv/tisci_poll.h>
+#include <yakogl_drv/cdns_dsi.h>
 #include <yakogl_drivers.h>
 #include <yakogl_drv/yd_env.h>
 #include <errno.h>
@@ -47,6 +48,7 @@ struct cdns_data {
 	struct yd_cdns_dsi_data yd;
 	struct yd_env env;
 	struct k_mutex lock;
+	bool reset_seen; /* the last attach saw both TISCI devices off */
 };
 
 static int cdns_power(const struct device *dev)
@@ -81,6 +83,44 @@ static int cdns_power(const struct device *dev)
 	(void)yakogl_drv_tisci_clock_set_state(c->tisci, c->dsi_dev, c->dsi_pclk, true);
 	(void)yakogl_drv_tisci_clock_set_state(c->tisci, c->dsi_dev, c->dsi_sysclk, true);
 	return 0;
+}
+
+/* Reset the host and its D-PHY: both TISCI devices off, then on again with
+ * their clocks (cdns_power). Issue #29211: after a kexec the previous OS's
+ * host is still on; a host that was turned off while its DPI input still
+ * received has a corrupted input FIFO, which shifts every pixel's colour
+ * components. Registers do not reach that FIFO; Linux gets a reset host on
+ * each enable from runtime PM (the power domain off between a disable and
+ * the next enable). The caller has stopped the DPI source. */
+static int cdns_reset(const struct device *dev)
+{
+	const struct cdns_cfg *c = dev->config;
+	struct cdns_data *d = dev->data;
+	bool dsi_on = true, dphy_on = true;
+	int rc;
+
+	d->reset_seen = false;
+	if (c->tisci == NULL) {
+		LOG_WRN("no TISCI: DSI host not reset");
+		return 0;
+	}
+	(void)yakogl_drv_tisci_device_off(c->tisci, c->dsi_dev);
+	(void)yakogl_drv_tisci_device_off(c->tisci, c->dphy_dev);
+	(void)yakogl_drv_tisci_device_is_on(c->tisci, c->dsi_dev, &dsi_on);
+	(void)yakogl_drv_tisci_device_is_on(c->tisci, c->dphy_dev, &dphy_on);
+	d->reset_seen = !dsi_on && !dphy_on;
+	if (d->reset_seen) {
+		LOG_INF("DSI host reset: TISCI devices %u and %u off and on", c->dsi_dev, c->dphy_dev);
+	} else {
+		/* Another host holds a device on: the module was not reset. */
+		LOG_WRN("DSI host not reset: TISCI device %u %s, %u %s after the off request",
+			c->dsi_dev, dsi_on ? "on" : "off", c->dphy_dev, dphy_on ? "on" : "off");
+	}
+	rc = cdns_power(dev);
+	if (rc) {
+		return rc;
+	}
+	return yd_cdns_dsi_init(&d->yd, &d->env);
 }
 
 /* The PSM clock: the devicetree's psm-clk-hz, else what TISCI says, else
@@ -131,7 +171,14 @@ static int cdns_attach(const struct device *dev, uint8_t channel, const struct m
 		return -ENOTSUP;
 	}
 	k_mutex_lock(&d->lock, K_FOREVER);
-	rc = yd_cdns_dsi_attach(&d->yd, &d->env, &req);
+	if (d->yd.link_up) {
+		rc = -EBUSY;
+	} else {
+		rc = cdns_reset(dev);
+		if (rc == 0) {
+			rc = yd_cdns_dsi_attach(&d->yd, &d->env, &req);
+		}
+	}
 	k_mutex_unlock(&d->lock);
 	return rc;
 }
@@ -168,6 +215,21 @@ static DEVICE_API(mipi_dsi, cdns_api) = {
 	.transfer = cdns_transfer,
 	.detach = cdns_detach,
 };
+
+int cdns_dsi_host_status(const struct device *dev, struct yd_dsi_host_status *out)
+{
+	struct cdns_data *d;
+
+	if (dev == NULL || dev->api != &cdns_api || !device_is_ready(dev) || out == NULL) {
+		return -ENODEV;
+	}
+	d = dev->data;
+	k_mutex_lock(&d->lock, K_FOREVER);
+	yd_cdns_dsi_status(&d->yd, &out->main_sts, &out->vid_mode_sts);
+	out->reset = d->reset_seen ? 1 : 0;
+	k_mutex_unlock(&d->lock);
+	return 0;
+}
 
 static int cdns_init(const struct device *dev)
 {
