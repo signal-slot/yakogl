@@ -351,6 +351,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         ncap: 0,
         origin: scratch.alloc_filled(MAX_NODES, 0u16).map_err(oom)?,
         pass: scratch.alloc_filled(MAX_NODES, 0u8).map_err(oom)?,
+        loop_lane: scratch.alloc_filled(MAX_NODES, (u16::MAX, 0u8)).map_err(oom)?,
         keys: scratch.alloc_filled(MAX_VALUES, u32::MAX).map_err(oom)?,
         ir_comps: scratch.alloc_filled(MAX_VALUES, 0u8).map_err(oom)?,
         ir_vals: &[],

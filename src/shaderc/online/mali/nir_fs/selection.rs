@@ -132,6 +132,16 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         });
     let admitted =
         if column_sums { admitted | prod(Form::Op, Place::AddB) | prod(Form::Splat, Place::NegSrc) } else { admitted };
+    /* a loop's factored sum of two lanes, each a lane alone read in both
+     * halves ([`Fs::loop_vector_sum`]; gm2_ideaslane_7: `FADD.v2f16 r0,
+     * r0^.h00, r1^.h00`, read whole by the product with the constants'
+     * word). An operation second in another sum of two lanes has no
+     * reference */
+    let op_second = |i: usize| !pr.scalar[i] && sums(&pr.nodes[i]);
+    let lanes_sum =
+        |i: usize| matches!(pr.nodes[i], P::Op(_, [x, y, _]) if pr.scalar[x as usize] && pr.scalar[y as usize]);
+    let lane_sums = (0..pr.n).any(op_second) && (0..pr.n).filter(|&i| op_second(i)).all(lanes_sum);
+    let admitted = if lane_sums { admitted | prod(Form::Op, Place::AddB) } else { admitted };
     /* `-matrix` of a varying whose columns' sum is the colour: each
      * negation a source modifier of the sum that reads it, on both
      * operands, the cross-slot column pair one `MKVEC.v2i16` under it
