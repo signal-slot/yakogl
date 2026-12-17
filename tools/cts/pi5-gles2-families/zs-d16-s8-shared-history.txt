@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# zs-d16-s8-shared-history: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# Fail, "Image comparison failed", no refusal and no GL error in the console
+# (tools/cts/log/*-pi5-gles2-04aaf6ba-rows01-16/FB2.console.txt). Every case
+# attaches a DEPTH_COMPONENT16 renderbuffer and a STENCIL_INDEX8 renderbuffer
+# as two objects of one framebuffer and renders into it again after the
+# attachments were recreated (recreate_stencilbuffer.no_rebind_*) or shared by
+# two framebuffers (shared_depthbuffer.*). The same cases passed in the
+# 02d37ba7 rows 1-16 slice; the 7.1 table's depth/stencil buffer history
+# (src/v3d/zskeep71.rs, zs_buf keyed by the GL objects of its planes, commit
+# f7b9996b6) came in between, so the history of a D16 + S8 pair is the cause
+# to check first. Not yet confirmed on the board; no issue yet. Fix: plan #384
+# (P9/P10 rest), docs/notes/v3d71-gl-table.md.
+dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_bgra_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb565_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb5_a1_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgba4_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_bgra_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgb_depth_component16_stencil_index8
+dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgba_depth_component16_stencil_index8
