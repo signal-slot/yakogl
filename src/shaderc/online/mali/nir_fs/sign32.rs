@@ -30,8 +30,8 @@ pub(super) fn sign32(
     for (i, x) in xs.iter_mut().enumerate().take(w) {
         *x = lane(vals, s[0], i);
         match *x {
-            Val::Undef => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
-            Val::Const(_) => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+            Val::Undef => return Err(MaliError::ColourForm),
+            Val::Const(_) => return Err(MaliError::Arithmetic),
             _ => {}
         }
     }

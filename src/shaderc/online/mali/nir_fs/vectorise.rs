@@ -47,7 +47,7 @@ pub(super) fn vectorise(
         && !over
         && ((has_raw_transc(f, a, 0) && !const_tree(f, b, 0)) || (has_raw_transc(f, b, 0) && !const_tree(f, a, 0)))
     {
-        return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+        return Err(MaliError::Arithmetic);
     }
     let p = match (f.alu_of(a), f.alu_of(b)) {
         /* two lanes of one row of a product of mediump uniform matrices,
@@ -122,7 +122,7 @@ pub(super) fn vectorise(
                 (Some(d), Some(e)) => {
                     let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
                     if ubo.word(e) != Some(w + 1) || ubo.half(d).is_some() {
-                        return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+                        return Err(MaliError::FsUniform);
                     }
                     let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
                     P::Leaf(Leaf::Wide { base, comp: (w - base) as u8 })
@@ -139,7 +139,7 @@ pub(super) fn vectorise(
                     let (ibase, _) = ubo.load_of(v).ok_or(MaliError::FsUniform)?;
                     P::Leaf(Leaf::WideInt { base, comp: (w - base) as u8, ibase, icomp: (v - ibase) as u8 })
                 }
-                _ => return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform }),
+                _ => return Err(MaliError::FsUniform),
             }
         }
         /* a varying's lane, then an int uniform's float, as the colour's
@@ -201,7 +201,7 @@ pub(super) fn vectorise(
                 return pr.push(P::Leaf(Leaf::IntSplat { base, comp: (w - base) as u8 }), place);
             }
             if ubo.word(e) != Some(w + 1) {
-                return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+                return Err(MaliError::FsUniform);
             }
             let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
             P::Leaf(Leaf::IntWide { base, comp: (w - base) as u8 })
@@ -210,11 +210,11 @@ pub(super) fn vectorise(
             if f.input_lane(x).is_some() || f.input_lane(y).is_some() =>
         {
             let (Some((v, i)), Some((w, j))) = (f.input_lane(x), f.input_lane(y)) else {
-                return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                return Err(MaliError::FsOperandForm);
             };
             let ((k, i), (e, j)) = (index(f, v, i)?, index(f, w, j)?);
             if k != e || i % 2 != 0 || j != i + 1 {
-                return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                return Err(MaliError::FsOperandForm);
             }
             let raw = pr.push(P::Leaf(Leaf::Raw { k, h: i / 2 }), place)?;
             P::Op(Alu::Fexp2, [raw, 0, 0])
@@ -302,7 +302,7 @@ pub(super) fn vectorise(
             };
             let ((k, c), (e, d)) = (index(f, v, i)?, index(f, w, j)?);
             if k != e {
-                return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                return Err(MaliError::Arithmetic);
             }
             let raw = pr.push(P::Leaf(Leaf::RawPair { k, c, d }), place)?;
             P::Op(op, [raw, 0, 0])
@@ -339,7 +339,7 @@ pub(super) fn vectorise(
                 let i = lanes[..2].iter().position(|&x| x == v).ok_or(MaliError::ColourForm)?;
                 let x = pair_node(f, pr, lanes[0], lanes[1], 0, ubo)?;
                 if !matches!(pr.nodes[x as usize], P::Op(Alu::Fneg, _)) {
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 lone_node(pr, P::Leaf(Leaf::Part { x, h: i as u8 }), (f.key(v), pair))
             };
@@ -531,7 +531,7 @@ pub(super) fn vectorise(
                          * has it, deqp_texmiscres_fcm_rnd_cmp_ops's
                          * `FADD.v2f16 r0, u3.w0, r0^.neg` of `MKVEC.v2i16
                          * r0, u2.w0.h0, u2.w1.h0`: not this rule's) */
-                        _ if f.uniform_dword(x).is_some() => return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform }),
+                        _ if f.uniform_dword(x).is_some() => return Err(MaliError::FsUniform),
                         _ => vectorise(f, pr, x, b, pair, ubo)?,
                     };
                     let k = pr.push(P::Leaf(Leaf::Const(0x3c00_bc00)), place)?;
@@ -624,7 +624,7 @@ pub(super) fn vectorise(
                  * `MUX.v2i16 r1, u2.w0, u2.w1, r2^.h00` of two pushed pairs
                  * (vbranch_7), not lowered */
                 if varying_cmp(f, sa[0]) {
-                    return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                    return Err(MaliError::FsOperandForm);
                 }
                 let x = select_lane(f, pr, a, pair, ubo)?;
                 let y = select_lane(f, pr, b, pair, ubo)?;
@@ -654,7 +654,7 @@ pub(super) fn vectorise(
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
                 if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) {
-                    return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                    return Err(MaliError::FsOperandForm);
                 }
                 P::Op(Alu::Bcsel, [c, t, e])
             }
@@ -666,10 +666,10 @@ pub(super) fn vectorise(
          * sides are pairs ([`vectorise`] of each) */
         (Some((Alu::Bcsel, sa)), Some((Alu::Bcsel, sb))) => {
             let (Some((c @ Alu::Fcmp(_), ca)), Some((d, cb))) = (f.alu_of(sa[0]), f.alu_of(sb[0])) else {
-                return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                return Err(MaliError::FsOperandForm);
             };
             if c != d {
-                return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                return Err(MaliError::FsOperandForm);
             }
             let x = vectorise(f, pr, ca[0], cb[0], pair, ubo)?;
             let y = vectorise(f, pr, ca[1], cb[1], pair, ubo)?;
@@ -841,7 +841,7 @@ pub(super) fn vectorise(
             /* the bound a constant pair, or one varying lane in both
              * halves (the same reference's scalar bounds, `r0.h00`) */
             if !matches!(pr.form(y), Form::Const | Form::Splat) {
-                return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+                return Err(MaliError::FsOperandForm);
             }
             P::Op(op, [x, y, 0])
         }
@@ -885,7 +885,7 @@ pub(super) fn vectorise(
          * y / 64.0, ..)`); any other pairing of its lanes has no reference */
         _ if f.frag16_lane(a).is_some() || f.frag16_lane(b).is_some() => match (f.frag16_lane(a), f.frag16_lane(b)) {
             (Some(0), Some(1)) => P::Leaf(Leaf::Frag),
-            _ => return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump }),
+            _ => return Err(MaliError::FragCoordMediump),
         },
         /* a look-up's result in its own pairs, in order, or swapped (an
          * output word only, [`select`]) */
@@ -911,13 +911,13 @@ pub(super) fn vectorise(
                 let y = lane_tree(f, pr, b, pair, ubo)?;
                 P::Leaf(Leaf::Pack { x, y })
             }
-            _ => return Err({ std::eprintln!("CFTRACE TexLanes {}:{}", file!(), line!()); MaliError::TexLanes }),
+            _ => return Err(MaliError::TexLanes),
         },
         /* the indexed element's words in their own pairs, in order (a lane
          * alone or swapped has no reference) */
         _ if f.ubo_lane(a).is_some() || f.ubo_lane(b).is_some() => match (f.ubo_lane(a), f.ubo_lane(b)) {
             (Some(i), Some(j)) if i % 2 == 0 && j == i + 1 => P::Leaf(Leaf::Ubo(i / 2)),
-            _ => return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform }),
+            _ => return Err(MaliError::FsUniform),
         },
         _ => match (f.input_lane(a), f.input_lane(b), a, b) {
             /* a pair one lane of which the colour never reads (no slot,
@@ -1006,7 +1006,7 @@ pub(super) fn vectorise(
                 } else if halfswap::colour_lanes(f, a, b, (k, i, j)) {
                     P::Leaf(Leaf::Lanes { k, c: i, e: k, d: j })
                 } else {
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
             }
             /* an aligned pair of one varying's components, in order, that
@@ -1110,7 +1110,7 @@ pub(super) fn vectorise(
                          * array's element); a matrix's or a vector's lanes
                          * across two words have no reference */
                         if v == w || ubo.row_comps(d) != Some(1) || ubo.row_comps(e) != Some(1) {
-                            return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
+                            return Err(MaliError::FsUniform);
                         }
                         let leaf = |w: u16, h: u8, base: u16| Leaf::Uniform {
                             base,
@@ -1219,7 +1219,7 @@ pub(super) fn vectorise(
                     pr.half_lane[v as usize] = true;
                     return Ok(v);
                 }
-                (Some(_), ..) | (_, Some(_), ..) => return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform }),
+                (Some(_), ..) | (_, Some(_), ..) => return Err(MaliError::FsUniform),
                 /* a constant, then a load's lane: the constant is the low
                  * half (deqp_colourpair_ck_lane_highpcolour), as a word of
                  * the colour and as an operation's operand
@@ -1298,7 +1298,7 @@ pub(super) fn vectorise(
                     /* the other lane's word ([`lane_word`]'s lane beside a
                      * constant) reads the other half: the two are mates */
                     let (Val::Lane(lo, 0), Val::Lane(hi, 0)) = (lanes[i & !1], lanes[i | 1]) else {
-                        return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                        return Err(MaliError::ColourForm);
                     };
                     pr.mate[lo as usize] = Some((lo, hi));
                     pr.mate[hi as usize] = Some((lo, hi));
@@ -1320,7 +1320,7 @@ pub(super) fn vectorise(
                     let x = lane_tree(f, pr, b, pair, ubo)?;
                     P::Leaf(Leaf::Lane { x, half, first: true })
                 }
-                _ => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
+                _ => return Err(MaliError::ColourForm),
             },
         },
     };

@@ -308,10 +308,10 @@ pub(in super::super) fn local_table<'s>(scratch: &Arena<'s>) -> Result<&'s mut [
 
 pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Result<Fs<'s>, MaliError> {
     if m.instrs.len() > MAX_VALUES {
-        return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
+        return Err(MaliError::TooManyValues);
     }
     if m.locals.len() > MAX_LOCALS {
-        return Err({ std::eprintln!("CFTRACE TooManyLocals {}:{}", file!(), line!()); MaliError::TooManyLocals });
+        return Err(MaliError::TooManyLocals);
     }
     let oom = |_| MaliError::OutOfScratch;
     let mut f = Fs {
@@ -445,7 +445,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
     /* an `if` that ends `main` joins at the end of the program */
     let end = m.instrs.len().min(MAX_VALUES - 1);
     if walk_nodes(&mut f, m, m.nodes_of(m.body), vals, locals, prec, true, end, None)? != Flow::Next {
-        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+        return Err(MaliError::ControlFlow);
     }
     /* the highp locals copy gl_FragCoord alone; a read beside the copy
      * that the walk narrowed ([`Fs::frag_coord16`]) may meet the fp32 copy
@@ -472,13 +472,13 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
             && matches!(f.nir.nodes[k], NirNode { kind: Kind::Alu(Alu::Flog2), bits: 32, .. })
     });
     if lone_log {
-        return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+        return Err(MaliError::Arithmetic);
     }
     /* an output past location 0 is stored where its value is the last
      * store's: the joins and the loops carry the colour alone */
     let branches = f.nir.nifs != 0 || f.nir.nloops != 0 || f.discards != 0 || f.nlook != 0;
     if f.targets.iter().any(Option::is_some) && branches {
-        return Err({ std::eprintln!("CFTRACE FragOutput {}:{}", file!(), line!()); MaliError::FragOutput });
+        return Err(MaliError::FragOutput);
     }
     /* fp16 texel products read by anything but fp16 arithmetic and the
      * highp output's conversions ([`Fs::texel16_product`]): no reference */

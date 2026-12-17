@@ -59,7 +59,7 @@ pub(super) fn instr_float(
                     if i > 0 {
                         break;
                     }
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 /* an unrolled float counter's test (`for (float i = 0.0; i
                  * < 8.0; ..)`, cflow_71_deadloop) folds as an int's
@@ -107,7 +107,7 @@ pub(super) fn instr_float(
                              * `FCMP_OR.f32.ge.m1`). A varying's lane
                              * narrowed alone (`f2f16`) stays refused */
                             v if f.is_f16(v) && !matches!(f.alu_of(v), Some((Alu::F2f16, _))) => f.widen_local(v)?,
-                            _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
+                            _ => return Err(MaliError::IntValue),
                         };
                     }
                     let [x, y] = xy;
@@ -165,7 +165,7 @@ pub(super) fn instr_float(
                  * product ([`mod_floor::floor_operand`], terrain fs 1637) */
                 let computed = computed || a == AluOp::Ffloor && mod_floor::floor_operand(f, x);
                 if !computed && !varying {
-                    return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                    return Err(MaliError::Arithmetic);
                 }
                 *o = f.node(op, [x, Val::Undef, Val::Undef], at)?;
             }
@@ -193,9 +193,9 @@ pub(super) fn instr_float(
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let mut x = f.fp16_operand(lane(vals, s[0], i));
                 match x {
-                    Val::Undef => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
-                    Val::Const(_) => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
-                    _ if x != first => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
+                    _ if x != first => return Err(MaliError::Arithmetic),
                     _ => {}
                 }
                 let u = Val::Undef;
@@ -224,7 +224,7 @@ pub(super) fn instr_float(
                     if i > 0 {
                         break;
                     }
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 /* a product of two constant matrices (the front end's
                  * `fmul(m1, v.y)`, `ffma(m0, v.x, ..)`, `ffma(m2, v.z,
@@ -339,7 +339,7 @@ pub(super) fn instr_float(
                      * r1^.h00, 0x0.neg`) */
                     let x = f.fp16_operand(lane(vals, s[0], i));
                     if x == Val::Undef {
-                        return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                        return Err(MaliError::ColourForm);
                     }
                     /* of a varying's or a uniform's lane (matrix_div_fs_
                      * mediump: `FRCP.f16.discard r0, u2.w0.h00`). Of a
@@ -364,7 +364,7 @@ pub(super) fn instr_float(
                         && !tan
                         && !product
                     {
-                        return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                        return Err(MaliError::Arithmetic);
                     }
                     *o = f.node(Alu::Frcp, [x, Val::Undef, Val::Undef], at)?;
                     continue;
@@ -390,7 +390,7 @@ pub(super) fn instr_float(
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let (x, y) = (f.fp16_operand(lane(vals, s[0], i)), f.fp16_operand(lane(vals, s[1], i)));
                 if x == Val::Undef || y == Val::Undef {
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 /* both commute: the constant second (`max(0.0, dot(..))`,
                  * gm2_fsarith_3) */
@@ -417,9 +417,9 @@ pub(super) fn instr_float(
                     *o = f.node(if a == AluOp::Fmax { Alu::Fmax } else { Alu::Fmin }, [x, y, u], at)?;
                     continue;
                 }
-                let Val::Const(k) = y else { return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }) };
+                let Val::Const(k) = y else { return Err(MaliError::Arithmetic) };
                 if matches!(x, Val::Const(_)) {
-                    return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                    return Err(MaliError::Arithmetic);
                 }
                 *o = match (a, f.alu_of(x)) {
                     /* `fmax(a, 0.0)` is `fclamp_pos(a)` (bifrost_nir_algebraic.py:34),

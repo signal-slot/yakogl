@@ -101,7 +101,7 @@ fn chain_pair(f: &mut Fs<'_>, a: Val, b: Val, depth: u8) -> Result<Option<Val>, 
         return Ok(None);
     }
     if depth > 64 {
-        return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+        return Err(MaliError::TexCount);
     }
     if !matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg | Alu::Bcsel) {
         return Ok(None);
@@ -148,7 +148,7 @@ pub(super) fn pair_chain(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
         let nd = f.nir.nodes[t.node as usize];
         let Some(Val::Pair(id, Swz::H01)) = chain_pair(f, nd.src[0], nd.src[1], 0)? else {
-            return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+            return Err(MaliError::TexCount);
         };
         f.nir.nodes[t.node as usize].src[..2].copy_from_slice(&[Val::Lane(id, 0), Val::Lane(id, 1)]);
     }
@@ -264,7 +264,7 @@ pub(super) fn chain_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     };
     for &id in &f.nir.order[..f.nir.len] {
         if matches!(f.nir.nodes[id as usize].kind, Kind::Alu(op) if !admitted(op)) {
-            return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+            return Err(MaliError::Arithmetic);
         }
     }
     /* the nodes the coordinates read, and those a `pow` of a constant
@@ -366,7 +366,7 @@ pub(super) fn chain_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             _ => false,
         };
         if !ok {
-            return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
+            return Err(MaliError::TexCount);
         }
     }
     Ok(())

@@ -541,7 +541,7 @@ pub fn move_into_producer(f: &mut Fs<'_>, m: &Module<'_>) -> Result<(), MaliErro
         };
         let mv = expression(&f.nir, root, loc, c).ok_or(MaliError::MovedTooLarge)?;
         if f.nmoved >= MAX_MOVED {
-            return Err({ std::eprintln!("CFTRACE MovedTooLarge {}:{}", file!(), line!()); MaliError::MovedTooLarge });
+            return Err(MaliError::MovedTooLarge);
         }
         /* what [`flag`] let through is what [`encode`] numbers: anything
          * else is this module's defect, refused here, never recorded */

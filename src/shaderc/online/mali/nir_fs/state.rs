@@ -397,7 +397,7 @@ impl<'s> Fs<'s> {
     pub(super) fn push_locals(&mut self, locals: &[[Val; 4]; MAX_LOCALS]) -> Result<usize, MaliError> {
         let t = self.ptop;
         if (t + 1) * self.nl > self.pool.len() {
-            return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
+            return Err(MaliError::BlockTableFull);
         }
         let nl = self.nl;
         self.table_mut(t).copy_from_slice(&locals[..nl]);

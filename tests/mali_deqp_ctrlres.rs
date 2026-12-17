@@ -137,6 +137,25 @@ fn fs_ivec_uniform_eq() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec_uniform_eq");
 }
 
+/// Step CR1, the `else if` under a run-time `if`
+/// (`dEQP-GLES2.functional.shaders.random.conditionals.fragment.79`, the
+/// reference `deqp_ctrlflow_fs_int_cond_colour` of
+/// `tests/mali_deqp_ctrlflow.rs`): byte-equal since plan #494
+/// ctrl-fs-nested, the inner select combined with the outer one on
+/// `iand(inner, inot(outer))` (walk_if.rs `nested_colour`).
+#[test]
+fn fs_elseif_colour_nested() {
+    mali_ref::assert_matches("deqp_ctrlflow_fs_int_cond_colour");
+}
+
+/// The same fragment shader beside its own vertex shader
+/// (`dEQP-GLES2.functional.shaders.random.conditionals.combined.79`, the
+/// reference `deqp_cflow2_rnd_cond79` of `tests/mali_deqp_cflow2.rs`).
+#[test]
+fn fs_elseif_colour_nested_combined() {
+    mali_ref::assert_matches("deqp_cflow2_rnd_cond79");
+}
+
 /// `dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_fragment` (CT1 step 3; refused at `nir_fs.rs:5654`).
 #[test]
 #[ignore = "refused as a gap; checked by contract"]

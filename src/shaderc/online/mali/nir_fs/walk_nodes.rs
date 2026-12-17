@@ -94,7 +94,7 @@ pub(super) fn walk_nodes(
                     {
                         let Some(Val::Const(i)) = vals.get(a.val.0 as usize).map(|v| v[a.swizzle[0] as usize & 3])
                         else {
-                            return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                            return Err(MaliError::LoopForm);
                         };
                         if i as i32 > trips as i32 {
                             return Err(MaliError::Defect(Defect::IrIndex));
@@ -130,7 +130,7 @@ pub(super) fn walk_nodes(
                             false => (f.inverse_compare(c)?, &[][..], pass),
                         };
                         if walk_if(f, m, c, t, e, IfExit::Plain, vals, locals, prec, after)? != Flow::Next {
-                            return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                            return Err(MaliError::LoopForm);
                         }
                         return Ok(Flow::Break);
                     }
@@ -159,7 +159,7 @@ pub(super) fn walk_nodes(
                 };
                 if let (Some(j), Some(cap)) = (merge, f.cap) {
                     if walk_nodes(f, m, &nodes[k + 1..j], vals, locals, prec, false, after, None)? != Flow::Next {
-                        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                        return Err(MaliError::LoopForm);
                     }
                     let Node::If { cond: c2, .. } = nodes[j] else { return Err(MaliError::Defect(Defect::IrIndex)) };
                     let c2v = vals.get(c2.val.0 as usize).map_or(Val::Undef, |v| v[c2.swizzle[0] as usize & 3]);
@@ -228,7 +228,7 @@ pub(super) fn walk_nodes(
                     let mut join = join;
                     if let Some((j, else_break)) = head.then(|| merged_break(m, nodes, k)).flatten() {
                         if walk_nodes(f, m, &nodes[k + 1..j], vals, locals, prec, false, after, None)? != Flow::Next {
-                            return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                            return Err(MaliError::LoopForm);
                         }
                         let Node::If { cond: c2, else_: brk_side, .. } = nodes[j] else {
                             return Err(MaliError::Defect(Defect::IrIndex));
@@ -251,7 +251,7 @@ pub(super) fn walk_nodes(
                                 return Err(MaliError::Defect(Defect::IrIndex));
                             };
                             if walk_nodes(f, m, instrs, vals, locals, prec, false, after, None)? != Flow::Next {
-                                return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                                return Err(MaliError::LoopForm);
                             }
                             let at = c3.val.0 as usize;
                             let nc0 = f.inverse_compare(c2v)?;
@@ -299,7 +299,7 @@ pub(super) fn walk_nodes(
                     && t.last() == Some(&Node::Continue)
                 {
                     if f.kept_body != (nodes.as_ptr() as usize, nodes.len()) {
-                        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                        return Err(MaliError::LoopForm);
                     }
                     let rest = &nodes[k + 1..];
                     let s = &t[..t.len() - 1];
@@ -318,7 +318,7 @@ pub(super) fn walk_nodes(
                         _ => rest,
                     };
                     if rest.len() < s.len() || !same_instrs(m, s, &rest[rest.len() - s.len()..]) {
-                        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                        return Err(MaliError::LoopForm);
                     }
                     let (moved, step) = rest.split_at(rest.len() - s.len());
                     let join = match step.first() {
@@ -338,7 +338,7 @@ pub(super) fn walk_nodes(
                         walk_if(f, m, c, &[], moved, IfExit::Plain, vals, locals, prec, join)?
                     };
                     if flow != Flow::Next {
-                        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+                        return Err(MaliError::LoopForm);
                     }
                     return walk_nodes(f, m, step, vals, locals, prec, false, after, None);
                 }
@@ -359,7 +359,7 @@ pub(super) fn walk_nodes(
             }
             Node::Break if f.loops > 0 || f.kept.is_some() => return Ok(Flow::Break),
             Node::Continue if f.loops > 0 => return Ok(Flow::Continue),
-            _ => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
+            _ => return Err(MaliError::ControlFlow),
         };
         if let Some(out) = walk_instr(f, m, id, vals, locals, prec, top, lp)? {
             vals[id.0 as usize] = out;

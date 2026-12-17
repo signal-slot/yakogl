@@ -33,7 +33,7 @@ pub(super) fn instr_int(
                 accs[n - 2 - i] = if f.nir.n > before { acc } else { Val::Undef };
             }
             if acc == Val::Undef {
-                return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                return Err(MaliError::ColourForm);
             }
             /* `all(a == b)` / `any(a != b)` is one GLSL IR operation
              * (`ir_binop_all_equal`, `ball_iequal`), which
@@ -67,7 +67,7 @@ pub(super) fn instr_int(
                     if i > 0 {
                         break;
                     }
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 out[i] = f.int_lane(m, a, &s, x, at)?;
             }

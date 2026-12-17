@@ -29,7 +29,7 @@ impl<'s> Fs<'s> {
         }
         if c == Val::Const(u32::MAX) && !self.prec.highp {
             if self.discards as usize >= MAX_DISCARDS {
-                return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
+                return Err(MaliError::BlockTableFull);
             }
             let nd = NirNode { kind: Kind::Discard, src: [c, Val::Undef, Val::Undef], bits: 32, width: 1 };
             let id = self.nir.push_node(nd)?;
@@ -37,7 +37,7 @@ impl<'s> Fs<'s> {
             self.discards += 1;
             return Ok(());
         }
-        let Val::Lane(cn, _) = c else { return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }) };
+        let Val::Lane(cn, _) = c else { return Err(MaliError::DiscardForm) };
         /* a mediump shader's integer compare of an int uniform's word and
          * a constant (`if (ui_one > 0) discard;`): its 32-bit mask, which
          * no fusion takes: `ICMP_OR.s32.lt.m1 r0, 0x0, u2.w0, 0x0`, then
@@ -48,10 +48,10 @@ impl<'s> Fs<'s> {
         if !self.prec.highp && matches!(nd.kind, Kind::Alu(Alu::Icmp(_))) && nd.bits == 32 && nd.width == 1 {
             let operand = |v: Val| matches!(v, Val::Const(_)) || self.int_word(v);
             if !operand(nd.src[0]) || !operand(nd.src[1]) || self.kept.is_some() {
-                return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm });
+                return Err(MaliError::DiscardForm);
             }
             if self.discards as usize >= MAX_DISCARDS {
-                return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
+                return Err(MaliError::BlockTableFull);
             }
             let nd = NirNode { kind: Kind::Discard, src: [c, Val::Undef, Val::Undef], bits: 32, width: 1 };
             let id = self.nir.push_node(nd)?;
@@ -60,7 +60,7 @@ impl<'s> Fs<'s> {
             return Ok(());
         }
         if !matches!(self.nir.nodes[cn as usize].kind, Kind::Alu(Alu::Fcmp(_))) {
-            return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm });
+            return Err(MaliError::DiscardForm);
         }
         /* a mediump shader's compare is 16-bit (`pan_nir_lower_bool_to_bitsize`
          * gives the mask its sources' size), `FCMP.v2f16` of one lane,
@@ -68,7 +68,7 @@ impl<'s> Fs<'s> {
          * (alu_branchlane.expect.json: `DISCARD.f32.lt 0x38000000.h1,
          * u2.w0.h1`) */
         if self.nir.nodes[cn as usize].bits != if self.prec.highp { 32 } else { 16 } {
-            return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm });
+            return Err(MaliError::DiscardForm);
         }
         /* two varying lanes, of one varying or two (`v.y < v.x`, `v.x <
          * w.x`): ours narrows each and compares the halves (10 words);
@@ -77,10 +77,10 @@ impl<'s> Fs<'s> {
          * transcribed: refused */
         let s = self.nir.nodes[cn as usize].src;
         if !self.prec.highp && self.input_lane(s[0]).is_some() && self.input_lane(s[1]).is_some() {
-            return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
+            return Err(MaliError::FsOperandForm);
         }
         if self.discards as usize >= MAX_DISCARDS {
-            return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
+            return Err(MaliError::BlockTableFull);
         }
         let nd = NirNode { kind: Kind::Discard, src: [c, Val::Undef, Val::Undef], bits: 32, width: 1 };
         let id = self.nir.push_node(nd)?;
@@ -261,7 +261,7 @@ impl<'s> Fs<'s> {
         }
         for v in s.iter_mut().take(op.arity()) {
             if *v == Val::Undef {
-                return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                return Err(MaliError::ColourForm);
             }
             self.mark_mixed(*v);
             *v = self.widen(*v, at)?;

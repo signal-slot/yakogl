@@ -281,7 +281,7 @@ fn small_int_to_f32(inner: Op, outer: Op) -> Result<Option<Op>, MaliError> {
     match inner {
         Op::U16ToU32 => Ok(Some(Op::U16ToF32)),
         Op::U8ToU32 => Ok(Some(Op::U8ToF32)),
-        Op::S16ToS32 if outer == Op::S32ToF32 => Err({ std::eprintln!("CFTRACE BirLacksOp {}:{}", file!(), line!()); MaliError::BirLacksOp }),
+        Op::S16ToS32 if outer == Op::S32ToF32 => Err(MaliError::BirLacksOp),
         _ => Ok(None),
     }
 }
@@ -496,7 +496,7 @@ pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
             continue;
         }
         if i.op == Op::MuxV2i16 {
-            return Err({ std::eprintln!("CFTRACE BirLacksOp {}:{}", file!(), line!()); MaliError::BirLacksOp });
+            return Err(MaliError::BirLacksOp);
         }
         let srcs = [i.src[2], Src::of(Idx::Const(0)), i.src[0], i.src[1]];
         *i = Ins { flow: i.flow, block: i.block, ..Ins::new(Op::CselU32 { cmpf: bir::Cmpf::Eq }, i.dests(), &srcs) };
@@ -1034,7 +1034,7 @@ mod early {
             return Ok(([Ins::new(Op::U8ToU32, &[dst], &[src[0]]), nop], 1));
         }
         if src[0].idx == src[2].idx && zero(1) && zero(3) {
-            return Err({ std::eprintln!("CFTRACE BirLacksOp {}:{}", file!(), line!()); MaliError::BirLacksOp });
+            return Err(MaliError::BirLacksOp);
         }
         if src.iter().all(|s| s.idx == src[0].idx) {
             if let Some(swz) = swz_from_bytes(bytes) {
@@ -1042,7 +1042,7 @@ mod early {
                     return Ok(([swz_v2i16(dst, src[0].swz(swz)), nop], 1));
                 }
                 /* LSHIFT_OR.v4i8 when its swizzle takes it (:160-166) */
-                return Err({ std::eprintln!("CFTRACE BirLacksOp {}:{}", file!(), line!()); MaliError::BirLacksOp });
+                return Err(MaliError::BirLacksOp);
             }
         }
         if let (Some(lo), Some(hi)) = (i8_pair_as_i16(src[0], src[1]), i8_pair_as_i16(src[2], src[3])) {
@@ -2003,7 +2003,7 @@ mod early {
             let prog = [i(Op::S16ToS32, &[1], &[half]), i(Op::S32ToF32, &[2], &[v(1)])];
             let mut r = Ok(());
             run(&prog, 3, |p, _| r = super::super::mod_prop_forward(p));
-            assert_eq!(r, Err({ std::eprintln!("CFTRACE BirLacksOp {}:{}", file!(), line!()); MaliError::BirLacksOp }));
+            assert_eq!(r, Err(MaliError::BirLacksOp));
         }
 
         /* ---- bi_lower_mkvec_swz's byte forms, va_lower_mov_imm ---- */
@@ -2036,7 +2036,7 @@ mod early {
             )];
             assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::MovI32, &[3], &[k(0x0403_0201)])]);
             let prog = [i(Op::SwzV4i8, &[3], &[v(1).swz(Swz::B2233)])];
-            assert_eq!(lower_mkvec(&prog, 4), Err({ std::eprintln!("CFTRACE BirLacksOp {}:{}", file!(), line!()); MaliError::BirLacksOp }));
+            assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
             let prog = [i(Op::SwzV2i16, &[3], &[v(1).swz(Swz::H10)])];
             assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::IaddV2u16, &[3], &[v(1).swz(Swz::H10), k(0)])]);
         }
@@ -2052,7 +2052,7 @@ mod early {
             assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::U8ToU32, &[3], &[v(1).swz(Swz::B1)])]);
             let prog =
                 [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B1), k(0).swz(Swz::B0), v(1).swz(Swz::B3), k(0).swz(Swz::B0)])];
-            assert_eq!(lower_mkvec(&prog, 4), Err({ std::eprintln!("CFTRACE BirLacksOp {}:{}", file!(), line!()); MaliError::BirLacksOp }));
+            assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
         }
 
         /// The lowered form stays in the block of the instruction it

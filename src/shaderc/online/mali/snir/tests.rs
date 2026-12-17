@@ -299,7 +299,7 @@ fn foreach_use_is_the_instruction_uses() {
 fn out_of_scratch_is_a_refusal() {
     let mut buf = vec![0u8; 16];
     let arena = Arena::new(&mut buf);
-    assert!(matches!(Shader::new(&arena, Stage::Vertex), Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch })));
+    assert!(matches!(Shader::new(&arena, Stage::Vertex), Err(MaliError::OutOfScratch)));
 
     let mut buf = vec![0u8; 4096];
     let arena = Arena::new(&mut buf);
@@ -333,7 +333,7 @@ fn an_unreachable_opcode_is_a_refusal() {
     let a = bld.imm_f32(1.0).unwrap();
     assert!(NirOp::Fsin.is_reachable() && !NirOp::FsinMdg.is_reachable());
     bld.alu(NirOp::Fsin, &[a.into()]).unwrap();
-    assert_eq!(bld.alu(NirOp::FsinMdg, &[a.into()]), Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }));
+    assert_eq!(bld.alu(NirOp::FsinMdg, &[a.into()]), Err(MaliError::Arithmetic));
     assert_eq!(sh.block_instrs(sh.start_block()).count(), 2);
     assert!(REACHABLE.iter().all(|op| op.is_reachable()));
 }

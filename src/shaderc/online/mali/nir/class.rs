@@ -19,7 +19,7 @@ use super::*;
 /// never read as "not Medium" and built at 32 bits.
 pub(in super::super) fn class_of(m: &Module<'_>, v: ValueId) -> Result<Prec, MaliError> {
     match m.prec_of(v) {
-        Prec::Unknown => Err({ std::eprintln!("CFTRACE PrecisionUnknown {}:{}", file!(), line!()); MaliError::PrecisionUnknown }),
+        Prec::Unknown => Err(MaliError::PrecisionUnknown),
         p => Ok(p),
     }
 }
@@ -40,7 +40,7 @@ pub(super) fn vs_class_of(vs: &Nir<'_>, m: &Module<'_>, v: ValueId) -> Result<Pr
 /// [`class_of`] of local `l`'s storage.
 pub(in super::super) fn local_class_of(m: &Module<'_>, l: ir::LocalId) -> Result<Prec, MaliError> {
     match m.local_prec_of(l) {
-        Prec::Unknown => Err({ std::eprintln!("CFTRACE PrecisionUnknown {}:{}", file!(), line!()); MaliError::PrecisionUnknown }),
+        Prec::Unknown => Err(MaliError::PrecisionUnknown),
         p => Ok(p),
     }
 }

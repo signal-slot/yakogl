@@ -876,7 +876,7 @@ impl FsPrecision {
                     };
                     let scalar = matches!(ty.base, BaseType::Int | BaseType::Uint);
                     if (fmt.is_16() && !scalar) || f.colour_int.is_some_and(|g| g != fmt) {
-                        return Err({ std::eprintln!("CFTRACE IntColour {}:{}", file!(), line!()); MaliError::IntColour });
+                        return Err(MaliError::IntColour);
                     }
                     f.colour_int = Some(fmt);
                 }
@@ -891,7 +891,7 @@ impl FsPrecision {
             }
         }
         if f.colour_int.is_some() && nfloat_out > 0 {
-            return Err({ std::eprintln!("CFTRACE IntColour {}:{}", file!(), line!()); MaliError::IntColour });
+            return Err(MaliError::IntColour);
         }
         /* every other declaration, at any scope: the varyings are above, a
          * uniform is FsUniform's, an ES 3.00 output the colour's */
@@ -1254,7 +1254,7 @@ fn compile_stage<'s>(
     };
     let total = if m.stage == SHC_STAGE_VERTEX {
         if moved.len() > motion::MAX_MOVED {
-            return Err({ std::eprintln!("CFTRACE MovedTooLarge {}:{}", file!(), line!()); MaliError::MovedTooLarge });
+            return Err(MaliError::MovedTooLarge);
         }
         sc.moved[..moved.len()].copy_from_slice(moved);
         sc.nmoved = moved.len();
@@ -1321,7 +1321,7 @@ fn compile_stage<'s>(
                 && !matches!(prec(u.name), Some(Precision::High))
                 && ubo.half(u.dword_off).is_none()
             {
-                return Err({ std::eprintln!("CFTRACE UniformPrecision {}:{}", file!(), line!()); MaliError::UniformPrecision });
+                return Err(MaliError::UniformPrecision);
             }
         }
         sc.prods = vs.prods;
@@ -1430,7 +1430,7 @@ fn compile_stage<'s>(
         /* a highp output of a mediump shader: an fp32 store of fp16 values
          * (no reference) */
         if (fs.colour_f32 || fs.colour_int.is_some()) && !fs.highp {
-            return Err({ std::eprintln!("CFTRACE MixedPrecision {}:{}", file!(), line!()); MaliError::MixedPrecision });
+            return Err(MaliError::MixedPrecision);
         }
         /* the float uniforms a mediump shader keeps fp32: declared highp, a
          * struct's member (lower_precision.cpp:1029-1031 asks for a float
@@ -1494,7 +1494,7 @@ fn compile_stage<'s>(
             let read = |v: &nir::Val| matches!(*v, nir::Val::Lane(n, _) | nir::Val::Pair(n, _) if n == t.node);
             let taken = fs.highp || !f.nir.nodes[..f.nir.n].iter().any(|d| d.src.iter().any(read));
             if !taken && decl.is_some_and(|u| matches!(prec(u.name), Some(Precision::High))) {
-                return Err({ std::eprintln!("CFTRACE TexHighp {}:{}", file!(), line!()); MaliError::TexHighp });
+                return Err(MaliError::TexHighp);
             }
         }
         nir_fs::layout(&mut f, m, order)?;
@@ -1563,7 +1563,7 @@ fn compile_stage<'s>(
              * operator suite, deqp_intval_opfs_add_int_mediump): a highp
              * shader's program; the block as the walk reads it, as above */
             let highp = |name: &str| fp32(name);
-            let member = if reads_member_words_apart(m, &f, false) { Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform }) } else { Ok(()) };
+            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
             /* beside fp16 arithmetic on varying lanes, those converted
              * first and the lanes paired ([`nir_fs::int_colour16_inputs`]) */
             let inputs = nir_fs::int_colour16_inputs(&f);
@@ -1653,7 +1653,7 @@ fn compile_stage<'s>(
         let ubo = sel?;
         /* a value of the other width, when no other gap stood first */
         if f.mixed {
-            return Err({ std::eprintln!("CFTRACE MixedPrecision {}:{}", file!(), line!()); MaliError::MixedPrecision });
+            return Err(MaliError::MixedPrecision);
         }
         marks.note(Table::UboRows, ubo.rows());
         let c = finish(&mut p, &mut layout, true, &ubo, scratch, out, marks)?;

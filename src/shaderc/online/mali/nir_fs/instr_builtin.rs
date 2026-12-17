@@ -46,7 +46,7 @@ pub(super) fn instr_builtin(
                     continue;
                 }
                 if !computed && (f.alu_of(x).is_some() || f.uniform_dword(x).is_none()) {
-                    return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                    return Err(MaliError::Arithmetic);
                 }
                 *o = f.node(op, [x, Val::Undef, Val::Undef], at)?;
             }
@@ -79,17 +79,17 @@ pub(super) fn instr_builtin(
                 }
                 if let Some((a, b)) = f.pow_of(x) {
                     if matches!(f32::from_bits(b), 1.0 | 2.0 | 3.0 | 4.0) {
-                        return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm });
+                        return Err(MaliError::AlgebraicForm);
                     }
                     *o = f.node(Alu::Fpow, [a, Val::Const(b), Val::Undef], at)?;
                     continue;
                 }
                 let varying = f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
                 match x {
-                    Val::Undef => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
-                    Val::Const(_) => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
                     _ if varying || f.uniform_dword(x).is_some() || f.is_f16(x) => {}
-                    _ => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+                    _ => return Err(MaliError::Arithmetic),
                 }
                 *o = f.node(Alu::Fexp2, [x, Val::Undef, Val::Undef], at)?;
             }
@@ -133,7 +133,7 @@ pub(super) fn instr_builtin(
                 for i in (0..n - 1).rev() {
                     let p = x(f, 1 - k, i);
                     if p == Val::Undef || acc == Val::Undef {
-                        return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                        return Err(MaliError::ColourForm);
                     }
                     acc = f.node(Alu::Fadd, [p, acc, Val::Undef], at)?;
                 }
@@ -152,7 +152,7 @@ pub(super) fn instr_builtin(
                 for i in (0..n - 1).rev() {
                     let (p, q) = (x(f, 0, i), x(f, 1, i));
                     if p == Val::Undef || q == Val::Undef {
-                        return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                        return Err(MaliError::ColourForm);
                     }
                     /* `ffma(fneg(a), fneg(b), c)` is `ffma(a, b, c)`
                      * (nir_opt_algebraic.py:2389): `dot(-p, -p)`'s lanes
@@ -190,7 +190,7 @@ pub(super) fn instr_builtin(
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let x = f.fp16_operand(lane(vals, s[0], i));
                 if x == Val::Undef {
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 if let (AluOp::Frsq, Val::Const(b)) = (a, x) {
                     *o = Val::Const(fold_rsq16(b)?);
@@ -200,7 +200,7 @@ pub(super) fn instr_builtin(
                     && f.input_lane(x).is_none()
                     && (a != AluOp::Frsq || f.uniform_dword(x).is_none())
                 {
-                    return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
+                    return Err(MaliError::Arithmetic);
                 }
                 *o = f.node(Alu::Frsq, [x, Val::Undef, Val::Undef], at)?;
             }
@@ -223,8 +223,8 @@ pub(super) fn instr_builtin(
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let x = f.fp16_operand(lane(vals, s[0], i));
                 match x {
-                    Val::Undef => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
-                    Val::Const(_) => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
                     _ => {}
                 }
                 let fl = f.node(Alu::Ffloor, [x, Val::Undef, Val::Undef], at)?;
@@ -252,8 +252,8 @@ pub(super) fn instr_builtin(
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 let x = f.fp16_operand(lane(vals, s[0], i));
                 match x {
-                    Val::Undef => return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
-                    Val::Const(_) => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
                     _ => {}
                 }
                 let p = f.node(Alu::Fcmp(Cmpf::Lt), [Val::Const(0), x, u], at)?;
@@ -283,7 +283,7 @@ pub(super) fn instr_builtin(
                     if i > 0 {
                         break;
                     }
-                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+                    return Err(MaliError::ColourForm);
                 }
                 if !varying(f, x) || !varying(f, y) {
                     *o = match super::fne_mixed::fne_mixed(f, x, y, at)? {
@@ -295,7 +295,7 @@ pub(super) fn instr_builtin(
                 *o = f.op32(Alu::Fcmp(Cmpf::Ne), [x, y, Val::Undef], at)?;
             }
         }
-        ir::Op::Alu(..) => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+        ir::Op::Alu(..) => return Err(MaliError::Arithmetic),
         /* fp32: the load Mesa makes, as the vertex stage builds it
          * (nir.rs), CSE'd by what it loads */
         _ => return Ok(None),

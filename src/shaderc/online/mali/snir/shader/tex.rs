@@ -127,7 +127,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn tex_clear_srcs(&mut self, i: InstrId, out: &mut [(TexSrcType, DefId)]) -> Result<usize, MaliError> {
         let n = self.instr(i).num_srcs as usize;
         if n > out.len() {
-            return Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch });
+            return Err(MaliError::OutOfScratch);
         }
         let first = self.instr(i).first_src.0;
         for (k, o) in out.iter_mut().enumerate().take(n) {

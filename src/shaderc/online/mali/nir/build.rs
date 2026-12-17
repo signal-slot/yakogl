@@ -140,7 +140,7 @@ pub fn build<'s>(
             }
         }
         if depends & !vs.output_inputs != 0 {
-            return Err({ std::eprintln!("CFTRACE AttributeNumbering {}:{}", file!(), line!()); MaliError::AttributeNumbering });
+            return Err(MaliError::AttributeNumbering);
         }
         vs.counted = counted;
     }

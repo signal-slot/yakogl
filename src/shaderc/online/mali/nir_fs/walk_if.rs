@@ -66,7 +66,7 @@ pub(super) fn walk_if_sides(
     if !prec.highp && !merged && !kept && !jump16 {
         return walk_if16(f, m, cond, then_, else_, exit, vals, locals, prec, join);
     }
-    let Val::Lane(cn, _) = cond else { return Err({ std::eprintln!("CFTRACE IfForm {}:{}", file!(), line!()); MaliError::IfForm }) };
+    let Val::Lane(cn, _) = cond else { return Err(MaliError::IfForm) };
     let kind = |v: Val| match v {
         Val::Lane(n, _) => Some(f.nir.nodes[n as usize].kind),
         _ => None,
@@ -93,10 +93,10 @@ pub(super) fn walk_if_sides(
         && kind(inner(src[1])[1]) == Some(Kind::Alu(Alu::Icmp(Cmpf::Lt)));
     let capped = capped || merged_head;
     if !compare(cond) && !capped {
-        return Err({ std::eprintln!("CFTRACE IfForm {}:{}", file!(), line!()); MaliError::IfForm });
+        return Err(MaliError::IfForm);
     }
     if f.nir.nifs >= nir::MAX_IFS {
-        return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
+        return Err(MaliError::BlockTableFull);
     }
     let before = f.nir.cur;
     let (saved_locals, saved_colour) = (f.push_locals(locals)?, f.colour);
@@ -152,7 +152,7 @@ pub(super) fn walk_if_sides(
     };
     if let Some(lp) = brk {
         if f.nbreaks == MAX_BREAKS {
-            return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
+            return Err(MaliError::BlockTableFull);
         }
         let slot = f.nbreaks;
         let nl = f.nl;
@@ -165,7 +165,7 @@ pub(super) fn walk_if_sides(
         IfExit::Plain if then_flow == Flow::Next && else_flow == Flow::Next => Flow::Next,
         IfExit::Guard(_) if then_flow == Flow::Break && else_flow == Flow::Break => Flow::Break,
         IfExit::Continue if then_flow != Flow::Break && else_flow != Flow::Break => Flow::Next,
-        _ => return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm }),
+        _ => return Err(MaliError::LoopForm),
     };
     /* a side of nothing but discards (their compares computed before the
      * `if`), the other side empty: the GL front end's third
@@ -178,7 +178,7 @@ pub(super) fn walk_if_sides(
     if (only_discards(then_start, then_end) && else_start == else_end && else_.is_empty())
         || (only_discards(else_start, else_end) && then_start == then_end && then_.is_empty())
     {
-        return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm });
+        return Err(MaliError::DiscardForm);
     }
     let after = f.nir.new_block(before)?;
     f.nir.cur = after;
@@ -286,7 +286,7 @@ pub(super) fn walk_if16(
     /* a pass's run-time `break` or `continue` (intloop_contloops' `for (i <
      * 8)`): Mesa's fp16 ladder, no reference lowered */
     if !matches!(exit, IfExit::Plain) {
-        return Err({ std::eprintln!("CFTRACE GuardMediump {}:{}", file!(), line!()); MaliError::GuardMediump });
+        return Err(MaliError::GuardMediump);
     }
     /* a float compare's 16-bit mask (`pan_nir_lower_bool_to_bitsize`):
      * the flattened `if`s below */
@@ -299,7 +299,7 @@ pub(super) fn walk_if16(
      * joined at 32 bits ([`sel32`]) */
     let int32 = !cmp16 && f.mask32(cond);
     if !f.mask_lane(cond) && !cmp16 && !int32 {
-        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+        return Err(MaliError::ControlFlow);
     }
     let (saved_locals, saved_colour) = (f.push_locals(locals)?, f.colour);
     let (looks, discards) = (f.nlook, f.discards);
@@ -314,7 +314,7 @@ pub(super) fn walk_if16(
      * would not take this `if`'s condition (deqp_loops2_fs_disc_dynamic's
      * `if (i > 0) if (..) discard;`), no reference lowered */
     if f.kept.is_some() && f.discards != discards {
-        return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm });
+        return Err(MaliError::DiscardForm);
     }
     /* the colours agree where one side's lane is an undef (a varying the
      * vertex shader never writes, [`super::super::link::FsConsts::undef`]):
@@ -324,7 +324,7 @@ pub(super) fn walk_if16(
         (a, b) => a == b,
     };
     if then_flow != Flow::Next || else_flow != Flow::Next || (!agree && !cmp16 && !int32) {
-        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+        return Err(MaliError::ControlFlow);
     }
     /* `nir_opt_peephole_select` takes sides of ALU work alone, at most
      * [`nir::PEEPHOLE_LIMIT`] operations each (nir_opt_peephole_select.c:
@@ -345,7 +345,7 @@ pub(super) fn walk_if16(
             || !alu_only(then_start, else_start)
             || !alu_only(else_start, f.nir.n))
     {
-        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+        return Err(MaliError::ControlFlow);
     }
     let not = |f: &mut Fs<'_>, v: Val| f.int_lane(m, AluOp::Bnot, &[ir::Src::id(ir::ValueId(0)); 3], [v; 3], join);
     /* a lane each side defines its own way: the peephole's `bcsel_pan` of
@@ -380,7 +380,7 @@ pub(super) fn walk_if16(
             f.sel16 = true;
             f.node(Alu::Bcsel, [cond, t, e], join)
         }
-        _ => Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
+        _ => Err(MaliError::ControlFlow),
     };
     for (l, lanes) in locals.iter_mut().enumerate().take(f.nl) {
         /* a local of float constants the sides set apart in a lane, under
@@ -428,7 +428,7 @@ pub(super) fn walk_if16(
                 let v = Val::Lane(id, 0);
                 if !f.is_vsel(v) {
                     if f.nvsel == f.vsel.len() {
-                        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
+                        return Err(MaliError::ControlFlow);
                     }
                     f.vsel[f.nvsel] = v;
                     f.nvsel += 1;
@@ -459,7 +459,12 @@ pub(super) fn walk_if16(
     /* the colour is an output temporary: written on one side alone it is
      * undefined on the other ([`walk_if`]), else a select per lane
      * (cflow_74_ifoutput: `%6 = bcsel_pan %4, 0x3c00, 0x0`) */
+    let nested = match (then_colour, f.colour) {
+        (Some(a), Some(b)) if !agree => nested_colour(f, m, cond, &a, &b, then_start, join)?,
+        _ => None,
+    };
     f.colour = match (then_colour, f.colour) {
+        _ if nested.is_some() => nested,
         (Some(a), Some(b)) if int32 && !agree => Some(sel32_lanes(f, cond, &a, &b, join)?),
         (Some(a), Some(b)) if cmp16 && join32(f, &a, &b) => {
             cond32(f, cond)?;
@@ -479,6 +484,92 @@ pub(super) fn walk_if16(
         (a, b) => a.or(b),
     };
     Ok(Flow::Next)
+}
+
+/// The colour of an `if` on `cond` whose one side's colour `t` or `e` is
+/// the select of an `if` nested in that side (an `else if` too), flattened
+/// from the inside out: `nir_opt_peephole_select` makes the inner `if` a
+/// `bcsel` first, then the outer one a `bcsel` that reads it, and
+/// nir_opt_algebraic.py:2486-2489 combines the two where the inner one is
+/// read once and shares an arm with the outer one's other side:
+///
+/// - `bcsel(a, bcsel(b, c, d), d)` is `bcsel(iand(a, b), c, d)`,
+/// - `bcsel(a, bcsel(b, d, c), d)` is `bcsel(iand(a, inot(b)), c, d)`,
+/// - `bcsel(a, b, bcsel(c, b, d))` is `bcsel(ior(a, c), b, d)`,
+/// - `bcsel(a, b, bcsel(c, d, b))` is `bcsel(iand(c, inot(a)), d, b)`.
+///
+/// One select per lane is left, on the combined mask, whose width is its
+/// first source's (`make_sources_canonical`,
+/// pan_nir_lower_bool_to_bitsize.c). The fourth rule is the one with a
+/// reference, an `else if` that writes the colour:
+/// deqp_ctrlflow_fs_int_cond_colour's `if (l <= int(k)) .. else if (h > g *
+/// float(f)) gl_FragColor = ..` is `ICMP_OR.s32.lt.m1` (the `inot` of the
+/// outer compare, its dual), `LSHIFT_AND.v2i16 r1, r1^.h00, 0x0.b00, r2^`
+/// on the inner fp16 compare's mask, `S16_TO_S32` and a `CSEL.u32.eq` per
+/// lane. None when the sides are no such pair in every lane that differs
+/// (the same inner mask), or a pair of one of the other three rules, which
+/// no reference draws: the `if` is joined as a flat one, as before. The
+/// inner selects are nodes the sides made (`first` and later).
+fn nested_colour(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    cond: Val,
+    t: &[Val; 4],
+    e: &[Val; 4],
+    first: usize,
+    at: usize,
+) -> Result<Option<[Val; 4]>, MaliError> {
+    let inner = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, 0) if n as usize >= first => match f.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, x, y], bits, width: 1 } => Some((c, x, y, bits)),
+            _ => None,
+        },
+        _ => None,
+    };
+    /* the other side's lane as the inner select reads it ([`side32`]) */
+    let same = |f: &mut Fs<'_>, raw: Val, arm: Val, bits: u8| {
+        raw == arm || (bits == 32 && side32(f, raw, at).is_ok_and(|w| w == arm))
+    };
+    /* the inner mask and the select's width, the same in every lane */
+    let mut form: Option<(Val, u8)> = None;
+    let mut arms = [(Val::Undef, Val::Undef); 4];
+    for k in 0..4 {
+        if t[k] == e[k] || t[k] == Val::Undef || e[k] == Val::Undef {
+            continue;
+        }
+        /* the fourth rule alone: the other three have no reference */
+        let (None, Some((c, x, y, bits))) = (inner(f, t[k]), inner(f, e[k])) else { return Ok(None) };
+        if !same(f, t[k], y, bits) {
+            return Ok(None);
+        }
+        /* `is_used_once`: the colour's lane alone reads the inner select */
+        if f.nir.nodes[..f.nir.n].iter().any(|nd| nd.src.contains(&e[k])) {
+            return Ok(None);
+        }
+        match form {
+            None => form = Some((c, bits)),
+            Some(g) if g == (c, bits) => {}
+            Some(_) => return Ok(None),
+        }
+        arms[k] = (x, y);
+    }
+    let Some((ic, bits)) = form else { return Ok(None) };
+    let (u, srcs) = (Val::Undef, [ir::Src::id(ir::ValueId(0)); 3]);
+    /* a mask the walk does not build stays the walk's `if` refusal, which
+     * the retry with the varyings as undefs takes ([`cond32`]) */
+    let n = f.int_lane(m, AluOp::Bnot, &srcs, [cond, u, u], at).map_err(|_| MaliError::ControlFlow)?;
+    let mask = f.int_lane(m, AluOp::Iand, &srcs, [ic, n, u], at).map_err(|_| MaliError::ControlFlow)?;
+    let mut c = [Val::Undef; 4];
+    for (k, v) in c.iter_mut().enumerate() {
+        *v = match (t[k], e[k]) {
+            (a, b) if a == b => a,
+            (a, Val::Undef) => a,
+            (Val::Undef, b) => b,
+            _ if bits == 32 => bcsel32(f, mask, arms[k].0, arms[k].1, at)?,
+            _ => f.node(Alu::Bcsel, [mask, arms[k].0, arms[k].1], at)?,
+        };
+    }
+    Ok(Some(c))
 }
 
 /// A lane the colour holds at 32 bits: a varying's lane as loaded, or an
@@ -519,14 +610,14 @@ fn cond32(f: &Fs<'_>, cond: Val) -> Result<(), MaliError> {
     if f.mask32(cond) {
         return Ok(());
     }
-    let Some((Alu::Fcmp(_), [x, y, _])) = f.alu_of(cond) else { return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }) };
+    let Some((Alu::Fcmp(_), [x, y, _])) = f.alu_of(cond) else { return Err(MaliError::ControlFlow) };
     let sum_const = |v: Val| {
         matches!(f.alu_of(v), Some((Alu::Fadd, [a, b, _]))
             if matches!(a, Val::Const(_)) != matches!(b, Val::Const(_)))
     };
     let konst = |v: Val| matches!(v, Val::Const(_));
     if (sum_const(x) && konst(y)) || (konst(x) && sum_const(y)) {
-        return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm });
+        return Err(MaliError::AlgebraicForm);
     }
     Ok(())
 }
@@ -614,8 +705,8 @@ fn side32(f: &mut Fs<'_>, v: Val, at: usize) -> Result<Val, MaliError> {
          * deqp_cflow2_fo_basic10): Mesa keeps it an fp16 operation on a
          * `MKVEC.v2i16` of the varying's narrowed lane and the
          * constant, which the pairing does not build */
-        _ if f.is_f16(v) => Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }),
-        _ => Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
+        _ if f.is_f16(v) => Err(MaliError::FsOperandForm),
+        _ => Err(MaliError::ControlFlow),
     }
 }
 
@@ -683,7 +774,7 @@ pub(super) fn walk_passes(
     let mut pass = lp.pass;
     loop {
         if pass >= MAX_UNROLL_ITERATIONS {
-            return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+            return Err(MaliError::LoopForm);
         }
         pass += 1;
         let next = Unroll { pass, ..lp };
@@ -738,7 +829,7 @@ pub(super) fn walk_guard(
     prec: FsPrecision,
 ) -> Result<Flow, MaliError> {
     if f.guard != u32::MAX && f.guard != at.0 {
-        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
+        return Err(MaliError::LoopForm);
     }
     f.guard = at.0;
     /* a mediump float counter's test and the guard on it are one

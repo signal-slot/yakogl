@@ -42,7 +42,7 @@ impl<'s> Fs<'s> {
         pair: Option<bool>,
     ) -> Result<Val, MaliError> {
         if x == Val::Undef || y == Val::Undef {
-            return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
+            return Err(MaliError::ColourForm);
         }
         let (cx, cy) = (matches!(x, Val::Const(_)), matches!(y, Val::Const(_)));
         let neg = |s: &Self, v: Val| pair != Some(false) && matches!(s.alu_of(v), Some((Alu::Fneg, _)));
@@ -110,7 +110,7 @@ impl<'s> Fs<'s> {
                     None => (self.b2f16(y).ok_or(MaliError::Defect(Defect::IrIndex))?, x),
                 };
                 if matches!(b, Val::Const(_)) || self.b2f16(b).is_some() {
-                    return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
+                    return Err(MaliError::IntValue);
                 }
                 if let Some(r) = self.chain_fold(m, b, at)? {
                     return Ok(r);
@@ -253,7 +253,7 @@ impl<'s> Fs<'s> {
                 let (a, b, c) = self.neg_sum_const(x, y).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 let r = fold_const16(AluOp::Fadd, a, c ^ F32_NEG_ZERO).map_err(|_| MaliError::AlgebraicForm)?;
                 if r & !F32_NEG_ZERO == 0 {
-                    return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm });
+                    return Err(MaliError::AlgebraicForm);
                 }
                 let nb = self.neg(b, at)?;
                 self.node(Alu::Fadd, [Val::Const(r), nb, Val::Undef], at)
@@ -289,7 +289,7 @@ impl<'s> Fs<'s> {
                 Ok(r)
             }
             (AluOp::Fadd, _) => self.node(Alu::Fadd, [x, y, Val::Undef], at),
-            _ => Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
+            _ => Err(MaliError::Arithmetic),
         }
     }
 
@@ -792,7 +792,7 @@ impl<'s> Fs<'s> {
     /// (:161-167).
     pub(super) fn neg(&mut self, x: Val, at: usize) -> Result<Val, MaliError> {
         match x {
-            Val::Undef => Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
+            Val::Undef => Err(MaliError::ColourForm),
             Val::Const(b) => Ok(Val::Const(b ^ F32_NEG_ZERO)),
             _ if matches!(self.alu_of(x), Some((Alu::Fneg, _))) => {
                 let Some((_, [inner, ..])) = self.alu_of(x) else { return Err(MaliError::Defect(Defect::IrIndex)) };
@@ -811,11 +811,11 @@ impl<'s> Fs<'s> {
     /// docs/notes/mali-derivatives.md 6.1).
     pub(super) fn abs(&mut self, x: Val, at: usize) -> Result<Val, MaliError> {
         match (x, self.alu_of(x)) {
-            (Val::Undef, _) => Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm }),
+            (Val::Undef, _) => Err(MaliError::ColourForm),
             (Val::Const(b), _) => Ok(Val::Const(b & !F32_NEG_ZERO)),
             (_, Some((Alu::Fneg, [y, ..]))) => self.abs(y, at),
             (_, Some((Alu::Fabs, _))) => Ok(x),
-            (_, Some((Alu::Fddx | Alu::Fddy, _))) => Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }),
+            (_, Some((Alu::Fddx | Alu::Fddy, _))) => Err(MaliError::FsOperandForm),
             _ => self.node(Alu::Fabs, [x, Val::Undef, Val::Undef], at),
         }
     }

@@ -28,13 +28,13 @@ pub(super) fn vs_kept_end(
     nested: bool,
 ) -> Result<(), MaliError> {
     if s.next == Val::Undef {
-        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+        return Err(MaliError::LoopVertex);
     }
     for id in s.first..vs.n {
         if matches!(vs.nodes[id].kind, Kind::Input { .. } | Kind::VsTex { .. } | Kind::UniformIdx { .. })
             && vs.block[id] != s.pre
         {
-            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+            return Err(MaliError::LoopVertex);
         }
     }
     let latch = vs.cur;
@@ -45,7 +45,7 @@ pub(super) fn vs_kept_end(
         let v = locals[l as usize][c as usize];
         /* a lane the body leaves as it found it (`nir_opt_remove_phis`) */
         if v == Val::Lane(id, 0) || v == Val::Undef {
-            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+            return Err(MaliError::LoopVertex);
         }
         vs.nodes[id as usize].src[1] = v;
     }
@@ -72,7 +72,7 @@ pub(super) fn vs_kept_end(
             continue;
         }
         if nlo == latch_order.len() {
-            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+            return Err(MaliError::LoopVertex);
         }
         let mut j = nlo;
         while j > 0 && latch_order[j - 1].1 == l && vs_pair_lanes(latch_order[j - 1].2).0 < vs_pair_lanes(c).0 {
@@ -84,7 +84,7 @@ pub(super) fn vs_kept_end(
     }
     for &(id, l, c) in s.phis[..s.nphi].iter().filter(|p| p.2 & VS_PAIR != 0 && p.2 & VS_LONE != 0) {
         if nlo == latch_order.len() {
-            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+            return Err(MaliError::LoopVertex);
         }
         latch_order[nlo] = (id, l, c);
         nlo += 1;
@@ -110,7 +110,7 @@ pub(super) fn vs_kept_end(
         if lone {
             let v0 = unwiden(locals[l as usize][ca]);
             if v0 == Val::Lane(id, 0) || !vs_is_f16(vs, v0) {
-                return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+                return Err(MaliError::LoopVertex);
             }
             /* the high half of a two-lane value: moved to a register of
              * its own, the half zero-extended (deqp_vsloop4_idx_vec3_dl_direct:
@@ -133,7 +133,7 @@ pub(super) fn vs_kept_end(
         let (v0, v1) = (unwiden(locals[l as usize][ca]), unwiden(locals[l as usize][cb]));
         let (v0, v1) = vs_pair_bcsel16(vs, v0, v1)?;
         if (v0, v1) == (Val::Lane(id, 0), Val::Lane(id, 1)) || !vs_is_f16(vs, v0) || !vs_is_f16(vs, v1) {
-            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+            return Err(MaliError::LoopVertex);
         }
         /* the halves of two arithmetic results ([`vs_alu16_by_source`]'s
          * split of a crossed swizzle): `nir_opt_vectorize` joins the
@@ -179,7 +179,7 @@ pub(super) fn vs_kept_end(
 /// ([`vs_kept_head`]). An unsigned test or another float one has no vertex
 /// reference.
 pub(super) fn vs_inverse_test(vs: &mut Nir<'_>, c: Val) -> Result<Val, MaliError> {
-    let Val::Lane(n, 0) = c else { return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }) };
+    let Val::Lane(n, 0) = c else { return Err(MaliError::LoopVertex) };
     let nd = vs.nodes[n as usize];
     let inv = match nd.kind {
         Kind::Alu(Alu::Icmp(Cmpf::Lt)) => Alu::Icmp(Cmpf::Ge),
@@ -187,10 +187,10 @@ pub(super) fn vs_inverse_test(vs: &mut Nir<'_>, c: Val) -> Result<Val, MaliError
         Kind::Alu(Alu::Icmp(Cmpf::Eq)) => Alu::Icmp(Cmpf::Ne),
         Kind::Alu(Alu::Icmp(Cmpf::Ne)) => Alu::Icmp(Cmpf::Eq),
         Kind::Alu(Alu::Fcmp(Cmpf::Lt)) if nd.bits == 32 => Alu::Fcmp(Cmpf::Ge),
-        _ => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
+        _ => return Err(MaliError::LoopVertex),
     };
     if nd.bits != 32 || nd.width != 1 {
-        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
+        return Err(MaliError::LoopVertex);
     }
     vs.alu(inv, nd.src[0], nd.src[1], Val::Undef)
 }
@@ -230,7 +230,7 @@ pub(super) fn vs_shrink_pair_phis(vs: &mut Nir<'_>, phis: &[(u16, u8)]) -> Resul
         vs.nodes[id as usize].width = 1;
         for (s, block) in [(0, r.pre), (1, r.latch)] {
             let v = nd.src[s];
-            let Val::Lane(n, 0) = v else { return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }) };
+            let Val::Lane(n, 0) = v else { return Err(MaliError::LoopVertex) };
             if vs.nodes[n as usize].width != 2 {
                 continue;
             }
