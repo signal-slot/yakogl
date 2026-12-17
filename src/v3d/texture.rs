@@ -529,6 +529,10 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
         GLES_TEXFMT_L8 => (V3D_TEXTURE_DATA_FORMAT_R8, [R, R, R, V3D_SWIZZLE_ONE]),
         GLES_TEXFMT_A8 => (V3D_TEXTURE_DATA_FORMAT_R8, [V3D_SWIZZLE_ZERO, V3D_SWIZZLE_ZERO, V3D_SWIZZLE_ZERO, R]),
         GLES_TEXFMT_LA8 => (V3D_TEXTURE_DATA_FORMAT_RG8, [R, R, R, V3D_SWIZZLE_GREEN]),
+        /* GL_R8 and GL_RG8 stored narrow: Mesa's R8_UNORM X001 and
+         * R8G8_UNORM XY01 rows (v3dx_format_table.c:83, :85) */
+        GLES_TEXFMT_R8 => (V3D_TEXTURE_DATA_FORMAT_R8, [R, Z, Z, V3D_SWIZZLE_ONE]),
+        GLES_TEXFMT_RG8 => (V3D_TEXTURE_DATA_FORMAT_RG8, [R, V3D_SWIZZLE_GREEN, Z, V3D_SWIZZLE_ONE]),
         /* The ES 3.0 storage classes (backend.rs: four components each, the
          * GL core storing (0, 0, 0, 1) in those a narrower format lacks), and
          * an RGB565 EGLImage: Mesa's V3D 4.2 row of the pipe format of the
@@ -1199,17 +1203,20 @@ mod tests {
 
     /// Each sampled format is Mesa's V3D 4.2 row (v3dx_format_table.c):
     /// its TEXTURE_DATA_FORMAT (v3d_packet.xml: R8 0, RG8 2, RGBA8 4), the
-    /// swizzle v3d_translate_pipe_swizzle makes of SWIZ_XYZW, XXX1, 000X and
-    /// XXXY (X..W -> 2..5, 0 -> 0, 1 -> 1), and its bytes a texel. These are
-    /// also the rows of driver/src/v3d/v3d_tex.c's table, which
-    /// tools/v3d/tex_check.c compares with Mesa's own.
+    /// swizzle v3d_translate_pipe_swizzle makes of SWIZ_XYZW, XXX1, 000X,
+    /// XXXY, X001 and XY01 (X..W -> 2..5, 0 -> 0, 1 -> 1), and its bytes a
+    /// texel. These are also the rows of driver/src/v3d/v3d_tex.c's table,
+    /// which tools/v3d/tex_check.c compares with Mesa's own; R8 and RG8 are
+    /// Mesa's R8_UNORM and R8G8_UNORM rows (:83, :85).
     #[test]
     fn each_format_samples_as_mesas_row() {
-        let rows: [(u8, u32, [u8; 4], u32); 4] = [
+        let rows: [(u8, u32, [u8; 4], u32); 6] = [
             (GLES_TEXFMT_RGBA8, 4, [2, 3, 4, 5], 4),
             (GLES_TEXFMT_L8, 0, [2, 2, 2, 1], 1),
             (GLES_TEXFMT_A8, 0, [0, 0, 0, 2], 1),
             (GLES_TEXFMT_LA8, 2, [2, 2, 2, 3], 2),
+            (GLES_TEXFMT_R8, 0, [2, 0, 0, 1], 1),
+            (GLES_TEXFMT_RG8, 2, [2, 3, 0, 1], 2),
         ];
         for (format, type_, swizzle, bytes) in rows {
             let b = GlesTextureBind { format, ..bind(4, 4) };

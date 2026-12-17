@@ -183,7 +183,18 @@ pub const GLES_TEXFMT_R16UI: u8 = 36;
 pub const GLES_TEXFMT_R16I: u8 = 37;
 pub const GLES_TEXFMT_RG16UI: u8 = 38;
 pub const GLES_TEXFMT_RG16I: u8 = 39;
-const _: () = assert!(GLES_TEXFMT_RG16I < 64, "the class masks are u64");
+/// GL_R8 and GL_RG8 (and GL_EXT_texture_rg's unsized GL_RED and GL_RG of
+/// unsigned bytes), stored packed: 1 and 2 bytes a texel, sampled as
+/// (r, 0, 0, 1) and (r, g, 0, 1). The GL core stores them so only where the
+/// back end's sampled set ([`sampled_texfmts`]) has the class, and only while
+/// the texture is no render target: glFramebufferTexture* and an EGLImage
+/// move the texture to [`GLES_TEXFMT_RGBA8`] for good (`gl::texture`
+/// `widen_for_render`), the store every colour path reads and writes.
+/// Elsewhere the formats are held as RGBA8, as they always were. A glyph
+/// atlas (one byte of coverage a texel) takes a quarter of the memory.
+pub const GLES_TEXFMT_R8: u8 = 40;
+pub const GLES_TEXFMT_RG8: u8 = 41;
+const _: () = assert!(GLES_TEXFMT_RG8 < 64, "the class masks are u64");
 
 /// Is the texel format stored as four bytes R,G,B,A (RGBA8, or the sRGB
 /// class whose bytes are the same and only sample differently)?
@@ -234,8 +245,14 @@ const BASE_SAMPLED_TEXFMTS: u64 = texfmts(&[
 /// the PowerVR renders it through the PBE's A2R10B10G10 pack over F16
 /// halves (`pvr::backend::rt_class`, docs/es3/pvr-formats.md 10.1), and the
 /// GL core's box filter makes its glGenerateMipmap levels field by field.
+///
+/// `GLES_TEXFMT_R8` and `GLES_TEXFMT_RG8` are the TPU's U8 and U8U8 with
+/// the swizzles (X, 0, 0, 1) and (X, Y, 0, 1), Mesa's R8_UNORM and
+/// R8G8_UNORM rows (docs/es3/pvr-formats.md section 2, the R8 and RG8 rows).
 pub const PVR_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
     | texfmts(&[
+        GLES_TEXFMT_R8,
+        GLES_TEXFMT_RG8,
         GLES_TEXFMT_SRGB8_A8,
         GLES_TEXFMT_ETC2_SRGB_RGB,
         GLES_TEXFMT_ETC2_SRGB_RGBA,
@@ -310,8 +327,13 @@ pub const GC_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
 /// `GLES_TEXFMT_ETC2_RGB_PT`, which no GL name uses, and not
 /// `GLES_TEXFMT_RGB10A2`, which the TMU decodes too (`tmu_format`'s row) but
 /// which stays in RGBA8 for the reason the PowerVR's does (above).
+/// `GLES_TEXFMT_R8` and `GLES_TEXFMT_RG8` are the TMU's R8 and RG8 with the
+/// swizzles X001 and XY01 (v3dx_format_table.c:83, :85), the rows L8 and
+/// LA8 already read with other swizzles.
 pub const V3D_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
     | texfmts(&[
+        GLES_TEXFMT_R8,
+        GLES_TEXFMT_RG8,
         GLES_TEXFMT_SRGB8_A8,
         GLES_TEXFMT_ETC2_RGB,
         GLES_TEXFMT_ETC2_RGBA,
@@ -389,10 +411,12 @@ pub const fn gles_texfmt_bytes(f: u8) -> u32 {
         || f == GLES_TEXFMT_RG8UI
         || f == GLES_TEXFMT_RG8I
         || f == GLES_TEXFMT_RG8_SNORM
+        || f == GLES_TEXFMT_RG8
     {
         2
     } else if f == GLES_TEXFMT_L8
         || f == GLES_TEXFMT_A8
+        || f == GLES_TEXFMT_R8
         || f == GLES_TEXFMT_R8UI
         || f == GLES_TEXFMT_R8I
         || f == GLES_TEXFMT_R8_SNORM

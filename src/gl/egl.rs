@@ -2656,7 +2656,14 @@ fn cube_face(target: EGLenum) -> Option<u32> {
 /// describes is one face of it.
 fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
     let c = context::current()?;
-    let t = c.texture(super::names::slot_of(c, super::names::Kind::Texture, name)?)?;
+    let slot = super::names::slot_of(c, super::names::Kind::Texture, name)?;
+    /* the siblings render into the storage: a GL_R8 / GL_RG8 texture held
+     * narrow moves to RGBA8 first (`widen_for_render`); one that cannot
+     * stays narrow and is no image source (below) */
+    if c.texture(slot).is_some() {
+        super::texture::widen_for_render(c, slot as usize);
+    }
+    let t = c.texture(slot)?;
     let want = if face.is_some() { GL_TEXTURE_CUBE_MAP } else { GL_TEXTURE_2D };
     if t.mem.impl_.is_null()
         || t.width == 0
@@ -7043,6 +7050,47 @@ mod tests {
         // SAFETY: a live image of this display.
         assert_eq!(unsafe { eglDestroyImageKHR(egl.dpy, img) }, TRUE);
         assert_eq!(egl_error(), EGL_SUCCESS);
+    }
+
+    /// An image of a GL_RED texture held narrow (`GLES_TEXFMT_R8`, where the
+    /// back end samples it) is rendered into by its siblings: the texture
+    /// moves to RGBA8 with its texels first (issue #29198), and the image
+    /// is the RGBA8888 surface it always was for such a texture.
+    #[test]
+    fn an_image_of_a_red_texture_takes_it_wide_with_its_texels() {
+        let gl = TestGl::new(8, 8);
+        let egl = Egl::new(&gl);
+        let (_s, c) = egl.current(4, 4);
+        let mut tex: GLuint = 0;
+        let red = [0x10u8, 0x20, 0x30, 0x40];
+        // SAFETY: room for one name; `red` holds 4 x 1 GL_RED bytes.
+        unsafe {
+            glGenTextures(1, &mut tex);
+            glBindTexture(GL_TEXTURE_2D, tex);
+            glTexImage2D(
+                GL_TEXTURE_2D,
+                0,
+                crate::gl::consts::GL_RED as GLint,
+                4,
+                1,
+                0,
+                crate::gl::consts::GL_RED,
+                GL_UNSIGNED_BYTE,
+                red.as_ptr().cast(),
+            );
+        }
+        let t = &context::current().unwrap().objs().textures[tex as usize];
+        let narrow = t.texfmt == crate::backend::GLES_TEXFMT_R8;
+        let img = image_from_texture(egl.dpy, c, tex);
+        assert!(!img.is_null(), "0x{:x}", egl_error());
+        let t = &context::current().unwrap().objs().textures[tex as usize];
+        assert_eq!(t.texfmt, crate::backend::GLES_TEXFMT_RGBA8, "narrow before: {narrow}");
+        assert!(t.render_wide);
+        let i = image(img);
+        assert_eq!((i.format, i.width, i.height, i.mem.gpu), (GLES_SURF_RGBA8888, 4, 1, t.mem.gpu));
+        assert_eq!(gl.gpu_bytes(t.mem.gpu, 16), [0x10, 0, 0, 255, 0x20, 0, 0, 255, 0x30, 0, 0, 255, 0x40, 0, 0, 255]);
+        // SAFETY: a live image of this display.
+        assert_eq!(unsafe { eglDestroyImageKHR(egl.dpy, img) }, TRUE);
     }
 
     #[test]

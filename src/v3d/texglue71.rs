@@ -133,6 +133,8 @@ pub const GLES_TEXFMT_R16UI: u8 = 36;
 pub const GLES_TEXFMT_R16I: u8 = 37;
 pub const GLES_TEXFMT_RG16UI: u8 = 38;
 pub const GLES_TEXFMT_RG16I: u8 = 39;
+pub const GLES_TEXFMT_R8: u8 = 40;
+pub const GLES_TEXFMT_RG8: u8 = 41;
 
 /// `GlesSwizzle` (src/core/backend.rs): 0 is the component itself.
 pub const GLES_SWIZZLE_SAME: u8 = 0;
@@ -181,6 +183,8 @@ const GL_R32UI: u32 = 0x8236;
 const GL_R32I: u32 = 0x8235;
 const GL_RG32UI: u32 = 0x823C;
 const GL_RG32I: u32 = 0x823B;
+const GL_R8: u32 = 0x8229;
+const GL_RG8: u32 = 0x822B;
 const GL_R8_SNORM: u32 = 0x8F94;
 const GL_RG8_SNORM: u32 = 0x8F95;
 const GL_R8UI: u32 = 0x8232;
@@ -477,6 +481,8 @@ pub fn gl_format_of(texfmt: u8, no_alpha: bool, bgra: bool) -> Result<(u32, u32)
         GLES_TEXFMT_R16I => sized(GL_R16I),
         GLES_TEXFMT_RG16UI => sized(GL_RG16UI),
         GLES_TEXFMT_RG16I => sized(GL_RG16I),
+        GLES_TEXFMT_R8 => sized(GL_R8),
+        GLES_TEXFMT_RG8 => sized(GL_RG8),
         _ => Err(Refusal::UnknownTexfmt { texfmt }),
     }
 }
