@@ -527,8 +527,9 @@ pub(super) fn vs_mat_column16(
     }
     let column = m.inputs.iter().any(|d| {
         d.kind == IoKind::Attribute
-            && matrix_cols(d.gl_type)
-                .is_some_and(|(cols, ..)| (u16::from(d.location)..u16::from(d.location) + cols).contains(&u16::from(loc)))
+            && matrix_cols(d.gl_type).is_some_and(|(cols, ..)| {
+                (u16::from(d.location)..u16::from(d.location) + cols).contains(&u16::from(loc))
+            })
     });
     Ok(column && medium_src(vs, m, s[k])?)
 }
