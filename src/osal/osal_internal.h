@@ -167,6 +167,9 @@ struct osal_v3d_cpu_of {
 /* The OSAL's own waits (C only): the pending frees' full queue, a reclaim. */
 #define OSAL_WAIT_SITE_PENDING 10u
 #define OSAL_WAIT_SITE_RECLAIM 11u
+/* The backend's wait for one kick (a window swap's wait for its previous
+ * frame, a sync wait). */
+#define OSAL_WAIT_SITE_KICK 12u
 /* The steps, in src/core/draw_steps.rs Step order; record.rs numbers them from
  * CHECK_RUN_STEP_GL_PROGRAM. */
 #define OSAL_DRAW_STEPS 12u

@@ -224,6 +224,11 @@ struct EglSurface {
     /// that frame submitted nothing, so the last kick is the previous
     /// frame's and the swap waits for it before showing its buffer.
     frame_kick: u32,
+    /// The last kick submitted when this window was last swapped (the
+    /// frame before the one being drawn now): what the next swap of a
+    /// pipelined or EGL-double-buffered window waits for. `None` before the
+    /// first swap, and on a backend with no kick ids.
+    swap_kick: Option<u32>,
     /// The native window's row stride in bytes and its format with the
     /// GLES_NATIVE_WINDOW_* bits that matter to the display (BOTTOM_UP): what
     /// `osal::present` is told about every buffer.
@@ -261,6 +266,7 @@ impl EglSurface {
         cur: 0,
         pending: NO_BUFFER,
         frame_kick: 0,
+        swap_kick: None,
         stride_bytes: 0,
         native_format: 0,
         format: 0,
@@ -1409,6 +1415,7 @@ unsafe fn create_window_surface(
     s.cur = 0;
     s.pending = NO_BUFFER;
     s.frame_kick = 0;
+    s.swap_kick = None;
     s.stride_bytes = win.stride_bytes;
     s.native_format = native_format;
     s.config_id = config_id(config);
@@ -2404,8 +2411,33 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
      * (0) keeps the plain wait. */
     let kick = backend::kick_id();
     let idle = e.surf[i].back && e.surf[i].pending != NO_BUFFER && kick != 0 && kick == e.surf[i].frame_kick;
-    if (if complete || idle { backend::finish() } else { backend::finish_previous() }) != 0 {
+    /* "The frame before" is this window's previous frame: every kick
+     * submitted up to its previous swap (`swap_kick`). The GPU runs the
+     * kicks in submission order, so a wait for that last kick waits for the
+     * kicks before it too. It is not "every kick but the last": a frame of
+     * two kicks (a page drawn into a texture by one context, then the
+     * window drawn by another that samples it) would then wait for its own
+     * first kick, and the CPU and the GPU would never overlap (34-44 ms
+     * swaps on the AM62P). The first swap, and a backend that cannot wait
+     * for one kick, keep the backend's `finish_previous`. */
+    let leaves_frame_running = e.surf[i].window && !complete;
+    let waited = if complete || idle {
+        backend::finish()
+    } else {
+        /* set by a window's swap only: a pbuffer keeps its rule */
+        match e.surf[i].swap_kick {
+            Some(prev) => backend::wait_kick(prev).unwrap_or_else(backend::finish_previous),
+            None => backend::finish_previous(),
+        }
+    };
+    if waited != 0 {
         return e.fail(EGL_CONTEXT_LOST);
+    }
+    if leaves_frame_running {
+        /* the last kick of the frame just submitted: kick_id names the next
+         * one. 0 is "no kick ids" (or the one id a wrap of the u32 passes
+         * through): the next swap then keeps "every kick but the last" */
+        e.surf[i].swap_kick = (kick != 0).then(|| kick.wrapping_sub(1));
     }
     /* whether the show already waited one vertical period of the interval */
     let mut shown_at_vblank = false;
@@ -7941,6 +7973,61 @@ mod tests {
             assert!(gl.kick_pending(2));
             assert_eq!(eglWaitGL(), TRUE);
             assert!(!gl.kick_pending(2));
+        }
+        assert_eq!(egl_error(), EGL_SUCCESS);
+    }
+
+    #[test]
+    fn a_pipelined_swap_waits_for_the_previous_frames_last_kick_not_its_own_first() {
+        /* A frame of two kicks (#29206: a page drawn into a texture by one
+         * context, the window by another; a glFlush between two clears
+         * here), on a backend that waits for one kick. The first swap has
+         * no frame before it and waits for every kick but the last; each
+         * later swap waits for the last kick of the frame before and leaves
+         * both of its own running. A pbuffer keeps every kick but the last.
+         * Revert check: with the swap's wait as `finish_previous`, swap 2
+         * completes kick 3, its own frame's first. */
+        let gl = TestGl::new(8, 8);
+        gl.backend_waits_for_kicks();
+        let egl = Egl::new(&gl);
+        let mut win = window(GLES_NATIVE_FORMAT_XRGB8888 | GLES_NATIVE_WINDOW_PIPELINED, 8, 4);
+        let ws = window_surface(egl.dpy, CONFIG_1X, &mut win);
+        let c = egl.context(CONFIG_1X);
+        assert!(!ws.is_null() && !c.is_null());
+        let two_kicks = || {
+            // SAFETY: plain GL calls.
+            unsafe {
+                clear_frame();
+                crate::gl::state::glFlush();
+                clear_frame();
+            }
+        };
+        // SAFETY: plain GL / EGL calls.
+        unsafe {
+            assert_eq!(egl.make_current(ws, c), TRUE);
+            let base = gl.submitted();
+            two_kicks();
+            assert_eq!(eglSwapBuffers(egl.dpy, ws), TRUE);
+            assert_eq!(gl.submitted(), base + 2);
+            assert_eq!(gl.waited_kicks(), [], "the first swap: every kick but the last");
+            assert!(!gl.kick_pending(base + 1) && gl.kick_pending(base + 2));
+            two_kicks();
+            assert_eq!(eglSwapBuffers(egl.dpy, ws), TRUE);
+            assert!(gl.kick_pending(base + 3), "the frame's own first kick keeps running");
+            assert!(gl.kick_pending(base + 4));
+            assert_eq!(gl.waited_kicks(), [base + 2], "the last kick of the frame before");
+            two_kicks();
+            assert_eq!(eglSwapBuffers(egl.dpy, ws), TRUE);
+            assert_eq!(gl.waited_kicks(), [base + 2, base + 4]);
+            assert!(gl.kick_pending(base + 5) && gl.kick_pending(base + 6));
+            /* a pbuffer: its swap waits as it always did */
+            let ps = egl.pbuffer(CONFIG_1X, 4, 4);
+            assert!(!ps.is_null(), "{:#x}", egl_error());
+            assert_eq!(egl.make_current(ps, c), TRUE);
+            two_kicks();
+            assert_eq!(eglSwapBuffers(egl.dpy, ps), TRUE);
+            assert_eq!(gl.waited_kicks(), [base + 2, base + 4], "no wait for one kick");
+            assert_eq!(eglWaitGL(), TRUE);
         }
         assert_eq!(egl_error(), EGL_SUCCESS);
     }

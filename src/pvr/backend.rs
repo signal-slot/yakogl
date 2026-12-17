@@ -180,13 +180,12 @@ pub const PVR_BACKEND_OPT_RETIRED_DBIAS_INT: PvrBackendOption = 11;
 /// Anything that samples or reads back the target afterwards sees twiddled
 /// bytes; only the probe turns it on.
 pub const PVR_BACKEND_OPT_PBE_TWIDDLE: PvrBackendOption = 12;
-/// MEASUREMENT: 1 = one kick in flight. The swap's wait
-/// (`pvr_backend_finish_previous`) waits for the most recent kick too, not
-/// only for the ones before it, so every kick starts on an idle GPU
-/// (docs/notes/pvr-fence-wait.md, "The next experiment"). It
-/// changes only that wait's target; glFinish, the frame-set reuse and every
-/// kick are untouched. Off by default (0: wait for all but the most recent
-/// kick).
+/// MEASUREMENT: 1 = one kick in flight. A flush of the GL core
+/// (`pvr_backend_flush`: the swap's, glFlush's, a context switch's) waits
+/// for the kick it submitted, so every kick starts on an idle GPU
+/// (docs/notes/pvr-fence-wait.md, "The next experiment"). It adds only that
+/// wait; glFinish, the swap's own wait, the frame-set reuse and every kick
+/// are untouched. Off by default (0: a flush leaves its kick running).
 pub const PVR_BACKEND_OPT_ONE_IN_FLIGHT: PvrBackendOption = 13;
 /// RETIRED: was SWAP_DROPS_ZS. The swap always drops the window's
 /// depth/stencil ([`pvr_backend_surface_swapped`]).
@@ -12095,7 +12094,19 @@ pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
 #[no_mangle]
 pub extern "C" fn pvr_backend_flush() -> i32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
-    public_rc(flush(unsafe { PVR.get() }))
+    let p = unsafe { PVR.get() };
+    let rc = public_rc(flush(p));
+    if rc != 0 || p.b.opt(PVR_BACKEND_OPT_ONE_IN_FLIGHT) == 0 {
+        return rc;
+    }
+    /* PVR_BACKEND_OPT_ONE_IN_FLIGHT: the kick just submitted completes
+     * before the next one is recorded */
+    let last = p.b.last_fence;
+    let rc = p.b.wait_fence(last, osal::OSAL_WAIT_SITE_FINISH);
+    if rc != 0 {
+        glog_once!("pvr_backend: one kick in flight: kick {} did not complete ({})", last, rc);
+    }
+    rc
 }
 
 #[no_mangle]
@@ -12111,23 +12122,46 @@ pub extern "C" fn pvr_backend_finish_previous() -> i32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &mut PVR.get().b };
 
-    /* Everything but the most recent kick: what a swap needs before the
-     * previous frame's buffer goes on screen. Waiting by fence, not by set:
-     * with several sets in flight the "other" set is not the previous kick.
-     * PVR_BACKEND_OPT_ONE_IN_FLIGHT waits for the most recent kick as well. */
-    let one = b.opt(PVR_BACKEND_OPT_ONE_IN_FLIGHT) != 0;
-    let target = if one {
-        b.last_fence
-    } else if b.last_fence > 1 {
-        b.last_fence - 1
-    } else {
-        0
-    };
-    let rc = b.wait_fence(target, osal::OSAL_WAIT_SITE_SWAP);
-    if rc != 0 && one {
-        glog_once!("pvr_backend: one kick in flight: the swap's own kick {} did not complete ({})", target, rc);
+    /* Everything but the most recent kick: the swap's wait where the GL
+     * core has no kick of the previous frame to wait for (the first swap,
+     * a pbuffer); a window's later swaps wait for that kick
+     * (`pvr_backend_wait_kick`). Waiting by fence, not by set: with several
+     * sets in flight the "other" set is not the previous kick. */
+    let target = if b.last_fence > 1 { b.last_fence - 1 } else { 0 };
+    b.wait_fence(target, osal::OSAL_WAIT_SITE_SWAP)
+}
+
+/// `YakoglBackend::wait_kick`: wait until kick `kick_id` has completed,
+/// submitting nothing recorded after it. A kick id is its fence's low 32
+/// bits (`pvr_backend_kick_id`), so the fence is the last one minus the
+/// distance back to it, which crosses a wrap of the u32. The kick being
+/// recorded is submitted first, then waited for. Every GL context submits
+/// through this one backend state, so the ids are one sequence, and the GPU
+/// runs the kicks in submission order (see the submit in `flush`): the
+/// kicks before it are complete too, and the ones after it keep running.
+/// The swap of a pipelined or double-buffered window waits this way for the
+/// last kick of its previous frame (`eglSwapBuffers`); so do the sync waits.
+#[no_mangle]
+pub extern "C" fn pvr_backend_wait_kick(kick_id: u32) -> i32 {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let p = unsafe { PVR.get() };
+
+    if kick_id == 0 {
+        return 0; /* "no kick" */
     }
-    rc
+    let back = (p.b.last_fence as u32).wrapping_sub(kick_id) as i32;
+    if back < 0 {
+        /* the kick being recorded: submit it (a flush with nothing
+         * recorded submits nothing, and the last kick is waited for) */
+        let rc = public_rc(flush(p));
+        if rc != 0 {
+            return rc;
+        }
+        let last = p.b.last_fence;
+        return p.b.wait_fence(last, osal::OSAL_WAIT_SITE_KICK);
+    }
+    let fence = p.b.last_fence - i64::from(back);
+    p.b.wait_fence(fence, osal::OSAL_WAIT_SITE_KICK)
 }
 
 /// # Safety
@@ -12453,8 +12487,7 @@ pub static yakogl_backend_pvr: YakoglBackend = YakoglBackend {
      * is a u16, so the GL core draws larger divisors instance by instance */
     #[cfg(feature = "pvr-instance-divisor")]
     max_instance_divisor: 0xffff,
-    /* the sync waits keep finish() until this backend waits for one kick */
-    wait_kick: None,
+    wait_kick: Some(pvr_backend_wait_kick),
     /* the texture unit reads the storage */
     samples_texel_copies: false,
     attachment_gone: Some(pvr_backend_attachment_gone),

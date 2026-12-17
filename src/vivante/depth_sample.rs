@@ -825,7 +825,7 @@ pub(super) fn copy_gone(id: u32) {
 }
 
 /// Free the retired copy buffers whose kicks completed (`finish`,
-/// `finish_previous`).
+/// `finish_previous`, `gc_wait_kick`).
 pub(super) fn reap_copies() {
     pool().reap(&mut OsalHost);
 }

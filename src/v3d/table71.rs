@@ -2230,6 +2230,12 @@ mod rec {
                 || g.in_flight.is_some_and(|f| (kick_id >= f.kick || kick_id == f.alias) && !fence_done(f.fence)))
     }
 
+    /// The jobs that keep `kick_pending(kick_id)` true, waited for: the
+    /// open job (submitted first) when it is that kick or answers to it,
+    /// the job in flight when it is that kick or answers to it, nothing for
+    /// an older kick (the one job outstanding is the last submitted). A
+    /// window swap waits this way for its previous frame's last job; the job
+    /// in flight is then its own frame's, newer, and is not waited for.
     pub fn wait_kick(kick_id: u32) -> i32 {
         let g = g();
         if !g.inited {
@@ -2238,12 +2244,12 @@ mod rec {
         if kick_id == 0 {
             return 0;
         }
-        if kick_id > g.kicks {
+        if kick_id > g.kicks || (queued(g) != 0 && kick_id == g.open_alias) {
             let rc = flush_queue(g, store());
             let waited = wait_in_flight(g);
             return if rc < 0 { rc } else { waited };
         }
-        if g.in_flight.is_some_and(|f| f.kick >= kick_id || f.alias == kick_id) {
+        if g.in_flight.is_some_and(|f| kick_id >= f.kick || f.alias == kick_id) {
             wait_in_flight(g)
         } else {
             0
