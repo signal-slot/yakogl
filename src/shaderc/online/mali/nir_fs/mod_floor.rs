@@ -177,8 +177,8 @@ pub(super) fn highp_helper(
 /// call returns, each lane alone, pairs the lanes and computes at fp16
 /// (gm2_terrarith_9's `wrap(c) + x.x`: `FADD.f32 r3.h0, r3^, 0x0.neg` a
 /// lane, `MKVEC.v2i16 r2, r2^.h0, r3^.h0`, then `FADD.v2f16 r2, r2^,
-/// r0.h00`): not lowered here, and refused so that the highp island's arms
-/// do not take the operation at fp32.
+/// r0.h00`): [`Fs::narrow_result`] narrows the operands, so that the
+/// highp island's arms do not take the operation at fp32.
 pub(super) fn reads_result(
     f: &Fs<'_>,
     m: &Module<'_>,
@@ -190,18 +190,76 @@ pub(super) fn reads_result(
     if f.prec.highp || f.int_hi.iter().all(|&w| w == 0) {
         return Ok(false);
     }
-    let result = |v: Val| match v {
+    let reads = s[..ir_arity(a)].iter().any(|x| (0..4).any(|i| helper_result(f, lane(vals, *x, i))));
+    Ok(reads && super::super::nir::class_of(m, ir::ValueId(id.0))? != ir::Prec::High)
+}
+
+/// `v` is a highp helper's result: its `mod`, an fp32 `ffma` of the
+/// helper's island ([`Fs::helper32`]).
+pub(super) fn helper_result(f: &Fs<'_>, v: Val) -> bool {
+    match v {
         Val::Lane(n, _) => {
             f.int_hi[n as usize / 64] >> (n % 64) & 1 != 0
                 && matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::Ffma), bits: 32, .. })
         }
         _ => false,
+    }
+}
+
+/// `v` is a highp helper's result narrowed at the return
+/// ([`Fs::narrow_result`]).
+pub(super) fn narrowed_result(f: &Fs<'_>, v: Val) -> bool {
+    matches!(f.alu_of(v), Some((Alu::F2f16, [r, ..])) if helper_result(f, r))
+}
+
+/// Node `k` is a computed fp16 lane widened (`f2f32`) for a highp
+/// helper's call: an operation of the helper's island ([`Fs::helper32`])
+/// reads it (gm2_terrarith_9's `F16_TO_F32 r3, r2.h1` of `c`, the
+/// mediump sum `wrap(c) + x.x` widened for the outer call).
+pub(super) fn helper_argument(f: &Fs<'_>, k: usize) -> bool {
+    let NirNode { kind: Kind::Alu(Alu::F2f32), bits: 32, src: [Val::Lane(s, _), ..], .. } = f.nir.nodes[k] else {
+        return false;
     };
-    let reads = s[..ir_arity(a)].iter().any(|x| (0..4).any(|i| result(lane(vals, *x, i))));
-    Ok(reads && super::super::nir::class_of(m, ir::ValueId(id.0))? != ir::Prec::High)
+    let island = |n: usize| f.int_hi[n / 64] >> (n % 64) & 1 != 0;
+    f.nir.nodes[s as usize].bits == 16
+        && f.alu_of(Val::Lane(s, 0)).is_some()
+        && (0..f.nir.n).any(|n| {
+            let nd = f.nir.nodes[n];
+            island(n)
+                && matches!(nd.kind, Kind::Alu(op)
+                    if float32_op(op) && nd.src[..op.arity().min(3)].contains(&Val::Lane(k as u16, 0)))
+        })
 }
 
 impl Fs<'_> {
+    /// The narrowing of each highp helper's result ([`helper_result`]) a
+    /// mediump operation `a` of sources `s` reads, in place in `vals`:
+    /// Mesa narrows the call's result at the return, each lane alone
+    /// (`FADD.f32 rN.h0, x, 0x0.neg`), high lane of each pair first, and
+    /// the mediump walk then pairs the narrowed lanes (gm2_terrarith_9:
+    /// `FADD.f32 r3.h0` of lane 1, `FADD.f32 r2.h0` of lane 0,
+    /// `MKVEC.v2i16 r2, r2^.h0, r3^.h0`, then `FADD.v2f16 r2, r2^, r0.h00`).
+    /// The result is mediump (the helper's return type), so every reader
+    /// takes the narrowed lane.
+    pub(super) fn narrow_result(
+        &mut self,
+        a: AluOp,
+        s: &[ir::Src; 3],
+        vals: &mut [[Val; 4]],
+        at: usize,
+    ) -> Result<(), MaliError> {
+        for x in &s[..ir_arity(a)] {
+            let Some(mut l) = vals.get(x.val.0 as usize).copied() else { continue };
+            for i in [1, 0, 3, 2] {
+                if helper_result(self, l[i]) {
+                    l[i] = self.narrow_stored(l[i], at)?;
+                }
+            }
+            vals[x.val.0 as usize] = l;
+        }
+        Ok(())
+    }
+
     /// The lanes of a highp helper's operation ([`highp_helper`]), fp32,
     /// each a root of a highp island ([`Fs::hp32`]): what reads them is a
     /// highp shader's operation, and a mediump variable narrows them.

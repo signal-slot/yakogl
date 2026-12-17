@@ -36,7 +36,6 @@ const VS: &str = "attribute vec4 a_pos;\nattribute vec4 a_x;\nvarying mediump ve
 const ARITH: &str = "arithmetic other than +, -, *";
 const OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 const LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-const MIXED: &str = "a fragment shader that mixes highp and mediump or lowp float values";
 
 /// `mod(x * 5.0 + 0.5, 37.0)`: the product by the folded `1/37` an `FMA`
 /// with -0.0, `FROUND.v2f16.rtn` of the pair, then `FMA.v2f16 r0, u3.w0,
@@ -67,7 +66,8 @@ fn the_gradient_floors_match_their_reference() {
 }
 
 /// The references this item does not lower, each with the refusal it
-/// keeps (docs/notes/mali-fs-arith.md 5.6); gm2_terrarith_7 compiles and
+/// keeps (docs/notes/mali-fs-arith.md 5.6; gm2_terrarith_9 is
+/// tests/mali_gm2_terrain_highp.rs's); gm2_terrarith_7 compiles and
 /// differs from Mesa's words (the vectorisation of two scalar chains).
 #[test]
 fn the_other_references_keep_their_refusals() {
@@ -77,7 +77,6 @@ fn the_other_references_keep_their_refusals() {
         ("gm2_terrarith_4", OPERAND),
         ("gm2_terrarith_5", LANE),
         ("gm2_terrarith_6", LANE),
-        ("gm2_terrarith_9", MIXED),
     ];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
@@ -89,9 +88,8 @@ fn the_other_references_keep_their_refusals() {
 }
 
 /// What the rules do not take stays refused: `floor` of a uniform's lane
-/// and of a select; a mediump operation on the highp helper's result
-/// (Mesa narrows it at the return, gm2_terrarith_9) is not computed at
-/// fp32.
+/// and of a select. (A mediump operation on the highp helper's result,
+/// gm2_terrarith_9, is tests/mali_gm2_terrain_highp.rs's.)
 #[test]
 fn the_shapes_no_reference_draws_stay_refused() {
     let _one = one_at_a_time();
@@ -101,11 +99,5 @@ fn the_shapes_no_reference_draws_stay_refused() {
         VS,
         &fs("void main(void)\n{\n    gl_FragColor = floor(x.x > 0.5 ? x : u);\n}"),
         "is not lowered yet",
-    );
-    mali_ref::assert_refused(
-        VS,
-        &fs("vec4 wrap(highp vec4 s)\n{\n    return mod((s * 13.0 + 1.0) * s, 97.0);\n}\n\
-             void main(void)\n{\n    gl_FragColor = wrap(x) * 0.5;\n}"),
-        MIXED,
     );
 }
