@@ -256,9 +256,10 @@ row_times() {
     -v reached="$(cat "$f.reached")" -v forked="$(cat "$f.forked")" -v started="$(cat "$f.started")" \
     -v ended="$(cat "$f.ended")" -v verdict="$(cat "$f.verdict" 2>/dev/null || echo none)" \
     -v dirs="$(sort -u "$f.sets" 2>/dev/null | paste -sd' ')" '
-    # `times`: user and system time, as 1m2.345s, of the row and its children
+    # `times`: user and system time, as 1m2.345s, of the row and its children;
+    # the two times of a line are separated by a space, not the tab of -F
     function secs(t) { split(t, p, "m"); return p[1] * 60 + p[2] }
-    FILENAME ~ /\.cpu$/ { cpu += secs($1) + secs($2); next }
+    FILENAME ~ /\.cpu$/ { split($0, t, " "); cpu += secs(t[1]) + secs(t[2]); next }
     FILENAME ~ /\.rustc$/ { c++; wait += $2; run += $3; if ($4 > rss) rss = $4; next }
     $1 == "build" { build += $2; next }
     $1 == "tests" { tests += $2; next }
