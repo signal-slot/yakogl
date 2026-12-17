@@ -767,4 +767,21 @@ fn the_run_end_report_is_the_summary_at_inf() {
     assert_eq!(logs[0].1, "render pool summary: 7168 KiB, bump 0 KiB now, 0 KiB high-water");
 }
 
+/// What a small GL buffer costs on the PowerVR (issue #29184): the pool
+/// rounds every block up to a page and packs nothing together, so each
+/// buffer of 512 bytes takes 4 KiB of the carveout and of the heap's device
+/// VA. Mapbox Streets' 6457 live buffers, most under 1 KiB, would hold
+/// 6457 pages (25.2 MiB) for about 3.2 MiB of data.
+#[test]
+fn a_small_buffer_takes_a_whole_page() {
+    const BUFFERS: u32 = 6457;
+    let mut r = Rig::with_mib(64);
+    for _ in 0..BUFFERS {
+        r.alloc(GEN, 512);
+    }
+    assert_eq!(r.pool_used(), BUFFERS * P, "the carveout: a page a buffer");
+    assert_eq!(r.bumps[GEN], BUFFERS * P, "the device VA: a page a buffer");
+    assert_eq!(BUFFERS * P, 26_447_872);
+}
+
 mod replay;

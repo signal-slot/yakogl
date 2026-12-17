@@ -25,11 +25,11 @@ use core::fmt::Write as _;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use super::buffer;
+use super::buffer_table;
 use super::consts::*;
 use super::context::{
-    self, gl_trace, obj_index, tex_pitch, GlBuffer, GlContext, GlProgram, GlTexture, GlVertexAttrib,
-    CAP_COLOR_ATTACHMENTS, CAP_SAMPLERS, MAX_BUFFERS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_TEXTURES, MAX_UNIFORM_DWORDS,
-    MAX_VERTEX_ATTRIBS, TEXTURE_SLOTS,
+    self, gl_trace, obj_index, tex_pitch, GlContext, GlProgram, GlTexture, GlVertexAttrib, CAP_COLOR_ATTACHMENTS,
+    CAP_SAMPLERS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_TEXTURES, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS, TEXTURE_SLOTS,
 };
 use super::framebuffer;
 use super::tf;
@@ -619,7 +619,7 @@ fn restamp_draw(kicks: Option<&mut StagingKicks<'_>>) {
                 }
             }
             (StampAt::Buffer { group, bi }, _) => {
-                if let Some(b) = context::objects(group).buffers.get_mut(bi as usize) {
+                if let Some(b) = buffer_table::record(group, GLuint::from(bi)) {
                     b.last_use = k;
                 }
             }
@@ -3791,17 +3791,10 @@ pub unsafe extern "C" fn gl_flush_pending_clear() {
     }
 }
 
-/// `c.buffer(h)` over the table alone, so that the rest of the context stays
-/// borrowable (build_common holds the program while it touches buffers).
-fn live_buffer(buffers: &mut [GlBuffer; MAX_BUFFERS], h: GLuint) -> Option<&mut GlBuffer> {
-    if h == 0 || h as usize >= MAX_BUFFERS {
-        return None;
-    }
-    let b = &mut buffers[h as usize];
-    b.used.then_some(b)
-}
-
-/// `c.texture(h)` over the table alone; see [`live_buffer`].
+/// `c.texture(h)` over the table alone, so that the rest of the context
+/// stays borrowable (build_common holds the program while it touches
+/// textures; buffers are reached the same way through
+/// `buffer_table::live`, keyed by the group).
 /// `h` is a slot: a name, or a default object's slot past MAX_TEXTURES.
 fn live_texture(textures: &mut [GlTexture; TEXTURE_SLOTS], h: usize) -> Option<&mut GlTexture> {
     if h == 0 || h >= TEXTURE_SLOTS {
@@ -4913,7 +4906,7 @@ fn build_common(
         }
         let mut vb = None;
         if ga.buffer != 0 {
-            match live_buffer(&mut context::objects(c.group).buffers, ga.buffer) {
+            match buffer_table::live(c.group, ga.buffer) {
                 Some(b) if !b.mem.impl_.is_null() => vb = Some(b),
                 _ => return Err((GL_INVALID_OPERATION, FUNC)),
             }
@@ -5866,7 +5859,7 @@ fn draw_elements(
          * pointer value near the top of the address space) must not wrap
          * around the range check */
         let off = indices as usize;
-        let ib = match live_buffer(&mut context::objects(c.group).buffers, c.bound_element_buffer) {
+        let ib = match buffer_table::live(c.group, c.bound_element_buffer) {
             Some(ib)
                 if !ib.mem.impl_.is_null()
                     && off.checked_add(src_bytes).is_some_and(|end| end as u64 <= ib.size.max(0) as u64) =>
@@ -6615,7 +6608,7 @@ mod tests {
         assert_eq!(a.format, GLES_ATTRIBF_SHORT, "read where it lies");
         assert_eq!((a.normalized, a.stride), (1, 8), "four shorts, tightly packed");
         assert_eq!(a.cpu, core::ptr::null(), "nothing was staged");
-        assert_eq!(a.buffer_gpu, gl.ctx().objs().buffers[vbo as usize].mem.gpu);
+        assert_eq!(a.buffer_gpu, gl.ctx().buffer_record(vbo).unwrap().mem.gpu);
     }
 
     #[test]
@@ -9816,7 +9809,7 @@ mod tests {
         assert_eq!(a.format, 0);
         assert_eq!(a.stride, 16, "stride 0 means tightly packed");
         assert_eq!(a.offset, 0);
-        assert_eq!(a.buffer_gpu, gl.ctx().objs().buffers[vbo as usize].mem.gpu);
+        assert_eq!(a.buffer_gpu, gl.ctx().buffer_record(vbo).unwrap().mem.gpu);
         assert!(a.cpu.is_null());
         assert_eq!(a.cpu_bytes, 0);
         assert!(d.attrib_data[0].is_empty());
@@ -9867,11 +9860,11 @@ mod tests {
             glFlush(); /* nothing recorded: nothing submitted */
         }
         draw_tri(&gl);
-        assert_eq!(gl.ctx().objs().buffers[vbo as usize].last_use, 1);
+        assert_eq!(gl.ctx().buffer_record(vbo).unwrap().last_use, 1);
         // SAFETY: plain GL call.
         unsafe { glFlush() }; /* kick 1 submitted, 2 is recorded next */
         draw_tri(&gl);
-        assert_eq!(gl.ctx().objs().buffers[vbo as usize].last_use, 2);
+        assert_eq!(gl.ctx().buffer_record(vbo).unwrap().last_use, 2);
     }
 
     #[test]
@@ -9944,7 +9937,7 @@ mod tests {
         // SAFETY: plain GL calls; the pointer is a buffer offset.
         unsafe { glVertexAttribPointer(0, 2, GL_FLOAT, 0, 0, core::ptr::null()) };
         let d = draw_tri(&gl);
-        assert_ne!(d.draw.attribs[0].buffer_gpu, gl.ctx().objs().buffers[vbo as usize].mem.gpu);
+        assert_ne!(d.draw.attribs[0].buffer_gpu, gl.ctx().buffer_record(vbo).unwrap().mem.gpu);
         assert_eq!(f32s(&d.attrib_data[0]), [1.0, 2.0, 0.0, 1.0, 3.0, 4.0, 0.0, 1.0, 5.0, 6.0, 0.0, 1.0]);
     }
 
@@ -11092,6 +11085,56 @@ mod tests {
         prog
     }
 
+    /// A vector map's load (issue #29184): 7000 buffers alive at once, more
+    /// than `GlObjects::buffers` holds. A vertex buffer and an element buffer
+    /// past that table are read in place by the draw, at their own storage,
+    /// and stamped with its kick, as the ones in the table are.
+    #[test]
+    fn buffers_past_the_context_table_are_drawn_from() {
+        use crate::gl::context::MAX_BUFFERS;
+        const N: usize = 7000;
+        let gl = Gl::new(16, 16);
+        basic(&gl);
+        let mut names = std::vec![0 as GLuint; N];
+        let idx: [u16; 3] = [0, 1, 2];
+        // SAFETY: room for N names; the data pointers cover the sizes passed.
+        unsafe {
+            glGenBuffers(N as GLsizei, names.as_mut_ptr());
+            for (i, &b) in names.iter().enumerate() {
+                let (target, bytes) = if i % 2 == 0 {
+                    (GL_ARRAY_BUFFER, dword_bytes(&TRI))
+                } else {
+                    (GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&idx))
+                };
+                glBindBuffer(target, b);
+                glBufferData(target, bytes.len() as GLsizeiptr, bytes.as_ptr() as *const c_void, GL_STATIC_DRAW);
+            }
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert!(names.iter().enumerate().all(|(i, &b)| b == i as GLuint + 1), "the lowest names, in order");
+        let (vbo, ib) = (names[N - 2], names[N - 1]);
+        assert!(vbo as usize > MAX_BUFFERS && ib as usize > MAX_BUFFERS);
+        let (vgpu, igpu) = (gl.ctx().buffer(vbo).unwrap().mem.gpu, gl.ctx().buffer(ib).unwrap().mem.gpu);
+        assert!(vgpu != 0 && igpu != 0 && vgpu != igpu, "each buffer has storage of its own");
+        // SAFETY: plain GL calls; the pointers are buffer offsets.
+        unsafe {
+            glFlush(); /* kick id 1 */
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, core::ptr::null());
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
+            glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, core::ptr::null());
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
+        assert_eq!(d.draw.attribs[0].buffer_gpu, vgpu, "the vertex buffer is read in place");
+        assert_eq!(d.draw.index_buf_gpu, igpu, "the element buffer is read in place");
+        assert_eq!(gl.ctx().buffer(vbo).unwrap().last_use, 1);
+        assert_eq!(gl.ctx().buffer(ib).unwrap().last_use, 1);
+        // SAFETY: valid names.
+        unsafe { glDeleteBuffers(N as GLsizei, names.as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
     #[test]
     fn u16_element_buffer_is_used_in_place() {
         let gl = Gl::new(16, 16);
@@ -11107,11 +11150,11 @@ mod tests {
         let d = one(&gl);
         assert_eq!(d.draw.prim, GLES_PRIM_TRIANGLES);
         assert_eq!(d.draw.index_count, 6);
-        assert_eq!(d.draw.index_buf_gpu, gl.ctx().objs().buffers[ib as usize].mem.gpu);
+        assert_eq!(d.draw.index_buf_gpu, gl.ctx().buffer_record(ib).unwrap().mem.gpu);
         assert!(d.draw.index_cpu.is_null());
         assert_eq!(d.draw.index_bytes, 0);
         assert!(d.index_data.is_empty());
-        assert_eq!(gl.ctx().objs().buffers[ib as usize].last_use, 1, "the kick reads the buffer in place");
+        assert_eq!(gl.ctx().buffer_record(ib).unwrap().last_use, 1, "the kick reads the buffer in place");
         assert_eq!(d.draw.attribs[0].offset, 0, "indexed draws address vertices absolutely");
     }
 
@@ -11125,7 +11168,7 @@ mod tests {
         unsafe { glDrawElements(GL_TRIANGLE_STRIP, 3, GL_UNSIGNED_SHORT, 4 as *const c_void) };
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = one(&gl).draw;
-        assert_eq!(d.index_buf_gpu, gl.ctx().objs().buffers[ib as usize].mem.gpu + 4);
+        assert_eq!(d.index_buf_gpu, gl.ctx().buffer_record(ib).unwrap().mem.gpu + 4);
         assert_eq!(d.index_count, 3);
         assert_eq!(d.prim, GLES_PRIM_TRI_STRIP);
     }
@@ -11140,7 +11183,7 @@ mod tests {
         basic_vbo(&gl);
         let idx: [u16; 6] = [7, 0, 1, 2, 1, 0];
         let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&idx));
-        let base = gl.ctx().objs().buffers[ib as usize].mem.gpu;
+        let base = gl.ctx().buffer_record(ib).unwrap().mem.gpu;
         assert!(base.is_multiple_of(4), "the buffer itself is aligned: only the offset is off");
         // SAFETY: plain GL call; the pointer is a buffer offset.
         unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 2 as *const c_void) };
@@ -11166,7 +11209,7 @@ mod tests {
         let d = one(&gl);
         assert_eq!(u16s(&d.index_data), [2, 1, 0]);
         assert_eq!(d.draw.index_bytes, 6);
-        assert_ne!(d.draw.index_buf_gpu, gl.ctx().objs().buffers[ib as usize].mem.gpu + 2);
+        assert_ne!(d.draw.index_buf_gpu, gl.ctx().buffer_record(ib).unwrap().mem.gpu + 2);
         assert_eq!(u16s(&gl.gpu_bytes(d.draw.index_buf_gpu, 6)), [2, 1, 0]);
     }
 
@@ -11280,12 +11323,12 @@ mod tests {
         }
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = one(&gl);
-        let base = gl.ctx().objs().buffers[ib as usize].mem.gpu;
+        let base = gl.ctx().buffer_record(ib).unwrap().mem.gpu;
         assert_eq!(d.draw.index_size, 4);
         assert_eq!(d.draw.index_count, 6);
         assert_eq!(d.draw.index_buf_gpu, base, "in place");
         assert!(d.draw.index_cpu.is_null() && d.index_data.is_empty(), "not staged");
-        assert_eq!(gl.ctx().objs().buffers[ib as usize].last_use, 1, "the kick reads the buffer in place");
+        assert_eq!(gl.ctx().buffer_record(ib).unwrap().last_use, 1, "the kick reads the buffer in place");
         assert_eq!(u32s(&gl.gpu_bytes(d.draw.index_buf_gpu, 24)), idx);
     }
 
@@ -11324,7 +11367,7 @@ mod tests {
         unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT, 2 as *const c_void) };
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = one(&gl);
-        assert_ne!(d.draw.index_buf_gpu, gl.ctx().objs().buffers[ib as usize].mem.gpu + 2);
+        assert_ne!(d.draw.index_buf_gpu, gl.ctx().buffer_record(ib).unwrap().mem.gpu + 2);
         assert_eq!(d.draw.index_size, 4);
         assert_eq!(u32s(&d.index_data), idx);
     }
@@ -11342,7 +11385,7 @@ mod tests {
         unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, core::ptr::null()) };
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = one(&gl).draw;
-        assert_eq!((d.index_size, d.index_buf_gpu), (2, gl.ctx().objs().buffers[ib as usize].mem.gpu));
+        assert_eq!((d.index_size, d.index_buf_gpu), (2, gl.ctx().buffer_record(ib).unwrap().mem.gpu));
         let small: [u8; 3] = [2, 1, 0];
         // SAFETY: plain GL calls; `small` outlives the draw.
         unsafe {
@@ -11465,7 +11508,7 @@ mod tests {
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = one(&gl);
         assert_eq!(u16s(&d.index_data), [1, 2, 0]);
-        assert_ne!(d.draw.index_buf_gpu, gl.ctx().objs().buffers[ib as usize].mem.gpu);
+        assert_ne!(d.draw.index_buf_gpu, gl.ctx().buffer_record(ib).unwrap().mem.gpu);
         assert_eq!(f32s(&d.attrib_data[0]), TRI);
     }
 
@@ -12201,7 +12244,7 @@ mod tests {
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fbo) };
         let render = draw_tri(&gl);
         assert_eq!((gl.submitted(), render.kick), (window, window + 1));
-        assert_eq!(gl.ctx().objs().buffers[vbo as usize].last_use, render.kick, "the vertex buffer's last use");
+        assert_eq!(gl.ctx().buffer_record(vbo).unwrap().last_use, render.kick, "the vertex buffer's last use");
         assert_eq!(gl.ctx().objs().textures[sampled as usize].last_use, render.kick);
         /* the render target, written by the CPU while its kick is open */
         let flushes = gl.flushes();
@@ -12661,7 +12704,7 @@ mod tests {
         let d = one(&gl);
         let a = d.draw.attribs[1];
         assert_eq!((a.per_instance, a.stride, a.offset), (1, 16, 4), "not advanced by the first vertex");
-        assert_eq!(a.buffer_gpu, gl.ctx().objs().buffers[vb as usize].mem.gpu);
+        assert_eq!(a.buffer_gpu, gl.ctx().buffer_record(vb).unwrap().mem.gpu);
         assert!(a.cpu.is_null() && d.attrib_data[1].is_empty(), "no staging for an in-place stream");
     }
 
@@ -12930,11 +12973,15 @@ mod tests {
         let b = buffer_with(GL_ARRAY_BUFFER, &[0u8; 4]);
         let t = texture_rgba(1, 1);
         let c = gl.ctx();
-        assert!(live_buffer(&mut c.objs().buffers, b).is_some());
-        assert!(live_buffer(&mut c.objs().buffers, 0).is_none());
-        assert!(live_buffer(&mut c.objs().buffers, b + 1).is_none(), "never generated");
-        assert!(live_buffer(&mut c.objs().buffers, MAX_BUFFERS as GLuint).is_none());
-        assert!(live_buffer(&mut c.objs().buffers, u32::MAX).is_none());
+        use crate::gl::buffer_table::MAX_BUFFER_NAMES;
+        use crate::gl::context::MAX_BUFFERS;
+        let g = c.group;
+        assert!(buffer_table::live(g, b).is_some());
+        assert!(buffer_table::live(g, 0).is_none());
+        assert!(buffer_table::live(g, b + 1).is_none(), "never generated");
+        assert!(buffer_table::live(g, MAX_BUFFERS as GLuint).is_none(), "no record past the table yet");
+        assert!(buffer_table::live(g, MAX_BUFFER_NAMES as GLuint).is_none());
+        assert!(buffer_table::live(g, u32::MAX).is_none());
         assert!(live_texture(&mut c.objs().textures, t as usize).is_some());
         assert!(live_texture(&mut c.objs().textures, 0).is_none());
         assert!(live_texture(&mut c.objs().textures, t as usize + 1).is_none());
@@ -13103,7 +13150,7 @@ mod tests {
         let gl = Gl::new(16, 16);
         basic_vbo(&gl);
         let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, &[9, 2, 1, 0]);
-        let gpu = gl.ctx().objs().buffers[ib as usize].mem.gpu;
+        let gpu = gl.ctx().buffer_record(ib).unwrap().mem.gpu;
         gl.cache_ops();
         // SAFETY: plain GL call; the pointer is a buffer offset.
         unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, core::ptr::without_provenance(1)) };
@@ -13118,7 +13165,7 @@ mod tests {
         let gl = Gl::new(16, 16);
         basic_vbo(&gl);
         let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&[0u16, 1, 2]));
-        let gpu = gl.ctx().objs().buffers[ib as usize].mem.gpu;
+        let gpu = gl.ctx().buffer_record(ib).unwrap().mem.gpu;
         gl.cache_ops();
         // SAFETY: plain GL call.
         unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, core::ptr::null()) };
@@ -13133,7 +13180,7 @@ mod tests {
         basic(&gl);
         force_per_draw_instances();
         let vb = buffer_with(GL_ARRAY_BUFFER, &[255, 0, 0, 255, 0, 51, 0, 255]);
-        let gpu = gl.ctx().objs().buffers[vb as usize].mem.gpu;
+        let gpu = gl.ctx().buffer_record(vb).unwrap().mem.gpu;
         gl.cache_ops();
         // SAFETY: plain GL calls; the pointer is a buffer offset.
         unsafe {

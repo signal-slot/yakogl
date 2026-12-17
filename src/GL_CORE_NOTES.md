@@ -666,9 +666,9 @@ feeds which class and what is not covered.
 ## Object names past the pools
 
 ES 2.0 lets `glBind*` create an object under any name the application picks,
-generated or not (3.7.13, 4.4.1). The objects live in fixed pools indexed by
-name (`MAX_TEXTURES` 512, `MAX_BUFFERS` 512, `MAX_RENDERBUFFERS` 64,
-`MAX_FRAMEBUFFERS` 256). dEQP-GLES2 `lifetime.bind_no_gen.{buffer,framebuffer,
+generated or not (3.7.13, 4.4.1). The objects live in pools indexed by
+name (`MAX_TEXTURES` 512, `buffer_table::MAX_BUFFER_NAMES` 16384,
+`MAX_RENDERBUFFERS` 64, `MAX_FRAMEBUFFERS` 256). dEQP-GLES2 `lifetime.bind_no_gen.{buffer,framebuffer,
 renderbuffer,texture}` bind a random `uint32` and require `GL_NO_ERROR` and
 `glIs*` true afterwards (`glsLifetimeTests.cpp` `testBindNoGen`). Without
 `gl/names.rs`, a name at or past the pool would be refused with `GL_INVALID_VALUE`,
@@ -679,7 +679,9 @@ still stores and compares table slots.
 
 - A name at or past the pool (a "far name") borrows a free slot, taken from
   the top of the pool down, so glGen* still hands out the names it would hand
-  out without it. A table of `FAR_NAMES` (16) entries per type records
+  out without it. A buffer far name takes only a slot whose record exists
+  (`buffer_table::free_at_hand`): the top of `GlObjects::buffers` while no
+  heap chunk is taken, so it never takes heap memory of its own. A table of `FAR_NAMES` (16) entries per type records
   (name, slot): per share group for buffers, textures and renderbuffers, per
   context slot for framebuffers. They are Rust-only statics, so the C view of
   `GlObjects` does not change. Cost: 16 x 8 bytes per table.
@@ -738,7 +740,9 @@ Deviations, each logged by name:
 - **Single current context** (`gl_ctx`), static storage (the context pool lives in
   `.bss`); no malloc for the context or object tables, except the vertex arrays past
   `GlContext::vaos`, whose records are heap chunks a context takes as it needs them
-  (`docs/notes/vertex-array-storage.md`). The host heap (the platform's
+  (`docs/notes/vertex-array-storage.md`), and the buffers past
+  `GlObjects::buffers`, whose records are heap chunks of the share group
+  (`docs/notes/buffer-storage.md`). The host heap (the platform's
   `malloc`/`free`, declared in `src/core/util.rs`) also holds `glShaderSource`'s
   source copy, draw-time staging in `gl/draw.rs` and per-program blocks. Object handles are 1-based
   indices; handle 0 is the reserved/invalid GL name.

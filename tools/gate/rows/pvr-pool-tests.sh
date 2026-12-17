@@ -19,11 +19,11 @@
 #
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
-# gate-row: row: test    pvr render pool (Rust; the C pool's golden trace replayed, 38 tests)
+# gate-row: row: test    pvr render pool (Rust; the C pool's golden trace replayed, 39 tests)
 # gate-row: run: cargo_test_judged tools/gate/rows/pvr-pool-tests.sh -- --no-fail-fast -p yakogl-drivers --all-features
 # gate-row:   gpu::pvr::pool::
 set -u
-want=38
+want=39
 out=$(cat)
 if [ "${CARGO_TEST_STATUS:?the command of the row, cargo_test_judged, sets it}" -ne 0 ]; then
   printf '%s\n' "$out" | tail -20

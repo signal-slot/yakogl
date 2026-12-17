@@ -21,7 +21,7 @@
 #ifndef GL_MAX_CONTEXTS
 #define GL_MAX_CONTEXTS       2
 #endif
-#define GL_MAX_BUFFERS        512   /* Qt Quick: a vertex + index buffer per batch, uniform buffers per material; 64 ran out on the Coffee demo's second screen */
+#define GL_MAX_BUFFERS        512   /* records in gl_objects.buffers[] (Qt Quick: a vertex + index buffer per batch, uniform buffers per material; 64 ran out on the Coffee demo's second screen). Larger names have records on the heap (src/gl/buffer_table.rs): reach a buffer with gl_lookup_buffer(), not buffers[] */
 #define GL_MAX_TEXTURES       512   /* a UI keeps a texture per text item plus femtovg gradient look-ups; Qt Quick 3D a few per material */
 /* Texture name 0 is not "no texture": every target has a default texture
  * object, and glTexParameter* / glTexImage* address it while nothing else is
