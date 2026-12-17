@@ -286,7 +286,10 @@ pub(super) fn instr_builtin(
                     return Err(MaliError::ColourForm);
                 }
                 if !varying(f, x) || !varying(f, y) {
-                    *o = super::fne_mixed::fne_mixed(f, x, y, at)?.ok_or(MaliError::Arithmetic)?;
+                    *o = match super::fne_mixed::fne_mixed(f, x, y, at)? {
+                        Some(v) => v,
+                        None => super::fs_reduce::fne_lane(f, x, y, at)?.ok_or(MaliError::Arithmetic)?,
+                    };
                     continue;
                 }
                 *o = f.op32(Alu::Fcmp(Cmpf::Ne), [x, y, Val::Undef], at)?;
