@@ -288,6 +288,71 @@ default n, depends on `GL_TEST_KNOBS`). Without that knob the case prints
   replay defines the hook (a strong symbol in the sample, or a file the
   sample links); the case does not change.
 
+## The go/no-go rule for the board run
+
+Written 2026-12-17, before any board measurement, so the first run of case
+252 decides candidate 8 (`am62p-slow-terrain.md`, "Fix candidates, ranked",
+item 8) by a rule fixed now rather than by its numbers. The rule reads the
+one line case 252 prints, with `R` = render_us and `Q` = tq_us, the medians
+of the timed rounds:
+
+    tq-probe: render_us=<median> tq_us=<median> n=<N> verdict=<PASS|FAIL>
+
+The verdict's record is its slice,
+`tools/cts/log/<date>-am62p-gltest-<sha8>-tq/` — the pattern
+`tools/cts/log/README.md` gives with the suffix `-tq`, checked by
+`tools/cts/slices.py check`; the pull request that lands a verdict adds
+that directory and nothing else.
+
+**The model the rule prices against**, all from `am62p-slow-terrain.md`
+and no new measurement:
+
+- Terrain is 51 kicks a frame and 43 of them mip level kicks, and a kick
+  taken out of terrain costs its measured marginal price c = 0.35 ms
+  (case 219, the 2026-11-27 three-levels A/B, "Fix candidates" item 2's
+  measurement). So the whole prize of path A — every level's blit made
+  free — is 43 x c, about 15 ms a frame, and what a TQ job can return is
+  that prize times the share of a kick's cost a TQ job does not carry.
+- A TQ job carries the 3D DM's take-up, the ISP and the end-of-tile flush
+  ("Does a TQ3D job run on the fragment data master's queue?", above) and
+  drops the geometry command, the HWRT dataset and the host's waits. Both
+  halves of case 252 are one job on an idle GPU, so rho = Q / R is the
+  per-job cost share a TQ job keeps, and the rule assumes a TQ job's
+  queued price scales with its idle price the way a render kick's does.
+  The predicted saving a frame is then
+
+      G = 43 x c x (1 - rho), about 15 ms x (1 - rho).
+
+**The verdicts, fixed before the run:**
+
+- A line counts only if `verdict=PASS` (the TQ result equals the render's,
+  above), `tq_us` is a number and not `none`, and n >= 20. Otherwise there
+  is no verdict: the run does not count, the case is fixed and run once
+  more.
+- **Go** at rho <= 0.5: G is about 7.5 ms a frame or more, some 9 % of
+  terrain's 80 ms, and a TQ job costs at most half a render kick — the
+  same share arm 1's rule set for "the geometry half and its hand-over are
+  most of a level". Path A is worth its two to three weeks and its board
+  sessions: build it (the steps below), and confirm it with glmark2
+  pictures against column `am62p` of `tools/cts/glmark2-pictures.txt` and
+  the dEQP-GLES2 `texture.mipmap.2d.generate.*` rerun the changed mip
+  chain asks for.
+- **No-go** at rho > 2/3: G is about 5 ms a frame or less, under half the
+  whole prize, while candidate 1 (the 20 ms fence, up to -19 ms, driver
+  only) stands. Record the line, close path A here, and the lever arm 1's
+  rule names — the cost of a 3D job itself — takes over. (A `Q >= R`
+  line, the TQ job costing at least the render kick per job, is a no-go at
+  any distance.)
+- Between (0.5 < rho <= 2/3, G about 5 to 7.5 ms): **no-go for now.** The
+  full path is not built for a saving inside half the whole prize; the
+  session records the numbers, and the rule is revisited only by a later
+  record that moves c (a higher per-kick price scales G up), never by
+  rerunning this case.
+
+The board's run-to-run spread of terrain's figure is about 1 ms (`054f9232`
+in `am62p-slow-terrain.md`, "Board records"), so no threshold here rests on
+a difference of a few ms or less.
+
 ## The work and the risks of the whole path
 
 Work, after a go from arm 1 (an estimate):
