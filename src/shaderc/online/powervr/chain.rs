@@ -219,11 +219,14 @@ fn ubo_place(
     Ok(Some(UboPlace { prefix: l.loads.pair, pair, blocks: l.loads.blocks, array_dwords: l.array_dwords }))
 }
 
-/// Every `ld` waits on its `wdf` before its run or address is touched
-/// (`verify::check_ld_waits`), before allocation and after.
+/// Every `ld` and every sample waits on its `wdf` before its runs are
+/// touched (`verify::check_ld_waits`), before allocation and after. A
+/// program that broke the rule would read data that never landed or have
+/// its registers overwritten by the TPU: it is refused instead.
 fn check_waits(groups: &[SelGroup]) -> Result<(), ChainError> {
-    super::verify::check_ld_waits(groups)
-        .map_err(|_| ChainError::Build(BuildError::Unsupported("an ld whose run is touched before its wdf")))
+    super::verify::check_ld_waits(groups).map_err(|_| {
+        ChainError::Build(BuildError::Unsupported("an ld or a sample whose registers are touched before its wdf"))
+    })
 }
 
 /// Build `m` into `buf`.
@@ -264,10 +267,8 @@ fn build_vertex_in<'a>(
         a.alloc_filled(4 * (sel.inputs.len() + sel.outputs.len()), VReg(0)).map_err(|_| ChainError::OutOfScratch)?;
     let boundary = boundary_of(&sel, bbuf).map_err(ChainError::Alloc)?;
     let al = allocate(sel.groups, limits, [], boundary, a).map_err(ChainError::Alloc)?;
-    if ubo.is_some() {
-        check_waits(sel.groups)?;
-        check_waits(al.groups)?;
-    }
+    check_waits(sel.groups)?;
+    check_waits(al.groups)?;
 
     let n_comp: usize = sel.outputs.iter().map(|(_, c)| c.iter().flatten().count()).sum();
     let wbuf = a
@@ -1179,10 +1180,8 @@ fn build_fragment_with<'a>(
     let boundary = boundary_of(&sel, bbuf).map_err(ChainError::Alloc)?;
     let al =
         allocate(sel.groups, limits, (0..pinned_n).map(|r| (Bank::Temp, r)), boundary, a).map_err(ChainError::Alloc)?;
-    if ubo.is_some() {
-        check_waits(sel.groups)?;
-        check_waits(al.groups)?;
-    }
+    check_waits(sel.groups)?;
+    check_waits(al.groups)?;
     let resolve = |comps: &[Option<SelSrc>; 4]| -> Result<[(Bank, u16); 4], ChainError> {
         let mut colour = [(Bank::Temp, 0u16); 4];
         for (c, s) in colour.iter_mut().zip(comps.iter()) {
