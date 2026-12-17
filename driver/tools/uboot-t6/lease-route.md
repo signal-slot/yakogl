@@ -16,6 +16,8 @@ line:
 - the record and the verdict: `prompt-reads.py record`, `prompt-go.py judge`;
 - the transcript those tools read: `tools/cts/t6-lease-transcript.py`, made
   from the saved `serial_read` output;
+- the dEQP rows' judging: `tools/cts/t6-uboot-rows.sh` in its lease mode
+  (step 6), which judges the runs' transcripts and never touches the board;
 - staging and its undo, the summary, the redaction check and the log copy.
 
 `prompt-go.py check` and `judge` came with 14ce5fedd ("uboot-t6:
@@ -30,10 +32,12 @@ U-Boot command itself. `README.md`'s "Session runbook" and "Board rules"
 still apply; this file replaces only the way the console is reached (README
 steps 2, 4, 5 and 8).
 
-`BOARD_HOST` (the root ssh login on the board), `T6_HAND` and the lease's
-console come from the environment only. None of them is ever written into a
-file, a record or a commit. This file names no address, port or serial
-device, and a record never holds one.
+`BOARD_HOST` (the root ssh login on the board), `T6_HAND` and `T6_POWER`
+(step 0, the same power lease `prompt-reads.sh --go` and `prompt-go.sh --go`
+take through `t6_power_form`) and the lease's console come from the
+environment only. None of them is ever written into a file, a record or a
+commit. This file names no address, port or serial device, and a record
+never holds one.
 
 ## Names used below
 
@@ -130,9 +134,12 @@ preflight does not check the farm, so lease the three resources first.
 Exit codes: 0 go on; 1 a check printed `FAIL` (a host result, the board was
 not touched: fix the host and run it again); 2 usage. Check (c) uses the
 local `origin/main` ref, or the clone-time main ref when there is no fetch
-access. Check (e) prints the `console-check.sh` command. Do not run that
-command on this route: it opens the line the lease holds. If the uboot-t6
-tools changed, run `driver/tools/uboot-t6/selftest.sh` once.
+access. Check (e) prints the `console-check.sh` command; running it first
+is step 1 of README's "The same session on the lease route", and its exit
+6 or 7 is this route's sign (the lease's console server holds the
+adapter's slot). While the lease holds the slot that script cannot prove
+byte flow, so the gate before every reboot stays step 2.0's token check.
+If the uboot-t6 tools changed, run `driver/tools/uboot-t6/selftest.sh` once.
 
 Recovery is at most one power cycle through the leased switch, back to
 Armbian, judged by a new boot_id over ssh. It is never a retry of the
@@ -544,36 +551,67 @@ Then follow README steps 6, 7, 11 and 12:
 
 ```sh
 T6_ROUTE=uboot driver/tools/kexec-zephyr/t6-verdict.sh <probe> <rec>/image.log   # only to judge a record apart; not for gl_test or deqp
-python3 -I tools/cts/t6-uboot-handover-summary.py <reads-rec> <t6_gpu-rec> [<t6_cold-rec>]
-tools/cts/t6-uboot-log.sh <session> <YYYY-MM-DD> <name> <sha8>
+python3 -I tools/cts/t6-uboot-handover-summary.py [--handover-from <earlier go record>] <reads-rec> <go-rec> [<go-rec>...]
+tools/cts/t6-uboot-log.sh --slice --commit <sha40> --sums <img>/SHA256SUMS --note "<what the session did>" <YYYY-MM-DD> <name> <sha8> RECORD-DIR...
 tools/cts/t6-redact-check.sh tools/cts/log/<YYYY-MM-DD>-t6-uboot-<name>-<sha8>
 ```
 
 - `t6-verdict.sh`: 0 PASS; 1 FAIL (n of m lines not ok); 2 usage.
 - `t6-uboot-handover-summary.py`: 0; 2 usage; 3 an address in the input;
-  4 a record unreadable.
-- `t6-uboot-log.sh` copies every text file through
-  `tools/cts/console-redact.py` and refuses a copy that still holds
-  anything it must not. Exit codes: 0 copied; 1 refused (it names the file
-  and the kind; fix a copy of the record by hand, or use `--exclude NAME`,
-  and run it again); 2 usage or no text file; 3 the destination exists.
+  4 a record unreadable. `--handover-from PRIOR` names an earlier go
+  record (normally a `t6_gpu` one from a previous session's slice) for a
+  session whose own records do not repeat the hand-over lines -- for
+  instance one with fewer than two GO records of its own: those lines then
+  come from PRIOR, each ending `[from PRIOR]`, with PRIOR's verdict
+  listed; the WDT0, stop, GIC, CNTFRQ and feeder lines still come from the
+  session's GO records (README, "The same session on the lease route",
+  step 8).
+- `t6-uboot-log.sh --slice` copies every record directory through
+  `tools/cts/console-redact.py` into one slice directory, beside a
+  `slice.txt` (board=t6, set=uboot, result=none), `COMMIT`, `README.txt`,
+  `SHA256SUMS` and a `.license` per file, then runs
+  `python3 -I tools/cts/slices.py check`. `--commit` is the full hash the
+  images were built from and starts with `<sha8>`; `--sums` the built
+  images' `SHA256SUMS` lines; `--note` the README.txt text (the default is
+  one generic line). Exit codes: 0 copied; 1 refused (a secret survived
+  the redaction or the slice check failed; it names the file and the kind;
+  fix a copy of the record by hand, or use `--exclude NAME`, and run it
+  again); 2 usage, a bad argument, no text file or two records with one
+  base name; 3 the destination exists. One record at a time, without
+  `--slice`, copies a single record directory (README step 12).
 - `t6-redact-check.sh` on the copy: 0 clean; 1 a finding (file, line and
   kind, never the text); 2 usage or a missing file.
 
 Nothing of `records/` leaves this host unchecked, and `<raw>` never
 leaves it at all.
 
-dEQP rows: `tools/cts/t6-uboot-rows.sh` opens the line itself and cannot
-run on this route. Run each row by steps 1 to 7, with `<probe>` set to
-`deqp` and `<name>` to `<LABEL>.bin`, and only after `gl_test` passed. A
-row's 0 or 11 lets the next row run; 13 (UNREAD: the row ran, Linux came
-back, its output was lost -- not a verdict) stops the session and the row
-is not run again on that console connection; any other code stops the
-session as before.
+dEQP rows: run each row by steps 1 to 7, with `<probe>` set to `deqp`
+and `<name>` to `<LABEL>.bin`, and only after `gl_test` passed. The stop
+rules are the direct route's: a row's 0 or 11 (Armbian back) lets the
+next row run; 13 (UNREAD: the row ran, Linux came back, its output was
+lost -- not a verdict) stops the session and the row is not run again on
+that console connection; any other code stops the session as before.
+(step 6's per-run `prompt-go.py judge` gives each row's code.)
+
+The rows' judging and tally are one command once the runs are done:
+`tools/cts/t6-uboot-rows.sh` runs on this route in its lease mode. Put
+each row's whole transcript (the `full.txt` step 6 made) at
+`<dir>/<LABEL>.txt`, and an empty `<dir>/<LABEL>.linux-back` beside it
+when step 5.2 saw a new boot_id for that row, then run
+
+    T6_CONSOLE=lease T6_LEASE_TRANSCRIPTS=<dir> \
+      tools/cts/t6-uboot-rows.sh <img> <out-dir> <LABEL>...
+
+which runs `prompt-go.py judge` on each transcript into
+`<out-dir>/<LABEL>.rec` and writes `<out-dir>/rows.tsv`, one line per
+row; it touches no board and `--go` is refused (exit 2). A label with no
+transcript yet stops the run (exit 3) without a row: make the transcript
+and rerun; labels rows.tsv already holds with 0 or 11 are skipped, so
+the rerun resumes.
 Then compare the outcomes with `python3 -I
-tools/cts/t6-uboot-deqp-compare.py --uboot <rec>... --armbian
+tools/cts/t6-uboot-deqp-compare.py --uboot <out-dir> --armbian
 tools/cts/log/2026-11-24-t6-gles2-S?-8ff01055` (README step 9), before
-step 6's copy.
+the slice's copy.
 
 ### 7. Undo
 
