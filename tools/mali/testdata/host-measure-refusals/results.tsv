@@ -1,0 +1,4 @@
+case	status
+dEQP-GLES2.fix.b_refused	Fail
+dEQP-GLES2.fix.a_passes	Pass
+dEQP-GLES2.fix.c_refused	Fail

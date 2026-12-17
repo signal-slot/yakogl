@@ -54,3 +54,9 @@ run: tools/mali/route-selftest.sh
 row: tools   host dEQP random shader generator makes the boards' text (FMA contraction, conditionals.vertex.41)
 run: tools/mali/selftest-host-rsg-fma.sh
 weight: 2
+
+# tools/mali/test-host-measure-refusals.sh: deqp-host-measure.sh --refusals
+# writes one sorted "<case>\t<text or PASS/OK>\t<site>" line per case (fake
+# deqp-gles2 over a fixture, no CTS build). Host only.
+row: tools   deqp-host-measure.sh --refusals self-test (TSV format on a fixture)
+run: tools/mali/test-host-measure-refusals.sh
