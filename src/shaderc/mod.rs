@@ -359,6 +359,12 @@ pub fn compile_if_lowering() -> IfLowering {
 /// `shadow_linear` are the PowerVR's, `fixed_depth` and `ret32` the V3D's,
 /// and the V3D refuses a variant that asks for `mip_free`), and
 /// [`LodKey::bits`] of the other field of a pair is 0 in that build.
+///
+/// [`LodKey::compare_func`] does not fit in that word: it is four bits a
+/// binding, 64 bits for the 16 the GL core keys. The C ABI carries it as a
+/// second `uint64_t` beside the first (`ShcBackend::sampler_variant`). The
+/// sensitivity stays one word: a binding sensitive to
+/// [`LodKey::shadow_linear`] is sensitive to its compare function too.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct LodKey {
     /// PowerVR, fragment: the binding's sampler has no mipmap filter (or one
@@ -432,6 +438,21 @@ pub struct LodKey {
     /// (`online::v3d::select`; docs/notes/v3d-shadow.md (d), (f)). Bindings
     /// 0..15, in bits 0..15 of a V3D build's [`Self::bits`].
     pub fixed_depth: u32,
+    /// PowerVR, fragment: the compare function of a shadow binding keyed
+    /// [`Self::mip_free`], four bits a binding (binding b in bits 4b..4b+3).
+    /// 0: the function is read when the shader runs, from sampler meta dword
+    /// 12 bits 0..2, and compared by `alphatst` (pco's form, which serves
+    /// every function). 1 + (TEXTURE_COMPARE_FUNC - GL_NEVER), for LESS,
+    /// EQUAL, LEQUAL, GREATER, NOTEQUAL and GEQUAL: the function is that
+    /// one, and the variant compiles a plain float compare for it
+    /// (`online::powervr::select` `shadow_compare`; [`Self::compare_func_at`]).
+    /// NEVER and ALWAYS are not keyed: their compare is a constant, and the
+    /// NEAREST variant would then sample nothing and lose the sampler from
+    /// its uniform rows, which the base program has; `alphatst` serves them.
+    /// The GL core sets it with `mip_free` at every shadow binding sensitive
+    /// to [`Self::shadow_linear`] ([`Self::compare_func_of`]). Not part of
+    /// [`Self::bits`]: the C ABI's second word.
+    pub compare_func: u64,
 }
 
 /// Does [`LodKey::bits`] carry [`LodKey::fixed_depth`] in bits 0..15 (a V3D
@@ -454,9 +475,36 @@ impl LodKey {
         ret32: 0,
         cube_noseam: 0,
         fixed_depth: 0,
+        compare_func: 0,
     };
 
-    /// The C ABI's `uint64_t`.
+    /// [`Self::compare_func`]'s value for a binding keyed to `func`, a GL
+    /// compare function, at `binding`: 0 (read when the shader runs) for
+    /// GL_NEVER, GL_ALWAYS, any other value and a binding past 15.
+    pub const fn compare_func_of(binding: u8, func: u32) -> u64 {
+        use crate::gl::consts::{GL_ALWAYS, GL_NEVER};
+        if binding >= 16 || func <= GL_NEVER || func >= GL_ALWAYS {
+            return 0;
+        }
+        (1 + (func - GL_NEVER) as u64) << (4 * binding as u32)
+    }
+
+    /// The compare function keyed at `binding`, less GL_NEVER (bit 0 less,
+    /// bit 1 equal, bit 2 greater: 1 LESS .. 6 GEQUAL), or `None` when the
+    /// function is read when the shader runs ([`Self::compare_func`]; any
+    /// value but those six).
+    pub const fn compare_func_at(self, binding: u8) -> Option<u8> {
+        if binding >= 16 {
+            return None;
+        }
+        match (self.compare_func >> (4 * binding as u32)) & 0xf {
+            n @ 2..=7 => Some((n - 1) as u8),
+            _ => None,
+        }
+    }
+
+    /// The C ABI's first `uint64_t`: every field but [`Self::compare_func`],
+    /// which is the second.
     pub const fn bits(self) -> u64 {
         let low = if LOD_KEY_LOW_IS_FIXED_DEPTH { self.fixed_depth } else { self.mip_free };
         let mid = if LOD_KEY_MID_IS_RET32 { self.ret32 } else { self.shadow_linear };
@@ -467,7 +515,8 @@ impl LodKey {
             | if self.sample_kill { LOD_KEY_SAMPLE_KILL } else { 0 }
     }
 
-    /// [`Self::bits`] read back.
+    /// [`Self::bits`] read back ([`Self::compare_func`] 0: see
+    /// [`Self::from_words`]).
     pub const fn from_bits(b: u64) -> LodKey {
         let low = b as u32 & 0xffff;
         let mid = (b >> 16) as u32 & 0xffff;
@@ -479,7 +528,14 @@ impl LodKey {
             cube_noseam: (b >> 48) as u32 & 0x7fff,
             sample_kill: b & LOD_KEY_SAMPLE_KILL != 0,
             fixed_depth: if LOD_KEY_LOW_IS_FIXED_DEPTH { low } else { 0 },
+            compare_func: 0,
         }
+    }
+
+    /// The key from the C ABI's two words, [`Self::bits`] and
+    /// [`Self::compare_func`].
+    pub const fn from_words(bits: u64, compare_func: u64) -> LodKey {
+        LodKey { compare_func, ..LodKey::from_bits(bits) }
     }
 
     pub const fn is_none(self) -> bool {
@@ -490,6 +546,7 @@ impl LodKey {
             && self.ret32 == 0
             && self.cube_noseam == 0
             && self.fixed_depth == 0
+            && self.compare_func == 0
     }
 }
 
@@ -542,6 +599,7 @@ static COMPILE_SAMPLE_KILL: core::sync::atomic::AtomicBool = core::sync::atomic:
 static COMPILE_RET32: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static COMPILE_CUBE_NOSEAM: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static COMPILE_FIXED_DEPTH: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static COMPILE_COMPARE_FUNC: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Set the compile's [`LodKey`]; returns the old one for the caller to put
 /// back.
@@ -555,6 +613,7 @@ pub fn set_compile_lod_key(k: LodKey) -> LodKey {
         ret32: COMPILE_RET32.swap(k.ret32, Relaxed),
         cube_noseam: COMPILE_CUBE_NOSEAM.swap(k.cube_noseam, Relaxed),
         fixed_depth: COMPILE_FIXED_DEPTH.swap(k.fixed_depth, Relaxed),
+        compare_func: COMPILE_COMPARE_FUNC.swap(k.compare_func, Relaxed),
     }
 }
 
@@ -569,6 +628,7 @@ pub fn compile_lod_key() -> LodKey {
         ret32: COMPILE_RET32.load(Relaxed),
         cube_noseam: COMPILE_CUBE_NOSEAM.load(Relaxed),
         fixed_depth: COMPILE_FIXED_DEPTH.load(Relaxed),
+        compare_func: COMPILE_COMPARE_FUNC.load(Relaxed),
     }
 }
 

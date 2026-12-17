@@ -87,6 +87,13 @@ pub fn record_key_of(
         k[8..].copy_from_slice(&lod_key.bits().to_le_bytes());
         chain(&k);
     }
+    /* the key's second word, chained apart so that every key without it
+     * keeps the record key it had before the word existed */
+    if lod_key.compare_func != 0 {
+        let mut k = *b"lod-compare:            ";
+        k[16..].copy_from_slice(&lod_key.compare_func.to_le_bytes());
+        chain(&k);
+    }
     if if_lowering != IfLowering::Default {
         let mut k = *b"if-lowering:    ";
         k[12..].copy_from_slice(&if_lowering.as_u32().to_le_bytes());

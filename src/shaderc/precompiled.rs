@@ -347,7 +347,10 @@ fn row_view(i: usize) -> Option<RowView> {
         source,
         name: src.name,
         w_constant: table::SHC_PRECOMPILED_W_CONSTANT[i],
-        lod_key: crate::shaderc::LodKey::from_bits(table::SHC_PRECOMPILED_LOD_KEY[i]),
+        lod_key: crate::shaderc::LodKey::from_words(
+            table::SHC_PRECOMPILED_LOD_KEY[i],
+            table::SHC_PRECOMPILED_LOD_COMPARE[i],
+        ),
         if_lowering: crate::shaderc::IfLowering::from_u32(table::SHC_PRECOMPILED_IF_LOWERING[i]),
         attrib_map: table::SHC_PRECOMPILED_ATTRIB_MAP[i],
         blocks: row.reflection.blocks,
@@ -620,12 +623,27 @@ mod alone {
                 0
             }
             None => {
-                let (what, k) = match lod {
-                    Some(l) => ("sampler key", l.bits()),
-                    None => ("blend key", u64::from(blend_key)),
-                };
-                let _ = write!(log, "precompiled shaders: {} has no variant for {what} {k:#x}", r.name);
-                glog_once!("yakogl: precompiled shaders: {} has no variant for {what} {k:#x}", r.name);
+                match lod {
+                    /* the sampler key's two words, LodKey::bits and
+                     * LodKey::compare_func */
+                    Some(l) => {
+                        let (k, c) = (l.bits(), l.compare_func);
+                        let _ =
+                            write!(log, "precompiled shaders: {} has no variant for sampler key {k:#x}/{c:#x}", r.name);
+                        glog_once!(
+                            "yakogl: precompiled shaders: {} has no variant for sampler key {k:#x}/{c:#x}",
+                            r.name
+                        );
+                    }
+                    None => {
+                        let _ =
+                            write!(log, "precompiled shaders: {} has no variant for blend key {blend_key:#x}", r.name);
+                        glog_once!(
+                            "yakogl: precompiled shaders: {} has no variant for blend key {blend_key:#x}",
+                            r.name
+                        );
+                    }
+                }
                 -ENOENT
             }
         }
@@ -662,6 +680,7 @@ mod alone {
     unsafe extern "C" fn sampler_variant(
         sh: *const ShcShader,
         key: u64,
+        compare_func: u64,
         out: *mut ShcShader,
         log: *mut c_char,
         log_sz: usize,
@@ -674,12 +693,13 @@ mod alone {
         }
         // SAFETY: as in `blend_variant`.
         let sh = unsafe { sh.read() };
-        if key == 0 {
+        let lod = LodKey::from_words(key, compare_func);
+        if lod.is_none() {
             // SAFETY: as above.
             unsafe { out.write(sh) };
             return 0;
         }
-        variant(&sh, 0, Some(LodKey::from_bits(key)), out, &mut log)
+        variant(&sh, 0, Some(lod), out, &mut log)
     }
 
     /// The back end of an image with the precompiled shaders and no

@@ -115,7 +115,7 @@ fn record(path: Path, key: u32) -> ShcShader {
             unsafe {
                 let rc = (b.compile.unwrap())(yakogl::shaderc::SHC_STAGE_FRAGMENT, src.as_ptr(), &mut base, n, 0);
                 assert_eq!(rc, 0, "compile");
-                let rc = (b.sampler_variant.unwrap())(&base, LOD_KEY_SAMPLE_KILL, &mut kill, n, 0);
+                let rc = (b.sampler_variant.unwrap())(&base, LOD_KEY_SAMPLE_KILL, 0, &mut kill, n, 0);
                 assert_eq!(rc, 0, "the sample-kill variant");
                 let rc = (b.blend_variant.unwrap())(&kill, key, &mut out, n, 0);
                 assert_eq!(rc, 0, "the blend variant of the sample-kill variant");

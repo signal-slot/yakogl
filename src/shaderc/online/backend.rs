@@ -2735,7 +2735,16 @@ fn sensitivity_of(rec: &Base) -> LodKey {
         #[cfg(not(feature = "gpu-powervr"))]
         let (mip_free, shadow_linear) = (0, 0);
         let sample_kill = kill && !m.instrs.iter().any(|op| matches!(op, ir::Op::Discard));
-        LodKey { mip_free, shadow_linear, mag_switch, sample_kill, ret32: 0, cube_noseam: 0, fixed_depth: 0 }
+        LodKey {
+            mip_free,
+            shadow_linear,
+            mag_switch,
+            sample_kill,
+            ret32: 0,
+            cube_noseam: 0,
+            fixed_depth: 0,
+            compare_func: 0,
+        }
     })
     .unwrap_or(LodKey::NONE)
 }
@@ -2925,7 +2934,7 @@ pub fn wide128_variant(
 ) -> i32 {
     if planes.is_empty() {
         // SAFETY: a real shader and output, and a log of the size announced.
-        return unsafe { online_sampler_variant(sh, lod.bits(), out, log.as_mut_ptr(), log.len()) };
+        return unsafe { online_sampler_variant(sh, lod.bits(), lod.compare_func, out, log.as_mut_ptr(), log.len()) };
     }
     // SAFETY: a log valid for its length.
     let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
@@ -3015,7 +3024,7 @@ pub fn rt_planes_variant(
     use super::vivante::wide128_rt as rtp;
     if rt.is_empty() {
         // SAFETY: a real shader and output, and a log of the size announced.
-        return unsafe { online_sampler_variant(sh, lod.bits(), out, log.as_mut_ptr(), log.len()) };
+        return unsafe { online_sampler_variant(sh, lod.bits(), lod.compare_func, out, log.as_mut_ptr(), log.len()) };
     }
     // SAFETY: a log valid for its length.
     let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
@@ -3104,7 +3113,8 @@ pub fn v3d_sampler_variants_add(built: u32, refused: u32) {
     V3D_VARIANTS_REFUSED.fetch_add(refused, Relaxed);
 }
 
-/// `sampler_variant`: `sh` compiled again for `key` ([`LodKey::bits`]),
+/// `sampler_variant`: `sh` compiled again for the key whose two words are
+/// `key` ([`LodKey::bits`]) and `compare_func` ([`LodKey::compare_func`]),
 /// with the attribute map and the constant W it was compiled with. A draw's
 /// variant, so at the program's end of the keep region; cached under the
 /// source and the key like a blend variant. The caller links a fragment
@@ -3113,6 +3123,7 @@ pub fn v3d_sampler_variants_add(built: u32, refused: u32) {
 pub unsafe extern "C" fn online_sampler_variant(
     sh: *const ShcShader,
     key: u64,
+    compare_func: u64,
     out: *mut ShcShader,
     log: *mut c_char,
     log_sz: usize,
@@ -3128,7 +3139,8 @@ pub unsafe extern "C" fn online_sampler_variant(
     // SAFETY: sh is non-null and points at a shc_shader; read by value
     // because `out` may be the same object.
     let sh = unsafe { sh.read() };
-    if key == 0 {
+    let lod_key = LodKey::from_words(key, compare_func);
+    if lod_key.is_none() {
         retain(&sh);
         // SAFETY: out is non-null and points at the caller's shc_shader.
         unsafe { out.write(sh) };
@@ -3146,10 +3158,11 @@ pub unsafe extern "C" fn online_sampler_variant(
     #[cfg(feature = "gpu-v3d")]
     if base.blend_key == V3D_PROGRAM_KEY {
         use core::sync::atomic::Ordering::Relaxed;
-        let k = LodKey::from_bits(key);
-        if k.mip_free != 0 || k.mag_switch != 0 || k.sample_kill {
+        let k = lod_key;
+        if k.mip_free != 0 || k.mag_switch != 0 || k.sample_kill || k.compare_func != 0 {
             V3D_VARIANTS_REFUSED.fetch_add(1, Relaxed);
-            let _ = write!(log, "online shaderc: the V3D has no sampler-state variant for key {key:#x}");
+            let _ =
+                write!(log, "online shaderc: the V3D has no sampler-state variant for key {key:#x}/{compare_func:#x}");
             return -EINVAL;
         }
         let facts = Facts {
@@ -3177,7 +3190,7 @@ pub unsafe extern "C" fn online_sampler_variant(
         let _ = log.write_str("online shaderc: a sampler-state variant of a blend variant");
         return -EINVAL; /* a variant of the plain shader only; blending comes after */
     }
-    let facts = Facts { lod_key: LodKey::from_bits(key), ..Facts::of(&base) };
+    let facts = Facts { lod_key, ..Facts::of(&base) };
     match variant_of(base.stage, base.glsl(), 0, base.attrib_map, facts, &mut log) {
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
