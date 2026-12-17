@@ -733,3 +733,59 @@ there is a defect of the shipped count, to be fixed or the arm lowered again.
    the docs item after plan #364 has merged (both files and `docs/README.md`
    are held by other plans at this tip; **this note's index line in
    `docs/README.md` is left for that docs item**).
+
+## 6. The four V3D RC14 families: the causes found on the host
+
+V3D 4.2 on BCM2711 (measured on the reTerminal CM4, not on the Pi 4; the
+reTerminal runs the same silicon) still fails the four RC14 dEQP-GLES3
+families at the count of 3, in the §4 probe rows. All four come from the one
+number — the V3D arm of `DRAW_TARGETS` in `src/core/backend.rs`, answered by
+`draw_targets()` — and none is a V3D compiler or job-layer defect. The causes,
+each found on the host:
+
+1. **RC14-constexpr-max-draw-buffers** —
+   `shaders.constant_expressions.other.complex_vertex` /
+   `complex_fragment` fail only because GLSL's `gl_MaxDrawBuffers` compiles
+   to 3: the compiler's constant table (`builtin_constant`,
+   `src/shaderc/online/reflect.rs`) answers it with
+   `gl::context::max_draw_buffers()`, which is `backend::draw_targets()`
+   (`max_draw_buffers`, `src/core/gl_limits.rs`; the `DRAW_TARGETS` const and
+   `draw_targets()` function in `src/core/backend.rs`), and the value is baked
+   at compile time (§3). The programs themselves are not count-unrelated:
+   with the count at 4 the constant is 4.
+2. **RC14-limit-max-draw-buffers** —
+   `implementation_limits.max_draw_buffers` / `max_color_attachments` and the
+   `state_query.integers.max_{draw_buffers,color_attachments}_get{float,integer64}`
+   rows come from one integer path: `get_integerv` (`src/gl/state.rs`) answers
+   `GL_MAX_DRAW_BUFFERS` with `context::max_draw_buffers()` and
+   `GL_MAX_COLOR_ATTACHMENTS` with `context::max_color_attachments()`, and the
+   latter is the former (`max_color_attachments`, `src/gl/context.rs`);
+   `glGetFloatv` and `glGetInteger64v` widen that same `get_integerv` answer
+   (`src/gl/state.rs`), so the typed-getter rows answer the same number. All
+   follow `draw_targets()`; none reads the GPU.
+3. **RC14-fragout-random-draw-buffers** — the `fragment_out.random` seeds
+   fail with `GL_INVALID_ENUM` at `glFramebufferRenderbuffer` on
+   `GL_COLOR_ATTACHMENT3` because an attachment point past the count is
+   refused: `is_public_attachment_point` → `is_attachment_point` →
+   `is_color_point` (`src/gl/framebuffer.rs`), and `is_color_point` bounds
+   points by `context::max_color_attachments()`. The seeds `random.11`,
+   `.27`, `.31`, `.43` and `.64` already Pass without the knob on the
+   reTerminal at `84bc7a3e` (slices
+   `tools/cts/log/*-reterminal-gles3-84bc7a3e-*/`), so whatever a `fragment_out`
+   row still shows after the flip is not count related.
+4. **RC14-builtin-mat4-output-draw-buffers** — the
+   `shaders.builtin_functions.precision` mat4/mat4x2/mat4x3 cases
+   (`matrixcompmult`, `outerproduct`, `transpose`) write a four-column result
+   as four fragment outputs and fail with "Shader compilation failed" at the
+   count of 3. The refusal is the GL core's link check, not the V3D
+   compiler's: `check_fragment_output_locations` (`src/gl/program.rs`) reads
+   `backend::draw_targets()` as the limit, and `check_output_tokens` (same
+   file) writes "link error: fragment output at location 3 ends at 4, beyond
+   the 3 draw buffers" into the program's info log; the V3D compiler builds
+   the four outputs (`MAX_RTS` 4, `src/shaderc/online/v3d/prepare.rs`, §1),
+   and `tests/es3_builtin_prec_v3d.rs` is the host test of the compiler side
+   of those programs.
+
+The board verdict at 4 — gl_test case 245 `mrt4` and the four-target dEQP
+rows on the reTerminal (§4) — is still to come, and the flip's change adds it
+here.
