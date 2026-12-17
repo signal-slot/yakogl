@@ -53,13 +53,16 @@
 
 use super::arena::{AVec, Arena, ArenaError};
 use super::ir::{self, AluOp, InstrId, LocalId, Module, Node, Op, Range, Src, TexLod, ValueId, ValueKind};
+use crate::shaderc::UniKey;
 
 type Res<T> = Result<T, ArenaError>;
 
 /// The front end's output with constant branches folded and dead code
-/// removed ([`fold_module`]).
+/// removed ([`fold_module`]); the words of the compile's uniform key
+/// (`shaderc::compile_uni_key`, a draw-time variant's) read as their
+/// values.
 pub fn fold<'a>(a: &Arena<'a>, l: super::lower::Lowered<'a>) -> super::R<'a, super::lower::Lowered<'a>> {
-    let module = fold_module(a, &l.module)?;
+    let module = fold_module_with(a, &l.module, &crate::shaderc::compile_uni_key())?;
     Ok(super::lower::Lowered { module, ..l })
 }
 
@@ -74,6 +77,14 @@ pub fn fold<'a>(a: &Arena<'a>, l: super::lower::Lowered<'a>) -> super::R<'a, sup
 /// once per round. When nothing changes, `m` comes back as it is and the
 /// bump pointer is where it was.
 pub fn fold_module<'a>(a: &Arena<'a>, m: &Module<'a>) -> Res<Module<'a>> {
+    fold_module_with(a, m, &UniKey::NONE)
+}
+
+/// [`fold_module`], each word of the uniform array that `key` keys read as
+/// its value: a `LoadUniform` all of whose lanes are keyed becomes the
+/// constant, and a lane read from one only some of whose lanes are keyed is
+/// that lane's value (Mapbox reads its mask as lane 0 of a `uvec4` row).
+pub fn fold_module_with<'a>(a: &Arena<'a>, m: &Module<'a>, key: &UniKey) -> Res<Module<'a>> {
     let start = a.used();
     let instrs = a.alloc_copy(m.instrs)?;
     /* everything from here on is working tables, but the tree */
@@ -91,6 +102,8 @@ pub fn fold_module<'a>(a: &Arena<'a>, m: &Module<'a>) -> Res<Module<'a>> {
         kinds,
         aliased: a.alloc_filled(n, false)?,
         alias: AVec::new(),
+        key: *key,
+        partly: AVec::new(),
         state: a.alloc_filled(m.nodes.len(), 0u8)?,
         changed: false,
     };
@@ -125,10 +138,215 @@ pub fn fold_module<'a>(a: &Arena<'a>, m: &Module<'a>) -> Res<Module<'a>> {
     let out: &'a [Node] = out;
     // SAFETY: of what was allocated since `work` only the tree is read
     // again, through the slice `keep_only` returns; the working tables
-    // (`kinds`, `aliased`, the alias list, `state`, `live`, `loaded`,
-    // `reached`) are not used after this.
+    // (`kinds`, `aliased`, the alias list, the partly keyed loads, `state`,
+    // `live`, `loaded`, `reached`) are not used after this.
     let nodes = unsafe { a.keep_only(work, &out[..cursor]) };
     Ok(Module { instrs, nodes, body, ..*m })
+}
+
+/// A word of a stage's uniform array that decides a branch, and what
+/// reading it as a constant saves ([`branch_words`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct BranchWord {
+    /// The dword offset in the stage's flat uniform array.
+    pub dword: u16,
+    /// The most instructions [`fold_module_with`] removed with this word
+    /// read as one of the probe values (0, 1, all ones), against the module
+    /// folded with no key.
+    pub saved: u16,
+}
+
+/// The least saving a word must give to be reported ([`branch_words`]).
+#[derive(Clone, Copy, Debug)]
+pub enum MinSaved {
+    /// So many instructions.
+    Instrs(u16),
+    /// So many eighths of what the module folded without a key runs.
+    Eighths(u8),
+}
+
+/// Candidate words [`branch_words`] probes at most: the first ones the
+/// module reads.
+const MAX_PROBED_WORDS: usize = 64;
+
+/// The values each candidate word is probed with: no bit, the low bit, every
+/// bit. A mask's branches take the cheap side at 0, a bool's at either.
+const PROBES: [u32; 3] = [0, 1, u32::MAX];
+
+/// The words of `m`'s uniform array that decide a branch: an integer word
+/// (an int, uint or bool row, a block member's included) read with a fixed
+/// offset, which, read as one of [`PROBES`], leaves fewer `If`s and selects
+/// than the module folded without it, and removes at least `min_saved`
+/// of its instructions. At most `out.len()` of them, the largest saving first;
+/// how many were written. A condition that needs two words at once is not
+/// found (each word is probed alone).
+///
+/// Each probe is one [`fold_module_with`] run, given back to the arena
+/// before the next. Only the words a condition can depend on are probed
+/// ([`deciding_words`]): Mapbox's line shader reads 22 integer words, 6 of
+/// them reach a condition.
+pub fn branch_words(a: &Arena<'_>, m: &Module<'_>, min_saved: MinSaved, out: &mut [BranchWord]) -> Res<usize> {
+    let mark = a.used();
+    let mut cand = [0u16; MAX_PROBED_WORDS];
+    let mut n_cand = 0;
+    for (i, op) in m.instrs.iter().enumerate() {
+        let Op::LoadUniform { dword_off, comps } = *op else { continue };
+        /* the row's kind, from its declaration (no earlier value needed) */
+        if m.value_kind(ValueId(i as u32), &[]) != ValueKind::Int {
+            continue;
+        }
+        for lane in 0..u16::from(comps.clamp(1, 4)) {
+            let d = dword_off.wrapping_add(lane);
+            if n_cand < MAX_PROBED_WORDS && !cand[..n_cand].contains(&d) {
+                cand[n_cand] = d;
+                n_cand += 1;
+            }
+        }
+    }
+    /* only the words a condition can depend on are probed */
+    let decide = deciding_words(a, m, &cand[..n_cand])?;
+    // SAFETY: nothing allocated after `mark` is read again: only the bit
+    // set is kept.
+    unsafe { a.reset_to(mark) };
+    if decide == 0 {
+        return Ok(0);
+    }
+    let base = fold_module(a, m)?;
+    let (base_cost, base_branches) = measure(&base);
+    // SAFETY: as above: `base` is not used past this point, its two counts
+    // are copied out.
+    unsafe { a.reset_to(mark) };
+    let min_saved = match min_saved {
+        MinSaved::Instrs(n) => usize::from(n),
+        MinSaved::Eighths(e) => base_cost * usize::from(e) / 8,
+    };
+    let mut found = 0usize;
+    for (c, &d) in cand[..n_cand].iter().enumerate() {
+        if decide & (1u64 << c) == 0 {
+            continue;
+        }
+        let mut best: Option<u16> = None;
+        for probe in PROBES {
+            let key = UniKey { n: 1, dword: [d, 0, 0, 0], value: [probe, 0, 0, 0] };
+            let f = fold_module_with(a, m, &key)?;
+            let (cost, branches) = measure(&f);
+            // SAFETY: as above: only the two counts are kept.
+            unsafe { a.reset_to(mark) };
+            if branches < base_branches {
+                let saved = base_cost.saturating_sub(cost).min(usize::from(u16::MAX)) as u16;
+                best = Some(best.map_or(saved, |b| b.max(saved)));
+            }
+        }
+        let Some(saved) = best.filter(|&s| usize::from(s) >= min_saved) else { continue };
+        let w = BranchWord { dword: d, saved };
+        /* kept in descending order of saving, the smallest dropped */
+        let at = out[..found].iter().position(|o| o.saved < saved).unwrap_or(found);
+        if at < out.len() {
+            let end = (found + 1).min(out.len());
+            out.copy_within(at..end - 1, at + 1);
+            out[at] = w;
+            found = end;
+        }
+    }
+    Ok(found)
+}
+
+/// Of the candidate words `cand` (at most 64), those an `If` condition or
+/// a select's condition may depend on, as a bit set (bit c = `cand[c]`):
+/// what each value is computed from, followed through every operation and
+/// every slot (a slot is what any of its stores stored, wherever they
+/// are), to a fixed point. It over-approximates; the probes decide.
+fn deciding_words(a: &Arena<'_>, m: &Module<'_>, cand: &[u16]) -> Res<u64> {
+    let from = a.alloc_filled(m.instrs.len(), 0u64)?;
+    let slot = a.alloc_filled(m.locals.len(), 0u64)?;
+    let word_bits = |off: u16, comps: u8| -> u64 {
+        (0..u16::from(comps.clamp(1, 4))).fold(0u64, |acc, lane| {
+            match cand.iter().position(|&d| d == off.wrapping_add(lane)) {
+                Some(c) => acc | 1u64 << c,
+                None => acc,
+            }
+        })
+    };
+    loop {
+        let mut grew = false;
+        for (i, op) in m.instrs.iter().enumerate() {
+            let src = |s: Src| from.get(s.val.0 as usize).copied().unwrap_or(0);
+            let bits = match *op {
+                Op::LoadUniform { dword_off, comps } => word_bits(dword_off, comps),
+                Op::LoadLocal { local, index: None, .. } => slot.get(local.0 as usize).copied().unwrap_or(0),
+                Op::StoreLocal { src: s, index: None, .. } => src(s),
+                /* only what step 1 folds carries a word on: an integer or
+                 * bool operation, a select. A float operation, a read at
+                 * an index (a block element, a texel) or an array slot
+                 * stays unknown whatever the word is */
+                Op::Alu(o, s) if o == AluOp::Bcsel || eval_int(o, [0; 4], [1; 4], [1; 4]).is_some() => {
+                    s[..o.arity()].iter().fold(0, |acc, &x| acc | src(x))
+                }
+                _ => 0,
+            };
+            if let Op::StoreLocal { local, .. } = *op {
+                if let Some(l) = slot.get_mut(local.0 as usize) {
+                    grew |= *l | bits != *l;
+                    *l |= bits;
+                }
+            }
+            grew |= from[i] | bits != from[i];
+            from[i] |= bits;
+        }
+        if !grew {
+            break;
+        }
+    }
+    fn conds(m: &Module<'_>, r: Range, from: &[u64], acc: &mut u64) {
+        for n in &m.nodes[r.first as usize..(r.first + r.len) as usize] {
+            match *n {
+                Node::Instr(id) => {
+                    if let Op::Alu(AluOp::Bcsel, s) = m.instrs[id.0 as usize] {
+                        *acc |= from[s[0].val.0 as usize];
+                    }
+                }
+                Node::If { cond, then_, else_ } => {
+                    *acc |= from[cond.val.0 as usize];
+                    conds(m, then_, from, acc);
+                    conds(m, else_, from, acc);
+                }
+                Node::Loop { body, .. } => conds(m, body, from, acc),
+                Node::Break | Node::Continue | Node::Return => {}
+            }
+        }
+    }
+    let mut acc = 0u64;
+    conds(m, m.body, from, &mut acc);
+    Ok(acc)
+}
+
+/// What a folded module still runs: the instructions its nodes reach that
+/// are not constants, and its `If`s and selects.
+fn measure(m: &Module<'_>) -> (usize, usize) {
+    fn walk(m: &Module<'_>, r: Range, acc: &mut (usize, usize)) {
+        for n in &m.nodes[r.first as usize..(r.first + r.len) as usize] {
+            match *n {
+                Node::Instr(id) => match m.instrs[id.0 as usize] {
+                    Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) => {}
+                    Op::Alu(AluOp::Bcsel, _) => {
+                        acc.0 += 1;
+                        acc.1 += 1;
+                    }
+                    _ => acc.0 += 1,
+                },
+                Node::If { then_, else_, .. } => {
+                    acc.1 += 1;
+                    walk(m, then_, acc);
+                    walk(m, else_, acc);
+                }
+                Node::Loop { body, .. } => walk(m, body, acc),
+                Node::Break | Node::Continue | Node::Return => {}
+            }
+        }
+    }
+    let mut acc = (0, 0);
+    walk(m, m.body, &mut acc);
+    acc
 }
 
 /// Known constant lanes of one scalar slot.
@@ -160,6 +378,13 @@ struct Fold<'s, 'a> {
     /// `Bcsel`), each with its entry in `alias`. They are few, so a list.
     aliased: &'a mut [bool],
     alias: AVec<'a, (ValueId, Src)>,
+    /// The uniform words read as constants ([`fold_module_with`]).
+    key: UniKey,
+    /// The `LoadUniform`s only some of whose lanes `key` keys: the load
+    /// stays for its other lanes, and a reader of keyed lanes only reads
+    /// the values (lanes, and which are keyed: bit k = lane k). Few, so a
+    /// list.
+    partly: AVec<'a, (ValueId, [u32; 4], u8)>,
     /// Per input node: `TAKE_THEN` or `TAKE_ELSE` for an `If` on a
     /// constant, which stands for the arm it takes; `STOP`.
     state: &'a mut [u8],
@@ -285,12 +510,20 @@ impl<'a> Fold<'_, 'a> {
         }
     }
 
-    /// The four lanes `s` reads, when its value is constant.
+    /// The four lanes `s` reads, when its value is constant, or each lane
+    /// it reads is a keyed lane of a load ([`Fold::partly`]).
     fn lanes(&self, s: Src) -> Option<[u32; 4]> {
         let v = match self.instrs[s.val.0 as usize] {
             Op::ConstF32(v) => v,
             Op::ConstI32(v) => v.map(|x| x as u32),
             Op::ConstBool(v) => v.map(bool_bits),
+            Op::LoadUniform { .. } => {
+                let &(_, v, known) = self.partly.as_slice().iter().find(|(id, ..)| *id == s.val)?;
+                if s.swizzle.iter().any(|&k| known & (1 << (k & 3)) == 0) {
+                    return None;
+                }
+                v
+            }
             _ => return None,
         };
         Some(s.swizzle.map(|k| v[usize::from(k & 3)]))
@@ -338,6 +571,31 @@ impl<'a> Fold<'_, 'a> {
         self.instrs[i] = op;
         let kind = self.kinds[i];
         match op {
+            Op::LoadUniform { dword_off, comps } if !self.key.is_none() => {
+                let comps = comps.clamp(1, 4);
+                let mut v = [0u32; 4];
+                let mut known = 0u8;
+                for (lane, x) in v.iter_mut().enumerate().take(usize::from(comps)) {
+                    if let Some(k) = self.key.value_of(dword_off.wrapping_add(lane as u16)) {
+                        *x = k;
+                        known |= 1 << lane;
+                    }
+                }
+                let all = ((1u16 << comps) - 1) as u8;
+                if known == all {
+                    /* the lanes past `comps` repeat the last, as the front
+                     * end's constants do (a scalar is a splat) */
+                    let last = usize::from(comps) - 1;
+                    let v = core::array::from_fn(|lane| v[lane.min(last)]);
+                    if let Some(c) = const_op(kind, v) {
+                        self.instrs[i] = c;
+                        self.changed = true;
+                    }
+                } else if known != 0 {
+                    /* the load stays for its other lanes */
+                    self.partly.push(self.a, (ValueId(id.0), v, known))?;
+                }
+            }
             Op::Alu(o, s) => {
                 let n = o.arity();
                 let src = |k: usize| if k < n { self.lanes(s[k]) } else { Some([0; 4]) };
@@ -892,5 +1150,93 @@ void main() { gl_Position = false ? vec4(h.header[1]) : vec4(1.0); }";
         let f = fold_module(&a, &l.module).expect("scratch");
         assert_eq!(f.instrs.len(), l.module.instrs.len(), "ids do not move");
         assert!(!f.instrs.iter().any(|o| matches!(o, Op::LoadUniform { .. })), "{:?}", f.instrs);
+    }
+
+    /// Mapbox's mask read from a block as lane 0 of a `uvec4` row, keyed
+    /// to a value (a draw-time variant, issue #29236): the branches fold as
+    /// for a literal mask, the row's other lanes (the offsets) are still
+    /// read where the branch taken needs them, and the module computes what
+    /// the original computes with that mask in the block. Revert check:
+    /// without the partly keyed loads (`Fold::partly`) the load stays whole-unknown and
+    /// nothing folds.
+    #[test]
+    #[cfg(not(feature = "report-es2"))]
+    fn a_keyed_lane_of_a_block_row_folds_the_branches_on_it() {
+        let src = "#version 300 es
+layout(std140) uniform H { uvec4 header[2]; } h;
+uniform vec4 fb;
+float rf(bool d, uint off, float f) { if (!d) return f; return float(off) * 2.0; }
+void main() {
+    uint m = h.header[0][0];
+    gl_Position = vec4(rf((m & 1u) != 0u, h.header[0][3], fb.x), rf((m & 2u) != 0u, h.header[1][0], fb.y), 0.0, 1.0);
+}";
+        let mut buf = std::vec![0u8; 4 << 20];
+        let a = Arena::new(&mut buf);
+        let l = compile_to_ir(&a, Stage::Vertex, src).unwrap_or_else(|e| panic!("line {}: {}", e.line, e.msg));
+        let pos = |m: &Module<'_>, u: &[u32]| {
+            let o = eval::run(m, &Inputs { io: &[], uniforms: u }).expect("runs");
+            o.output(IoSlot::Position).expect("stored")
+        };
+        for mask in [0u32, 1, 2, 3] {
+            let key = UniKey { n: 1, dword: [0, 0, 0, 0], value: [mask, 0, 0, 0] };
+            let f = fold_module_with(&a, &l.module, &key).expect("scratch");
+            assert_eq!(ifs(&f, f.body), 0, "mask {mask}: every If on a bit folds");
+            let mut ops = std::vec::Vec::new();
+            reached(&f, f.body, &mut ops);
+            /* a header row for each set bit (the row of lane 0 stays
+             * only for its offset lane), fb for each clear one */
+            let rows = |lo: u16, hi: u16| {
+                ops.iter()
+                    .filter(|o| matches!(o, Op::LoadUniform { dword_off, .. } if (lo..hi).contains(dword_off)))
+                    .count()
+            };
+            assert_eq!(rows(0, 8), mask.count_ones() as usize, "mask {mask}: {ops:?}");
+            assert_eq!(rows(8, 12), 2 - mask.count_ones() as usize, "mask {mask}: {ops:?}");
+            let u = [mask, 0, 0, 5, 7, 0, 0, 0, F1, F2, 0, 0];
+            assert_eq!(pos(&f, &u), pos(&l.module, &u), "mask {mask}: the keyed module computes the same");
+        }
+    }
+
+    /// The words a branch decides on are found, the largest saving first;
+    /// a word read only as an offset (a block element's index) or only in
+    /// float arithmetic is not one, nor is a word whose branch saves less
+    /// than asked. Revert check: following a value through `LoadUniformIdx`
+    /// in `deciding_words` keeps the answer (the probes decide) but probes
+    /// every header word.
+    #[test]
+    #[cfg(not(feature = "report-es2"))]
+    fn the_words_a_branch_decides_on_are_found() {
+        let src = "#version 300 es
+layout(std140) uniform H { uvec4 header[2]; } h;
+layout(std140) uniform P { vec4 props[8]; } p;
+uniform bool u_small;
+uniform vec4 fb;
+float rf(bool d, uint off, float f) { if (!d) return f; vec4 v = p.props[off]; return v.x * v.y + v.z / v.w; }
+void main() {
+    uint m = h.header[0][0];
+    vec4 r = vec4(rf((m & 1u) != 0u, h.header[0][3], fb.x), rf((m & 2u) != 0u, h.header[1][0], fb.y),
+                  rf((m & 4u) != 0u, h.header[1][1], fb.z), float(h.header[1][2]));
+    if (u_small) r.w += 1.0;
+    gl_Position = r;
+}";
+        let mut buf = std::vec![0u8; 4 << 20];
+        let a = Arena::new(&mut buf);
+        let l = compile_to_ir(&a, Stage::Vertex, src).unwrap_or_else(|e| panic!("line {}: {}", e.line, e.msg));
+        let mut out = [BranchWord::default(); 4];
+        let n = branch_words(&a, &l.module, MinSaved::Instrs(1), &mut out).expect("scratch");
+        let small = l.module.uniforms.iter().find(|u| u.name == "u_small").expect("u_small").dword_off;
+        assert_eq!(n, 2, "{:?}", &out[..n]);
+        assert_eq!(out[0].dword, 0, "the mask first: {:?}", &out[..n]);
+        assert_eq!(out[1].dword, small);
+        assert!(out[0].saved > out[1].saved);
+        /* a saving of an eighth: the mask clears it, the bool does not */
+        let n = branch_words(&a, &l.module, MinSaved::Eighths(1), &mut out).expect("scratch");
+        assert_eq!(n, 1);
+        assert_eq!(out[0].dword, 0);
+        /* no integer word, no probe */
+        let l =
+            compile_to_ir(&a, Stage::Vertex, "uniform vec4 fb; void main() { gl_Position = fb.x > 0.0 ? fb : -fb; }")
+                .unwrap_or_else(|e| panic!("{}", e.msg));
+        assert_eq!(branch_words(&a, &l.module, MinSaved::Instrs(0), &mut out).expect("scratch"), 0);
     }
 }

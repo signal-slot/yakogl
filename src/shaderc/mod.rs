@@ -825,6 +825,68 @@ pub fn compile_vtx_key() -> VtxKey {
     VtxKey::from_words(COMPILE_VTX_KEY[0].load(Relaxed), COMPILE_VTX_KEY[1].load(Relaxed))
 }
 
+/// Words of a stage's uniform array a [`UniKey`] can hold.
+pub const UNI_KEY_WORDS: usize = 4;
+
+/// The values of a few words of a stage's uniform array that a shader is
+/// compiled for (issue #29236): each word, a dword offset in the stage's
+/// flat uniform array (`ShcUniform::dword_off` plus the lane; a block
+/// member's row too), reads as the constant here, so a branch on it folds
+/// (`online::dead_branch`). The words are the ones the shader's own
+/// [`online::backend::uniform_sensitivity`] named, in its order; a bool is
+/// keyed as its array holds it (0 or `UNIFORM_TRUE`). An empty key (`n`
+/// 0) is a compile of the shader as it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct UniKey {
+    /// Words in use, at most [`UNI_KEY_WORDS`].
+    pub n: u8,
+    pub dword: [u16; UNI_KEY_WORDS],
+    pub value: [u32; UNI_KEY_WORDS],
+}
+
+impl UniKey {
+    pub const NONE: UniKey = UniKey { n: 0, dword: [0; UNI_KEY_WORDS], value: [0; UNI_KEY_WORDS] };
+
+    pub const fn is_none(&self) -> bool {
+        self.n == 0
+    }
+
+    /// The value the key gives word `dword`, if it keys it.
+    pub fn value_of(&self, dword: u16) -> Option<u32> {
+        let n = usize::from(self.n).min(UNI_KEY_WORDS);
+        self.dword[..n].iter().position(|&d| d == dword).map(|k| self.value[k])
+    }
+
+    /// The key's bytes, for a record key: each word and its value, little
+    /// endian.
+    pub fn bytes(&self) -> [u8; 6 * UNI_KEY_WORDS + 1] {
+        let mut b = [0u8; 6 * UNI_KEY_WORDS + 1];
+        b[0] = self.n;
+        for k in 0..usize::from(self.n).min(UNI_KEY_WORDS) {
+            b[1 + 6 * k..3 + 6 * k].copy_from_slice(&self.dword[k].to_le_bytes());
+            b[3 + 6 * k..7 + 6 * k].copy_from_slice(&self.value[k].to_le_bytes());
+        }
+        b
+    }
+}
+
+/// The [`UniKey`] of the online compile in progress; set by the online back
+/// end around a compile, as the [`VtxKey`] is. Not a user switch.
+static COMPILE_UNI_KEY: crate::util::Global<UniKey> = crate::util::Global::new(UniKey::NONE);
+
+/// Set the compile's [`UniKey`]; returns the old one for the caller to put
+/// back.
+pub fn set_compile_uni_key(k: UniKey) -> UniKey {
+    // SAFETY: single-threaded by contract.
+    core::mem::replace(unsafe { COMPILE_UNI_KEY.get() }, k)
+}
+
+/// The compile's [`UniKey`].
+pub fn compile_uni_key() -> UniKey {
+    // SAFETY: single-threaded by contract.
+    *unsafe { COMPILE_UNI_KEY.get() }
+}
+
 /// The uniform blocks of `sh`: empty -- never an error -- for a shader of
 /// the offline tables, and in a build without the online
 /// compiler.

@@ -41,7 +41,9 @@ use super::store;
 #[cfg(feature = "gpu-vivante")]
 use super::vivante::wide128;
 use crate::shaderc::sha256::sha256;
-use crate::shaderc::{IfLowering, LodKey, ShcBackend, ShcShader, VtxKey, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+use crate::shaderc::{
+    IfLowering, LodKey, ShcBackend, ShcShader, UniKey, VtxKey, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX, UNI_KEY_WORDS,
+};
 use crate::util::{cstr_bytes, CStrWriter, Global, EINVAL, ENOMEM, ENOSPC, ENOTSUP};
 
 /// One compiled shader in the `keep` region, owning everything the
@@ -97,6 +99,9 @@ pub struct Compiled {
     /// ([`online_vertex_variant`]); [`VtxKey::NONE`] for every other
     /// compile.
     vtx_key: VtxKey,
+    /// The uniform values this record was compiled for
+    /// ([`uniform_variant`]); [`UniKey::NONE`] for every other compile.
+    uni_key: UniKey,
     /// How the compile lowered an `if` with arithmetic arms (the user's
     /// switch when the source was compiled, `shaderc::if_lowering`); every
     /// record compiled again from this one keeps it.
@@ -444,6 +449,8 @@ struct Facts<'a> {
     lod_key: LodKey,
     /// A vertex-input variant (`Compiled::vtx_key`).
     vtx_key: VtxKey,
+    /// A uniform-value variant (`Compiled::uni_key`).
+    uni_key: UniKey,
     /// The `if` lowering (`Compiled::if_lowering`).
     if_lowering: IfLowering,
     /// The fragment shader's reads a vertex shader is built for
@@ -465,6 +472,7 @@ impl Facts<'_> {
             w_constant: false,
             lod_key: LodKey::NONE,
             vtx_key: VtxKey::NONE,
+            uni_key: UniKey::NONE,
             if_lowering: crate::shaderc::if_lowering(),
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -478,6 +486,7 @@ impl Facts<'_> {
             w_constant: rec.w_constant,
             lod_key: rec.lod_key,
             vtx_key: rec.vtx_key,
+            uni_key: rec.uni_key,
             if_lowering: rec.if_lowering,
             fs_reads: rec.fs_reads,
             consts: rec.consts,
@@ -671,6 +680,7 @@ fn publish_as(
                 w_constant: facts.w_constant,
                 lod_key: facts.lod_key,
                 vtx_key: facts.vtx_key,
+                uni_key: facts.uni_key,
                 if_lowering: facts.if_lowering,
                 shader: ShcShader::ZERO,
                 blocks: kept.blocks,
@@ -1031,6 +1041,7 @@ pub struct Base {
     w_constant: bool,
     lod_key: LodKey,
     vtx_key: VtxKey,
+    uni_key: UniKey,
     if_lowering: IfLowering,
     attrib_map: Option<&'static crate::shaderc::ShcAttribMap>,
     blocks: crate::shaderc::ShcBlocks,
@@ -1050,8 +1061,9 @@ impl Base {
             source_sha: None,
             w_constant: r.w_constant,
             lod_key: r.lod_key,
-            /* the table has no vertex-input variant */
+            /* the table has no vertex-input or uniform-value variant */
             vtx_key: VtxKey::NONE,
+            uni_key: UniKey::NONE,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
@@ -1072,6 +1084,7 @@ impl Base {
             w_constant: r.w_constant,
             lod_key: r.lod_key,
             vtx_key: r.vtx_key,
+            uni_key: r.uni_key,
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
@@ -1217,14 +1230,15 @@ pub struct RecordView {
 /// A vertex-input variant ([`online_vertex_variant`]) is not visited: the
 /// precompiled table has no row for one (its key depends on the arrays a
 /// draw binds, not on the program), and a precompiled image's draws convert
-/// such arrays in the GL core.
+/// such arrays in the GL core. Nor is a uniform-value variant
+/// ([`uniform_variant`]): its key is the values a draw has.
 pub fn each_record(mut f: impl FnMut(&RecordView)) {
     // SAFETY: single-threaded by contract.
     let c = unsafe { CACHE.get() };
     for &p in c.slots[..c.used].iter().filter(|p| !p.is_null()) {
         // SAFETY: an indexed record is live (release takes it out first).
         let r = unsafe { &*p };
-        if !r.vtx_key.is_none() {
+        if !r.vtx_key.is_none() || !r.uni_key.is_none() {
             continue;
         }
         f(&RecordView {
@@ -1439,6 +1453,19 @@ fn record_key(
         }
         sha
     };
+    /* a uniform-value variant: chained the same way, only when keyed */
+    let sha = if facts.uni_key.is_none() {
+        sha
+    } else {
+        let mut sha = sha;
+        for extra in [&b"uni-key"[..], &facts.uni_key.bytes()[..]] {
+            let mut both = [0u8; 64];
+            both[..32].copy_from_slice(&sha);
+            both[32..].copy_from_slice(&sha256(extra));
+            sha = sha256(&both);
+        }
+        sha
+    };
     /* the vertex shader's constant lanes a fragment shader is compiled with,
      * chained as record_key chains its facts: a fragment shader compiled for
      * one vertex shader is never the record of another */
@@ -1489,13 +1516,14 @@ fn compile_and_publish_keyed(
     let glsl = source.text;
     let names = zero.names();
     /* the switches the code generator reads, put back after the compile */
-    struct Restore(bool, LodKey, IfLowering, VtxKey);
+    struct Restore(bool, LodKey, IfLowering, VtxKey, UniKey);
     impl Drop for Restore {
         fn drop(&mut self) {
             crate::shaderc::set_fs_w_constant(self.0);
             crate::shaderc::set_compile_lod_key(self.1);
             crate::shaderc::set_compile_if_lowering(self.2);
             crate::shaderc::set_compile_vtx_key(self.3);
+            crate::shaderc::set_compile_uni_key(self.4);
         }
     }
     let _restore = Restore(
@@ -1503,6 +1531,7 @@ fn compile_and_publish_keyed(
         crate::shaderc::set_compile_lod_key(facts.lod_key),
         crate::shaderc::set_compile_if_lowering(facts.if_lowering),
         crate::shaderc::set_compile_vtx_key(facts.vtx_key),
+        crate::shaderc::set_compile_uni_key(facts.uni_key),
     );
     let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
@@ -2442,6 +2471,7 @@ pub fn v3d_f32_rt_variant(
         w_constant: false,
         lod_key: pr.lod_key,
         vtx_key: VtxKey::NONE,
+        uni_key: UniKey::NONE,
         if_lowering: pr.if_lowering,
         fs_reads: FsReads::NONE,
         consts: LinkConsts::NONE,
@@ -3297,6 +3327,7 @@ pub unsafe extern "C" fn online_sampler_variant(
             w_constant: false,
             lod_key: k,
             vtx_key: VtxKey::NONE,
+            uni_key: UniKey::NONE,
             if_lowering: base.if_lowering,
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -3388,6 +3419,133 @@ pub unsafe extern "C" fn online_vertex_variant(
         }
         Err(rc) => rc,
     }
+}
+
+/* ---- uniform-value variants (shaderc::UniKey, issue #29236) ---------------- */
+
+/// How much of what a stage runs one keyed word must save, in eighths
+/// ([`uniform_sensitivity`]): a word whose branches hold less is left to
+/// the general program. Mapbox's line vertex shader: its mask word saves
+/// 606 of the 1,104 IR instructions the front end leaves (folded with no
+/// key), its `u_has_dash` 77 and `u_has_border` 34; only the mask clears an
+/// eighth (138). Keying the two bools too would multiply the variants a
+/// scene asks for by four for a tenth of the saving.
+pub const UNI_MIN_SAVED_EIGHTHS: u8 = 1;
+
+/// `sh`'s uniform words that decide a branch worth a variant: at most
+/// [`UNI_KEY_WORDS`] dword offsets of its flat uniform array, written to
+/// `out`, the largest saving first; how many. A word qualifies when it is
+/// an integer or bool word (a default-block uniform or a block member) read
+/// at a fixed offset, a branch's condition can depend on it, and reading it
+/// as a constant removes at least [`UNI_MIN_SAVED_EIGHTHS`] of the stage's
+/// IR instructions (`dead_branch::branch_words`). 0 for a shader this back
+/// end did not compile, a fragment shader (the GL core keys the vertex
+/// stage only), a build whose GPU has no such variant
+/// ([`uniform_variant`]), and a source the front end cannot run again.
+///
+/// One front-end run, then three folds for each word a condition can
+/// depend on; asked once per program, at its first draw (3.3 ms on the host
+/// for Mapbox's line shader, issue #29236).
+pub fn uniform_sensitivity(sh: &ShcShader, out: &mut [u16; UNI_KEY_WORDS]) -> usize {
+    #[cfg(feature = "host-test")]
+    let _serial = store::test_lock();
+    if !cfg!(feature = "gpu-powervr") {
+        return 0;
+    }
+    let Some(rec) = base_of(sh) else { return 0 };
+    if rec.stage != SHC_STAGE_VERTEX || rec.blend_key != 0 {
+        return 0;
+    }
+    struct Restore(LodKey, UniKey);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::shaderc::set_compile_lod_key(self.0);
+            crate::shaderc::set_compile_uni_key(self.1);
+        }
+    }
+    let _restore =
+        Restore(crate::shaderc::set_compile_lod_key(LodKey::NONE), crate::shaderc::set_compile_uni_key(UniKey::NONE));
+    store::with_scratch(|a| {
+        let Some(text) = core::str::from_utf8(rec.source).ok().and_then(|s| a.alloc_str(s).ok()) else {
+            return 0;
+        };
+        let Ok(l) = super::lower::compile_to_ir(a, super::sema::Stage::Vertex, text) else {
+            return 0;
+        };
+        let mut words = [super::dead_branch::BranchWord::default(); UNI_KEY_WORDS];
+        let min = super::dead_branch::MinSaved::Eighths(UNI_MIN_SAVED_EIGHTHS);
+        let n = super::dead_branch::branch_words(a, &l.module, min, &mut words).unwrap_or(0);
+        for (o, w) in out.iter_mut().zip(&words[..n]) {
+            *o = w.dword;
+        }
+        n
+    })
+    .unwrap_or(0)
+}
+
+/// The vertex shader `sh` compiled again with the words of `uni` read as
+/// their values (`dead_branch::fold_module_with`: a branch on them folds,
+/// with the reads only the other side used), for the vertex-input key
+/// `vtx` and the sampler-state key `lod` as [`online_vertex_variant`]
+/// takes them, everything else as `sh` was compiled. The interface is
+/// `sh`'s: the same uniforms, blocks, attributes and varyings, so the
+/// program's fragment shader and its uniform arrays serve it. 0 and `*out`
+/// filled (the caller releases it like a vertex-input variant), or < 0 and
+/// a log ([`crate::shaderc::VARIANT_NO_ROOM`] as for every draw's
+/// variant). An empty `uni` is [`online_vertex_variant`]. Cached under the
+/// source and the three keys. Only the PowerVR's build makes one;
+/// another's refuses with `-ENOTSUP`.
+pub fn uniform_variant(
+    sh: &ShcShader,
+    lod: LodKey,
+    vtx: VtxKey,
+    uni: UniKey,
+    out: &mut ShcShader,
+    log: &mut [c_char],
+) -> i32 {
+    if uni.is_none() {
+        let [lo, hi] = vtx.words();
+        // SAFETY: a real shader and output, and a log of the size announced.
+        return unsafe {
+            online_vertex_variant(sh, lod.bits(), lod.compare_func, lo, hi, out, log.as_mut_ptr(), log.len())
+        };
+    }
+    #[cfg(feature = "host-test")]
+    let _serial = store::test_lock();
+    // SAFETY: a log valid for its length.
+    let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
+    if !cfg!(feature = "gpu-powervr") {
+        let _ = log.write_str("online shaderc: only the PowerVR's draws take uniform-value variants");
+        return -ENOTSUP;
+    }
+    if usize::from(uni.n) > UNI_KEY_WORDS {
+        let _ = log.write_str("online shaderc: a uniform-value key this back end cannot compile");
+        return -EINVAL;
+    }
+    let Some(base) = base_of(sh) else {
+        let _ = log.write_str("online shaderc: a uniform-value variant of a shader this back end did not compile");
+        return -EINVAL;
+    };
+    if base.blend_key != 0 || base.stage != SHC_STAGE_VERTEX {
+        let _ = log.write_str("online shaderc: a uniform-value variant of a fragment shader");
+        return -EINVAL;
+    }
+    let facts = Facts { lod_key: lod, vtx_key: vtx, uni_key: uni, ..Facts::of(&base) };
+    match variant_of(SHC_STAGE_VERTEX, base.glsl(), 0, base.attrib_map, facts, &mut log) {
+        Ok(v) => {
+            *out = v;
+            0
+        }
+        Err(rc) => rc,
+    }
+}
+
+/// The uniform key `sh` was compiled for ([`uniform_variant`]):
+/// [`UniKey::NONE`] for every other shader. For the GL core's host tests.
+pub fn uni_key_of(sh: &ShcShader) -> UniKey {
+    // SAFETY: a live record is valid until its last holder releases it, and
+    // the caller holds `sh`.
+    record_of(sh).map_or(UniKey::NONE, |p| unsafe { (*p).uni_key })
 }
 
 /* ---- registration -------------------------------------------------------- */
@@ -3491,6 +3649,7 @@ mod cache_tests {
                     w_constant: false,
                     lod_key: LodKey::NONE,
                     vtx_key: VtxKey::NONE,
+                    uni_key: UniKey::NONE,
                     if_lowering: IfLowering::Default,
                     shader: ShcShader::ZERO,
                     blocks: crate::shaderc::ShcBlocks::EMPTY,

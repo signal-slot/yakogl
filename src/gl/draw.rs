@@ -211,6 +211,10 @@ struct ProgGpu {
     /// first draw that needs one ([`vtx`]); none before.
     #[cfg(feature = "gpu-powervr")]
     vtx: vtx::Variants,
+    /// The uniform-value variants of the program ([`uvar`]): null until
+    /// its first draw asks, no heap when its vertex shader keys no word.
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    uni: uvar::Variants,
     /// Which sampler bindings a 128-bit plane key would change in each stage
     /// (`shaderc::wide128_sensitivity`; [vertex, fragment]), asked once after
     /// the link ([`wide128_select`]).
@@ -313,6 +317,14 @@ mod vtx;
 #[cfg(all(feature = "gpu-powervr", feature = "host-test"))]
 pub use vtx::live_variant_blocks;
 
+/// Uniform-value variants (issue #29236): the PowerVR's vertex shader
+/// compiled for the values of the uniform words its branches read.
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+#[path = "draw_uvar.rs"]
+mod uvar;
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
+pub use uvar::uniform_variant_counts;
+
 /// The file-static state of the draw path. Every field is valid when all-zero.
 struct DrawState {
     pg: [[ProgGpu; MAX_PROGRAMS]; MAX_CONTEXTS],
@@ -365,6 +377,8 @@ pub(crate) fn pool_owners() -> (crate::osal::OwnerTally, crate::osal::OwnerTally
         }
         #[cfg(feature = "gpu-powervr")]
         pg.vtx.tally(&mut progs);
+        #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+        pg.uni.tally(&mut progs);
         #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
         for v in &pg.w128_var {
             progs.add(&v.vs_usc);
@@ -1749,6 +1763,8 @@ pub fn invalidate_program_in(group: u8, program: GLuint) {
     }
     #[cfg(feature = "gpu-powervr")]
     pg.vtx.free();
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    pg.uni.free();
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     for v in pg.w128_var.iter_mut() {
         free_w128_variant(v);
@@ -4654,9 +4670,10 @@ fn build_common(
      * `draw_vtx_key`): the vertex shader compiled for their formats and the
      * vertex half of the sampler-state key, with the program's interface,
      * so the fragment shader above stays the draw's. Without it, the keyed
-     * arrays are converted below as before. */
+     * arrays are converted below as before. A uniform-value variant
+     * (`uvar`) is compiled for the same keys and takes its place. */
     #[cfg(feature = "gpu-powervr")]
-    let vtx_key = match vtx::for_draw(c, pg, p, lod_key[0]) {
+    let vtx_key = match vtx::for_draw(c, pg, p, program, lod_key[0]) {
         Some((k, vs, usc_gpu)) => {
             d.vs = vs;
             d.vs_usc_gpu = usc_gpu;
@@ -5982,7 +5999,7 @@ fn draw_elements(
     {
         let p = &c.objs_ref().programs[obj_index(handle)];
         #[cfg(feature = "gpu-powervr")]
-        let vtx_key = vtx::ready(c, &mut st.pg[c.group as usize][obj_index(handle)], p);
+        let vtx_key = vtx::ready(c, &mut st.pg[c.group as usize][obj_index(handle)], p, handle);
         #[cfg(not(feature = "gpu-powervr"))]
         let vtx_key = shaderc::VtxKey::NONE;
 
