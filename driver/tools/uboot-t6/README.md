@@ -101,6 +101,12 @@ under /boot and the undo". Paths are from the checkout's root; `<dir>`,
 environment (never written into a file, a log or a commit). Stop at the
 first stop code: record its cause, do not retry it.
 
+On the farm the lease's console server usually holds the adapter's one
+client slot; then this table's steps 4, 5 and 8 cannot run (they open
+the line) and the session runs as "The same session on the lease route"
+below describes, with the console details of
+[lease-route.md](lease-route.md).
+
 | # | Command | Goes on | Stops |
 |---|---|---|---|
 | 1 | `driver/tools/uboot-t6/preflight.sh <image-dir>` (host only) | 0 | 1 a check printed `FAIL`; 2 usage |
@@ -185,8 +191,24 @@ Notes on the steps:
    named `<stamp>-t6-uboot-go`, one per probe run; `record.txt` or your
    notes say which probe each holds. `T6_RECORD_DIR` should be the session
    directory `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>/`.
+   `--handover-from PRIOR` names an earlier go record (normally a `t6_gpu`
+   one, e.g.
+   `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu`)
+   that the hand-over lines (`gpu_clock_set` keep, move or refuse, the
+   supply read, PD_GPU, CRU, the GPU PLL, the clock stop) are taken from
+   when this session's records do not repeat them; every such line then
+   ends `[from PRIOR]` and PRIOR's verdict is listed. The WDT0, stop, GIC,
+   CNTFRQ and feeder lines still come from the GO records.
 8. Only after `gl_test` passed. 0 and 11 are answers with Armbian back and
-   the next label runs; any other code stops, never retried.
+   the next label runs; any other code stops, never retried. On the lease
+   route the script cannot open the line and judges instead:
+   `T6_CONSOLE=lease T6_LEASE_TRANSCRIPTS=<dir> tools/cts/t6-uboot-rows.sh
+   <image-dir> <out-dir> <LABEL>...` reads each row's transcript
+   `<dir>/<LABEL>.txt` (a `<LABEL>.linux-back` file beside it adds
+   `--linux-back`), judges it with `prompt-go.py judge` into
+   `<out-dir>/<LABEL>.rec` and touches no board; `--go` is refused there
+   (exit 2), and a label with no transcript yet stops the run (3) without
+   a row.
 9. Per-case outcomes of the U-Boot run against Armbian's 8ff01055 tree
    (`--armbian tools/cts/log/2026-11-24-t6-gles2-S?-8ff01055`). Omit
    `--kexec`: no per-case kexec baseline is in the tree, and the output then
@@ -207,6 +229,92 @@ Notes on the steps:
     something that survived (a UUID off partition output, say): fix the
     copy by hand, or leave that file out with `--exclude NAME`, and run it
     again.
+
+    A whole session slice is one command:
+    `tools/cts/t6-uboot-log.sh --slice --commit <sha40> [--note TEXT |
+    --readme FILE] [--sums FILE] [--exclude NAME]... <DATE> <NAME> <SHA8>
+    RECORD-DIR...` copies every record directory, redacted, to
+    `<slice>/<its base name>/` beside `slice.txt` (board=t6, set=uboot,
+    result=none), `COMMIT`, `README.txt`, `SHA256SUMS` and a `.license` per
+    file. Pass `--note` (the default README.txt is one generic line) and,
+    for a session that built images, `--sums` with the built images'
+    sha256 lines; `--commit` is the full hash the images were built from
+    and starts with `<SHA8>`. The slice goes through the refusals above and
+    `python3 -I tools/cts/slices.py check`; a failed check is a refusal
+    (exit 1). Two record directories with one base name are a usage error
+    (exit 2); an existing destination is never touched (exit 3).
+
+### The same session on the lease route
+
+On the farm the lease's console server holds the adapter's one client slot,
+so the session runs as [lease-route.md](lease-route.md) describes: the agent
+carries bytes through the lease's serial tools (`serial_status`,
+`serial_write`, `serial_expect`, `serial_read`) and the repository's tools
+still decide every byte typed and every verdict. `prompt-reads.sh --go` and
+`prompt-go.sh --go` cannot open the line and do not run on this route; their
+places are `prompt-reads.py next`/`record` and `prompt-go.py check`/`judge`.
+The session leases three resources: `nanopc-t6` (the board, over ssh),
+`nanopc-t6-console` (the serial console) and `nanopc-t6-power` (the power
+switch, the recovery path). The runbook above's "Board rules", staging and
+undo still apply; lease-route.md replaces only the way the console is
+reached.
+
+One session, in this order: the console check, the preflight, the prompt
+reads, one go run per image (`t6_cold`, `t6_fw`, `t6_submit`, `gl_test`,
+`triangle`, then the dEQP rows), the rows' judging, the undo, the summary
+and the slice. Stop at the first stop code: record its cause, do not retry
+it. `<img>` is the image directory built from one origin/main commit;
+`<session>` is `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>/`, exported
+once as `T6_RECORD_DIR`; `<dir>` is the transcript directory of step 6.
+`BOARD_HOST` comes from the environment only (never written into a file, a
+log or a commit).
+
+| # | Step | Goes on | Stops |
+|---|---|---|---|
+| 1 | Console check: `BOARD_HOST=... T6_UART=... driver/tools/uboot-t6/console-check.sh` (its codes: "Before a session: the console") | 6 the lease's console server holds the adapter's slot, which is this route's sign; while it holds the slot this script cannot prove byte flow, so the gate before every reboot is lease-route.md step 2.0's token check (one token line written to the board's console device over ssh, expected back on the line within 10 s; it does not come back: stop before the reboot, the board stays in Armbian and needs no person). 0 the slot is free and the line reads at 1500000 (the runbook above's direct route then also works) | 1 the tool failed; 2 usage; 3 the board over ssh; 4 the board's console tty not at 1500000; 5 the local tty unusable; 7 the RFC 2217 session not opened; 8 the adapter did not confirm 1500000; 9 no byte read; 10 bytes read, not the line |
+| 2 | Preflight (host only): `T6_CONSOLE=lease T6_HAND=none T6_POWER=lease:nanopc-t6-power driver/tools/uboot-t6/preflight.sh <img>` | 0 | 1 a check printed `FAIL` (a host result, the board untouched: fix the host, run again); 2 usage. It does not touch the farm: lease `nanopc-t6`, `nanopc-t6-console` and `nanopc-t6-power` first |
+| 3 | Stage each image: `BOARD_HOST=... driver/tools/uboot-t6/stage.sh stage <img>/<name>.bin` (the build's `zephyr.bin` copied to `<name>.bin` first) | 0 | 1 the copy or a stock file differs; 2 usage or a missing tool; 3 refused, nothing written (then step 7's undo) |
+| 4 | Prompt reads, as lease-route.md steps 2 to 6: `prompt-reads.py plan`, then `next` per command, `record` at the end (`T6_READS_LARGE=skip` and `T6_READS_BUDGET` are this route's defaults) | `record` exit 0 (the whole plan, `reset` and Linux's login) | 2 usage; 3 an error answer (written as read); 4 refused, nothing written; 5 stopped before `reset`; 6 `reset`, no login in the transcript: Linux back is judged by a new boot_id over ssh ("When the UART stream stops") |
+| 5 | One go run per image, in this order: `t6_cold`, `t6_fw`, `t6_submit`, `gl_test`, `triangle`, then the dEQP rows, as lease-route.md steps 1 to 6: `prompt-go.py check` per command, `judge` at the end, `--linux-back` only when the ssh boot_id check saw a new boot_id; `prompt-go.sh <img>/<name>.bin <probe>` (no `--go`) as the dry run first | `judge` exit 0 (verdict PASS, Armbian back); 11 (verdict FAIL, Armbian back) only for a dEQP row after `gl_test` passed, the next row runs | every other code stops: 4 (a second miss ends the session; with the boot output lost, the retry runs on a new console connection); 5, 6, 9, 10 or 12 with no new boot_id need a person or one power cycle through the leased `nanopc-t6-power`; 7 and 8 stop with Armbian back; 13 (UNREAD, console lost after `go`) is not a verdict, the row runs again on a new console connection |
+| 6 | Judge the dEQP rows: `T6_CONSOLE=lease T6_LEASE_TRANSCRIPTS=<dir> tools/cts/t6-uboot-rows.sh <img> <out-dir> <LABEL>...` — each row's transcript `<dir>/<LABEL>.txt` (a `<LABEL>.linux-back` file beside it adds `--linux-back`), judged with `prompt-go.py judge` into `<out-dir>/<LABEL>.rec`; the board is never touched and `--go` is refused | 0 every label done | 2 usage or a refused label or image; 3 stopped at a code other than 0 or 11, or a label with no transcript yet |
+| 7 | Undo, when the session ends, passed or stopped: `BOARD_HOST=... driver/tools/uboot-t6/stage.sh undo` | 0 | 1 `/boot/yakogl` removed but a stock file differs (named); 2 usage; 3 refused; 4 no fingerprint file. Not run when the board is not back in Linux |
+| 8 | Hand-over summary: `python3 -I tools/cts/t6-uboot-handover-summary.py [--handover-from <prior go record>] <reads-rec> <go-rec>...` | 0 | 2 usage; 3 an address in the input; 4 a record unreadable |
+| 9 | dEQP comparison, when rows ran, before the records move: `python3 -I tools/cts/t6-uboot-deqp-compare.py --uboot <out-dir> --armbian tools/cts/log/2026-11-24-t6-gles2-S?-8ff01055` | 0 | 2 bad input; 3 only with `--kexec`, which is not passed (no per-case kexec baseline is in the tree) |
+| 10 | The session's slice: `tools/cts/t6-uboot-log.sh --slice --commit <sha40> --sums <image SHA256SUMS file> --note "<what the session did>" <YYYY-MM-DD> <name> <sha8> <session>` into `tools/cts/log/<date>-t6-uboot-<name>-<sha8>/` | 0 | 1 refused, a secret survived the redaction, or the slice's own check failed; 2 usage, a bad argument, no text file to copy or two records with one base name; 3 the destination exists |
+| 11 | Redaction check on the slice: `tools/cts/t6-redact-check.sh tools/cts/log/<date>-t6-uboot-<name>-<sha8>/` | 0 | 1 a finding (file, line and kind, never the text); 2 usage or a missing file |
+
+Notes on the lease steps:
+
+1. Exit 10 with `--linux-back` (step 5): `judge` takes `--linux-back` only
+   when the ssh boot_id check saw a new boot_id, and with the flag the
+   judge never exits 10. A capture with no login and no end line is then
+   read as the image having returned to Linux: 13 (UNREAD) when no seen
+   line failed, 11 when one did, 0 when the verdict is PASS. Exit 10 means
+   no sign of Linux at all (no login on the UART and no new boot_id): the
+   board needs a person or the leased `nanopc-t6-power` ("When the UART
+   stream stops"). Every code has one meaning; lease-route.md's "Exit codes
+   of a run" table is the full list.
+2. Step 8's `--handover-from PRIOR` is for a session whose own records do
+   not print the hand-over lines: a `t6_cold` record prints only the
+   display chain and the WDT0 lines, and `t6_fw` and `t6_submit` print the
+   hand-over lines through `t6_z1.c`. Give it the earlier `t6_gpu` go record
+   (e.g.
+   `tools/cts/log/2026-12-14-t6-uboot-s6-d23072f9/20261214-095706-t6-uboot-go-t6_gpu`)
+   and those lines come from there, each ending `[from PRIOR]`, with PRIOR's
+   verdict listed; the WDT0, stop, GIC, CNTFRQ and feeder lines still come
+   from the session's GO records.
+3. Step 10 passes `--sums` with the built images' `SHA256SUMS` lines (the
+   convention of the s6 to s8 slices), `--note` with what the session did
+   (the default README.txt is one generic line) and `--commit` the full
+   hash the images were built from.
+4. One run per console connection after a loss (lease-route.md): a token
+   that did not come back, a stall of step 4a or a run that ended 13 moves
+   the session's remaining runs to a new console lease, and each connection
+   made after a loss carries one run.
+5. `t6-verdict.sh` on a record's `image.log` (the runbook above's step 6)
+   judges a record apart; `prompt-go.py judge` and `prompt-reads.py record`
+   already write `verdict.txt` and `answers.txt`, and it is not run for
+   `gl_test` or `deqp`.
 
 ### Board rules
 
