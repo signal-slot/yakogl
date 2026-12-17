@@ -36,18 +36,18 @@ and the `SAMPLER_STATE` (P1). The 7.1 layouts are Mesa 26.2.1's
 | Sampler values | `src/v3d/sampler71.rs` (`Input`, `:139-143` the cube and seamless fields) | wraps, filters, LOD clamps, compare, border colour mode |
 | GL glue | `src/v3d/texglue71.rs:528` (`gl_tex`), `:600` (`sampler_input`), `:691` (`glue`) | the GL core's binding (`GlesTextureBind`) to the two modules' inputs, one named refusal each |
 | C structs | `src/v3d/texfill71.rs:69` (`state_of`), `:91` (`sampler_of`), `:123` (`fill`) | those values into the `v3d_tex71_*` structs; the packed records are checked against Mesa in `tests/v3d71_texfill.rs` |
-| Table | `src/v3d/table71tex.rs:440` (`Textures::bind`) | copies the texels, calls `glue`, then `fill`; returns the two records for the job |
+| Table | `src/v3d/table71tex.rs:599` (`Textures::bind`) | copies the texels, calls `glue`, then `fill`; returns the two records for the job |
 | Uniforms | `src/v3d/texuni71.rs:85` (`tmu_p0`), `:99` (`tmu_p1`); `src/v3d/backend71tex.rs:284-296`, `:307` (`resolve`) | place the records and write the compiler's TMU config uniforms (unit in bits 24..31) |
 
 The GL core keeps each texture in its own raster. `Textures::bind` therefore
 copies the levels, tiled with Mesa's `v3d_store_tiled_image`, into memory of
-the table's own (`src/v3d/table71tex.rs:8-29` explains the live and dead
-copies; `MAX_COPIES` is `:67`). The copy is keyed on storage, size, levels,
+the table's own (`src/v3d/table71tex.rs:8-44` explains the live and dead
+copies; `MAX_COPIES` is `:89`). The copy is keyed on storage, size, levels,
 layers, type, class and the two write stamps (`content_gen`, `target_kick`),
 so it is kept across draws until the texels or the render-into stamp change.
 A binding the GL core marks incomplete gets a 1x1 black stand-in of the
-table's own, six faces for a cube (`:458-467`). The refusals before any copy
-(`:488-492`) are the glue's.
+table's own, six faces for a cube (`:617-626`). The refusals before any copy
+(`:647-651`) are the glue's.
 
 ## 2. The 7.1 record against 4.2
 
@@ -106,7 +106,7 @@ and the hub identity comes from `ident71` through the table
 `tests/v3d71_texfix.rs:178` (`fix4_transfer_and_rb_swap_per_revision`) and
 `tests/v3d71_gl_texfmt.rs:293` (every GL format through the GL core: Mesa's
 type, swizzle and transfer, no R/B swap). A per-revision test of its own is
-the open item `texrev71` (`tests/v3d71_tex_rev.rs`): the code today knows
+`tests/v3d71_tex_rev.rs`: the code today knows
 one answer above IPREV 5 and one refusal below it.
 
 The two other fixes of the same item are in the same call: a depth texture
@@ -143,7 +143,7 @@ conversion (26).
 * No GL path writes DIM query or write conversion (`textureSize` is a
   uniform of `texuni71`'s size words, not a TMU query, `texglue71.rs:645-650`).
   The host test of the word a GL-core draw writes against Mesa's 7.1
-  reference is the open item `tmucfg71` (`tests/v3d71_tmu_cfg2.rs` (not in the tree: removed or never committed)).
+  reference is `tests/v3d71_tmu_cfg2.rs`.
 
 ## 5. `srgb_decode` (EXT_texture_sRGB_decode)
 
@@ -152,9 +152,9 @@ in the format. The GL core resolves it as the bound sampler object's value
 first, else the texture's (`src/gl/texture.rs:639-644`, `srgb_decode_for_unit`;
 `:650` is the 2D helper the host test uses; DECODE on a build that does not
 expose the extension). The 7.1 bind reads it per draw
-(`table71tex.rs:162-180`, `bound_srgb_decode`: 2D and cube bindings only; DECODE
+(`table71tex.rs:223-246`, `bound_srgb_decode`: 2D and cube bindings only; DECODE
 with no context or no texture) and passes it in `GlTexBind71::srgb_decode`
-(`texglue71.rs:232`, default true `:257`; set at `table71tex.rs:483`).
+(`texglue71.rs:232`, default true `:257`; set at `table71tex.rs:642`).
 `record_bits71` then applies Mesa's rule: `SKIP_DECODE` makes the view's
 format linear first (`st_sampler_view.c:359-361`), so the transfer function is
 none; otherwise it follows the row (`format71.rs:591-596`, comment `:569-583`).
@@ -191,15 +191,15 @@ reference is `tools/v3d/pi5/gl_mipgen.clif` (64x64 RGBA8, 7 levels, `IOC`
   and returns a `V3dTfu71Args` per job (`:158-170`); an empty plan when the
   base is the last level (`:121-123`). The padded height (UIF) or 0
   (LINEARTILE, UB-linear) goes in `stride_or_padded_height` (`:146-148`).
-* **Table.** `Textures::generate` (`table71tex.rs:560`) answers 1 when the TFU
+* **Table.** `Textures::generate` (`table71tex.rs:719`) answers 1 when the TFU
   made the chain and 0 when the GL core must filter, logging the reason by
-  name (`:563-566`). `try_generate` (`:570-643`) copies level 0 into a copy
+  name (`:722-724`). `try_generate` (`:729-799`) copies level 0 into a copy
   with room for the chain, packs each job with `ffi71::v3d_tfu71_pack` and
-  runs it through `osal_v3d71_tfu` with `TFU_TIMEOUT_US` (`:138`, `:633`); a
+  runs it through `osal_v3d71_tfu` with `TFU_TIMEOUT_US` (`:95`, `:789`); a
   failed job marks the copy dead and answers 0. The copy then holds the chain
-  (`chain`, `:202`) until the GL core asks for it back
-  (`Textures::return_chain`, `:647`), when `chain_back` writes it into the
-  storage (`:330`). The table's hooks are `table71.rs:2606` (`generate_mipmap`)
+  (`chain`, `:268`) until the GL core asks for it back
+  (`Textures::return_chain`, `:803`), when `chain_back` writes it into the
+  storage (`:485`). The table's hooks are `table71.rs:2606` (`generate_mipmap`)
   and `:2622` (`return_mipmap_chain`), wired in the table at `:2907-2908`.
 * **No `WITH_TFU` gate.** `HUB_IDENT1` bit 17 reads 0 on the Pi 5's 7.1.10
   although the TFU runs the job; nothing in the path reads it
@@ -211,15 +211,15 @@ reference is `tools/v3d/pi5/gl_mipgen.clif` (64x64 RGBA8, 7 levels, `IOC`
   (`407f5906e:tools/cts/RESULTS.md:1070`).
 * **Cube mipmaps: TFU jobs for all six faces.** `glGenerateMipmap` of a
   seamless cube map (RGBA8, `type_` cube, six square layers) is made by the
-  TFU. `try_generate` (`table71tex.rs:570`) builds a cube binding
-  (`GlTexBind71::cube`, `:581-582`) and declines by name anything that is
-  not six square faces (`:575-580`). `mip71::plan` (`table71tex.rs:590`,
-  `:623`; `mip71.rs:128-131`, `Target::Cube => 6`, `layer_count` `:143`)
+  TFU. `try_generate` (`table71tex.rs:729`) builds a cube binding
+  (`GlTexBind71::cube`, `:737-738`) and declines by name anything that is
+  not six square faces (`:733-736`). `mip71::plan` (`table71tex.rs:746`,
+  `:779`; `mip71.rs:128-131`, `Target::Cube => 6`, `layer_count` `:143`)
   returns one job per face, each at the face's `texture71` `layer_stride`
   offset; level 0 of every face is tiled into one chain-sized copy
-  (`:620`), and the jobs run in turn (`:624-640`, `osal_v3d71_tfu`), so the
-  chain is one copy with `chain` set (`:641`). `chain_back`
-  (`table71tex.rs:330-347`) writes levels 1.. of every layer back when the
+  (`:776`), and the jobs run in turn (`:780-796`, `osal_v3d71_tfu`), so the
+  chain is one copy with `chain` set (`:797`). `chain_back`
+  (`table71tex.rs:485-502`) writes levels 1.. of every layer back when the
   GL core reads them. Mesa itself does not send a cube to the TFU
   (`mip71.rs:36-40`: its state tracker blits), so this path is predicted,
   not Mesa's. Host test: `tests/v3d71_gl_cube_mip.rs:205`
@@ -258,10 +258,16 @@ seamless=yes 0 of 54 samples wrong` (4x4 cube LINEAR at face centres, edges and
 corners; `407f5906e:tools/cts/RESULTS.md:1069`), and `rpi5_cube_ours` PASS
 `v3d_cube71: PASS seamless=yes 0 of 3456 px wrong` through our job builder
 (`407f5906e:tools/cts/RESULTS.md:1070`). So U8 is answered yes: the 7.1.10 TMU filters
-across cube edges. What no board row covers yet is a cube map drawn through the
-GL core's table on the board: the gl_test cube case (115) was refused by
-`REF_ADDRESS` in the slice set board `pi5`, set `gltest` (`-tex`), before any
-job (section 9).
+across cube edges, and now through the GL core's table on the board as well:
+the gl_test cube case (115) is PASS in
+`tools/cts/log/2026-12-16-pi5-gltest-97ccd0f5-tex/` (section 9). The
+`REF_ADDRESS` that refused case 115 and the small textures of case 2 in the
+earlier `-tex` slice had a small-copy cause, now fixed: a tiled copy is asked
+of the OSAL in whole pages (`copy_bytes`, `src/v3d/table71tex.rs:385-387`,
+module docs `:23-36`), so `gpu32` (`:389-390`) finds it page-aligned, and the
+Zephyr OSAL's `z_gpu_alloc` (`src/osal/zephyr_v3d71.c:359`, align `:366`)
+starts a request of a page or more on a page. A texture whose layout is under
+a page now occupies a whole 4 KiB page.
 
 ## 8. What is refused, by name, and where
 
@@ -272,7 +278,7 @@ commit's.
 
 | Where | Names |
 | --- | --- |
-| `src/v3d/table71tex.rs:74-80` (`TABLE71TEX_REFUSALS`, `:72`) | a sampled texture with no CPU view; out of GPU memory for the tiled copy; copy not 4 KiB aligned inside 32 bits; storage texel size not the TMU format's; a depth texture sampled from a rendered depth buffer; storage rows not at the copy's pitch |
+| `src/v3d/table71tex.rs:98-106` (`TABLE71TEX_REFUSALS`, `:98`) | a sampled texture with no CPU view; out of GPU memory for the tiled copy; copy not 4 KiB aligned inside 32 bits; storage texel size not the TMU format's; a depth texture sampled from a rendered depth buffer; storage rows not at the copy's pitch |
 | `src/v3d/texglue71.rs:334-372` (`Refusal`) | 2D array (`:334`), 3D (`:337`), a cube without its six faces, `bgra` on a class other than RGBA8 (`:354`), unknown texel class (`:351`), swizzle code, the program's return size against the format's (`:372`, `check_return_size`) |
 | `src/v3d/texture71.rs:219-220` | compressed formats (`Compressed`, e.g. ETC2), separate stencil, texel size, zero size, levels beyond the chain, base level missing or above max, layout size, address overflow, texstate71's |
 | `src/v3d/texstate71.rs:107` and the enum at `:30-90` | not a V3D 7.1 hub, revision below 7.1.5, zero size, dimension over 4096, layers over 2048, cube not square, cube faces, level out of range, transfer function other than none and sRGB, array stride missing, not 64-byte aligned or too large |
@@ -282,24 +288,22 @@ commit's.
 
 A failed `glGenerateMipmap` is not a GL error: the table logs
 `yakogl/v3d71: glGenerateMipmap left to the CPU: <name>` and answers 0
-(`table71tex.rs:560-568`). Every named refusal above is reached through the GL
+(`table71tex.rs:719-727`). Every named refusal above is reached through the GL
 core by `tests/v3d71_refusal_names.rs`.
 
 ## 9. What is still open
 
 * A mipmapped cube through the GL core on the board (the TFU path is host-tested, section 6).
-* The per-revision host test (`texrev71`) and the parameter-2 test against
-  Mesa's 7.1 CLIF (`tmucfg71`), sections 3 and 4.
-* The board, texture cases 2, 115 and 118 through the table: the slice set
-  board `pi5`, set `gltest`, the `-tex` slices, shows case 118 PASS (textured
-  draws and the `glGenerateMipmap` chain through the TFU with `IOC`, through
-  the GL core). Cases 2 and 115 are refused at their first draw by
-  `REF_ADDRESS` (`src/v3d/table71tex.rs`): the Zephyr OSAL
-  (`src/osal/zephyr_v3d71.c`) places a small tiled copy off a 4 KiB page, so
-  no job of those cases ran and the GL-path cube case (115) has no answer yet
-  (U8). That cause needs a fix and a re-run of the slice. The probes' rows
-  (`c675a6e6c:tools/cts/RESULTS.md:1068-1070`) remain the board answer for
-  seamless filtering. The host evidence for the three cases is below.
+* The board, texture cases 2, 115 and 118 through the table: PASS. The slice
+  `tools/cts/log/2026-12-16-pi5-gltest-97ccd0f5-tex/` (board `pi5`, set
+  `gltest`) ran the three cases through the GL core and the 7.1 texture path:
+  case 2 (the small textures, mip levels and two units), case 115 (the
+  seamless cube: the first GL-path board answer for U8) and case 118 (mip
+  chains, with `glGenerateMipmap` through the TFU with `IOC`). An earlier set
+  of the same slices (`tools/cts/log/2026-12-14-pi5-gltest-2425b754-tex/`)
+  had refused cases 2 and 115 at their first draw with `REF_ADDRESS`: the
+  Zephyr OSAL placed a small tiled copy off a 4 KiB page; the whole-page copy
+  (section 7) fixed that. The host evidence for the three cases is below.
 * 2D arrays, 3D textures, compressed formats and the TFU on non-2D shapes are
   refused, not drawn.
 
