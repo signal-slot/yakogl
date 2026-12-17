@@ -1324,6 +1324,18 @@ fn compile_powervr<'s>(
             }
             None => (&lowered.module, lowered.reflection.attribs),
         };
+        /* a vertex-input variant: the keyed locations decoded from the raw
+         * words the fetch moves (`vtxfmt`, asked for by the online back end
+         * around the compile; no key in every other compile), at the
+         * locations the map gave */
+        let key = crate::shaderc::compile_vtx_key();
+        let m = if key.is_none() {
+            m
+        } else {
+            let oom = |_| CompileError::OutOfMemory { which: Which::Scratch, left: scratch.left() };
+            let decoded = super::vtxfmt::decode_inputs(scratch, m, key).map_err(oom)?;
+            &scratch.alloc_copy(core::slice::from_ref(&decoded)).map_err(oom)?[0]
+        };
         compile_vertex_with(m, &lowered.reflection, attribs, scratch)
     } else {
         compile_fragment_for(&lowered.module, &lowered.reflection, scratch, blend_key)

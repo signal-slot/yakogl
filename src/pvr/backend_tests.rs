@@ -3471,6 +3471,42 @@ fn a_clear_quad_whose_box_misses_the_target_opens_no_frame() {
 }
 
 #[test]
+fn raw_attributes_are_dma_streams_of_their_dwords_at_any_byte_offset() {
+    /* issue #29188: a Mapbox line layer's a_pos_normal (two shorts, one
+     * dword) and a_data (four bytes, one dword), interleaved at stride 8,
+     * here behind a 3-byte offset; and a third array of three bytes (one
+     * dword, its last byte past the element). The fetch moves each
+     * element's dwords as they lie, from its own byte address, as for
+     * float32 (Mesa's pvr_graphics_pipeline_setup_vertex_dma). */
+    let rig = Rig::new();
+    let mut d = rig.draw(3);
+    let buf = HEAP_GENERAL_BASE + 0x1000_0000;
+    let raw = |vi_reg: u8, offset: u32, stride: u32| GlesAttrib {
+        vi_reg,
+        components: 1,
+        format: GLES_ATTRIBF_RAW,
+        stride,
+        offset,
+        buffer_gpu: buf,
+        ..GlesAttrib::ZERO
+    };
+    d.attribs[0] = raw(0, 3, 8);
+    d.attribs[1] = raw(4, 7, 8);
+    d.attribs[2] = raw(8, 0x101, 3);
+    d.num_attribs = 3;
+
+    assert_eq!(draw(&d), 0);
+    assert_eq!(pvr_backend_flush(), 0);
+    let streams = &rig.streams()[0];
+    let got: Vec<(u64, u32, u32, u32)> = streams.iter().map(|s| (s.address, s.stride, s.dma_size, s.dst_reg)).collect();
+    assert_eq!(
+        got,
+        [(buf + 3, 8, 4, 0), (buf + 7, 8, 4, 4), (buf + 0x101, 3, 4, 8)],
+        "one dword each, at the element's byte address"
+    );
+}
+
+#[test]
 fn a_draw_without_attributes_is_recorded() {
     /* upstream b879c58: a vertex shader may build its geometry from
      * gl_VertexID alone (Qt Quick 3D's post-processing passes). */

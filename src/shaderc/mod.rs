@@ -655,6 +655,176 @@ pub fn compile_rt_f32() -> u8 {
     COMPILE_RT_F32.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/* ---- vertex-input variants (ShcBackend::vertex_variant) ------------------- */
+
+/// The source format of one vertex attribute array, as the vertex stage
+/// decodes it from the raw words the vertex fetch moved into its input
+/// registers (issue #29188). Mesa's pvr driver does the same: the PDS DMAs
+/// the element's bytes as dwords and the shader unpacks them
+/// (`pco_nir_pvfio.c`, `pco_nir_pvi` / `unpack_from_format`). One byte a
+/// location in a [`VtxKey`]:
+///
+/// - bits 0..3, the type: one of the `VTX_*` constants below, 0 for an
+///   input read as the float32 words it is (the plain program);
+/// - bits 4..5, the array's size (components) less one;
+/// - bit 6, normalized (glVertexAttribPointer's `normalized`);
+/// - bit 7, integer (glVertexAttribIPointer: the value as an integer, not
+///   converted to float).
+///
+/// The meaning of each type is the GL core's CPU conversion
+/// (`gl::draw::attrib_row`), which stays the oracle: ES 3.0 2.1.6 for the
+/// integer types and the packed ones, 2.1.2 for GL_HALF_FLOAT, GL_FIXED as
+/// a 16.16 fixed-point value; a component the array does not supply reads
+/// 0, and the fourth 1 (1.0, or 1 for an integer array).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct VtxFormat(pub u8);
+
+/// [`VtxFormat`] types.
+pub const VTX_BYTE: u8 = 1;
+pub const VTX_UBYTE: u8 = 2;
+pub const VTX_SHORT: u8 = 3;
+pub const VTX_USHORT: u8 = 4;
+pub const VTX_INT: u8 = 5;
+pub const VTX_UINT: u8 = 6;
+pub const VTX_FIXED: u8 = 7;
+pub const VTX_HALF: u8 = 8;
+/// GL_FLOAT with fewer components than the input reads.
+pub const VTX_FLOAT: u8 = 9;
+pub const VTX_INT_2_10_10_10: u8 = 10;
+pub const VTX_UINT_2_10_10_10: u8 = 11;
+
+impl VtxFormat {
+    /// The plain float32 input.
+    pub const NONE: VtxFormat = VtxFormat(0);
+
+    /// The format of `size` (1..=4) components of type `kind`.
+    pub const fn new(kind: u8, size: u8, normalized: bool, integer: bool) -> VtxFormat {
+        let size = if size == 0 {
+            1
+        } else if size > 4 {
+            4
+        } else {
+            size
+        };
+        VtxFormat((kind & 0xf) | ((size - 1) << 4) | if normalized { 0x40 } else { 0 } | if integer { 0x80 } else { 0 })
+    }
+
+    pub const fn kind(self) -> u8 {
+        self.0 & 0xf
+    }
+
+    pub const fn size(self) -> u8 {
+        ((self.0 >> 4) & 3) + 1
+    }
+
+    pub const fn normalized(self) -> bool {
+        self.0 & 0x40 != 0
+    }
+
+    pub const fn integer(self) -> bool {
+        self.0 & 0x80 != 0
+    }
+
+    pub const fn is_none(self) -> bool {
+        self.kind() == 0
+    }
+
+    /// The bytes one element occupies in the array: `size` components of
+    /// the type, or the one word of a packed type.
+    pub const fn element_bytes(self) -> u32 {
+        let size = self.size() as u32;
+        match self.kind() {
+            VTX_BYTE | VTX_UBYTE => size,
+            VTX_SHORT | VTX_USHORT | VTX_HALF => 2 * size,
+            VTX_INT_2_10_10_10 | VTX_UINT_2_10_10_10 => 4,
+            _ => 4 * size,
+        }
+    }
+
+    /// The dwords the vertex fetch moves for one element: the element's
+    /// bytes rounded up to whole dwords (Mesa's
+    /// `DIV_ROUND_UP(util_format_get_blocksize(format), 4)`), at most 4.
+    pub const fn dwords(self) -> u32 {
+        self.element_bytes().div_ceil(4)
+    }
+}
+
+/// The vertex-input key of a vertex shader: the [`VtxFormat`] of each
+/// attribute location 0..15 (the GL core keys no other:
+/// `MAX_VERTEX_ATTRIBS`). A location whose format is [`VtxFormat::NONE`]
+/// reads its input registers as float32 words, as every program does
+/// without a key. The C ABI carries it as two `uint64_t` ([`Self::words`]):
+/// locations 0..7 in the first, a byte each from bit 0, 8..15 in the
+/// second.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct VtxKey {
+    pub fmt: [u8; 16],
+}
+
+impl VtxKey {
+    pub const NONE: VtxKey = VtxKey { fmt: [0; 16] };
+
+    pub const fn is_none(self) -> bool {
+        let mut i = 0;
+        while i < 16 {
+            if self.fmt[i] & 0xf != 0 {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+
+    /// The format at `location` ([`VtxFormat::NONE`] past 15).
+    pub const fn at(self, location: u8) -> VtxFormat {
+        if location >= 16 {
+            return VtxFormat::NONE;
+        }
+        VtxFormat(self.fmt[location as usize])
+    }
+
+    /// Key `location` with `f` (nothing past 15).
+    pub fn set(&mut self, location: u8, f: VtxFormat) {
+        if let Some(b) = self.fmt.get_mut(usize::from(location)) {
+            *b = f.0;
+        }
+    }
+
+    /// The C ABI's two words.
+    pub fn words(self) -> [u64; 2] {
+        let lo: [u8; 8] = self.fmt[..8].try_into().unwrap_or([0; 8]);
+        let hi: [u8; 8] = self.fmt[8..].try_into().unwrap_or([0; 8]);
+        [u64::from_le_bytes(lo), u64::from_le_bytes(hi)]
+    }
+
+    /// [`Self::words`] read back.
+    pub fn from_words(lo: u64, hi: u64) -> VtxKey {
+        let mut fmt = [0u8; 16];
+        fmt[..8].copy_from_slice(&lo.to_le_bytes());
+        fmt[8..].copy_from_slice(&hi.to_le_bytes());
+        VtxKey { fmt }
+    }
+}
+
+/// The [`VtxKey`] of the online compile in progress; set by the online back
+/// end around a compile, as the [`LodKey`] is. Not a user switch.
+static COMPILE_VTX_KEY: [core::sync::atomic::AtomicU64; 2] =
+    [core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0)];
+
+/// Set the compile's [`VtxKey`]; returns the old one for the caller to put
+/// back.
+pub fn set_compile_vtx_key(k: VtxKey) -> VtxKey {
+    use core::sync::atomic::Ordering::Relaxed;
+    let [lo, hi] = k.words();
+    VtxKey::from_words(COMPILE_VTX_KEY[0].swap(lo, Relaxed), COMPILE_VTX_KEY[1].swap(hi, Relaxed))
+}
+
+/// The compile's [`VtxKey`].
+pub fn compile_vtx_key() -> VtxKey {
+    use core::sync::atomic::Ordering::Relaxed;
+    VtxKey::from_words(COMPILE_VTX_KEY[0].load(Relaxed), COMPILE_VTX_KEY[1].load(Relaxed))
+}
+
 /// The uniform blocks of `sh`: empty -- never an error -- for a shader of
 /// the offline tables, and in a build without the online
 /// compiler.

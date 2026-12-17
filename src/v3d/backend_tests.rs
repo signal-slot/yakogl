@@ -2701,6 +2701,7 @@ static FAILING: crate::shaderc::ShcBackend = crate::shaderc::ShcBackend {
     compile_vs_linked: None,
     lod_sensitivity: None,
     sampler_variant: None,
+    vertex_variant: None,
 };
 
 /// When the clear program does not build, init says which step failed and

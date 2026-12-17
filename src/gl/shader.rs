@@ -1475,6 +1475,7 @@ mod tests {
         compile_vs_linked: None,
         lod_sensitivity: None,
         sampler_variant: None,
+        vertex_variant: None,
     };
 
     /// Compile `text` with a back end that refuses it; returns the status and

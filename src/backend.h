@@ -36,7 +36,13 @@ enum gles_attrib_format { GLES_ATTRIBF_FLOAT32 = 0, GLES_ATTRIBF_BYTE, GLES_ATTR
 			 GLES_ATTRIBF_SHORT, GLES_ATTRIBF_USHORT, GLES_ATTRIBF_FIXED,
 			 /* glVertexAttribIPointer 8/16-bit integers: read as int/uint */
 			 GLES_ATTRIBF_IBYTE, GLES_ATTRIBF_IUBYTE, GLES_ATTRIBF_ISHORT,
-			 GLES_ATTRIBF_IUSHORT, GLES_ATTRIBF_COUNT };
+			 GLES_ATTRIBF_IUSHORT, GLES_ATTRIBF_COUNT,
+			 /* not a source format: `components` dwords of each element
+			  * moved as they lie, the vertex shader decodes them (the
+			  * program's variant for its vertex-input key, shc_backend
+			  * vertex_variant). A backend whose fetch is a plain dword
+			  * copy and whose compiler decodes sets its bit. */
+			 GLES_ATTRIBF_RAW = 16 };
 #define GLES_ATTRIBF_BIT(f) (1u << (unsigned)(f))
 /* Stencil operations, in the ISPB encoding order (= Vulkan's). */
 enum gles_stencil_op { GLES_SOP_KEEP=0, GLES_SOP_ZERO, GLES_SOP_REPLACE, GLES_SOP_INCR_SAT,

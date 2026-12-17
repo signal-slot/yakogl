@@ -9,12 +9,15 @@
 //! vertex_arrays.single_attribute on the AM62P; tests/es3_vertex_arrays.rs pins
 //! the formats, strides and offsets of the failing cases).
 //!
-//! The PowerVR vertex fetch reads float32 only (`native_attrib_formats` is 0
-//! in `yakogl_backend_pvr`): the GL core converts every other type to float32
-//! (or 32-bit integer) rows, which is what the vertex shader sees. The stand-in
-//! back end here has the same 0, and the first test asserts the PowerVR
-//! table's value, so a change to it (a native attribute path) fails on the
-//! host and this sweep must then be re-read.
+//! The PowerVR vertex fetch reads float32 as it lies, and hands any other
+//! buffer array to the vertex shader as raw words (`GLES_ATTRIBF_RAW`, the
+//! only bit of `yakogl_backend_pvr.native_attrib_formats`; issue #29188,
+//! tests/pvr_raw_attribs.rs). Everything else the GL core converts to
+//! float32 (or 32-bit integer) rows: a client array, and a draw whose
+//! decoding variant cannot be had. This sweep is that conversion: its
+//! stand-in back end claims no format, and tests/pvr_raw_attribs.rs holds the
+//! raw path to it. The first test asserts the PowerVR table's value, so a
+//! change to it fails on the host and both files must then be re-read.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_vertex_attrib_formats
@@ -349,15 +352,18 @@ extern "C" fn pvr_vdm_emit_vdm_state() {
 
 /* ---- the sweep ------------------------------------------------------------ */
 
-/// The PowerVR vertex fetch reads float32 only; every other type is converted
-/// by the GL core (src/gl/draw.rs, `native_attrib_formats`). If this fails the
-/// back end started fetching a type natively: the sweep below no longer
-/// describes the path and the board result must be rechecked.
+/// The PowerVR vertex fetch reads float32 as it lies and raw words for the
+/// vertex shader to decode, and no source format natively; the GL core
+/// converts what it does not hand over raw (src/gl/draw.rs,
+/// `native_attrib_formats`). If this fails the back end's claim changed:
+/// the sweep below and tests/pvr_raw_attribs.rs no longer describe its
+/// paths, and the board result must be rechecked.
 #[test]
-fn powervr_table_has_no_native_attrib_formats() {
+fn powervr_table_claims_raw_words_only() {
+    use yakogl::backend::{gles_attribf_bit, GLES_ATTRIBF_RAW};
     let pvr = yakogl::pvr::backend::yakogl_backend_pvr.native_attrib_formats;
-    assert_eq!(pvr, 0, "the PowerVR converts attributes in the GL core");
-    assert_eq!(BACKEND.native_attrib_formats, pvr, "the stand-in is PowerVR-shaped");
+    assert_eq!(pvr, gles_attribf_bit(GLES_ATTRIBF_RAW), "raw words, the vertex shader decodes them");
+    assert_eq!(BACKEND.native_attrib_formats, 0, "the stand-in takes the conversion");
 }
 
 fn bits(v: &[f32]) -> Vec<u32> {

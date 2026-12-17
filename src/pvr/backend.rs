@@ -10015,8 +10015,13 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         let mut abase = [0u64; PVR_PDS_VERTEX_MAX_STREAMS as usize];
 
         for (i, a) in attribs.iter().enumerate() {
-            if a.format != 0 || a.components == 0 || a.components > 4 {
-                glog_once!("pvr_backend: only float32 vec1..4 attributes are supported");
+            /* float32, or raw words the vertex shader decodes: either way
+             * `components` dwords an element, moved as they lie */
+            if (a.format != GLES_ATTRIBF_FLOAT32 && a.format != GLES_ATTRIBF_RAW)
+                || a.components == 0
+                || a.components > 4
+            {
+                glog_once!("pvr_backend: only float32 or raw vec1..4 attributes are supported");
                 return -EINVAL;
             }
             order[i] = i as u8;
@@ -12369,8 +12374,12 @@ pub extern "C" fn pvr_backend_kick_pending(kick_id: u32) -> bool {
 #[no_mangle]
 pub static yakogl_backend_pvr: YakoglBackend = YakoglBackend {
     name: c"PowerVR BXS (Rogue XE)".as_ptr(),
-    /* the vertex fetch reads float32 only: the GL core converts the rest */
-    native_attrib_formats: 0,
+    /* The vertex fetch is a DMA of dwords: it reads float32 as it lies, and
+     * hands any other source format's raw words to a vertex shader that
+     * decodes them (GLES_ATTRIBF_RAW, issue #29188; Mesa's pvr does the
+     * same, pco_nir_pvi). The GL core converts the rest: client arrays,
+     * and a program whose decoding variant cannot be had. */
+    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_RAW),
     /* the PBE writes an RGBA8888 target as R,G,B,A */
     rt_rgba8888_is_bgra: false,
     /* the TPU walks the chain itself from one base and one stride: the
