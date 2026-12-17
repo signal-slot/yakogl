@@ -26,13 +26,13 @@
 //! all but properties of a bound texture that the driver resolves at draw
 //! time. The compiler owns that layout.
 
+use super::codegen::{RowKind, RowNames};
 use super::store;
 use super::vivante::decode::decode_instr;
 use crate::shaderc::{
     ShcShader, ShcUniform, ShcViv, ShcVivConst, ShcVivIo, SHC_NO_BLEND_CONSTS, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX,
     SHC_VIV_CONST_LITERAL, SHC_VIV_CONST_UNIFORM, SHC_VIV_CONST_UNUSED, SHC_VIV_MAX_IO, SHC_VIV_NO_REG,
 };
-use crate::util::set_name;
 
 /// One dword of the constant register file: what it holds, and the datum that
 /// resolves it (`gc7000-abi.md`, "Uniforms: the constant register file").
@@ -73,7 +73,8 @@ pub struct IoReg<'a> {
     /// Fragment inputs: 0 smooth, 1 noperspective, 2 flat.
     pub interp: u8,
     /// The GLSL name. `link()` pairs the stages on this, so it is not
-    /// decoration — see [`AbiError::NameTooLong`].
+    /// decoration: the record's field keeps 31 bytes of it, and the online
+    /// back end keeps it whole (`codegen::RowNames`, [`assemble_named`]).
     pub name: &'a str,
     /// The GL enum (`GL_FLOAT_VEC4`, ...). The front end's, carried through
     /// for [`ShcShader::attribs`], which `glGetActiveAttrib` reports from.
@@ -344,12 +345,6 @@ pub enum AbiError {
     /// A vertex shader with no `gl_Position`. `VS_OUTPUT` is built with
     /// position first; without one the map is meaningless.
     NoPositionOutput,
-    /// A name the 32-byte field would cut. `link()` pairs the stages by name,
-    /// and two names identical in their first 31 bytes would pair the wrong
-    /// ones and render something plausible. `shaderc::link` already refuses
-    /// such a pair; refusing to *store* one applies the same rule earlier,
-    /// while the full name still exists.
-    NameTooLong { len: usize, max: usize },
     /// `temps` is 0 while the program has inputs. The driver places unread
     /// vertex elements in temporaries **above** the shader's count
     /// (`shader.rs:51-61`), so an under-count aliases a live temporary with an
@@ -371,17 +366,6 @@ pub enum AbiError {
     TempsBelowIo { temps: u16, reg: u8, what: &'static str },
     /// The `keep` arena had no room; `left` bytes remained.
     OutOfMemory { left: usize },
-}
-
-/// The longest name a [`ShcVivIo`] stores, not counting the NUL.
-const NAME_MAX: usize = 31;
-
-fn store_name(field: &mut [core::ffi::c_char; 32], name: &str) -> Result<(), AbiError> {
-    if name.len() > NAME_MAX {
-        return Err(AbiError::NameTooLong { len: name.len(), max: NAME_MAX });
-    }
-    set_name(field, name.as_bytes());
-    Ok(())
 }
 
 /// What `ShcVivIo::slot` counts from for a vertex attribute.
@@ -413,12 +397,17 @@ const VARYING_SLOT_VAR0: u8 = 32;
 /// colour has output rows at all (`select`).
 const FRAG_RESULT_DATA0: u8 = 4;
 
-fn io_list(src: &[IoReg<'_>], base: u8) -> Result<([ShcVivIo; SHC_VIV_MAX_IO], u8), AbiError> {
+fn io_list<'a>(
+    src: &[IoReg<'a>],
+    base: u8,
+    names: &mut RowNames<'a>,
+    kind: RowKind,
+) -> Result<([ShcVivIo; SHC_VIV_MAX_IO], u8), AbiError> {
     if src.len() > SHC_VIV_MAX_IO {
         return Err(AbiError::TooManyIo { got: src.len(), max: SHC_VIV_MAX_IO });
     }
     let mut out = [ShcVivIo::ZERO; SHC_VIV_MAX_IO];
-    for (dst, s) in out.iter_mut().zip(src) {
+    for (i, (dst, s)) in out.iter_mut().zip(src).enumerate() {
         dst.reg = s.reg;
         /* `IoReg::slot` is the GL location; `ShcVivIo::slot` is the compiler's
          * numbering, which counts from a different base per kind. Converted
@@ -427,7 +416,7 @@ fn io_list(src: &[IoReg<'_>], base: u8) -> Result<([ShcVivIo; SHC_VIV_MAX_IO], u
         dst.slot = base.saturating_add(s.slot);
         dst.components = s.components;
         dst.interp = s.interp;
-        store_name(&mut dst.name, s.name)?;
+        names.put(kind, i, &mut dst.name, s.name);
     }
     Ok((out, src.len() as u8))
 }
@@ -471,6 +460,18 @@ fn every_branch_goes_forward(code: &[u32], back_edges: &[usize]) -> Result<(), A
 }
 
 pub fn assemble(p: &VivProgram<'_>, uniforms: &[ShcUniform], uniform_dwords: u16) -> Result<ShcShader, AbiError> {
+    assemble_named(p, uniforms, uniform_dwords).map(|(sh, _)| sh)
+}
+
+/// [`assemble`], with the whole names of the rows it wrote: a name field
+/// holds 31 bytes, and the online back end keeps every longer name next to
+/// the record (`codegen::RowNames`, `ShcNames`).
+pub fn assemble_named<'a>(
+    p: &VivProgram<'a>,
+    uniforms: &[ShcUniform],
+    uniform_dwords: u16,
+) -> Result<(ShcShader, RowNames<'a>), AbiError> {
+    let mut names = RowNames::NONE;
     if p.code.is_empty() {
         return Err(AbiError::CodeEmpty);
     }
@@ -526,9 +527,9 @@ pub fn assemble(p: &VivProgram<'_>, uniforms: &[ShcUniform], uniform_dwords: u16
      * two lists is a varying, so the numbering differs by which side of the
      * vertex stage the list is on. */
     let in_base = if p.stage == SHC_STAGE_VERTEX { VERT_ATTRIB_BASE } else { VARYING_SLOT_VAR0 };
-    let (in_, num_in) = io_list(p.io_in, in_base)?;
+    let (in_, num_in) = io_list(p.io_in, in_base, &mut names, RowKind::VivIn)?;
     let out_base = if p.stage == SHC_STAGE_VERTEX { VARYING_SLOT_VAR0 } else { FRAG_RESULT_DATA0 };
-    let (out, num_out) = io_list(p.io_out, out_base)?;
+    let (out, num_out) = io_list(p.io_out, out_base, &mut names, RowKind::VivOut)?;
 
     let keep = store::keep();
     let oom = |_| AbiError::OutOfMemory { left: store::keep().left() };
@@ -588,7 +589,7 @@ pub fn assemble(p: &VivProgram<'_>, uniforms: &[ShcUniform], uniform_dwords: u16
         if p.io_in.len() > sh.attribs.len() {
             return Err(AbiError::TooManyIo { got: p.io_in.len(), max: sh.attribs.len() });
         }
-        for (dst, io) in sh.attribs.iter_mut().zip(p.io_in) {
+        for (i, (dst, io)) in sh.attribs.iter_mut().zip(p.io_in).enumerate() {
             dst.location = io.slot;
             dst.components = io.components;
             /* The register the code generator actually made the shader read,
@@ -602,7 +603,7 @@ pub fn assemble(p: &VivProgram<'_>, uniforms: &[ShcUniform], uniform_dwords: u16
             /* 0 in all 588 attributes of the offline table. */
             dst.format = 0;
             dst.gl_type = io.gl_type;
-            store_name(&mut dst.name, io.name)?;
+            names.put(RowKind::Attrib, i, &mut dst.name, io.name);
         }
         sh.num_attribs = p.io_in.len() as u8;
     }
@@ -636,7 +637,7 @@ pub fn assemble(p: &VivProgram<'_>, uniforms: &[ShcUniform], uniform_dwords: u16
         (Some(r), true) => r + 1,
         _ => 0,
     };
-    Ok(sh)
+    Ok((sh, names))
 }
 
 #[cfg(test)]
@@ -766,20 +767,21 @@ mod tests {
     }
 
     #[test]
-    fn a_name_the_field_would_cut_is_refused_rather_than_stored() {
-        /* link() pairs the stages by name. Two names identical in their first
-         * 31 bytes pair the wrong ones and draw something plausible;
-         * shaderc::link already refuses such a pair, and refusing to store one
-         * applies the same rule while the full name still exists. */
+    fn a_name_the_field_would_cut_is_kept_whole_beside_the_record() {
+        /* link() pairs the stages by name. The record's field keeps 31
+         * bytes of a longer name (the C view); the whole name comes back
+         * with the record (`assemble_named`), and the online back end keeps
+         * it (`ShcNames`), which the link and the GL core read. */
         let _s = store::test_keep();
         let code = [0u32; 4];
         let long = "v_this_name_is_thirty_two_chars_";
         assert_eq!(long.len(), 32);
-        assert_eq!(err(&fs(&code, &[io(long, 1)], &[])), AbiError::NameTooLong { len: 32, max: 31 });
-
-        let ok = "v_this_name_is_thirty_one_chars";
-        assert_eq!(ok.len(), 31, "the longest the field stores");
-        assert!(assemble(&fs(&code, &[io(ok, 1)], &[]), &[], 0).is_ok());
+        let inputs = [io(long, 1)];
+        let program = fs(&code, &inputs, &[]);
+        let (sh, names) = assemble_named(&program, &[], 0).expect("a long name is stored");
+        assert_eq!(names.viv_in[0], long, "whole");
+        let field = crate::util::name_bytes(&sh.viv.in_[0].name);
+        assert_eq!(field, &long.as_bytes()[..31], "the field holds its first 31 bytes");
     }
 
     #[test]

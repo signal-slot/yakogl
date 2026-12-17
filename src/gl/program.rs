@@ -22,16 +22,18 @@ use core::iter::Peekable;
 
 use super::consts::*;
 use super::context::{
-    self, gl_trace, obj_index, obj_name, GlContext, GlProgram, CAP_COMBINED_TEXTURE_UNITS, CAP_SAMPLERS,
-    CAP_TEXTURE_UNITS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS, OBJ_PROGRAM,
+    self, gl_trace, obj_index, obj_name, GlAttribBind, GlContext, GlProgram, CAP_COMBINED_TEXTURE_UNITS, CAP_SAMPLERS,
+    CAP_TEXTURE_UNITS, MAX_ATTRIB_BINDS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS,
+    OBJ_PROGRAM,
 };
 use super::draw;
+use super::heap_name::{self, HeapName};
 use super::refusal::{self, Refused};
 use super::shader::{self, copy_out_text, log_text, INFO_LOG_SIZE};
 use super::types::*;
 use crate::backend::GlesDraw;
 use crate::shaderc::{
-    self, packing, ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcShader, ShcUniform, SHC_ATTRIB_NO_LOCATION,
+    self, packing, ShcAttribBinding, ShcAttribMap, ShcShader, ShcUniform, SHC_ATTRIB_NO_LOCATION,
     SHC_MAX_DECLARED_ATTRIBS, SHC_UNIFORM_NO_BLOCK,
 };
 use crate::util::{self, Bytes, CStrWriter, Global};
@@ -171,7 +173,12 @@ struct ProgState {
     /// location have one row between them. A heap block (`util::malloc`),
     /// null when not relinked or when the compile did not describe its
     /// declared attributes (`gl_type` 0), in which case the rows answer.
-    active_attribs: [[*mut ShcAttribMap; MAX_PROGRAMS]; MAX_CONTEXTS],
+    active_attribs: [[*mut ActiveAttribs; MAX_PROGRAMS]; MAX_CONTEXTS],
+    /// glBindAttribLocation's names the 32-byte `GlAttribBind::name` field
+    /// cannot hold whole, by bind index ([`Binds`]): a heap block
+    /// (`util::malloc`) of [`MAX_ATTRIB_BINDS`] names, null while the
+    /// program has no such name.
+    bind_longs: [[*mut [HeapName; MAX_ATTRIB_BINDS]; MAX_PROGRAMS]; MAX_CONTEXTS],
     /// Bring-up: names an application asked for that the program does not
     /// have, still to be logged (see [`glGetUniformLocation`]); `!started`
     /// means the budget has not been handed out yet.
@@ -1085,6 +1092,7 @@ pub unsafe extern "C" fn glCreateProgram() -> GLuint {
             st.validated[c.group as usize][h] = false;
             st.tf_varyings[c.group as usize][h] = 0;
             st.binary_retrievable[c.group as usize][h] = false;
+            drop_bind_longs(&mut st.bind_longs[c.group as usize][h]);
             super::tf::program_reset(c.group, obj_name(h, OBJ_PROGRAM));
             return obj_name(h, OBJ_PROGRAM);
         }
@@ -1466,12 +1474,14 @@ fn is_matrix_type(gl_type: u16) -> bool {
     )
 }
 
-/// Two reflection rows that are columns of one matrix attribute. The matrix
-/// TYPE is part of the test, not the name alone: `shc_attrib.name` is 32 bytes,
-/// so two longer names truncate to the same text, and those are two attributes
-/// rather than one attribute's columns.
-fn same_matrix_attrib(a: &ShcAttrib, b: &ShcAttrib) -> bool {
-    is_matrix_type(a.gl_type) && a.gl_type == b.gl_type && util::name_bytes(&a.name) == util::name_bytes(&b.name)
+/// Two reflection rows of the program's vertex shader, `i` and `j`, that are
+/// columns of one matrix attribute: a matrix type, and one whole name
+/// (`shaderc::attrib_name`).
+fn same_matrix_attrib(p: &GlProgram, i: usize, j: usize) -> bool {
+    let (a, b) = (&p.rvs.attribs[i], &p.rvs.attribs[j]);
+    is_matrix_type(a.gl_type)
+        && a.gl_type == b.gl_type
+        && shaderc::attrib_name(&p.rvs, i) == shaderc::attrib_name(&p.rvs, j)
 }
 
 /// The lowest location among the reflection rows that are columns of `a`.
@@ -1484,16 +1494,16 @@ fn same_matrix_attrib(a: &ShcAttrib, b: &ShcAttrib) -> bool {
 /// N rows where GL has one attribute: the one at the lowest location, and the
 /// rest are its further columns. Every attribute of every other type is a
 /// single row, for which this returns that row's own location.
-fn attrib_base_location(p: &GlProgram, a: &ShcAttrib) -> u8 {
+fn attrib_base_location(p: &GlProgram, i: usize) -> u8 {
     let n = (p.rvs.num_attribs as usize).min(p.rvs.attribs.len());
-    p.rvs.attribs[..n].iter().filter(|o| same_matrix_attrib(a, o)).map(|o| o.location).min().unwrap_or(a.location)
+    let own = p.rvs.attribs[i].location;
+    (0..n).filter(|&j| same_matrix_attrib(p, i, j)).map(|j| p.rvs.attribs[j].location).min().unwrap_or(own)
 }
 
 /// Which column of its attribute the reflection row `i` is: 0 for an ordinary
 /// attribute and for a matrix's first column, 1.. for the rest.
 fn attrib_column(p: &GlProgram, i: usize) -> u8 {
-    let a = &p.rvs.attribs[i];
-    a.location.saturating_sub(attrib_base_location(p, a))
+    p.rvs.attribs[i].location.saturating_sub(attrib_base_location(p, i))
 }
 
 /// Whether reflection row `i` is the attribute GL enumerates, rather than a
@@ -1546,29 +1556,48 @@ fn attribs_unfit(log: &mut [u8; INFO_LOG_SIZE], detail: core::fmt::Arguments<'_>
 /// the source itself.
 struct ExplicitAttribs {
     count: usize,
+    /// Each input's name: the field, and the whole name on the heap when
+    /// the field cannot hold it ([`heap_name::keep`]).
     name: [[c_char; 32]; SHC_MAX_DECLARED_ATTRIBS],
+    long: [HeapName; SHC_MAX_DECLARED_ATTRIBS],
     location: [u8; SHC_MAX_DECLARED_ATTRIBS],
+    /// A name the heap had no room to keep: the link fails rather than
+    /// lose a qualifier.
+    out_of_memory: bool,
 }
 
 impl ExplicitAttribs {
     const NONE: ExplicitAttribs = ExplicitAttribs {
         count: 0,
         name: [[0; 32]; SHC_MAX_DECLARED_ATTRIBS],
+        long: [HeapName::NONE; SHC_MAX_DECLARED_ATTRIBS],
         location: [0; SHC_MAX_DECLARED_ATTRIBS],
+        out_of_memory: false,
     };
 
     fn is_empty(&self) -> bool {
         self.count == 0
     }
 
+    /// Input `i`'s whole name.
+    fn name(&self, i: usize) -> &[u8] {
+        heap_name::whole(&self.name[i], &self.long[i])
+    }
+
     /// The qualifier's location for the input `name`, if it has one.
     fn get(&self, name: &[u8]) -> Option<u8> {
-        (0..self.count).find(|&i| util::name_bytes(&self.name[i]) == name).map(|i| self.location[i])
+        (0..self.count).find(|&i| self.name(i) == name).map(|i| self.location[i])
     }
 
     fn push(&mut self, name: &[u8], location: u32) {
-        if self.count < self.name.len() && name.len() < 32 && location <= u8::MAX as u32 {
-            util::set_name(&mut self.name[self.count], name);
+        if self.count < self.name.len() && location <= u8::MAX as u32 {
+            match heap_name::keep(&mut self.name[self.count], name) {
+                Ok(long) => self.long[self.count] = long,
+                Err(()) => {
+                    self.out_of_memory = true;
+                    return;
+                }
+            }
             self.location[self.count] = location as u8;
             self.count += 1;
         }
@@ -1618,6 +1647,14 @@ impl ExplicitAttribs {
             }
         }
         out
+    }
+}
+
+impl Drop for ExplicitAttribs {
+    fn drop(&mut self) {
+        for l in self.long.iter_mut() {
+            l.free();
+        }
     }
 }
 
@@ -1854,14 +1891,112 @@ fn check_output_tokens<'t>(
 /// location; reflect.rs) have one row between them. The map built from the
 /// rows then lacks the other, and compiling again with it would be refused;
 /// that shader keeps the placement the compile decided.
-fn layout_differs(p: &GlProgram, map: &ShcAttribMap) -> bool {
+fn layout_differs(p: &GlProgram, layout: &Layout<'_>) -> bool {
     let n = (p.rvs.num_attribs as usize).min(p.rvs.attribs.len());
-    let base = |d: &ShcAttribBinding| {
-        let name = util::name_bytes(&d.name);
-        p.rvs.attribs[..n].iter().filter(|a| util::name_bytes(&a.name) == name).map(|a| a.location).min()
+    let base = |k: usize| {
+        let name = layout.names[k];
+        (0..n).filter(|&i| shaderc::attrib_name(&p.rvs, i) == name).map(|i| p.rvs.attribs[i].location).min()
     };
-    let mut active = map.b[..map.count as usize].iter().filter(|d| attrib_is_active(d));
-    active.clone().all(|d| base(d).is_some()) && active.any(|d| base(d).is_some_and(|b| b != d.location))
+    let map = &layout.map;
+    let mut active = (0..map.count as usize).filter(|&k| attrib_is_active(&map.b[k]));
+    active.clone().all(|k| base(k).is_some()) && active.any(|k| base(k).is_some_and(|b| b != map.b[k].location))
+}
+
+/// The link's attribute layout ([`attrib_layout`]): the map, each entry's
+/// whole name (`names[k]` names `map.b[k]`: the vertex shader's own, through
+/// `shaderc::declared_name` / `attrib_name`), and whether two entries alias.
+struct Layout<'v> {
+    map: ShcAttribMap,
+    names: [&'v [u8]; SHC_MAX_DECLARED_ATTRIBS],
+    aliases: bool,
+}
+
+/// glBindAttribLocation's names of a program, whole: bind `i`'s name is the
+/// `GlAttribBind::name` field, or `longs[i]` when the field cannot hold it
+/// ([`ProgState::bind_longs`]).
+pub(super) fn bind_name<'a>(binds: &'a [GlAttribBind], longs: &'a [HeapName], i: usize) -> &'a [u8] {
+    heap_name::whole(&binds[i].name, longs.get(i).unwrap_or(&HeapName::NONE))
+}
+
+/// The index the last glBindAttribLocation of `name` gave, if any.
+fn bound_index(p: &GlProgram, longs: &[HeapName], name: &[u8]) -> Option<u8> {
+    let binds = &p.attrib_binds[..(p.num_attrib_binds as usize).min(MAX_ATTRIB_BINDS)];
+    (0..binds.len()).rev().find(|&i| bind_name(binds, longs, i) == name).map(|i| binds[i].index)
+}
+
+/// The long bind names of `program` ([`ProgState::bind_longs`]); empty when
+/// every name fits its field.
+pub(super) fn bind_longs(group: usize, program: GLuint) -> &'static [HeapName] {
+    // SAFETY: single-threaded by contract; a plain read of the slot.
+    let b = unsafe { STATE.get() }.bind_longs[group][obj_index(program)];
+    if b.is_null() {
+        return &[];
+    }
+    // SAFETY: a live block owned by the slot until the program goes away.
+    unsafe { &*b }
+}
+
+/// Free a program's long bind names.
+fn drop_bind_longs(slot: &mut *mut [HeapName; MAX_ATTRIB_BINDS]) {
+    let b = core::mem::replace(slot, core::ptr::null_mut());
+    if !b.is_null() {
+        // SAFETY: the block `set_bind_name` took from util::malloc, owned by
+        // this slot only; each name is freed once, then the block.
+        unsafe {
+            for n in (*b).iter_mut() {
+                n.free();
+            }
+            util::free(b as *mut core::ffi::c_void);
+        }
+    }
+}
+
+/// The long bind names of `program`, taken out of its slot (null when it
+/// has none): a program binary's load links with the binary's bindings and
+/// gives the program's own back with [`put_bind_longs`].
+#[cfg(not(feature = "report-es2"))]
+pub(super) fn take_bind_longs(group: usize, program: GLuint) -> *mut [HeapName; MAX_ATTRIB_BINDS] {
+    // SAFETY: single-threaded by contract; taken for this call only.
+    core::mem::replace(&mut unsafe { STATE.get() }.bind_longs[group][obj_index(program)], core::ptr::null_mut())
+}
+
+/// Give `program` back the long bind names [`take_bind_longs`] took; the
+/// ones in the slot now are freed.
+#[cfg(not(feature = "report-es2"))]
+pub(super) fn put_bind_longs(group: usize, program: GLuint, longs: *mut [HeapName; MAX_ATTRIB_BINDS]) {
+    // SAFETY: single-threaded by contract; taken for this call only.
+    let slot = &mut unsafe { STATE.get() }.bind_longs[group][obj_index(program)];
+    drop_bind_longs(slot);
+    *slot = longs;
+}
+
+/// Bind `i` of `program` named `name`: the field, and the whole name on the
+/// heap when the field cannot hold it. Err(()) when the heap has no room.
+pub(super) fn set_bind_name(group: usize, program: GLuint, p: &mut GlProgram, i: usize, name: &[u8]) -> Result<(), ()> {
+    // SAFETY: single-threaded by contract; taken for this call only.
+    let slot = &mut unsafe { STATE.get() }.bind_longs[group][obj_index(program)];
+    let mut long = heap_name::keep(&mut p.attrib_binds[i].name, name)?;
+    if slot.is_null() && long.is_none() {
+        return Ok(());
+    }
+    if slot.is_null() {
+        // SAFETY: a plain heap block of MAX_ATTRIB_BINDS names, freed by
+        // drop_bind_longs.
+        let b = unsafe { util::malloc(core::mem::size_of::<[HeapName; MAX_ATTRIB_BINDS]>()) }
+            as *mut [HeapName; MAX_ATTRIB_BINDS];
+        if b.is_null() {
+            long.free();
+            return Err(());
+        }
+        // SAFETY: a fresh block of the array's size and alignment (malloc's).
+        unsafe { b.write([HeapName::NONE; MAX_ATTRIB_BINDS]) };
+        *slot = b;
+    }
+    // SAFETY: the slot's live block.
+    let names = unsafe { &mut **slot };
+    names[i].free();
+    names[i] = long;
+    Ok(())
 }
 
 /// Every attribute the vertex shader `vs` declares, with the location the link
@@ -1870,36 +2005,41 @@ fn layout_differs(p: &GlProgram, map: &ShcAttribMap) -> bool {
 /// the shader gives it `layout(location = N)`: that wins (`explicit`); an
 /// unbound one the lowest run of free locations, in declaration order. Err
 /// (with a log line) when an unbound attribute finds no room.
-fn attrib_layout(
+fn attrib_layout<'v>(
     p: &GlProgram,
-    vs: &ShcShader,
+    longs: &[HeapName],
+    vs: &'v ShcShader,
     explicit: &ExplicitAttribs,
     log: &mut [u8; INFO_LOG_SIZE],
-) -> Result<(ShcAttribMap, bool), ()> {
+) -> Result<Layout<'v>, ()> {
     let mut map = ShcAttribMap::ZERO;
+    let mut names: [&'v [u8]; SHC_MAX_DECLARED_ATTRIBS] = [&[]; SHC_MAX_DECLARED_ATTRIBS];
     /* the declared attributes: the compile's own list when it left the
      * layout to the link, else its rows (a matrix is one row per column,
-     * all under its name) */
+     * all under its name); every name whole (`shaderc::declared_name`,
+     * `attrib_name`), and an entry whose name its field cannot hold names
+     * its declaration (`decl`), which the back end finds it by */
     let n = if vs.layout_at_link != 0 && !vs.declared.is_null() {
-        // SAFETY: the compile's list of num_declared entries, kept with the shader.
-        let declared = unsafe { core::slice::from_raw_parts(vs.declared, vs.num_declared as usize) };
-        for (d, s) in map.b.iter_mut().zip(declared) {
+        let declared = shaderc::declared(vs);
+        for (i, (d, s)) in map.b.iter_mut().zip(declared).enumerate() {
             *d = ShcAttribBinding { location: SHC_ATTRIB_NO_LOCATION, ..*s };
+            names[i] = shaderc::declared_name(vs, i);
         }
         declared.len().min(SHC_MAX_DECLARED_ATTRIBS)
     } else {
-        let rows = &vs.attribs[..(vs.num_attribs as usize).min(vs.attribs.len())];
+        let rows = (vs.num_attribs as usize).min(vs.attribs.len());
         let mut n = 0;
-        for a in rows {
-            let name = util::name_bytes(&a.name);
-            if map.b[..n].iter().any(|d| util::name_bytes(&d.name) == name) {
+        for i in 0..rows {
+            let a = &vs.attribs[i];
+            let name = shaderc::attrib_name(vs, i);
+            if names[..n].contains(&name) {
                 continue;
             }
             /* a back end that lists a matrix as one row (the Mali,
              * gl/draw.rs `vertex_inputs` splits it) has its columns in the
              * type: a mat2 bound to 1 takes 1 and 2, and a vec4 bound to 2
              * aliases its column 1 */
-            let rows_of = rows.iter().filter(|o| util::name_bytes(&o.name) == name).count();
+            let rows_of = (0..rows).filter(|&o| shaderc::attrib_name(vs, o) == name).count();
             let columns = rows_of.max(gl_type_shape(a.gl_type).0);
             /* a row is an attribute the shader reads */
             map.b[n] = ShcAttribBinding {
@@ -1908,7 +2048,9 @@ fn attrib_layout(
                 columns: columns as u8,
                 gl_type: a.gl_type,
                 active: 1,
+                decl: shaderc::attrib_decl(vs, i),
             };
+            names[n] = name;
             n += 1;
         }
         n
@@ -1919,12 +2061,8 @@ fn attrib_layout(
     let mut aliases = false;
     /* an attribute the shader never reads is not active (ES 2.0 2.10.4):
      * it takes no location and aliases nothing, bound or not */
-    for d in map.b[..n].iter_mut().filter(|d| attrib_is_active(d)) {
-        let bound = p.attrib_binds[..p.num_attrib_binds as usize]
-            .iter()
-            .rfind(|b| util::name_bytes(&b.name) == util::name_bytes(&d.name));
-        let at = explicit.get(util::name_bytes(&d.name)).or(bound.map(|b| b.index));
-        if let Some(at) = at {
+    for (d, name) in map.b[..n].iter_mut().zip(names).filter(|(d, _)| attrib_is_active(d)) {
+        if let Some(at) = explicit.get(name).or(bound_index(p, longs, name)) {
             d.location = at;
             let end = (at as usize + d.columns.max(1) as usize).min(LOCS);
             for t in taken.iter_mut().take(end).skip(at as usize) {
@@ -1933,19 +2071,19 @@ fn attrib_layout(
             }
         }
     }
-    for d in map.b[..n].iter_mut().filter(|d| d.location == SHC_ATTRIB_NO_LOCATION && attrib_is_active(d)) {
+    for (d, name) in map.b[..n].iter_mut().zip(names) {
+        if d.location != SHC_ATTRIB_NO_LOCATION || !attrib_is_active(d) {
+            continue;
+        }
         let cols = d.columns.max(1) as usize;
         let Some(l) = (0..=LOCS.saturating_sub(cols)).find(|&l| taken[l..l + cols].iter().all(|t| !t)) else {
-            attribs_unfit(
-                log,
-                format_args!("no {cols} free location(s) left for '{}'", Bytes(util::name_bytes(&d.name))),
-            );
+            attribs_unfit(log, format_args!("no {cols} free location(s) left for '{}'", Bytes(name)));
             return Err(());
         };
         d.location = l as u8;
         taken[l..l + cols].iter_mut().for_each(|t| *t = true);
     }
-    Ok((map, aliases))
+    Ok(Layout { map, names, aliases })
 }
 
 /// A declared attribute the shader reads. One whose compile did not describe
@@ -1957,24 +2095,35 @@ fn attrib_is_active(d: &ShcAttribBinding) -> bool {
 /// The link-time attribute layout (SHADERC_NOTES.md): when the vertex
 /// shader's compile left its inputs to the link (`layout_at_link`) or the
 /// bindings alias, compile it again with the layout and make that the
-/// program's vertex shader. Ok(Some(the map it used)) when it did; Err after writing the link
+/// program's vertex shader. Ok(Some(its active attributes)) when it did; Err after writing the link
 /// error (the compiler's own log included).
 fn link_attrib_layout(
+    group: usize,
+    program: GLuint,
     p: &mut GlProgram,
     vs_src: *const c_char,
     explicit: &ExplicitAttribs,
     log: &mut [u8; INFO_LOG_SIZE],
-) -> Result<Option<ShcAttribMap>, LinkFailure> {
+) -> Result<Option<Option<ActiveAttribs>>, LinkFailure> {
     let deferred = p.rvs.layout_at_link != 0;
-    let (map, aliases) = attrib_layout(p, &p.rvs, explicit, log).map_err(|()| LinkFailure::Error)?;
+    if explicit.out_of_memory {
+        write_log(log, format_args!("link error: out of memory for an attribute's name"));
+        return Err(LinkFailure::Refused(-util::ENOMEM));
+    }
+    let longs = bind_longs(group, program);
+    let layout = attrib_layout(p, longs, &p.rvs, explicit, log).map_err(|()| LinkFailure::Error)?;
     /* A shader with layout(location) qualifiers has its unqualified inputs
      * counted on from the qualified ones by the compiler, which may land on a
      * location a later qualifier or a binding takes: the layout is decided
      * here whenever it differs from what the compile placed. */
-    let moved = !explicit.is_empty() && layout_differs(p, &map);
-    if !deferred && !aliases && !moved {
+    let moved = !explicit.is_empty() && layout_differs(p, &layout);
+    if !deferred && !layout.aliases && !moved {
         return Ok(None);
     }
+    /* the active attributes with their whole names, kept before the relink
+     * replaces the shader the names are read from */
+    let kept = active_entries(&layout);
+    let map = layout.map;
     let Some(relink) = shaderc::backend().and_then(|b| b.compile_vs_linked) else {
         if deferred {
             write_log(
@@ -2022,7 +2171,7 @@ fn link_attrib_layout(
     }
     shaderc::release_shader(&p.rvs);
     p.rvs = out;
-    Ok(Some(map))
+    Ok(Some(kept))
 }
 
 /// The program's vertex shader for its fragment shader: `compile_vs_linked`
@@ -2068,33 +2217,81 @@ fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_
     }
 }
 
-/// The active entries of a link's attribute map, in declaration order, or
+/// The active attributes of a relinked program, in declaration order: the
+/// link's map entries and each one's whole name, kept on the heap when its
+/// 32-byte field cannot hold it.
+pub(super) struct ActiveAttribs {
+    pub map: ShcAttribMap,
+    long: [HeapName; SHC_MAX_DECLARED_ATTRIBS],
+}
+
+impl ActiveAttribs {
+    /// Entry `k`'s whole name.
+    pub fn name(&self, k: usize) -> &[u8] {
+        heap_name::whole(&self.map.b[k].name, &self.long[k])
+    }
+
+    pub fn len(&self) -> usize {
+        (self.map.count as usize).min(self.map.b.len())
+    }
+}
+
+impl Drop for ActiveAttribs {
+    fn drop(&mut self) {
+        for l in self.long.iter_mut() {
+            l.free();
+        }
+    }
+}
+
+/// The active entries of a link's attribute layout, in declaration order, or
 /// None when the compile did not describe its declared attributes (an entry
-/// with no `gl_type`): then the record's rows answer, as before the fields.
-fn active_entries(map: &ShcAttribMap) -> Option<ShcAttribMap> {
+/// with no `gl_type`) or the heap has no room for a long name: then the
+/// record's rows answer, as before the fields; they read whole names too
+/// (`shaderc::attrib_name`).
+fn active_entries(layout: &Layout<'_>) -> Option<ActiveAttribs> {
+    let map = &layout.map;
     let all = &map.b[..(map.count as usize).min(map.b.len())];
     if all.iter().any(|d| d.gl_type == 0) {
         return None;
     }
-    let mut out = ShcAttribMap::ZERO;
-    for d in all.iter().filter(|d| d.active != 0) {
-        out.b[out.count as usize] = *d;
-        out.count += 1;
+    let mut out = ActiveAttribs { map: ShcAttribMap::ZERO, long: [HeapName::NONE; SHC_MAX_DECLARED_ATTRIBS] };
+    for (d, name) in all.iter().zip(layout.names).filter(|(d, _)| d.active != 0) {
+        let k = out.map.count as usize;
+        out.map.b[k] = *d;
+        out.long[k] = heap_name::keep(&mut out.map.b[k].name, name).ok()?;
+        out.map.count += 1;
     }
     Some(out)
 }
 
+/// Keep `active` as the program's active attributes (`active_attribs`); when
+/// the heap has no room the record's rows answer.
+fn keep_active_attribs(slot: &mut *mut ActiveAttribs, active: ActiveAttribs) {
+    // SAFETY: a plain heap block for one value, freed by drop_active_attribs.
+    let m = unsafe { util::malloc(core::mem::size_of::<ActiveAttribs>()) } as *mut ActiveAttribs;
+    if !m.is_null() {
+        // SAFETY: m is a fresh block of the value's size and alignment (malloc's).
+        unsafe { m.write(active) };
+        *slot = m;
+    }
+}
+
 /// Let go of a program's copy of its active attributes (`active_attribs`).
-fn drop_active_attribs(slot: &mut *mut ShcAttribMap) {
+fn drop_active_attribs(slot: &mut *mut ActiveAttribs) {
     let m = core::mem::replace(slot, core::ptr::null_mut());
     if !m.is_null() {
-        // SAFETY: from util::malloc in glLinkProgram, owned by this slot only.
-        unsafe { util::free(m as *mut core::ffi::c_void) };
+        // SAFETY: from keep_active_attribs, owned by this slot only: its
+        // names are freed by its Drop, then the block.
+        unsafe {
+            core::ptr::drop_in_place(m);
+            util::free(m as *mut core::ffi::c_void);
+        }
     }
 }
 
 /// The active attributes of a relinked program (`ProgState::active_attribs`).
-fn relinked_attribs(group: usize, program: GLuint) -> Option<&'static ShcAttribMap> {
+fn relinked_attribs(group: usize, program: GLuint) -> Option<&'static ActiveAttribs> {
     // SAFETY: single-threaded by contract; a plain read of the slot.
     let m = unsafe { STATE.get() }.active_attribs[group][obj_index(program)];
     // SAFETY: a live block owned by the slot until the next link or delete.
@@ -2106,19 +2303,25 @@ fn relinked_attribs(group: usize, program: GLuint) -> Option<&'static ShcAttribM
 /// An input with `layout(location = N)` (`explicit`) ignores the binding.
 /// A VS input location beyond the 16-entry table fails the link: the C read
 /// `attrib_app_index[location]` past the array for it.
-fn build_attrib_indices(p: &mut GlProgram, explicit: &ExplicitAttribs, log: &mut [u8; INFO_LOG_SIZE]) -> i32 {
+fn build_attrib_indices(
+    p: &mut GlProgram,
+    longs: &[HeapName],
+    explicit: &ExplicitAttribs,
+    log: &mut [u8; INFO_LOG_SIZE],
+) -> i32 {
     for (i, a) in p.attrib_app_index.iter_mut().enumerate() {
         *a = i as u8;
     }
     let num_attribs = (p.rvs.num_attribs as usize).min(p.rvs.attribs.len());
     for i in 0..num_attribs {
         let a = p.rvs.attribs[i];
+        let name = shaderc::attrib_name(&p.rvs, i);
         if a.location as usize >= p.attrib_app_index.len() {
             write_log(
                 log,
                 format_args!(
                     "link error: attribute '{}' has location {}, beyond the {} vertex inputs",
-                    Bytes(util::name_bytes(&a.name)),
+                    Bytes(name),
                     a.location,
                     p.attrib_app_index.len()
                 ),
@@ -2133,10 +2336,9 @@ fn build_attrib_indices(p: &mut GlProgram, explicit: &ExplicitAttribs, log: &mut
          * Giving every column the same index would make them collide with
          * each other and fail the link below. */
         let column = attrib_column(p, i);
-        let qualified = explicit.get(util::name_bytes(&a.name)).is_some();
-        for b in p.attrib_binds[..p.num_attrib_binds as usize].iter().filter(|_| !qualified) {
-            if util::name_bytes(&b.name) == util::name_bytes(&a.name) {
-                app = b.index.saturating_add(column);
+        if explicit.get(name).is_none() {
+            if let Some(index) = bound_index(p, longs, name) {
+                app = index.saturating_add(column);
             }
         }
         if app as usize >= p.attrib_app_index.len() {
@@ -2144,7 +2346,7 @@ fn build_attrib_indices(p: &mut GlProgram, explicit: &ExplicitAttribs, log: &mut
                 log,
                 format_args!(
                     "link error: attribute '{}' is bound to index {}, beyond the {} vertex inputs",
-                    Bytes(util::name_bytes(&a.name)),
+                    Bytes(name),
                     app,
                     p.attrib_app_index.len()
                 ),
@@ -2408,20 +2610,14 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
     // SAFETY: a shader object's NUL-terminated copy of its source, or null.
     st.es300[ctx][obj_index(program)] =
         !crate::REPORT_ES2 && !vs_src.is_null() && is_glsl_es300(unsafe { util::cstr_bytes(vs_src) });
-    match link_attrib_layout(p, vs_src, &explicit, log)? {
+    match link_attrib_layout(ctx, program, p, vs_src, &explicit, log)? {
         /* the vertex shader for the fragment shader (with a map, the
          * attribute relink's call carried the fragment shader already) */
         None => link_vs_for_fs(p, vs_src, log)?,
-        Some(map) => {
+        Some(active) => {
             st.relinked[ctx][obj_index(program)] = true;
-            if let Some(active) = active_entries(&map) {
-                // SAFETY: a plain heap block for one map, freed by drop_active_attribs.
-                let m = unsafe { util::malloc(core::mem::size_of::<ShcAttribMap>()) } as *mut ShcAttribMap;
-                if !m.is_null() {
-                    // SAFETY: m is a fresh block of the map's size and alignment (malloc's).
-                    unsafe { m.write(active) };
-                    st.active_attribs[ctx][obj_index(program)] = m;
-                }
+            if let Some(active) = active {
+                keep_active_attribs(&mut st.active_attribs[ctx][obj_index(program)], active);
             }
         }
     }
@@ -2461,7 +2657,7 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
     if build_blocks(p, blocks, log) != 0 {
         return Err(LinkFailure::Error);
     }
-    if build_attrib_indices(p, &explicit, log) != 0 {
+    if build_attrib_indices(p, bind_longs(ctx, program), &explicit, log) != 0 {
         return Err(LinkFailure::Error);
     }
     /* the built table becomes the program's range of the context's pool */
@@ -2495,6 +2691,7 @@ unsafe fn destroy_program(c: &mut GlContext, program: GLuint) {
     st.relinked[c.group as usize][obj_index(program)] = false;
     st.es300[c.group as usize][obj_index(program)] = false;
     drop_active_attribs(&mut st.active_attribs[c.group as usize][obj_index(program)]);
+    drop_bind_longs(&mut st.bind_longs[c.group as usize][obj_index(program)]);
     super::tf::program_reset(c.group, program);
     let (vs, fs) = (c.objs().programs[obj_index(program)].vs, c.objs().programs[obj_index(program)].fs);
     c.objs().programs[obj_index(program)].free_uniforms();
@@ -3486,7 +3683,7 @@ pub unsafe extern "C" fn glGetProgramiv(program: GLuint, pname: GLenum, params: 
         GL_ACTIVE_ATTRIBUTES => {
             /* The columns of a matrix attribute are one attribute. */
             if let (true, Some(m)) = (p.linked, rel) {
-                m.count as GLint
+                m.len() as GLint
             } else if p.linked {
                 (0..(p.rvs.num_attribs as usize).min(p.rvs.attribs.len())).filter(|&i| attrib_is_whole(p, i)).count()
                     as GLint
@@ -3519,14 +3716,16 @@ pub unsafe extern "C" fn glGetProgramiv(program: GLuint, pname: GLenum, params: 
                 .max();
             longest.map_or(0, |n| n as GLint + 1)
         }
-        GL_ACTIVE_ATTRIBUTE_MAX_LENGTH if p.linked && rel.is_some() => {
-            let m = rel.unwrap_or(&ShcAttribMap::ZERO);
-            let longest = m.b[..m.count as usize].iter().map(|d| util::name_bytes(&d.name).len()).max();
-            longest.map_or(0, |n| n as GLint + 1)
-        }
         GL_ACTIVE_ATTRIBUTE_MAX_LENGTH => {
-            let n = if p.linked { (p.rvs.num_attribs as usize).min(p.rvs.attribs.len()) } else { 0 };
-            let longest = (0..n).map(|i| util::name_bytes(&p.rvs.attribs[i].name).len()).max();
+            /* the whole names, as glGetActiveAttrib gives them */
+            let longest = match (p.linked, rel) {
+                (false, _) => None,
+                (true, Some(m)) => (0..m.len()).map(|k| m.name(k).len()).max(),
+                (true, None) => {
+                    let n = (p.rvs.num_attribs as usize).min(p.rvs.attribs.len());
+                    (0..n).map(|i| shaderc::attrib_name(&p.rvs, i).len()).max()
+                }
+            };
             longest.map_or(0, |n| n as GLint + 1)
         }
         GL_TRANSFORM_FEEDBACK_BUFFER_MODE
@@ -3571,17 +3770,6 @@ pub unsafe extern "C" fn glGetProgramInfoLog(
     copy_out_text(log_text(log), bufSize, length, infoLog);
 }
 
-/// `strncmp(field, s, sizeof(field)) == 0` for a fixed-size name field.
-fn field_matches(field: &[c_char], s: &[u8]) -> bool {
-    let name = util::name_bytes(field);
-    if name.len() == field.len() {
-        /* no NUL in the field: the comparison stops at its end */
-        s.len() >= name.len() && &s[..name.len()] == name
-    } else {
-        s == name
-    }
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn glGetAttribLocation(program: GLuint, name: *const GLchar) -> GLint {
     gl_trace!(glGetAttribLocation);
@@ -3606,16 +3794,13 @@ pub unsafe extern "C" fn glGetAttribLocation(program: GLuint, name: *const GLcha
     /* a relinked program: its active names at the locations the link
      * decided, whether or not the record kept a row for them */
     if let Some(m) = relinked_attribs(c.group as usize, program) {
-        return m.b[..m.count as usize]
-            .iter()
-            .find(|d| field_matches(&d.name, name))
-            .map_or(-1, |d| d.location as GLint);
+        return (0..m.len()).find(|&k| m.name(k) == name).map_or(-1, |k| m.map.b[k].location as GLint);
     }
-    for a in &p.rvs.attribs[..(p.rvs.num_attribs as usize).min(p.rvs.attribs.len())] {
-        if field_matches(&a.name, name) {
+    for i in 0..(p.rvs.num_attribs as usize).min(p.rvs.attribs.len()) {
+        if shaderc::attrib_name(&p.rvs, i) == name {
             /* A matrix attribute is several rows; GL says its location is the
              * first of them, and the application binds each column itself. */
-            let base = attrib_base_location(p, a) as usize;
+            let base = attrib_base_location(p, i) as usize;
             if base < p.attrib_app_index.len() {
                 return p.attrib_app_index[base] as GLint;
             }
@@ -3625,8 +3810,8 @@ pub unsafe extern "C" fn glGetAttribLocation(program: GLuint, name: *const GLcha
      * that shares its location's row is where it was bound */
     // SAFETY: single-threaded by contract; a plain read of the flag.
     if unsafe { STATE.get() }.relinked[c.group as usize][obj_index(program)] {
-        if let Some(b) = p.attrib_binds[..p.num_attrib_binds as usize].iter().rfind(|b| field_matches(&b.name, name)) {
-            return b.index as GLint;
+        if let Some(index) = bound_index(p, bind_longs(c.group as usize, program), name) {
+            return index as GLint;
         }
     }
     -1
@@ -3657,18 +3842,26 @@ pub unsafe extern "C" fn glBindAttribLocation(program: GLuint, index: GLuint, na
         return;
     }
 
+    let group = c.group as usize;
     let p = &mut c.objs().programs[obj_index(program)];
-    let binds = p.num_attrib_binds as usize;
-    if let Some(b) = p.attrib_binds[..binds].iter_mut().find(|b| field_matches(&b.name, name)) {
-        b.index = index as u8;
+    let binds = (p.num_attrib_binds as usize).min(MAX_ATTRIB_BINDS);
+    /* the whole name: a field holds 31 bytes, a longer name is kept on the
+     * heap beside it (`set_bind_name`) */
+    let longs = bind_longs(group, program);
+    if let Some(i) = (0..binds).find(|&i| bind_name(&p.attrib_binds, longs, i) == name) {
+        p.attrib_binds[i].index = index as u8;
         return;
     }
     /* a name beyond what can be kept: GL has no error for it, and none
      * can name an attribute a shader declares (SHC_MAX_DECLARED_ATTRIBS) */
-    if binds >= context::MAX_ATTRIB_BINDS {
+    if binds >= MAX_ATTRIB_BINDS {
         return;
     }
-    util::set_name(&mut p.attrib_binds[binds].name, name);
+    if set_bind_name(group, program, p, binds, name).is_err() {
+        c.set_error(GL_OUT_OF_MEMORY, FUNC);
+        return;
+    }
+    let p = &mut c.objs().programs[obj_index(program)];
     p.attrib_binds[binds].index = index as u8;
     p.num_attrib_binds += 1;
 }
@@ -3699,14 +3892,15 @@ pub unsafe extern "C" fn glGetActiveAttrib(
         return;
     }
     if let (true, Some(m)) = (p.linked, relinked_attribs(group, program)) {
-        let Some(d) = m.b[..m.count as usize].get(index as usize) else {
+        let k = index as usize;
+        if k >= m.len() {
             c.set_error(GL_INVALID_VALUE, FUNC);
             return;
-        };
+        }
         // SAFETY: as below.
         util::app_put(size, 1);
-        util::app_put(type_, d.gl_type as GLenum);
-        util::copy_out_str(util::name_bytes(&d.name), bufSize, length, name);
+        util::app_put(type_, m.map.b[k].gl_type as GLenum);
+        util::copy_out_str(m.name(k), bufSize, length, name);
         return;
     }
     /* `index` counts attributes, and a matrix attribute is one of them
@@ -3716,13 +3910,13 @@ pub unsafe extern "C" fn glGetActiveAttrib(
         return;
     };
 
-    let a = &c.objs_ref().programs[obj_index(program)].rvs.attribs[row];
+    let rvs = &c.objs_ref().programs[obj_index(program)].rvs;
 
     // SAFETY: size/type point at one value each, name at bufSize bytes, length
     // at one GLsizei, or they are null (GL contract); any alignment.
     util::app_put(size, 1);
-    util::app_put(type_, a.gl_type as GLenum);
-    util::copy_out_str(util::name_bytes(&a.name), bufSize, length, name);
+    util::app_put(type_, rvs.attribs[row].gl_type as GLenum);
+    util::copy_out_str(shaderc::attrib_name(rvs, row), bufSize, length, name);
 }
 
 #[no_mangle]
@@ -3826,6 +4020,7 @@ mod tests {
     use super::*;
     use crate::gl::context::MAX_UNIFORM_DWORDS;
     use crate::gl::shader::{glCompileShader, glCreateShader, glShaderSource};
+    use crate::shaderc::{ShcAttrib, SHC_ATTRIB_NO_DECL};
     use crate::testutil::{MemEvent, TestGl};
     use core::ffi::c_void;
     use core::sync::atomic::{AtomicI32, Ordering};
@@ -5127,6 +5322,7 @@ mod tests {
             columns,
             gl_type: gl_type as u16,
             active,
+            decl: SHC_ATTRIB_NO_DECL,
         }
     }
 
@@ -5667,9 +5863,7 @@ mod tests {
     fn scan(src: &str) -> std::vec::Vec<(String, u8)> {
         let c = CString::new(src).unwrap();
         let e = ExplicitAttribs::scan(c.as_ptr());
-        (0..e.count)
-            .map(|i| (String::from_utf8_lossy(util::name_bytes(&e.name[i])).into_owned(), e.location[i]))
-            .collect()
+        (0..e.count).map(|i| (String::from_utf8_lossy(e.name(i)).into_owned(), e.location[i])).collect()
     }
 
     #[test]
@@ -5814,21 +6008,6 @@ mod tests {
         assert_eq!(element_off(10, 8), 18);
         assert_eq!(element_off(0, 0), 0);
         assert_eq!(element_off(-1, 8), -1);
-    }
-
-    #[test]
-    fn field_matches_is_strncmp_over_the_field() {
-        let mut field = [0 as c_char; 8];
-        util::set_name(&mut field, b"a_pos");
-        assert!(field_matches(&field, b"a_pos"));
-        assert!(!field_matches(&field, b"a_po"));
-        assert!(!field_matches(&field, b"a_pos2"));
-        assert!(!field_matches(&field, b""));
-        /* a field filled to the brim has no NUL: the comparison stops at its end */
-        let full = [b'x' as c_char; 8];
-        assert!(field_matches(&full, b"xxxxxxxx"));
-        assert!(field_matches(&full, b"xxxxxxxxyz"));
-        assert!(!field_matches(&full, b"xxxxxxx"));
     }
 
     #[test]
@@ -6217,10 +6396,10 @@ mod tests {
         util::set_name(&mut p.rvs.attribs[0].name, b"pos");
         p.rvs.num_attribs = 1;
         matrix_attrib(&mut p, 1, 4, b"xf", GL_FLOAT_MAT4 as u16);
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), 0);
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), 0);
         let whole: std::vec::Vec<usize> = (0..p.rvs.num_attribs as usize).filter(|&i| attrib_is_whole(&p, i)).collect();
         assert_eq!(whole, std::vec![0, 1], "pos and the matrix's first column, not its other three");
-        assert_eq!(attrib_base_location(&p, &p.rvs.attribs[1]), 1);
+        assert_eq!(attrib_base_location(&p, 1), 1);
         assert_eq!((0..4).map(|c| attrib_column(&p, 1 + c)).collect::<std::vec::Vec<u8>>(), std::vec![0, 1, 2, 3]);
     }
 
@@ -6237,7 +6416,7 @@ mod tests {
         util::set_name(&mut p.attrib_binds[0].name, b"xf");
         p.attrib_binds[0].index = 5;
         p.num_attrib_binds = 1;
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), 0, "{:?}", log_text(&log));
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), 0, "{:?}", log_text(&log));
         assert_eq!(&p.attrib_app_index[1..5], &[5, 6, 7, 8]);
         assert_eq!(p.attrib_app_index[0], 0, "the other attribute is where it was");
     }
@@ -6250,7 +6429,7 @@ mod tests {
         util::set_name(&mut p.attrib_binds[0].name, b"xf");
         p.attrib_binds[0].index = MAX_VERTEX_ATTRIBS as u8 - 2;
         p.num_attrib_binds = 1;
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), -1);
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), -1);
         let text = String::from_utf8(log_text(&log).to_vec()).unwrap();
         assert!(text.contains("'xf'") && text.contains("beyond"), "{text}");
     }
@@ -6272,7 +6451,7 @@ mod tests {
             a.gl_type = GL_FLOAT_VEC4 as u16;
             util::set_name(&mut a.name, name);
         }
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), 0);
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), 0);
         assert_eq!(&p.attrib_app_index[..2], &[0, 1]);
         assert!(attrib_is_whole(&p, 0) && attrib_is_whole(&p, 1), "neither is a column of the other");
     }
@@ -6285,7 +6464,7 @@ mod tests {
         p.rvs.attribs[1].location = 3;
         util::set_name(&mut p.rvs.attribs[0].name, b"a");
         util::set_name(&mut p.rvs.attribs[1].name, b"b");
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), 0);
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), 0);
         let identity: [u8; 16] = core::array::from_fn(|i| i as u8);
         assert_eq!(p.attrib_app_index, identity);
     }
@@ -6303,7 +6482,7 @@ mod tests {
         util::set_name(&mut p.attrib_binds[1].name, b"unused");
         p.attrib_binds[1].index = 0;
         p.num_attrib_binds = 2;
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), 0);
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), 0);
         assert_eq!(&p.attrib_app_index[..2], &[0, 7]);
 
         /* `b` onto 0, where `a` already is: aliasing, which the GL allows
@@ -6311,7 +6490,7 @@ mod tests {
          * read vertex attribute 0, and the draw path stages each separately.
          * dEQP's `bind_aliasing.cond_*` is this case. */
         p.attrib_binds[0].index = 0;
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), 0, "aliasing links");
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), 0, "aliasing links");
         assert_eq!(&p.attrib_app_index[..2], &[0, 0], "both inputs read attribute 0");
         assert_eq!(log_text(&log), b"", "and a link that succeeds writes no error");
     }
@@ -6327,7 +6506,7 @@ mod tests {
         util::set_name(&mut p.attrib_binds[0].name, b"a");
         p.attrib_binds[0].index = 3;
         p.num_attrib_binds = 1;
-        assert_eq!(build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log), 0);
+        assert_eq!(build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log), 0);
         assert_eq!((p.attrib_app_index[15], p.attrib_app_index[0]), (3, 0));
     }
 
@@ -6342,7 +6521,7 @@ mod tests {
         util::set_name(&mut p.attrib_binds[0].name, b"\x03"); /* what the emulated read finds for location 16 */
         p.num_attrib_binds = 1;
         assert_eq!(
-            build_attrib_indices(&mut p, &ExplicitAttribs::NONE, &mut log),
+            build_attrib_indices(&mut p, &[], &ExplicitAttribs::NONE, &mut log),
             -1,
             "location 16 has no attribute index"
         );

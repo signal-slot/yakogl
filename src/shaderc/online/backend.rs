@@ -102,12 +102,10 @@ pub struct Compiled {
     /// record compiled again from this one keeps it.
     if_lowering: IfLowering,
     pub shader: ShcShader,
-    /// The shader's uniform blocks, in this record's keep extent
+    /// The shader's uniform blocks, fragment outputs and the names its
+    /// fixed fields cannot hold, in this record's keep extent
     /// ([`keep_blocks`]).
     blocks: crate::shaderc::ShcBlocks,
-    /// The whole names of the uniform rows whose 64-byte field cut them, in
-    /// this record's keep extent ([`keep_blocks`], [`UniformNames`]).
-    names: UniformNames,
     /// A vertex shader compiled with the link's attribute locations
     /// ([`online_compile_vs_linked`]): the map, in this record's keep
     /// extent. The V3D builds a program's code at link from the sources
@@ -182,36 +180,18 @@ fn compact_into_keep(scratch: &super::arena::Arena<'_>, source: Glsl<'_>) -> Opt
     kept
 }
 
-/// The name pool of a record: the uniform rows whose name the 64-byte
-/// `ShcUniform::name` field cut, each as its index in the shader's uniform
-/// table and its whole name as the source spells it, in the record's keep
-/// extent. Empty for every row the field holds whole, so a shader of
-/// ordinary names adds no byte to the keep region for it.
-///
-/// The field stores 63 characters (`util::set_name` keeps the last byte for
-/// the NUL), and a qualified block-member row is named
-/// `<instance>.<member>`: dEQP-GLES3's `uniform_block.long_instance_name_*`
-/// declare a 1,024-character instance name, whose rows the field cannot
-/// hold. The pool keeps what the field lost, so the block table resolves
-/// its members to their rows by the whole name ([`keep_blocks`]) and the
-/// link can tell a row cut here from one it would pair or report wrongly
-/// (`link::reject_truncated_names`). The `ShcUniform` field itself is not
-/// widened: it is the C ABI the offline tables and the generated reference
-/// files share.
-pub type UniformNames = &'static [(u16, &'static str)];
-
-/// What a compile keeps in its record beside the shader: the block table
-/// and the name pool ([`keep_blocks`]).
+/// What a compile keeps in its record beside the shader: the block table,
+/// the fragment outputs and the names the fixed fields cannot hold
+/// ([`keep_blocks`]).
 #[doc(hidden)]
 #[derive(Clone, Copy)]
 pub struct Kept {
     blocks: crate::shaderc::ShcBlocks,
-    names: UniformNames,
 }
 
 #[cfg(feature = "host-test")]
 impl Kept {
-    pub const EMPTY: Kept = Kept { blocks: crate::shaderc::ShcBlocks::EMPTY, names: &[] };
+    pub const EMPTY: Kept = Kept { blocks: crate::shaderc::ShcBlocks::EMPTY };
 }
 
 /// The tier marker of a code generator's own `priv_`: bit 0 of the pointer.
@@ -694,7 +674,6 @@ fn publish_as(
                 if_lowering: facts.if_lowering,
                 shader: ShcShader::ZERO,
                 blocks: kept.blocks,
-                names: kept.names,
                 attrib_map,
                 fs_reads,
                 consts: facts.consts,
@@ -718,11 +697,12 @@ fn publish_as(
 }
 
 /// The reflection row table row `u` was copied from, when the row's name
-/// field was cut and `r` may be it: `r`'s name begins with the 63 bytes the
-/// field kept and is at least that long, and the two agree in every other
-/// field `reflect::uniform_rows` copies. The layout fields tell apart two
-/// rows the field cannot (`<1,023 a's>.x` and `<1,023 a's>.y` are one 63-byte
-/// prefix and two dword offsets); a sampler row's binding is its own.
+/// field cannot hold its name and `r` may be it: `r`'s name begins with the
+/// 63 bytes the field kept and is at least that long, and the two agree in
+/// every other field `reflect::uniform_rows` copies. The layout fields tell
+/// apart two rows the field cannot (`<1,023 a's>.x` and `<1,023 a's>.y` are
+/// one 63-byte prefix and two dword offsets); a sampler row's binding is its
+/// own.
 fn cut_row_is(u: &crate::shaderc::ShcUniform, r: &super::reflect::UniformRow<'_>) -> bool {
     let stored = crate::util::name_bytes(&u.name);
     r.name.as_bytes().starts_with(stored)
@@ -734,75 +714,182 @@ fn cut_row_is(u: &crate::shaderc::ShcUniform, r: &super::reflect::UniformRow<'_>
         && u.inner == r.inner
 }
 
-/// The name pool of `sh` ([`UniformNames`]), built from the compile's own
-/// reflection rows, whose names are whole: for each table row whose field
-/// holds as many bytes as it can (the field's writer, `util::set_name`,
-/// keeps the last for the NUL, so that is the one signature of a cut), the
-/// reflection row it was copied from ([`cut_row_is`]) names it. A cut row
-/// that two reflection rows of different names could be is left out of the
-/// pool: its name is not known, and the link refuses it as before rather
-/// than guess. Empty when no row was cut, and then nothing is allocated.
-fn keep_names(
+/// A name `field` cannot hold whole: as long as the field's bytes before its
+/// NUL, or longer (`util::set_name` keeps the last byte for the NUL).
+fn exceeds(field: &[core::ffi::c_char], name: &str) -> bool {
+    name.len() + 1 >= field.len()
+}
+
+/// The whole names of the uniform table rows of `sh` whose 64-byte field
+/// cannot hold them, from the reflection rows the table was made from
+/// (`rows`, one stage's: `reflect::uniform_rows` wrote the table from them,
+/// and a back end's filter keeps a subset in order). Every row of one stage
+/// differs from every other in its dword offset or, for a sampler, its
+/// binding, so the reflection row a table row was copied from is the one
+/// [`cut_row_is`] finds. Two would be a defect of this rule: the compile is
+/// refused (a back-end refusal, not a GL error) rather than the name
+/// guessed.
+fn keep_uniform_names(
     sh: &ShcShader,
-    rows: &[&[super::reflect::UniformRow<'_>]],
+    rows: &[super::reflect::UniformRow<'_>],
     keep: &'static crate::shaderc::online::arena::Arena<'static>,
-) -> Option<UniformNames> {
+) -> Result<&'static [crate::shaderc::ShcLongName], KeepError> {
     let table = sh.uniform_table();
-    let whole_of = |k: usize| -> Option<&str> {
+    let whole_of = |k: usize| -> Result<Option<&str>, KeepError> {
         let u = &table[k];
-        if crate::util::name_bytes(&u.name).len() < u.name.len() - 1 {
-            return None; /* the field holds the name whole */
+        if crate::util::name_bytes(&u.name).len() + 1 < u.name.len() {
+            return Ok(None); /* the field holds the name whole */
         }
         let mut found: Option<&str> = None;
-        for r in rows.iter().flat_map(|r| r.iter()).filter(|r| cut_row_is(u, r)) {
+        for r in rows.iter().filter(|r| cut_row_is(u, r)) {
             match found {
                 None => found = Some(r.name),
                 Some(f) if f == r.name => {}
-                Some(_) => return None,
+                Some(_) => return Err(KeepError::Ambiguous),
             }
         }
-        found
+        /* the table row was written from one of these rows, so one is there */
+        found.map(Some).ok_or(KeepError::Ambiguous)
     };
-    let n = (0..table.len()).filter(|&k| whole_of(k).is_some()).count();
-    if n == 0 {
-        return Some(&[]);
+    let mut n = 0;
+    for k in 0..table.len() {
+        n += usize::from(whole_of(k)?.is_some());
     }
-    let kn = keep.alloc_filled(n, (0u16, "")).ok()?;
-    for (d, k) in kn.iter_mut().zip((0..table.len()).filter(|&k| whole_of(k).is_some())) {
-        *d = (k as u16, keep.alloc_str(whole_of(k)?).ok()?);
-    }
-    Some(kn)
+    keep_long_names(
+        keep,
+        n,
+        (0..table.len()).filter_map(|k| Some((k, crate::shaderc::SHC_ATTRIB_NO_DECL, whole_of(k).ok()??))),
+    )
 }
 
-/// Row `k` of `table` as the source names it: the pool's whole name where
-/// the field cut it, else the field's bytes.
-fn pooled_or_field(table: &[crate::shaderc::ShcUniform], names: UniformNames, k: usize) -> &[u8] {
-    match names.iter().find(|(i, _)| usize::from(*i) == k) {
-        Some((_, n)) => n.as_bytes(),
-        None => crate::util::name_bytes(&table[k].name),
+/// Why [`keep_blocks`] could not keep a compile's tables.
+#[derive(Clone, Copy, Debug)]
+enum KeepError {
+    /// The keep arena ran out.
+    Full,
+    /// A row's whole name could not be told ([`keep_uniform_names`]).
+    Ambiguous,
+}
+
+impl KeepError {
+    fn compile_error(self) -> CompileError {
+        match self {
+            KeepError::Full => CompileError::OutOfMemory { which: Which::Keep, left: store::keep().left() },
+            /* never seen: the rule's own defect, refused rather than guessed */
+            KeepError::Ambiguous => CompileError::NotImplemented(codegen::Stage::Abi),
+        }
     }
+}
+
+/// `n` names, each a row, its declaration index and its whole name,
+/// copied into the keep region; no allocation when there are none.
+fn keep_long_names<'n>(
+    keep: &'static crate::shaderc::online::arena::Arena<'static>,
+    n: usize,
+    names: impl Iterator<Item = (usize, u8, &'n str)>,
+) -> Result<&'static [crate::shaderc::ShcLongName], KeepError> {
+    use crate::shaderc::ShcLongName;
+    if n == 0 {
+        return Ok(&[]);
+    }
+    let out = keep
+        .alloc_filled(n, ShcLongName { row: 0, decl: crate::shaderc::SHC_ATTRIB_NO_DECL, name: "" })
+        .map_err(|_| KeepError::Full)?;
+    for (d, (row, decl, name)) in out.iter_mut().zip(names) {
+        *d = ShcLongName {
+            row: u16::try_from(row).map_err(|_| KeepError::Full)?,
+            decl,
+            name: keep.alloc_str(name).map_err(|_| KeepError::Full)?,
+        };
+    }
+    Ok(out)
+}
+
+/// The whole names of the io rows of `sh` whose 32-byte fields cannot hold
+/// them, from the names the back end wrote them with ([`codegen::RowNames`]),
+/// copied into the keep region. An attribute row also keeps its index in
+/// the source's declarations (`attribs`), which the link's map names it by
+/// (`ShcAttribBinding::decl`); a declared row's is its own index.
+fn keep_io_names(
+    sh: &ShcShader,
+    io: &codegen::RowNames<'_>,
+    attribs: &[super::reflect::AttribRow<'_>],
+    keep: &'static crate::shaderc::online::arena::Arena<'static>,
+) -> Result<crate::shaderc::ShcNames, KeepError> {
+    use codegen::RowKind;
+    let declared = crate::shaderc::declared(sh);
+    /* the row's C field, for a row the shader has */
+    let field = |kind: RowKind, i: usize| -> Option<&[core::ffi::c_char]> {
+        match kind {
+            RowKind::Varying => sh.varyings[..usize::from(sh.num_varyings).min(16)].get(i).map(|v| &v.name[..]),
+            RowKind::Attrib => sh.attribs[..usize::from(sh.num_attribs).min(16)].get(i).map(|a| &a.name[..]),
+            RowKind::Declared => declared.get(i).map(|d| &d.name[..]),
+            #[cfg(feature = "gpu-vivante")]
+            RowKind::VivIn => {
+                sh.viv.in_[..usize::from(sh.viv.num_in).min(crate::shaderc::SHC_VIV_MAX_IO)].get(i).map(|v| &v.name[..])
+            }
+            #[cfg(feature = "gpu-vivante")]
+            RowKind::VivOut => sh.viv.out[..usize::from(sh.viv.num_out).min(crate::shaderc::SHC_VIV_MAX_IO)]
+                .get(i)
+                .map(|v| &v.name[..]),
+            #[cfg(not(feature = "gpu-vivante"))]
+            RowKind::VivIn | RowKind::VivOut => None,
+        }
+    };
+    let one = |kind: RowKind| {
+        let list = io.list(kind);
+        let long = |i: usize| field(kind, i).is_some_and(|f| exceeds(f, list[i]));
+        let decl = |i: usize| match kind {
+            RowKind::Attrib => attribs.iter().position(|a| a.name == list[i]).and_then(|d| u8::try_from(d).ok()),
+            RowKind::Declared => u8::try_from(i).ok(),
+            _ => None,
+        };
+        let n = (0..list.len()).filter(|&i| long(i)).count();
+        let rows = (0..list.len()).filter(|&i| long(i));
+        keep_long_names(keep, n, rows.map(|i| (i, decl(i).unwrap_or(crate::shaderc::SHC_ATTRIB_NO_DECL), list[i])))
+    };
+    Ok(crate::shaderc::ShcNames {
+        varyings: one(RowKind::Varying)?,
+        attribs: one(RowKind::Attrib)?,
+        declared: one(RowKind::Declared)?,
+        uniforms: &[],
+        viv_in: one(RowKind::VivIn)?,
+        viv_out: one(RowKind::VivOut)?,
+    })
 }
 
 /// A compile's block table copied into the keep region, each member's row
 /// resolved against the finished shader's uniform table by name (a back end
-/// may filter rows, so the reflection's index is not the table's), the
-/// name pool the resolution reads ([`keep_names`]): a member whose
-/// qualified row name the field cut still finds its row, and the fragment
-/// outputs ([`keep_outputs`]).
+/// may filter rows, so the reflection's index is not the table's), with the
+/// whole names the fixed name fields cannot hold ([`keep_uniform_names`],
+/// [`keep_io_names`]): a member whose qualified row name the field cut
+/// still finds its row. And the fragment outputs ([`keep_outputs`]).
 fn keep_blocks(
     sh: &ShcShader,
-    codegen::Blocks { blocks, members, rows, outputs }: codegen::Blocks<'_>,
+    b: codegen::Blocks<'_>,
     keep: &'static crate::shaderc::online::arena::Arena<'static>,
-) -> Option<Kept> {
+) -> Result<Kept, CompileError> {
+    keep_blocks_or(sh, b, keep).map_err(KeepError::compile_error)
+}
+
+fn keep_blocks_or(
+    sh: &ShcShader,
+    codegen::Blocks { blocks, members, rows, table: table_stage, outputs, attribs, io }: codegen::Blocks<'_>,
+    keep: &'static crate::shaderc::online::arena::Arena<'static>,
+) -> Result<Kept, KeepError> {
     use crate::shaderc::{ShcBlock, ShcBlockMember, ShcBlocks, SHC_BLOCK_NO_ROW};
-    let outputs = keep_outputs(outputs, keep)?;
+    let outputs = keep_outputs(outputs, keep).ok_or(KeepError::Full)?;
     let table = sh.uniform_table();
-    let names = keep_names(sh, &rows, keep)?;
-    let name_of = |k: usize| pooled_or_field(table, names, k);
+    let mut names = keep_io_names(sh, &io, attribs, keep)?;
+    names.uniforms = keep_uniform_names(sh, rows.get(table_stage).copied().unwrap_or(&[]), keep)?;
+    let name_of = |k: usize| match crate::shaderc::ShcNames::find(names.uniforms, k) {
+        Some(n) => n.name.as_bytes(),
+        None => crate::util::name_bytes(&table[k].name),
+    };
     /* The table rows declared as arrays, by name as the members below (a
      * back end filters rows; the V3D program's table holds both stages'). */
     let is_array = |k: usize| rows.iter().flat_map(|r| r.iter()).any(|r| r.is_array && r.name.as_bytes() == name_of(k));
-    let arrays = keep_rows(keep, table.len(), is_array)?;
+    let arrays = keep_rows(keep, table.len(), is_array).ok_or(KeepError::Full)?;
     /* The table rows no stage's reflection row of that name uses. Both
      * stages' rows are asked, so a V3D program's table, which is the
      * fragment stage's, calls a row used when either stage uses it: never
@@ -810,15 +897,17 @@ fn keep_blocks(
     let unused = keep_rows(keep, table.len(), |k| {
         let mut named = rows.iter().flat_map(|r| r.iter()).filter(|r| r.name.as_bytes() == name_of(k)).peekable();
         named.peek().is_some() && named.all(|r| !r.used)
-    })?;
+    })
+    .ok_or(KeepError::Full)?;
     if blocks.is_empty() {
-        return Some(Kept { blocks: ShcBlocks { arrays, unused, outputs, ..ShcBlocks::EMPTY }, names });
+        return Ok(Kept { blocks: ShcBlocks { arrays, unused, outputs, names, ..ShcBlocks::EMPTY } });
     }
-    let kb =
-        keep.alloc_filled(blocks.len(), ShcBlock { name: "", data_size: 0, first_member: 0, num_members: 0 }).ok()?;
+    let kb = keep
+        .alloc_filled(blocks.len(), ShcBlock { name: "", data_size: 0, first_member: 0, num_members: 0 })
+        .map_err(|_| KeepError::Full)?;
     for (d, s) in kb.iter_mut().zip(blocks) {
         *d = ShcBlock {
-            name: keep.alloc_str(s.name).ok()?,
+            name: keep.alloc_str(s.name).map_err(|_| KeepError::Full)?,
             data_size: s.data_size,
             first_member: s.first_member,
             num_members: s.num_members,
@@ -834,12 +923,12 @@ fn keep_blocks(
         gl_type: 0,
         array_size: 0,
     };
-    let km = keep.alloc_filled(members.len(), zero).ok()?;
+    let km = keep.alloc_filled(members.len(), zero).map_err(|_| KeepError::Full)?;
     for (d, s) in km.iter_mut().zip(members) {
         let row_name = s.row_name;
         let row = (0..table.len()).find(|&k| name_of(k) == row_name.as_bytes()).map_or(SHC_BLOCK_NO_ROW, |k| k as u16);
         *d = ShcBlockMember {
-            name: keep.alloc_str(s.name).ok()?,
+            name: keep.alloc_str(s.name).map_err(|_| KeepError::Full)?,
             row,
             offset: s.offset,
             array_stride: s.array_stride,
@@ -850,7 +939,7 @@ fn keep_blocks(
         };
     }
     let kb: &'static [ShcBlock] = kb;
-    Some(Kept { blocks: ShcBlocks { blocks: kb, members: km, arrays, unused, outputs }, names })
+    Ok(Kept { blocks: ShcBlocks { blocks: kb, members: km, arrays, unused, outputs, names } })
 }
 
 /// A fragment shader's outputs (`reflect::OutputRow`) copied into the keep
@@ -899,26 +988,6 @@ pub fn blocks_of(sh: &ShcShader) -> crate::shaderc::ShcBlocks {
     base_of(sh).map_or(crate::shaderc::ShcBlocks::EMPTY, |c| c.blocks)
 }
 
-/// The whole name of row `k` of `sh`'s uniform table when the 64-byte name
-/// field cut it and this back end's record kept it ([`UniformNames`]); `None`
-/// for a row the field holds whole, a row the pool could not name, a table
-/// shader and a shader of another back end.
-pub fn pooled_uniform_name(sh: &ShcShader, k: usize) -> Option<&'static str> {
-    let names = base_of(sh)?.names;
-    names.iter().find(|(i, _)| usize::from(*i) == k).map(|(_, n)| *n)
-}
-
-/// Row `k` of `sh`'s uniform table as the source names it: the pool's
-/// whole name where the field cut it ([`pooled_uniform_name`]), else the
-/// field's bytes -- which are the whole name for every row the link
-/// accepts without the pool. Empty for a `k` the table has no row at.
-pub fn uniform_name(sh: &ShcShader, k: usize) -> &[u8] {
-    match pooled_uniform_name(sh, k) {
-        Some(n) => n.as_bytes(),
-        None => sh.uniform_table().get(k).map_or(&[], |u| crate::util::name_bytes(&u.name)),
-    }
-}
-
 /// Whether this back end made `sh`: a live record of ours behind it, or a
 /// row of the precompiled table (our compiler made it at build time).
 pub fn is_ours(sh: &ShcShader) -> bool {
@@ -965,7 +1034,6 @@ pub struct Base {
     if_lowering: IfLowering,
     attrib_map: Option<&'static crate::shaderc::ShcAttribMap>,
     blocks: crate::shaderc::ShcBlocks,
-    pub names: UniformNames,
     fs_reads: FsReads<'static>,
     pub consts: LinkConsts,
     snir: SnirPartner,
@@ -987,8 +1055,6 @@ impl Base {
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
-            /* the table's rows were made with every name whole or refused */
-            names: &[],
             /* the table has no program's vertex shader */
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
@@ -1009,7 +1075,6 @@ impl Base {
             if_lowering: r.if_lowering,
             attrib_map: r.attrib_map,
             blocks: r.blocks,
-            names: r.names,
             fs_reads: r.fs_reads,
             consts: r.consts,
             snir: r.snir,
@@ -1343,12 +1408,11 @@ fn record_key(
     map: Option<&crate::shaderc::ShcAttribMap>,
     facts: Facts<'_>,
 ) -> [u8; 32] {
-    let zero_key = zero.key();
     let reads_key = facts.fs_reads.key();
     let moved = facts.fs_reads.moved;
     let sha = crate::shaderc::record_key::record_key_of(
         glsl.sha,
-        (zero.n != 0).then_some(&zero_key[..]),
+        (zero.n != 0).then(|| zero.key()),
         map,
         facts.w_constant,
         facts.lod_key,
@@ -1423,8 +1487,7 @@ fn compile_and_publish_keyed(
      * back whatever the code generator had already put in it. */
     let txn = open_keep(end, stage, log)?;
     let glsl = source.text;
-    let mut names = [""; MAX_ZERO];
-    let names = zero.names(&mut names);
+    let names = zero.names();
     /* the switches the code generator reads, put back after the compile */
     struct Restore(bool, LodKey, IfLowering, VtxKey);
     impl Drop for Restore {
@@ -1493,8 +1556,7 @@ fn compile_and_publish_keyed(
         };
         compiled.and_then(|(sh, b)| {
             /* Copied out of the scratch while it is still lent. */
-            let kept = keep_blocks(&sh, b, store::keep())
-                .ok_or(CompileError::OutOfMemory { which: Which::Keep, left: store::keep().left() })?;
+            let kept = keep_blocks(&sh, b, store::keep())?;
             Ok((sh, kept))
         })
     });
@@ -1757,61 +1819,55 @@ pub unsafe extern "C" fn online_link(vs: *const ShcShader, fs: *mut ShcShader, l
 
 /// The most varyings one link substitutes: one per fragment input.
 const MAX_ZERO: usize = 16;
-/// Bytes of one substituted name, as the reflection stores it.
-const ZERO_NAME: usize = 32;
 
-/// Fragment varyings to read as 0: owned copies, because the names are found
-/// in a scratch arena that is gone before the substituted compile starts.
-struct ZeroList {
-    names: [[u8; ZERO_NAME]; MAX_ZERO],
-    lens: [u8; MAX_ZERO],
+/// Fragment varyings to read as 0, by their whole names. Each name is the
+/// fragment shader's own (`shaderc::varying_name`), borrowed from the
+/// shader the link holds for as long as the list lives (`'f`): the front
+/// end's copy is in a scratch arena that is gone before the substituted
+/// compile starts.
+struct ZeroList<'f> {
+    names: [&'f str; MAX_ZERO],
     n: usize,
 }
 
-impl ZeroList {
-    const EMPTY: ZeroList = ZeroList { names: [[0; ZERO_NAME]; MAX_ZERO], lens: [0; MAX_ZERO], n: 0 };
+impl<'f> ZeroList<'f> {
+    const EMPTY: ZeroList<'static> = ZeroList { names: [""; MAX_ZERO], n: 0 };
 
-    fn push(&mut self, name: &str) -> bool {
-        if self.n == MAX_ZERO || name.len() > ZERO_NAME {
+    fn push(&mut self, name: &'f str) -> bool {
+        if self.n == MAX_ZERO {
             return false;
         }
-        self.names[self.n][..name.len()].copy_from_slice(name.as_bytes());
-        self.lens[self.n] = name.len() as u8;
+        self.names[self.n] = name;
         self.n += 1;
         true
     }
 
-    /// The names as `&str`, in `out`.
-    fn names<'s>(&'s self, out: &'s mut [&'s str; MAX_ZERO]) -> &'s [&'s str] {
-        for (i, slot) in out.iter_mut().enumerate().take(self.n) {
-            /* Copied from a `&str`, so UTF-8. */
-            *slot = core::str::from_utf8(&self.names[i][..self.lens[i] as usize]).unwrap_or("");
-        }
-        &out[..self.n]
+    /// The names.
+    fn names(&self) -> &[&'f str] {
+        &self.names[..self.n]
     }
 
-    /// The list as bytes for the cache key: each name and a NUL.
-    fn key(&self) -> [u8; MAX_ZERO * (ZERO_NAME + 1)] {
-        let mut k = [0u8; MAX_ZERO * (ZERO_NAME + 1)];
-        let mut at = 0;
-        for i in 0..self.n {
-            let l = self.lens[i] as usize;
-            k[at..at + l].copy_from_slice(&self.names[i][..l]);
-            at += l + 1;
+    /// The list for the cache key: the SHA-256 of each name and a NUL.
+    fn key(&self) -> [u8; 32] {
+        let mut h = crate::shaderc::sha256::Sha256::new();
+        for name in self.names() {
+            h.update(name.as_bytes());
+            h.update(&[0]);
         }
-        k
+        h.finalize()
     }
 }
 
-/// Every fragment input's varying name, whether fed or not.
-fn each_input(fs: &ShcShader, mut f: impl FnMut(&[u8])) {
+/// Every fragment input's varying name, whole (`shaderc::varying_name`,
+/// `viv_in_name`), whether fed or not.
+fn each_input<'f>(fs: &'f ShcShader, mut f: impl FnMut(&'f [u8])) {
     #[cfg(feature = "gpu-vivante")]
-    for i in &fs.viv.in_[..(fs.viv.num_in as usize).min(crate::shaderc::SHC_VIV_MAX_IO)] {
-        f(base_name(crate::util::name_bytes(&i.name)));
+    for i in 0..usize::from(fs.viv.num_in).min(crate::shaderc::SHC_VIV_MAX_IO) {
+        f(base_name(crate::shaderc::viv_in_name(fs, i)));
     }
     #[cfg(not(feature = "gpu-vivante"))]
-    for v in &fs.varyings[..(fs.num_varyings as usize).min(fs.varyings.len())] {
-        f(base_name(crate::util::name_bytes(&v.name)));
+    for i in 0..usize::from(fs.num_varyings).min(fs.varyings.len()) {
+        f(base_name(crate::shaderc::varying_name(fs, i)));
     }
 }
 
@@ -2078,10 +2134,12 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
             let Some(fv) = fi.reflection.varyings.iter().find(|v| v.name.as_bytes() == name) else {
                 return;
             };
-            /* Declared (checked above) and never written: read as 0. */
+            /* Declared (checked above) and never written: read as 0. The
+             * list keeps the shader's own copy of the name (the record's),
+             * which outlives this scratch; it is `fv.name`, so UTF-8. */
             if !written(fv.name) {
-                let mut have = [""; MAX_ZERO];
-                if !zero.names(&mut have).contains(&fv.name) && !zero.push(fv.name) {
+                let Ok(name) = core::str::from_utf8(name) else { return };
+                if !zero.names().contains(&name) && !zero.push(name) {
                     full = true;
                 }
             }
@@ -2234,7 +2292,7 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
     let mut key = [0u8; 32 * 3 + 8 + 8 + 8];
     key[..32].copy_from_slice(&vr.sha);
     key[32..64].copy_from_slice(&fr.sha);
-    key[64..96].copy_from_slice(&sha256(&zero.key()));
+    key[64..96].copy_from_slice(&zero.key());
     key[96..100].copy_from_slice(&u32::from(crate::shaderc::SHC_V3D_PRIM_TRIANGLES).to_le_bytes());
     key[100..104].copy_from_slice(&codegen::V3D_VPM_BYTES.to_le_bytes());
     /* the fragment record's sampler-state key (online_sampler_variant):
@@ -2267,8 +2325,7 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
             Ok(t) => t,
             Err(rc) => return rc,
         };
-        let mut names = [""; MAX_ZERO];
-        let names = zero.names(&mut names);
+        let names = zero.names();
         struct Restore(LodKey);
         impl Drop for Restore {
             fn drop(&mut self) {
@@ -2287,8 +2344,7 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
                 |(sh, b)| {
                     /* Copied out of the scratch while it is still lent, as in
                      * `compile_and_publish_linked`. */
-                    let kept = keep_blocks(&sh, b, store::keep())
-                        .ok_or(CompileError::OutOfMemory { which: Which::Keep, left: store::keep().left() })?;
+                    let kept = keep_blocks(&sh, b, store::keep())?;
                     Ok((sh, kept))
                 },
             )
@@ -2516,8 +2572,9 @@ fn snir_program_stage(
         text_kept = compact_into_keep(scratch, glsl);
         (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()).and_then(
             |(sh, b)| {
-                /* copied out of the scratch while it is still lent */
-                keep_blocks(&sh, b, store::keep()).map(|kept| (sh, kept))
+                /* copied out of the scratch while it is still lent; a
+                 * record that cannot be kept is not taken, as before */
+                keep_blocks(&sh, b, store::keep()).ok().map(|kept| (sh, kept))
             },
         )
     });
@@ -3419,7 +3476,6 @@ mod cache_tests {
                     if_lowering: IfLowering::Default,
                     shader: ShcShader::ZERO,
                     blocks: crate::shaderc::ShcBlocks::EMPTY,
-                    names: &[],
                     attrib_map: None,
                     fs_reads: FsReads::NONE,
                     consts: LinkConsts::NONE,

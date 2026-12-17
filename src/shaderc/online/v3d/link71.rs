@@ -88,13 +88,13 @@ pub fn compile_error71(e: V3d71Error) -> CompileError {
 /// [`codegen::compile_program`] at 7.1: the two stages' IR and a key in, the
 /// program's 7.1 code and its ABI record out, as the `ShcShader` that
 /// replaces the program's fragment shader.
-pub fn compile_program71_shader(
+pub fn compile_program71_shader<'s>(
     vs: &crate::shaderc::online::lower::Lowered<'_>,
-    fs: &crate::shaderc::online::lower::Lowered<'_>,
+    fs: &crate::shaderc::online::lower::Lowered<'s>,
     key: ProgramKey,
     scratch: &Arena<'_>,
     keep: &'static Arena<'static>,
-) -> Result<ShcShader, CompileError> {
+) -> Result<codegen::Named<'s>, CompileError> {
     /* the TLB blends: no blend variant exists on this GPU */
     if key.blend_key != 0 {
         return Err(CompileError::NotImplemented(codegen::Stage::CodeGen));
@@ -105,8 +105,9 @@ pub fn compile_program71_shader(
         codegen::ProgramPrim::Lines => Prim::Lines,
         codegen::ProgramPrim::Points => Prim::Points,
     };
-    let fs_stage =
-        v3d_abi::stage_shader(crate::shaderc::SHC_STAGE_FRAGMENT, &fs.module, &fs.reflection, scratch, keep)?;
+    /* the program's io rows are the fragment stage's: their names too */
+    let (fs_stage, names) =
+        v3d_abi::stage_shader_named(crate::shaderc::SHC_STAGE_FRAGMENT, &fs.module, &fs.reflection, scratch, keep)?;
     /* no rt_f32 parameter at 7.1 yet: a draw-time f32 variant is refused,
      * never built as the plain program */
     if crate::shaderc::compile_rt_f32() != 0 {
@@ -122,7 +123,7 @@ pub fn compile_program71_shader(
         scratch,
     )
     .map_err(compile_error71)?;
-    Ok(super::abi71::program_shader71(fs_stage, &prog, keep)?)
+    Ok((super::abi71::program_shader71(fs_stage, &prog, keep)?, names))
 }
 
 /// codegen.rs `lower_vertex_mapped`, copied (it is private there): the
@@ -164,8 +165,9 @@ pub fn link_sources71<'s>(
     let vs = crate::shaderc::online::lodkey::remap_mag_switch(scratch, vs, vs_key.mag_switch)
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
     let fs = codegen::lower_source(crate::shaderc::SHC_STAGE_FRAGMENT, fs_glsl, zero, scratch)?;
-    let sh = compile_program71_shader(&vs, &fs, ProgramKey { vs_lod: vs_key, ..ProgramKey::LINK }, scratch, keep)?;
-    Ok((sh, Blocks::of_program(&vs.reflection, &fs.reflection)))
+    let (sh, names) =
+        compile_program71_shader(&vs, &fs, ProgramKey { vs_lod: vs_key, ..ProgramKey::LINK }, scratch, keep)?;
+    Ok((sh, Blocks::of_program(&vs.reflection, &fs.reflection).named(names)))
 }
 
 #[cfg(test)]
@@ -284,7 +286,7 @@ void main() { gl_FragColor = u_tint * vec4(gl_PointCoord, v_uv.x, 1.0); }
                 let vs = codegen::lower_source(crate::shaderc::SHC_STAGE_VERTEX, VS, &[], a).unwrap();
                 let fs = codegen::lower_source(crate::shaderc::SHC_STAGE_FRAGMENT, fs, &[], a).unwrap();
                 let key = ProgramKey { prim, ..ProgramKey::LINK };
-                compile_program71_shader(&vs, &fs, key, a, store::keep()).map(|sh| words(&sh))
+                compile_program71_shader(&vs, &fs, key, a, store::keep()).map(|(sh, _)| words(&sh))
             })
             .expect("scratch")
         };

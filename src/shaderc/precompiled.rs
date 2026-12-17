@@ -48,9 +48,9 @@ use crate::shaderc::{pad_io, ShcViv, ShcVivIo, SHC_VIV_MAX_IO};
 #[cfg(feature = "precompiled-shaders")]
 #[allow(unused_imports)]
 use crate::shaderc::{
-    ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcBlocks, ShcFragOutput, ShcPrecompiledLink,
-    ShcPrecompiledReflection, ShcPrecompiledRow, ShcSource, ShcUniform, ShcVarying, SHC_STAGE_FRAGMENT,
-    SHC_STAGE_VERTEX,
+    ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcBlocks, ShcFragOutput, ShcLongName,
+    ShcNames, ShcPrecompiledLink, ShcPrecompiledReflection, ShcPrecompiledRow, ShcSource, ShcUniform, ShcVarying,
+    SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX,
 };
 
 /* the table: `#[path = "<YAKOGL_PRECOMPILED_TABLE>"] mod table;` (build.rs) */
@@ -761,6 +761,14 @@ mod tests {
         for u in s.uniform_table() {
             let _ = write!(o, " u{:?}", (u.name, u.dword_off, u.dwords, u.gl_type, u.array_len, u.binding, u.inner));
         }
+        /* every name whole, as the GL core reads it: a row answers the
+         * names its fields cannot hold as a fresh compile does (#29187) */
+        let names = crate::shaderc::long_names(s);
+        let _ = write!(
+            o,
+            " names{:?}",
+            (names.varyings, names.attribs, names.declared, names.uniforms, names.viv_in, names.viv_out)
+        );
         if !s.declared.is_null() {
             // SAFETY: the shader's list of num_declared entries.
             for d in unsafe { core::slice::from_raw_parts(s.declared, usize::from(s.num_declared)) } {

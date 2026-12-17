@@ -111,7 +111,12 @@ struct shc_attrib_binding {
 	uint8_t columns;
 	uint16_t gl_type;     /* as declared: what glGetActiveAttrib reports */
 	uint8_t active;       /* 1: statically read (an active attribute) */
+	uint8_t decl;         /* index in the source's declarations, or
+	                       * SHC_ATTRIB_NO_DECL: the back end finds the
+	                       * attribute by it, so a name longer than `name`
+	                       * holds is never matched on the cut bytes */
 };
+#define SHC_ATTRIB_NO_DECL 0xff
 struct shc_attrib_map {
 	uint8_t count;
 	struct shc_attrib_binding b[SHC_MAX_DECLARED_ATTRIBS];

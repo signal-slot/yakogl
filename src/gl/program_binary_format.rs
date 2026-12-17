@@ -19,7 +19,7 @@
 //! | Offset | Bytes | Field |
 //! |---|---|---|
 //! | 0 | 4 | magic `YKPB` |
-//! | 4 | 2 | format version, 1 |
+//! | 4 | 2 | format version, 2 |
 //! | 6 | 2 | header bytes, 80 |
 //! | 8 | 4 | payload bytes |
 //! | 12 | 4 | GPU tag |
@@ -32,7 +32,7 @@
 //! ```text
 //! u32 vs_bytes, vs source (no NUL)
 //! u32 fs_bytes, fs source (no NUL)
-//! u8  nbinds (<= MAX_ATTRIB_BINDS); per binding: u8 name_len (1..=31), name (no NUL), u8 index (< MAX_VERTEX_ATTRIBS)
+//! u8  nbinds (<= MAX_ATTRIB_BINDS); per binding: u16 name_len (1..=MAX_BIND_NAME), name (no NUL), u8 index (< MAX_VERTEX_ATTRIBS)
 //! u32 tf_mode (0, GL_INTERLEAVED_ATTRIBS or GL_SEPARATE_ATTRIBS)
 //! u32 tf_count, u32 tf_bytes, tf names (exactly tf_count NULs, the last byte a NUL; both 0 when there is no request)
 //! ```
@@ -43,6 +43,11 @@
 //! field is an `Err` whose string is the info log text of the rejected load
 //! (link status FALSE, no GL error). The hashes are not a security boundary;
 //! the parser is bounds-safe on any bytes.
+//!
+//! Version 2 (issue #29187) gave a binding name a u16 length: the program
+//! keeps glBindAttribLocation's whole name, not the first 31 bytes, so a
+//! name of any length a shader can declare is a link input. Version 1 had a
+//! u8 length of at most 31.
 
 pub use crate::shaderc::sha256;
 
@@ -57,7 +62,7 @@ pub const TF_INTERLEAVED: u32 = 0x8C8C;
 pub const TF_SEPARATE: u32 = 0x8C8D;
 
 pub const MAGIC: [u8; 4] = *b"YKPB";
-pub const FORMAT_VERSION: u16 = 1;
+pub const FORMAT_VERSION: u16 = 2;
 pub const HEADER_BYTES: usize = 80;
 
 /// Offsets of the header fields.
@@ -73,8 +78,11 @@ pub const OFF_PAYLOAD_HASH: usize = 48;
 pub const MAX_ATTRIB_BINDS: usize = 32;
 /// Mirrors `context::MAX_VERTEX_ATTRIBS`: a binding index is below it.
 pub const MAX_VERTEX_ATTRIBS: usize = 16;
-/// `GlAttribBind::name` is 32 bytes with its NUL.
-pub const MAX_BIND_NAME: usize = 31;
+/// The longest binding name, the most its u16 length holds. GLSL ES 3.00
+/// limits an identifier to 1,024 characters (section 3.8); GLSL ES 1.00
+/// sets no limit, and a longer name is not written ([`ERR_BIND_NAME`]): the
+/// program then keeps no binary.
+pub const MAX_BIND_NAME: usize = u16::MAX as usize;
 
 pub const ERR_SHORT: &str = "program binary rejected: shorter than its 80-byte header";
 pub const ERR_MAGIC: &str = "program binary rejected: wrong magic (not a yakogl program binary)";
@@ -163,8 +171,8 @@ impl<'a> Iterator for BindingIter<'a> {
         if self.left == 0 {
             return None;
         }
-        let (&n, rest) = self.raw.split_first()?;
-        let n = n as usize;
+        let (len, rest) = self.raw.split_first_chunk::<2>()?;
+        let n = usize::from(u16::from_le_bytes(*len));
         if rest.len() < n + 1 {
             return None;
         }
@@ -203,7 +211,7 @@ fn valid_tf_names(names: &[u8], count: u32) -> bool {
 /// The payload's length in bytes, saturating (an overlong snapshot is then
 /// refused by [`write`]).
 fn payload_len(s: &Snapshot) -> usize {
-    let binds = s.binds.iter().fold(0usize, |a, b| a.saturating_add(2).saturating_add(b.name.len()));
+    let binds = s.binds.iter().fold(0usize, |a, b| a.saturating_add(3).saturating_add(b.name.len()));
     [4, s.vs_src.len(), 4, s.fs_src.len(), 1, binds, 12, s.tf.names.len()]
         .iter()
         .fold(0usize, |a, &n| a.saturating_add(n))
@@ -268,7 +276,7 @@ pub fn write(s: &Snapshot, out: &mut [u8]) -> Result<usize, &'static str> {
     w.put(s.fs_src);
     w.put(&[s.binds.len() as u8]);
     for b in s.binds {
-        w.put(&[b.name.len() as u8]);
+        w.put(&(b.name.len() as u16).to_le_bytes());
         w.put(b.name);
         w.put(&[b.index]);
     }
@@ -305,6 +313,11 @@ impl<'a> Reader<'a> {
 
     fn u8(&mut self) -> Result<u8, &'static str> {
         Ok(self.take(1)?[0])
+    }
+
+    fn u16(&mut self) -> Result<u16, &'static str> {
+        let b = self.take(2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
     }
 
     fn u32(&mut self) -> Result<u32, &'static str> {
@@ -378,7 +391,7 @@ fn parse_payload(payload: &[u8]) -> Result<Parsed<'_>, &'static str> {
     }
     let binds_at = r.rest;
     for _ in 0..nbinds {
-        let n = r.u8()? as usize;
+        let n = usize::from(r.u16()?);
         let name = r.take(n)?;
         if !valid_bind_name(name) {
             return Err(ERR_BIND_NAME);

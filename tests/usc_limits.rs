@@ -2920,7 +2920,10 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
     println!("    usc_dw         {:4}", peak.usc_dw);
     println!("    varyings       {:4}   (the record holds 16)", peak.varyings);
     println!("    vs_output_size {:4}", peak.vs_output_size);
-    println!("    varying name   {:4}   (the record holds 31 + NUL)", peak.name_len);
+    println!(
+        "    varying name   {:4}   (the field holds 31 + NUL; a longer name is kept beside the record)",
+        peak.name_len
+    );
     println!("  sources above half the temps ceiling: {at_ceiling:?}");
     println!("  through the chain: {through:?}");
     println!(
@@ -3086,7 +3089,6 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
      * rather than in a wrong picture on the board. */
     assert!(peak.temps <= USC_MAX_TEMPS, "a program needs more temporaries than the DOUTU field can carry");
     assert!(peak.varyings <= 16, "a program has more varyings than the record holds");
-    assert!(peak.name_len < 32, "a varying name does not fit the record's field");
     assert!(peak.shared <= PLACEHOLDER.shared, "the shared stand-in is below what the corpus uses");
     assert!(peak.vtx_in <= PLACEHOLDER.vtx_in, "the vtx_in stand-in is below what the corpus uses");
     assert!(peak.coeff <= PLACEHOLDER.coeff, "the coeff stand-in is below what the corpus uses");
@@ -9442,7 +9444,7 @@ fn unread_attributes_take_no_vertex_input_registers() {
 fn attributes_the_link_binds_to_one_location_read_one_value() {
     use yakogl::shaderc::online::powervr::abi::with_attrib_map;
     use yakogl::shaderc::online::powervr::chain::LIMITS;
-    use yakogl::shaderc::{ShcAttribBinding, ShcAttribMap};
+    use yakogl::shaderc::{ShcAttribBinding, ShcAttribMap, SHC_ATTRIB_NO_DECL};
     let mut src = String::from("varying mediump vec4 v_color;\n");
     for k in 0..16 {
         src += &format!("attribute mediump float a_{k};\nattribute mediump float a_{};\n", k + 16);
@@ -9476,7 +9478,14 @@ fn attributes_the_link_binds_to_one_location_read_one_value() {
             for (c, ch) in name.iter_mut().zip(r.name.bytes()) {
                 *c = ch as _;
             }
-            *b = ShcAttribBinding { name, location: k % 16, columns: 1, gl_type: r.gl_type, active: 1 };
+            *b = ShcAttribBinding {
+                name,
+                location: k % 16,
+                columns: 1,
+                gl_type: r.gl_type,
+                active: 1,
+                decl: SHC_ATTRIB_NO_DECL,
+            };
         }
         let (m, rows) = with_attrib_map(a, &l.module, l.reflection.attribs, &map).expect("mapped");
         let b = build_vertex(m, LIMITS, a, &mut image).unwrap_or_else(|e| panic!("sixteen locations fit: {e:?}"));

@@ -21,6 +21,8 @@
 
 #[cfg(feature = "gpu-powervr")]
 use super::assemble::{vertex_output_offsets, walk_shader};
+#[cfg(feature = "gpu-powervr")]
+use crate::shaderc::online::codegen::{RowKind, RowNames};
 use crate::shaderc::online::ir::{IoDecl, IoKind};
 use crate::shaderc::online::reflect::AttribRow;
 #[cfg(feature = "gpu-powervr")]
@@ -58,8 +60,6 @@ pub enum UscAbiError {
     /// an unnamed entry after the one before it (a matrix's later columns),
     /// so a first one would be read at an offset nobody set.
     UnnamedVarying { index: usize },
-    /// A name too long for the record's fixed field.
-    NameTooLong { index: usize, len: usize },
     /// A varying that is not one to four components.
     BadComponents { index: usize, components: u8 },
     /// The keep arena is full.
@@ -154,8 +154,9 @@ pub fn attribs_placed(m: &crate::shaderc::online::ir::Module<'_>) -> Result<u32,
 
 /// A vertex module and its attribute rows moved to the locations the link
 /// decided (`ShcBackend::compile_vs_linked`, SHADERC_NOTES.md "Attribute
-/// registers decided at link"): each declared attribute, found in `map` by
-/// name, takes the map's location for its first column and the ones after
+/// registers decided at link"): each declared attribute (`attribs`, the
+/// front end's rows in declaration order), found in `map` by its
+/// declaration index or its whole name, takes the map's location for its first column and the ones after
 /// it for the rest, in the module's declarations, in every load and in its
 /// reflection row. Two attributes the map binds to one location then load
 /// the same slot, and [`vtxin_reg`]'s ranking over the placed locations
@@ -180,9 +181,17 @@ pub fn with_attrib_map<'a>(
     let mut gone = [false; 256];
     let mut rows = AVec::with_capacity(a, attribs.len()).map_err(oom)?;
     for (i, r) in attribs.iter().enumerate() {
+        /* The entry of declaration `i`: by its declaration index when the
+         * map's maker knew it (`ShcAttribBinding::decl`; every entry of a
+         * name its 32-byte field cannot hold has it), else by the whole
+         * name, which the field then holds: a field never matches a longer
+         * name, so a cut name is never bound on its first 31 bytes. */
         let e = entries
             .iter()
             .find(|e| {
+                if e.decl != crate::shaderc::SHC_ATTRIB_NO_DECL {
+                    return usize::from(e.decl) == i;
+                }
                 let n = &e.name[..name_of(&e.name)];
                 n.len() == r.name.len()
                     && n.iter().zip(r.name.bytes()).all(|(c, b)| u8::from_ne_bytes(c.to_ne_bytes()) == b)
@@ -383,6 +392,14 @@ pub fn with_matrix_varyings_split<'a>(
 /// Describe a built program to the runtime.
 #[cfg(feature = "gpu-powervr")]
 pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
+    assemble_named(p).map(|(sh, _)| sh)
+}
+
+/// [`assemble`], with the whole names of the rows it wrote: a name field
+/// holds 31 bytes, and the online back end keeps every longer name next to
+/// the record (`codegen::RowNames`, `ShcNames`).
+#[cfg(feature = "gpu-powervr")]
+pub fn assemble_named<'a>(p: &UscProgram<'a>) -> Result<(ShcShader, RowNames<'a>), UscAbiError> {
     if p.code.is_empty() {
         return Err(UscAbiError::CodeEmpty);
     }
@@ -400,6 +417,7 @@ pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
     }
 
     let mut sh = ShcShader::ZERO;
+    let mut names = RowNames::NONE;
     sh.temps = p.temps;
 
     if p.stage == SHC_STAGE_VERTEX {
@@ -430,7 +448,7 @@ pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
         let mut offs = [0u8; 16];
         let size = vertex_output_offsets(&widths[..n], &interps[..n], &mut offs)
             .map_err(|_| UscAbiError::BadComponents { index: 0, components: 0 })?;
-        fill(&mut sh, p.io_out.iter().filter(|io| io.kind == IoKind::Varying))?;
+        fill(&mut sh, &mut names, p.io_out.iter().filter(|io| io.kind == IoKind::Varying))?;
         for (v, off) in sh.varyings.iter_mut().zip(offs.iter()) {
             v.vtxout_off = *off;
         }
@@ -443,7 +461,7 @@ pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
             sh.vs_output_size = size;
         }
     } else {
-        fill(&mut sh, p.io_in.iter().filter(|io| io.kind == IoKind::Varying))?;
+        fill(&mut sh, &mut names, p.io_in.iter().filter(|io| io.kind == IoKind::Varying))?;
         /* The varyings' vertex-output offsets, packed after gl_Position as
          * the vertex record packs them (pco's fragment records carry the
          * same numbers), and W: every iterator divides by it. */
@@ -524,12 +542,7 @@ pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
                 let vi = vtxin_reg(p.attribs_read, location, 0);
                 let vi = u8::try_from(vi).map_err(|_| UscAbiError::AttribOutOfRange { index: i })?;
                 let d: &mut ShcAttrib = &mut sh.attribs[i];
-                if a.name.len() >= d.name.len() {
-                    return Err(UscAbiError::NameTooLong { index: i, len: a.name.len() });
-                }
-                for (ch, b) in d.name.iter_mut().zip(a.name.as_bytes()) {
-                    *ch = *b as _;
-                }
+                names.put(RowKind::Attrib, i, &mut d.name, a.name);
                 d.location = location;
                 /* a matrix row is one column: the attribute's slot width */
                 d.components = a.components;
@@ -558,12 +571,17 @@ pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
         keep.alloc_copy(p.code).map_err(|_| UscAbiError::OutOfMemory { left: store::keep().left() })?;
     sh.usc = code.as_ptr();
     sh.usc_dw = code.len() as u32;
-    Ok(sh)
+    Ok((sh, names))
 }
 
-/// Copy the varyings into the record, refusing what the linker cannot use.
+/// Copy the varyings into the record, refusing what the linker cannot use;
+/// their whole names into `names`.
 #[cfg(feature = "gpu-powervr")]
-fn fill<'a>(sh: &mut ShcShader, ios: impl Iterator<Item = &'a IoDecl<'a>> + Clone) -> Result<(), UscAbiError> {
+fn fill<'a>(
+    sh: &mut ShcShader,
+    names: &mut RowNames<'a>,
+    ios: impl Iterator<Item = &'a IoDecl<'a>> + Clone,
+) -> Result<(), UscAbiError> {
     let count = ios.clone().count();
     if count > sh.varyings.len() {
         return Err(UscAbiError::TooManyVaryings { got: count, max: sh.varyings.len() });
@@ -576,12 +594,7 @@ fn fill<'a>(sh: &mut ShcShader, ios: impl Iterator<Item = &'a IoDecl<'a>> + Clon
             return Err(UscAbiError::BadComponents { index: i, components: io.components });
         }
         let dst: &mut ShcVarying = &mut sh.varyings[i];
-        if io.name.len() >= dst.name.len() {
-            return Err(UscAbiError::NameTooLong { index: i, len: io.name.len() });
-        }
-        for (d, b) in dst.name.iter_mut().zip(io.name.as_bytes()) {
-            *d = *b as _;
-        }
+        names.put(RowKind::Varying, i, &mut dst.name, io.name);
         dst.location = io.location;
         dst.components = io.components;
         dst.interp = io.interp;

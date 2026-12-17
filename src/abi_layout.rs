@@ -122,6 +122,7 @@ const _: () = assert!(offset_of!(crate::shaderc::ShcAttribBinding, location) == 
 const _: () = assert!(offset_of!(crate::shaderc::ShcAttribBinding, columns) == 33);
 const _: () = assert!(offset_of!(crate::shaderc::ShcAttribBinding, gl_type) == 34);
 const _: () = assert!(offset_of!(crate::shaderc::ShcAttribBinding, active) == 36);
+const _: () = assert!(offset_of!(crate::shaderc::ShcAttribBinding, decl) == 37);
 const _: () = assert!(size_of::<crate::shaderc::ShcAttribMap>() == 1218);
 const _: () = assert!(offset_of!(crate::shaderc::ShcAttribMap, count) == 0);
 const _: () = assert!(offset_of!(crate::shaderc::ShcAttribMap, b) == 2);

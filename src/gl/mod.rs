@@ -32,6 +32,7 @@ pub mod etc2_store;
 /// glReadPixels (plan #360).
 pub mod float_pack;
 pub mod framebuffer;
+pub(crate) mod heap_name;
 /// What the GL core asks the build's back end outside its table.
 pub mod hooks;
 pub mod limits;
@@ -70,6 +71,8 @@ mod es3_level_tests;
 mod es3_pbo_tests;
 #[cfg(test)]
 mod fbo_combos_tests;
+#[cfg(all(test, feature = "shaderc-online"))]
+mod long_names_tests;
 #[cfg(test)]
 mod pool_tests;
 #[cfg(all(test, feature = "precompiled-shaders", not(feature = "shaderc-online"), not(mesa_reference)))]

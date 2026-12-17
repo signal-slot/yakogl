@@ -233,7 +233,7 @@ fn link(vs: &str, fs: &str, prim: Option<ProgramPrim>) -> [Vec<Word>; 3] {
             let f =
                 lower::compile_to_ir(a, sema::Stage::Fragment, a.alloc_str(fs).unwrap()).map_err(|e| e.msg).unwrap();
             compile_program71_shader(&v, &f, ProgramKey { prim, ..ProgramKey::LINK }, a, store::keep())
-                .map(|sh| lists(&sh))
+                .map(|(sh, _)| lists(&sh))
                 .unwrap_or_else(|e| panic!("{prim:?}: {e:?}"))
         }
     })

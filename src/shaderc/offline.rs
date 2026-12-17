@@ -326,27 +326,22 @@ mod tests {
     }
 
     #[test]
-    fn a_varying_name_as_long_as_the_field_stores_refuses_the_link() {
-        /* 31 characters: `set_name` and `cname` both reserve the last byte
-         * for the NUL, so 31 is the most a 32-byte field holds and a longer
-         * name is stored as exactly this. Nothing in the table tells the two
-         * apart -- and the stages are PAIRED on the string, so guessing
-         * renders the wrong picture with no error. The link is refused
-         * instead (task #47). */
+    fn a_varying_name_that_fills_its_field_links() {
+        /* 31 characters fill a 32-byte field (`set_name` and `cname` keep
+         * the last byte for the NUL). A table shader has no record to keep a
+         * longer name, so its generator refuses one (yakogl-tools emit.rs)
+         * and its fields are whole: the link pairs on them as they are
+         * (issue #29187 removed the refusal of a full field). */
         let long = "qt_SomeVeryLongMapName_uv_coord";
         assert_eq!(long.len(), 31, "the sample has to use the whole field to test it");
-        let vs = stage(&[varying(long, 0, 2, 4)], 6);
-        let mut fs = stage(&[varying("v_uv", 0, 2, 4)], 0);
-        let (rc, log) = link(&vs, &mut fs);
-        assert_eq!(rc, -EINVAL);
-        assert!(log.contains(long) && log.contains("truncated"), "{log}");
-        assert!(log.contains("vertex varying"), "the log says which stage and which kind: {log}");
+        let vs = stage(&[varying("v_uv", 0, 2, 4), varying(long, 1, 2, 6)], 8);
+        let mut fs = stage(&[varying(long, 0, 2, 0)], 0);
+        assert_eq!(link(&vs, &mut fs), (0, String::new()));
+        assert_eq!(fs.varyings[0].vtxout_off, 6, "paired with the output of its name");
     }
 
     #[test]
     fn a_name_one_byte_shorter_still_links() {
-        /* The refusal is the longest storable length and nothing below it:
-         * 30 of 32 characters is a name the field provably did not cut. */
         let ok = "qt_SomeVeryLongMapName_uv_coor";
         assert_eq!(ok.len(), 30);
         let vs = stage(&[varying(ok, 0, 2, 4)], 6);
@@ -355,40 +350,11 @@ mod tests {
     }
 
     #[test]
-    fn two_varyings_truncated_alike_would_have_paired_the_wrong_one() {
-        /* What the refusal above prevents: these are two DIFFERENT names in
-         * the GLSL, identical after the field cut them, and `by_name` takes
-         * the first match -- so the fragment shader would have read the wrong
-         * vertex output and drawn something plausible. */
-        let a = "qt_BaseColorMapAAAA_uv_coords000";
-        let b = "qt_BaseColorMapAAAA_uv_coords001";
-        assert_eq!((a.len(), b.len()), (32, 32), "differing only past the 31st byte");
-        let mut va = varying(a, 0, 2, 4);
-        let vb = varying(b, 1, 2, 6);
-        assert_eq!(
-            crate::util::name_bytes(&va.name),
-            crate::util::name_bytes(&vb.name),
-            "the field stores 31 bytes of each, so they collide"
-        );
-        va.vtxout_off = 4;
-        let vs = stage(&[va, vb], 8);
-        /* The fragment shader reads `b`, the SECOND vertex output. Truncated,
-         * it matches the first -- `by_name` takes the first match -- so
-         * without the refusal the link succeeds and hands the fragment shader
-         * `a`'s offset (4) where `b`'s (6) was meant. */
-        let mut fs = stage(&[varying(b, 0, 2, 0)], 0);
-        let (rc, log) = link(&vs, &mut fs);
-        assert_eq!(rc, -EINVAL, "refused rather than paired: {log}");
-        assert_eq!(fs.varyings[0].vtxout_off, 0, "a refused link patches nothing");
-    }
-
-    #[test]
     fn no_shipped_shader_name_reaches_the_field_limit() {
-        /* The refusal above is a wall the shipped table must not already be
-         * standing against: if one blob's name used its whole field, every
-         * link of that shader would fail. It also keeps the margin a measured
-         * number in the suite rather than a claim in a commit message --
-         * `qt_BaseColorMap_uv_coords1`, 26 of 32, when this was written. */
+        /* A table shader has no record beside it, and the library reads its
+         * fields as the whole names (`shaderc::varying_name`): that holds
+         * only while no name fills its field, which the generator refuses
+         * (yakogl-tools emit.rs). This is that rule on the shipped table. */
         let mut worst = (0usize, 0usize, String::new(), "");
         let mut note = |n: &[u8], cap: usize, kind: &'static str| {
             if n.len() > worst.0 {
@@ -410,8 +376,8 @@ mod tests {
         let (len, cap, name, kind) = worst;
         assert!(
             len < cap.saturating_sub(1).max(1),
-            "the {kind} '{name}' is {len} of {cap} bytes: the table is at the truncation limit \
-             and every link of that shader now fails -- task #47's name pool is overdue"
+            "the {kind} '{name}' is {len} of {cap} bytes: it fills its field, which a table \
+             shader's generator refuses (yakogl-tools emit.rs)"
         );
         std::println!("longest shipped name: {kind} '{name}', {len} of {cap} bytes");
     }

@@ -6,7 +6,7 @@
 //!
 //! The 64-byte `ShcUniform::name` field holds 63 characters; the online
 //! compiler's record keeps the whole name of each row the field cut (its
-//! name pool, `shaderc::online::backend::UniformNames`), and the GL core
+//! name list, `ShcNames::uniforms` in its `ShcBlocks`), and the GL core
 //! takes every uniform row's name from there (`shaderc::uniform_row_name`).
 //! So a default-block uniform of 63, 64 or 200 characters is reported whole
 //! by `glGetActiveUniform` at every `bufSize` (cut only by the caller's

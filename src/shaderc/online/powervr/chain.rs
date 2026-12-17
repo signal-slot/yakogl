@@ -351,6 +351,18 @@ pub fn compile_vertex_with<'a>(
     attribs: &'a [crate::shaderc::online::reflect::AttribRow<'a>],
     a: &'a Arena<'a>,
 ) -> Result<crate::shaderc::ShcShader, ChainError> {
+    compile_vertex_named(m, reflection, attribs, a).map(|(sh, _)| sh)
+}
+
+pub use crate::shaderc::online::codegen::Named;
+
+/// [`compile_vertex_with`], with the whole names of the rows it wrote.
+pub fn compile_vertex_named<'a>(
+    m: &'a ir::Module<'a>,
+    reflection: &crate::shaderc::online::reflect::Reflection<'a>,
+    attribs: &'a [crate::shaderc::online::reflect::AttribRow<'a>],
+    a: &'a Arena<'a>,
+) -> Result<Named<'a>, ChainError> {
     let m = super::abi::with_matrix_varyings_split(m, a).map_err(|_| ChainError::OutOfScratch)?;
     let image = a.alloc_filled(MAX_IMAGE_BYTES, 0u8).map_err(|_| ChainError::OutOfScratch)?;
     let layout = shared_layout(m, reflection, a, false)?;
@@ -361,7 +373,7 @@ pub fn compile_vertex_with<'a>(
         *w = u32::from_le_bytes(*c);
     }
     let uniforms = uniform_rows_sampling(reflection, b.sampled, a)?;
-    super::abi::assemble(&super::abi::UscProgram {
+    super::abi::assemble_named(&super::abi::UscProgram {
         stage: SHC_STAGE_VERTEX,
         code: words,
         temps: b.temps,
@@ -374,13 +386,13 @@ pub fn compile_vertex_with<'a>(
         meta_off: None,
     })
     .map_err(ChainError::Record)
-    .and_then(|mut sh| {
+    .and_then(|(mut sh, names)| {
         record_vs_ids(&mut sh, m)?;
         /* a vertex shader that samples a cube as the TPU's own, or a 2D
          * array by its layer address */
         sh.native_cube = b.native_cube;
         record_ubo(&mut sh, b.ubo)?;
-        Ok(sh)
+        Ok((sh, names))
     })
 }
 
@@ -2403,13 +2415,23 @@ pub fn compile_fragment_for<'a>(
     a: &'a Arena<'a>,
     blend_key: u32,
 ) -> Result<crate::shaderc::ShcShader, ChainError> {
+    compile_fragment_for_named(m, reflection, a, blend_key).map(|(sh, _)| sh)
+}
+
+/// [`compile_fragment_for`], with the whole names of the rows it wrote.
+pub fn compile_fragment_for_named<'a>(
+    m: &'a ir::Module<'a>,
+    reflection: &crate::shaderc::online::reflect::Reflection<'a>,
+    a: &'a Arena<'a>,
+    blend_key: u32,
+) -> Result<Named<'a>, ChainError> {
     /* A mixed key: each output packed for its own target, and the record
      * carries the key the back end checks before it draws the targets. No
      * target reads the pixel, so `uses_fbfetch` stays 0. */
     if let Some((t, n)) = mixed_key_targets(blend_key) {
-        return compile_fragment_with(m, reflection, a, 0, Some(&t[..n]), None, None).map(|mut sh| {
+        return compile_fragment_with(m, reflection, a, 0, Some(&t[..n]), None, None).map(|(mut sh, names)| {
             sh.blend_key = blend_key;
-            sh
+            (sh, names)
         });
     }
     compile_fragment_with(m, reflection, a, blend_key, None, None, None)
@@ -2425,7 +2447,7 @@ pub fn compile_fragment_targets<'a>(
     a: &'a Arena<'a>,
     targets: &[TargetPack],
 ) -> Result<crate::shaderc::ShcShader, ChainError> {
-    compile_fragment_with(m, reflection, a, 0, Some(targets), None, None)
+    compile_fragment_with(m, reflection, a, 0, Some(targets), None, None).map(|(sh, _)| sh)
 }
 
 /// A change an internal program makes to the selected program before the
@@ -2441,7 +2463,7 @@ pub fn compile_fragment_rewritten<'a>(
     a: &'a Arena<'a>,
     rewrite: SelectedRewrite,
 ) -> Result<crate::shaderc::ShcShader, ChainError> {
-    compile_fragment_with(m, reflection, a, 0, None, Some(rewrite), None)
+    compile_fragment_with(m, reflection, a, 0, None, Some(rewrite), None).map(|(sh, _)| sh)
 }
 
 /// [`compile_fragment`] for the 64-bit multi key `key`
@@ -2459,7 +2481,7 @@ pub fn compile_fragment_multi<'a>(
     key: u64,
 ) -> Result<crate::shaderc::ShcShader, ChainError> {
     let mk = MultiKey::decode(key).ok_or(ChainError::Build(BuildError::Unsupported("not a multi key")))?;
-    compile_fragment_with(m, reflection, a, 0, None, None, Some(&mk)).map(|mut sh| {
+    compile_fragment_with(m, reflection, a, 0, None, None, Some(&mk)).map(|(mut sh, _)| {
         sh.blend_key = key as u32;
         sh
     })
@@ -2475,7 +2497,7 @@ fn compile_fragment_with<'a>(
     targets: Option<&[TargetPack]>,
     rewrite: Option<SelectedRewrite>,
     multi: Option<&MultiKey>,
-) -> Result<crate::shaderc::ShcShader, ChainError> {
+) -> Result<Named<'a>, ChainError> {
     let m = super::abi::with_matrix_varyings_split(m, a).map_err(|_| ChainError::OutOfScratch)?;
     let image = a.alloc_filled(MAX_IMAGE_BYTES, 0u8).map_err(|_| ChainError::OutOfScratch)?;
     let BuiltFragment {
@@ -2518,7 +2540,7 @@ fn compile_fragment_with<'a>(
         *w = u32::from_le_bytes(*c);
     }
     let uniforms = uniform_rows_sampling(reflection, sampled, a)?;
-    super::abi::assemble(&super::abi::UscProgram {
+    super::abi::assemble_named(&super::abi::UscProgram {
         stage: crate::shaderc::SHC_STAGE_FRAGMENT,
         code: words,
         temps,
@@ -2535,7 +2557,7 @@ fn compile_fragment_with<'a>(
         meta_off,
     })
     .map_err(ChainError::Record)
-    .map(|mut sh| {
+    .map(|(mut sh, names)| {
         /* The point coordinate's iterator: the driver's PDS coefficient
          * program iterates it when the record says so (ShcShader.uses_pntc,
          * passed to pvr_pds_render_coeff_program since e00ada6c). */
@@ -2613,11 +2635,11 @@ fn compile_fragment_with<'a>(
             sh.blend_consts_off = c as u8;
             sh.uniform_dwords += 4;
         }
-        sh
+        (sh, names)
     })
-    .and_then(|mut sh| {
+    .and_then(|(mut sh, names)| {
         record_ubo(&mut sh, ubo)?;
-        Ok(sh)
+        Ok((sh, names))
     })
 }
 

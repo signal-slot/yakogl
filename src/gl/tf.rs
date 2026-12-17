@@ -48,8 +48,6 @@ pub const TF_MAX_SEPARATE_COMPONENTS: u32 = 64;
 pub(super) const MAX_FEEDBACKS: usize = 32;
 
 const BINDINGS: usize = TF_MAX_SEPARATE_ATTRIBS as usize;
-/// The longest varying name the program keeps (with its NUL).
-pub(super) const NAME_MAX: usize = 64;
 /// Rows a program keeps: one per captured varying; every row takes at least
 /// one component and the interleaved limit is 64.
 #[cfg(feature = "shaderc-online")]
@@ -423,8 +421,11 @@ pub(super) fn orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
 /// What the link made of one requested name.
 #[derive(Clone, Copy)]
 pub(super) struct TfRow {
-    name: [u8; NAME_MAX],
-    name_len: u8,
+    /// The requested name, whole (no NUL): while the link resolves it, in
+    /// the request; once linked, in the program's row block after the rows
+    /// (`resolve_rows`), which lives as long as the row.
+    name: *const u8,
+    name_len: u32,
     /// glGetTransformFeedbackVarying's type and size (array elements).
     gl_type: GLenum,
     size: u32,
@@ -442,7 +443,12 @@ pub(super) struct TfRow {
 
 impl TfRow {
     pub(super) fn name(&self) -> &[u8] {
-        &self.name[..self.name_len as usize]
+        if self.name_len == 0 {
+            return &[];
+        }
+        // SAFETY: `name` points at `name_len` bytes that outlive the row
+        // (the field's doc).
+        unsafe { core::slice::from_raw_parts(self.name, self.name_len as usize) }
     }
     /// Scalar components the row captures per vertex.
     pub(super) fn components(&self) -> u32 {
@@ -707,8 +713,8 @@ fn resolve_rows(p: &mut TfProg, n: usize, names: &[u8], vs_src: *const c_char, s
         say(format_args!("link error: the vertex shader's source is not text"));
         return Err(());
     };
-    let mut rows =
-        [TfRow { name: [0; NAME_MAX], name_len: 0, gl_type: 0, size: 0, comps: 0, first: 0, builtin: 0 }; MAX_ROWS];
+    let none = TfRow { name: core::ptr::null(), name_len: 0, gl_type: 0, size: 0, comps: 0, first: 0, builtin: 0 };
+    let mut rows = [none; MAX_ROWS];
     let mut count = 0usize;
     let mut failure: Option<()> = None;
     let ran = store::with_scratch(|a| {
@@ -731,21 +737,14 @@ fn resolve_rows(p: &mut TfProg, n: usize, names: &[u8], vs_src: *const c_char, s
             let name = &rest[..end];
             rest = rest.get(end + 1..).unwrap_or(&[]);
             let shown = core::str::from_utf8(name).unwrap_or("?");
-            if name.len() >= NAME_MAX {
+            /* the whole name: it points into the request until the rows are
+             * kept below */
+            let Ok(name_len) = u32::try_from(name.len()) else {
                 say(format_args!("link error: Transform feedback varying {shown} undeclared."));
                 failure = Some(());
                 return;
-            }
-            let mut row = TfRow {
-                name: [0; NAME_MAX],
-                name_len: name.len() as u8,
-                gl_type: 0,
-                size: 1,
-                comps: 0,
-                first: 0,
-                builtin: 0,
             };
-            row.name[..name.len()].copy_from_slice(name);
+            let mut row = TfRow { name: name.as_ptr(), name_len, gl_type: 0, size: 1, comps: 0, first: 0, builtin: 0 };
             match name {
                 b"gl_Position" => (row.gl_type, row.comps, row.builtin) = (GL_FLOAT_VEC4, 4, 1),
                 b"gl_PointSize" => (row.gl_type, row.comps, row.builtin) = (GL_FLOAT, 1, 2),
@@ -789,13 +788,11 @@ fn resolve_rows(p: &mut TfProg, n: usize, names: &[u8], vs_src: *const c_char, s
             }
             /* the same variable and the same element twice (Mesa reads the
              * rule so that the elements of one array can be captured apart) */
-            let key = |r: &TfRow| -> (u8, [u8; NAME_MAX], u32, bool) {
-                let base =
-                    split_element(&r.name[..r.name_len as usize]).map_or(&r.name[..r.name_len as usize], |(b, _)| b);
-                let mut k = [0u8; NAME_MAX];
-                k[..base.len()].copy_from_slice(base);
-                (r.builtin, k, r.first, r.name[..r.name_len as usize].ends_with(b"]"))
-            };
+            fn key(r: &TfRow) -> (u8, &[u8], u32, bool) {
+                let name = r.name();
+                let base = split_element(name).map_or(name, |(b, _)| b);
+                (r.builtin, base, r.first, name.ends_with(b"]"))
+            }
             if rows[..count].iter().any(|r| key(r) == key(&row)) {
                 say(format_args!("link error: Transform feedback varying {shown} specified more than once."));
                 failure = Some(());
@@ -825,14 +822,27 @@ fn resolve_rows(p: &mut TfProg, n: usize, names: &[u8], vs_src: *const c_char, s
         say(format_args!("link error: The MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS limit has been exceeded."));
         return Err(());
     }
+    /* one block: the rows, then their names, which the rows point at from
+     * here on (the request may change before the next link) */
+    let row_bytes = count * core::mem::size_of::<TfRow>();
+    let name_bytes: usize = rows[..count].iter().map(|r| r.name().len()).sum();
     // SAFETY: a plain heap block, freed by `link_begin` / `program_reset`.
-    let block = unsafe { util::malloc(count * core::mem::size_of::<TfRow>()) } as *mut TfRow;
+    let block = unsafe { util::malloc(row_bytes + name_bytes) } as *mut TfRow;
     if block.is_null() {
         say(format_args!("link error: out of memory for the transform feedback varyings"));
         return Err(());
     }
-    // SAFETY: `block` holds `count` rows; `rows` has at least that many initialised.
-    unsafe { core::ptr::copy_nonoverlapping(rows.as_ptr(), block, count) };
+    // SAFETY: `block` holds `count` rows and then `name_bytes` bytes;
+    // `rows` has `count` initialised rows whose names are live (`names`).
+    unsafe {
+        let mut at = block.cast::<u8>().add(row_bytes);
+        for (i, r) in rows[..count].iter().enumerate() {
+            let name = r.name();
+            core::ptr::copy_nonoverlapping(name.as_ptr(), at, name.len());
+            block.add(i).write(TfRow { name: at, ..*r });
+            at = at.add(name.len());
+        }
+    }
     /* the source the capture lowers again (section 4.2) */
     // SAFETY: a plain heap block, freed by `link_begin` / `program_reset`.
     let text = unsafe { util::malloc(src.len().max(1)) } as *mut u8;

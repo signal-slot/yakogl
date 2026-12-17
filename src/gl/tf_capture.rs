@@ -74,7 +74,6 @@ use crate::shaderc::online::fmath;
 use crate::shaderc::online::ir::{IoSlot, Module, Op, ScalarType, TexDim};
 use crate::shaderc::online::{lower, sema::Stage, store};
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
-use crate::util;
 
 /// One buffer a captured draw writes: its slot, the byte where this draw's
 /// first vertex goes (the binding's offset plus what was written since
@@ -457,10 +456,9 @@ fn inputs<'a>(
         let (cols, _) = super::program::gl_type_shape(decl.gl_type);
         /* the linked stage's location for this name (the app's index table
          * is keyed by it), the IR's own when the name is not there */
-        let base = linked
-            .iter()
-            .find(|r| util::name_bytes(&r.name) == decl.name.as_bytes())
-            .map_or(decl.location, |r| r.location);
+        let base = (0..linked.len())
+            .find(|&i| crate::shaderc::attrib_name(&p.rvs, i) == decl.name.as_bytes())
+            .map_or(decl.location, |i| linked[i].location);
         for j in 0..cols as u8 {
             let loc = usize::from(base) + usize::from(j);
             let Some(&app) = p.attrib_app_index.get(loc) else {
