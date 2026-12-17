@@ -4,7 +4,8 @@
 # Self-test of tools/pvr-hwperf/decode.py: decode the hand-written
 # tools/testdata/pvr-hwperf/fixture.log and compare with expected.txt there
 # (its "# SPDX-" header lines aside); read the same log from stdin; check that --core-mhz changes the
-# microseconds; and check that a log with no drain exits 1.
+# microseconds; check the busy line and the busy_cut warning; and check that a
+# log with no drain exits 1.
 # usage: sh tools/pvr-hwperf/decode_selftest.sh (the gate runs it as a
 # tools row, tools/check_selftests.py)
 set -eu
@@ -75,6 +76,30 @@ if grep -q '^  post-to-post: 2 of 4 kicks, mean 750.000 us, sum 1500.000 us, min
 	echo "ok   per-kick post-to-post, post-to-geom-start and geom-end-to-frag-start"
 else
 	echo "FAIL per-kick intervals"
+	fail=1
+fi
+
+# The busy time (newer logs): one busy line, on the drain that has the fields;
+# the time on two lanes at once is the lane sum less the finished tasks'
+# union. The kick table shows start and end only where the lines carry them.
+if [ "$(grep -c '^  busy [0-9]' "$tmp/got")" = 1 ] &&
+	grep -q '^  busy 480.000 us (union of the tasks over all lanes), lane sum 448.000 us: 64.000 us on more than one lane at once$' "$tmp/got" &&
+	grep -q '^  busy includes 96.000 us of tasks still running at the drain' "$tmp/got" &&
+	grep -q '^      21 ta     ref       10048.000           132.000     64.000    192.000    256.000$' "$tmp/got" &&
+	[ "$(grep -c ' end_us$' "$tmp/got")" = 1 ]; then
+	echo "ok   busy line, and start/end columns only for kick lines that carry them"
+else
+	echo "FAIL busy line or start/end columns"
+	fail=1
+fi
+printf '%s\n' '[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=4 dropped=0 other=0 tasks=2 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 busy_ticks=10 busy_ns=3200 busy_open_ns=0 busy_cut=2 err=None' \
+	'pvr-hwperf lane=ta tasks=2 gpu_ticks=10 gpu_ns=3200 k2s_n=0 k2s_ticks=0 k2s_ns=0' >"$tmp/cut.log"
+"$py" -I "$here/decode.py" "$tmp/cut.log" >"$tmp/cut"
+if grep -q '^  warning: busy may be off (busy_cut=2' "$tmp/cut"; then
+	echo "ok   busy_cut is a warning"
+else
+	echo "FAIL busy_cut warning"
+	cat "$tmp/cut"
 	fail=1
 fi
 
