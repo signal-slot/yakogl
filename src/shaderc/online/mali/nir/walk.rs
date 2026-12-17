@@ -1322,6 +1322,11 @@ pub(super) fn walk<'s>(
                      * one `fpow` at either precision
                      * (deqp_arith_op_exponential_pow_vs_mediump) */
                     if medium {
+                        /* the forms built fp16 around the kernel ([`vs_kernel16`]) */
+                        if let Some(v) = vs_kernel16(&mut vs, m, w, a, id.0, &s, l, lanes)? {
+                            *o = v;
+                            continue;
+                        }
                         let kernel = |v: Val| {
                             matches!(
                                 vs_alu_of(&vs, v),
