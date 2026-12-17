@@ -128,6 +128,9 @@ use self::{
     reduce::*, shrink::*, step_loops::*, vectorize16::*, walk::*,
 };
 pub use self::{build::*, dce::*, narrowings::*, registration::*, state::*, types::*, uniforms::*};
+
+mod bool_chain;
+use self::bool_chain::vs_reduction_inot_first;
 pub(super) use self::{
     class::*, consts::*, div_clamp::*, fuse::*, int_fold::*, ladder::*, late_rules::*, layout::*, liveness::*,
     members16::*, opt_move::*, shapes::*, steps::*, tex16::*, trig::*,
