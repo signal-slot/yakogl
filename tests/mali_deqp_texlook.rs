@@ -46,19 +46,18 @@ const LOWERED: &[&str] = &[
      * end's divide recognised (nir_fs.rs `proj_divide`) */
     "tf_proj_vec3",
     "tf_proj_vec4_bias",
+    /* `textureCube(a, vec3(e, d, c))` of a constant, an int uniform and a
+     * float uniform: `S32_TO_F32`, `F16_TO_F32` (plan #494
+     * fix-tex-cube-lanes; lanes.rs `cube_scalar_lane`) */
+    "rnd_cube0",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("rnd_cube0", TEXT_COORD),
-    ("rnd_cube10", TEXT_COORD),
-    ("rnd_cube117", TEXT_COORD),
-    ("rnd_cube92", TEXT_COORD),
-    ("rnd_proj98", TEXT_COORD),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("rnd_cube10", TEXT_COORD), ("rnd_cube117", TEXT_COORD), ("rnd_cube92", TEXT_COORD), ("rnd_proj98", TEXT_COORD)];
 
 const TEXT_COORD: &str =
     "Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet";
@@ -112,7 +111,6 @@ fn mip_bias_ll() {
 
 /// `textureCube(a, vec3(e, d, c), b + b)` (`shaders.random.texture.fragment.0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_cube0() {
     mali_ref::assert_matches("deqp_texlook_rnd_cube0");
 }

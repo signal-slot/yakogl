@@ -167,15 +167,82 @@ pub(super) enum CubeLane {
 
 /// A lane of a mediump cube direction the cube ops read raw ([`select`]):
 /// an fp32 constant (the link's, varyconst_101_cubebias's `0x3F800000`),
-/// or lane `c` of the varying at location `loc`, the load's word.
+/// or lane `c` of the varying at location `loc`, the load's word. The
+/// scalar lanes of [`cube_scalar_lane`] are fp32 rows of their own, made
+/// at the look-up: an int uniform's word converted (`S32_TO_F32 r0,
+/// u2.w0`), `float(int(v))` of a varying's lane (`FROUND.f32.rtz` of the
+/// load's word), or an fp16 node's half widened (`F16_TO_F32 r0,
+/// u2.w0.h0` of a mediump uniform).
 #[derive(Clone, Copy)]
 pub(super) enum RawLane {
     F32(u32),
     Input(u8, u8),
+    Int { base: u16, comp: u8 },
+    Trunc(u8, u8),
+    Node(u8, Swz),
+}
+
+impl RawLane {
+    /// The varying lane whose load word this lane reads: `(loc, c)`.
+    pub(super) fn load_lane(self) -> Option<(u8, u8)> {
+        match self {
+            RawLane::Input(loc, c) | RawLane::Trunc(loc, c) => Some((loc, c)),
+            _ => None,
+        }
+    }
+}
+
+/// The kind of a lane of a mediump cube direction of scalar lanes
+/// ([`cube_scalar_lane`]).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum ScalarLane {
+    /// A constant.
+    Const,
+    /// A varying's lane, read as the load's word.
+    Input(u8, u8),
+    /// The float of an int uniform's word (`S32_TO_F32`).
+    Int(u16),
+    /// `float(int(v))` of a varying's lane (`FROUND.f32.rtz`).
+    Trunc(u8, u8),
+    /// A mediump uniform's component (`F16_TO_F32` of its half).
+    Uniform(u16),
+}
+
+/// Lane `v` of a mediump cube direction whose lanes are each a value of
+/// its own that the cube ops read at fp32, with no fp16 arithmetic
+/// between (`shaders.random.texture.fragment`'s `vec3(d, c, int(b))`,
+/// deqp_texcoord_rnd_int_lane; `vec3(e, d, c)` of a constant, an int
+/// uniform and a float uniform, deqp_texlook_rnd_cube0). A texture argument
+/// stays as it is (`visit_enter(ir_texture *)`, lower_precision.cpp:785-790),
+/// so Mesa keeps every such lane fp32: an int's `i2f32` is `S32_TO_F32` of
+/// the uniform word, `i2f32(f2i32(v))` is `ftrunc` (`FROUND.f32.rtz` of the
+/// load's word), a varying's lane the load's word, a constant a cube row's
+/// operand, and only a mediump uniform's lane is an fp16 value, widened by
+/// its `f2f32` (Mesa 26.2.1's G610 drm-shim: deqp_tc5_rnd_3, _39, _149,
+/// deqp_texcube_lane_2, _82). None: any other lane.
+pub(super) fn cube_scalar_lane(f: &Fs<'_>, v: Val) -> Option<ScalarLane> {
+    if let Val::Const(_) = v {
+        return Some(ScalarLane::Const);
+    }
+    if let Some(d) = f.int_uniform_float(v) {
+        return Some(ScalarLane::Int(d));
+    }
+    let varying = |v: Val| f.input_lane(v).filter(|&(loc, _)| (loc as usize) < MAX_VARYINGS);
+    match f.alu_of(v) {
+        None if f.uniform_dword(v).is_some() => f.uniform_dword(v).map(ScalarLane::Uniform),
+        None => varying(v).map(|(loc, c)| ScalarLane::Input(loc, c)),
+        Some((Alu::I2f, [i, ..])) => match f.alu_of(i) {
+            Some((Alu::F2i, [x, ..])) if f.alu_of(x).is_none() => varying(x).map(|(loc, c)| ScalarLane::Trunc(loc, c)),
+            _ => None,
+        },
+        Some((Alu::Ftrunc, [x, ..])) if f.alu_of(x).is_none() => varying(x).map(|(loc, c)| ScalarLane::Trunc(loc, c)),
+        _ => None,
+    }
 }
 
 /// A mediump cube direction ([`select`]): x and y one fp16 pair and z a
-/// lane alone (case41), or three raw lanes (varyconst_101_cubebias).
+/// lane alone (case41), or three raw lanes (varyconst_101_cubebias), each
+/// lane of those a value of its own ([`RawLane`], [`cube_scalar_lane`]).
 #[derive(Clone, Copy)]
 pub(super) enum CubeDir {
     Pair(u8, CubeLane),

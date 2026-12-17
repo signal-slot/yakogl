@@ -442,6 +442,40 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             };
             match (raw(nd.src[0]), raw(nd.src[1]), raw(nd.src[2])) {
                 (Some(x), Some(y), Some(z)) => Some(CubeDir::Raw([x, y, z])),
+                /* lanes that are each a value of its own at fp32
+                 * ([`cube_scalar_lane`]): raw lanes beside an int
+                 * uniform's float, `float(int(v))` of a varying's lane and
+                 * a mediump uniform's lane, one node for one uniform lane
+                 * read twice (deqp_tc5_rnd_3's `vec3(c, d, float(c))`: one
+                 * `F16_TO_F32 r2, u2.w0.h0` read by x and z) */
+                _ if nd.src.iter().filter(|&&v| cube_scalar_lane(f, v).is_none()).count() <= 1
+                    && !nd.src[..2].iter().all(|&v| f.alu_of(v).is_some() && cube_scalar_lane(f, v).is_none())
+                    && cube_face(f, nd.src).is_none() =>
+                {
+                    let mut lanes = [RawLane::F32(0); 3];
+                    for i in 0..3 {
+                        let v = nd.src[i];
+                        lanes[i] = match (cube_scalar_lane(f, v), v) {
+                            (_, Val::Const(c)) => RawLane::F32(c),
+                            (Some(ScalarLane::Input(loc, c)), _) => RawLane::Input(loc, c),
+                            (Some(ScalarLane::Trunc(loc, c)), _) => RawLane::Trunc(loc, c),
+                            (Some(ScalarLane::Int(d)), _) => {
+                                let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
+                                let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+                                RawLane::Int { base, comp: (w - base) as u8 }
+                            }
+                            (Some(ScalarLane::Uniform(_)), _) => match (0..i).find(|&j| nd.src[j] == v) {
+                                Some(j) => lanes[j],
+                                None => match cube_lane(f, &mut pr, v, ubo)? {
+                                    CubeLane::Node(x, swz) => RawLane::Node(x, swz),
+                                    CubeLane::F32(c) => RawLane::F32(c),
+                                },
+                            },
+                            _ => RawLane::Node(lane_tree(f, &mut pr, v, 0, ubo)?, Swz::H00),
+                        };
+                    }
+                    Some(CubeDir::Raw(lanes))
+                }
                 /* a cube face ([`cube_face`]): the two sums one pair in
                  * the direction's order; both negated or neither, the
                  * pair's halves; one negated, the negation of its half
@@ -688,7 +722,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* so are a cube direction's raw lanes (varyconst_101_cubebias) */
     if let Some(CubeDir::Raw(lanes)) = cube {
         for l in lanes {
-            let RawLane::Input(loc, c) = l else { continue };
+            let Some((loc, c)) = l.load_lane() else { continue };
             let (k, lane) = index(f, loc, c)?;
             if used[k as usize] & (1 << lane) != 0 {
                 return Err(MaliError::TexCoordShared);
@@ -744,9 +778,18 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
         (0..pr.n).any(|i| tree[i] && leaf_lanes(&pr.nodes[i]).contains(&Some((k, lane))))
     };
+    /* or that a cube direction's `float(int(v))` rounds: `FROUND.f32.rtz
+     * r2, r1` leaves the word live for the 8.8 chain (deqp_tc5_rnd_39's
+     * `vec3(f, float(false), int(e))` with the bias `e`) */
+    let trunc_reads = |k: u8, lane: u8| {
+        matches!(cube, Some(CubeDir::Raw(lanes)) if lanes.iter().any(|l| match *l {
+            RawLane::Trunc(loc, c) => index(f, loc, c).is_ok_and(|j| j == (k, lane)),
+            _ => false,
+        }))
+    };
     for (loc, c) in raw_bias.into_iter().flatten() {
         let (k, lane) = index(f, loc, c)?;
-        let shared = raw_bias[1].is_none() && coord_reads(k, lane);
+        let shared = raw_bias[1].is_none() && (coord_reads(k, lane) || trunc_reads(k, lane));
         if used[k as usize] & (1 << lane) != 0 && !shared {
             return Err(MaliError::TexCoordShared);
         }
@@ -770,7 +813,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let cube_nodes = cube
         .map(|d| match d {
             CubeDir::Pair(xy, z) => [Some(xy), z.node(), None],
-            CubeDir::Raw(_) => [None, None, None],
+            CubeDir::Raw(l) => l.map(|l| match l {
+                RawLane::Node(x, _) => Some(x),
+                _ => None,
+            }),
             CubeDir::Face(l) => l.map(CubeLane::node),
         })
         .into_iter()
@@ -795,8 +841,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* a load's conversion at a later variable's first read, before
      * anything else there ([`Conversions::later`]) */
     const CONV: u8 = 8;
+    /* a cube direction's int uniform lane converted ([`RawLane::Int`]) */
+    const CUBE_INT: u8 = 9;
     let mut events =
-        [(0u32, 0u8, LOAD, 0u8); MAX_VARYINGS + MAX_PAIRS + MAX_LOOK_UPS + 3 + 2 * MAX_UBO_READS + MAX_DISCARDS + 8];
+        [(0u32, 0u8, LOAD, 0u8); MAX_VARYINGS + MAX_PAIRS + MAX_LOOK_UPS + 3 + 2 * MAX_UBO_READS + MAX_DISCARDS + 11];
     let mut ne = 0;
     for (i, l) in conv_order.later[..conv_order.n_later].iter().enumerate() {
         events[ne] = (l.0, 0, CONV, i as u8);
@@ -878,9 +926,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             let mut ks = lanes.map(|j| j.map(|(k, _)| k));
             let k = ks.next().ok_or(MaliError::Defect(Defect::IrIndex))??;
             let same = ks.all(|j| j.is_ok_and(|j| j == k));
-            let cube_raw = matches!(cube, Some(CubeDir::Raw(lanes)) if lanes.iter().any(|l| match *l {
-                RawLane::Input(loc, c) => index(f, loc, c).is_ok_and(|(j, _)| j == k),
-                RawLane::F32(_) => false,
+            let cube_raw = matches!(cube, Some(CubeDir::Raw(lanes)) if lanes.iter().any(|l| match l.load_lane() {
+                Some((loc, c)) => index(f, loc, c).is_ok_and(|(j, _)| j == k),
+                None => false,
             }));
             (same
                 && !cube_raw
@@ -893,9 +941,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     };
     let raw_read = |k: usize| {
         f.live_look_ups().any(|(_, t)| t.load == Some(k as u8))
-            || matches!(cube, Some(CubeDir::Raw(lanes)) if lanes.iter().any(|l| match *l {
-                RawLane::Input(loc, c) => index(f, loc, c).is_ok_and(|(j, _)| j as usize == k),
-                RawLane::F32(_) => false,
+            || matches!(cube, Some(CubeDir::Raw(lanes)) if lanes.iter().any(|l| match l.load_lane() {
+                Some((loc, c)) => index(f, loc, c).is_ok_and(|(j, _)| j as usize == k),
+                None => false,
             }))
             || raw_bias
                 .into_iter()
@@ -976,6 +1024,19 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * reads its texel (deqp_irx_disc_static_loop_texture: `FMA.v2f16` of
      * `v_coords.xy*0.25+0.5`, then `TEX_SINGLE`, then `DISCARD`) */
     let unrolled = |t: &TexLookup| f.origin[t.node as usize] != t.at;
+    /* a cube direction's int uniform lane: its `i2f32` stands where its IR
+     * instruction does, before a varying's load a later lane reads
+     * (deqp_texcoord_rnd_int_lane's `vec3(d, c, int(b))`: `S32_TO_F32 r0,
+     * u2.w0`, then `LD_VAR_BUF_IMM`) */
+    if let (Some(CubeDir::Raw(lanes)), Some(t)) = (cube, lone) {
+        let src = f.nir.nodes[t.node as usize].src;
+        for (i, l) in lanes.iter().enumerate() {
+            if matches!(l, RawLane::Int { .. }) && !(0..i).any(|j| src[j] == src[i]) {
+                events[ne] = (f.key(src[i]), 0, CUBE_INT, i as u8);
+                ne += 1;
+            }
+        }
+    }
     for (j, t) in f.live_look_ups() {
         let at = if unrolled(t) { f.key(Val::Lane(t.node, 0)) } else { key_of(t.at)? };
         events[ne] = (at, 0, TEX, j as u8);
@@ -1066,6 +1127,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let mut val = [None::<Src>; MAX_PAIRS];
     let mut rows = 0u128;
     let mut texel = None;
+    /* the rows of a cube direction's int uniform lanes ([`CUBE_INT`]) */
+    let mut cube_int = [None::<Src>; 3];
     /* the lazy loads' conversions not made yet ([`Conversions::lazy`]),
      * one bit per first lane */
     let mut pending = [0u8; MAX_VARYINGS];
@@ -1191,6 +1254,15 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 }
                 for &c in conv_order.at_load[x as usize].iter().take_while(|&&c| c != NO_LANE) {
                     conversion(p, f, x as usize, c, &conv_form, &mut lv, &mut rows)?;
+                }
+            }
+            CUBE_INT => {
+                if let Some(CubeDir::Raw(lanes)) = cube {
+                    if let RawLane::Int { base, comp } = lanes[x as usize] {
+                        let s = [Src::of(Idx::Ubo { base, comp })];
+                        let r = row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?;
+                        cube_int[x as usize] = Some(Src::ssa(r));
+                    }
                 }
             }
             TEX => {
@@ -1320,13 +1392,34 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                             }
                             CubeDir::Raw(lanes) => {
                                 let mut d = [Src::NULL; 3];
-                                for (s, l) in d.iter_mut().zip(lanes) {
-                                    *s = match l {
-                                        RawLane::F32(c) => Src::of(Idx::Const(c)),
-                                        RawLane::Input(loc, c) => {
-                                            let (k, l) = index(f, loc, c)?;
-                                            let w = lv.raw[k as usize][l as usize & 3];
-                                            Src::ssa(w.ok_or(MaliError::Defect(Defect::IrIndex))?)
+                                let r32 = |op: Alu| Row { op, bits: 32, width: 1 };
+                                for i in 0..3 {
+                                    let word = |loc: u8, c: u8| -> Result<Src, MaliError> {
+                                        let (k, l) = index(f, loc, c)?;
+                                        let w = lv.raw[k as usize][l as usize & 3];
+                                        Ok(Src::ssa(w.ok_or(MaliError::Defect(Defect::IrIndex))?))
+                                    };
+                                    /* a lane equal to an earlier one is its row */
+                                    let same = (0..i).find(|&j| match (lanes[j], lanes[i]) {
+                                        (RawLane::Node(a, s), RawLane::Node(b, t)) => a == b && s == t,
+                                        (RawLane::Int { base: a, comp: s }, RawLane::Int { base: b, comp: t }) => {
+                                            (a, s) == (b, t)
+                                        }
+                                        (RawLane::Trunc(a, s), RawLane::Trunc(b, t)) => (a, s) == (b, t),
+                                        _ => false,
+                                    });
+                                    d[i] = match (same, lanes[i]) {
+                                        (Some(j), _) => d[j],
+                                        (None, RawLane::F32(c)) => Src::of(Idx::Const(c)),
+                                        (None, RawLane::Input(loc, c)) => word(loc, c)?,
+                                        (None, RawLane::Int { .. }) => {
+                                            cube_int[i].ok_or(MaliError::Defect(Defect::IrIndex))?
+                                        }
+                                        (None, RawLane::Trunc(loc, c)) => {
+                                            Src::ssa(row(p, &mut rows, r32(Alu::Ftrunc), &[word(loc, c)?])?)
+                                        }
+                                        (None, RawLane::Node(x, swz)) => {
+                                            f2f32(p, &mut rows, operand(&pr, x, &lv, &val)?.swz(swz))?
                                         }
                                     };
                                 }

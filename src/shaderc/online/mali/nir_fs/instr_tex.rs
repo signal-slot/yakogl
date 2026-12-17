@@ -524,6 +524,21 @@ pub(super) fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir:
         })
     };
     let uniform = |v: Val| f.alu_of(v).is_none() && f.uniform_dword(v).is_some();
+    /* `whole` of the varying lanes a scalar-lane direction reads, its
+     * `float(int(v))` lanes' among them ([`cube_scalar_lane`]) */
+    let whole_read = |loc: u8| {
+        let read = dir.iter().fold(0u8, |r, &v| match cube_scalar_lane(f, v) {
+            Some(ScalarLane::Input(l, c) | ScalarLane::Trunc(l, c)) if l == loc => r | 1 << c,
+            _ => r,
+        });
+        m.inputs.iter().any(|d| {
+            d.kind == IoKind::Varying
+                && d.location == loc
+                && is_float_varying(d.gl_type)
+                && !is_matrix(d.gl_type)
+                && u32::from(read) + 1 == 1 << d.components
+        })
+    };
     /* an fp16 tree; `fused`: an fadd takes it into its FMA (the fadd's
      * one product; with two, which one fuses is not measured) */
     fn tree(f: &Fs<'_>, v: Val, fused: bool, leaf: &dyn Fn(Val) -> bool) -> bool {
@@ -561,7 +576,26 @@ pub(super) fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir:
      * level only: with a bias no reference draws it. A uniform's lane
      * among them has no reference (Mesa would widen its fp16 half) */
     let words = implicit && dir.iter().all(|&v| matches!(v, Val::Const(_)));
-    raw || pair || words || face || difference
+    /* lanes that are each a value of its own at fp32 ([`cube_scalar_lane`]:
+     * an int uniform's float, `float(int(v))` of a varying's lane, a
+     * mediump uniform's lane widened, beside raw varying lanes and
+     * constants), at either level; the varyings read raw as `raw`'s */
+    let lanes = dir.map(|v| cube_scalar_lane(f, v));
+    let ntree = dir
+        .iter()
+        .filter(|&&v| cube_scalar_lane(f, v).is_none() && f.alu_of(v).is_some() && tree(f, v, false, &leaf))
+        .count();
+    let scalar = (lanes.iter().filter(|l| l.is_some()).count() + ntree == 3 && ntree <= 1)
+        && (ntree == 1
+            || lanes
+                .iter()
+                .any(|l| matches!(l, Some(ScalarLane::Int(_) | ScalarLane::Trunc(..) | ScalarLane::Uniform(_)))))
+        && (direct
+            || lanes.iter().flatten().all(|l| match *l {
+                ScalarLane::Input(loc, _) | ScalarLane::Trunc(loc, _) => whole_read(loc),
+                _ => true,
+            }));
+    raw || pair || words || face || difference || scalar
 }
 
 /// A mediump cube direction that is `a - b` of two `vec3` varyings, the

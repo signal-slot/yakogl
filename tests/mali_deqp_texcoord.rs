@@ -45,6 +45,12 @@ const LOWERED: &[&str] = &[
     "rnd_2d_const_sub",
     "rnd_2d_splat_mul",
     "rnd_2d_vec_sub",
+    /* fix-tex-cube-lanes (plan #494): a cube direction of scalar lanes,
+     * an int uniform's `S32_TO_F32`, `float(int(v))`'s `FROUND.f32.rtz`, a
+     * uniform's `F16_TO_F32`, raw varying lanes and constants
+     * (lanes.rs `cube_scalar_lane`) */
+    "rnd_bias_ivec",
+    "rnd_int_lane",
     /* lower-irindex3 (plan #402): the colour lane of the load the computed
      * coordinate's pair is converted from stands at the load
      * (nir_fs.rs `conversion_order`'s `coord_load`, `varying_coord_tree`'s
@@ -114,7 +120,6 @@ fn rnd_bias_const() {
 
 /// `textureCube(a, vec3(e, d, c), b + b)`: an int global, an int uniform and a float uniform as the direction (`S32_TO_F32`, `F16_TO_F32`), a varying sum as the bias (`shaders.random.texture.fragment.0`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_bias_ivec() {
     mali_ref::assert_matches("deqp_texcoord_rnd_bias_ivec");
 }
@@ -128,7 +133,6 @@ fn rnd_bias_mul() {
 
 /// `textureCube(a, vec3(d, c, int(b)))`: an int uniform, a varying and `int()` of a varying (`FROUND.f32.rtz`) as the three lanes (`shaders.random.texture.fragment.38`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_int_lane() {
     mali_ref::assert_matches("deqp_texcoord_rnd_int_lane");
 }
@@ -172,6 +176,36 @@ fn uapi_struct_in_array() {
 #[ignore = "refused as a gap; checked by contract"]
 fn uapi_unused_cube_elem() {
     mali_ref::assert_matches("deqp_texcoord_uapi_unused_cube_elem");
+}
+
+/// The `deqp_texcube_lane_*` references a lowering step made byte-equal,
+/// without the prefix: cube directions of scalar lanes, each a value of
+/// its own at fp32 (plan #494 fix-tex-cube-lanes; lanes.rs
+/// `cube_scalar_lane`).
+const LANE_LOWERED: &[&str] = &["2", "82"];
+
+/// `textureCube(a, vec3(false, d, c), b.x)` of a constant, an int (`int d =
+/// e`, an int uniform) and a float uniform beside a dead `textureCube`: the
+/// constant a cube row's operand, `S32_TO_F32` and `F16_TO_F32` of the
+/// uniforms, the bias `b.x` the load's word (`shaders.random.texture.fragment.2`).
+#[test]
+fn texcube_lane_2() {
+    mali_ref::assert_matches("deqp_texcube_lane_2");
+}
+
+/// `textureCube(a, vec3(int(d), c, float(b)))` of an int uniform, a constant
+/// int and a float varying: `S32_TO_F32 r0, u2.w0`, the constant `-3.0` a
+/// pushed word, the load's word (`shaders.random.texture.fragment.82`).
+#[test]
+fn texcube_lane_82() {
+    mali_ref::assert_matches("deqp_texcube_lane_82");
+}
+
+/// The contract of every `deqp_texcube_lane_*` reference
+/// (`mali_ref::assert_contract`).
+#[test]
+fn texcube_lane_contract() {
+    mali_ref::assert_contract("deqp_texcube_lane_", LANE_LOWERED, &[]);
 }
 
 /// The words of `region` in an expect.json, or None when the region is
