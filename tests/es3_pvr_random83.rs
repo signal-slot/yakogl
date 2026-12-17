@@ -225,6 +225,34 @@ fn random_83_compiles_and_links() {
     unsafe { glDeleteProgram(p) };
 }
 
+/// The vertex shader's scratch high-water stays well inside the 4 MiB
+/// arena (`store::SCRATCH_BYTES`). It was 4,136,292 bytes, 58 KB short of
+/// the end: `prepare::share_common` kept its per-value tables (written
+/// once, renames, the reuse list) for the rest of the compile. It gives them
+/// back now, and the peak is 3,956,032. Revert check: without the give-back
+/// the peak is 4,136,292 and this fails.
+#[test]
+fn random_83_vertex_scratch_peak() {
+    let _g = context();
+    let text = CString::new(RANDOM_83_VERTEX).unwrap();
+    let mut sh = yakogl::shaderc::ShcShader::ZERO;
+    let mut log = [0 as c_char; 512];
+    // SAFETY: valid text, output and log buffer.
+    let rc = unsafe {
+        yakogl::shaderc::online::SHC_ONLINE.compile.unwrap()(
+            yakogl::shaderc::SHC_STAGE_VERTEX,
+            text.as_ptr(),
+            &mut sh,
+            log.as_mut_ptr(),
+            log.len(),
+        )
+    };
+    // SAFETY: the compiler writes a NUL-terminated log.
+    assert_eq!(rc, 0, "{:?}", unsafe { CStr::from_ptr(log.as_ptr()) });
+    let peak = yakogl::shaderc::online::store::last_scratch_peak();
+    assert!(peak <= 3_960_000, "scratch peak {peak} bytes; it was 3,956,032");
+}
+
 /// The image a vertex shader of this size needs is above the old 64 KiB and
 /// within the buffer the chain builds into.
 const _: () = assert!(yakogl::shaderc::online::powervr::chain::MAX_IMAGE_BYTES >= 75_832);
