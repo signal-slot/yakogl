@@ -168,6 +168,13 @@ pub struct Fs<'s> {
     /// r0.h00` of the xy words, `MUX.v2i16 r0, 0x0, 0x0, r0^.h00` of z).
     pub(super) vsel: [Val; 8],
     pub(super) nvsel: usize,
+    /// The selects a flattened `if` makes of an inlined call's return slot
+    /// ([`walk_if16`]): a function's return value is fp32 in Mesa (a
+    /// `return` stores `f2f32` of its fp16 value), so the `if`s the GL
+    /// linker's peephole takes are 32-bit `bcsel`s of widened sides
+    /// ([`ret_chain`], docs/notes/mali-ideas.md 5.4).
+    pub(super) retsel: [u16; MAX_RET_SELECTS],
+    pub(super) nretsel: usize,
     pub(super) pcoord_key: u32,
     /// gl_FragCoord's first read in a highp shader ([`FRAG_Z`]).
     pub(super) fz_key: u32,

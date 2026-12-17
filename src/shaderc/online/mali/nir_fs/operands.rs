@@ -259,6 +259,27 @@ pub(super) fn op(
     rows: &mut u128,
 ) -> Result<(), MaliError> {
     let P::Op(a, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    /* a 32-bit node of one lane ([`Pairs::fp32`]): the widening of an fp16
+     * lane's half or of a 16-bit mask's low half, or the select of two
+     * such, read whole; and such a value's narrowing */
+    let narrowing = a == Alu::F2f16 && pr.fp32[srcs[0] as usize];
+    if pr.fp32[x as usize] || narrowing {
+        let whole = |y: u8| val[y as usize].ok_or(MaliError::Defect(Defect::IrIndex));
+        let (r, s, n) = match a {
+            Alu::F2f32 => {
+                (Row { op: a, bits: 32, width: 1 }, [pack_lane(pr, srcs[0], lv, val)?, Src::NULL, Src::NULL], 1)
+            }
+            Alu::I2i32 => {
+                let m = operand(pr, srcs[0], lv, val)?.swz(Swz::H00);
+                (Row { op: a, bits: 32, width: 1 }, [m, Src::NULL, Src::NULL], 1)
+            }
+            Alu::Bcsel => (Row { op: a, bits: 32, width: 1 }, [whole(srcs[0])?, whole(srcs[1])?, whole(srcs[2])?], 3),
+            Alu::F2f16 => (Row { op: a, bits: 16, width: 1 }, [whole(srcs[0])?, Src::NULL, Src::NULL], 1),
+            _ => return Err(MaliError::Defect(Defect::IrIndex)),
+        };
+        val[x as usize] = Some(Src::ssa(row(p, rows, r, &s[..n])?));
+        return Ok(());
+    }
     /* the fp32 compare of two loads' words ([`Leaf::Word`]): one 32-bit
      * row, its mask read by the `b2f16` through its low half */
     if let (Alu::Fcmp(_), P::Leaf(Leaf::Word { .. }), P::Leaf(Leaf::Word { .. })) =

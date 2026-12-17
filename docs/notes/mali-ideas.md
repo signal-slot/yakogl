@@ -299,49 +299,78 @@ The fix's test pins:
 - gm2_ideas_2, gm2_ideasop_4 and _6 at the ColourForm text;
 - gm2_ideasop_7 byte-equal.
 
-### 5.4 What c565 needs after this, and what stays refused
+As landed (fix-op-ideas), with one correction to item 2. The condition
+"either compare of the `&&` is a varying's" on the `&&`'s own select is
+not enough for gm2_ideasop_8 and _9: the chain's third `if` selects on the
+uniform's compare alone (`u_q.w == 0.0`) between `u_q` and `u_q - v_p`
+(`FADD.v2f16 r3, u2.w1, r2.neg`, `MUX.v2i16 r3, r3^, u2.w1, r1.h00`), a
+side that is not a uniform. The guard is `and_varying_cmp`
+(`lane_tree.rs`): sides other than uniforms are allowed for the kept `&&`
+with a varying's compare in it, and for a compare that such an `&&` reads.
+It stays keyed on the `iand` mask, and vbranch_8 stays refused. `and_cmp`
+is item 1's test. gm2_ideasop_8 and _9 are byte-equal with it. The
+references with c565's function go on to 5.4, which moves the third pin
+above: gm2_ideas_2 and gm2_ideasop_4 are byte-equal, and gm2_ideasop_6
+keeps the ColourForm text. The test is `tests/mali_gm2_ideas_operand.rs`.
 
-c565 does not compile after 5.3. Its fragment shader then reads the
-ColourForm text, the one ideas fs 1aca has. These steps remain, each with
-its reference:
+### 5.4 The return chain (fix-op-ideas): c565 compiles
 
-- **The divide of a uniform's lanes by its own lane**,
-  `b.xyz / b.w`. This is `divided_pair` (`lanes.rs:445`): the dividend
-  beside a divisor's reciprocal must be one load's pair in order, and a
-  uniform's is not. Mesa:
-  `FRCP.f16 r4, u2.w1.h11`, `FMA.v2f16 r3, u2.w1.h00, r4.h00, r3^.neg.h00`,
-  `FMA.v2f16 r1, u2.w0, r4^.h00, r1^.neg`. The difference is fused into
-  the product. The reference is gm2_ideasop_5, the divide alone, refused
-  there today.
-- **The fp32 select chain of a function's return**:
-  - `F16_TO_F32` of each fp16 side and of the uniform's halves
-    (`F16_TO_F32 r5, u2.w1.h0`);
-  - `S16_TO_S32` of the 16-bit mask;
-  - `CSEL.u32.eq r3, r6, 0x0, r3^, r5^`;
-  - narrowed by `FADD.f32 r.h0, r, 0x0.neg`.
+After 5.3 c565 read the ColourForm text. The same change lowers the rest
+of its function, and gm2_ideasop_4 (the function alone) and gm2_ideas_2
+(c565 whole) are byte-equal to Mesa. The order below is Mesa's NIR at
+selection (`nir_refs.sh --texts`, `fs.select` of gm2_ideasop_4), which the
+pre-RA scheduler starts from.
 
-  gm2_ideasop_6 reaches it at `lane_tree.rs:1023`, and so does ideas fs
-  1aca (gm2_ideas_3), with or without 5.3. The step is shared with 1aca's
-  FRAGCOLOR_LANE item. It is opform's O7 / fsopform FO7 route
-  (`CSEL.u32` on fp32 words, narrowed after).
-- **The `&&` select of one lane each.** Its else side is a narrowed lane
-  of that chain, so it is not a select of pairs. 5.3's pair arm makes a
-  select of pairs, which is right for gm2_ideasop_8 and wrong here. Once
-  the chain lowers, a pair whose side is `f2f16` of a 32-bit lane must be
-  two one-lane selects, packed where the pair is read
-  (`MUX.v2i16 r3, r3^.h00, r0.h11, r4.h00`, ..., `MKVEC.v2i16 r0, r0^.h0,
-  r3^.h0` after the dot), as `select_lane` packs constants. When the then
-  side is the chain's own value (gm2_ideasop_6), the `&&`'s select is
-  fp32 too.
-- **Lowered already:** `pow(max(0.0, dot(..)), #k)`. The fp32
-  `FLOGD`/`FEXP` route with `FMA_RSCALE` and the constant in the FAU
-  (`0x41c00000`, `0x18`) is byte-equal in gm2_ideasop_7. c565's
-  `normalize`, `reflect` and constant colour products were not measured
-  apart from the shader. Whether they match in c565's order can be told
-  only once the steps above land.
+- **The walk** (`walk_if16`) records the selects it makes of an inlined
+  call's return slot (a compiler temporary of a module with inlined
+  calls): `Fs::retsel`. A mediump local's selects (gm2_ideasop_8, _9) are
+  not recorded and stay 5.3's pairs.
+- **The form** (`ret_chain`, `nir_fs/ret_chain.rs`), lane by lane:
+  `bcsel(iand(p, q), t0, bcsel(c0, t1, bcsel(c1, t2, e2)))`, the `iand`
+  one Mesa keeps (5.3), `c0` and `c1` its two compares. The two inner
+  `if`s are the GL linker's peephole's (limit 8): 32-bit selects of
+  widened sides. The outer one is over that limit, its phi is narrowed
+  (`nir_opt_phi_precision`) and bifrost's peephole makes it a 16-bit
+  select of one lane. The limit is not modelled. The form is taken where
+  the references draw it: `e2` holds a divide (an `frcp`), which puts the
+  outer else side over the limit, and `t2` is a uniform's lanes.
+- **The nodes** (`ret_chain_lane`), all lanes of the chain at the first
+  one asked for:
+  1. `t2`'s lanes widened where the uniform is loaded, before everything
+     (`32 %3 = f2f32 %2.x`; `F16_TO_F32 r5, u2.w1.h0`);
+  2. the two compares and the `iand` where they stand;
+  3. `t0`'s lanes (x and y a pair, z alone), then `t1`'s widened. A
+     vector negation's x and y are one `fneg` of the pair, each lane
+     widened from its half (`F16_TO_F32 r9, r6.h1`);
+  4. `e2`'s lanes, then those widened. The uniform's divide is fused into
+     the difference (`FMA.v2f16 r1, u2.w0, r4^.h00, r1^.neg`) by the
+     existing arms;
+  5. at the call's join: `S16_TO_S32` of `c1`'s mask and its
+     `CSEL.u32.eq` per lane, the same for `c0`, each lane narrowed
+     (`FADD.f32 r.h0`), then each lane's `MUX.v2i16` on the `iand`.
+  A pair of the chain's lanes is the `vec2` of the two selects where it is
+  read (`MKVEC.v2i16 r0, r0^.h0, r3^.h0` before `normalize`'s product).
+  The 32-bit nodes are `Pairs::fp32`.
 
-These stay refused after 5.3:
+Moved with it, by the sweep of every `tools/mali/testdata` pair
+(`tests/mali_corpus_diff.rs`): gm2_ideaslane_3 and _6 become byte-equal.
+gm2_ideaslane_4 and gm2_cf_earlyret_fs compile with other words than
+Mesa's after the chain: the operand order of `dot(n, l)` and of
+`reflect`'s dot, and where `v_nrm`'s load stands. Those are the dot
+product's and the loads' rules (docs/notes/mali-lower6-dot.md), not the
+chain's. Nothing else moves.
 
+These stay refused:
+
+- a chain whose outer `if` fits the GL limit, 32-bit at every level
+  (gm2_ideasop_6, gm2_ideaslane_1);
+- the chain's lanes as the colour's own words (gm2_ideaslane_2) and the
+  difference of quotients alone as the colour (gm2_ideasop_5): forms of
+  the colour's words, with no item;
+- more than one call's chain in a shader (ideas fs 1aca, gm2_ideas_3,
+  gm2_ideaslane_5 and _7): Mesa sets the chains side by side, every inner
+  select before any middle one. That is 1aca's item (FRAGCOLOR_LANE,
+  docs/notes/mali-fragcolor-lane.md 5);
 - an `iand` with a compare read once. Mesa's :1213 fold
   (`FADD.v2f16 .abs.h11, .abs.h11`, `FCMP_OR.v2f16.eq`) is not in the
   walk; the references are gm2_ideasop_1..3;
@@ -370,4 +399,6 @@ reductions, not glmark2 text. Each pairs a pass-through vertex shader
 | gm2_ideasop_8 | three `if`s on a mediump local, the `&&` first | `LSHIFT_AND`, fp16 `MUX` of pairs | FS_OPERAND (5.3: byte-equal) |
 | gm2_ideasop_9 | the same, the `&&` last | `LSHIFT_AND`, fp16 `MUX` of pairs | FS_OPERAND (5.3: byte-equal) |
 
-The references are not in a test yet; fix-op-ideas adds the test above.
+The references' test is `tests/mali_gm2_ideas_operand.rs` (gm2_ideasop_5
+is in no test). The table's last column is the state before
+fix-op-ideas; 5.4 has the state after it.

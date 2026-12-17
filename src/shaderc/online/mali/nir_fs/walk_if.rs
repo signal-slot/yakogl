@@ -452,7 +452,18 @@ pub(super) fn walk_if16(
                  * r1^`), and `a || b`'s `bcsel(a, a, b)` `ior(a, b)` */
                 (t, e) if cmp16 && e == cond && f.mask16(t) => f.logic_masks(Alu::Iand, cond, t, join)?,
                 (t, e) if cmp16 && t == cond && f.mask16(e) => f.logic_masks(Alu::Ior, cond, e, join)?,
-                (t, e) => sel(f, t, e)?,
+                (t, e) => {
+                    let v = sel(f, t, e)?;
+                    /* an inlined call's return slot (a compiler temporary
+                     * of a module with inlined calls): [`Fs::retsel`] */
+                    if let (true, Val::Lane(n, 0)) = (cmp16 && m.inlined_calls && m.locals[l].name.is_empty(), v) {
+                        if !f.is_retsel(v) && f.nretsel < f.retsel.len() {
+                            f.retsel[f.nretsel] = n;
+                            f.nretsel += 1;
+                        }
+                    }
+                    v
+                }
             };
         }
     }

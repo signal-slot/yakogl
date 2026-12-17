@@ -141,6 +141,12 @@ impl<'s> Fs<'s> {
         v != Val::Undef && self.unfused[..self.nunfused].contains(&v)
     }
 
+    /// Lane `v` is a select of an inlined call's return slot
+    /// ([`Fs::retsel`]).
+    pub(super) fn is_retsel(&self, v: Val) -> bool {
+        matches!(v, Val::Lane(n, 0) if self.retsel[..self.nretsel].contains(&n))
+    }
+
     /// Lane `v` is a lane of a local vector's select ([`Fs::vsel`]).
     pub(super) fn is_vsel(&self, v: Val) -> bool {
         v != Val::Undef && self.vsel[..self.nvsel].contains(&v)

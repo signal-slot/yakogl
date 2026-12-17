@@ -197,6 +197,11 @@ pub(super) fn cmp_node(
     ubo: &UboLayout,
     at: Option<(u32, u8)>,
 ) -> Result<u8, MaliError> {
+    if let Some((p, q)) = and_cmp(f, c) {
+        let x = cmp_node(f, pr, p, ubo, at)?;
+        let y = cmp_node(f, pr, q, ubo, at)?;
+        return lone_node(pr, P::Op(Alu::Iand, [x, y, 0]), at.unwrap_or((f.key(c), 0)));
+    }
     let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err(MaliError::FsOperandForm) };
     let mut leaf = [Leaf::Const(0); 2];
     for (l, v) in leaf.iter_mut().zip(s) {
@@ -238,6 +243,37 @@ pub(super) fn cmp_node(
     let n = pr.push(P::Op(op, [x[0], x[1], 0]), place)?;
     pr.scalar[n as usize] = true;
     Ok(n)
+}
+
+/// Condition `c` of a flattened `if` is the 16-bit `&&` of two fp16
+/// compares that Mesa keeps as an `iand`: Some(the two compares). Both have
+/// another live reader (the `if`s after it that read each compare alone),
+/// so nir_opt_algebraic.py:1213's `feq(fadd(fabs(a), fabs(b)), 0.0)`, which
+/// needs a compare `is_used_once`, does not apply and the masks are joined
+/// (gm2_ideasop_8: `LSHIFT_AND.v2i16 r1, r4^.h00, 0x0.b00, r1^` of two
+/// `FCMP_OR.v2f16.eq.m1`). A compare read once is that fold's program
+/// (gm2_ideasop_1..3), not lowered: None (docs/notes/mali-ideas.md 5.3).
+pub(super) fn and_cmp(f: &Fs<'_>, c: Val) -> Option<(Val, Val)> {
+    let Some((Alu::Iand, [p, q, _])) = f.alu_of(c) else { return None };
+    let cmp16 = |v: Val| f.mask16(v) && matches!(f.alu_of(v), Some((Alu::Fcmp(_), _))) && !f.used_once(v);
+    (f.mask16(c) && cmp16(p) && cmp16(q)).then_some((p, q))
+}
+
+/// Compare `c`, or the `&&` `c`, belongs to an `&&` Mesa keeps
+/// ([`and_cmp`]) that holds a varying's compare: the chain of `if`s on the
+/// `&&` and on each of its compares selects any pair of sides, the
+/// uniform's own compare too (gm2_ideasop_8: `FADD.v2f16 r3, u2.w1,
+/// r2.neg`, `MUX.v2i16 r3, r3^, u2.w1, r1.h00` on `u_q.w == 0.0`).
+pub(super) fn and_varying_cmp(f: &Fs<'_>, c: Val) -> bool {
+    let holds = |m: Val| and_cmp(f, m).is_some_and(|(p, q)| varying_cmp(f, p) || varying_cmp(f, q));
+    holds(c)
+        || (0..f.nir.n).any(|k| {
+            let nd = &f.nir.nodes[k];
+            f.live[k / 64] >> (k % 64) & 1 == 1
+                && matches!(nd.kind, Kind::Alu(Alu::Iand))
+                && nd.src[..2].contains(&c)
+                && holds(Val::Lane(k as _, 0))
+        })
 }
 
 /// Compare `c` of a flattened `if` reads a varying's lane: its selects
@@ -649,6 +685,10 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
      * last lane of an odd width is an operation of its own, below */
     let hint = pr.hint.take();
     let splat = core::mem::take(&mut pr.splat);
+    /* a lane of an inlined call's flattened returns ([`ret_chain`]) */
+    if let Some(x) = ret_chain_lane(f, pr, v, ubo)? {
+        return Ok(x);
+    }
     if let Some((lanes, i, w)) = f.pair_lane(v, hint) {
         let h = i / 2;
         /* a pair the walk split ([`Fs::split`]) is no operation of two

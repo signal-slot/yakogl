@@ -10,6 +10,12 @@ use super::*;
 /// and their sums take 126, unitype_166c).
 pub const MAX_PAIR_NODES: usize = 255;
 
+/// The selects of inlined calls' return slots one shader keeps the record
+/// of ([`Fs::retsel`]): three levels of three lanes, c565's, and room for
+/// two more such calls. A select past them is not recorded and keeps its
+/// refusal.
+pub(super) const MAX_RET_SELECTS: usize = 32;
+
 /// The `demote_if`s one shader may hold ([`Fs::discard`]).
 pub const MAX_DISCARDS: usize = 8;
 /// The dot products with a negated lane a fragment shader may hold
