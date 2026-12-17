@@ -22,154 +22,22 @@ use core::fmt::Write;
 use super::{ShcShader, ShcVarying};
 #[cfg(feature = "gpu-vivante")]
 use super::{SHC_VIV_MAX_IO, SHC_VIV_NO_REG, SHC_VIV_POINT_COORD};
-use crate::util::{name_bytes, Bytes, CStrWriter, EINVAL};
+use crate::util::{Bytes, CStrWriter, EINVAL};
 
 /// `gl_Position` occupies the first four dwords of the VS output vector.
 pub const VS_POS_DWORDS: u32 = 4;
 
-/// Two entries whose stored names read back equal, if there are any.
-///
-/// GLSL cannot declare one name twice, so this never means what it says: it
-/// means the fixed-size name field truncated two DIFFERENT names into the
-/// same bytes, and the reflection has lost the difference. Pairing then takes
-/// whichever came first and the shader renders, wrongly and silently.
-///
-/// It is not a hypothetical margin. The longest varying name we ship is
-/// `qt_BaseColorMap_uv_coords1`, 26 of the field's 32 characters, and Qt
-/// Quick 3D builds these as `qt_<MapName>_uv_coords<N>` -- so the headroom is
-/// a few characters of map name. Task #47 removes the limit; until then, a
-/// link that cannot be done correctly is refused rather than guessed.
-#[doc(hidden)]
-pub fn duplicate_name<'a, T>(items: &'a [T], name: impl Fn(&'a T) -> &'a [u8]) -> Option<&'a [u8]> {
-    for (i, a) in items.iter().enumerate() {
-        let na = name(a);
-        if na.is_empty() {
-            continue;
-        }
-        if items[..i].iter().any(|b| name(b) == na) {
-            return Some(na);
-        }
-    }
-    None
-}
-
-/// A name that uses every byte its field can store, if there is one.
-///
-/// Both writers of these fields reserve the last byte for the NUL --
-/// `util::set_name` copies `src.len().min(field.len() - 1)`, `util::cname`
-/// stops at `i + 1 < N` -- so a field is never *full*: a 40-character name
-/// and a 31-character one are stored identically, as 31 bytes and a NUL.
-/// The longest storable name is therefore the signature of truncation, and
-/// the only one there is. Checking for a missing NUL instead would be a check
-/// that can never fire.
-///
-/// A cut name is wrong in three different ways: `glGetActiveAttrib` reports
-/// it (and dEQP compares that string exactly), `glGetUniformLocation` matches
-/// on it, and the two stages are PAIRED on it. The last renders the wrong
-/// picture rather than raising an error, which is why this refuses the shader
-/// instead of logging and continuing. Pairing is also why the duplicate-name
-/// check below does not subsume this one: a VS output and an FS input that
-/// come from *different* GLSL varyings truncated alike are a duplicate in
-/// neither stage's own table, and pair silently.
-///
-/// A name of exactly the longest storable length is refused too, although it
-/// is intact: nothing in the table distinguishes the two cases, and guessing
-/// is what this is here to stop. The measured margin says how often that
-/// costs anything -- the longest varying we ship is `qt_BaseColorMap_uv_coords1`
-/// at 26 of 32, and Qt Quick 3D generates the family as
-/// `qt_<MapName>_uv_coords<N>`. Task #47's name pool removes the limit where
-/// it is kept ([`whole_uniform_row`]), and lets the generator refuse
-/// truncation where it can still tell.
-fn name_maxes_field(field: &[c_char]) -> bool {
-    !field.is_empty() && name_bytes(field).len() == field.len() - 1
-}
-
-/// Row `k` of `sh`'s uniform table, its name field full, accepted anyway:
-/// the online back end's record keeps the row's whole name (its name pool,
-/// `online::backend::pooled_uniform_name`), so nothing was lost. The GL
-/// core names, matches and reports every uniform row through
-/// `shaderc::uniform_row_name`, which reads the pool, never through the
-/// field alone: a default-block uniform is reported (`glGetActiveUniform`,
-/// `GL_ACTIVE_UNIFORM_MAX_LENGTH`) and matched (`glGetUniformLocation`, the
-/// PowerVR `pvr_layers_` row of `gl/draw.rs`, the transform-feedback
-/// capture's rows of `gl/tf_capture.rs`) whole, and a uniform-block member
-/// is named as GL names it (`Block.m`, `ShcBlockMember::name`) and filled by
-/// the member's index (`program::fill_uniform_blocks`). A member's row name
-/// is the qualified `<instance>.<member>`, which a 1,024-character instance
-/// name (dEQP-GLES3 `uniform_block.long_instance_name_*`) puts past any
-/// field. docs/notes/reflection-long-names.md has the decision.
-///
-/// A full field the pool could not name (two reflection rows of one 63-byte
-/// prefix and one layout) is still refused, and so is every full field of a
-/// table shader and of a build without the online compiler: no record has a
-/// pool there, and the rule is the field's as before.
-fn whole_uniform_row(sh: &ShcShader, k: usize) -> bool {
-    #[cfg(feature = "shaderc-online")]
-    {
-        super::online::backend::pooled_uniform_name(sh, k).is_some()
-    }
-    #[cfg(not(feature = "shaderc-online"))]
-    {
-        let _ = (sh, k);
-        false
-    }
-}
-
-/// Every name of one stage, refused if any may have been truncated.
-#[doc(hidden)]
-pub fn reject_truncated_names(sh: &ShcShader, log: &mut CStrWriter, who: &str, stage: &str) -> i32 {
-    let varyings = &sh.varyings[..(sh.num_varyings as usize).min(sh.varyings.len())];
-    if let Some(v) = varyings.iter().find(|v| name_maxes_field(&v.name)) {
-        return reject_truncated(log, who, stage, "varying", &v.name);
-    }
-    let attribs = &sh.attribs[..(sh.num_attribs as usize).min(sh.attribs.len())];
-    if let Some(a) = attribs.iter().find(|a| name_maxes_field(&a.name)) {
-        return reject_truncated(log, who, stage, "attribute", &a.name);
-    }
-    let cut = |(k, u): (usize, &super::ShcUniform)| name_maxes_field(&u.name) && !whole_uniform_row(sh, k);
-    if let Some((_, u)) = sh.uniform_table().iter().enumerate().find(|&e| cut(e)) {
-        return reject_truncated(log, who, stage, "uniform", &u.name);
-    }
-    0
-}
-
-fn reject_truncated(log: &mut CStrWriter, who: &str, stage: &str, what: &str, field: &[c_char]) -> i32 {
-    let _ = write!(
-        log,
-        "{who}: the {stage} {what} named '{}' is as long as the reflection's {}-byte name field \
-         stores, so it may have been truncated -- and a truncated name is reported, matched and \
-         PAIRED on (yakogl task #47)",
-        Bytes(name_bytes(field)),
-        field.len()
-    );
-    -EINVAL
-}
-
-/// The message both GPUs' link arms give for it.
-#[doc(hidden)]
-pub fn reject_duplicate(log: &mut CStrWriter, who: &str, what: &str, dup: &[u8]) -> i32 {
-    let _ = write!(
-        log,
-        "{who}: two {what} are both named '{}': the reflection's fixed name field truncated two \
-         different names together, so they cannot be paired (yakogl task #47)",
-        Bytes(dup)
-    );
-    -EINVAL
-}
+/* Every name below is read whole, through `shaderc::varying_name` and
+ * `viv_{in,out}_name`: the record's fixed 32-byte field keeps 31 bytes of a
+ * name, and the online back end keeps every longer name beside the record
+ * (`ShcNames`, issue #29187). Two names that share their first 31 bytes
+ * pair as the different names they are; nothing is matched on a cut field. */
 
 /// Pair the FS inputs with the VS outputs and bounds-check them. `who` names
 /// the back end in the log (`"offline shaderc"`, `"online shaderc"`).
 pub fn by_name(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter, who: &str) -> i32 {
     let vs_outputs: &[ShcVarying] = &vs.varyings[..(vs.num_varyings as usize).min(vs.varyings.len())];
     let num_inputs = (fs.num_varyings as usize).min(fs.varyings.len());
-
-    /* before pairing by name, make sure the names still distinguish them */
-    if let Some(d) = duplicate_name(vs_outputs, |o| name_bytes(&o.name)) {
-        return reject_duplicate(log, who, "vertex outputs", d);
-    }
-    if let Some(d) = duplicate_name(&fs.varyings[..num_inputs], |i| name_bytes(&i.name)) {
-        return reject_duplicate(log, who, "fragment inputs", d);
-    }
 
     /* GLSL ES 1.00 pairs: a fragment input reads the vertex output of the
      * same name, wherever each shader placed it. A matrix varying is listed
@@ -179,20 +47,23 @@ pub fn by_name(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter, who: &s
      * it left a later column at the fragment shader's own packing, which is
      * the vertex shader's only when nothing precedes the matrix there. */
     let mut prev: Option<(u8, u8)> = None;
-    for v in fs.varyings[..num_inputs].iter_mut() {
-        if v.name[0] == 0 {
+    for i in 0..num_inputs {
+        let name = super::varying_name(fs, i);
+        if name.is_empty() {
             /* A column has one to four components; an empty entry (a
              * count past what the record filled) keeps its own offset for
              * the checks below to refuse. */
+            let v = &mut fs.varyings[i];
             if let Some((off, comps)) = prev.filter(|_| (1..=4).contains(&v.components)) {
                 v.vtxout_off = off + comps;
                 prev = Some((v.vtxout_off, v.components));
             }
             continue;
         }
-        let o = vs_outputs.iter().find(|o| name_bytes(&o.name) == name_bytes(&v.name));
+        let o = (0..vs_outputs.len()).find(|&j| super::varying_name(vs, j) == name).map(|j| &vs_outputs[j]);
         match o {
-            Some(o) if o.components >= v.components => {
+            Some(o) if o.components >= fs.varyings[i].components => {
+                let v = &mut fs.varyings[i];
                 v.vtxout_off = o.vtxout_off;
                 prev = Some((v.vtxout_off, v.components));
             }
@@ -200,7 +71,7 @@ pub fn by_name(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter, who: &s
                 let _ = write!(
                     log,
                     "{who}: fragment varying '{}{}",
-                    Bytes(name_bytes(&v.name)),
+                    Bytes(name),
                     if o.is_some() {
                         "' is narrower in the vertex shader"
                     } else {
@@ -262,14 +133,6 @@ pub unsafe fn link_shaders(
     // program's VS and its private FS copy) that nothing else touches during
     // the call.
     let (vs, fs) = unsafe { (&*vs, &mut *fs) };
-    let rc = reject_truncated_names(vs, &mut log, who, "vertex");
-    if rc != 0 {
-        return rc;
-    }
-    let rc = reject_truncated_names(fs, &mut log, who, "fragment");
-    if rc != 0 {
-        return rc;
-    }
     by_name(vs, fs, &mut log, who)
 }
 
@@ -277,17 +140,14 @@ pub unsafe fn link_shaders(
  *
  * The V3D pairs nothing at this level: the program compile (at link, in the
  * online back end) lays the vertex shader's outputs out in the order the
- * fragment shader reads them, by name, and refuses a fragment input no vertex
- * output of that name feeds. What is left for the table rule is what both
- * GPUs' rules share: the names in the reflection must be the names in the
- * sources. A cut or doubled name would be matched on by
- * glGetUniformLocation/glGetAttribLocation and reported by glGetActive*, so it
- * is refused here, before the program is built.
+ * fragment shader reads them, by their whole names, and refuses a fragment
+ * input no vertex output of that name feeds. What is left for the table
+ * rule is the null checks.
  */
 
-/// The V3D's `struct shc_backend.link` table rule: the null checks and the
-/// name checks of [`link_shaders`], without the PowerVR's vertex output
-/// offsets (the program compile places the outputs).
+/// The V3D's `struct shc_backend.link` table rule: the null checks of
+/// [`link_shaders`], without the PowerVR's vertex output offsets (the
+/// program compile places the outputs).
 ///
 /// # Safety
 /// As [`link_shaders`].
@@ -304,19 +164,6 @@ pub unsafe fn link_shaders_v3d(
     if vs.is_null() || fs.is_null() {
         let _ = write!(log, "{who}: NULL VS/FS in link");
         return -EINVAL;
-    }
-    // SAFETY: both are non-null and point at valid shc_shader objects.
-    let (vs, fs) = unsafe { (&*vs, &*fs) };
-    for (sh, stage) in [(vs, "vertex"), (fs, "fragment")] {
-        let rc = reject_truncated_names(sh, &mut log, who, stage);
-        if rc != 0 {
-            return rc;
-        }
-        let varyings = &sh.varyings[..(sh.num_varyings as usize).min(sh.varyings.len())];
-        if let Some(d) = duplicate_name(varyings, |v| name_bytes(&v.name)) {
-            let what = if stage == "vertex" { "vertex outputs" } else { "fragment inputs" };
-            return reject_duplicate(&mut log, who, what, d);
-        }
     }
     0
 }
@@ -362,28 +209,32 @@ pub fn by_register(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter, who
 
     for i in 0..(fs.viv.num_in as usize).min(SHC_VIV_MAX_IO) {
         let in_ = fs.viv.in_[i];
+        let in_name = super::viv_in_name(fs, i);
         /* gl_PointCoord's row has no vertex output: the rasteriser makes it
          * (Mesa's etnaviv gives it VS register 0, which the driver does for
          * NO_REG). A `gl_` name is no user varying, so this is only ever that
          * row. It is counted in the limits above, as GLSL ES 1.00 Appendix A
          * 7 counts a referenced gl_PointCoord. */
-        if name_bytes(&in_.name) == SHC_VIV_POINT_COORD.as_bytes() {
+        if in_name == SHC_VIV_POINT_COORD.as_bytes() {
             fs.viv.vs_reg_of_in[i] = SHC_VIV_NO_REG;
             continue;
         }
-        let out = outs.iter().find(|o| {
-            if in_.name[0] != 0 && o.name[0] != 0 {
-                in_.name() == o.name()
-            } else {
-                in_.slot == o.slot
-            }
-        });
-        fs.viv.vs_reg_of_in[i] = out.map_or(SHC_VIV_NO_REG, |o| o.reg);
+        let out = (0..outs.len())
+            .find(|&j| {
+                let out_name = super::viv_out_name(vs, j);
+                if !in_name.is_empty() && !out_name.is_empty() {
+                    in_name == out_name
+                } else {
+                    in_.slot == outs[j].slot
+                }
+            })
+            .map(|j| &outs[j]);
+        let reg = out.map_or(SHC_VIV_NO_REG, |o| o.reg);
         if out.is_none_or(|o| o.components < in_.components) {
             let _ = write!(
                 log,
                 "{who}: fragment varying {i} '{}{}",
-                Bytes(name_bytes(&in_.name)),
+                Bytes(in_name),
                 if out.is_some() {
                     "' is narrower in the vertex shader"
                 } else {
@@ -392,6 +243,7 @@ pub fn by_register(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter, who
             );
             return -EINVAL;
         }
+        fs.viv.vs_reg_of_in[i] = reg;
     }
     0
 }
@@ -418,24 +270,15 @@ pub unsafe fn link_shaders_viv(
     }
     // SAFETY: both are non-null and point at distinct shc_shader objects.
     let (vs, fs) = unsafe { (&*vs, &mut *fs) };
-    let rc = reject_truncated_names(vs, &mut log, who, "vertex");
-    if rc != 0 {
-        return rc;
-    }
-    let rc = reject_truncated_names(fs, &mut log, who, "fragment");
-    if rc != 0 {
-        return rc;
-    }
     by_register(vs, fs, &mut log, who)
 }
 
-/// The truncation and duplicate guards, on both GPUs' link arms.
+/// The by-name pairing, on both GPUs' link arms.
 ///
 /// `offline.rs` has the PowerVR pairing tests, but its whole test module is
-/// compiled out under `gpu-vivante`, so the GC7000 arm had no coverage of
-/// these at all -- and the guards are the same code on both paths precisely
-/// so that a Qt shader cannot be mis-wired on one GPU and refused on the
-/// other.
+/// compiled out under `gpu-vivante`, so the GC7000 arm needs its own: the
+/// pairing is the same rule on both paths, so that a Qt shader cannot be
+/// wired one way on one GPU and another way on the other.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,6 +287,7 @@ mod tests {
     use std::string::String;
 
     /// A one-varying stage, named.
+    #[cfg(not(feature = "gpu-vivante"))]
     fn with_varying(name: &[u8]) -> ShcShader {
         let mut s = ShcShader::ZERO;
         set_name(&mut s.varyings[0].name, name);
@@ -563,9 +407,6 @@ mod tests {
         assert!(log.contains("GL_MAX_VARYING_VECTORS"), "{log}");
     }
 
-    /// 31 characters: the most a 32-byte field stores.
-    const MAXED: &[u8] = b"qt_SomeVeryLongMapName_uv_coord";
-
     /// A matrix varying's later columns are unnamed and follow the first:
     /// with a vec2 packed before the mat2 in the vertex shader, the
     /// fragment shader's two columns read dwords 6 and 8, not their own
@@ -597,88 +438,57 @@ mod tests {
         assert_eq!((fs.varyings[0].vtxout_off, fs.varyings[1].vtxout_off), (6, 8));
     }
 
+    /// 31 characters: the most a 32-byte field holds, a name that fills it.
+    const FULL: &[u8] = b"qt_SomeVeryLongMapName_uv_coord";
+
+    /// A name that fills its field is no longer refused: a shader with no
+    /// record (a table shader, as these) has every field whole (its
+    /// generator refuses a longer name), and one of ours keeps every longer
+    /// name beside its record, which `shaderc::varying_name` reads
+    /// (tests/long_io_names.rs links them through the GL API). Both GPUs'
+    /// link arms pair on the whole name.
     #[test]
-    fn a_varying_at_the_storable_limit_is_refused_on_this_gpus_link_arm() {
-        let vs = with_varying(MAXED);
-        let mut fs = with_varying(b"v_uv");
+    fn a_varying_that_fills_its_field_links_and_pairs() {
+        assert_eq!(FULL.len(), 31);
+        #[cfg(not(feature = "gpu-vivante"))]
+        let (vs, mut fs) = {
+            let mut vs = with_varying(b"v_other");
+            vs.varyings[1] = vs.varyings[0];
+            set_name(&mut vs.varyings[1].name, FULL);
+            vs.varyings[1].vtxout_off = 6;
+            vs.num_varyings = 2;
+            vs.vs_output_size = 8;
+            (vs, with_varying(FULL))
+        };
+        #[cfg(feature = "gpu-vivante")]
+        let (vs, mut fs) = {
+            let (mut vs, mut fs) = viv_pair(2, 4);
+            set_name(&mut vs.viv.out[1].name, FULL);
+            set_name(&mut fs.viv.in_[0].name, FULL);
+            fs.viv.num_in = 1;
+            (vs, fs)
+        };
         // SAFETY: both shaders outlive the call and hold no uniform table.
         let (rc, log) = unsafe { run(&vs, &mut fs) };
-        assert_eq!(rc, -EINVAL, "{log}");
-        assert!(log.contains("vertex varying"), "the log names the stage and the kind: {log}");
-        assert!(log.contains("32-byte name field"), "and the field: {log}");
-        assert!(log.contains("qt_SomeVeryLongMapName_uv_coord"), "and the name: {log}");
+        assert_eq!(rc, 0, "{log}");
+        #[cfg(not(feature = "gpu-vivante"))]
+        assert_eq!(fs.varyings[0].vtxout_off, 6, "the input pairs with the output of its name");
+        #[cfg(feature = "gpu-vivante")]
+        assert_eq!(fs.viv.vs_reg_of_in[0], 2, "the input pairs with the output of its name");
     }
 
+    /// A uniform or an attribute whose name fills its field no longer
+    /// fails the link: nothing at the link reads those names.
     #[test]
-    fn a_32_and_a_33_character_name_are_the_same_31_bytes_and_both_refused() {
-        /* Why the rule is "as long as the field stores" and not "fills the
-         * field with no NUL": `set_name` copies `len().min(field.len() - 1)`
-         * and `cname` stops at `i + 1 < N`, so neither writer can ever leave
-         * a field without its NUL. These two names differ in the GLSL, are
-         * identical in the table, and the guard has nothing else to go on. */
-        let n32 = b"qt_SomeVeryLongMapName_uv_coords";
-        let n33 = b"qt_SomeVeryLongMapName_uv_coords1";
-        assert_eq!((n32.len(), n33.len()), (32, 33));
-        let a = with_varying(n32);
-        let b = with_varying(n33);
-        assert_eq!(name_bytes(&a.varyings[0].name), name_bytes(&b.varyings[0].name));
-        assert_eq!(name_bytes(&a.varyings[0].name), MAXED, "both cut to the same 31 bytes");
-        for vs in [&a, &b] {
-            let mut fs = with_varying(b"v_uv");
-            // SAFETY: both shaders outlive the call.
-            assert_eq!(unsafe { run(vs, &mut fs) }.0, -EINVAL);
-        }
-    }
-
-    #[test]
-    fn a_uniform_at_the_storable_limit_is_refused() {
-        /* 63 of 64. The margin here is the smallest of the four fields: the
-         * longest name we ship is 59 characters. */
+    fn a_uniform_or_an_attribute_that_fills_its_field_links() {
         let name = b"ubDirectionalLights.directionalLights[0].dimensionsInvertedXXXX";
         assert_eq!(name.len(), 63);
         let tab = [uniform(name)];
-        let mut vs = ShcShader::ZERO;
-        vs.vs_output_size = 4;
+        let mut vs = with_attrib(FULL);
         vs.uniforms = tab.as_ptr();
         vs.num_uniforms = 1;
         let mut fs = ShcShader::ZERO;
         // SAFETY: `tab` outlives the call, and vs/fs are distinct.
-        let (rc, log) = unsafe { run(&vs, &mut fs) };
-        assert_eq!(rc, -EINVAL, "{log}");
-        assert!(log.contains("vertex uniform"), "{log}");
-        assert!(log.contains("64-byte name field"), "{log}");
-    }
-
-    #[test]
-    fn an_attribute_at_the_storable_limit_is_refused() {
-        let vs = with_attrib(MAXED);
-        let mut fs = ShcShader::ZERO;
-        // SAFETY: both shaders outlive the call.
-        let (rc, log) = unsafe { run(&vs, &mut fs) };
-        assert_eq!(rc, -EINVAL, "{log}");
-        assert!(log.contains("vertex attribute"), "{log}");
-    }
-
-    #[test]
-    fn a_fragment_stage_is_checked_too_and_named_as_the_fragment() {
-        let mut vs = ShcShader::ZERO;
-        vs.vs_output_size = 4;
-        let mut fs = with_varying(MAXED);
-        // SAFETY: both shaders outlive the call.
-        let (rc, log) = unsafe { run(&vs, &mut fs) };
-        assert_eq!(rc, -EINVAL, "{log}");
-        assert!(log.contains("fragment varying"), "{log}");
-    }
-
-    #[test]
-    fn a_name_one_byte_under_the_limit_is_not_refused() {
-        /* The guard is the limit and nothing below it: 30 of 32 is a name the
-         * field provably did not cut, and it has to link. */
-        let ok = b"qt_SomeVeryLongMapName_uv_coor";
-        assert_eq!(ok.len(), 30);
-        let vs = with_varying(ok);
-        let mut fs = with_varying(ok);
-        // SAFETY: both shaders outlive the call.
         let (rc, log) = unsafe { run(&vs, &mut fs) };
         assert_eq!(rc, 0, "{log}");
     }

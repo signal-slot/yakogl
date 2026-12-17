@@ -162,12 +162,6 @@ unsafe fn src_bytes<'a>(s: *const c_char) -> &'a [u8] {
     }
 }
 
-fn bind_name(b: &GlAttribBind) -> &[u8] {
-    // SAFETY: c_char and u8 have the same layout; the array is 32 bytes.
-    let raw = unsafe { core::slice::from_raw_parts(b.name.as_ptr().cast::<u8>(), b.name.len()) };
-    &raw[..raw.iter().position(|&c| c == 0).unwrap_or(raw.len())]
-}
-
 /// After a successful link of `program` from `inputs`: make its binary and
 /// keep it until the next link, load or delete.
 ///
@@ -183,10 +177,13 @@ pub(super) unsafe fn capture(c: &GlContext, program: GLuint, inputs: &LinkInputs
     };
     let mut binds = [fmt::Binding { name: &[], index: 0 }; MAX_ATTRIB_BINDS];
     let mut n = 0;
-    /* a binding with an empty name matches no attribute; it is not a link input */
-    for b in p.attrib_binds[..(p.num_attrib_binds as usize).min(MAX_ATTRIB_BINDS)].iter() {
-        if !bind_name(b).is_empty() && n < binds.len() {
-            binds[n] = fmt::Binding { name: bind_name(b), index: b.index };
+    /* each binding's whole name (`program::bind_name`); one with an empty
+     * name matches no attribute, it is not a link input */
+    let longs = program::bind_longs(c.group as usize, program);
+    for i in 0..(p.num_attrib_binds as usize).min(MAX_ATTRIB_BINDS) {
+        let name = program::bind_name(&p.attrib_binds, longs, i);
+        if !name.is_empty() && n < binds.len() {
+            binds[n] = fmt::Binding { name, index: p.attrib_binds[i].index };
             n += 1;
         }
     }
@@ -371,19 +368,31 @@ pub(super) unsafe fn load(c: &mut GlContext, program: GLuint, bytes: &[u8]) -> R
     };
 
     /* the binary's bindings for this link; the program's own come back after */
+    let group = c.group as usize;
     let Some(p) = c.program(program) else {
         return Err(LoadError::Link);
     };
-    let own = (p.attrib_binds, p.num_attrib_binds);
+    let own = (p.attrib_binds, p.num_attrib_binds, program::take_bind_longs(group, program));
     let zero = GlAttribBind { name: [0; 32], index: 0 };
     p.attrib_binds = [zero; MAX_ATTRIB_BINDS];
     p.num_attrib_binds = 0;
-    for (b, dst) in parsed.binds.iter().zip(p.attrib_binds.iter_mut()) {
-        for (d, &s) in dst.name.iter_mut().zip(b.name) {
-            *d = s as c_char;
-        }
-        dst.index = b.index;
+    /* each name whole: the field, and the heap beside it for a name the
+     * field cannot hold */
+    let mut kept = true;
+    for (i, b) in parsed.binds.iter().enumerate().take(MAX_ATTRIB_BINDS) {
+        kept &= program::set_bind_name(group, program, p, i, b.name).is_ok();
+        p.attrib_binds[i].index = b.index;
         p.num_attrib_binds += 1;
+    }
+    let restore = |c: &mut GlContext| {
+        if let Some(p) = c.program(program) {
+            (p.attrib_binds, p.num_attrib_binds) = (own.0, own.1);
+        }
+        program::put_bind_longs(group, program, own.2);
+    };
+    if !kept {
+        restore(c);
+        return reject(c, program, ERR_MEMORY);
     }
     let inputs = LinkInputs {
         vs_src: vs_src.0,
@@ -393,9 +402,7 @@ pub(super) unsafe fn load(c: &mut GlContext, program: GLuint, bytes: &[u8]) -> R
         tf: TfRequest { names: parsed.tf.names, count: parsed.tf.count, mode: parsed.tf.mode },
     };
     let linked = program::link_with(c, program, &inputs);
-    if let Some(p) = c.program(program) {
-        (p.attrib_binds, p.num_attrib_binds) = own;
-    }
+    restore(c);
     if linked.is_err() {
         return Err(LoadError::Link);
     }

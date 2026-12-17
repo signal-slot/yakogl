@@ -284,7 +284,9 @@ pub const SHC_MAX_DECLARED_ATTRIBS: usize = 32;
 #[derive(Clone, Copy)]
 pub struct ShcAttribBinding {
     /// The attribute's name, as in the source (the same field as
-    /// [`ShcAttrib::name`]).
+    /// [`ShcAttrib::name`]): the C view, cut to 31 bytes. A back end finds
+    /// the attribute by [`Self::decl`] when it is set, and by this field
+    /// only when the name fits it ([`ShcNames`]).
     pub name: [c_char; 32],
     /// The generic attribute index of its first column: glBindAttribLocation's
     /// index when bound, else the lowest free run the link found.
@@ -300,14 +302,25 @@ pub struct ShcAttribBinding {
     /// (ES 2.0 2.10.4); 0: declared only. The compile that sets
     /// `layout_at_link` fills it; a relink does not change it.
     pub active: u8,
+    /// The attribute's index in the source's declarations (the front end's
+    /// reflection order), [`SHC_ATTRIB_NO_DECL`] when the map's maker did
+    /// not know it. A back end that compiles the source again with the map
+    /// finds the attribute by it, so a name longer than [`Self::name`]
+    /// holds is never matched on the cut bytes. The byte was the struct's
+    /// padding: the layout is unchanged.
+    pub decl: u8,
 }
 
 /// `ShcAttribBinding::location` of an attribute no location was decided for.
 pub const SHC_ATTRIB_NO_LOCATION: u8 = 0xff;
 
+/// `ShcAttribBinding::decl` of an entry whose declaration index is not
+/// known: its name fits the field, which then names it whole.
+pub const SHC_ATTRIB_NO_DECL: u8 = 0xff;
+
 impl ShcAttribBinding {
     pub const ZERO: ShcAttribBinding =
-        ShcAttribBinding { name: [0; 32], location: 0, columns: 0, gl_type: 0, active: 0 };
+        ShcAttribBinding { name: [0; 32], location: 0, columns: 0, gl_type: 0, active: 0, decl: SHC_ATTRIB_NO_DECL };
 }
 
 /// `struct shc_attrib_map`: every declared vertex attribute of a program's
@@ -482,10 +495,69 @@ impl ShcFragOutput {
     }
 }
 
+/// One row of a compiled shader whose fixed name field cannot hold its name
+/// ([`ShcNames`]): the row's index in its table and the whole name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShcLongName {
+    /// The row: an index into `varyings`, `attribs`, `declared`, the
+    /// uniform table, `viv.in_` or `viv.out`, by the list it is in.
+    pub row: u16,
+    /// For an attribute row (`ShcNames::attribs`), the attribute's index in
+    /// the source's declarations ([`ShcAttribBinding::decl`]); for a
+    /// `declared` row it is the row itself. [`SHC_ATTRIB_NO_DECL`] in the
+    /// other lists.
+    pub decl: u8,
+    pub name: &'static str,
+}
+
+/// The whole names of the rows of a compiled shader whose fixed C name
+/// field (`[c_char; 32]`, or [`SHC_UNIFORM_NAME_MAX`] for a uniform) cannot
+/// hold them: every name of 31 (63) characters or more. A field holds at
+/// most that many bytes and a NUL (`util::set_name`), so a name that fills
+/// it may have been cut, and two names that share the first bytes read
+/// back alike. GLSL ES 1.00 sets no limit on a name, 3.00 one of 1,024
+/// characters (section 3.8).
+///
+/// Rust-only, as [`ShcBlock`] is: the record of a shader our compiler made
+/// (a keep record or a precompiled row) carries it in [`ShcBlocks`], and
+/// `struct shc_shader` and its fields are unchanged. Every list is empty
+/// for a shader whose names all fit, so such a shader costs nothing; a row
+/// not listed has its whole name in its field. The GL core and the link
+/// read every name through `shaderc::{varying,attrib,declared,uniform_row,
+/// viv_in,viv_out}_name`, which take the whole name from here and the field
+/// only where the field holds it whole -- nothing pairs, matches or reports
+/// on a cut field (issue #29187).
+#[derive(Clone, Copy, Debug)]
+pub struct ShcNames {
+    /// `ShcShader::varyings` rows.
+    pub varyings: &'static [ShcLongName],
+    /// `ShcShader::attribs` rows.
+    pub attribs: &'static [ShcLongName],
+    /// `ShcShader::declared` rows (a vertex shader whose layout waits for
+    /// the link).
+    pub declared: &'static [ShcLongName],
+    /// Uniform table rows (`ShcShader::uniform_table`).
+    pub uniforms: &'static [ShcLongName],
+    /// GC7000: `ShcViv::in_` rows.
+    pub viv_in: &'static [ShcLongName],
+    /// GC7000: `ShcViv::out` rows.
+    pub viv_out: &'static [ShcLongName],
+}
+
+impl ShcNames {
+    pub const EMPTY: ShcNames =
+        ShcNames { varyings: &[], attribs: &[], declared: &[], uniforms: &[], viv_in: &[], viv_out: &[] };
+
+    /// Row `row` of `list`, when it is there.
+    pub fn find(list: &'static [ShcLongName], row: usize) -> Option<&'static ShcLongName> {
+        list.iter().find(|n| usize::from(n.row) == row)
+    }
+}
+
 /// A shader's reflection that `struct shc_shader` does not carry: its
-/// uniform blocks, which uniform rows are arrays and which are unused, and
-/// its fragment outputs. Empty for every shader but one our compiler made
-/// that has some.
+/// uniform blocks, which uniform rows are arrays and which are unused, its
+/// fragment outputs and the names its fixed fields cannot hold. Empty for
+/// every shader but one our compiler made that has some.
 #[derive(Clone, Copy, Debug)]
 pub struct ShcBlocks {
     pub blocks: &'static [ShcBlock],
@@ -509,10 +581,13 @@ pub struct ShcBlocks {
     /// declaration order. Empty for a vertex shader, for an ES 1.00 one and
     /// for an offline table shader, whose outputs are not known.
     pub outputs: &'static [ShcFragOutput],
+    /// The rows whose names the fixed fields cannot hold ([`ShcNames`]).
+    pub names: ShcNames,
 }
 
 impl ShcBlocks {
-    pub const EMPTY: ShcBlocks = ShcBlocks { blocks: &[], members: &[], arrays: &[], unused: &[], outputs: &[] };
+    pub const EMPTY: ShcBlocks =
+        ShcBlocks { blocks: &[], members: &[], arrays: &[], unused: &[], outputs: &[], names: ShcNames::EMPTY };
 
     /// Row `k` of the uniform table is declared as an array.
     pub fn is_array_row(&self, k: usize) -> bool {

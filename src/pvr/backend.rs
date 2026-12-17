@@ -10377,7 +10377,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         if nv > PVR_PDS_COEFF_MAX_VARYINGS {
             return -EINVAL;
         }
-        for (cv, var) in s.cv.iter_mut().zip(&fs.varyings[..nv as usize]) {
+        for (vi, (cv, var)) in s.cv.iter_mut().zip(&fs.varyings[..nv as usize]).enumerate() {
             cv.components = var.components as u32;
             cv.interp = match var.interp {
                 2 => PVR_PDS_COEFF_FLAT,
@@ -10400,10 +10400,11 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
              * own packing here, and the draw then iterates the wrong vertex
              * outputs without a word. */
             if !b.warned_varying {
-                let fname = util::name_bytes(&var.name);
-                let vv = vs.varyings[..vs.num_varyings as usize]
-                    .iter()
-                    .find(|vv| !fname.is_empty() && util::name_bytes(&vv.name) == fname);
+                /* whole names (`shaderc::varying_name`), never the fields */
+                let fname = crate::shaderc::varying_name(fs, vi);
+                let vv = (0..vs.num_varyings as usize)
+                    .find(|&j| !fname.is_empty() && crate::shaderc::varying_name(vs, j) == fname)
+                    .map(|j| &vs.varyings[j]);
 
                 if let Some(vv) = vv.filter(|vv| vv.vtxout_off != var.vtxout_off) {
                     b.warned_varying = true;

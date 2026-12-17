@@ -39,9 +39,6 @@ pub enum V3dAbiError {
     TooManyVaryings { got: usize },
     /// More uniform rows than `num_uniforms` (a `u8`) counts.
     TooManyUniforms { got: usize },
-    /// A name as long as the 32-byte field or longer: it would be cut, and a
-    /// cut name is paired and matched on (`shaderc::link`).
-    NameTooLong { len: usize },
     /// An attribute location outside 0..16.
     AttribLocation { location: u8 },
     /// The reflection and the IR disagree about the uniform block's size; the
@@ -62,15 +59,6 @@ impl From<ArenaError> for V3dAbiError {
     fn from(_: ArenaError) -> Self {
         V3dAbiError::OutOfScratch
     }
-}
-
-/// Copy `name` into a 32-byte field, refusing a name the field would cut.
-fn set_name(field: &mut [core::ffi::c_char], name: &str) -> Result<(), V3dAbiError> {
-    if name.len() >= field.len() {
-        return Err(V3dAbiError::NameTooLong { len: name.len() });
-    }
-    crate::util::set_name(field, name.as_bytes());
-    Ok(())
 }
 
 /// The attribute locations the IR reads, as a mask.
@@ -95,6 +83,20 @@ pub fn stage_shader(
     scratch: &Arena<'_>,
     keep: &'static Arena<'static>,
 ) -> Result<ShcShader, V3dAbiError> {
+    stage_shader_named(stage, m, r, scratch, keep).map(|(sh, _)| sh)
+}
+
+/// [`stage_shader`], with the whole names of the rows it wrote
+/// (`codegen::RowNames`): a name field holds 31 bytes.
+pub fn stage_shader_named<'s>(
+    stage: u32,
+    m: &ir::Module<'s>,
+    r: &reflect::Reflection<'s>,
+    scratch: &Arena<'_>,
+    keep: &'static Arena<'static>,
+) -> Result<super::codegen::Named<'s>, V3dAbiError> {
+    use super::codegen::{RowKind, RowNames};
+    let mut names = RowNames::NONE;
     if stage != SHC_STAGE_VERTEX && stage != SHC_STAGE_FRAGMENT {
         return Err(V3dAbiError::BadStage(stage));
     }
@@ -128,9 +130,9 @@ pub fn stage_shader(
     if n > sh.varyings.len() {
         return Err(V3dAbiError::TooManyVaryings { got: n });
     }
-    for (dst, io) in sh.varyings.iter_mut().zip(varyings) {
+    for (i, (dst, io)) in sh.varyings.iter_mut().zip(varyings).enumerate() {
         let dst: &mut ShcVarying = dst;
-        set_name(&mut dst.name, io.name)?;
+        names.put(RowKind::Varying, i, &mut dst.name, io.name);
         dst.location = io.location;
         dst.components = io.components;
         dst.interp = io.interp;
@@ -169,7 +171,7 @@ pub fn stage_shader(
                 continue;
             }
             let dst = sh.attribs.get_mut(n).ok_or(V3dAbiError::TooManyAttribs { got: n + 1 })?;
-            set_name(&mut dst.name, a.name)?;
+            names.put(RowKind::Attrib, n, &mut dst.name, a.name);
             dst.location = a.location;
             dst.components = a.components;
             dst.vi_reg = a.location;
@@ -197,7 +199,7 @@ pub fn stage_shader(
     }
     sh.uniform_dwords = r.uniform_dwords;
     sh.v3d = ShcV3d::ZERO;
-    Ok(sh)
+    Ok((sh, names))
 }
 
 /// The uniform stream of one program, in keep.

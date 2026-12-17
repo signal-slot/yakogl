@@ -31,7 +31,6 @@ use crate::shaderc::{
 use super::cmd::GcCmd;
 use super::regs::*;
 use super::state::*;
-use crate::util::name_bytes;
 
 /// Write one 8-bit lane of a packed register map ("four registers per word").
 fn map_set8(map: &mut [u32], index: usize, value: u8) {
@@ -47,7 +46,7 @@ fn map_set2(map: &mut [u32], index: usize, value: u32) {
 
 /// Is fragment input row `i` the point coordinate (`gl_PointCoord`)?
 fn is_point_coord_row(fs: &ShcShader, i: usize) -> bool {
-    name_bytes(&fs.viv.in_[i].name) == crate::shaderc::SHC_VIV_POINT_COORD.as_bytes()
+    crate::shaderc::viv_in_name(fs, i) == crate::shaderc::SHC_VIV_POINT_COORD.as_bytes()
 }
 
 /// Does this fragment shader read `gl_PointCoord`? Mesa's etnaviv sets

@@ -5,7 +5,7 @@
 //! `UniformBlock { vec4 uniformMember; }` with an instance name of 1,024
 //! characters. The member's uniform row is named `<1,024 a's>.uniformMember`,
 //! which the 64-byte `ShcUniform::name` field cuts at 63 a's; the record's
-//! name pool (`shaderc::online::backend::UniformNames`) keeps the whole
+//! name list (`ShcNames::uniforms`, in its `ShcBlocks`) keeps the whole
 //! name, the block table finds the member's row through it, and the link
 //! accepts the stage. Both programs link, and every name GL hands out is
 //! the short one: the block is `UniformBlock`, its member

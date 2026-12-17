@@ -138,20 +138,21 @@ reference):
 - `uniform_rows` keeps filling the 64-byte field as before, cut or not, with
   no marker: a full field (63 bytes and the NUL) is the one signature of a
   cut. The record keeps the whole name of every such row in its name pool
-  (`UniformNames` in `src/shaderc/online/backend.rs`, row index → whole name,
+  (`UniformNames` in `src/shaderc/online/backend.rs` then, `ShcNames::uniforms`
+  since issue #29187; row index → whole name,
   in the record's keep extent, empty when nothing was cut). The pool resolves
   a full-field row to its reflection row by the name's 63-byte prefix and
   the row's layout (`cut_row_is`), so names sharing the field's bytes stay
   apart; a row two reflection rows could be is left out and refused. The C
   header, `gles_shaderc.h`, is unchanged.
-- `reject_truncated_names` (`src/shaderc/link.rs`) keeps its uniform arm, but
-  accepts every full-field row the pool holds (`whole_uniform_row`): a 63-,
-  64- or 200-character uniform links. Without the online compiler there is
-  no pool, and the exact-length refusal (`link.rs` tests) is the rule.
+- `reject_truncated_names` (`src/shaderc/link.rs`) kept its uniform arm, but
+  accepted every full-field row the pool holds (`whole_uniform_row`): a 63-,
+  64- or 200-character uniform linked. Issue #29187 removed the refusal
+  (section 6).
 - The GL core reads every uniform row's name through
   `shaderc::uniform_row_name` (`src/shaderc/mod.rs`: the pool's name via
-  `online::backend::uniform_name`, else the field's bytes; without the online
-  compiler always the field's), never through the field alone: location
+  `online::backend::uniform_name` then, `ShcNames` since issue #29187, a
+  precompiled row's too; else the field's bytes), never through the field alone: location
   lookup, the stage merge in `build_locations`, `glGetActiveUniform`,
   `glGetUniformIndices`, `GL_UNIFORM_NAME_LENGTH` and
   `GL_ACTIVE_UNIFORM_MAX_LENGTH`; the PowerVR `pvr_layers_<sampler>` row the
@@ -170,13 +171,11 @@ reference):
   The `*_NAME_LENGTH` queries needed no change once the names they measure
   were whole. Still read from their 32-byte fields: attribute and varying
   names (`gl/tf_capture.rs` `inputs`, `gl/tf.rs`), the io half below.
-- The 32-byte io guards **stay** (GC `abi.rs:377-379`, PVR `abi.rs:523`/`:574`,
-  V3D `v3d_abi.rs:68-70`, `codegen.rs:1120`, and the varying/attrib arm of
-  `reject_truncated_names`): those names are paired across stages by
-  `shaderc::link`, the fields are real ABI records on four back ends, and no
-  failing test puts an io name anywhere near 32 characters (longest shipped:
-  26, `link.rs:37-38`). Task #47 closes for uniforms; the io half of it is a
-  separate, still-open question.
+- The 32-byte io guards stayed at first (GC `abi.rs`, PVR `abi.rs`, V3D
+  `v3d_abi.rs`, `codegen.rs`, and the varying/attrib arm of
+  `reject_truncated_names`). Mapbox GL's `v_gamma_scale_size_fade_opacity`
+  (31 characters) fills a 32-byte field and was refused; issue #29187 did
+  the io half the same way as the uniforms (section 6).
 - The lexer's 1,024-character identifier rule stays — it is language, not
   implementation. The whole-name path must carry the worst case it allows: a
   1,024-character instance name and a 1,038-character row name, bounded, in
@@ -227,6 +226,43 @@ reference):
   `docs/es3-cts-failures.md:253` row flips from "decision needed"; the
   `docs/es3/` rows are the es3-docs item's to move
   (`docs/es3/shaderc-coverage.md`'s counts moved with `refl-long-name`).
+
+## 6. The io half (issue #29187)
+
+Varyings, attributes, the declared attributes of a vertex shader that
+leaves its layout to the link, and the GC7000's io rows keep every name
+whole the same way the uniforms do. The C fields stay as they are (the C
+view; the offline tables are made by Mesa and are not regenerated here),
+and nothing matches on them.
+
+- `ShcNames` (`src/core/shaderc.rs`) is the record's list of the names its
+  fields cannot hold: one `ShcLongName { row, decl, name }` per such row, per
+  list (`varyings`, `attribs`, `declared`, `uniforms`, `viv_in`, `viv_out`).
+  It travels in `ShcBlocks::names`, so an online record and a precompiled
+  row carry it alike (`tools/precompile` prints it into the table). A name
+  the field holds whole has no entry: the field is then the name.
+- The back ends write the rows through `codegen::RowNames::put`, which
+  fills the field (cut, as before) and keeps the whole name of a row whose
+  field cannot hold it; `online::backend::keep_blocks` copies the list into
+  the record's keep extent.
+- Every reader takes the whole name from `shaderc::varying_name`,
+  `attrib_name`, `declared_name`, `uniform_row_name`, `viv_in_name` and
+  `viv_out_name`: the four links pair on it, and so do the GL core's
+  attribute layout, bindings and queries, the transform-feedback capture and
+  the PowerVR coefficient check.
+- The link's attribute map (`ShcAttribBinding`) gained `decl`, the entry's
+  index in the source's declarations, in the padding byte at offset 37: the
+  back end finds a long-named entry by it (`powervr::abi::with_attrib_map`),
+  never by its cut field.
+- glBindAttribLocation keeps a long name on the C heap beside the 32-byte
+  `GlAttribBind::name` (`gl/heap_name.rs`, `ProgState::bind_longs`), and so
+  do the `layout(location)` scan and a relinked program's active attributes.
+  A transform-feedback row keeps its name in its program's row block. A
+  program binary stores a binding's whole name (format version 2, a u16
+  length).
+- A shader of the Mesa reference tables has no record: its generator
+  (`tools/yakogl-tools/src/emit.rs`) refuses a name its field cannot hold, so
+  its fields are whole.
 
 ## What this note did not do
 
