@@ -478,10 +478,15 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
             }
         }
     }
-    /* the one-lane nodes' constants */
+    /* the one-lane nodes' constants; `pow`'s exponent stays the fp32
+     * constant `bi_fexp_32` scales (gm2_refrtex_4's `FMA_RSCALE.f32 r0,
+     * 0x42480000, ..`, [`transc_rows`]) */
     for id in 0..f.nir.n {
         let nd = f.nir.nodes[id];
         if let (Kind::Alu(op), 16, 1) = (nd.kind, nd.bits, nd.width) {
+            if op == Alu::Fpow {
+                continue;
+            }
             for s in 0..op.arity() {
                 if let Val::Const(c) = nd.src[s] {
                     f.nir.nodes[id].src[s] = Val::Const(half(c)?);
