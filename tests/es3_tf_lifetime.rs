@@ -34,8 +34,8 @@ use core::ffi::{c_char, c_void};
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::buffer::*;
+use yakogl::gl::buffer_table::MAX_BUFFER_NAMES;
 use yakogl::gl::consts::*;
-use yakogl::gl::context::MAX_BUFFERS;
 use yakogl::gl::es3::*;
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
@@ -203,12 +203,7 @@ fn fill(target: GLenum, name: GLuint, n: usize, byte: u8) {
 /// The CPU view of buffer slot `slot`'s storage, null when it has none.
 fn storage(slot: GLuint) -> *const u8 {
     let c = yakogl::gl::context::current().expect("a context");
-    let b = &c.objs_ref().buffers[slot as usize];
-    if b.used {
-        b.mem.cpu as *const u8
-    } else {
-        core::ptr::null()
-    }
+    c.buffer_ref(slot).map_or(core::ptr::null(), |b| b.mem.cpu as *const u8)
 }
 
 /// `n` bytes at `p`, a storage of this file's OSAL (never given back).
@@ -221,7 +216,7 @@ fn bytes_at(p: *const u8, n: usize) -> Vec<u8> {
 
 fn is_slot_used(slot: GLuint) -> bool {
     let c = yakogl::gl::context::current().expect("a context");
-    c.objs_ref().buffers[slot as usize].used
+    c.buffer_ref(slot).is_some()
 }
 
 fn gen_vao() -> GLuint {
@@ -387,7 +382,9 @@ fn the_name_bound_again_as_the_bound_objects_element_buffer_replaces_the_orphan(
     assert_eq!(geti(GL_ELEMENT_ARRAY_BUFFER_BINDING), y, "the new buffer Y");
     assert!(storage(y).is_null(), "no storage until glBufferData");
     let c = yakogl::gl::context::current().expect("a context");
-    let held = c.objs_ref().buffers.iter().any(|b| b.used && b.mem.cpu as *const u8 == old_y);
+    let held = yakogl::gl::buffer_table::live_slots(c.group)
+        .filter_map(|h| c.buffer_ref(h))
+        .any(|b| b.mem.cpu as *const u8 == old_y);
     assert!(!held, "the old storage is freed: nothing holds it");
     fill(GL_ELEMENT_ARRAY_BUFFER, y, 32, 0xac);
     assert_eq!(bytes_at(old_y, 32), vec![0xce; 32], "the new buffer has its own storage");
@@ -410,13 +407,13 @@ fn without_a_free_slot_the_holders_lose_the_orphan() {
     let vao = gen_vao();
     attach(vao, x, 0);
     delete(&[x]);
-    /* every other slot taken */
-    let mut rest = vec![0; MAX_BUFFERS];
-    // SAFETY: room for MAX_BUFFERS names.
-    unsafe { glGenBuffers(MAX_BUFFERS as GLsizei, rest.as_mut_ptr()) };
+    /* every other slot taken, past the context's table too */
+    let mut rest = vec![0; MAX_BUFFER_NAMES];
+    // SAFETY: room for MAX_BUFFER_NAMES names.
+    unsafe { glGenBuffers(MAX_BUFFER_NAMES as GLsizei, rest.as_mut_ptr()) };
     while err() != GL_NO_ERROR {}
     rest.retain(|&n| n != 0);
-    assert!((1..MAX_BUFFERS as GLuint).all(is_slot_used), "the table is full");
+    assert!((1..MAX_BUFFER_NAMES as GLuint).all(is_slot_used), "every slot is in use");
 
     fill(GL_ARRAY_BUFFER, x, 64, 0xab);
     // SAFETY: plain GL calls.

@@ -22,8 +22,9 @@
 
 use core::ffi::c_char;
 
+use super::buffer_table::MAX_BUFFER_NAMES;
 use super::consts::*;
-use super::context::{obj_index, GlContext, MAX_BUFFERS, MAX_CONTEXTS, MAX_PROGRAMS};
+use super::context::{obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS};
 use super::names::{self, Kind};
 use super::types::*;
 use crate::util::{self, Global};
@@ -108,8 +109,26 @@ static BOUND: Global<[GLuint; MAX_CONTEXTS]> = Global::zeroed();
 /// a vertex array object that was not current still held them: the storage
 /// lives until the last object lets go (per context; the objects are per
 /// context). A name bound again moves its orphan to another slot
-/// (`buffer::move_orphan`, [`orphan_moved`]).
-static ORPHANS: Global<[[bool; MAX_BUFFERS]; MAX_CONTEXTS]> = Global::zeroed();
+/// (`buffer::move_orphan`, [`orphan_moved`]). One bit per buffer slot.
+static ORPHANS: Global<[Orphans; MAX_CONTEXTS]> = Global::zeroed();
+
+/// A bit per buffer slot (`buffer_table::MAX_BUFFER_NAMES` of them).
+type Orphans = [u64; MAX_BUFFER_NAMES / 64];
+
+/// Is bit `slot` set? Slots past the names have none.
+fn orphan_bit(o: &Orphans, slot: GLuint) -> bool {
+    o.get(slot as usize / 64).is_some_and(|w| w & (1 << (slot % 64)) != 0)
+}
+
+fn set_orphan_bit(o: &mut Orphans, slot: GLuint, on: bool) {
+    if let Some(w) = o.get_mut(slot as usize / 64) {
+        if on {
+            *w |= 1 << (slot % 64);
+        } else {
+            *w &= !(1 << (slot % 64));
+        }
+    }
+}
 
 fn objects(index: u8) -> &'static mut [TfObject; MAX_FEEDBACKS] {
     // SAFETY: single-threaded by contract; callers keep no other reference to the pool live.
@@ -121,7 +140,7 @@ fn bound_name(index: u8) -> &'static mut GLuint {
     unsafe { &mut BOUND.get()[index as usize % MAX_CONTEXTS] }
 }
 
-fn orphans(index: u8) -> &'static mut [bool; MAX_BUFFERS] {
+fn orphans(index: u8) -> &'static mut Orphans {
     // SAFETY: as in `objects`.
     unsafe { &mut ORPHANS.get()[index as usize % MAX_CONTEXTS] }
 }
@@ -137,7 +156,7 @@ pub(super) fn reset_context(index: u8) {
     *objects(index) = [TfObject::FREE; MAX_FEEDBACKS];
     objects(index)[0] = TfObject::NEW;
     *bound_name(index) = 0;
-    *orphans(index) = [false; MAX_BUFFERS];
+    *orphans(index) = [0; MAX_BUFFER_NAMES / 64];
 }
 
 /// Unit tests: empty everything, the default object included.
@@ -315,7 +334,7 @@ pub(super) fn bind_buffer(
 
 /// Bytes of the whole buffer slot `slot`, 0 when it is gone.
 fn buffer_size(c: &GlContext, slot: GLuint) -> i64 {
-    c.objs_ref().buffers.get(slot as usize).filter(|b| b.used).map_or(0, |b| b.size.max(0) as i64)
+    c.buffer_ref(slot).map_or(0, |b| b.size.max(0) as i64)
 }
 
 /// glGetIntegeri_v / glGetInteger64i_v of the indexed transform feedback
@@ -354,7 +373,7 @@ pub(super) fn on_buffer_delete(c: &mut GlContext, slot: GLuint) -> bool {
             .any(|(h, o)| h != cur && o.used && o.bind.iter().any(|b| b.buffer == slot));
     }
     if held {
-        orphans(c.index)[slot as usize % MAX_BUFFERS] = true;
+        set_orphan_bit(orphans(c.index), slot, true);
     }
     held
 }
@@ -362,7 +381,7 @@ pub(super) fn on_buffer_delete(c: &mut GlContext, slot: GLuint) -> bool {
 /// An object let go of `slot` (a transform feedback object or a vertex array
 /// object): free an orphaned buffer once nobody holds it.
 pub(super) fn release_slot(c: &mut GlContext, slot: GLuint) {
-    if slot == 0 || slot as usize >= MAX_BUFFERS || !orphans(c.index)[slot as usize % MAX_BUFFERS] {
+    if slot == 0 || !orphan_bit(orphans(c.index), slot) {
         return;
     }
     if objects(c.index).iter().any(|o| o.used && o.bind.iter().any(|b| b.buffer == slot))
@@ -370,7 +389,7 @@ pub(super) fn release_slot(c: &mut GlContext, slot: GLuint) {
     {
         return;
     }
-    orphans(c.index)[slot as usize % MAX_BUFFERS] = false;
+    set_orphan_bit(orphans(c.index), slot, false);
     super::buffer::free_orphan(c, slot);
 }
 
@@ -380,7 +399,7 @@ pub(super) fn release_slot(c: &mut GlContext, slot: GLuint) {
 /// [`on_buffer_delete`]. `target == 0 && used` does not tell it apart: a
 /// generated name that was never bound looks the same.
 pub(super) fn is_orphan(c: &GlContext, slot: GLuint) -> bool {
-    slot != 0 && (slot as usize) < MAX_BUFFERS && orphans(c.index)[slot as usize]
+    slot != 0 && orphan_bit(orphans(c.index), slot)
 }
 
 /// The orphan in buffer slot `from` moved to slot `to` (`buffer::move_orphan`):
@@ -393,9 +412,9 @@ pub(super) fn orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
             *b = if to == 0 { TfBinding::NONE } else { TfBinding { buffer: to, ..*b } };
         }
     }
-    orphans(c.index)[from as usize % MAX_BUFFERS] = false;
+    set_orphan_bit(orphans(c.index), from, false);
     if to != 0 {
-        orphans(c.index)[to as usize % MAX_BUFFERS] = true;
+        set_orphan_bit(orphans(c.index), to, true);
     }
 }
 
@@ -1067,9 +1086,7 @@ pub(super) fn pre_draw(
     let (rows, buffer_mode) = rows(c.group, o.program);
     let used = if buffer_mode == GL_SEPARATE_ATTRIBS { rows.len() } else { 1 };
     /* ES 3.0 2.10.3: a buffer a command writes may not be mapped */
-    let mapped = |c: &GlContext, slot: GLuint| {
-        c.objs_ref().buffers.get(slot as usize).is_some_and(|b| b.used && !b.mapped.is_null())
-    };
+    let mapped = |c: &GlContext, slot: GLuint| c.buffer_ref(slot).is_some_and(|b| !b.mapped.is_null());
     if o.bind[..used].iter().any(|b| mapped(c, b.buffer)) {
         glog!("{func}: a transform feedback buffer is mapped");
         c.set_error(GL_INVALID_OPERATION, func);

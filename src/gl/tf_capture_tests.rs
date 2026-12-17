@@ -98,7 +98,7 @@ fn tf_buffer(index: GLuint, size: usize) -> GLuint {
 /// The capture's writes must have been flushed for the GPU to see them.
 fn gpu_view(gl: &TestGl, name: GLuint, len: usize) -> Vec<u8> {
     let slot = super::names::slot_of(gl.ctx(), super::names::Kind::Buffer, name).expect("a buffer");
-    let gpu = gl.ctx().objs_ref().buffers[slot as usize].mem.gpu;
+    let gpu = gl.ctx().buffer_ref(slot).unwrap().mem.gpu;
     assert_eq!(gl.unflushed(gpu, len), None, "every captured byte is flushed");
     gl.gpu_bytes(gpu, len)
 }
@@ -354,16 +354,16 @@ fn a_buffer_a_pending_kick_reads_is_copied_first() {
     let b = tf_buffer(0, 16);
     let slot = super::names::slot_of(gl.ctx(), super::names::Kind::Buffer, b).unwrap() as usize;
     let id = gl.kick_id() + 1;
-    gl.ctx().objs().buffers[slot].last_use = id;
+    gl.ctx().buffer_record(slot as GLuint).unwrap().last_use = id;
     gl.set_kick_pending(id, true);
-    let old = gl.ctx().objs_ref().buffers[slot].mem.gpu;
+    let old = gl.ctx().buffer_record(slot as GLuint).unwrap().mem.gpu;
     unsafe {
         glBeginTransformFeedback(GL_POINTS);
         glDrawArrays(GL_POINTS, 0, 2);
         assert_eq!(gl.error(), GL_NO_ERROR);
         glEndTransformFeedback();
     }
-    assert_ne!(gl.ctx().objs_ref().buffers[slot].mem.gpu, old, "fresh storage");
+    assert_ne!(gl.ctx().buffer_record(slot as GLuint).unwrap().mem.gpu, old, "fresh storage");
     assert_eq!(gl.gpu_bytes(old, 16), [0xcd; 16], "what the pending kick reads is unchanged");
     assert_eq!(floats(&gl, b, 3), [3.0, 3.0, f32::from_bits(0xcdcd_cdcd)]);
 }
