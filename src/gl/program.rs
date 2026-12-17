@@ -5221,6 +5221,7 @@ mod tests {
         compile_vs_linked: Some(fake_relink),
         lod_sensitivity: None,
         sampler_variant: None,
+        vertex_variant: None,
     };
 
     /// Compile and link `vs` with the fake back end after `binds`; the
@@ -6983,6 +6984,7 @@ mod tests {
         compile_vs_linked: None,
         lod_sensitivity: None,
         sampler_variant: None,
+        vertex_variant: None,
     };
 
     /// Runs `f` with the fake refusing back end in place.

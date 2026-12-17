@@ -167,6 +167,11 @@ pub mod v3d_abi;
 /// Which varyings Mesa's GLSL IR still names when the link starts, from
 /// the tree (the Mali shader NIR's link reads it).
 pub mod varying_use;
+/// Vertex-input variants in the IR: an attribute's source format decoded
+/// from the raw words the vertex fetch moved (`shaderc::VtxKey`). Only the
+/// PowerVR's code generator decodes.
+#[cfg(feature = "gpu-powervr")]
+pub mod vtxfmt;
 
 pub use backend::{select_once, SHC_ONLINE};
 

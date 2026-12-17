@@ -211,6 +211,16 @@ shader the way Mesa's `vs.attrib_formats` does. It would only save the
 CPU-side conversion, and if done later, `tests/pvr_vertex_attrib_formats.rs`
 fails first, by design.
 
+Later (issue #29188): that path now exists, for speed, not for these cases.
+The PowerVR claims `GLES_ATTRIBF_RAW`: a buffer array that is not float32 as
+wide as its input is fetched in place as raw dwords, and the draw's vertex
+shader is a variant that decodes the source format
+(`src/shaderc/online/vtxfmt.rs`, `ShcBackend::vertex_variant`). Client arrays,
+and a draw whose variant cannot be compiled, still take the conversion
+described above. `tests/pvr_raw_attribs.rs` holds the decode to that
+conversion for every format here. So the board run of row 45 now tests the
+decode for buffer arrays, not the GL core's rows.
+
 What is left is a board measurement: row 45 (`dEQP-GLES3.functional.vertex_arrays.*,
 dEQP-GLES3.info.*`) run on the AM62P at a build that has the fix. The
 expected result is 0 `vertex_arrays` Fail. Until a board record shows that,

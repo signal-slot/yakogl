@@ -225,13 +225,14 @@ const _: () = assert!(offset_of!(crate::shaderc::ShcShader, writes_depth) == 125
 #[cfg(feature = "gpu-vivante")] const _: () = assert!(offset_of!(crate::shaderc::ShcShader, priv_) == 2472);
 #[cfg(feature = "gpu-v3d")] const _: () = assert!(offset_of!(crate::shaderc::ShcShader, priv_) == 1464);
 #[cfg(feature = "gpu-mali")] const _: () = assert!(offset_of!(crate::shaderc::ShcShader, priv_) == 1264);
-const _: () = assert!(size_of::<crate::shaderc::ShcBackend>() == 48);
+const _: () = assert!(size_of::<crate::shaderc::ShcBackend>() == 56);
 const _: () = assert!(offset_of!(crate::shaderc::ShcBackend, compile) == 0);
 const _: () = assert!(offset_of!(crate::shaderc::ShcBackend, link) == 8);
 const _: () = assert!(offset_of!(crate::shaderc::ShcBackend, blend_variant) == 16);
 const _: () = assert!(offset_of!(crate::shaderc::ShcBackend, compile_vs_linked) == 24);
 const _: () = assert!(offset_of!(crate::shaderc::ShcBackend, lod_sensitivity) == 32);
 const _: () = assert!(offset_of!(crate::shaderc::ShcBackend, sampler_variant) == 40);
+const _: () = assert!(offset_of!(crate::shaderc::ShcBackend, vertex_variant) == 48);
 const _: () = assert!(size_of::<crate::backend::GlesAttrib>() == 48);
 const _: () = assert!(offset_of!(crate::backend::GlesAttrib, vi_reg) == 0);
 const _: () = assert!(offset_of!(crate::backend::GlesAttrib, components) == 1);

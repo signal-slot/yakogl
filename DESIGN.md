@@ -106,7 +106,7 @@ OS-free command generators (`driver/src/pvr_vdm_ppp_gen.c`, `driver/src/pvr_fw_b
 boundary. Mesa's path, GLSL→USC = glslang(GLSL→SPIR-V) → `spirv_to_nir` → PCO backend, runs
 only on the host (`pco_shc`), to make the Mesa reference table. Three back ends behind one interface
 (`include/gles_shaderc.h`: `struct shc_backend` — `compile`, `link`, `blend_variant`,
-`compile_vs_linked`, `lod_sensitivity`, `sampler_variant` — reached through
+`compile_vs_linked`, `lod_sensitivity`, `sampler_variant`, `vertex_variant` — reached through
 `g_shaderc`, whose initial value `src/shaderc/mod.rs` picks from the build's features;
 `shc_offline_register()` / `shc_online_register()` switch it):
 

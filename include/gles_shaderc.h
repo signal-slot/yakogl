@@ -464,6 +464,17 @@ struct shc_backend {
 	int (*sampler_variant)(const struct shc_shader *sh, uint64_t key,
 			       uint64_t compare_func, struct shc_shader *out,
 			       char *log, size_t log_sz);
+	/* A vertex shader compiled again for a vertex-input key (src/shaderc/
+	 * mod.rs VtxKey: one byte a location 0..15, locations 0..7 in vtx_lo
+	 * and 8..15 in vtx_hi) and its stage's sampler-state key (key,
+	 * compare_func): each keyed location decodes its array's source format
+	 * from the raw words the vertex fetch moved. Results as
+	 * sampler_variant's; a key of no location is sampler_variant. NULL: no
+	 * such variants, the GL core converts those arrays. */
+	int (*vertex_variant)(const struct shc_shader *sh, uint64_t key,
+			      uint64_t compare_func, uint64_t vtx_lo,
+			      uint64_t vtx_hi, struct shc_shader *out,
+			      char *log, size_t log_sz);
 };
 
 extern const struct shc_backend *g_shaderc;
