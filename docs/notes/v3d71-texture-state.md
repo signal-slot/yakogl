@@ -234,25 +234,25 @@ reference is `tools/v3d/pi5/gl_mipgen.clif` (64x64 RGBA8, 7 levels, `IOC`
 Mesa's reading is in `docs/notes/v3d71-cube-seamless.md`: the 7.1 packets have
 no cube field and no seamless field (the texture record's only type is the
 data format; the sampler has none), a cube look-up (`TMUSCM`) is seamless at
-7.1 and nothing turns that off (`sampler71.rs:14-17`, `v3d71-cube-seamless.md:38`,
-`:42`). So the table's rules are:
+7.1 and nothing turns that off (`sampler71.rs:14-17`, `v3d71-cube-seamless.md:43`,
+`:47`). So the table's rules are:
 
-* A cube binding needs its six layers (`texglue71.rs:517-518`,
+* A cube binding needs its six layers (`texglue71.rs:523-524`,
   `Refusal::CubeLayers`); texture71 makes the layout with six layers, the
   record's depth is 6 and the array stride is the face stride / 64
-  (`texture71.rs:505`, `v3d_tex71.h:106`, `:89-90`);
+  (`texture71.rs:563`, `v3d_tex71.h:106`, `:89-90`);
   `texstate71.rs:180-186` refuses a non-square cube or a layer count that is
   not a multiple of 6 by name.
 * The sampler wraps are forced to CLAMP_TO_EDGE for a seamless cube
-  (`texglue71.rs:615-619`; the same as Mesa's state tracker and Mesa's
+  (`texglue71.rs:621-625`; the same as Mesa's state tracker and Mesa's
   `gl_cube` reference, which shows wrap R 1 though GL left it at REPEAT,
   `texglue71.rs:43-46`). A request for non-seamless filtering is refused by
   name (`sampler71.rs:173-176`, `:257-258`, `CubeNonSeamless`).
 * The look-up in the shader is the compiler's: a cube look-up at an explicit
-  level uses `TMU_P2_CUBE_LOD` (`select.rs:134`).
+  level uses `TMU_P2_CUBE_LOD` (`select.rs:155`).
 
 **Evidence.** Host: `tests/v3d71_cube.rs` (state against `gl_cube.clif`) and
-`tests/v3d71_gl_cube.rs:191-192` (a seamless cube draw through the GL core has
+`tests/v3d71_gl_cube.rs:193-194` (a seamless cube draw through the GL core has
 Mesa's texture and sampler state). Board: `rpi5_tex` PASS `v3d_cube: PASS
 seamless=yes 0 of 54 samples wrong` (4x4 cube LINEAR at face centres, edges and
 corners; `407f5906e:tools/cts/RESULTS.md:1069`), and `rpi5_cube_ours` PASS
@@ -314,32 +314,32 @@ GL calls through the GL core and the 7.1 table on the host: one job per
 `glFinish`, no GL error, no refusal. Nothing renders on the host, so
 no pixel is checked. For every job the texture and sampler records are
 compared with the table's own composition (`check_records`,
-`tests/v3d71_gl_texcases.rs:315-340`); a Mesa reference is added where one
+`tests/v3d71_gl_texcases.rs:317-339`); a Mesa reference is added where one
 exists. The three-case run on one context is
-`cases_2_115_118_run_in_a_row_on_one_context` (`:809`: 36 jobs, 2 TFU jobs).
+`cases_2_115_118_run_in_a_row_on_one_context` (`:811`: 36 jobs, 2 TFU jobs).
 
 * **Case 115** (`case_115_texcube_draws_mesas_gl_cube_records_job_by_job`,
-  `:655`): all 12 draws (6 faces x 2 filters) against Mesa's `gl_cube`
-  (`:661-668`). The texture record equals Mesa's with the base address moved
-  to our copy (`:666`); the sampler record equals Mesa's whole, with no field
-  changed (`:667`). The six 4x4 faces are one record of 6 layers (`:669`).
+  `:657`): all 12 draws (6 faces x 2 filters) against Mesa's `gl_cube`
+  (`:663-670`). The texture record equals Mesa's with the base address moved
+  to our copy (`:668`); the sampler record equals Mesa's whole, with no field
+  changed (`:669`). The six 4x4 faces are one record of 6 layers (`:671`).
 * **Case 118** (`case_118_texmip_draws_mesas_gl_mipgen_records_and_tfu_job`,
-  `:752`): the one TFU job of `glGenerateMipmap` on texture G equals the
+  `:753`): the one TFU job of `glGenerateMipmap` on texture G equals the
   SUBMIT_TFU line of `gl_mipgen.stdout` register for register, IOC included
-  (`:760-788`); only the input and output addresses (`iia`, `ioa`) are
-  compared with G's level 0 at our copy instead (`:782-784`). All 12 draws'
-  texture records equal `gl_mipgen`'s at our copy (`:795`), and their
+  (`:762-789`); only the input and output addresses (`iia`, `ioa`) are
+  compared with G's level 0 at our copy instead (`:784-786`). All 12 draws'
+  texture records equal `gl_mipgen`'s at our copy (`:795-796`), and their
   samplers equal `gl_mipgen`'s with the draw's min filter and mip mode and
-  CLAMP_TO_EDGE set (`:796-798`). The texel values are stand-ins (the
+  CLAMP_TO_EDGE set (`:798-800`). The texel values are stand-ins (the
   records do not depend on them).
 * **Case 2** (`case_2_texture_draws_with_the_composed_records_and_mesas_where_one_exists`,
-  `:545`). Checked against Mesa: the 64x64 RGBA8 job's texture record (job 4)
-  against `gl_tex2d` at our copy (`:561-563`) and its sampler with
-  CLAMP_TO_EDGE (`:564-565`); the samplers of the mipmapped jobs 6, 9 and 10
-  against `gl_mipgen`'s mip sampler with their own filters (`:567-572`).
+  `:547`). Checked against Mesa: the 64x64 RGBA8 job's texture record (job 4)
+  against `gl_tex2d` at our copy (`:563-565`) and its sampler with
+  CLAMP_TO_EDGE (`:566-567`); the samplers of the mipmapped jobs 6, 9 and 10
+  against `gl_mipgen`'s mip sampler with their own filters (`:569-574`).
   Checked against the composition and the GL sizes only, with no Mesa
   reference: the 2x2, 4x4, 8x8 and 1x1 textures, the three-level 4x4 chain's
-  texture records and the two-unit job (`:551-559`). Also checked: the
+  texture records and the two-unit job (`:553-561`). Also checked: the
   4x4 base's `glGenerateMipmap` makes one TFU job and nothing is left to the
-  CPU (`:573-576`), but that job's registers are not compared with a Mesa
+  CPU (`:575-578`), but that job's registers are not compared with a Mesa
   job.
