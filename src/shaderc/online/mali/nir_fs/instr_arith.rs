@@ -291,6 +291,22 @@ pub(super) fn instr_arith(
                         if o0 != o1 {
                             continue;
                         }
+                        /* the operand is the inner product's own value
+                         * (a swizzle of it, or a constructor of its lanes
+                         * alone, which copy propagation makes one), not a
+                         * constructor of its lanes beside others:
+                         * nir_opt_algebraic.py matches the vector
+                         * operation's source, and Mesa keeps both
+                         * products under `color.xyz = res` with the
+                         * constant `w` (regress-fsunif-deg:
+                         * deqp_regdeg_degrees_mediump_vec3_fs, `FMA.v2f16`
+                         * by the degrees word, `MKVEC.v2i16`, then `FMA.v2f16`
+                         * by the scale) */
+                        let of_inner =
+                            |f: &Fs<'_>, i: usize| inner(f, lane(vals, s[1 - k], i)).is_some_and(|(o, _)| o == o0);
+                        if u32::from(o0) != s[1 - k].val.0 && !(0..w).all(|i| of_inner(f, i)) {
+                            continue;
+                        }
                         /* the inner product's constant source, both lanes */
                         for j in 0..2 {
                             let (Val::Const(c0), Val::Const(c1)) = (p0[j], p1[j]) else { continue };
