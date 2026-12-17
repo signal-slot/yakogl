@@ -734,6 +734,47 @@ fn a_slot_is_rebuilt_only_after_its_fence() {
     assert_ne!(s[1], s[2]);
 }
 
+/// Two frames of two kicks each (a page drawn into a texture by one context,
+/// the window by the other): the swap of frame 2 waits for frame 1's last
+/// kick (`mali_wait_kick`, what `eglSwapBuffers` asks for a pipelined or
+/// double-buffered window). Frame 2's kicks took the slots of frame 1's,
+/// waiting for them, so the wait waits for nothing and both kicks of frame
+/// 2 keep running; a wait for frame 2's first kick waits for that slot
+/// alone. Revert check: with `mali_wait_kick` as `mali_finish_previous`
+/// (the swap's wait before, "the slot before the last"), the first wait
+/// waits for frame 2's page kick (fence 4).
+#[test]
+fn wait_kick_for_the_previous_frames_last_kick_leaves_the_frames_own_kicks_running() {
+    let _rig = Rig::new(true);
+    assert_eq!(mali_init(), 0);
+    assert!(yakogl_backend_mali.wait_kick.is_some(), "the table hands the wait out");
+    let t = target();
+    let mut clear = triangle(t, &VERTICES);
+    clear.index_count = 0;
+    for _ in 0..4 {
+        assert_eq!(draw_flush(&clear), 0);
+    }
+    use Event::*;
+    let events = [Submit(1), Wait(1), Submit(2), Submit(3), Wait(2), Submit(4), Wait(3), Submit(5)];
+    assert_eq!(with(|m| m.events.clone()), events);
+    let window_2 = mali_kick_id() - 1;
+    let (window_1, page_2) = (window_2 - 2, window_2 - 1);
+    /* the swap of frame 2 */
+    assert_eq!(mali_wait_kick(window_1), 0);
+    assert_eq!(with(|m| m.events.clone()), events, "nothing waited for");
+    assert!(mali_kick_pending(page_2), "the frame's own first kick keeps running");
+    assert!(mali_kick_pending(window_2));
+    /* frame 2's first kick: its slot alone */
+    assert_eq!(mali_wait_kick(page_2), 0);
+    assert_eq!(with(|m| m.events[events.len()..].to_vec()), [Wait(4)]);
+    assert!(!mali_kick_pending(page_2) && mali_kick_pending(window_2));
+    assert_eq!(mali_wait_kick(0), 0, "kick 0 is no kick");
+    /* the kick being recorded: nothing open, so the last one is waited for */
+    assert_eq!(mali_wait_kick(mali_kick_id()), 0);
+    assert_eq!(with(|m| m.events[events.len()..].to_vec()), [Wait(4), Wait(5)]);
+    assert!(!mali_kick_pending(window_2));
+}
+
 /// A wait that times out does not free its slot: the GPU may still read
 /// it. The draw that waited is lost (-EIO, counted); the next draw that
 /// needs the slot is refused with SLOT_STILL_IN_FLIGHT without a wait,

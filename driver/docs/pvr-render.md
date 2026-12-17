@@ -87,8 +87,8 @@ the first read that saw the geometry and fragment fences, and the wait. The
 glmark2 sample prints them.
 
 **One kick in flight.** `PVR_BACKEND_OPT_ONE_IN_FLIGHT` (`src/pvr/backend.rs`)
-waits for the most recent kick too. It measures the fragment phase alone; it
-is not a default.
+makes each flush of the GL core (the swap's too) wait for the kick it
+submitted. It measures the fragment phase alone; it is not a default.
 
 **The swap drops depth/stencil (the lead's decision, 2026-10-04).**
 

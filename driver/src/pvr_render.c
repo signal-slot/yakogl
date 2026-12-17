@@ -875,7 +875,7 @@ void pvr_render_wait_site(uint32_t site)
 static const char *const wait_site_names[] = {
 	"osal wait", "shutdown", "visibility slot", "frame set", "mip prefix error",
 	"mip tail", "settle texture", "ds dump", "finish", "swap",
-	"pending frees", "reclaim",
+	"pending frees", "reclaim", "one kick",
 };
 
 int pvr_render_wait(uint32_t fence, uint32_t timeout_ms)

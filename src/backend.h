@@ -617,7 +617,11 @@ struct yakogl_backend {
 	int  (*flush)(void);
 	/* wait for every submitted frame */
 	int  (*finish)(void);
-	/* wait for the frame before the last submitted one (pipelined swap) */
+	/* wait for the frame before the last submitted one, as the backend
+	 * counts frames (every kick but the last; the GC7000: the kicks
+	 * before its previous call). The swap's wait where the GL core has no
+	 * kick of the window's previous frame for wait_kick: the first swap,
+	 * a pbuffer, a backend without wait_kick. */
 	int  (*finish_previous)(void);
 	/* The kick being recorded (the open frame's id, or the next frame's).
 	 * After a draw that returned 0 it names the kick holding that draw (its
@@ -679,9 +683,13 @@ struct yakogl_backend {
 	 * after it; 0, or a negative errno when that kick failed. The sync
 	 * waits (eglClientWaitSync, glClientWaitSync) use it: EGL 1.5 3.8.1.3
 	 * and ES 3.0 5.2.1 flush only with the FLUSH_COMMANDS bit, and the
-	 * fence was flushed at its creation. Optional: NULL keeps finish(),
-	 * which also submits the open frame (the PowerVR and the GC7000 until
-	 * their owners implement it). */
+	 * fence was flushed at its creation. The swap of a pipelined or
+	 * EGL-double-buffered window uses it too, for the last kick of the
+	 * window's previous frame: the kick ids of every context are one
+	 * sequence run in order, and the wait takes no kick that
+	 * kick_pending(kick_id) does not need, so a later kick keeps running.
+	 * Optional: NULL keeps finish() for the syncs, which also submits the
+	 * open frame, and finish_previous() for the swap. */
 	int (*wait_kick)(uint32_t kick_id);
 	/* True when a draw never reads a texture's storage on the GPU: the
 	 * backend samples copies it makes on the CPU when the draw is recorded

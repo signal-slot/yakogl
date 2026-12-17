@@ -1121,6 +1121,43 @@ fn the_kick_ids_follow_the_contract() {
     assert_eq!(v3d71_table_rig::job_open_calls(), [true, false, true, false]);
 }
 
+/// Two frames of two jobs each (a page drawn into a texture by one context,
+/// the window by the other): the swap of frame 2 waits for frame 1's last
+/// job (`wait_kick`, what `eglSwapBuffers` asks for a pipelined or
+/// double-buffered window). One job is outstanding at most, so that job
+/// completed when frame 2's first job went out; the wait waits for nothing
+/// and frame 2's window job keeps running. Revert check: with the old rule
+/// (the job in flight answers to every kick up to its own) the wait waits
+/// for frame 2's window job.
+#[test]
+fn wait_kick_for_the_previous_frames_last_job_leaves_the_job_in_flight_running() {
+    let (_g, c) = started();
+    let t = &yakogl_backend_v3d71;
+    let (kick_id, pending, wait_kick) = (t.kick_id.unwrap(), t.kick_pending.unwrap(), t.wait_kick.unwrap());
+    // SAFETY: the table's hooks with their documented arguments.
+    unsafe {
+        let pass = || {
+            assert_eq!(backend::draw(&c.clear([0.0, 0.0, 0.0, 1.0])), 0);
+            assert_eq!(backend::flush(), 0);
+            kick_id() - 1
+        };
+        let (_, window_1) = (pass(), pass());
+        let (page_2, window_2) = (pass(), pass());
+        assert_eq!((window_1, page_2, window_2), (2, 3, 4));
+        let (submits, waits) = osal_counts();
+        assert_eq!(submits, 4);
+        assert!(!pending(window_1) && !pending(page_2), "each submit waited for the job before");
+        assert!(pending(window_2));
+        /* the swap of frame 2 */
+        assert_eq!(wait_kick(window_1), 0);
+        assert_eq!(osal_counts(), (4, waits), "nothing waited for");
+        assert!(pending(window_2), "the frame's own job keeps running");
+        assert_eq!(wait_kick(window_2), 0);
+        assert_eq!(osal_counts(), (4, waits + 1));
+        assert!(!pending(window_2));
+    }
+}
+
 /// A whole clear after queued draws opens a new job (clearplan71's
 /// `new_job`): the table submits the queued draws first, so the kick after
 /// the call holds the clear (the contract's "a draw that ended the open frame

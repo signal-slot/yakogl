@@ -3258,6 +3258,74 @@ fn four_kicks_may_be_in_flight() {
     assert_eq!(pvr_backend_finish_previous(), 0);
 }
 
+/// Two frames of two kicks each, as an application with two contexts
+/// submits them (a page drawn into a texture by one, the window drawn by the
+/// other, then the swap's flush): `pvr_backend_wait_kick` for the last kick
+/// of the first frame waits for that fence alone, and both kicks of the
+/// second frame keep running. The swap of a pipelined or double-buffered
+/// window waits so for its previous frame (`eglSwapBuffers`); "every kick
+/// but the last" (`pvr_backend_finish_previous`) would wait for the second
+/// frame's own first kick. Revert check: with `pvr_backend_wait_kick` as
+/// `pvr_backend_finish`, the wait is for fence 4 and the frame's kicks are
+/// complete.
+#[test]
+fn wait_kick_waits_for_the_previous_frames_last_kick_and_not_the_frames_own() {
+    let rig = Rig::new();
+    with_platform(|p| p.hold_completion = true);
+    let mut frames = Vec::new();
+    for _ in 0..2 {
+        let first = pvr_backend_kick_id();
+        for _ in 0..2 {
+            assert_eq!(draw(&rig.draw(3)), 0);
+            assert_eq!(pvr_backend_flush(), 0);
+        }
+        frames.push((first, pvr_backend_kick_id() - 1));
+    }
+    assert_eq!(frames, [(1, 2), (3, 4)]);
+    assert_eq!(pvr_backend_wait_kick(frames[0].1), 0);
+    assert_eq!(with_platform(|p| p.waits.clone()), [2], "the previous frame's last kick, alone");
+    assert!(!pvr_backend_kick_pending(1) && !pvr_backend_kick_pending(2));
+    assert!(pvr_backend_kick_pending(3), "the frame's own first kick keeps running");
+    assert!(pvr_backend_kick_pending(4));
+    /* a kick already complete: no wait */
+    assert_eq!(pvr_backend_wait_kick(1), 0);
+    assert_eq!(pvr_backend_wait_kick(0), 0, "kick 0 is no kick");
+    assert_eq!(with_platform(|p| p.waits.len()), 1);
+    /* the kick being recorded is submitted, then waited for */
+    assert_eq!(draw(&rig.draw(3)), 0);
+    assert_eq!(pvr_backend_wait_kick(5), 0);
+    assert_eq!(rig.kicks().len(), 5, "the open frame was submitted");
+    assert_eq!(with_platform(|p| p.waits.clone()), [2, 5]);
+    assert!(!pvr_backend_kick_pending(5));
+    assert_eq!(pvr_backend_finish(), 0);
+}
+
+/// A kick id is its fence's low 32 bits: across the wrap of the u32 the
+/// wait still names the right fence. Fences 0xffff_ffff, 0x1_0000_0000 and
+/// 0x1_0000_0001 are kicks u32::MAX, 0 and 1; a wait for u32::MAX waits for
+/// fence 0xffff_ffff and leaves the two after it running. Revert check:
+/// with the fence taken as `i64::from(kick_id)`, the wait for kick 1 names
+/// fence 1, complete long ago, and waits for nothing.
+#[test]
+fn wait_kick_finds_the_fence_across_the_wrap_of_the_kick_ids() {
+    let rig = Rig::new();
+    with_platform(|p| {
+        p.hold_completion = true;
+        p.fence = i64::from(u32::MAX) - 1;
+        p.completed_to = p.fence;
+    });
+    for _ in 0..3 {
+        assert_eq!(draw(&rig.draw(3)), 0);
+        assert_eq!(pvr_backend_flush(), 0);
+    }
+    assert_eq!(pvr_backend_kick_id(), 2, "the next kick: fence 0x1_0000_0002");
+    assert_eq!(pvr_backend_wait_kick(u32::MAX), 0);
+    assert_eq!(with_platform(|p| p.waits.clone()), [0xffff_ffff]);
+    assert_eq!(pvr_backend_wait_kick(1), 0);
+    assert_eq!(with_platform(|p| p.waits.clone()), [0xffff_ffff, 0x1_0000_0001]);
+    assert_eq!(pvr_backend_finish(), 0);
+}
+
 /// Three frames of one draw each, a swap's wait after each flush, kicks
 /// completing only when waited for: the fences the swaps waited for, the
 /// kicks (descriptor bytes and VDM words) and the backend's wait counter.
@@ -3272,11 +3340,19 @@ fn three_swaps(one_in_flight: u32) -> (Vec<i64>, Vec<SeenKick>, u32) {
     let (mut kicks0, mut waits0) = (0u32, 0u32);
     // SAFETY: two valid u32 out-pointers.
     unsafe { pvr_backend_counters(&mut kicks0, &mut waits0) };
+    /* the swap of `eglSwapBuffers`: the flush, then the first swap's
+     * "every kick but the last", and each later swap's wait for the last
+     * kick of the frame before */
+    let mut prev = None;
     for _ in 0..3 {
         let d = rig.draw(3);
         assert_eq!(draw(&d), 0);
         assert_eq!(pvr_backend_flush(), 0);
-        assert_eq!(pvr_backend_finish_previous(), 0);
+        match prev {
+            None => assert_eq!(pvr_backend_finish_previous(), 0),
+            Some(k) => assert_eq!(pvr_backend_wait_kick(k), 0),
+        }
+        prev = Some(pvr_backend_kick_id() - 1);
     }
     let (mut kicks, mut waits) = (0u32, 0u32);
     // SAFETY: two valid u32 out-pointers.
@@ -3302,14 +3378,15 @@ fn three_swaps(one_in_flight: u32) -> (Vec<i64>, Vec<SeenKick>, u32) {
 }
 
 #[test]
-fn one_kick_in_flight_changes_only_the_swaps_wait_target() {
+fn one_kick_in_flight_only_adds_the_wait_for_each_flushs_kick() {
     let (off_waits, off_kicks, off_count) = three_swaps(0);
     let (on_waits, on_kicks, on_count) = three_swaps(1);
-    /* the default: a swap waits for every kick but its own (the first swap
-     * has nothing before it) */
+    /* the default: a swap waits for the frame before its own (the first
+     * swap has nothing before it) */
     assert_eq!(off_waits, [1, 2]);
     assert_eq!(off_count, 2);
-    /* the knob: each swap waits for its own kick */
+    /* the knob: each swap's flush waits for its own kick, and the swap's
+     * wait then finds the frame before complete */
     assert_eq!(on_waits, [1, 2, 3]);
     assert_eq!(on_count, 3);
     /* and nothing else moves: the same kicks, byte for byte */

@@ -209,6 +209,8 @@ pub struct Platform {
     fence: i64,
     done: i64,
     in_swap: bool,
+    /// The last kick submitted at the last swap: what the next swap waits for.
+    swap_kick: Option<u32>,
     in_resolve: bool,
     kicks: u32,
     waits_other: u32,
@@ -620,13 +622,25 @@ pub fn canvas_clear() {
     }
 }
 
-/// The board's swap of a double-buffered window (egl.rs:2396-2413).
+/// The board's swap of a double-buffered window (egl.rs `eglSwapBuffers`):
+/// the flush, then the wait for the last kick of the frame before
+/// (`wait_kick`); the first swap, with no frame before, waits for every
+/// kick but the last (`finish_previous`).
 pub fn swap() {
+    use yakogl::backend;
     step("swap");
     with_platform(|p| p.in_swap = true);
-    assert_eq!(yakogl::backend::flush(), 0, "the swap's flush");
-    assert_eq!(yakogl::backend::finish_previous(), 0, "the swap's finish_previous");
-    with_platform(|p| p.in_swap = false);
+    assert_eq!(backend::flush(), 0, "the swap's flush");
+    let rc = match with_platform(|p| p.swap_kick) {
+        Some(k) => backend::wait_kick(k).unwrap_or_else(backend::finish_previous),
+        None => backend::finish_previous(),
+    };
+    assert_eq!(rc, 0, "the swap's wait");
+    let last = backend::kick_id().wrapping_sub(1);
+    with_platform(|p| {
+        p.swap_kick = Some(last);
+        p.in_swap = false;
+    });
 }
 
 /// The step of the frame the GL calls from here on belong to.
