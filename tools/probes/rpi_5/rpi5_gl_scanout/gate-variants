@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Further builds of this probe for the rpi_5 probe images row
+# (zephyr_rpi5_probe_images in tools/gate/zephyr.sh), after the default one.
+# One variant a line: <name> <west build -- arguments...>; blank lines and
+# lines starting with # are ignored. The image is built as
+# rpi_5-<probe>-<name>.
+#
+# The textured frame (README.md; src/gl_frame.c's second draw).
+textured -DRPI5_GL_SCANOUT_FRAME=textured
