@@ -16,6 +16,7 @@
 //! | `SHC_PRECOMPILED_KEYS: [[u8; 32]; N]` | the record key the compiler's cache finds it by: the SHA-256 chained with the zeroed varyings, the attribute map and the facts |
 //! | `SHC_PRECOMPILED_W_CONSTANT: [bool; N]` | compiled for a program whose vertex shader writes a constant W |
 //! | `SHC_PRECOMPILED_LOD_KEY: [u64; N]` | the sampler-state key (`LodKey::bits`) |
+//! | `SHC_PRECOMPILED_LOD_COMPARE: [u64; N]` | the sampler-state key's second word (`LodKey::compare_func`) |
 //! | `SHC_PRECOMPILED_IF_LOWERING: [u32; N]` | how an `if` with arithmetic arms was lowered (`IfLowering::as_u32`; the key covers it when not the default) |
 //! | `SHC_PRECOMPILED_SENSITIVITY: [u64; N]` | the sampler-state sensitivity a program's first draw asks of it (`lod_sensitivity`, `LodKey::bits`) |
 //! | `SHC_PRECOMPILED_ATTRIB_MAP: [Option<&ShcAttribMap>; N]` | the link's attribute locations a vertex shader was compiled with |
@@ -94,6 +95,8 @@ pub struct Row {
     pub blend_key: u32,
     pub w_constant: bool,
     pub lod_key: u64,
+    /// The key's second word (`LodKey::compare_func`).
+    pub lod_compare: u64,
     /// `IfLowering::as_u32` of the record.
     pub if_lowering: u32,
     /// `lod_sensitivity` of the record (set by the caller, which asks it of
@@ -171,6 +174,7 @@ impl Row {
             blend_key: r.blend_key,
             w_constant: r.w_constant,
             lod_key: r.lod_key.bits(),
+            lod_compare: r.lod_key.compare_func,
             if_lowering: r.if_lowering.as_u32(),
             sensitivity: 0,
             wide128: 0,
@@ -803,6 +807,7 @@ fn column_entries(r: &Row) -> [String; COLUMNS.len()] {
         format!("[{}]", r.key.iter().map(|b| format!("0x{b:02x}")).collect::<Vec<_>>().join(", ")),
         r.w_constant.to_string(),
         format!("0x{:016x}", r.lod_key),
+        format!("0x{:016x}", r.lod_compare),
         r.if_lowering.to_string(),
         format!("0x{:016x}", r.sensitivity),
         if r.map.is_some() { format!("Some(&{id}_ATTRIB_MAP)") } else { "None".into() },
@@ -820,7 +825,7 @@ const N_COLUMNS: usize = if cfg!(feature = "gpu-vivante") { ALL_COLUMNS.len() } 
 /// them is a fact of the variant -- an input of the record key, or the answer
 /// a program's first draw asks -- which is why they stay per row while the
 /// source's reflection does not.
-const ALL_COLUMNS: [(&str, &str, &str); 7] = [
+const ALL_COLUMNS: [(&str, &str, &str); 8] = [
     (
         "SHC_PRECOMPILED_KEYS",
         "[u8; 32]",
@@ -832,6 +837,11 @@ const ALL_COLUMNS: [(&str, &str, &str); 7] = [
         "Compiled for a program whose vertex shader writes a constant `gl_Position.w`.",
     ),
     ("SHC_PRECOMPILED_LOD_KEY", "u64", "The sampler-state key it was compiled for (`LodKey::bits`; 0: none)."),
+    (
+        "SHC_PRECOMPILED_LOD_COMPARE",
+        "u64",
+        "The sampler-state key's second word (`LodKey::compare_func`; 0: none).",
+    ),
     (
         "SHC_PRECOMPILED_IF_LOWERING",
         "u32",
@@ -916,6 +926,9 @@ pub fn emit(
         }
         if r.lod_key != 0 {
             let _ = write!(facts, " lod=0x{:x}", r.lod_key);
+        }
+        if r.lod_compare != 0 {
+            let _ = write!(facts, " lod-compare=0x{:x}", r.lod_compare);
         }
         if r.if_lowering != 0 {
             let _ = write!(facts, " if-lowering={}", r.if_lowering);
@@ -1117,6 +1130,7 @@ mod tests {
             blend_key: 0,
             w_constant: false,
             lod_key: 0,
+            lod_compare: 0,
             if_lowering: 0,
             sensitivity: 0,
             wide128: 0,

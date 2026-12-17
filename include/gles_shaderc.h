@@ -452,16 +452,18 @@ struct shc_backend {
 				 const struct shc_shader *fs, struct shc_shader *out,
 				 char *log, size_t log_sz);
 	/* Sampler-state variants (src/shaderc/mod.rs LodKey): which texture
-	 * bindings' filter state the shader's code depends on, one bit per
-	 * binding -- low 32 bits "no mipmap filter" (PowerVR exact gradients not
-	 * needed), high 32 bits "mag LINEAR with min NEAREST_MIPMAP_*" (the
-	 * c = 0.5 switch remapped). 0: none. NULL: no variants (offline). */
+	 * bindings' sampler state the shader's code depends on, as the bits of
+	 * LodKey::bits (one bit per binding in each field). 0: none. NULL: no
+	 * variants (offline). */
 	uint64_t (*lod_sensitivity)(const struct shc_shader *sh);
-	/* The shader compiled again for one such key; 0 and *out filled, or <0
-	 * with the meaning blend_variant gives it (-ENOMEM: no room now) and,
-	 * if `log` is non-NULL, why. Key 0 copies the input. */
+	/* The shader compiled again for one such key, in two words: `key`
+	 * (LodKey::bits) and `compare_func` (LodKey::compare_func, four bits a
+	 * binding); 0 and *out filled, or <0 with the meaning blend_variant
+	 * gives it (-ENOMEM: no room now) and, if `log` is non-NULL, why. Both
+	 * words 0 copies the input. */
 	int (*sampler_variant)(const struct shc_shader *sh, uint64_t key,
-			       struct shc_shader *out, char *log, size_t log_sz);
+			       uint64_t compare_func, struct shc_shader *out,
+			       char *log, size_t log_sz);
 };
 
 extern const struct shc_backend *g_shaderc;

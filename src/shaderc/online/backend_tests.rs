@@ -740,7 +740,10 @@ fn a_v3d_program_has_a_ret32_variant() {
     let mut var = ShcShader::ZERO;
     let (built, refused) = v3d_sampler_variants();
     // SAFETY: the program record and a real output.
-    assert_eq!(unsafe { online_sampler_variant(&prog, key.bits(), &mut var, core::ptr::null_mut(), 0) }, 0);
+    assert_eq!(
+        unsafe { online_sampler_variant(&prog, key.bits(), key.compare_func, &mut var, core::ptr::null_mut(), 0) },
+        0
+    );
     assert_eq!(v3d_sampler_variants(), (built + 1, refused), "the variant is counted built");
     let (rc, text, keyed) = link(vs, var);
     assert_eq!(rc, 0, "link of the variant: {text}");
@@ -752,7 +755,9 @@ fn a_v3d_program_has_a_ret32_variant() {
     for other in [LodKey { mag_switch: 1, ..key }, LodKey { sample_kill: true, ..key }] {
         // SAFETY: as above.
         assert_eq!(
-            unsafe { online_sampler_variant(&prog, other.bits(), &mut bad, core::ptr::null_mut(), 0) },
+            unsafe {
+                online_sampler_variant(&prog, other.bits(), other.compare_func, &mut bad, core::ptr::null_mut(), 0)
+            },
             -EINVAL,
             "{other:?}"
         );
@@ -797,10 +802,13 @@ fn a_v3d_vertex_record_has_a_ret32_variant() {
         let mut vvar = ShcShader::ZERO;
         let key = LodKey { ret32: vkey, ..LodKey::NONE };
         // SAFETY: a vertex record and a real output.
-        assert_eq!(unsafe { online_sampler_variant(&vsh, key.bits(), &mut vvar, core::ptr::null_mut(), 0) }, 0);
+        assert_eq!(
+            unsafe { online_sampler_variant(&vsh, key.bits(), key.compare_func, &mut vvar, core::ptr::null_mut(), 0) },
+            0
+        );
         let mut base = ShcShader::ZERO;
         // SAFETY: the program record and a real output.
-        assert_eq!(unsafe { online_sampler_variant(&prog, 0, &mut base, core::ptr::null_mut(), 0) }, 0);
+        assert_eq!(unsafe { online_sampler_variant(&prog, 0, 0, &mut base, core::ptr::null_mut(), 0) }, 0);
         let mut log = [0 as c_char; 512];
         // SAFETY: two distinct valid shaders and a log of the announced size.
         let rc = unsafe { online_link(&vvar, &mut base, log.as_mut_ptr(), log.len()) };
@@ -876,12 +884,18 @@ fn a_v3d_cube_program_has_a_non_seamless_variant() {
     /* the fragment key */
     let mut fvar = ShcShader::ZERO;
     // SAFETY: the program record and a real output.
-    assert_eq!(unsafe { online_sampler_variant(&prog, key.bits(), &mut fvar, core::ptr::null_mut(), 0) }, 0);
+    assert_eq!(
+        unsafe { online_sampler_variant(&prog, key.bits(), key.compare_func, &mut fvar, core::ptr::null_mut(), 0) },
+        0
+    );
     let vsh = compile_out(SHC_STAGE_VERTEX, vs);
     let mut vvar = ShcShader::ZERO;
     // SAFETY: a vertex record and a real output.
     let vkey = LodKey { cube_noseam: 1, mag_switch: 1, ..LodKey::NONE };
-    assert_eq!(unsafe { online_sampler_variant(&vsh, vkey.bits(), &mut vvar, core::ptr::null_mut(), 0) }, 0);
+    assert_eq!(
+        unsafe { online_sampler_variant(&vsh, vkey.bits(), vkey.compare_func, &mut vvar, core::ptr::null_mut(), 0) },
+        0
+    );
     let mut linked = fvar;
     let mut log = [0 as c_char; 512];
     // SAFETY: two distinct valid shaders and a log of the announced size.
@@ -929,11 +943,16 @@ fn a_vertex_key_alone_relinks_the_base_program() {
     for vkey in [LodKey { cube_noseam: 1, ..LodKey::NONE }, LodKey { cube_noseam: 1, mag_switch: 1, ..LodKey::NONE }] {
         let mut vvar = ShcShader::ZERO;
         // SAFETY: a vertex record and a real output.
-        assert_eq!(unsafe { online_sampler_variant(&vsh, vkey.bits(), &mut vvar, core::ptr::null_mut(), 0) }, 0);
+        assert_eq!(
+            unsafe {
+                online_sampler_variant(&vsh, vkey.bits(), vkey.compare_func, &mut vvar, core::ptr::null_mut(), 0)
+            },
+            0
+        );
         /* the fragment key 0: the base program record, retained */
         let mut base = ShcShader::ZERO;
         // SAFETY: the program record and a real output.
-        assert_eq!(unsafe { online_sampler_variant(&prog, 0, &mut base, core::ptr::null_mut(), 0) }, 0);
+        assert_eq!(unsafe { online_sampler_variant(&prog, 0, 0, &mut base, core::ptr::null_mut(), 0) }, 0);
         let mut log = [0 as c_char; 512];
         // SAFETY: two distinct valid shaders and a log of the announced size.
         let rc = unsafe { online_link(&vvar, &mut base, log.as_mut_ptr(), log.len()) };
@@ -1236,8 +1255,30 @@ fn the_lod_key_layout_is_pinned() {
         sample_kill: true,
         cube_noseam: 0x4005,
         fixed_depth: if v3d { low } else { 0 },
+        compare_func: 0,
     };
     assert_eq!(LodKey::from_bits(k.bits()), k);
+    /* the second word: four bits a binding, 1 + (func - GL_NEVER) for
+     * LESS .. GEQUAL */
+    use crate::gl::consts::{GL_ALWAYS, GL_GEQUAL, GL_GREATER, GL_LEQUAL, GL_LESS, GL_NEVER};
+    let c = LodKey::compare_func_of(0, GL_LEQUAL) | LodKey::compare_func_of(15, GL_GEQUAL);
+    assert_eq!(c, 0x7000_0000_0000_0004);
+    assert_eq!(LodKey::compare_func_of(3, GL_LESS), 2 << 12);
+    assert_eq!(LodKey::compare_func_of(3, GL_NEVER), 0, "NEVER is read when the shader runs");
+    assert_eq!(LodKey::compare_func_of(3, GL_ALWAYS), 0, "ALWAYS is read when the shader runs");
+    assert_eq!(LodKey::compare_func_of(16, GL_LEQUAL), 0, "bindings 16 and up are not keyed");
+    assert_eq!(LodKey::compare_func_of(0, GL_LEQUAL + 8), 0, "not a compare function");
+    let kc = LodKey { compare_func: c, ..k };
+    assert_eq!(kc.bits(), k.bits(), "not in the first word");
+    assert_eq!(LodKey::from_words(kc.bits(), kc.compare_func), kc);
+    assert_eq!(kc.compare_func_at(0), Some((GL_LEQUAL - GL_NEVER) as u8));
+    assert_eq!(kc.compare_func_at(15), Some(6));
+    assert_eq!(kc.compare_func_at(1), None, "read when the shader runs");
+    assert_eq!(LodKey { compare_func: LodKey::compare_func_of(2, GL_GREATER), ..n }.compare_func_at(2), Some(4));
+    for raw in [1, 8, 0xf] {
+        assert_eq!(LodKey { compare_func: raw, ..n }.compare_func_at(0), None, "{raw}: not one of the six");
+    }
+    assert!(!LodKey { compare_func: 1, ..n }.is_none());
     assert_eq!(
         LodKey { mip_free: 1 << 16, shadow_linear: 1 << 16, ret32: 1 << 16, fixed_depth: 1 << 16, ..n }.bits(),
         0,
@@ -1257,7 +1298,11 @@ fn sensitivity(sh: &ShcShader) -> LodKey {
 fn sampler_variant(sh: &ShcShader, key: LodKey) -> ShcShader {
     let mut v = ShcShader::ZERO;
     // SAFETY: a compiled shader and a real output.
-    assert_eq!(unsafe { online_sampler_variant(sh, key.bits(), &mut v, core::ptr::null_mut(), 0) }, 0, "{key:?}");
+    assert_eq!(
+        unsafe { online_sampler_variant(sh, key.bits(), key.compare_func, &mut v, core::ptr::null_mut(), 0) },
+        0,
+        "{key:?}"
+    );
     v
 }
 
@@ -1286,7 +1331,8 @@ fn the_sensitivity_names_the_look_ups_the_key_can_change() {
             sample_kill: false,
             ret32: 0,
             cube_noseam: 0,
-            fixed_depth: 0
+            fixed_depth: 0,
+            compare_func: 0
         }
     );
     let plain = compile_out(SHC_STAGE_FRAGMENT, FS_READS_V);
@@ -1306,7 +1352,8 @@ fn the_sensitivity_names_the_look_ups_the_key_can_change() {
                 sample_kill: true,
                 ret32: 0,
                 cube_noseam: 0,
-                fixed_depth: 0
+                fixed_depth: 0,
+                compare_func: 0
             }
         );
         crate::shaderc::shc_set_lod_variants(0, -1);
@@ -1368,8 +1415,12 @@ fn a_sample_kill_variant_carries_the_discard_epilogue() {
 /// `smp`s, with one and with five look-ups (a PCF shadow, as three.js
 /// writes it), in the base program and in the two variants for a sampler
 /// with one level to read and one filter (`LodKey::mip_free`, and
-/// `LodKey::shadow_linear` for LINEAR). Each compare is `alphatst`, its
-/// `wdf` and a `psel` (`powervr::select` `shadow_compare`). The NEAREST
+/// `LodKey::shadow_linear` for LINEAR), each with the compare function read
+/// when the shader runs and with LEQUAL in the key (`LodKey::compare_func`,
+/// what three.js binds). A compare read when the shader runs is `alphatst`,
+/// its `wdf` and a `psel`; a keyed one is one `scmp` group, and the look-up
+/// no longer masks dword 12 with 7 (`powervr::select` `shadow_compare`).
+/// The NEAREST
 /// variant is the plain sample and its one compare; the LINEAR variant is
 /// one gathered footprint at the base level and its four compares, with no
 /// plain sample, no level of detail and no select on sampler meta dword
@@ -1386,7 +1437,9 @@ fn a_sample_kill_variant_carries_the_discard_epilogue() {
 /// samples, and 434 groups and 10 samples, for either filter. Before the
 /// pure machine operations were shared (`prepare::share_common`; each
 /// look-up recomputed its `textureSize`): 269 and 1057 groups in the base,
-/// and 92 and 327 in the LINEAR program.
+/// and 92 and 327 in the LINEAR program. Before the function was keyed,
+/// the variants' figures were those with it read when the shader runs:
+/// NEAREST 46 and 117, LINEAR 92 and 259.
 /// ES 3.00 shaders: a build that reports ES 2.0 refuses them.
 #[cfg(all(feature = "gpu-powervr", not(feature = "report-es2")))]
 #[test]
@@ -1414,25 +1467,82 @@ fn a_shadow_look_up_costs_its_compares_and_the_levels_it_reads() {
                 o = vec4(r * 0.2);\n";
     let nearest = LodKey { mip_free: 1, ..LodKey::NONE };
     let linear = LodKey { mip_free: 1, shadow_linear: 1, ..LodKey::NONE };
+    /* the function three.js sets: the GL core keys the one bound */
+    let lequal = LodKey::compare_func_of(0, crate::gl::consts::GL_LEQUAL);
     let mut got = Vec::new();
     for body in [one, five] {
         let fs = compile_out(SHC_STAGE_FRAGMENT, &std::format!("{head}{body}}}\n"));
         let sense = sensitivity(&fs);
         assert_eq!((sense.mip_free, sense.shadow_linear), (1, 1), "a shadow look-up is sensitive to its sampler");
-        let (n, l) = (sampler_variant(&fs, nearest), sampler_variant(&fs, linear));
-        got.push((cost(&fs), cost(&n), cost(&l)));
-        release(&l);
-        release(&n);
+        assert_eq!(sense.compare_func, 0, "the sensitivity is one word: shadow_linear's bindings");
+        let mut costs = Vec::new();
+        for key in
+            [nearest, linear, LodKey { compare_func: lequal, ..nearest }, LodKey { compare_func: lequal, ..linear }]
+        {
+            let v = sampler_variant(&fs, key);
+            costs.push(cost(&v));
+            release(&v);
+        }
+        got.push((cost(&fs), costs));
         release(&fs);
     }
     assert_eq!(
         got,
-        [((255, 3), (46, 1), (92, 1)), ((907, 15), (117, 5), (259, 5))],
-        "(groups, samples) of the base, NEAREST and LINEAR programs, for one and five look-ups"
+        [
+            ((255, 3), vec![(46, 1), (92, 1), (43, 1), (83, 1)]),
+            ((907, 15), vec![(117, 5), (259, 5), (106, 5), (218, 5)])
+        ],
+        "(groups, samples) of the base program, then the NEAREST and LINEAR programs with the function read when \
+         the shader runs and with LEQUAL keyed, for one and five look-ups"
     );
     let fs = compile_out(SHC_STAGE_FRAGMENT, &std::format!("{head}o = vec4(texture(s, v.xyz * 0.5));\n}}\n"));
     assert_eq!(sensitivity(&fs).mip_free, 1, "a look-up at a computed coordinate");
     release(&fs);
+}
+
+/// The compare function is in a variant's record key (`record_key_of`
+/// chains `LodKey::compare_func` apart from the first word): two keys that
+/// differ in it alone are two records, held at once, and a key asked again
+/// is its record. A key whose second word is 0 keeps the record key it had
+/// before the word existed (the first word chained alone), so no record or
+/// table row of such a key moves.
+/// Revert check: without the chain the LESS variant is the LEQUAL record.
+#[cfg(all(feature = "gpu-powervr", not(feature = "report-es2")))]
+#[test]
+fn a_variant_keyed_by_another_compare_function_is_another_record() {
+    use crate::gl::consts::{GL_LEQUAL, GL_LESS};
+    use crate::shaderc::sha256::sha256;
+    let _serial = test_lock();
+    let fs = compile_out(
+        SHC_STAGE_FRAGMENT,
+        "#version 300 es\nprecision highp float;\nuniform highp sampler2DShadow s;\nin vec4 v;\nout vec4 o;\n\
+         void main() { o = vec4(texture(s, v.xyz)); }\n",
+    );
+    let key =
+        |f: u32| LodKey { mip_free: 1, shadow_linear: 1, compare_func: LodKey::compare_func_of(0, f), ..LodKey::NONE };
+    let lequal = sampler_variant(&fs, key(GL_LEQUAL));
+    let less = sampler_variant(&fs, key(GL_LESS));
+    let again = sampler_variant(&fs, key(GL_LEQUAL));
+    assert_ne!(code_of(&lequal), code_of(&less), "LEQUAL and LESS: two programs");
+    assert_ne!(lequal.usc, less.usc, "two records");
+    assert_eq!(again.usc, lequal.usc, "the same key: the same record");
+    for v in [again, less, lequal] {
+        release(&v);
+    }
+    release(&fs);
+
+    let src = sha256(b"source");
+    let plain = LodKey { mip_free: 1, ..LodKey::NONE };
+    let of = |k: LodKey| {
+        crate::shaderc::record_key::record_key_of(src, None, None, false, k, IfLowering::Default, None, None)
+    };
+    let mut lod = *b"lod-key:        ";
+    lod[8..].copy_from_slice(&plain.bits().to_le_bytes());
+    let mut both = [0u8; 64];
+    both[..32].copy_from_slice(&src);
+    both[32..].copy_from_slice(&sha256(&lod));
+    assert_eq!(of(plain), sha256(&both), "the first word alone, chained as before");
+    assert_ne!(of(LodKey { compare_func: LodKey::compare_func_of(0, GL_LEQUAL), ..plain }), of(plain));
 }
 
 /// Switch (a): the variant of a fragment shader for a sampler with no
@@ -1539,6 +1649,7 @@ fn a_mag_switch_variant_remaps_the_level_and_keeps_the_layout() {
             ret32: 0,
             cube_noseam: 0,
             fixed_depth: 0,
+            compare_func: 0,
         },
     );
     let loc = |s: &ShcShader| s.attribs[..s.num_attribs as usize].iter().map(|a| a.location).collect::<Vec<_>>();
@@ -2412,7 +2523,10 @@ fn a_record_keeps_the_preprocessed_text_and_the_sources_key() {
         let mut var = ShcShader::ZERO;
         let key = LodKey { ret32: 1, ..LodKey::NONE };
         // SAFETY: a linked program record and a real output.
-        assert_eq!(unsafe { online_sampler_variant(&prog, key.bits(), &mut var, core::ptr::null_mut(), 0) }, 0);
+        assert_eq!(
+            unsafe { online_sampler_variant(&prog, key.bits(), key.compare_func, &mut var, core::ptr::null_mut(), 0) },
+            0
+        );
         for (what, r) in [("the program", &prog), ("its sampler variant", &var)] {
             let r = base_of(r).expect("a record");
             assert!(r.source.len() < small, "{what} keeps {} bytes", r.source.len());

@@ -3643,19 +3643,40 @@ impl<'a> Sel<'a> {
         let lo = g(self, Fmax, [Some(r), f(0.0), None])?;
         let clamped = g(self, Fmin, [Some(lo), f(1.0), None])?;
         let r = g(self, Bcsel, [Some(fixed), Some(clamped), Some(r)])?;
-        /* the compare function alone: `alphatst` reads bits 0..2 as a
+        /* the key's function (`LodKey::compare_func`), only where the key
+         * also says the filter and that the compare mode is on */
+        let known = if keyed { crate::shaderc::compile_lod_key().compare_func_at(sampler) } else { None };
+        /* else the function alone: `alphatst` reads bits 0..2 as a
          * VkCompareOp, and bits 3 and 4 are ours */
-        let func = g(self, Iand, [Some(op), imm(7), None])?;
+        let func = match known {
+            Some(_) => None,
+            None => Some(g(self, Iand, [Some(op), imm(7), None])?),
+        };
 
-        /* 1.0 when `r OP depth` holds, else 0.0, as pco compares
+        /* 1.0 when `r OP depth` holds, else 0.0. With the function known
+         * (LESS .. GEQUAL, `LodKey::compare_func_at`), one float compare as
+         * NIR's `slt`/`sge`/`seq`/`sne` reach pco (`scmp`), the operands
+         * swapped for the other two orders. Else as pco compares
          * (pco_nir_tex.c lower_tex_shadow, pco_trans_nir.c lower_alphatst):
          * `alphatst` sets p0, the `wdf` it needs, `psel` reads p0 */
         let compare = |s: &mut Self, depth: SelSrc| -> Result<SelSrc, SelectError> {
+            if let Some(known) = known {
+                use super::sel::FloatTest::{Eq, Ge, Lt, Ne};
+                let (test, a, b) = match known {
+                    1 => (Lt, r, depth),
+                    2 => (Eq, r, depth),
+                    3 => (Ge, depth, r),
+                    4 => (Lt, depth, r),
+                    5 => (Ne, r, depth),
+                    _ => (Ge, r, depth),
+                };
+                return s.fresh_typed(SelOp::Machine(MachineOp::Scmp(test)), OpType::F32, [Some(a), Some(b), None]);
+            }
             s.emit(SelGroup {
                 op: SelOp::Machine(MachineOp::AlphaTst),
                 ty: OpType::F32,
                 dst: None,
-                srcs: [Some(depth), Some(r), Some(func)],
+                srcs: [Some(depth), Some(r), func],
             })?;
             s.emit(SelGroup { op: SelOp::WaitData, ty: OpType::F32, dst: None, srcs: [None; 3] })?;
             s.fresh_typed(SelOp::Machine(MachineOp::PselOne), OpType::F32, [None; 3])
@@ -6707,6 +6728,8 @@ void main() {{ colour = vec4(0.0); {body} }}
         /* (dword 12, depth) -> the output's lane 0, for the look-up `call`;
          * every sample's (u, v) is pushed to `uv` */
         let uv = core::cell::RefCell::new(std::vec::Vec::new());
+        /* how many `alphatst`s the programs run */
+        let tests = core::cell::Cell::new(0usize);
         let run_call = |call: &str, cases: &[(u32, f32)]| -> std::vec::Vec<f32> {
             store::with_scratch(|a| {
                 let src = std::format!(
@@ -6756,7 +6779,23 @@ void main() {{ colour = vec4(0.0); {body} }}
                                     let (d, r, f) = (fl(x[0]), fl(x[1]), x[2]);
                                     assert_eq!(f & !7, 0, "only the compare function reaches alphatst");
                                     p0 = (f & 1 != 0 && r < d) || (f & 2 != 0 && r == d) || (f & 4 != 0 && r > d);
+                                    tests.set(tests.get() + 1);
                                     continue;
+                                }
+                                /* the keyed function's float compare */
+                                SelOp::Machine(MachineOp::Scmp(t)) => {
+                                    let (a, b) = (fl(x[0]), fl(x[1]));
+                                    let holds = match t {
+                                        super::super::sel::FloatTest::Lt => a < b,
+                                        super::super::sel::FloatTest::Ge => a >= b,
+                                        super::super::sel::FloatTest::Eq => a == b,
+                                        super::super::sel::FloatTest::Ne => a != b,
+                                    };
+                                    if holds {
+                                        1.0f32.to_bits()
+                                    } else {
+                                        0
+                                    }
                                 }
                                 SelOp::WaitData => continue,
                                 SelOp::Machine(MachineOp::PselOne) => {
@@ -6766,14 +6805,16 @@ void main() {{ colour = vec4(0.0); {body} }}
                                         0
                                     }
                                 }
-                                SelOp::Sample { proj, .. } => {
+                                SelOp::Sample { proj, gather, .. } => {
                                     /* the coordinate the TPU samples at: its own
                                      * divide by the third word when `proj` */
                                     let q = if proj { fl(x[2]) } else { 1.0 };
                                     uv.borrow_mut().push((fl(x[0]) / q, fl(x[1]) / q));
                                     let Some(SelDst::Virtual(d)) = g.dst else { panic!("a fixed sample") };
+                                    /* a gather's four taps all at `depth`, so
+                                     * the compare per texel is one compare */
                                     for lane in 0..LANES {
-                                        v.insert(d.0 + lane, if lane == 0 { depth.to_bits() } else { 0 });
+                                        v.insert(d.0 + lane, if lane == 0 || gather { depth.to_bits() } else { 0 });
                                     }
                                     continue;
                                 }
@@ -6897,6 +6938,39 @@ void main() {{ colour = vec4(0.0); {body} }}
         let got = run(1.5, &[(2 | FIXED, 1.0), (2, 1.0), (4 | FIXED, 1.0), (4, 1.0)]);
         assert_eq!(got, [1.0, 0.0, 0.0, 1.0], "NEAREST variant: the fixed-point clamp");
         assert_eq!(run(0.25, &[(16 | 7, 0.625)]), [1.0], "NEAREST variant: bit 4 is not read");
+        assert!(tests.get() > 0, "the function read when the shader runs is compared by alphatst");
+
+        /* The function in the key too (`LodKey::compare_func`), NEAREST and
+         * LINEAR: each of the six it keys (LESS .. GEQUAL) is one float
+         * compare (`scmp`), never an `alphatst`, and gives `ref OP depth`
+         * for a reference below, equal to and above the depth, with the
+         * fixed-point clamp still read from bit 3. Dword 12 holds another
+         * function in bits 0..2 (7 - f), which the variant must not read.
+         * Revert check: with `shadow_compare` ignoring the key, the
+         * function comes from dword 12 and the results are 7 - f's. */
+        use crate::gl::consts::GL_NEVER;
+        for linear in [0, 1] {
+            for f in 1..7u32 {
+                let _key = Back(crate::shaderc::set_compile_lod_key(crate::shaderc::LodKey {
+                    mip_free: 1,
+                    shadow_linear: linear,
+                    compare_func: crate::shaderc::LodKey::compare_func_of(0, GL_NEVER + f),
+                    ..crate::shaderc::LodKey::NONE
+                }));
+                tests.set(0);
+                let what = std::format!("function {f}, linear {linear}");
+                for (refv, depth) in [(0.25f32, 0.5f32), (0.5, 0.5), (0.75, 0.5)] {
+                    let got = run(refv, &[((7 - f) | FIXED, depth), (7 - f, depth)]);
+                    let w = want(f, refv, depth);
+                    assert_eq!(got, [w, w], "{what}: reference {refv} against depth {depth}");
+                }
+                /* the clamp: 1.5 -> 1.0 against a depth of 1.0 for a
+                 * fixed-point depth, 1.5 for a float one */
+                let got = run(1.5, &[((7 - f) | FIXED, 1.0), (7 - f, 1.0)]);
+                assert_eq!(got, [want(f, 1.0, 1.0), want(f, 1.5, 1.0)], "{what}: the fixed-point clamp");
+                assert_eq!(tests.get(), 0, "{what}: no alphatst");
+            }
+        }
     }
 
     /// A cube and a 2D array shadow look-up select too: the depth through

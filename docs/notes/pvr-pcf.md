@@ -93,6 +93,17 @@ test `the_compare_op_is_sampler_meta_word_0`):
 
 The bit-4 select is the last operation of `shadow_compare`.
 
+Bits 0..2 reach `alphatst` as they are (pco's compare, which serves every
+function: `alphatst` sets p0, a `wdf`, `psel` reads p0). A sampler-state
+variant whose key names the function (`LodKey::compare_func`, four bits a
+binding, the C ABI's second key word; the GL core keys LESS .. GEQUAL at a
+shadow binding keyed `mip_free`) does not read them: each compare is one
+`scmp` group, pco's form of NIR's `slt`/`sge`/`seq`/`sne`, with the operands
+swapped for LEQUAL and GREATER. NEVER and ALWAYS are not keyed: their
+compare is a constant, and the NEAREST variant would sample nothing. Bit 3
+is read as before; no `mip_free` variant reads bit 4 (its key says the
+compare mode is on).
+
 **Dword 13** — `PCO_SAMPLER_META_RSVD0` (`pco_data.h`), the word Mesa
 leaves reserved and no pco program reads. `shadow_filter_word(t,
 levels)` in `src/pvr/backend.rs` packs the sampler's filter into it,

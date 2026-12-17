@@ -32,7 +32,7 @@ use super::isa::{bit_set, BitSetId, Region, PH_0, PH_1, PH_2, PH_2_MOV, PH_2_PCK
 use super::isa_tables::ENUMS;
 use super::legalise::{choose_dst_variant, choose_src_variant, fill_dsts, fill_srcs};
 use super::operands::Operand;
-use super::sel::{MachineOp, Mods, SelOp, Trig};
+use super::sel::{FloatTest, MachineOp, Mods, SelOp, Trig};
 use crate::shaderc::online::ir::AluOp;
 
 /// One operation of a template.
@@ -807,6 +807,45 @@ pub const ALPHA_TEST: Template = Template {
     iss: &[],
 };
 
+/// `group_map(O_SCMP)`: `ft0 = a`, `ft1 = b`, `ftt = ft0 <op> ft1` as f32,
+/// `ft2 = 1.0` (a `pck` of format `one`), `dest = ftt ? ft2 : fte` with
+/// `fte` the zero on `s1` (pco_zero) -- 1.0 or 0.0, the float NIR's
+/// `slt`/`sge`/`seq`/`sne` give (pco_trans_nir.c `trans_cmp`, `is_scmp`).
+macro_rules! scmp {
+    ($name:literal, $tst:literal) => {
+        Template {
+            name: $name,
+            bitwise: false,
+            dst: true,
+            dst_w1: false,
+            header: &[],
+            steps: &[
+                mbyp(PH_0),
+                mbyp(PH_1),
+                Step {
+                    op: "tst",
+                    phase: PH_2_TST,
+                    fields: &[("tst_op", $tst), ("pwen", "0"), ("type", "f32"), ("p2end", "0"), ("elem", "0")],
+                },
+                Step { op: "pck", phase: PH_2_PCK, fields: &[("pck_format", "one"), ("scale", "0"), ("rtz", "0")] },
+                Step {
+                    op: "movc",
+                    phase: PH_2_MOV,
+                    fields: &[("movw0", "ft2"), ("movw1", "ft0"), ("maskw0", "eall"), ("p2end", "0")],
+                },
+            ],
+            slots: [Some(Arg::Op(0)), Some(Arg::Special(0)), None, Some(Arg::Op(1)), None, None],
+            mux: Some("s1"),
+            iss: &[("is1", "ft0"), ("is2", "ft1"), ("is4", "fte")],
+        }
+    };
+}
+
+pub const SCMP_LT: Template = scmp!("slt", "l");
+pub const SCMP_GE: Template = scmp!("sge", "ge");
+pub const SCMP_EQ: Template = scmp!("seq", "e");
+pub const SCMP_NE: Template = scmp!("sne", "ne");
+
 /// `group_map(O_PSEL)` as `lower_alphatst` uses it, `psel(p0, 1.0, 0.0)`:
 /// `imadd64` of zeros with p0 as the carry puts p0 in ft0, `mbyp` of 1.0
 /// (s3, special 64) in ft1, a `tst` for zero on ft0, and `movc` taking 0.0
@@ -859,6 +898,10 @@ pub fn template_for(op: SelOp) -> Option<&'static Template> {
         SelOp::Machine(MachineOp::PselTrig) => Some(&PSEL_TRIG),
         SelOp::Machine(MachineOp::AlphaTst) => Some(&ALPHA_TEST),
         SelOp::Machine(MachineOp::PselOne) => Some(&PSEL_ONE),
+        SelOp::Machine(MachineOp::Scmp(FloatTest::Lt)) => Some(&SCMP_LT),
+        SelOp::Machine(MachineOp::Scmp(FloatTest::Ge)) => Some(&SCMP_GE),
+        SelOp::Machine(MachineOp::Scmp(FloatTest::Eq)) => Some(&SCMP_EQ),
+        SelOp::Machine(MachineOp::Scmp(FloatTest::Ne)) => Some(&SCMP_NE),
         SelOp::Machine(MachineOp::LoopTest) => Some(&KILL_TEST),
         SelOp::Machine(MachineOp::Ushr) => Some(&USHR),
         SelOp::Machine(MachineOp::Tstz) => Some(&TSTZ),
