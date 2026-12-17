@@ -323,17 +323,16 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                 lane_key(f, x.src[s]) == lane_key(f, y.src[s])
                     || int_pair16(f, x.src[s], y.src[s])
                     || (lit && one_op(f, a, b) && conv_pair16(f, x.src[s], y.src[s]))
-            })
-                || (phi_store(f, a)
-                    && phi_store(f, b)
-                    && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
-                    && matches!(
-                        (
-                            f.nir.order[..f.nir.len].iter().position(|&o| Val::Lane(o, 0) == y.src[0]),
-                            f.nir.order[..f.nir.len].iter().position(|&o| o as usize == a),
-                        ),
-                        (Some(p), Some(q)) if p < q
-                    )))
+            }) || (phi_store(f, a)
+                && phi_store(f, b)
+                && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
+                && matches!(
+                    (
+                        f.nir.order[..f.nir.len].iter().position(|&o| Val::Lane(o, 0) == y.src[0]),
+                        f.nir.order[..f.nir.len].iter().position(|&o| o as usize == a),
+                    ),
+                    (Some(p), Some(q)) if p < q
+                )))
             && !fused(f, a, b)
             && !wide_varying(f, a)
     };
