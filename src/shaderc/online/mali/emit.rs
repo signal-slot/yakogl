@@ -359,7 +359,7 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 }
 
 /// The rows [`emit`] selects, each with the `bi_emit_alu` case it is.
-pub const ROWS: [(Row, &str); 104] = [
+pub const ROWS: [(Row, &str); 105] = [
     (row(Alu::Fadd, 32, 1), "nir_op_fadd: FADD.f32"),
     (row(Alu::Fmul, 32, 1), "nir_op_fmul: FMA.f32 a, b, -0.0"),
     (row(Alu::Ffma, 32, 1), "nir_op_ffma: FMA.f32"),
@@ -559,6 +559,9 @@ pub const ROWS: [(Row, &str); 104] = [
      * 0x0`, `LSHIFT_OR.v2i16 r1, 0x0, 0x0.b00, r1^.not`; the pair the other
      * way round moved first, `IADD.v2u16 r0, r0^.h10, 0x0`) */
     (row(Alu::Inot, 16, 2), "nir_op_inot of two 16-bit lanes: LSHIFT_OR.v2i16 #0, a.not, #0"),
+    /* a mediump vertex `ceil` of a vector (tools/mali/testdata/
+     * deqp_c1_vceilsign_ceil_mediump_vec4: `FROUND.v2f16.rtp r1, r1^`) */
+    (row(Alu::Fceil, 16, 2), "nir_op_fceil of two 16-bit lanes: FROUND.v2f16.rtp"),
 ];
 
 /// The rows only the shader NIR selection makes (snir/select.rs): the
@@ -902,6 +905,7 @@ pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
          * `MUX.v2i16 r5, r2.h00, r1.h11, r4.h00` of `ICMP_OR.u32.eq.m1 r4`) */
         (Alu::Bcsel, 16, 1) => ins(p, Op::MuxV2i16, &[s[2], s[1], lone(s[0])])?,
         (Alu::Ffloor, 16, 2) => ins(p, Op::FroundV2f16 { round: Round::Rtn }, &s[..1])?,
+        (Alu::Fceil, 16, 2) => ins(p, Op::FroundV2f16 { round: Round::Rtp }, &s[..1])?,
         (Alu::F2i32, 32, 1) => ins(p, Op::F16ToS32, &s[..1])?,
         /* `bi_arshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0))`
          * (:3053-3055). A uniform's word takes no byte lane: the amount is

@@ -72,6 +72,7 @@ mod alu16;
 mod alu16u;
 mod alu_sized;
 mod build;
+mod ceilsign16;
 mod cfg;
 mod chain16;
 mod chain_step;

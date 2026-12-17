@@ -1120,6 +1120,9 @@ pub(super) fn walk<'s>(
             {
                 vs_ffract16(&mut vs, m, w, &s, width, &mut out)?;
             }
+            /* `ceil` and `sign` of the same lanes ([`ceilsign16::vs_ceilsign16`]) */
+            IrOp::Alu(a @ (AluOp::Fceil | AluOp::Fsign), s)
+                if super::ceilsign16::vs_ceilsign16(&mut vs, m, w, a, &s, width, id.0, &mut out)? => {}
             IrOp::Alu(a, s) => {
                 /* a mediump operation of a lowp or mediump sampler's texels
                  * other than the fp16 arms' is fp16 in Mesa too, a form
