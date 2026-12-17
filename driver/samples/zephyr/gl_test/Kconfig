@@ -172,10 +172,10 @@ config GL_TEST_PVR_TQ
 	  render kick and through one TQ_3D job on the experiment-only
 	  transfer context (pvr_debug_tq_*, driver/rust/src/gpu/pvr/
 	  transfer.rs), and prints "tq-probe: render_us=.. tq_us=.. n=..
-	  verdict=..". Off: the case prints SKIP. On: the library must carry
-	  the yakogl-drivers crate's test-knobs feature, which driver/zephyr
-	  does not pass yet, so the image does not link until it does
-	  (docs/notes/pvr-tq-mipmap.md, "Case 252"). Never in a product.
+	  verdict=..". Off: the case prints SKIP. On: driver/zephyr passes
+	  the yakogl-drivers crate's test-knobs feature, which carries the
+	  pvr_debug_tq_* symbols the case links (docs/notes/pvr-tq-mipmap.md,
+	  "Case 252"). Never in a product.
 
 endmenu
 
