@@ -627,6 +627,28 @@ pub(super) fn floats_whole(m: &Module<'_>, nodes: &[Node]) -> bool {
     })
 }
 
+/// Every float local the instructions `nodes` after the inner loop of two
+/// nested mediump kept loops store is a `vec4` stored whole from a whole
+/// local as it is (`coords = res`): the value the outer loop carries is
+/// the inner loop's (deqp_loops2_fs_*_nested_tricky_dataflow_2). Another
+/// value stored there has no reference.
+fn float_copies(m: &Module<'_>, nodes: &[Node]) -> bool {
+    nodes.iter().all(|n| match *n {
+        Node::Instr(id) => match m.instr(id) {
+            Some(&ir::Op::StoreLocal { local, write_mask, index, src }) => {
+                m.locals.get(local.0 as usize).is_none_or(|d| d.ty.scalar != ir::ScalarType::F32)
+                    || (index.is_none()
+                        && m.locals[local.0 as usize].ty.comps == 4
+                        && write_mask == 0xf
+                        && src.swizzle == [0, 1, 2, 3]
+                        && matches!(m.instrs.get(src.val.0 as usize), Some(ir::Op::LoadLocal { index: None, .. })))
+            }
+            _ => true,
+        },
+        _ => false,
+    })
+}
+
 impl Fs<'_> {
     /// The `vec2` of a carried pair whose second lane is dead
     /// ([`walk_kept_loop`]'s `dead_high`): the pair `x`, `y` as the live
@@ -637,6 +659,17 @@ impl Fs<'_> {
         let Val::Lane(p, _) = self.pair16(x, y, at)? else { return Err(MaliError::LoopMediump) };
         self.pair16(Val::Lane(p, 0), Val::Const(0), at)
     }
+}
+
+/// The entry of [`walk_kept_loop`]'s phi table for one 16-bit phi of the
+/// two lanes `c0`, `c1` of a local, in the phi's order.
+fn pair_of(c0: usize, c1: usize) -> u8 {
+    c0 as u8 | (c1 as u8) << 2 | PAIR
+}
+
+/// The two lanes of a [`pair_of`] entry.
+fn pair_lanes(c: u8) -> (usize, usize) {
+    (usize::from(c & 3), usize::from(c >> 2 & 3))
 }
 
 /// Kept loop `body` stands in no other loop: what runs after it is the
@@ -811,7 +844,10 @@ pub(super) fn walk_kept_loop(
      * forms, [`stores_float`]) are not lowered, but for whole `vec4`s
      * stored before the only inner loop (`res = coords`:
      * deqp_loops2_fs_*_nested_tricky_dataflow_1, the outer phis' copies
-     * the live halves, `dead_high` below), nor one reading a local
+     * the live halves, `dead_high` below) and for whole `vec4` copies of a
+     * local after it too (`coords = res`:
+     * deqp_loops2_fs_*_nested_tricky_dataflow_2, [`float_copies`]), nor one
+     * reading a local
      * array by its counter (Mesa unrolls it by the array's length with
      * guards on the bound, [`guessed_trips`];
      * deqp_loops2_fs_idx_tmp_float_dldl) */
@@ -838,6 +874,12 @@ pub(super) fn walk_kept_loop(
                 let opens = matches!(nodes[k], Node::Loop { .. });
                 let at = nodes.iter().position(|n| matches!(n, Node::Loop { .. })).unwrap_or(0);
                 if !seq && !opens && floats_whole(m, &nodes[..at]) && !stores_float(m, &nodes[at..]) {
+                    return false;
+                }
+                /* or whole `vec4`s copied from a local after the inner
+                 * loop too (`coords = res`, the value the outer loop
+                 * carries: deqp_loops2_fs_wh_dyn_nested_tricky_dataflow_2) */
+                if !seq && !opens && floats_whole(m, &nodes[..at]) && float_copies(m, &nodes[at + 1..]) {
                     return false;
                 }
                 stores_float(m, if opens { &nodes[k..] } else { nodes })
@@ -916,9 +958,32 @@ pub(super) fn walk_kept_loop(
     let dead_high =
         |l: usize, c: usize| top && declared_in(m, nodes, l, c + 1) && lanes_read_after(m, l, body) & (2 << c) == 0;
     let mut dead = [0u8; MAX_LOCALS];
+    /* a pair another carried local enters the loop with too (`res = coords`
+     * before a loop storing both): when the body leaves the two equal as
+     * well (`coords = res`), their phis are one (`nir_opt_cse`, below)
+     * before `nir_opt_shrink_vectors` looks, and the one phi is read whole
+     * through the other local (deqp_loops2_fs_wh_dyn_nested_tricky_dataflow_2:
+     * `res.rgb` after the loop, `coords.wxyz` in it), so no lane of it is
+     * dead. Phis that then stay two have no reference (`whole`, checked
+     * once the latch is known) */
+    let mut twins = [0u8; MAX_LOCALS];
+    let floats = |x: usize| m.locals.get(x).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32);
+    for &(_, l) in order[..nl].iter().filter(|_| !prec.highp) {
+        let l = usize::from(l);
+        for c in [0, 2] {
+            let carried = |x: usize| floats(x) && masks[x] & (3 << c) == 3 << c && locals[x][c] != Val::Undef;
+            let same = |x: usize| x != l && carried(x) && locals[x][c..c + 2] == locals[l][c..c + 2];
+            if carried(l) && order[..nl].iter().any(|o| same(usize::from(o.1))) {
+                twins[l] |= 1 << c;
+            }
+        }
+    }
+    let mut whole = [0u8; MAX_LOCALS];
     for &(_, l) in &order[..nl] {
         let l = usize::from(l);
         let undef = undef_lanes[l];
+        let entry = locals[l];
+        let mut taken = 0u8;
         /* a mediump shader's float local is fp16 (lower_precision), its
          * int or bool 32-bit; a highp shader's lanes are their nodes' */
         let float = m.locals.get(l).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32);
@@ -946,20 +1011,56 @@ pub(super) fn walk_kept_loop(
              * one 16-bit phi of two (`nir_lower_phis_to_scalar` with
              * `bi_vectorize_filter`: deqp_loops_fs_for_uni's `res`, two
              * `vec2` phis); its second lane is taken with the first */
-            if bits == 16 && c % 2 == 1 && phis[..nphi].iter().any(|p| p.1 == l as u16 && p.2 == (c as u8 - 1) | PAIR) {
+            if taken & (1 << c) != 0 {
                 continue;
             }
-            let pair = bits == 16 && c % 2 == 0 && masks[l] & (2 << c) != 0 && locals[l][c + 1] != Val::Undef;
-            if pair {
+            let aligned = c % 2 == 0 && masks[l] & (2 << c) != 0 && entry[c + 1] != Val::Undef;
+            /* or the lanes pair as the values they enter with do: the
+             * scalar phis `nir_lower_phis_to_scalar` leaves are joined by
+             * `nir_opt_vectorize` where their sources before the loop are
+             * the two lanes of one 16-bit value, in that value's order,
+             * which is then the phi's source as it is. An inner loop
+             * entered on a swizzle of the outer loop's pairs
+             * (`res = coords.wxyz`: `res.wx` is `coords.zw`, `res.yz` is
+             * `coords.xy`) so takes them with no `MKVEC` before it, the
+             * pair of the earlier lane first (the joined phi stands where
+             * the earlier scalar one did;
+             * deqp_loops2_fs_wh_dyn_nested_tricky_dataflow_2) */
+            let mate = match v {
+                Val::Lane(n, k)
+                    if k < 2 && f.nir.nodes[n as usize].bits == 16 && f.nir.nodes[n as usize].width == 2 =>
+                {
+                    (0..4).find(|&d| d != c && masks[l] & (1 << d) != 0 && entry[d] == Val::Lane(n, 1 - k))
+                }
+                _ => None,
+            };
+            let lanes = match (v, mate) {
+                _ if bits != 16 => None,
+                (Val::Lane(_, 0), Some(d)) => Some((c, d)),
+                (_, Some(d)) => Some((d, c)),
+                _ if aligned => Some((c, c + 1)),
+                _ => None,
+            };
+            if let Some((c0, c1)) = lanes {
+                if taken & (1 << c0 | 1 << c1) != 0 {
+                    return Err(MaliError::LoopMediump);
+                }
+                taken |= 1 << c0 | 1 << c1;
                 f.nir.cur = pre;
-                if dead_high(l, c) {
-                    dead[l] |= 2 << c;
+                if (c0, c1) == (c, c + 1) && dead_high(l, c) {
+                    if twins[l] & (1 << c) != 0 {
+                        whole[l] |= 1 << c;
+                    } else {
+                        dead[l] |= 2 << c;
+                    }
                 }
                 /* a pair of undefined lanes (zero, above): the 32-bit
                  * zero word (`IADD_IMM.i32 r1, 0x0, #0x0`) */
-                let w = match (v, locals[l][c + 1]) {
-                    (Val::Const(0), Val::Const(0)) if undef & (3 << c) == 3 << c => Ok(Val::Const(0)),
-                    (x, y) if dead[l] & (2 << c) != 0 => f.live_half16(x, y, last),
+                let w = match (entry[c0], entry[c1]) {
+                    (Val::Const(0), Val::Const(0)) if undef & (1 << c0 | 1 << c1) == 1 << c0 | 1 << c1 => {
+                        Ok(Val::Const(0))
+                    }
+                    (x, y) if dead[l] & (1 << c1) != 0 => f.live_half16(x, y, last),
                     (x, y) => f.pair16(x, y, last),
                 };
                 f.nir.cur = header;
@@ -967,9 +1068,9 @@ pub(super) fn walk_kept_loop(
                 let id =
                     f.nir.push_node(NirNode { kind: Kind::Phi, src: [w, Val::Undef, Val::Undef], bits, width: 2 })?;
                 f.origin[id as usize] = last as u16;
-                locals[l][c] = Val::Lane(id, 0);
-                locals[l][c + 1] = Val::Lane(id, 1);
-                phis[nphi] = (id, l as u16, c as u8 | PAIR);
+                locals[l][c0] = Val::Lane(id, 0);
+                locals[l][c1] = Val::Lane(id, 1);
+                phis[nphi] = (id, l as u16, pair_of(c0, c1));
                 nphi += 1;
                 continue;
             }
@@ -1041,28 +1142,75 @@ pub(super) fn walk_kept_loop(
      * (`res = res.yzwx`, before the step), the later pair's first
      * (deqp_loops_fs_for_uni: `MKVEC.v2i16 r1, r3.h1, r0.h0` of `res.zw`
      * before `res.xy`'s) */
-    for &(id, l, c) in phis[..nphi].iter().rev() {
-        if c & PAIR != 0 {
-            let c = usize::from(c & !PAIR);
-            let (v0, v1) = (locals[usize::from(l)][c], locals[usize::from(l)][c + 1]);
+    /* A local's regrouped pairs ([`pair_of`]) in the reverse of the order
+     * `nir_opt_vectorize` joined them, the pair of the last lane first
+     * (deqp_loops2_fs_wh_dyn_nested_tricky_dataflow_2's inner loop: `res.wx`'s
+     * `MKVEC.v2i16 r2, r5.h1, r1.h0` before `res.yz`'s), which is the
+     * reverse of the header's order for aligned pairs */
+    let latch_at = |f: &Fs<'_>, l: usize, v0: Val, v1: Val| {
+        /* or after the later of its sources (a `continue`'s
+         * selects, which stand at the step) */
+        let mut at = last_store(m, nodes, l).unwrap_or(last);
+        for v in [v0, v1] {
+            if let Val::Lane(n, _) = v {
+                let o = usize::from(f.origin[n as usize]);
+                if f.nir.nodes[n as usize].kind != Kind::Phi && o > at {
+                    at = o;
+                }
+            }
+        }
+        at
+    };
+    let mut k = nphi;
+    while k > 0 {
+        /* the run of one local's phis ends at `k` */
+        let l = phis[k - 1].1;
+        let first = phis[..k].iter().rposition(|p| p.1 != l).map_or(0, |j| j + 1);
+        for top in (0..4u8).rev() {
+            let Some(&(id, _, c)) = phis[first..k]
+                .iter()
+                .find(|p| p.2 & PAIR != 0 && pair_lanes(p.2).0.max(pair_lanes(p.2).1) == usize::from(top))
+            else {
+                continue;
+            };
+            let l = usize::from(l);
+            let (c0, c1) = pair_lanes(c);
+            let (v0, v1) = (locals[l][c0], locals[l][c1]);
             if (v0, v1) == (Val::Lane(id, 0), Val::Lane(id, 1)) {
                 return Err(MaliError::LoopForm);
             }
-            /* or after the later of its sources (a `continue`'s
-             * selects, which stand at the step) */
-            let mut at = last_store(m, nodes, usize::from(l)).unwrap_or(last);
-            for v in [v0, v1] {
-                if let Val::Lane(n, _) = v {
-                    let o = usize::from(f.origin[n as usize]);
-                    if f.nir.nodes[n as usize].kind != Kind::Phi && o > at {
-                        at = o;
+            let half = dead[l] & (1 << c1) != 0;
+            /* the `vec2` another local's pair made of the same lanes is
+             * this one's too (`nir_opt_cse`: `res` and `coords` after
+             * `coords = res`), where the later of the two stores it */
+            let made = phis[k..nphi].iter().find(|p| {
+                let (x, y) = if p.2 & PAIR != 0 { pair_lanes(p.2) } else { (0, 0) };
+                let o = usize::from(p.1);
+                p.2 & PAIR != 0 && (locals[o][x], locals[o][y]) == (v0, v1) && (dead[o] & (1 << y) != 0) == half
+            });
+            let w = match made {
+                Some(&(other, ..)) => {
+                    let w = f.nir.nodes[other as usize].src[1];
+                    if let Val::Lane(n, _) = w {
+                        let at = latch_at(f, l, v0, v1) as u16;
+                        if f.nir.nodes[n as usize].kind != Kind::Phi && f.origin[n as usize] < at {
+                            f.origin[n as usize] = at;
+                        }
+                    }
+                    w
+                }
+                None => {
+                    let at = latch_at(f, l, v0, v1);
+                    if half {
+                        f.live_half16(v0, v1, at)?
+                    } else {
+                        f.pair16(v0, v1, at)?
                     }
                 }
-            }
-            let w =
-                if dead[usize::from(l)] & (2 << c) != 0 { f.live_half16(v0, v1, at)? } else { f.pair16(v0, v1, at)? };
+            };
             f.nir.nodes[id as usize].src[1] = w;
         }
+        k = first;
     }
     for &(id, l, c) in &phis[..nphi] {
         if c & PAIR != 0 {
@@ -1084,21 +1232,43 @@ pub(super) fn walk_kept_loop(
             let s = f.nir.nodes[id as usize].src;
             (s[0], s[1])
         };
-        let Some(&(pi, ..)) = phis[..j].iter().find(|p| src(p.0) == src(pj)) else { continue };
-        let (from, to) = (Val::Lane(pj, 0), Val::Lane(pi, 0));
-        for nd in f.nir.nodes[..f.nir.n].iter_mut() {
-            for s in nd.src.iter_mut().filter(|s| **s == from) {
-                *s = to;
+        let width = |id: u16| (f.nir.nodes[id as usize].bits, f.nir.nodes[id as usize].width);
+        let Some(&(pi, ..)) = phis[..j].iter().find(|p| src(p.0) == src(pj) && width(p.0) == width(pj)) else {
+            continue;
+        };
+        /* each lane of a pair (`res` and `coords` of
+         * deqp_loops2_fs_wh_dyn_nested_tricky_dataflow_2's outer loop, one
+         * value before it and one after its body) */
+        for lane in 0..f.nir.nodes[pj as usize].width {
+            let (from, to) = (Val::Lane(pj, lane), Val::Lane(pi, lane));
+            for nd in f.nir.nodes[..f.nir.n].iter_mut() {
+                for s in nd.src.iter_mut().filter(|s| **s == from) {
+                    *s = to;
+                }
             }
-        }
-        for v in locals.iter_mut().flatten().filter(|v| **v == from) {
-            *v = to;
-        }
-        for k in first_break..f.nbreaks {
-            let slot = usize::from(f.breaks[k].slot);
-            for v in f.table_mut(slot).iter_mut().flatten().filter(|v| **v == from) {
+            for v in locals.iter_mut().flatten().filter(|v| **v == from) {
                 *v = to;
             }
+            for k in first_break..f.nbreaks {
+                let slot = usize::from(f.breaks[k].slot);
+                for v in f.table_mut(slot).iter_mut().flatten().filter(|v| **v == from) {
+                    *v = to;
+                }
+            }
+        }
+    }
+    /* a pair kept whole for its twin ([`twins`]) that is not one phi with
+     * it after all: Mesa shrinks it, no lowering here */
+    for &(pj, l, c) in &phis[..nphi] {
+        let src = |id: u16| {
+            let s = f.nir.nodes[id as usize].src;
+            (s[0], s[1])
+        };
+        if c & PAIR != 0
+            && whole[usize::from(l)] & (1 << pair_lanes(c).0) != 0
+            && !phis[..nphi].iter().any(|p| p.0 != pj && src(p.0) == src(pj))
+        {
+            return Err(MaliError::LoopMediump);
         }
     }
     /* the exit is entered by the `break`s alone: two, or one (no `break`
