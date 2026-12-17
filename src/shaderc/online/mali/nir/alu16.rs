@@ -52,6 +52,14 @@ pub(super) fn vs_alu16(
             vs_narrow_kernels(vs, &mut x[k], width, &mut paired)?;
         }
         for i in (0..width).filter(|&i| !paired[i]) {
+            /* a mediump matrix attribute's column: the load's narrowing */
+            if vs_mat_column16(vs, m, w, s, k, width)? {
+                if let Val::Lane(n, c) = x[k][i] {
+                    vs_narrow_matrix(vs, m, n)?;
+                    x[k][i] = vs_narrow_input(vs, n, c)?;
+                }
+                continue;
+            }
             /* the `f2f16` right after the sum ([`vs_narrow_stored`]); of
              * a built-in's result (`max`, `ceil`, a kernel: arith step 2)
              * the vector's conversion after every lane's operation, where
@@ -147,6 +155,19 @@ pub(super) fn vs_alu16(
                      * would read as one half in both, which has no
                      * reference */
                     (Val::Const(a), Val::Const(b)) if half(b)? != 0 => Val::Const(half(a)? | (half(b)? << 16)),
+                    /* a sum of two constructors' pairs, each a computed lane
+                     * and a constant (`vec4(.., x, 1.0) + vec4(.., y, 0.0)`):
+                     * `nir_op_vec2` of the lane and the constant on both
+                     * sides, the constant's half read from the FAU, no lane
+                     * folded (deqp_vs_constpair_preinc_mediump_mat2: `U16_TO_U32
+                     * r1, r2.h0` for `vec2(x, 0.0)`, `MKVEC.v2i16 r2, r2^.h0,
+                     * u5.w1.h0` for `vec2(y, 1.0)`, then `FADD.v2f16 r1, r2^,
+                     * r1^`) */
+                    (Val::Lane(..), Val::Const(_))
+                        if op == Alu::Fadd && matches!((p, q), (Val::Lane(..), Val::Const(_))) =>
+                    {
+                        vs_vec16(vs, c, d)?
+                    }
                     (Val::Const(_), _) | (_, Val::Const(_)) => return Err(MaliError::Fp16Inexact),
                     _ => vs_vec16(vs, c, d)?,
                 };

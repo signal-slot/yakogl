@@ -480,9 +480,72 @@ pub(super) fn vs_pairs16(
                 v if vs_is_f16(vs, v) => any = true,
                 /* narrowed where read ([`vs_stored_sum`]) */
                 v if vs_stored_sum(vs, m, s[k], v)? => any = true,
+                /* a mediump matrix's attribute column against one constant,
+                 * narrowed where read ([`vs_mat_column16`]) */
+                _ if vs_mat_column16(vs, m, w, s, k, width)? => any = true,
                 _ => return Ok(false),
             }
         }
     }
     Ok(any && width.is_multiple_of(2))
+}
+
+/// Source `k` of a two-lane `fadd` / `fmul` is a whole column of a matrix
+/// attribute, its lanes in order, read through a mediump local, and the
+/// other source one constant in every lane (`mediump mat2 tmpValue =
+/// a_mat2`, then `++tmpValue`: each column plus 1.0). lower_precision
+/// narrows the matrix at the copy ([`vs_narrow_matrix`]), so the operation
+/// is fp16 ([`vs_alu16`]): deqp_vs_constpair_preinc_mediump_mat2's
+/// `V2F32_TO_V2F16 r0, r0^, r1^` and `FADD_IMM.v2f16 r0, r0^, #0x3C003C00`.
+/// The front end classes a matrix attribute's column loads highp whatever
+/// the declaration says, so the mediump local is what tells. A vector of
+/// several columns' lanes (`vec4(a_mat2)`, deqp_misc3_bind_cond_mat2) and a
+/// column of three or four lanes, whose narrowing Mesa shrinks to the lanes
+/// read (deqp_vs_constpair_preinc_mediump_mat4), keep their walk.
+pub(super) fn vs_mat_column16(
+    vs: &Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    s: &[ir::Src; 3],
+    k: usize,
+    width: usize,
+) -> Result<bool, MaliError> {
+    let Val::Lane(n, 0) = lane(w, s[k], 0) else { return Ok(false) };
+    let NirNode { kind: Kind::Input { loc, comps: 2 }, bits: 32, .. } = vs.nodes[n as usize] else {
+        return Ok(false);
+    };
+    let Val::Const(c) = lane(w, s[1 - k], 0) else { return Ok(false) };
+    if width != 2 || lane(w, s[k], 1) != Val::Lane(n, 1) || lane(w, s[1 - k], 1) != Val::Const(c) {
+        return Ok(false);
+    }
+    let column = m.inputs.iter().any(|d| {
+        d.kind == IoKind::Attribute
+            && matrix_cols(d.gl_type)
+                .is_some_and(|(cols, ..)| (u16::from(d.location)..u16::from(d.location) + cols).contains(&u16::from(loc)))
+    });
+    Ok(column && medium_src(vs, m, s[k])?)
+}
+
+/// The narrowings of every column of the matrix attribute that load `n`
+/// is a column of, in column order, each after its load: the copy to the
+/// mediump local narrows the whole matrix before its first operation
+/// (deqp_vs_constpair_preinc_mediump_mat2: `LD_ATTR_IMM`, `V2F32_TO_V2F16`
+/// for each column, then both `FADD_IMM.v2f16`). CSE'd ([`Nir::load`],
+/// [`vs_narrow_input`]).
+pub(super) fn vs_narrow_matrix(vs: &mut Nir<'_>, m: &Module<'_>, n: u16) -> Result<(), MaliError> {
+    let Kind::Input { loc, comps } = vs.nodes[n as usize].kind else {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    };
+    let Some((first, cols)) = m.inputs.iter().find_map(|d| {
+        let (cols, ..) = matrix_cols(d.gl_type)?;
+        (d.kind == IoKind::Attribute && (u16::from(d.location)..u16::from(d.location) + cols).contains(&u16::from(loc)))
+            .then_some((d.location, cols as u8))
+    }) else {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    };
+    for k in 0..cols {
+        let c = vs.load(Kind::Input { loc: first + k, comps })?;
+        vs_narrow_input(vs, c, 0)?;
+    }
+    Ok(())
 }
