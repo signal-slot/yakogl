@@ -89,6 +89,19 @@ check "times table: the heavy row's busy loop is CPU time ($(times_of h))" awk -
   $c["label"] ~ / h \(weight 4\)$/ { found = 1; ok = ($c["cpu_s"] > 0.1) } END { exit !(found && ok) }' "$dir/times.tsv"
 check "times table: a sleeping row used less CPU time than it ran ($(times_of l1))" awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
   $c["label"] ~ / l1 \(weight 1\)$/ { found = 1; ok = ($c["cpu_s"] < $c["ran"]) } END { exit !(found && ok) }' "$dir/times.tsv"
+# cpu_s is user plus system time of the row and its children: row_times
+# (tools/gate/step.sh) on a fixed `times` output, whose two times on a line
+# are separated by a space (2.0, not the 1.3 of the user times alone)
+cpu_of_times() {
+  local r=$dir/rows
+  mkdir -p "$r"
+  for k in label:demo reached:100 forked:100 started:100 ended:102 verdict:ok; do echo "${k#*:}" > "$r/7.${k%%:*}"; done
+  printf '0m0.265s 0m0.023s\n0m1.009s 0m0.700s\n' > "$r/7.cpu"
+  # shellcheck source=tools/gate/step.sh
+  bash -c '. tools/gate/step.sh && ROWS=$1 GATE_EPOCH0=100 row_times 7' - "$r" | awk -F'\t' 'NR == 2 { print $NF }'
+}
+cpu_s=$(cpu_of_times)
+check "times table: cpu_s adds the user and the system times (got $cpu_s, want 2.0)" test "$cpu_s" = 2.0
 check "the row's line says its CPU time" grep -qE '^      time  \+.*; [0-9.]+ CPU s$' <<< "$out"
 
 # The control: with room for every weight the heavy row starts while the
