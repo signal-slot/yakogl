@@ -62,15 +62,24 @@ zephyr_triangle_image() { NO_PRESENT_CHECK=1 zephyr_werror_image "$@"; }
 # Every Zephyr image under tools/probes/rpi_5/ (each directory with a
 # CMakeLists.txt and a prj.conf, whichever probes are there: no fixed list;
 # common/ has neither file), built for rpi_5 with -Werror on our C files. One
-# row for all of them, so a new probe needs no new row.
+# row for all of them, so a new probe needs no new row. A probe with a
+# gate-variants file beside its CMakeLists.txt is built once more for each
+# line of it (<name> <extra west arguments...>), so a build option of a probe
+# is held to -Werror without a second row.
 zephyr_rpi5_probe_images() {
-  local d name n=0
+  local d name n=0 vname vargs
   for d in tools/probes/rpi_5/*/; do
     d=${d%/}
     [ -f "$d/CMakeLists.txt" ] && [ -f "$d/prj.conf" ] || continue
     name=${d##*/}
     zephyr_werror_image rpi_5 "$d" "rpi_5-$name" || { echo "rpi_5 probe $name did not build"; return 1; }
     n=$((n + 1))
+    [ -f "$d/gate-variants" ] || continue
+    while read -r vname vargs; do
+      case "$vname" in '' | '#'*) continue ;; esac
+      # shellcheck disable=SC2086 # vargs is a list of arguments
+      zephyr_werror_image rpi_5 "$d" "rpi_5-$name-$vname" $vargs || { echo "rpi_5 probe $name variant $vname did not build"; return 1; }
+    done <"$d/gate-variants"
   done
   [ "$n" -gt 0 ] || { echo "no rpi_5 probe image under tools/probes/rpi_5/"; return 1; }
 }
