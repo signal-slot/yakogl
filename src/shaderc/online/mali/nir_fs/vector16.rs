@@ -311,13 +311,19 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
             NirNode { kind: Kind::Alu(Alu::Bcsel), src: [_, Val::Const(F32_ONE), Val::Const(0)], .. }
         ) && !f.is_vsel(Val::Lane(a as u16, 0))
     };
+    /* a lit colour beside highp taps ([`lit_taps`]): a vector's first two
+     * lanes read two conversions ([`conv_pair16`]) */
+    let lit = lit_taps(f);
     let same = |f: &Fs<'_>, a: usize, b: usize| {
         let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
         let Kind::Alu(op) = x.kind else { return false };
         x.kind == y.kind
             && b2f(f, a) == b2f(f, b)
-            && ((0..op.arity())
-                .all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || int_pair16(f, x.src[s], y.src[s]))
+            && ((0..op.arity()).all(|s| {
+                lane_key(f, x.src[s]) == lane_key(f, y.src[s])
+                    || int_pair16(f, x.src[s], y.src[s])
+                    || (lit && one_op(f, a, b) && conv_pair16(f, x.src[s], y.src[s]))
+            })
                 || (phi_store(f, a)
                     && phi_store(f, b)
                     && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
@@ -401,6 +407,22 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                 /* the masks of a [`phi_store`] pair, or two narrowed
                  * integers' floats ([`int_pair16`]): their `vec2`, right
                  * before the pair */
+                /* a vector's two lanes of two conversions ([`conv_pair16`]):
+                 * their `vec2`, right before the pair (gm2_bumph_1: `MKVEC.v2i16
+                 * r7, r3.h1, r6.h0`, then `FMA.v2f16 r2, r5.neg.h00, r7^, r2^`) */
+                (p @ Val::Lane(n, _), q @ Val::Lane(m, _)) if n != m && lit && conv_pair16(f, p, q) => {
+                    let v = NirNode { kind: Kind::Alu(Alu::Vec2), src: [p, q, Val::Undef], bits: 16, width: 2 };
+                    let pos = f.nir.order[..f.nir.len]
+                        .iter()
+                        .position(|&o| o as usize == a)
+                        .ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let id = f.nir.insert_before(pos, v)?;
+                    f.origin[id as usize] = f.origin[a];
+                    if pos < k {
+                        k += 1;
+                    }
+                    Val::Pair(id, Swz::H01)
+                }
                 (Val::Lane(n, 0), Val::Lane(m, 0))
                     if n != m && ((s == 0 && phi_store(f, a)) || int_pair16(f, x.src[s], y.src[s])) =>
                 {
@@ -490,6 +512,26 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
     }
     Ok(())
+}
+
+/// `p` and `q` are the first two lanes of one varying that two conversions
+/// made ([`convert_inputs16`]: the first lane beside the slot before's last,
+/// the second its own slot's first): the same operand of a vector
+/// operation's first two lanes, which NIR keeps one operation of two lanes
+/// over the `vec2` of the two (`nir_lower_alu_width` leaves a 16-bit vec2,
+/// `bi_vectorize_filter`). Measured: gm2_bumph_1's `13.0 * dx * v_t`,
+/// `vec2 %9.y, %18.x` then `ffma %19, %20, %6`.
+fn conv_pair16(f: &Fs<'_>, p: Val, q: Val) -> bool {
+    let lane = |v: Val| match v {
+        Val::Lane(n, h) => match f.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 2, src } => {
+                f.input_lane(src[h as usize & 1]).map(|l| (n, h, l))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    matches!((lane(p), lane(q)), (Some((n, 1, (loc, 0))), Some((m, 0, (l, 1)))) if n != m && loc == l)
 }
 
 /// `p` and `q` are two different integers' floats narrowed where a mediump
@@ -1766,6 +1808,19 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
          * `VAR0.xy`, which Mesa converts as one pair, `V2F32_TO_V2F16 r0,
          * r0^, r1^`) */
         let partner = |c: usize| -> Option<usize> {
+            /* a varying whose first lane the link packed last in the slot
+             * before, converted beside that slot's lane already (`beside`,
+             * below): its next two lanes are a pair of its own slot, which
+             * Mesa converts as one (gm2_bumph_1's `v_t` after `v_uv` and
+             * `v_n`: `V2F32_TO_V2F16 r3, r6^, r7^` of n.z and t.x, then
+             * `V2F32_TO_V2F16 r6, r8^, r9^` of t.y and t.z) */
+            if merged == 0 && c == 1 && elsewhere == 1 && lanes & 6 == 6 {
+                if let (Some((slot, l)), Some(hi)) = (of[1], of[2]) {
+                    if l % 2 == 0 && hi == (slot, l + 1) {
+                        return Some(2);
+                    }
+                }
+            }
             if merged == 0 {
                 return (c.is_multiple_of(2) && lanes & 3 << c == 3 << c).then_some(c + 1);
             }
