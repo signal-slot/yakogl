@@ -150,6 +150,8 @@ pub(super) fn walk<'s>(
     let mut laddered = false;
     /* the array a ladder reads is of `float`s ([`vs_ladder_flatten`]) */
     let mut ladder_scalar = false;
+    /* [`vs_vchain16`] built an operation of this shader */
+    let mut vchain_built = false;
     let group_of = scratch.alloc_filled(MAX_NODES, u16::MAX).map_err(|_| MaliError::OutOfScratch)?;
     let pass_of = scratch.alloc_filled(MAX_NODES, 0u8).map_err(|_| MaliError::OutOfScratch)?;
     let steps = vs_steps(m, scratch)?;
@@ -157,6 +159,7 @@ pub(super) fn walk<'s>(
     let exact_values = invariant_values(m, scratch)?;
     vs.medium_build = (0..m.instrs.len()).any(|i| m.prec_of(ValueId(i as u32)) == Prec::Medium);
     vs.chain16 = vs_chain16_ok(m);
+    vs.chain16v = vs_vchain16_ok(m);
     let live = vs_ir_live(m, scratch)?;
     let mut k = 0;
     while k < steps.len() {
@@ -1043,6 +1046,27 @@ pub(super) fn walk<'s>(
                     }
                     _ => return Err(MaliError::FragOutput),
                 }
+            }
+            /* a mediump vector product or sum of a shader that halves a
+             * mediump vector local's swizzled lanes again and again: fp16
+             * on the narrowed pairs the chain started from, its constants
+             * folded ([`vs_vchain16`]) */
+            IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
+                if vs.chain16v
+                    && kept_loop.is_none()
+                    && outer_kept.is_none()
+                    && width >= 2
+                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
+                    && vs_vchain16_operands(&vs, m, w, &s, width)? =>
+            {
+                let mut x = [[Val::Undef; 4]; 2];
+                for (k, xk) in x.iter_mut().enumerate() {
+                    for (i, l) in xk.iter_mut().enumerate().take(width) {
+                        *l = lane(w, s[k], i);
+                    }
+                }
+                vs_vchain16(&mut vs, a, &x, width, &mut out)?;
+                vchain_built = true;
             }
             /* a product or sum the front end classed mediump over a
              * mediump local's narrowed lanes and constants: fp16, in lane
@@ -3019,6 +3043,17 @@ pub(super) fn walk<'s>(
      * unfused are one two-lane product ([`vectorize_cprod16`]) */
     if vs.chain16 {
         dce(&mut vs, None);
+    }
+    /* a [`vs_vchain16`] shader's likewise, and its folded products with
+     * one lane read are that lane's ([`vs_vchain16_shrink`]); one with
+     * more than the chain's own forms keeps the constant product's
+     * refusal ([`vs_vchain16_plain`]) */
+    if vchain_built {
+        dce(&mut vs, None);
+        if !vs_vchain16_plain(&vs) {
+            return Err(MaliError::ArithConstant);
+        }
+        vs_vchain16_shrink(&mut vs);
     }
     vs_shrink_pair_phis(&mut vs, &nest_pairs[..nnest_pairs])?;
     fuse(&mut vs);

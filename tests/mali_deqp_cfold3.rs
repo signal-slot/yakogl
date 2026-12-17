@@ -10,7 +10,8 @@
 //! drm-shim). `tests/mali_ref` does the compare.
 //!
 //! The design read groups the shapes by shared fix: G1 the mediump vector
-//! index chains (`idx_*`), G2 the invariant highp chain (`inv_highp_loop2`),
+//! index chains (`idx_*`; the vec4 ones with unrolled loops and static reads
+//! are lowered, `vs_vchain16`), G2 the invariant highp chain (`inv_highp_loop2`),
 //! G3 the two-lane `degrees` (`op_degrees_vec2`), G4 a dead negated-literal
 //! chain (`rnd_basic_fs75`), G5 `-2.0 * a` of a mat3
 //! (`fn_datatypes_mat3_vs`), G6 a constant mat3 minus a varying
@@ -43,6 +44,14 @@ const LOWERED: &[&str] = &[
     /* G3: the mediump product of a two-lane local of a mediump attribute
      * is fp16, lane by lane (nir.rs `vs_fmul16_input_ok`) */
     "op_degrees_vec2",
+    /* G1, the chains of a vec4 local with every loop unrolled and static
+     * reads: each pass's product at fp16 on the narrowed pairs the chain
+     * started from, a constant times a product with a constant folded,
+     * the folded one first, the lanes joined by the pair they read
+     * (nir/chain16.rs `vs_vchain16`). `coords = coords.yzwx * 0.5` over a
+     * mat3's columns, and `coords = coords * 0.5` into a vec4 array */
+    "idx_mat3_static_static",
+    "idx_tmp_vec4_static_static",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -51,9 +60,7 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("fn_datatypes_mat3_vs", TEXT_CPROD),
-    ("idx_mat3_static_static", TEXT_CPROD),
     ("idx_tmp_vec3_dyn_dyn", TEXT_CPROD),
-    ("idx_tmp_vec4_static_static", TEXT_CPROD),
     ("idx_varying_vec3_dyn_static", TEXT_CPROD),
     ("idx_vecsub_vec3_direct", TEXT_CPROD),
     ("mat_sub_const_mat3", TEXT_CPROD),
@@ -97,10 +104,9 @@ fn fn_datatypes_mat3_vs() {
     mali_ref::assert_matches("deqp_cfold3_fn_datatypes_mat3_vs");
 }
 
-/// `coords = coords * 0.5` over a mat3's columns
+/// `coords = coords.yzwx * 0.5` over a mat3's columns
 /// (`indexing.matrix_subscript.mat3_static_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn idx_mat3_static_static() {
     mali_ref::assert_matches("deqp_cfold3_idx_mat3_static_static");
 }
@@ -116,7 +122,6 @@ fn idx_tmp_vec3_dyn_dyn() {
 /// The chain into a vec4 array in a static loop
 /// (`indexing.tmp_array.vec4_static_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn idx_tmp_vec4_static_static() {
     mali_ref::assert_matches("deqp_cfold3_idx_tmp_vec4_static_static");
 }
