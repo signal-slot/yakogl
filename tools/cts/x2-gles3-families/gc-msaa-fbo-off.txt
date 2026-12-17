@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-msaa-fbo-off: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices (Armadillo-X2, same SoC and GPU as the Verdin).
+# Cause: the image is built without the msaa-fbo feature (tools/cts/imx8mp-deqp-build.sh adds msaa-fbo.conf only with MSAA_FBO=1; src/vivante/backend.rs max_samples 0 without it, 4 with it, BOARD-UNVERIFIED), so backend_max_samples() is 0, GL_MAX_SAMPLES answers 1 and a multisample renderbuffer is stored single-sampled with no error (src/gl/msaa.rs, framebuffer.rs): dEQP's fbo.completeness.samples finds no GL_INVALID_OPERATION for the sample count ('Unsupported number of samples', es3fFboCompletenessTests.cpp:421) and rasterization.fbo.rbo_multisample_4 finds no 4x renderbuffer ('Test requires 4x msaa rbo'). The host library reports the same (HOST-ONLY run at 16648f458 of both groups). Same cause as rc8-blit-msaa; these cases end NotSupported where that family's end Fail. A gap, not a hardware limit: the back end has a 4x scratch/resolve path (src/vivante/msaa_fbo.rs, host-tested tests/es3_msaa_gc.rs); a rerun with MSAA_FBO=1 measures it.
+# issue: #24
+dEQP-GLES3.functional.fbo.completeness.samples.*	Unsupported number of samples
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.*	msaa rbo
