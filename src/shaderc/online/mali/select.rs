@@ -113,6 +113,49 @@ pub fn f16_bits(h: u16) -> u32 {
     sign | (e + 127 - 15) << 23 | man << 13
 }
 
+/// `_mesa_float_to_half` (util/half_float.c:57-133, round to nearest
+/// even) of any constant but a NaN: what NIR's fold of `f2f16` leaves where
+/// a highp constant meets a mediump colour. A tie goes to the even
+/// mantissa; a value under fp16's normals rounds to a subnormal, to the
+/// least normal or to a zero of its sign (an fp32 subnormal too); a value
+/// past the greatest half, an infinity included, is the infinity of its
+/// sign. None for a NaN other than [`PAST_END_NAN`] ([`f16_exact`]).
+pub fn f16_mesa(bits: u32) -> Option<u16> {
+    if bits == PAST_END_NAN {
+        return Some(0x7E00);
+    }
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    let man = bits & 0x7f_ffff;
+    if exp == 0xff {
+        return (man == 0).then_some(sign | 0x7c00);
+    }
+    if exp == 0 {
+        return Some(sign); /* a zero, or an fp32 subnormal: "denorm float maps to 0 half" */
+    }
+    let e = exp - 127;
+    if e > 15 {
+        return Some(sign | 0x7c00);
+    }
+    /* the quotient in units of the result's last place and what is left:
+     * a normal keeps 10 mantissa bits under its exponent, a value under
+     * 2^-14 counts in units of 2^-24 (`lroundevenf((1 << 24) * |x|)`) */
+    let (q, r, half) = if e >= -14 {
+        (((e + 15) as u32) << 10 | man >> 13, man & 0x1fff, 0x1000)
+    } else {
+        let shift = (-1 - e) as u32;
+        if shift > 25 {
+            return Some(sign);
+        }
+        let full = man | 0x80_0000;
+        (full >> shift, full & ((1 << shift) - 1), 1 << (shift - 1))
+    };
+    /* a carry runs into the exponent: 0x400 is the least normal, 0x7c00
+     * the infinity */
+    let q = q + (r > half || (r == half && q & 1 == 1)) as u32;
+    Some(sign | q as u16)
+}
+
 pub use crate::shaderc::online::mali_codegen::MAX_VARYINGS;
 
 /// The passes a kept loop runs at most when its count cannot be read from

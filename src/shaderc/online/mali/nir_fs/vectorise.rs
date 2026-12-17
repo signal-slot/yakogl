@@ -1047,7 +1047,7 @@ pub(super) fn vectorise(
                 let (k, c) = index(f, v, i)?;
                 P::Leaf(Leaf::Mk { k, c, half, first: false })
             }
-            (None, None, Val::Const(x), Val::Const(y)) => P::Leaf(Leaf::Const(f16(x)? as u32 | (f16(y)? as u32) << 16)),
+            (None, None, Val::Const(x), Val::Const(y)) => P::Leaf(Leaf::Const(const_word(x, y)?)),
             /* a word of the fp16 uniform block (Mesa's fp16 block, two
              * components a word, sel_u_color): a uniform's own aligned pair
              * of components, or one component in both lanes (a float
