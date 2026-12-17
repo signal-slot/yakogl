@@ -92,6 +92,7 @@ mod layout;
 mod leaves;
 mod mat_sum;
 mod mates;
+mod mixprec;
 mod mod_floor;
 mod multi_colour;
 use self::multi_colour::*;
