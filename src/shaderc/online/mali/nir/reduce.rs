@@ -16,6 +16,10 @@ use super::*;
 
 #[path = "red_chain.rs"]
 mod red_chain;
+#[path = "reduce_bvec.rs"]
+mod reduce_bvec;
+#[path = "reduce_mask16.rs"]
+mod reduce_mask16;
 
 /// The node a lane `v` is of.
 pub(super) fn lane_node(v: Val) -> Option<u16> {
@@ -84,6 +88,9 @@ pub(super) fn vs_reduce(
     let u = Val::Undef;
     /* the front end repeats the last lane read into the spare ones */
     let n = (1..=4).find(|&n| s.swizzle[n - 1..].iter().all(|&c| c == s.swizzle[3])).unwrap_or(4);
+    if let Some(v) = reduce_bvec::vs_reduce_bvec(vs, m, w, a, s, n)? {
+        return Ok(v);
+    }
     let (op, cs) = match m.def(s.val) {
         Some(&IrOp::Alu(op, cs)) => (op, cs),
         _ => return Err(MaliError::Arithmetic),
@@ -138,6 +145,9 @@ pub(super) fn vs_reduce(
      * of lane 1, `LSHIFT_OR.v2i16` of the two, then lane 0 and its
      * `LSHIFT_OR.v2i16`). Other widths have their own orders, which this
      * arm does not take yet */
+    if let Some(v) = reduce_mask16::vs_reduce_mask16(vs, w, a, op, &cs, s.swizzle, n)? {
+        return Ok(v);
+    }
     let mask = |k: usize, i: usize| vs_is_mask16(vs, lane(w, cs[k], s.swizzle[i] as usize));
     if matches!((a, op), (AluOp::Bany, AluOp::Ine) | (AluOp::Ball, AluOp::Ieq))
         && n == 3
