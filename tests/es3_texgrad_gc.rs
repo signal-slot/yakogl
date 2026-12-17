@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GC7000UL (i.MX8MP): `textureGrad` on 2D and 2D array samplers
+//! GC7000UL (i.MX8MP): `textureGrad` on every sampler shape
 //! (`select/tex_grad.rs`, docs/notes/gc-texgrad.md).
 //!
 //! dEQP-GLES3 `shaders.texture_functions.texturegrad.*`
@@ -9,13 +9,19 @@
 //! lowers a 2D or 2D array `textureGrad` as Mesa's `nir_lower_tex`
 //! `lower_gradient` does: the level `log2(max(|dPdx * size|, |dPdy * size|))`
 //! from the base level's size, then the explicit-level look-up `textureLod`
-//! selects (`texldl`, the level in SRC1). Cube and 3D samplers stay refused by
-//! name.
+//! selects (`texldl`, the level in SRC1). Cube and 3D samplers take the
+//! gradient instruction as Mesa's etnaviv selects `nir_texop_txd` on a HALTI
+//! core: two `add`s and one `texldd` (SRC1 = coord + dPdx, SRC2 = coord +
+//! dPdy; tests/es3_texfn_grad_gc.rs pins that operand layout).
 //!
 //! This file holds: the dEQP-shaped fragment and vertex shaders of the 2D and
 //! 2D array forms (float, `isampler`, `usampler`) compile; each is one
-//! `texldl` with a `log` before it and no gradient instruction; the cube and 3D
-//! forms are refused with the family's shape refusal; and the dEQP programs
+//! `texldl` with a `log` before it and no gradient instruction; every cube and
+//! 3D dEQP case (fixed and float precision, `isampler`, `usampler`) is one
+//! `texldd` whose SRC1 and SRC2 an `add` wrote; the operand forms dEQP does
+//! not write (constants, uniforms, negated and absolute gradients, `dFdx` /
+//! `dFdy`, two samplers) compile, none of their instructions reading two
+//! constant registers, which the GC7000 cannot encode; and the dEQP programs
 //! compile and link through the GL core on the Vivante back end.
 //!
 //! Not held: the picture. The host's stand-in OSAL (as in tests/es3_shadow_gc.rs)
@@ -46,6 +52,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::shaderc::online::backend::{forget_compiled, SHC_ONLINE};
 use yakogl::shaderc::online::vivante::decode::decode_instr;
 use yakogl::shaderc::online::vivante::isa::Instr;
+use yakogl::shaderc::online::vivante::listing::body_text;
 use yakogl::shaderc::{release_shader, ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The compiler keeps its output in one arena that every compile resets:
@@ -99,11 +106,9 @@ const LOOK_2D_FS: &str = "textureGrad(u_sampler, v_texCoord.xy, v_gradX.xy, v_gr
 const LOOK_ARRAY_FS: &str = "textureGrad(u_sampler, v_texCoord.xyz, v_gradX.xy, v_gradY.xy)";
 const LOOK_2D_VS: &str = "textureGrad(u_sampler, a_in0.xy, a_in1.xy, a_in2.xy)";
 const LOOK_ARRAY_VS: &str = "textureGrad(u_sampler, a_in0.xyz, a_in1.xy, a_in2.xy)";
-
-/// The family's refusal of a cube or 3D sampler, as `select/tex_grad.rs`
-/// words it.
-const GRAD_SHAPE_NOT_SELECTED: &str =
-    "a GC7000 gradient look-up (textureGrad) on a cube or 3D sampler is not selected yet";
+/// A cube's or a volume's look-up: three coordinate and gradient lanes.
+const LOOK_VOLUME_FS: &str = "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)";
+const LOOK_VOLUME_VS: &str = "textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2)";
 
 /// Every 2D and 2D array form compiles to one `texldl` on unit 0, after the
 /// level's `log`, with no gradient instruction.
@@ -152,37 +157,139 @@ fn the_level_is_a_computed_temporary_in_src1() {
     release_shader(&sh);
 }
 
-/// Cube and 3D samplers stay refused, by the family's shape refusal.
+/// The decoded listing, one line per instruction.
+fn listing(sh: &ShcShader) -> Vec<String> {
+    decoded(sh)
+        .iter()
+        .map(|i| {
+            let mut s = String::new();
+            body_text(&mut s, i).expect("text");
+            s
+        })
+        .collect()
+}
+
+/// One listing line: the mnemonic and its operands, in display order.
+fn parse(line: &str) -> (String, Vec<String>) {
+    let line = line.trim();
+    let (op, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    (op.to_string(), rest.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+}
+
+/// An operand's register, without modifiers or swizzle: `-t1.zwww` is `t1`.
+fn reg(operand: &str) -> &str {
+    let r = operand.trim_start_matches(['-', '|']).trim_end_matches('|');
+    r.split_once('.').map_or(r, |(r, _)| r)
+}
+
+/// Check every `texldd` of `code` and return how many there are: each reads
+/// SRC1 and SRC2 from registers an `add` wrote before it. Every instruction
+/// reads at most one constant register (`u…`).
+fn texldds(name: &str, code: &[String]) -> usize {
+    let lines: Vec<(String, Vec<String>)> = code.iter().map(|l| parse(l)).collect();
+    for (op, a) in &lines {
+        let mut consts: Vec<&str> = a.iter().skip(1).map(|o| reg(o)).filter(|r| r.starts_with('u')).collect();
+        consts.dedup();
+        assert!(consts.len() <= 1, "{name}: {op} reads two constant registers {consts:?}\n{code:#?}");
+    }
+    let mut n = 0;
+    for (at, (op, a)) in lines.iter().enumerate() {
+        if !op.starts_with("texldd") {
+            continue;
+        }
+        n += 1;
+        assert_eq!(a.len(), 5, "{name}: texldd dst, tex, src0, src1, src2: {:?}", code[at]);
+        for src in &a[3..5] {
+            let r = reg(src);
+            let (w, _) = lines[..at]
+                .iter()
+                .rev()
+                .find(|(_, d)| d.first().map(|d| reg(d)) == Some(r))
+                .unwrap_or_else(|| panic!("{name}: nothing before the texldd writes {r}\n{code:#?}"));
+            assert!(w.starts_with("add"), "{name}: the texldd's {r} is an add (coord + d), not {w}\n{code:#?}");
+        }
+    }
+    assert!(!lines.iter().any(|(op, _)| op.starts_with("texldgpcf")), "{name}: no shadow look-up\n{code:#?}");
+    n
+}
+
+/// Compile `src` and return its listing, or panic with the log.
+fn listing_of(name: &str, stage: u32, src: &str) -> Vec<String> {
+    let sh = try_compile(stage, src).unwrap_or_else(|log| panic!("{name}: does not compile: {log}\n{src}"));
+    let code = listing(&sh);
+    release_shader(&sh);
+    code
+}
+
+/// Every cube and 3D texturegrad shape dEQP writes (`sampler`, `isampler`,
+/// `usampler`; fragment and vertex) compiles to one `texldd` and no
+/// `texldl`.
 #[test]
-fn cube_and_3d_gradients_are_refused_by_name() {
+fn every_deqp_cube_and_3d_case_is_one_texldd() {
     let _g = one_at_a_time();
     forget_compiled();
-    let cases = [
-        (
-            "samplerCube fragment",
-            SHC_STAGE_FRAGMENT,
-            frag("samplerCube", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)"),
-        ),
-        (
-            "sampler3D fragment",
-            SHC_STAGE_FRAGMENT,
-            frag("sampler3D", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)"),
-        ),
-        (
-            "usampler3D fragment",
-            SHC_STAGE_FRAGMENT,
-            frag("usampler3D", "textureGrad(u_sampler, v_texCoord.xyz, v_gradX, v_gradY)"),
-        ),
-        ("sampler3D vertex", SHC_STAGE_VERTEX, vert("sampler3D", "textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2)")),
-    ];
-    for (name, stage, src) in cases {
-        match try_compile(stage, &src) {
-            Ok(sh) => {
-                release_shader(&sh);
-                panic!("{name}: compiled; expected the refusal {GRAD_SHAPE_NOT_SELECTED:?}")
+    for shape in ["samplerCube", "sampler3D"] {
+        for prefix in ["", "i", "u"] {
+            let sampler = format!("{prefix}{shape}");
+            let cases = [
+                (format!("{sampler} fragment"), SHC_STAGE_FRAGMENT, frag(&sampler, LOOK_VOLUME_FS)),
+                (format!("{sampler} vertex"), SHC_STAGE_VERTEX, vert(&sampler, LOOK_VOLUME_VS)),
+            ];
+            for (name, stage, src) in &cases {
+                let code = listing_of(name, *stage, src);
+                assert_eq!(texldds(name, &code), 1, "{name}\n{code:#?}");
+                assert!(!code.iter().any(|l| parse(l).0.starts_with("texldl")), "{name}: no explicit level\n{code:#?}");
             }
-            Err(log) => assert!(log.contains(GRAD_SHAPE_NOT_SELECTED), "{name}: refused otherwise: {log}"),
         }
+    }
+}
+
+/// GLSL's other cube and 3D operand forms, in both stages where the stage
+/// allows them: each compiles to as many `texldd` as it has cube or 3D
+/// look-ups, and no instruction reads two constant registers.
+#[test]
+fn every_cube_and_3d_operand_form_compiles() {
+    let _g = one_at_a_time();
+    forget_compiled();
+    let decl = "precision highp float;\nuniform highp isampler3D t;\nuniform highp usamplerCube q;\n\
+                uniform highp samplerCube c;\nuniform highp sampler3D w;\n\
+                uniform highp vec4 u_c;\nuniform highp vec4 u_dx;\nuniform highp vec4 u_dy;\nin highp vec4 v;";
+    let both = [
+        ("uniform 3D, integer", "vec4(textureGrad(t, u_c.xyz, u_dx.xyz, u_dy.xyz))", 1),
+        ("constant cube, unsigned", "vec4(textureGrad(q, vec3(1.0, 0.5, -0.5), vec3(0.01), vec3(0.02)))", 1),
+        ("constant 3D", "textureGrad(w, vec3(0.5, 0.25, 0.125), vec3(0.1), vec3(0.2))", 1),
+        (
+            "two samplers",
+            "textureGrad(c, u_c.xyz, u_dx.xyz, u_dy.xyz) + textureGrad(w, u_c.xyz, u_dy.xyz, u_dx.xyz)",
+            2,
+        ),
+    ];
+    let wrap = |stage: u32, look: &str| {
+        let (head, out) = if stage == SHC_STAGE_FRAGMENT {
+            ("layout(location = 0) out mediump vec4 o_color;", "o_color")
+        } else {
+            ("out mediump vec4 v_color;", "v_color")
+        };
+        format!("#version 300 es\n{head}\n{decl}\nvoid main()\n{{\n    {out} = {look};\n}}\n")
+    };
+    for (what, look, n) in both {
+        for stage in [SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX] {
+            let code = listing_of(what, stage, &wrap(stage, look));
+            assert_eq!(texldds(what, &code), n, "{what}\n{code:#?}");
+        }
+    }
+    let fragment_only = [
+        ("negated and absolute", "textureGrad(c, v.xyz, -v.yzw, abs(v.wzy))", 1),
+        ("dFdx and dFdy", "textureGrad(w, v.xyz, dFdx(v.xyz), dFdy(v.xyz))", 1),
+        (
+            "varying and uniform",
+            "textureGrad(c, v.xyz, dFdx(v.xyz), u_dy.xyz) + textureGrad(w, v.xyz, u_dx.xyz, v.yzw)",
+            2,
+        ),
+    ];
+    for (what, look, n) in fragment_only {
+        let code = listing_of(what, SHC_STAGE_FRAGMENT, &wrap(SHC_STAGE_FRAGMENT, look));
+        assert_eq!(texldds(what, &code), n, "{what}\n{code:#?}");
     }
 }
 
@@ -381,15 +488,18 @@ const PASS_VS: &str = "#version 300 es\nin highp vec4 a_position;\nin highp vec4
 const PASS_FS: &str = "#version 300 es\nlayout(location = 0) out mediump vec4 o_color;\nin mediump vec4 v_color;\n\
                        void main()\n{\n    o_color = v_color;\n}\n";
 
-/// The 2D and 2D array programs, fragment and vertex, compile and link
+/// The programs of every shape, fragment and vertex, compile and link
 /// through the GL core on the Vivante back end.
 #[test]
 fn the_deqp_texturegrad_programs_compile_and_link_through_the_gl_core() {
     on_gc7000(|| {
         for prefix in ["", "i", "u"] {
-            for (sampler, fs_look, vs_look) in
-                [("sampler2D", LOOK_2D_FS, LOOK_2D_VS), ("sampler2DArray", LOOK_ARRAY_FS, LOOK_ARRAY_VS)]
-            {
+            for (sampler, fs_look, vs_look) in [
+                ("sampler2D", LOOK_2D_FS, LOOK_2D_VS),
+                ("sampler2DArray", LOOK_ARRAY_FS, LOOK_ARRAY_VS),
+                ("samplerCube", LOOK_VOLUME_FS, LOOK_VOLUME_VS),
+                ("sampler3D", LOOK_VOLUME_FS, LOOK_VOLUME_VS),
+            ] {
                 let sampler = format!("{prefix}{sampler}");
                 if let Err(log) = links(PASS_VS, &frag(&sampler, fs_look)) {
                     panic!("{sampler} fragment does not link: {log}");
