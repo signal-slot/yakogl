@@ -6627,6 +6627,64 @@ mod tests {
         gl.set_clock(None);
     }
 
+    /// With a PMU the OSAL reads, each section's counts go under its step
+    /// as its time does, in one report next to the times: a fake PMU whose
+    /// counter c moves 100 * (c + 1) a read gives each one-lap section that
+    /// count, the textures' two laps twice it. The event counters start just
+    /// below 2^32, so the laps cross their wrap.
+    #[test]
+    fn a_draw_reports_each_gl_core_sections_pmu_counts_under_its_step() {
+        use crate::draw_steps::PMU_COUNTERS;
+        use crate::testutil::FakePmu;
+        let gl = Gl::new(16, 16);
+        basic(&gl);
+        let mut now = [0xFFFF_FF00u64; PMU_COUNTERS];
+        now[0] = u64::MAX - 150;
+        gl.set_pmu(Some((1_000_000, 1000)), Some(FakePmu { now, step: 100, cpu: 2, flip: false }));
+        gl.draw_stats_taken();
+        gl.draw_pmu_taken();
+        let _ = draw_tri(&gl);
+        let stats = gl.draw_stats_taken();
+        let got = gl.draw_pmu_taken();
+        assert_eq!((stats.len(), got.len()), (1, 1), "one report of each for one draw: {stats:?} {got:?}");
+        assert_eq!(stats[0].ns[Step::GlProgram as usize], 1000, "the times are as without the PMU: {stats:?}");
+        for c in 0..PMU_COUNTERS {
+            let one = 100 * (c as u64 + 1);
+            for s in [Step::GlProgram, Step::GlUniforms, Step::GlAttribs, Step::GlState] {
+                assert_eq!(got[0].count[s as usize][c], one, "{s:?} counter {c}: {got:?}");
+            }
+            assert_eq!(got[0].count[Step::GlTextures as usize][c], 2 * one, "counter {c}: {got:?}");
+            assert_eq!(got[0].count.iter().map(|r| r[c]).sum::<u64>(), 6 * one, "counter {c}: {got:?}");
+        }
+        assert_eq!((got[0].unread, got[0].event), (0, [0; PMU_COUNTERS]), "the OSAL fills in the events");
+        gl.set_pmu(None, None);
+    }
+
+    /// A lap whose two PMU reads are of different CPUs keeps no counts: it
+    /// is `unread`, never zero. And an OSAL with a clock but no PMU gets no
+    /// PMU report at all.
+    #[test]
+    fn a_lap_across_two_cpus_is_unread_and_no_pmu_no_report() {
+        use crate::draw_steps::PMU_COUNTERS;
+        use crate::testutil::FakePmu;
+        let gl = Gl::new(16, 16);
+        basic(&gl);
+        let fake = FakePmu { now: [0; PMU_COUNTERS], step: 10, cpu: 0, flip: true };
+        gl.set_pmu(Some((1_000_000, 1000)), Some(fake));
+        gl.draw_pmu_taken();
+        let _ = draw_tri(&gl);
+        let got = gl.draw_pmu_taken();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].unread, 6, "every one of the six laps: {got:?}");
+        assert!(got[0].count.iter().flatten().all(|&v| v == 0), "{got:?}");
+        gl.set_clock(Some((1_000_000, 1000)));
+        gl.draw_stats_taken();
+        let _ = draw_tri(&gl);
+        assert_eq!(gl.draw_stats_taken().len(), 1, "the times are still reported");
+        assert_eq!(gl.draw_pmu_taken(), [], "no PMU, no PMU report");
+        gl.set_clock(None);
+    }
+
     #[test]
     fn a_clear_only_kick_writes_every_channel() {
         let gl = Gl::new(16, 16);

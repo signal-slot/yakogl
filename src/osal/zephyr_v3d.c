@@ -1626,7 +1626,8 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		return 0;
 	}
 #endif
-	if (what == OSAL_QUERY_CLOCK_NS || what == OSAL_QUERY_DRAW_STATS)
+	if (what == OSAL_QUERY_CLOCK_NS || what == OSAL_QUERY_DRAW_STATS || what == OSAL_QUERY_PMU_READ ||
+	    what == OSAL_QUERY_DRAW_PMU)
 		return osal_zephyr_timing_query(what, out, out_sz);
 	return -ENOTSUP;
 }

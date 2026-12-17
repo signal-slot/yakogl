@@ -678,6 +678,8 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		return 0;
 	case OSAL_QUERY_CLOCK_NS:
 	case OSAL_QUERY_DRAW_STATS:
+	case OSAL_QUERY_PMU_READ:
+	case OSAL_QUERY_DRAW_PMU:
 		return osal_zephyr_timing_query(what, out, out_sz);
 	default:
 		return -ENOTSUP;
