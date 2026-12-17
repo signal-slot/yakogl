@@ -37,6 +37,29 @@ pub(super) fn vs_chain16_ok(m: &Module<'_>) -> bool {
     })
 }
 
+/// [`vs_chain16_ok`] of a vector: a mediump vec2 or vec4 local that copies
+/// an attribute's lanes stores its own value times a constant again and
+/// again (`mediump vec4 coords = vec4(a_coords); ... coords = coords *
+/// 0.5`, the dEQP `shaders.indexing` tmp and varying array loops:
+/// deqp_cfold4_idx_tmp_vec4_dyn_staticloop). lower_precision narrows the
+/// local's whole tree, the highp attribute's copy too (`V2F32_TO_V2F16 r0,
+/// r0^, r1^`), and each pass is a 16-bit product, folded
+/// ([`vs_alu16`]).
+pub(super) fn vs_vchain16_ok(m: &Module<'_>) -> bool {
+    m.instrs.iter().any(|op| {
+        let IrOp::StoreLocal { local, index: None, src, .. } = op else { return false };
+        if local_class_of(m, *local).ok() != Some(Prec::Medium) {
+            return false;
+        }
+        let Some(IrOp::Alu(AluOp::Fmul, s)) = m.def(src.val) else { return false };
+        let konst = |x: ir::Src| matches!(m.def(x.val), Some(IrOp::ConstF32(_)));
+        let own = |x: ir::Src| {
+            matches!(m.def(x.val), Some(IrOp::LoadLocal { local: l, index: None, comps: 2 | 4 }) if l == local)
+        };
+        (konst(s[0]) && own(s[1])) || (own(s[0]) && konst(s[1]))
+    })
+}
+
 /// The operand lane `v` of a [`vs_chain16`] operation at 16 bits: a 16-bit
 /// lane, the `f2f32` of one (a mediump array's element, widened at its
 /// store, read back), or a 32-bit attribute lane read through a mediump

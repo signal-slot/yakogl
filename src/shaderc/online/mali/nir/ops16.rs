@@ -110,6 +110,9 @@ pub(super) fn vs_fmul16_input_ok(
             }),
             _ => false,
         });
+        /* or a vector chain's copy, which lower_precision narrows whole
+         * ([`vs_vchain16_ok`], deqp_cfold4_idx_tmp_vec4_dyn_staticloop) */
+        let declared = declared || vs.chain16_vec;
         if declared && (0..wd).all(|i| load(i) == load(0)) && distinct && medium_src(vs, m, s[1 - k])? {
             return Ok(Some(k));
         }

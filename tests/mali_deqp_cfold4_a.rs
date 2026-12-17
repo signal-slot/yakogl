@@ -1,0 +1,83 @@
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! Byte-compare of the Mali online compiler against the Mesa 26.2.1
+//! references `tools/mali/testdata/deqp_cfold4_*` of group A (plan #435,
+//! items cfold4-refs and cfold4-lower-a): the CONST_FOLD loop-indexing
+//! shapes of temporaries and varyings, `coords = coords * 0.5` in a loop
+//! over a mediump vector local that copies a highp attribute. The pairs are
+//! verbatim from the `.qpa` (`tools/mali/testdata/deqp_shapes/cfold4_*`);
+//! `tests/mali_ref` does the compare.
+//!
+//! The lowering is the vector chain of nir/chain16.rs `vs_vchain16_ok`:
+//! lower_precision narrows the local's whole tree (`V2F32_TO_V2F16 r0, r0^,
+//! r1^`), each pass's constant times a 16-bit product with a constant is
+//! folded at fp16 (nir/alu16.rs `vs_fold_pairs16`, nir_opt_algebraic.py:
+//! 2406), and the array's lanes are read back at 16 bits, so the sums fuse.
+//!
+//! A group-A shape that is not byte-equal yet is not asserted here: its
+//! test is `#[ignore]`d and [`LEFT`] pins it to a gap's refusal or a
+//! compile (`mali_ref::refusal_change`), never a back-end defect.
+//!
+//! ```text
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold4_a
+//! ```
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
+mod mali_ref;
+
+/// The group-A shapes not byte-equal yet, with the gap's text each was
+/// refused with before the vector chain (`a constant product ...`), or the
+/// one it is refused with now.
+const LEFT: &[(&str, &str)] = &[
+    /* compiles; the sum over `ui_four` lanes is Mesa's ICMP_OR/MUX
+     * ladder with fp16 NaN (0x7e00) for the undefined lanes */
+    ("idx_tmp_vec2_static_dynloop", TEXT_CPROD),
+    /* the fragment shader's `res += var[i]` over `ui_four`: a 16-bit
+     * select the fragment walk has no form of (nir_fs/instr_int.rs) */
+    ("idx_varying_vec2_static_dynloop", TEXT_ARITH),
+    /* compiles; the vertex program is Mesa's, the fragment sum's operand
+     * order and load order are not */
+    ("idx_varying_vec4_dyn_staticloop", TEXT_CPROD),
+];
+
+const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold";
+
+const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product";
+
+/// `arr[i] = coords; coords *= 0.5` for `i < ui_four`, then the sum of the
+/// four lanes (`indexing.tmp_array.vec4_dynamic_loop_write_static_read_vertex`):
+/// `FMA.v2f16 r2, 0x34000000.h11, r0, r2^`, the folded 0.25 first.
+#[test]
+fn idx_tmp_vec4_dyn_staticloop() {
+    mali_ref::assert_matches("deqp_cfold4_idx_tmp_vec4_dyn_staticloop");
+}
+
+/// (`indexing.tmp_array.vec2_static_loop_write_dynamic_loop_read_vertex`)
+#[test]
+#[ignore = "not byte-equal yet; pinned by left_pinned"]
+fn idx_tmp_vec2_static_dynloop() {
+    mali_ref::assert_matches("deqp_cfold4_idx_tmp_vec2_static_dynloop");
+}
+
+/// (`indexing.varying_array.vec2_static_loop_write_dynamic_loop_read`)
+#[test]
+#[ignore = "not byte-equal yet; pinned by left_pinned"]
+fn idx_varying_vec2_static_dynloop() {
+    mali_ref::assert_matches("deqp_cfold4_idx_varying_vec2_static_dynloop");
+}
+
+/// (`indexing.varying_array.vec4_dynamic_loop_write_static_loop_read`)
+#[test]
+#[ignore = "not byte-equal yet; pinned by left_pinned"]
+fn idx_varying_vec4_dyn_staticloop() {
+    mali_ref::assert_matches("deqp_cfold4_idx_varying_vec4_dyn_staticloop");
+}
+
+/// Each shape of [`LEFT`] is refused as a gap or compiles (a change is
+/// printed), never a back-end defect.
+#[test]
+fn left_pinned() {
+    let changed: Vec<String> =
+        LEFT.iter().filter_map(|(n, gap)| mali_ref::refusal_change(&format!("deqp_cfold4_{n}"), gap)).collect();
+    assert!(changed.is_empty(), "{}", changed.join("\n"));
+}

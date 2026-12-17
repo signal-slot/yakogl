@@ -478,6 +478,10 @@ pub(super) fn vs_pairs16(
             match lane(w, s[k], i) {
                 Val::Const(_) => {}
                 v if vs_is_f16(vs, v) => any = true,
+                /* a vector chain's 16-bit lane, widened at its store and
+                 * read back ([`vs_vchain16_ok`]) */
+                v if vs.chain16_vec && vs_widened16(vs, v).is_some() => any = true,
+                v if vs.chain16_vec && vs_narrowed_input(vs, v).is_some() => any = true,
                 /* narrowed where read ([`vs_stored_sum`]) */
                 v if vs_stored_sum(vs, m, s[k], v)? => any = true,
                 _ => return Ok(false),
@@ -485,4 +489,31 @@ pub(super) fn vs_pairs16(
         }
     }
     Ok(any && width.is_multiple_of(2))
+}
+
+/// The 16-bit lane `v` widens (`f2f32` of one), if it is one.
+pub(super) fn vs_widened16(vs: &Nir<'_>, v: Val) -> Option<Val> {
+    let Val::Lane(n, _) = v else { return None };
+    match vs.nodes[n as usize] {
+        NirNode { kind: Kind::Alu(Alu::F2f32), src: [x, ..], .. } if vs_is_f16(vs, x) => Some(x),
+        _ => None,
+    }
+}
+
+/// The 16-bit lane of a vector chain's attribute lane `v` (a 32-bit
+/// input), when its aligned pair was narrowed whole already
+/// ([`vs_fmul16_input`] of the chain's first pass, [`vs_vchain16_ok`]).
+pub(super) fn vs_narrowed_input(vs: &Nir<'_>, v: Val) -> Option<Val> {
+    let Val::Lane(n, l) = v else { return None };
+    if !matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }) {
+        return None;
+    }
+    let pair = NirNode {
+        kind: Kind::Alu(Alu::F2f16),
+        src: [Val::Lane(n, l & !1), Val::Lane(n, l | 1), Val::Undef],
+        bits: 16,
+        width: 2,
+    };
+    let f = vs.nodes[..vs.n].iter().position(|y| *y == pair)?;
+    Some(Val::Lane(f as u16, l & 1))
 }

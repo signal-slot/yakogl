@@ -44,6 +44,11 @@ pub(super) fn vs_alu16(
     for k in 0..2 {
         for i in 0..width {
             x[k][i] = lane(w, s[k], i);
+            /* a vector chain's lane read back is its 16-bit value
+             * ([`vs_vchain16_ok`]) */
+            if vs.chain16_vec {
+                x[k][i] = vs_widened16(vs, x[k][i]).or_else(|| vs_narrowed_input(vs, x[k][i])).unwrap_or(x[k][i]);
+            }
         }
         /* a vec3's or vec4's kernels: narrowed in pairs first */
         let mut paired = [false; 4];
@@ -87,7 +92,16 @@ pub(super) fn vs_alu16(
          * product is a vector built of them, which no rule sees through
          * (deqp_vscprod_degrees_mediump_vec3's `color.xyz = res`) */
         if (0..2).any(|k| (0..width).all(|i| konst(x[k][i]) && cprod(x[1 - k][i]))) {
-            return Err(MaliError::ArithConstant);
+            /* a vector chain's pass (`coords = coords * 0.5` again,
+             * [`vs_vchain16_ok`]): each aligned pair one 16-bit product of
+             * one value by one constant, folded at fp16, the folded
+             * constant first (deqp_cfold4_idx_tmp_vec4_dyn_staticloop's
+             * `FMA.v2f16 r2, 0x34000000.h11, r0, r2^`) */
+            if !(vs.chain16_vec && vs_fold_pairs16(vs, &x, width, out)?) {
+                return Err(MaliError::ArithConstant);
+            }
+            vs.note_user(Prod::Folded);
+            return Ok(());
         }
     }
     if let Some(k) = vs_identity16(op, &x, width) {
@@ -414,4 +428,63 @@ pub(super) fn vs_bisect16(vs: &mut Nir<'_>, c: Val, t: Val, e: Val) -> Result<Op
         Ok(Val::Lane(vs.push_node(nd)?, 0))
     }
     Ok(Some(half(vs, i, &lanes, 0, n)?))
+}
+
+/// [`vs_alu16`]'s fold of a constant times a 16-bit product with a constant
+/// (nir_opt_algebraic.py:2406, inexact): side `k` all one constant, the
+/// other's aligned pairs each the two lanes of one two-lane product of a
+/// value by one fp16 constant. False for any other shape, which stays
+/// refused.
+pub(super) fn vs_fold_pairs16(
+    vs: &mut Nir<'_>,
+    x: &[[Val; 4]; 2],
+    width: usize,
+    out: &mut [Val; 4],
+) -> Result<bool, MaliError> {
+    if !width.is_multiple_of(2) {
+        return Ok(false);
+    }
+    for k in 0..2 {
+        let Val::Const(c) = x[k][0] else { continue };
+        if (0..width).any(|i| x[k][i] != Val::Const(c)) {
+            continue;
+        }
+        let mut parts = [(0u32, Val::Undef); 2];
+        let mut ok = true;
+        for p in 0..width / 2 {
+            let (a, b) = (x[1 - k][2 * p], x[1 - k][2 * p + 1]);
+            let (Val::Lane(n, 0), Val::Lane(n1, 1)) = (a, b) else {
+                ok = false;
+                break;
+            };
+            if n != n1 {
+                ok = false;
+                break;
+            }
+            parts[p] = match vs.nodes[n as usize] {
+                NirNode { kind: Kind::Alu(Alu::Fmul), src: [Val::Const(h), y, Val::Undef], bits: 16, width: 2 }
+                | NirNode { kind: Kind::Alu(Alu::Fmul), src: [y, Val::Const(h), Val::Undef], bits: 16, width: 2 }
+                    if h <= 0xffff && !matches!(y, Val::Const(_)) =>
+                {
+                    (h, y)
+                }
+                _ => {
+                    ok = false;
+                    break;
+                }
+            };
+        }
+        if !ok {
+            continue;
+        }
+        for p in 0..width / 2 {
+            let (h, y) = parts[p];
+            let r = fold16(AluOp::Fmul, c, select::f16_bits(h as u16))?;
+            let n = vs_node16(vs, Alu::Fmul, [Val::Const(half(r)?), y, Val::Undef])?;
+            out[2 * p] = Val::Lane(n, 0);
+            out[2 * p + 1] = Val::Lane(n, 1);
+        }
+        return Ok(true);
+    }
+    Ok(false)
 }

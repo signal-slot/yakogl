@@ -157,6 +157,9 @@ pub(super) fn walk<'s>(
     let exact_values = invariant_values(m, scratch)?;
     vs.medium_build = (0..m.instrs.len()).any(|i| m.prec_of(ValueId(i as u32)) == Prec::Medium);
     vs.chain16 = vs_chain16_ok(m);
+    /* an invariant output's exact chain keeps its products as written
+     * (deqp_vscprod_inv_loop0_mediump), no vector chain */
+    vs.chain16_vec = vs_vchain16_ok(m) && !exact_values.iter().any(|&e| e);
     let live = vs_ir_live(m, scratch)?;
     let mut k = 0;
     while k < steps.len() {
@@ -3017,7 +3020,7 @@ pub(super) fn walk<'s>(
      * its products from fusing (Mesa's `nir_opt_dce` runs before
      * `nir_opt_algebraic_late`); its two products of one value left
      * unfused are one two-lane product ([`vectorize_cprod16`]) */
-    if vs.chain16 {
+    if vs.chain16 || vs.chain16_vec {
         dce(&mut vs, None);
     }
     vs_shrink_pair_phis(&mut vs, &nest_pairs[..nnest_pairs])?;
