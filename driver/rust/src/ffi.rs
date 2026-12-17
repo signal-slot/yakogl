@@ -118,7 +118,9 @@ mod vivante;
 /// any SoC, so always built.
 mod sn65dsi8x {
     use crate::env::YdEnv;
-    use crate::ip::sn65dsi8x::{Board, Bridge, Mode};
+    use crate::errno::{EINVAL, ENOTSUP};
+    use crate::ip::sn65dsi8x::{bring_up as chain_bring_up, Board, Bridge, Chain, HostStatus, Mode, Started};
+    use core::ffi::c_void;
     use core::mem::{offset_of, size_of};
 
     pub const FLAG_LVDS_24BPP: u32 = 1 << 0;
@@ -229,19 +231,129 @@ mod sn65dsi8x {
         data.started = 0;
         match Bridge::new(env).start(&board(cfg), &mode(m), lane_rate_hz) {
             Ok(s) => {
-                data.id = s.id;
-                data.lvds_clk_range = s.plan.lvds_clk_range;
-                data.dsi_clk_range = s.plan.dsi_clk_range;
-                data.dsi_clk_div = s.plan.divider - 1;
-                data.lvds_fmt = s.plan.lvds_fmt;
-                data.id_tries = s.id_tries.min(255) as u8;
-                data.dsi_clk_khz = s.plan.dsi_clk_hz / 1000;
-                data.lvds_clk_khz = s.plan.lvds_clk_hz / 1000;
-                data.started = 1;
+                fill(data, &s);
                 0
             }
             Err(e) => e,
         }
+    }
+
+    fn fill(data: &mut YdSn65dsi8xData, s: &Started) {
+        data.id = s.id;
+        data.lvds_clk_range = s.plan.lvds_clk_range;
+        data.dsi_clk_range = s.plan.dsi_clk_range;
+        data.dsi_clk_div = s.plan.divider - 1;
+        data.lvds_fmt = s.plan.lvds_fmt;
+        data.id_tries = s.id_tries.min(255) as u8;
+        data.dsi_clk_khz = s.plan.dsi_clk_hz / 1000;
+        data.lvds_clk_khz = s.plan.lvds_clk_hz / 1000;
+        data.started = 1;
+    }
+
+    /// `struct yd_dsi_host_status`: [`HostStatus`] for C.
+    #[repr(C)]
+    pub struct YdDsiHostStatus {
+        pub main_sts: u32,
+        pub vid_mode_sts: u32,
+        /// 1: the host was reset by the last `host_up`.
+        pub reset: u32,
+    }
+
+    type Step = unsafe extern "C" fn(*mut c_void) -> i32;
+
+    /// `struct yd_sn65dsi8x_chain`: the shim's side of the chain
+    /// ([`Chain`]). `source_off` / `source_on` NULL: no video source to
+    /// drive; `host_down` NULL: nothing to do; `host_status` NULL: -ENOTSUP.
+    #[repr(C)]
+    pub struct YdSn65dsi8xChain {
+        pub ctx: *mut c_void,
+        pub source_off: Option<Step>,
+        pub host_up: Option<Step>,
+        pub host_down: Option<unsafe extern "C" fn(*mut c_void)>,
+        pub source_on: Option<Step>,
+        pub host_status: Option<unsafe extern "C" fn(*mut c_void, *mut YdDsiHostStatus) -> i32>,
+    }
+
+    const _: () = assert!(size_of::<YdDsiHostStatus>() == 12);
+    const _: () = assert!(offset_of!(YdDsiHostStatus, reset) == 8);
+    const _: () = assert!(size_of::<YdSn65dsi8xChain>() == 48);
+    const _: () = assert!(offset_of!(YdSn65dsi8xChain, host_status) == 40);
+
+    fn rc(r: i32) -> Result<(), i32> {
+        if r < 0 {
+            Err(r)
+        } else {
+            Ok(())
+        }
+    }
+
+    impl Chain for &YdSn65dsi8xChain {
+        fn source_off(&mut self) -> Result<(), i32> {
+            // SAFETY: the shim's function with its own context.
+            self.source_off.map_or(Ok(()), |f| rc(unsafe { f(self.ctx) }))
+        }
+        fn host_up(&mut self) -> Result<(), i32> {
+            // SAFETY: as above.
+            self.host_up.map_or(Err(-EINVAL), |f| rc(unsafe { f(self.ctx) }))
+        }
+        fn host_down(&mut self) {
+            if let Some(f) = self.host_down {
+                // SAFETY: as above.
+                unsafe { f(self.ctx) }
+            }
+        }
+        fn source_on(&mut self) -> Result<(), i32> {
+            // SAFETY: as above.
+            self.source_on.map_or(Ok(()), |f| rc(unsafe { f(self.ctx) }))
+        }
+        fn host_status(&mut self) -> Result<HostStatus, i32> {
+            let f = self.host_status.ok_or(-ENOTSUP)?;
+            let mut s = YdDsiHostStatus { main_sts: 0, vid_mode_sts: 0, reset: 0 };
+            // SAFETY: as above; `s` lives for the call.
+            rc(unsafe { f(self.ctx, &mut s) })?;
+            Ok(HostStatus { main_sts: s.main_sts, vid_mode_sts: s.vid_mode_sts, reset: s.reset != 0 })
+        }
+    }
+
+    pub(crate) fn bring_up(
+        env: &impl crate::env::Env,
+        cfg: &YdSn65dsi8xConfig,
+        data: &mut YdSn65dsi8xData,
+        mut chain: &YdSn65dsi8xChain,
+        m: &YdSn65dsi8xMode,
+        lane_rate_hz: u32,
+    ) -> i32 {
+        data.started = 0;
+        match chain_bring_up(env, &mut chain, &board(cfg), &mode(m), lane_rate_hz) {
+            Ok(up) => {
+                fill(data, &up.started);
+                data.irq_stat = up.irq_stat;
+                i32::from(up.irq_stat)
+            }
+            Err(e) => e,
+        }
+    }
+
+    /// The whole chain in the order of ip::sn65dsi8x (`bring_up`): source
+    /// off, DSI host reset and up, Init seq 3-7, source on, Init seq 9-11,
+    /// the status line, a restart on link errors. Returns IRQ_STAT after the
+    /// last attempt (0 = clean) or a negative errno.
+    ///
+    /// # Safety
+    /// `cfg`, `data`, `env`, `chain`, `mode` valid for the call; the
+    /// chain's functions callable with its `ctx`; calls on one instance
+    /// serialised by the shim.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_sn65dsi8x_bring_up(
+        cfg: *const YdSn65dsi8xConfig,
+        data: *mut YdSn65dsi8xData,
+        env: *const YdEnv,
+        chain: *const YdSn65dsi8xChain,
+        mode: *const YdSn65dsi8xMode,
+        lane_rate_hz: u32,
+    ) -> i32 {
+        // SAFETY: the caller's contract.
+        unsafe { bring_up(&*env, &*cfg, &mut *data, &*chain, &*mode, lane_rate_hz) }
     }
 
     /// Init seq 3-7 of the data sheet (see ip::sn65dsi8x): EN cycle, ID,
@@ -365,6 +477,76 @@ mod sn65dsi8x {
             // a bad mode leaves `started` clear
             let bad = YdSn65dsi8xMode { pixel_clock_hz: 0, ..mode };
             assert!(start(&m, &cfg, &mut d, &bad, 0) < 0);
+            assert_eq!(d.started, 0);
+        }
+
+        unsafe extern "C" fn step_off(ctx: *mut c_void) -> i32 {
+            // SAFETY: the test's Vec.
+            unsafe { (*(ctx as *mut Vec<&str>)).push("source_off") };
+            0
+        }
+        unsafe extern "C" fn step_up(ctx: *mut c_void) -> i32 {
+            // SAFETY: as above.
+            unsafe { (*(ctx as *mut Vec<&str>)).push("host_up") };
+            0
+        }
+        unsafe extern "C" fn step_on(ctx: *mut c_void) -> i32 {
+            // SAFETY: as above.
+            unsafe { (*(ctx as *mut Vec<&str>)).push("source_on") };
+            0
+        }
+        unsafe extern "C" fn step_status(ctx: *mut c_void, out: *mut YdDsiHostStatus) -> i32 {
+            // SAFETY: as above; `out` is the caller's.
+            unsafe {
+                (*(ctx as *mut Vec<&str>)).push("host_status");
+                *out = YdDsiHostStatus { main_sts: 0x3f, vid_mode_sts: 1, reset: 1 };
+            }
+            0
+        }
+
+        #[test]
+        fn bring_up_through_the_c_chain() {
+            let m = BridgeModel::new();
+            let cfg = YdSn65dsi8xConfig { flags: FLAG_LVDS_24BPP | FLAG_HAS_EN | FLAG_HS_NEG | FLAG_VS_NEG, lanes: 4 };
+            let mode = YdSn65dsi8xMode {
+                pixel_clock_hz: 51_200_000,
+                hactive: 1024,
+                vactive: 600,
+                hsync: 5,
+                vsync: 10,
+                hbp: 160,
+                vbp: 23,
+                hfp: 160,
+                vfp: 12,
+            };
+            let mut d = YdSn65dsi8xData {
+                id: [0; 9],
+                lvds_clk_range: 0,
+                dsi_clk_range: 0,
+                dsi_clk_div: 0,
+                lvds_fmt: 0,
+                irq_stat: 0xff,
+                started: 0,
+                id_tries: 0,
+                dsi_clk_khz: 0,
+                lvds_clk_khz: 0,
+            };
+            let mut steps: Vec<&str> = Vec::new();
+            let chain = YdSn65dsi8xChain {
+                ctx: &mut steps as *mut Vec<&str> as *mut c_void,
+                source_off: Some(step_off),
+                host_up: Some(step_up),
+                host_down: None,
+                source_on: Some(step_on),
+                host_status: Some(step_status),
+            };
+            assert_eq!(bring_up(&m, &cfg, &mut d, &chain, &mode, 0), 0);
+            assert_eq!(steps, ["source_off", "host_up", "source_on", "host_status"]);
+            assert_eq!((d.started, d.irq_stat, d.lvds_fmt), (1, 0, 0x68));
+            assert!(m.lines().iter().any(|l| l.ends_with("VID_MODE_STS=0x00000001 reset=yes")));
+            // no host_up: nothing can start
+            let none = YdSn65dsi8xChain { host_up: None, ..chain };
+            assert_eq!(bring_up(&m, &cfg, &mut d, &none, &mode, 0), -EINVAL);
             assert_eq!(d.started, 0);
         }
     }

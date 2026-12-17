@@ -123,8 +123,11 @@ finds GO consumed.
 
 DSI + D-PHY (`ip::cdns_dsi::attach`, `ip::cdns_dphy::power_on`):
 
-1. `init`: ID_REG must be Cadence/D5h, quiesce link/lanes/interfaces/IRQ
-   controls, find the WIZ by MOD_VER (0xF00 first, then the TRM's 0).
+1. `init` (reads only): ID_REG must be Cadence/D5h, find the WIZ by
+   MOD_VER (0xF00 first, then the TRM's 0). At `attach` the shim first
+   resets the host and the D-PHY (TISCI devices off and on), then
+   `attach` quiesces link/lanes/interfaces/IRQ controls and the wrapper's
+   DPI input. Why: "Taking over the chain" below.
 2. Before LINK_EN (12.9.2.7.1.3): DPHY time-outs, ULPOUT, MAIN_PHY_CTL
    (lanes 2-4, continuous clock, WAIT_BURST_TIME).
 3. LINK_EN, PLL_START (Figure 12-551).
@@ -136,6 +139,32 @@ DSI + D-PHY (`ip::cdns_dsi::attach`, `ip::cdns_dphy::power_on`):
    12-551 enables the lanes after the PLL); wait CLKLANE/DATn READY.
 7. VID_HSIZE/VSIZE/BLKSIZE/VCA/DPHY_TIME, then VID_MAIN_CTL (12.9.2.7.1.3).
 8. Wrapper DPI_0_EN, MAIN_DATA_CTL video mode on DPI, IF2_EN (stall off).
+
+## Taking over the chain (issue #29211)
+
+Some boots after a kexec from Linux showed every pixel with its colour
+components rotated, the same for the whole boot (the issue has the runs). The DSS is soft
+reset at its init and the bridge is reset by EN; the DSI host was the only
+block that kept its state from the previous OS, and its init turned it off
+while a stream could still arrive. Linux's commit "drm/bridge: cdns-dsi:
+Use pre_enable/post_disable to enable/disable" (2025) states that this host
+must be fully on before its DPI source streams, and that a window where it
+is off while DPI signals arrive corrupts its input FIFO, so that colours
+shift by one or two components. So now:
+
+1. The DSI host's init writes nothing.
+2. The bridge's self-start (`ip::sn65dsi8x::bring_up`) runs the chain in
+   order: DSS port off, DSI host reset (TISCI off/on, as Linux's runtime PM
+   gives it between a disable and an enable) and up, the bridge's Table 7-2
+   sequence, DSS port on, the bridge's error check.
+3. One `display link:` line per attempt gives the bridge's 0x0A, 0xE0,
+   0xE1 and 0xE5 and the host's MCTL_MAIN_STS, VID_MODE_STS and whether the
+   reset was seen (`reset=yes`).
+4. An error other than PLL_UNLOCK restarts the chain, up to 3 times, as
+   Linux's ti-sn65dsi83.c resets the pipe on an error.
+
+Whether this removes the rotation needs board runs over many boots, since
+the fault comes in only some of them.
 
 ## Differences from the replaced C drivers
 
