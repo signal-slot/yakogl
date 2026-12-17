@@ -6,15 +6,20 @@ mod mali_ref;
 
 #[test]
 fn probe() {
-    let dir = std::env::var("PROBE_DIR").unwrap();
-    let list = std::env::var("PROBE_LIST").unwrap();
-    for l in std::fs::read_to_string(list).unwrap().lines() {
-        let (id, case) = l.split_once('\t').unwrap();
-        let vs = std::fs::read_to_string(format!("{dir}/{id}.vert")).unwrap();
-        let fs = std::fs::read_to_string(format!("{dir}/{id}.frag")).unwrap();
-        match mali_ref::compile_pair(&vs, &fs) {
-            Ok(_) => println!("OK\t{case}"),
-            Err(e) => println!("REFUSED\t{case}\t{e}"),
-        }
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().filter_map(|e| {
+        let n = e.unwrap().file_name().into_string().unwrap();
+        n.strip_suffix(".expect.json").map(str::to_string)
+    }).filter(|n| dir.join(format!("{n}.vert")).exists() && dir.join(format!("{n}.frag")).exists()).collect();
+    names.sort();
+    for n in names {
+        let r = std::panic::catch_unwind(|| {
+            let r = mali_ref::Reference::load(&n);
+            match mali_ref::compile_pair(&r.vs, &r.fs) {
+                Ok(p) => format!("OK {}", p.digest()),
+                Err(e) => format!("REFUSED {e}"),
+            }
+        }).unwrap_or_else(|_| "PANIC".to_string());
+        println!("SWEEP\t{n}\t{r}");
     }
 }
