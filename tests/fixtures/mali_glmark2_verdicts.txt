@@ -68,6 +68,7 @@
 23 shadow vs 37f4: ok
 23 shadow vs 6964: ok
 23 shadow vs b9d1: ok
+24 refract fs 3fae: ok
 24 refract fs 928e: ok
 24 refract vs 37f4: ok
 24 refract vs 7215: ok
