@@ -631,7 +631,13 @@ pub(super) fn vectorise(
                 let c = cmp_node(f, pr, sa[0], ubo, at)?;
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
-                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) {
+                /* an `&&` Mesa keeps and each of its compares, a
+                 * varying's among them, select as a varying's compare does
+                 * ([`and_varying_cmp`]) */
+                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform)
+                    && !varying_cmp(f, sa[0])
+                    && !and_varying_cmp(f, sa[0])
+                {
                     return Err(MaliError::FsOperandForm);
                 }
                 P::Op(Alu::Bcsel, [c, t, e])

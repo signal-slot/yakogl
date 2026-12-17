@@ -299,6 +299,21 @@ The fix's test pins:
 - gm2_ideas_2, gm2_ideasop_4 and _6 at the ColourForm text;
 - gm2_ideasop_7 byte-equal.
 
+As landed (fix-op-ideas), with one correction to item 2. The condition
+"either compare of the `&&` is a varying's" on the `&&`'s own select is
+not enough for gm2_ideasop_8 and _9: the chain's third `if` selects on the
+uniform's compare alone (`u_q.w == 0.0`) between `u_q` and `u_q - v_p`
+(`FADD.v2f16 r3, u2.w1, r2.neg`, `MUX.v2i16 r3, r3^, u2.w1, r1.h00`), a
+side that is not a uniform. The guard is `and_varying_cmp`
+(`lane_tree.rs`): sides other than uniforms are allowed for the kept `&&`
+with a varying's compare in it, and for a compare that such an `&&` reads.
+It stays keyed on the `iand` mask, and vbranch_8 stays refused. `and_cmp`
+is item 1's test. The sweep of every `tools/mali/testdata` pair moved
+gm2_ideasop_8 and _9 to equal; gm2_ideas_2, gm2_ideasop_4 and _6,
+gm2_cf_earlyret_fs and gm2_ideaslane_2..4 from FS_OPERAND to the
+ColourForm text; nothing else. The test is
+`tests/mali_gm2_ideas_operand.rs`.
+
 ### 5.4 What c565 needs after this, and what stays refused
 
 c565 does not compile after 5.3. Its fragment shader then reads the
@@ -370,4 +385,5 @@ reductions, not glmark2 text. Each pairs a pass-through vertex shader
 | gm2_ideasop_8 | three `if`s on a mediump local, the `&&` first | `LSHIFT_AND`, fp16 `MUX` of pairs | FS_OPERAND (5.3: byte-equal) |
 | gm2_ideasop_9 | the same, the `&&` last | `LSHIFT_AND`, fp16 `MUX` of pairs | FS_OPERAND (5.3: byte-equal) |
 
-The references are not in a test yet; fix-op-ideas adds the test above.
+The references' test is `tests/mali_gm2_ideas_operand.rs` (gm2_ideasop_5
+is in no test: its divide is 5.4's first step).
