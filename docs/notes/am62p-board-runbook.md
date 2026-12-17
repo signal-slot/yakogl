@@ -693,3 +693,150 @@ q0 to q4 `available 1` with 0, 1, 0, 1, 1; 202 `blitconv` 12 / 12; 203
 `verdict=done` with `resets=0`; redact the record as in step 5. (when
 present) `tools/cts/am62p-gltest-es3-verdicts.py` turns the serial log into
 PASS/FAIL per case, the verdict and the resets.
+
+## Wait arms (candidates 1 and 7)
+
+Plan #518, item `ab-decision-rule`, written on the host before any run:
+the pre-registered A/B/C/D rule for the item `board-ab-wait`, four glmark2
+images of one origin/main commit `<main>`. Candidate 1 is the once-a-frame
+20 ms fence (`am62p-slow-terrain.md`, "Fix candidates, ranked", 1; the
+knobs' Kconfig help says of it); candidate 7 is the fence wait ending on
+the GPU interrupt instead of the poll (candidate 7 there, `pvr-fence-wait.md`).
+This section is rules only: no figure, score or commit of the session
+appears here; the results are the slices (below) and the issue comment.
+
+### The arms and their Kconfig lines
+
+Each arm is the **same** `<main>` commit (an origin/main commit, fetched,
+its sha8 noted; the four slices share that one sha8), the **same** glmark2
+image build (the sample's defaults: 800x600, the default scene list), and
+**one** added Kconfig line. Nothing else may differ between the images.
+
+| arm | slice suffix | extra Kconfig line(s) | what it tests |
+|---|---|---|---|
+| A | `-ab-a` | none (the defaults; the wait knobs' defaults are `tests/pvr_wait_knobs.rs`'s contract) | the baseline: the 20 ms re-post and the poll as they are |
+| B | `-ab-b` | `CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y` (equivalently `CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_RERING_MS=1`; the bool is period 1 and wins over the int) | candidate 1: does a doorbell alone end the 20 ms fence |
+| C | `-ab-c` | `CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_EARLY=y` (its `CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_MS` defaults to 2; equivalently `CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS=<1..19>` without the bool). One C per session: if the session tries a second millisecond, a new suffix (`-ab-c` stays the first) | candidate 1: is the 20 ms re-post itself the stall |
+| D | `-ab-d` | `CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT=y` | candidate 7: the interrupt instead of the poll |
+
+The B and C knobs are on main (they default off; `driver/zephyr/Kconfig`).
+**D's knob is not on main** until the plan's `irq-wait-knob` item lands
+(the design is `irq-wait-design`, `docs/notes/pvr-irq-wait.md`): check
+`driver/zephyr/Kconfig` for `YAKOGL_DRV_GPU_PVR_IRQ_WAIT` at `<main>`
+first; if it is absent, skip D and say so in the session record and the
+issue comment -- do not build D from a non-main commit.
+
+C's knob is **not shown to be safe** (its Kconfig help: the re-posted copy
+reaches the firmware while the kick may still be queued, at a few
+milliseconds). That is exactly what this arm measures: an arm whose
+pictures, GL errors or HWR change is a finding, not a winner, and becomes a
+new issue with the log.
+
+### How the lines reach the image -- and what is missing
+
+`tools/cts/board-stage.sh am62p common` builds the glmark2 image through
+`tools/cts/cts-common.sh am62p build` -> `tools/cts/common-images.sh`, and
+**neither takes an extra Kconfig line for a row**: `common-images.sh` has
+`--cases` (gl_test rows only, `CONFIG_GL_TEST_CASES`) and `--pipe`, and
+`MSAA_FBO=1` adds `-DEXTRA_CONF_FILE=msaa-fbo.conf` to gl_test rows only
+(`common-images.sh:174-184`). `tools/cts/pr-session.sh` passes a fixed set
+(`--knob` is `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, `--one-in-flight`
+the glmark2 one-kick option) and no free-form `-D`. **What `board-ab-wait`
+must add** (its code item, before the session): one way to append `-D`
+arguments to the glmark2 row -- for example a `COMMON_GM_EXTRA_CONF`
+environment variable that `common-images.sh`'s `row_args` appends verbatim
+to `ARGS` when the row is `glmark2` (the args hash, `args_key`, then tells
+the arms' build directories apart by itself, which the resume logic needs
+anyway), passed through `cts-common.sh` untouched. Until it exists, the
+manual route, per arm, from a clean checkout at `<main>`:
+
+```text
+tools/cts/common-images.sh --dry-run am62p tools/cts/common-tree.txt build/ab/<arm> glmark2
+# takes the printed argument list, appends the arm's -DCONFIG_...=y line, and runs
+# west build -p always -b <ZBOARD> -d build/ab/<arm>/glmark2 driver/samples/zephyr/glmark2 --
+#   <the printed arguments, plus the arm's line>
+tools/board.sh am62p run build/ab/<arm>/glmark2/zephyr/zephyr.bin records/am62p/ab-<arm>
+```
+
+(the dry-run line prints `<label> <sample> -b <board> <args...>`; the west
+command is the one `common-images.sh:261-262` prints into each row's log).
+A build directory of one arm is never reused for another (the resume logic
+refuses arguments that differ; with the manual route, one directory per
+arm keeps them apart regardless). Arm A is a plain
+`tools/cts/board-stage.sh am62p common` at the same `<main>`, or the same
+manual build without an extra line; both are arm A.
+
+### The slices
+
+One slice per arm, same sha8, the run day's date
+(`tools/cts/log/README.md`, "The slice format"; words as suffixes):
+
+```text
+tools/cts/log/<date>-am62p-glmark2-<sha8>-ab-a/
+tools/cts/log/<date>-am62p-glmark2-<sha8>-ab-b/
+tools/cts/log/<date>-am62p-glmark2-<sha8>-ab-c/
+tools/cts/log/<date>-am62p-glmark2-<sha8>-ab-d/
+```
+
+Each holds `slice.txt` with `board=am62p`, `set=glmark2`,
+`commit=<the full 40-hex sha of <main>>`, `date=<date>`, `result=cases`,
+`value=ms`, and `variant=` naming the arm (`rering-every-ms`,
+`repost-early`, `irq-wait`; arm A carries no `variant`: it is the default
+build). Each arm's pull request adds that slice directory and nothing
+else. Check each before it is committed:
+
+```text
+python3 -I tools/cts/slices.py check tools/cts/log/<date>-am62p-glmark2-<sha8>-ab-<x>
+```
+
+The pictures are judged against the `am62p` column of
+`tools/cts/glmark2-pictures.txt` as usual (`tools/cts/common-tally.py
+--gm-pictures <console> am62p`, per its header); the split (match /
+animated mismatch / no reference, per scene) of every arm is written into
+the issue comment beside arm A's, never into a document.
+
+### The win rule
+
+Read the same lines in every arm's record
+(`glmark2-frame: [terrain] ...: gl G, swap S, show H, other O, frame F`,
+`glmark2-counters: ... [terrain] ... reposts R ... wait_timeouts W ...`,
+the re-post lines, the verdict line):
+
+1. **A run is valid only with `verdict=done` and 0 resets.** An arm that
+   does not reach it is out of the rule, whatever its ms; a reset or a
+   hang under an arm's knob is that knob's finding (a new issue with the
+   log), and C's especially (the Kconfig help's safety caveat).
+2. **The picture split is equal to arm A's**: every scene's judgement
+   against the `am62p` column (match, animated mismatch, no reference) is
+   the same in the arm as in A, per scene. An arm whose split differs is
+   out of the rule for the same reason as 1 says: a picture change is a
+   finding first. (An arm that only re-times the fence is not expected to
+   move a picture; a moved picture means the knob changed what is drawn,
+   not merely when.)
+3. **The re-post lines say what the knob did.** Arm A prints
+   `render: fence N (frame fence) not moved at 20 ms, re-posted 1 kick(s)
+   (M so far) site=<site> last_posted=<k>` lines over terrain and a
+   `reposts` count in its `glmark2-counters` line. In B the count falls
+   toward 0 if a doorbell alone ends the fence; in C the line names the
+   arm's millisecond in place of 20 and the count moves accordingly. The
+   counts are read, and quoted in the issue comment, not turned into a
+   threshold here.
+4. **The winner is the arm with the lowest terrain `frame F`** among the
+   arms that pass 1 and 2, **by more than the run-to-run spread** (about
+   1 ms between runs, `pvr-rering-knob.md`): take each arm twice where
+   the lease allows and require the gap against arm A's nearer runs to
+   exceed the spread of A's own pair. Inside the spread: **no winner**;
+   the rule then says so, and the knobs stay default-off. The other
+   scenes' `frame F` (shadow, refract) are recorded per arm; they do not
+   decide (they are the slow-terrain note's other candidates' business).
+5. The winning arm's knob stays **default off** on main; the
+   confirmation run (`confirm-winner`) re-checks the pictures against the
+   `am62p` column, and reruns dEQP-GLES2
+   `texture.mipmap.2d.generate.*` when the winner changes the mip chain
+   (B and D change no command: no rerun; C re-posts a KICK: rerun).
+   The landing pull request is the knob's own, ordered after this
+   session, not part of it.
+
+Order of the session: A first (every arm compares to it), then B, C, D.
+Cut order if the lease ends early: D, then C, then B; A's record is never
+dropped.
