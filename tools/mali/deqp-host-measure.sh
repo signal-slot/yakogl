@@ -13,6 +13,7 @@
 #
 #   tools/mali/deqp-host-measure.sh [--out DIR] [--cts DIR] [--jobs N] [--chunk N]
 #                                   [--slice DIR]... [--cases FILE] [--filter STR]
+#                                   [--refusals FILE]
 #                                   [--stage all|build|deqp|lib|run|extract]
 #
 # What it measures, and what it cannot
@@ -82,6 +83,11 @@
 #                    <program> the first 16 hex digits of the SHA-256 of
 #                    "<vs>\0<fs>" of those texts (one file pair
 #                    per distinct text). The input of tools/mali/corpus_diff.py.
+#   --refusals FILE  (extract stage) one line per measured case, sorted by case
+#                    name: "<case>\t<host refusal text, or PASS (dEQP passed it
+#                    with no refusal), CRASH exit=N, NOTRUN or OK (no refusal
+#                    on the host)>\t<file:line of the source site when the text
+#                    names one, else empty>". FILE is written outside OUT.
 #   commit           the tip, the CTS commit and the command line
 #
 # The CTS tree
@@ -118,7 +124,7 @@ usage() {
 	exit 2
 }
 
-out= cts=${DEQP_WORK:-} stage=all filter= caselist=
+out= cts=${DEQP_WORK:-} stage=all filter= caselist= refusals=
 jobs=${JOBS:-$(( $(nproc) > 1 ? $(nproc) - 1 : 1 ))}
 chunk=${CHUNK:-100}
 slices=()
@@ -131,6 +137,7 @@ while [ $# -gt 0 ]; do
 	--slice) slices+=("${2:?--slice needs a directory}"); shift 2 ;;
 	--filter) filter=${2:?--filter needs a string}; shift 2 ;;
 	--cases) caselist=$(realpath "${2:?--cases needs a file}"); shift 2 ;;
+	--refusals) refusals=$(realpath -m "${2:?--refusals needs a file}"); shift 2 ;;
 	--stage) stage=${2:?--stage needs all|build|run|extract}; shift 2 ;;
 	-h | --help) sed -n '5,108p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "$me: unknown argument '$1'" >&2; usage ;;
@@ -525,11 +532,11 @@ run_cases() {
 # ---- 4. extract ---------------------------------------------------------------
 extract() {
 	[ -f "$out/board.tsv" ] || { echo "$me: $out is not a run directory (no board.tsv)" >&2; exit 1; }
-	python3 -I - "$out" "$REPO" <<'PYEOF'
+	python3 -I - "$out" "$REPO" "$refusals" <<'PYEOF'
 import html, os, re, sys
 from collections import Counter, OrderedDict
 
-out, repo = sys.argv[1], sys.argv[2]
+out, repo, refusals_file = sys.argv[1], sys.argv[2], sys.argv[3]
 REFUSED = 'online shaderc: the code generator refused'
 # The board tools' refusal rules (tools/cts/mali-deqp-run.sh qpa_refusal and
 # mali-deqp-tally.py --per-case; keep the three equal). A link refusal of the
@@ -1053,6 +1060,21 @@ with open(os.path.join(out, 'measure.tsv'), 'w') as f:
     f.write('case\tboard_status\tboard_family\thost_status\tstage\thost_family\tshape\thost_refusal\tnext_family\n')
     for r in rows:
         f.write('\t'.join(r) + '\n')
+if refusals_file:
+    SITE = re.compile(r'[\w./+-]+\.(?:rs|c|h|cpp|py):\d+')
+    def refusal_line(r):
+        if r[3] == 'crash':
+            text = 'CRASH ' + r[7]
+        elif r[3] == 'NotRun':
+            text = 'NOTRUN'
+        elif r[7]:
+            text = r[7]
+        else:
+            text = 'PASS' if r[3] == 'Pass' else 'OK'
+        m = SITE.search(text)
+        return '%s\t%s\t%s\n' % (r[0], text.replace('\t', ' ').replace('\n', ' '), m.group(0) if m else '')
+    with open(refusals_file, 'w') as f:
+        f.writelines(refusal_line(r) for r in sorted(rows, key=lambda r: r[0]))
 with open(os.path.join(out, 'not-reproduced.tsv'), 'w') as f:
     f.write('case\tboard_status\tboard_family\treason\tboard_refusal\n')
     for r in notrep:
