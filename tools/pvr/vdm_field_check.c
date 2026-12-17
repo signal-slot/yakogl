@@ -103,7 +103,9 @@
 #include "pvr_pds_render_gen.h"
 #include "pvr_vdm_ppp_gen.h"
 
-#define PLANNED 479
+#define PLANNED 481
+#define VERTEX_PROGRAM_PROGRAMS 544u
+#define VERTEX_PROGRAM_FNV 0x9d839b5du
 
 static int checks, failures;
 
@@ -1160,6 +1162,78 @@ static void clear_stream(void)
 	      "clear stream: a misaligned index address refused, named");
 }
 
+
+/* The words of the vertex-fetch PDS program, pinned over a sweep of stream
+ * sets: 0..16 streams, per-vertex and per-instance, divisors 1, a power of
+ * two and another, with and without the id registers, a base instance and
+ * the base-to-streams flag, both SLC settings. vertex_program() zeroes only
+ * what Mesa's pvr_pds_vertex_shader() reads (the fields before `streams`
+ * and the streams it is given), not the whole 13.9 KB struct at every draw;
+ * the words must be the ones the whole-struct zeroing gave (FNV-1a over the
+ * return codes, data and code words and info fields, taken before the
+ * change). */
+static void vertex_program_words(void)
+{
+	struct pvr_pds_render_stream st[PVR_PDS_VERTEX_MAX_STREAMS];
+	uint32_t data[PVR_PDS_VERTEX_MAX_DATA_DW], code[PVR_PDS_VERTEX_MAX_CODE_DW + PVR_PDS_VERTEX_DIVIDE_CODE_DW * PVR_PDS_VERTEX_MAX_STREAMS];
+	uint32_t h = 0x811c9dc5u, programs = 0;
+	const uint32_t divisors[] = { 0, 1, 4, 3 };
+
+#define FNV(v)                                                                                     \
+	do {                                                                                       \
+		uint32_t v_ = (uint32_t)(v);                                                       \
+		for (int b_ = 0; b_ < 32; b_ += 8)                                                 \
+			h = (h ^ ((v_ >> b_) & 0xffu)) * 0x01000193u;                              \
+	} while (0)
+	for (uint32_t n = 0; n <= PVR_PDS_VERTEX_MAX_STREAMS; n++) {
+		for (uint32_t form = 0; form < 4; form++) {
+			for (uint32_t ids = 0; ids < 4; ids++) {
+				for (int slc = 0; slc < 2; slc++) {
+					struct pvr_pds_render_vertex_info vi;
+					int rc;
+
+					memset(st, 0, sizeof(st));
+					for (uint32_t i = 0; i < n; i++) {
+						st[i].address = 0x8000010000ull + i * 0x1230u;
+						st[i].stride = 4u + 4u * (i % 5u);
+						st[i].dma_size = 4u + 4u * (i % 4u);
+						st[i].dst_reg = i * 4u;
+						st[i].per_instance = form != 0 && (i & 1u);
+						st[i].divisor = divisors[form];
+					}
+					memset(data, 0xa5, sizeof(data));
+					memset(code, 0xa5, sizeof(code));
+					memset(&vi, 0, sizeof(vi));
+					rc = pvr_pds_render_vertex_program_ids_base(
+						0x1240, 8, st, n, slc, (ids & 1u) ? 64u : PVR_PDS_NO_ID_REG,
+						((ids & 1u) ? 65u : PVR_PDS_NO_ID_REG) |
+							((ids & 2u) ? PVR_PDS_ID_BASE_TO_STREAMS : 0u),
+						(ids & 2u) ? 5u : 0u, data, code, &vi);
+					FNV(rc);
+					if (rc != 0)
+						continue;
+					programs++;
+					FNV(vi.data_size_dw);
+					FNV(vi.code_size_dw);
+					FNV(vi.temps_used);
+					FNV(vi.vdm_pds_data_size_units);
+					FNV(vi.vdm_pds_temp_size_units);
+					FNV(vi.vdm_usc_unified_size_units);
+					for (uint32_t i = 0; i < vi.data_size_dw; i++)
+						FNV(data[i]);
+					for (uint32_t i = 0; i < vi.code_size_dw; i++)
+						FNV(code[i]);
+				}
+			}
+		}
+	}
+#undef FNV
+	if (programs != VERTEX_PROGRAM_PROGRAMS || h != VERTEX_PROGRAM_FNV)
+		printf("vertex_program_words: %u programs, fnv 0x%08x\n", programs, h);
+	check(programs == VERTEX_PROGRAM_PROGRAMS, "vertex PDS program sweep: the programs generated");
+	check(h == VERTEX_PROGRAM_FNV, "vertex PDS program sweep: the words of the whole-struct zeroing");
+}
+
 int main(void)
 {
 	pds_state();
@@ -1171,6 +1245,7 @@ int main(void)
 	vdm_nonsize_fields();
 	scissor_word();
 	clear_stream();
+	vertex_program_words();
 	printf("vdm_field_check: %d checks run (planned %d), %d failed\n", checks, PLANNED, failures);
 	return failures == 0 && checks == PLANNED ? 0 : 1;
 }

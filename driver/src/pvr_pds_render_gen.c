@@ -96,13 +96,21 @@ static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
    if (num_streams > PVR_PDS_VERTEX_MAX_STREAMS || vs_temps > PVR_PDS_DOUTU_MAX_TEMPS)
       return -1;
 
-   memset(&program, 0, sizeof(program));
+   /* Zero what Mesa's pvr_pds_vertex_shader() reads, not the whole struct:
+    * the fields before `streams`, and streams[0 .. num_streams) (each of its
+    * stream loops runs to num_streams, each element loop to num_elements).
+    * The struct is 13.9 KB (32 streams of 32 elements) and this runs at
+    * every draw: zeroing all of it was most of the bytes a draw hands to
+    * memset (issue #29257). */
+   memset(&program, 0, offsetof(struct pvr_pds_vertex_shader_program, streams));
    pvr_pds_setup_doutu(&program.usc_task_control, vs_usc_exec_offset, vs_temps,
                        ROGUE_PDSINST_DOUTU_SAMPLE_RATE_INSTANCE, false);
    program.num_streams = num_streams;
    for (uint32_t s = 0; s < num_streams; s++) {
       const struct pvr_pds_render_stream *st = &streams[s];
       uint32_t dma_dw = (st->dma_size + 3u) / 4u;
+
+      memset(&program.streams[s], 0, sizeof(program.streams[s]));
 
       /* The DDMAD burst size is eight bits of dwords. */
       if (dma_dw == 0 || dma_dw > PVR_ROGUE_PDSINST_DDMAD_FIELDS_BSIZE_UPPER)
@@ -166,7 +174,8 @@ static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
    if (program.data_size > PVR_PDS_VERTEX_MAX_DATA_DW ||
        program.code_size > PVR_PDS_VERTEX_MAX_CODE_DW + PVR_PDS_VERTEX_DIVIDE_CODE_DW * divided)
       return -1;
-   memset(staging, 0, sizeof(staging));
+   /* the words handed out, zeroed where the generator leaves a hole */
+   memset(staging, 0, (program.data_size + program.code_size) * sizeof(uint32_t));
    pvr_pds_vertex_shader(&program, staging, PDS_GENERATE_DATA_SEGMENT, dev_info);
    pvr_pds_vertex_shader(&program, &staging[program.data_size], PDS_GENERATE_CODE_SEGMENT,
                          dev_info);
