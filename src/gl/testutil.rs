@@ -300,6 +300,22 @@ struct Mock {
     clock: (u64, u64),
     /// Every OSAL_QUERY_DRAW_STATS report through [`MOCK_OSAL_CLOCK`].
     draw_stats: Vec<crate::draw_steps::OsalDrawStats>,
+    /// OSAL_QUERY_PMU_READ through [`MOCK_OSAL_PMU`]: a fake PMU.
+    pmu: Option<FakePmu>,
+    /// Every OSAL_QUERY_DRAW_PMU report through [`MOCK_OSAL_PMU`].
+    draw_pmu: Vec<crate::draw_steps::OsalDrawPmu>,
+}
+
+/// The counters [`TestGl::set_pmu`]'s OSAL answers: each read returns
+/// `now` and then moves counter `c` by `step * (c + 1)`, the event counters
+/// 32 bits wide as the hardware's; `flip` moves the reads to the other CPU
+/// each time (a thread that moves between cores).
+#[derive(Clone, Copy, Debug)]
+pub struct FakePmu {
+    pub now: [u64; crate::draw_steps::PMU_COUNTERS],
+    pub step: u64,
+    pub cpu: u32,
+    pub flip: bool,
 }
 
 impl Default for Mock {
@@ -354,6 +370,8 @@ impl Default for Mock {
             reclaim: false,
             clock: (0, 0),
             draw_stats: Vec::new(),
+            pmu: None,
+            draw_pmu: Vec::new(),
         }
     }
 }
@@ -1109,6 +1127,11 @@ static MOCK_OSAL: OsalOps = OsalOps {
 /// with no query at all.
 static MOCK_OSAL_CLOCK: OsalOps = OsalOps { query: Some(m_query_clock), ..MOCK_OSAL };
 
+/// [`MOCK_OSAL_CLOCK`] that also reads a fake PMU ([`TestGl::set_pmu`]): a
+/// table of its own, as the library stops asking a table that once refused
+/// the PMU (draw_steps.rs `PMU_OFF_FOR`).
+static MOCK_OSAL_PMU: OsalOps = OsalOps { query: Some(m_query_clock), ..MOCK_OSAL };
+
 /// [`MOCK_OSAL`] with a display that takes buffers ([`mock_present`]):
 /// [`TestGl::set_present_sink`] installs it, so every other test keeps the
 /// single-buffered window it was written for (EGL double-buffers a window
@@ -1123,6 +1146,38 @@ unsafe extern "C" fn m_query_clock(what: u32, out: *mut c_void, out_sz: usize) -
         // SAFETY: the library's report of the size checked above.
         let d = unsafe { *(out as *const crate::draw_steps::OsalDrawStats) };
         with_mock(|m| m.draw_stats.push(d));
+        return 0;
+    }
+    if what == crate::osal::OSAL_QUERY_PMU_READ
+        && !out.is_null()
+        && out_sz == core::mem::size_of::<crate::draw_steps::OsalPmuRead>()
+    {
+        let Some(r) = with_mock(|m| {
+            let p = m.pmu.as_mut()?;
+            let r = crate::draw_steps::OsalPmuRead { count: p.now, cpu: p.cpu, reserved: 0 };
+            for (c, v) in p.now.iter_mut().enumerate() {
+                let next = v.wrapping_add(p.step * (c as u64 + 1));
+                *v = if c == 0 { next } else { u64::from(next as u32) };
+            }
+            if p.flip {
+                p.cpu ^= 1;
+            }
+            Some(r)
+        }) else {
+            return -crate::util::ENOTSUP;
+        };
+        // SAFETY: an out-parameter of the size checked above.
+        unsafe { *(out as *mut crate::draw_steps::OsalPmuRead) = r };
+        return 0;
+    }
+    if what == crate::osal::OSAL_QUERY_DRAW_PMU
+        && !out.is_null()
+        && out_sz == core::mem::size_of::<crate::draw_steps::OsalDrawPmu>()
+        && with_mock(|m| m.pmu.is_some())
+    {
+        // SAFETY: the library's report of the size checked above.
+        let d = unsafe { *(out as *const crate::draw_steps::OsalDrawPmu) };
+        with_mock(|m| m.draw_pmu.push(d));
         return 0;
     }
     if what != crate::osal::OSAL_QUERY_CLOCK_NS || out.is_null() || out_sz != 8 {
@@ -1979,9 +2034,30 @@ impl TestGl {
     /// `start` ns and moving `step` ns a read (`None`: the OSAL has no query
     /// again, the default).
     pub fn set_clock(&self, clock: Option<(u64, u64)>) {
-        with_mock(|m| m.clock = clock.unwrap_or((0, 0)));
+        self.set_pmu(clock, None);
+    }
+
+    /// As [`TestGl::set_clock`], with a fake PMU the OSAL reads
+    /// (OSAL_QUERY_PMU_READ) and whose per-step counts it keeps
+    /// (OSAL_QUERY_DRAW_PMU); `None` takes both away again.
+    pub fn set_pmu(&self, clock: Option<(u64, u64)>, pmu: Option<FakePmu>) {
+        with_mock(|m| {
+            m.clock = clock.unwrap_or((0, 0));
+            m.pmu = pmu;
+        });
+        let ops = match (clock, pmu) {
+            (Some(_), Some(_)) => &MOCK_OSAL_PMU,
+            (Some(_), None) => &MOCK_OSAL_CLOCK,
+            _ => &MOCK_OSAL,
+        };
         // SAFETY: serialised by SERIAL (this TestGl holds it); the tables are statics.
-        unsafe { crate::osal::osal_set_ops(if clock.is_some() { &MOCK_OSAL_CLOCK } else { &MOCK_OSAL }) };
+        unsafe { crate::osal::osal_set_ops(ops) };
+    }
+
+    /// The PMU counts the OSAL received through [`TestGl::set_pmu`]'s query
+    /// since the last call.
+    pub fn draw_pmu_taken(&self) -> Vec<crate::draw_steps::OsalDrawPmu> {
+        with_mock(|m| core::mem::take(&mut m.draw_pmu))
     }
 
     /// The draw stats the OSAL received through [`TestGl::set_clock`]'s

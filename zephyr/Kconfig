@@ -501,6 +501,67 @@ config YAKOGL_DRAW_STEP_STATS
 	  two reports a draw: the route-3 cluster (about 200 draws a frame)
 	  turns it off.
 
+config YAKOGL_DRAW_STEP_PMU
+	bool "Count the CPU's PMU events in every draw step too (Cortex-A53)"
+	depends on YAKOGL_DRAW_STEP_STATS && ARM64
+	help
+	  Next to each draw step's time, the OSAL keeps the CPU's own counts
+	  for the step: cycles (PMCCNTR_EL0) and six event counters
+	  (PMEVCNTR0..5_EL0, the events below). An application reads the
+	  totals with osal_draw_pmu (src/osal/osal_internal.h, struct
+	  osal_draw_pmu). The OSAL sets the PMU up from EL1 on each CPU the
+	  first time a draw runs there; the counts of a lap that ends on
+	  another CPU are not kept (counted in `unread`).
+
+	  It needs EL1 access to the PMU: MDCR_EL3.TPM and MDCR_EL2.TPM/TPMCR
+	  clear. TF-A clears MDCR_EL3.TPM (lib/extensions/pmuv3, v2.13); on
+	  the AM62P nothing sets MDCR_EL2 before Zephyr (BL33 enters in EL2,
+	  U-Boot and Zephyr's EL2 init leave it), so it keeps the core's reset
+	  value, which traps nothing. Measurement images only: each lap costs
+	  one more OSAL query and seven register reads.
+
+if YAKOGL_DRAW_STEP_PMU
+
+config YAKOGL_DRAW_STEP_PMU_EVENT1
+	hex "PMU event of counter 1"
+	default 0x08
+	help
+	  An ARMv8 PMUv3 event number (ARM DDI 0500 Cortex-A53 TRM, table
+	  "PMU events"). Default 0x08 INST_RETIRED. 0 leaves the counter
+	  unused.
+
+config YAKOGL_DRAW_STEP_PMU_EVENT2
+	hex "PMU event of counter 2"
+	default 0x03
+	help
+	  Default 0x03 L1D_CACHE_REFILL.
+
+config YAKOGL_DRAW_STEP_PMU_EVENT3
+	hex "PMU event of counter 3"
+	default 0x17
+	help
+	  Default 0x17 L2D_CACHE_REFILL.
+
+config YAKOGL_DRAW_STEP_PMU_EVENT4
+	hex "PMU event of counter 4"
+	default 0x01
+	help
+	  Default 0x01 L1I_CACHE_REFILL.
+
+config YAKOGL_DRAW_STEP_PMU_EVENT5
+	hex "PMU event of counter 5"
+	default 0x13
+	help
+	  Default 0x13 MEM_ACCESS.
+
+config YAKOGL_DRAW_STEP_PMU_EVENT6
+	hex "PMU event of counter 6"
+	default 0x19
+	help
+	  Default 0x19 BUS_ACCESS.
+
+endif # YAKOGL_DRAW_STEP_PMU
+
 choice YAKOGL_SHADERC
 	prompt "shader back end"
 	default YAKOGL_SHADERC_ONLINE

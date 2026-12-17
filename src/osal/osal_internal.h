@@ -122,6 +122,17 @@ struct osal_v3d_cpu_of {
  * added to the OSAL's totals, which an application reads with
  * osal_draw_stats. -ENOTSUP where the OSAL keeps none. */
 #define OSAL_QUERY_DRAW_STATS 14u
+/* out = struct osal_pmu_read: the CPU's PMU counters now, read by the
+ * library at each lap of a draw step next to OSAL_QUERY_CLOCK_NS
+ * (src/core/draw_steps.rs). -ENOTSUP where the OSAL reads none (Zephyr
+ * without CONFIG_YAKOGL_DRAW_STEP_PMU, a core without PMUv3, Linux): the
+ * library then stops asking. */
+#define OSAL_QUERY_PMU_READ 21u
+/* in = struct osal_draw_pmu (passed through the out pointer): the counts one
+ * timed scope of the library had in each draw step, added to the OSAL's
+ * totals, which an application reads with osal_draw_pmu. -ENOTSUP where the
+ * OSAL keeps none. */
+#define OSAL_QUERY_DRAW_PMU 22u
 /* The Mali-G610's two (a gpu-mali OSAL only): out = struct osal_mali_gpu,
  * the device's counts, and out = struct osal_mali_heap, the tiler heap the
  * OSAL made. submit() takes a struct osal_mali_kick on that build. The Rust
@@ -177,6 +188,23 @@ struct osal_draw_stats {
 	uint64_t ns[OSAL_DRAW_STEPS];
 	uint32_t untimed; /* laps the clock could not time: not measured, not zero */
 	uint32_t reserved;
+};
+/* The PMU counters of a draw step (src/core/draw_steps.rs PMU_COUNTERS):
+ * [0] the cycle counter (PMCCNTR_EL0, 64 bits), [1..6] the event counters
+ * PMEVCNTR0..5_EL0 (32 bits: a lap's count is taken modulo 2^32). */
+#define OSAL_PMU_COUNTERS 7u
+struct osal_pmu_read {
+	uint64_t count[OSAL_PMU_COUNTERS];
+	uint32_t cpu;      /* the CPU the counters are of: a lap that ends on another is not counted */
+	uint32_t reserved;
+};
+struct osal_draw_pmu {
+	uint64_t count[OSAL_DRAW_STEPS][OSAL_PMU_COUNTERS]; /* per step, per counter */
+	/* The PMUv3 event each counter counts, as osal_draw_pmu returns it:
+	 * 0x11 (CPU_CYCLES) for [0], 0 for a counter not counted. The library's
+	 * report leaves it 0; the OSAL fills it in. */
+	uint32_t event[OSAL_PMU_COUNTERS];
+	uint32_t unread;   /* laps whose counts were not kept (other CPU at the end) */
 };
 struct osal_v3d_tfu {
 	uint32_t icfg, iia, iis, ica, iua, ioa, ios, coef0;
@@ -311,8 +339,15 @@ void yakogl_log_repeats_report(char *buf, size_t cap);
  * difference. False when nothing has been reported (no clock, or no draw
  * yet): not measured, never zero. */
 bool osal_draw_stats(uint64_t ns[OSAL_DRAW_STEPS], uint32_t *untimed);
+/* The PMU totals of the draw steps so far (OSAL_QUERY_DRAW_PMU;
+ * CONFIG_YAKOGL_DRAW_STEP_PMU, zephyr_timing.c), copied to *out with the
+ * events each counter counts. Read around a frame, as osal_draw_stats, and
+ * take the difference. False when nothing has been reported (the option off,
+ * no PMU, or no draw yet): not measured, never zero. */
+bool osal_draw_pmu(struct osal_draw_pmu *out);
 /* The answers zephyr_timing.c gives for each Zephyr OSAL's query op:
- * OSAL_QUERY_CLOCK_NS and OSAL_QUERY_DRAW_STATS; -ENOTSUP for any other. */
+ * OSAL_QUERY_CLOCK_NS, OSAL_QUERY_DRAW_STATS, OSAL_QUERY_PMU_READ and
+ * OSAL_QUERY_DRAW_PMU; -ENOTSUP for any other. */
 int osal_zephyr_timing_query(uint32_t what, void *out, size_t out_sz);
 /* One line naming this OSAL's GPU memory now, NUL-terminated into
  * buf[n]: what is allocated, the frees it holds, and how large an
