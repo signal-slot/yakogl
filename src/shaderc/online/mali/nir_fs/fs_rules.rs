@@ -277,9 +277,12 @@ impl<'s> Fs<'s> {
                 let sum = self.node(Alu::Fadd, [b, c, Val::Undef], at)?;
                 let n = self.nir.n;
                 let r = self.node(Alu::Fmul, [a, sum, Val::Undef], at)?;
-                /* after every lane's sum of the instruction ([`Fs::key`]) */
+                /* after every lane's sum of the instruction ([`Fs::key`]);
+                 * in an unrolled loop the pass is the key and the product
+                 * stands after its sum by its index (gm2_ideaslane_7's
+                 * `fmul` of the summed diffuse terms) */
                 if let Val::Lane(id, _) = r {
-                    if id as usize >= n {
+                    if id as usize >= n && self.loops == 0 {
                         self.pass[id as usize] = self.pass[id as usize].saturating_add(1);
                     }
                 }
@@ -355,9 +358,7 @@ impl<'s> Fs<'s> {
         };
         let (p, q) = (prod(x)?, prod(y)?);
         let k = |v: Val| matches!(v, Val::Const(_));
-        if p.iter().any(|&a| k(a)) && q.iter().any(|&a| k(a)) {
-            return None;
-        }
+        let both = p.iter().any(|&a| k(a)) && q.iter().any(|&a| k(a));
         /* nir_search's order (nir_search.c:660-672, :360-376): bit 0 of
          * `comb` flips the fadd's sources, bit 1 the first product's, bit
          * 2 the second's (nir_algebraic.py's pre-order comm_expr_idx); the
@@ -367,7 +368,11 @@ impl<'s> Fs<'s> {
             let (s0, s1) = if comb & 1 == 0 { (p, q) } else { (q, p) };
             let f = |v: [Val; 2], bit: u32| if comb & bit == 0 { v } else { [v[1], v[0]] };
             let ([a, b], [a2, c]) = (f(s0, 2), f(s1, 4));
-            (a == a2 && !k(a)).then_some((a, b, c))
+            /* the shared factor a constant, the others computed: the
+             * same rule (gm2_ideaslane_7's diffuse terms, `d0 * k + d1 *
+             * k`: `%105 = fadd %67, %104`, then one product by the
+             * constants) */
+            (a == a2 && if k(a) { !k(b) && !k(c) } else { !both }).then_some((a, b, c))
         })
     }
 
@@ -443,6 +448,73 @@ impl<'s> Fs<'s> {
             _ => lanes[..w].iter().position(|&x| x == v)?,
         };
         Some((lanes, i, w))
+    }
+
+    /// [`Fs::pair_lane`] for a node of an unrolled loop's pass, whose
+    /// vector instruction [`Fs::loop_lane`] names: the lanes that pass made
+    /// (gm2_ideaslane_7's `normalize` of each lamp's direction, `fmul
+    /// %61, %60.xx` of x and y and `fmul %56, %60` of z). None when the
+    /// pass did not make every lane read (one CSE'd with another pass's).
+    pub(super) fn loop_pair_lane(&self, v: Val) -> Option<([Val; 4], usize, usize)> {
+        let Val::Lane(n, _) = v else { return None };
+        let (at, mask) = *self.loop_lane.get(n as usize)?;
+        let (op, _) = self.alu_of(v)?;
+        if at == u16::MAX
+            || mask == 0
+            || self.nir.nodes[n as usize].bits != 16
+            || !matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma)
+        {
+            return None;
+        }
+        let mut w = usize::from(*self.ir_comps.get(at as usize)?).min(4);
+        let mut lanes = [Val::Undef; 4];
+        for k in 0..self.nir.n {
+            let (a, m) = self.loop_lane[k];
+            if a == at && self.pass[k] == self.pass[n as usize] {
+                for (j, l) in lanes.iter_mut().enumerate() {
+                    if m >> j & 1 != 0 {
+                        *l = Val::Lane(k as u16, 0);
+                    }
+                }
+            }
+        }
+        while w > 1 && (lanes[w - 1] == Val::Undef || !self.read(lanes[w - 1])) {
+            w -= 1;
+        }
+        let i = mask.trailing_zeros() as usize;
+        let whole = lanes[..w].iter().all(|&x| matches!(self.alu_of(x), Some((o, _)) if o == op));
+        (w > 1 && i < w && lanes[i] == v && whole).then_some((lanes, i, w))
+    }
+
+    /// An unrolled loop's pass made lane `v`'s node ([`Fs::loop_lane`]).
+    pub(super) fn in_loop(&self, v: Val) -> bool {
+        matches!(v, Val::Lane(n, _) if self.loop_lane.get(n as usize).is_some_and(|l| l.0 != u16::MAX))
+    }
+
+    /// Node `n` is both lanes of an aligned pair of a vector instruction an
+    /// unrolled loop's pass made ([`Fs::loop_lane`]): a `vec2` of its own
+    /// in Mesa, which `nir_opt_vectorize` joins with no scalar
+    /// (gm2_ideas_3's `%147 = ffma %145.xx, %146.xx, %93.xx` beside the
+    /// scalar `%148`, `%149`).
+    pub(super) fn loop_vec2(&self, n: usize) -> bool {
+        self.loop_lane.get(n).is_some_and(|&(at, m)| at != u16::MAX && (m & 3 == 3 || m & 12 == 12))
+    }
+
+    /// `v` is a sum an unrolled loop's pass made at a vector IR instruction
+    /// and no lane of its result: the factoring rule's `fadd(b, c)`
+    /// ([`Fs::op`]), one node for every lane. Under a product whose other
+    /// factor differs by lane it is a sum of two lanes
+    /// (gm2_ideaslane_7's `%144 = fadd %143.xx, %105.xx`, read whole by
+    /// `fmul %146, %144`); read `.xx` it is one lane
+    /// (`nir_opt_shrink_vectors`: `%105 = fadd %67, %104`).
+    pub(super) fn loop_vector_sum(&self, v: Val) -> Option<[Val; 2]> {
+        let Val::Lane(n, _) = v else { return None };
+        let (at, lanes) = *self.loop_lane.get(n as usize)?;
+        let wide = at != u16::MAX && lanes == 0 && self.ir_comps.get(at as usize).is_some_and(|&c| c > 1);
+        match self.alu_of(v) {
+            Some((Alu::Fadd, [a, b, _])) if wide && self.nir.nodes[n as usize].bits == 16 => Some([a, b]),
+            _ => None,
+        }
     }
 
     /// Lane `v` is a lane of a `vec3` product by a uniform's components (a

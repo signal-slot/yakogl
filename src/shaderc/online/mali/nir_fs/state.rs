@@ -82,6 +82,12 @@ pub struct Fs<'s> {
     /// loop; the outer loop's for a nested one, [`walk_passes`]): the order
     /// of a loop's nodes, which share their [`Fs::origin`] ([`Fs::key`]).
     pub(super) pass: &'s mut [u8],
+    /// Each node an unrolled loop's pass made: (its IR instruction, the
+    /// lanes of that instruction's result it is, one bit each, 0 for none);
+    /// (`u16::MAX`, 0) for a node outside a loop. The loop's nodes share
+    /// their [`Fs::origin`], so this is what still names a vector
+    /// instruction ([`walk_passes`], [`Fs::loop_pair_lane`]).
+    pub(super) loop_lane: &'s mut [(u16, u8)],
     /// Each IR instruction's place in NIR's order.
     pub(super) keys: &'s mut [u32],
     /// Each IR instruction's width (`Module::lanes_of`): a node whose

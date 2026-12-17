@@ -39,6 +39,7 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             && nd.width == 1
             && matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fmin | Alu::Fmax))
             && f.pair_lane(Val::Lane(n as u16, 0), None).is_none()
+            && !f.loop_vec2(n)
     };
     /* `minmax`: the sources of an `fmin` or `fmax`, where two lanes of
      * one varying are shared only in one aligned pair of its components

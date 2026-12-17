@@ -695,6 +695,17 @@ pub(super) fn walk_passes(
                 f.pass[id] = pass as u8;
             }
         }
+        /* the lanes of this pass's vector instructions, while the nodes
+         * still name their instruction */
+        for id in first..f.nir.n {
+            let at = usize::from(f.origin[id]);
+            let lanes = vals
+                .get(at)
+                .map_or(0, |l| (0..4).filter(|&i| l[i] == Val::Lane(id as u16, 0)).fold(0u8, |m, i| m | 1 << i));
+            if f.loop_lane[id].0 == u16::MAX {
+                f.loop_lane[id] = (at as u16, lanes);
+            }
+        }
         if flow == Flow::Break {
             return Ok(());
         }
