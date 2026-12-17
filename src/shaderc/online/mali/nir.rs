@@ -91,6 +91,7 @@ mod ir_dead;
 mod kept;
 mod kept_end;
 mod kept_head;
+mod kernel16;
 mod kj;
 mod ladder;
 mod lanes16;
@@ -123,6 +124,7 @@ mod vectorize16;
 mod walk;
 
 use self::const_mat16::vs_const_mat16;
+use self::kernel16::vs_kernel16;
 use self::{
     alu16::*, alu16u::*, chain16::*, chain_step::*, cmp16::*, ffract16::*, fp16::*, ifs::*, ir_dead::*, kept::*,
     kept_end::*, kept_head::*, kj::*, lanes16::*, mask_chain::*, mask_tree::*, model::*, model_mixed::*, ops16::*,
