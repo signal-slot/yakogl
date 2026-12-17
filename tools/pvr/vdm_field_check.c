@@ -103,7 +103,7 @@
 #include "pvr_pds_render_gen.h"
 #include "pvr_vdm_ppp_gen.h"
 
-#define PLANNED 479
+#define PLANNED 484
 
 static int checks, failures;
 
@@ -1013,10 +1013,22 @@ static void vdm_nonsize_fields(void)
 	rc = pvr_vdm_emit_index_list(dw, 6, 0x10000000000ull, 3, &why);
 	refused("INDEX_LIST address 2^40", rc, dw, 8, &why,
 		"VDMCTRL_INDEX_LIST0.index_base_addrmsb (address bits 39:32)", 256, 255, 0);
+	/* the address is a whole number of indices: B16 at any 2-byte address
+	 * (an element-buffer offset of 2 is read in place, as Mesa's pvr
+	 * writes an odd first_index), B32 at a 4-byte one; off that, refused */
 	poison(dw, 8);
+	memset(&why, 0, sizeof(why));
 	rc = pvr_vdm_emit_index_list(dw, 6, 0x50000002ull, 3, &why);
-	refused("INDEX_LIST address 0x50000002", rc, dw, 8, &why,
-		"VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits 1:0)", 2, 0, 0);
+	check(rc == 3 && dw[1] == 0x50000002u && dw[2] == 3 && dw[3] == POISON && !why.field,
+	      "INDEX_LIST: B16 address 0x50000002 accepted as it is");
+	poison(dw, 8);
+	rc = pvr_vdm_emit_index_list(dw, 6, 0x50000001ull, 3, &why);
+	refused("INDEX_LIST B16 address 0x50000001", rc, dw, 8, &why,
+		"VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bit 0, B16)", 1, 0, 0);
+	poison(dw, 8);
+	rc = pvr_vdm_emit_index_list_instanced(dw, 6, 0x50000002ull, 3, 1, 4, &why);
+	refused("INDEX_LIST B32 address 0x50000002", rc, dw, 8, &why,
+		"VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits 1:0, B32)", 2, 0, 0);
 	poison(dw, 8);
 	rc = pvr_vdm_emit_index_list_instanced(dw, 16, 0x50000000ull, 3, 4, 2, &why);
 	refused("INDEX_LIST instanced topology 16", rc, dw, 8, &why, "VDMCTRL_INDEX_LIST0.primitive_topology", 16, 15, 0);
@@ -1152,11 +1164,11 @@ static void clear_stream(void)
 	in.vs_pds_data_size_bytes = 64;
 	check(pvr_vdm_build_clear_stream(&in, out, &n, &why) == n * 4u && n > 0, "clear stream in range: built");
 	/* a non-size refusal from the index list is passed on the same way */
-	in.index_buf_dev_addr = 0x50000002u;
+	in.index_buf_dev_addr = 0x50000001u;
 	n = 99;
 	memset(&why, 0, sizeof(why));
 	check(pvr_vdm_build_clear_stream(&in, out, &n, &why) == 0 && n == 0 && why.field &&
-		      strcmp(why.field, "VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits 1:0)") == 0,
+		      strcmp(why.field, "VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bit 0, B16)") == 0,
 	      "clear stream: a misaligned index address refused, named");
 }
 

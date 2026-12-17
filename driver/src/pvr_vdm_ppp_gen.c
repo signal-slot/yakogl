@@ -788,11 +788,14 @@ static int32_t index_list(uint32_t *dw, uint32_t topology, uint64_t index_buf_de
 
    /* vdm.xml: primitive_topology [8:11]; index_base_addrmsb [0:7] shift 32
     * (the address is below 2^40); INDEX_LIST1 carries address bits 31:0
-    * with no shift. Our recipe records it 4-byte aligned
-    * (driver/docs/gpu-recipes/multidraw_stencil_recipe.md); the GL layer
-    * stages indices at other offsets, and a misaligned address is refused
-    * here rather than masked (whether the VDM reads a 2-aligned base is not
-    * measured). index_count and instance_count are 32 bits. */
+    * with no shift, so the field holds any byte address. The address must
+    * be a whole number of indices: 2-byte aligned for B16, 4-byte for B32,
+    * which is what Mesa 26.0's pvr writes (pvr_arch_cmd_buffer.c
+    * pvr_emit_vdm_index_list: the binding's offset plus first_index times
+    * the index size, unmasked; Vulkan asks the offset to be a multiple of
+    * the index size and lets first_index be odd). An address off that is
+    * refused here, never masked. index_count and instance_count are 32
+    * bits. */
    if (why)
       why->field = 0;
    /* an index size the list has no B16/B32 for (B8 is not handed over) */
@@ -804,8 +807,10 @@ static int32_t index_list(uint32_t *dw, uint32_t topology, uint64_t index_buf_de
        (indexed &&
         (!pvr_field_fits(why, "VDMCTRL_INDEX_LIST0.index_base_addrmsb (address bits 39:32)",
                          index_buf_dev_addr >> 32, 8, 0) ||
-         !pvr_addr_aligned(why, "VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits 1:0)",
-                           index_buf_dev_addr, 2))))
+         !pvr_addr_aligned(why,
+                           index_size == 4u ? "VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits 1:0, B32)"
+                                            : "VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bit 0, B16)",
+                           index_buf_dev_addr, index_size == 4u ? 2u : 1u))))
       return PVR_VDM_FIELD_REFUSED;
    /* Indexed draws use the on-silicon-proven encoding (the DDK
     * rgx_triangle_test's INDEX_LIST0 0x78020680): u16 indices, address and

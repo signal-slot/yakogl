@@ -47,7 +47,7 @@ same-state and state-change cases.
   index_count_present[27]; index_instance_count_present[26]; index_offset_present[25];
   start_present[24]; index_size[17:18] (B8=0/B16=1/B32=2); primitive_topology[8:11];
   index_base_addrmsb[0:7] (addr>>32).
-- `INDEX_LIST1` (`:222-224`): index_base_addrlsb[0:31] (VA low 32 bits, 4-byte aligned).
+- `INDEX_LIST1` (`:222-224`): index_base_addrlsb[0:31] (VA low 32 bits, no shift: a whole number of indices, 2-byte aligned for B16 and 4-byte for B32, as Mesa's pvr writes it).
 - `INDEX_LIST2` (`:226-228`): index_count[0:31].
 - `INDEX_LIST3` (`:230-232`): instance_count (= instanceCount-1; only if bit26).
 - `INDEX_LIST4` (`:234-236`): index_offset[0:31] (base-vertex add; only if bit25).
