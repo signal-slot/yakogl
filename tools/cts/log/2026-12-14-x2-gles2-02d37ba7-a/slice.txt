@@ -7,4 +7,5 @@ commit=02d37ba7ae21055072534117c9e2a5e0a520c7da
 date=2026-12-14
 result=cases
 listed=notpass
+variant=uboot-mmc
 scope=entries 1-15 (selectors 0-14) of tools/cts/imx8mp-full-tree.txt, booted by U-Boot from the eMMC (uboot-mmc), measured on the Armadillo-X2
