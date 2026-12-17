@@ -49,10 +49,15 @@ const LOWERED: &[&str] = &[
      * matrices folded at fp16, each product and sum rounded (nir_fs.rs
      * `walk_nodes`' `Ffma` arm of three constants). */
     "ob_matmul_const_mat4",
+    /* Plan #494 fix-fsopform-cmp-int: the fp32 product of a varying's lane
+     * and an int uniform's float (`d.z * float(f)`), here with every
+     * varying a constant of the vertex shader, so the link folds the
+     * colour. */
+    "ip_sconv_comb19",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["two_rnd_tex112"];
+const DIFFERS: &[&str] = &["two_rnd_tex112", "ip_sconv_frag19"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -65,6 +70,8 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("ho_inter_39", 8),
     ("ho_rnd_expr89", 10),
     ("if_inter_21", 8),
+    ("ip_sconv_comb19", 7),
+    ("ip_sconv_frag19", 12),
     ("ma_inter_25", 12),
     ("ma_inter_95", 9),
     ("ma_rnd_expr3", 12),
@@ -401,6 +408,30 @@ fn two_rnd_tex112() {
 #[ignore = "refused as a gap; checked by contract"]
 fn x2_exp2_vec4() {
     assert_matches("x2_exp2_vec4");
+}
+
+/// `shaders.random.scalar_conversion.fragment.19`: `d * vec4(-0.0, c, b,
+/// int(a))` of an `int b = f * e` (`f` an int uniform): the z lane is the
+/// fp32 product of the varying's lane as loaded and the uniform's float
+/// (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^, r0^, 0x0.neg`), narrowed
+/// alone beside `d.w` (`nir_fs/lane_tree.rs` `word_by_int`). Shape IP. It
+/// compiles with Mesa's operations in another order: `d.w` is narrowed
+/// at the load, before the product, where Mesa narrows it after the
+/// product, and the word is packed after ATEST, where Mesa packs it
+/// before (11 words to Mesa's 12, which has one more `MOV.i32`).
+#[test]
+#[ignore = "differs: d.w narrowed before the product, the word packed after ATEST (11 words, Mesa 12)"]
+fn ip_sconv_frag19() {
+    assert_matches("ip_sconv_frag19");
+}
+
+/// `shaders.random.scalar_conversion.combined.19`: the same fragment
+/// shader behind a vertex shader that writes both varyings as constants,
+/// so the link folds the product's varying lane and the colour is two
+/// constant words. Shape IP.
+#[test]
+fn ip_sconv_comb19() {
+    assert_matches("ip_sconv_comb19");
 }
 
 /// The words of `region` in an expect.json, or None when the region is

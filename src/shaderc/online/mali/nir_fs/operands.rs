@@ -176,11 +176,11 @@ pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PA
         )
         | P::Op(..) => val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?,
         /* an int uniform's float alone is made at the colour's store, after
-         * the operations ([`select`]); an operation that reads it (a lone
-         * product `d.z * float(f)`, deqp_defects_irindex_cmp19 and _basic77)
-         * is a form no fp16 reference draws: Mesa keeps that product fp32
+         * the operations ([`select`]); an fp16 operation that reads it is a
+         * form no reference draws: Mesa keeps a product with it fp32
          * (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^, r0^, 0x0.neg`, then
-         * the narrowing) */
+         * the narrowing), which [`op`] builds for a varying's lane as
+         * loaded (deqp_defects_irindex_cmp19) */
         P::Leaf(Leaf::IntLane { .. }) => val[x as usize].ok_or(MaliError::FsOperandForm)?,
         P::Leaf(Leaf::WideLane { .. }) => val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(Swz::H00),
         /* an fp32 operation on a uniform's word is made at the colour's
@@ -266,6 +266,25 @@ pub(super) fn op(
     {
         let s = [operand(pr, srcs[0], lv, val)?, operand(pr, srcs[1], lv, val)?];
         val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: a, bits: 32, width: 1 }, &s)?));
+        return Ok(());
+    }
+    /* the fp32 product of a load's word and an int uniform's float
+     * ([`lane_tree`]'s arm of [`Leaf::Word`] by [`Leaf::IntLane`]): the
+     * conversion, the product of the two in its order, and the product
+     * narrowed alone (deqp_defects_irindex_cmp19) */
+    if let (Alu::Fmul, [P::Leaf(Leaf::Word { .. }), P::Leaf(Leaf::IntLane { base, comp })])
+    | (Alu::Fmul, [P::Leaf(Leaf::IntLane { base, comp }), P::Leaf(Leaf::Word { .. })]) =
+        (a, [pr.nodes[srcs[0] as usize], pr.nodes[srcs[1] as usize]])
+    {
+        let i = Src::ssa(row(p, rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &[Src::of(Idx::Ubo { base, comp })])?);
+        let mut s = [i; 2];
+        for (d, n) in s.iter_mut().zip(srcs) {
+            if let P::Leaf(Leaf::Word { .. }) = pr.nodes[n as usize] {
+                *d = operand(pr, n, lv, val)?;
+            }
+        }
+        let m = Src::ssa(row(p, rows, Row { op: Alu::Fmul, bits: 32, width: 1 }, &s)?);
+        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[m])?));
         return Ok(());
     }
     /* `exp2` of a load's two fp32 words ([`Leaf::Raw`]): each lane's
