@@ -88,8 +88,9 @@ check kernel-name 0 "$p" --pin "$t/pin" --firmware "$t/fw" --kernel yakogl.bin -
 eq "kernel= follows --kernel" "$(grep '^kernel=' "$t/out2/config.txt")" kernel=yakogl.bin
 eq "renamed file present" "$(ls "$t/out2" | tr '\n' ' ')" "bcm2712-rpi-5-b.dtb config.txt yakogl.bin "
 
-# the same lines board.sh writes for the Pi 4 differ only by arm_64bit
-eq "pi4 lines" "$(. "$here/boot-config.sh"; rpi_boot_config pi4 zephyr.bin | tr '\n' ' ')" "[all] kernel=zephyr.bin arm_64bit=1 enable_uart=1 uart_2ndstage=1 "
+# the same lines board.sh writes for the Pi 4 differ only by arm_64bit and
+# arm_boost (Linux's 1.8 GHz limit, #29110)
+eq "pi4 lines" "$(. "$here/boot-config.sh"; rpi_boot_config pi4 zephyr.bin | tr '\n' ' ')" "[all] kernel=zephyr.bin arm_64bit=1 arm_boost=1 enable_uart=1 uart_2ndstage=1 "
 
 check refuse-stock-kernel 1 "$p" --pin "$t/pin" --firmware "$t/fw" --kernel kernel_2712.img --out "$t/o3" "$t/zephyr.bin"
 check refuse-not-image 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o4" "$t/notimage.bin"

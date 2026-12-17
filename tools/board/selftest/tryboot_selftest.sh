@@ -45,11 +45,11 @@ check "pi4 bridge and device runs: nothing written on the host, no stub ran" eva
 # record measured on the reTerminal (CM4), and no host, address or console
 # path in its output (scrubbed as the pi5's)
 out=$(dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
-check "reterminal run: rc 0, the pi4 tryboot path with the reTerminal's facts (no stock tryboot.txt: the rm -f undo, no backup; the USB-disk check; 420/300 s; tryboot.txt printed; board_measured)" \
+check "reterminal run: rc 0, the pi4 tryboot path with the reTerminal's facts (no stock tryboot.txt: the rm -f undo, no backup; the USB-disk check; 420/300 s; tryboot.txt printed, no arm_boost; board_measured)" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -qF "UNDO, from Linux (if the run stops before its clean-up): sudo rm -f /boot/firmware/yakogl-reterminal.bin /boot/firmware/tryboot.txt" &&
           ! hs "$out" | grep -q "tryboot.txt.yk-orig /boot/firmware/tryboot.txt &&" && ! hs "$out" | grep -qF "sudo cp -p /boot/firmware/tryboot.txt" &&
           hs "$out" | grep -qF "DRY board\$ lsblk -dnro TRAN 2>/dev/null | grep -cx usb; true" && hs "$out" | grep -q "df -B1 --output=avail /boot/firmware" &&
-          hs "$out" | grep -qF "    kernel=yakogl-reterminal.bin" && hs "$out" | grep -qF "    arm_64bit=1" && ! hs "$out" | grep -q "hdmi_timings" &&
+          hs "$out" | grep -qF "    kernel=yakogl-reterminal.bin" && hs "$out" | grep -qF "    arm_64bit=1" && ! hs "$out" | grep -q "hdmi_timings" && ! hs "$out" | grep -q "arm_boost" &&
           hs "$out" | grep -qF "sudo reboot \"0 tryboot\"" && hs "$out" | grep -q "<= 420 s; then 5 s more" && hs "$out" | grep -q "<= 300 s more" &&
           hs "$out" | grep -qF "meta.txt: board_measured=reTerminal (CM4: Compute Module 4, BCM2711, V3D 4.2)" &&
           hs "$out" | grep -q "^board.sh reterminal: reterminal: measured on the reTerminal (CM4" &&
@@ -125,8 +125,8 @@ evalb "$(bsrc | sed -n '/^pi4_config() {/,/^}/p')"
 evalb "$(sed -n '/^rpi_boot_config() {/,/^}/p' "$HERE/rpi5/boot-config.sh")"
 BOARD=pi4
 BOARD_HDMI_TIMINGS="1920 1 50 44 50 720 1 10 20 50 0 0 0 60 0 99070000 1"
-check "pi4_config: [all], the kernel, arm_64bit, the UART, and the panel's hdmi lines when set" \
-    eval '[ "$(pi4_config k.bin | tr "\n" "|")" = "[all]|kernel=k.bin|arm_64bit=1|enable_uart=1|uart_2ndstage=1|hdmi_group=2|hdmi_mode=87|hdmi_timings=1920 1 50 44 50 720 1 10 20 50 0 0 0 60 0 99070000 1|" ]'
+check "pi4_config: [all], the kernel, arm_64bit, arm_boost (Linux's 1.8 GHz limit), the UART, and the panel's hdmi lines when set" \
+    eval '[ "$(pi4_config k.bin | tr "\n" "|")" = "[all]|kernel=k.bin|arm_64bit=1|arm_boost=1|enable_uart=1|uart_2ndstage=1|hdmi_group=2|hdmi_mode=87|hdmi_timings=1920 1 50 44 50 720 1 10 20 50 0 0 0 60 0 99070000 1|" ]'
 out=$(dry pi4 nodefault 2>&1)
 rc=$?
 check "pi4 nodefault: config-linux.txt put back as config.txt, the image removed" \
