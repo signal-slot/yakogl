@@ -89,10 +89,15 @@ fn blur(file: &str, radius: i32, sigma: f64, horizontal: bool, step: f64, tilt: 
     format!("{MACROS}{FPREC}{c}{}", file.replace("$CONVOLUTION$", &ss))
 }
 
-/// (name, stage, ours: instructions and temps); etna_shc's in the comment
+/// (name, stage, ours: instructions and temps); etna_shc's in the comment.
+/// terrain.frag was 75 before `dead_branch` (issue #29232): the two light
+/// sums start at zero and get one light added, and the pass now reads each
+/// start as the constant 0. Those two reads are all it changes; the back
+/// end's own folds take the 4 instructions from there (one fewer than
+/// etna's).
 const GLMARK2: [(&str, u32, u32, u32); 10] = [
     ("terrain.vert", SHC_STAGE_VERTEX, 40, 9),     // etna 39, 9
-    ("terrain.frag", SHC_STAGE_FRAGMENT, 75, 11),  // etna 72, 11
+    ("terrain.frag", SHC_STAGE_FRAGMENT, 71, 11),  // etna 72, 11
     ("tilt_h.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("tilt_v.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("bloom_h.frag", SHC_STAGE_FRAGMENT, 16, 5),   // etna 24, 5
@@ -105,8 +110,10 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 
 /// The noise height map, `terrain-noise.frag` (4 calls of `snoise`; glmark2's
 /// hash `terrain-1637be2eef2e8a5e`), as `ShaderSource` hands it over: instructions
-/// and temporaries. etna_shc 414, 12.
-const NOISE: (u32, u32) = (455, 13);
+/// and temporaries. etna_shc 414, 12. It was 455 before `dead_branch`
+/// (issue #29232): two slots are now read as the constants stored in them,
+/// the sum `surface3` starts at zero and the constant vector `snoise` reads.
+const NOISE: (u32, u32) = (454, 13);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {

@@ -17987,13 +17987,16 @@ mod powervr_word_pins {
         .expect("the scratch arena is free")
     }
 
+    /// The same groups as main's in another order since the front end
+    /// reads the `const` slot `E` as its constant (`dead_branch`, issue
+    /// #29232): the exponent's immediate is made where it is used.
     #[test]
     fn pow_of_a_const_exponent_compiles_to_main_s_words() {
         let src = "attribute highp vec4 p; attribute mediump vec4 a; attribute highp vec4 h; varying highp vec4 v; \
                    const mediump float E = 0.1; void main(){ gl_Position = p; v = vec4(pow(a.x, E)); }";
         assert_eq!(
             words(src),
-            "86924013cdcccc3d000040ff35820087840400000041348200824100004235820040c0a2000041ff3482008341000040\
+            "35820087840400000040348200824000004186924013cdcccc3d000040ff35820040c0a1000042ff3482008342000040\
              55a0060800800400003055a0000804c00000003055a0000805c00000003055a0000806c00000003058a0000807c00000\
              0030f3ffffffffff44a08005000000ff030001080000"
         );

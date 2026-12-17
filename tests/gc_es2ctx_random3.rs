@@ -460,6 +460,13 @@ fn random3_links_in_an_es2_context() {
 /// The count behind the link: the vertex constant file, uniforms and
 /// literals, is at most the 320 registers the two stages share (217 since
 /// this fix; 275 before 6e498505, 461 after it).
+///
+/// 218 since `dead_branch` (issue #29232): each `compare_bvecN(u, bvecN(..))`
+/// passes a literal bvec, its slot is now read as that constant, and the
+/// `==` reads it from the file, so the file holds a true word (all ones)
+/// and a false word: one register more. The vertex program is 127
+/// instructions shorter for it (2,616 to 2,489): the slot stores and loads
+/// are gone.
 #[test]
 fn random3_vertex_constant_file_fits_the_gc7000_file() {
     let _g = context();
@@ -467,7 +474,7 @@ fn random3_vertex_constant_file_fits_the_gc7000_file() {
     let mut fs = compile(SHC_STAGE_FRAGMENT, FS);
     let (v, f) = (constant_registers(&vs), constant_registers(&fs));
     assert!(v + f <= GC_NUM_CONSTANTS, "vertex {v} + fragment {f} constant registers, past {GC_NUM_CONSTANTS}");
-    assert!(v <= 217, "vertex {v} constant registers: the literals no longer pack four to a register");
+    assert!(v <= 218, "vertex {v} constant registers: the literals no longer pack four to a register");
     let mut log = [0 as c_char; 1024];
     let link = yakogl::shaderc::online::SHC_ONLINE.link.expect("the online back end links");
     // SAFETY: two compiled stages and a log of the size announced.

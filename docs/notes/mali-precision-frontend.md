@@ -158,6 +158,7 @@ ones (then `has_prec` is false and every answer is `Unknown`).
 | PowerVR `abi` | `powervr/abi.rs:227`, `:375` | instructions replaced, tables kept as they were (`has_prec` false when the length moved) | no |
 | Vivante `wide128` | `vivante/wide128.rs:446-455` | dropped | no |
 | Vivante `int_tex` | `vivante/int_tex.rs:44` | instructions replaced, tables kept | no |
+| `dead_branch::fold` | `dead_branch.rs` | instructions replaced (a folded value by its constant, an unreached one by a constant 0, same ids), tables kept | no (PowerVR, Vivante, V3D) |
 
 What happens after the drop: the readers in `mali/nir.rs` test
 `prec_of(..) == Prec::Medium` (`:3321`, `:3358-3359`, `:3467`, `:3626`,
