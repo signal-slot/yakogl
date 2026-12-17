@@ -85,6 +85,7 @@ use super::ffi::*;
 use super::internal::*;
 use super::texture::{self as tex_lod, TexLod};
 use crate::backend::*;
+use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Parked, Plane, DEPTH, STENCIL};
 use crate::gl::context::{one_wide_level_pitch, pot_level_side, CAP_MIP_LEVELS};
 use crate::osal::render::*;
@@ -8466,6 +8467,9 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
     let staged = d.ds_persist && (p.b.ds_stage.holds(d.depth_id) || p.b.ds_stage.holds(d.stencil_id));
     let seeds = (!d.depth_texels.is_null() || staged) && d.ds_persist;
     let ends = |b: &Backend| b.frame_open && (seeds || frame_ends_here(b, d, any_clear));
+    /* each part below is a step of draw_steps.rs; record_draw times its
+     * own parts, and what no lap names is BackRest */
+    let mut clock = Timer::start();
 
     /* a frame this draw opens needs its depth/stencil buffers: made room
      * for, or the draw is refused before anything is recorded */
@@ -8475,12 +8479,14 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
             return rc;
         }
     }
+    clock.lap(Step::BackDs);
     if ends(&p.b) {
         let rc = flush(p);
         if rc != 0 {
             return public_rc(rc);
         }
     }
+    clock.lap(Step::BackFrame);
     /* the frame's depth/stencil (found now for a frame this draw opens), the
      * texels it starts from, and the refusal of a draw that uses one it
      * cannot keep, before the frame takes anything from the draw */
@@ -8498,6 +8504,7 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
     if rc != 0 {
         return rc;
     }
+    clock.lap(Step::BackDs);
     /* A program that writes gl_FragDepth drawn to a target with no colour
      * attachment: Mesa's pvr runs it by clearing the job's z-only render
      * (`pvr_arch_cmd_buffer.c` :1689 `job->z_only_render = ... &&
@@ -8542,6 +8549,7 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
                 record_frame_quad(p, d, false, has_ds && d.do_clear_depth, has_ds && d.do_clear_stencil, clear_float);
         }
     }
+    clock.lap(Step::BackFrame);
 
     let writes = ds_retention::draw_writes(d);
     p.b.frame_wrote = [p.b.frame_wrote[DEPTH] || writes[DEPTH], p.b.frame_wrote[STENCIL] || writes[STENCIL]];
@@ -8565,7 +8573,21 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
         glog_once!("pvr_backend: malformed draw ({} attributes, {} indices)", d.num_attribs, d.index_count);
         return -EINVAL;
     }
-    public_rc(draw_sized(p, d))
+    let rc = public_rc(draw_sized(p, d));
+    clock.lap(Step::BackRest);
+    rc
+}
+
+/// A frame split in the middle of a draw: the open frame submitted and the
+/// next one begun for `d`, timed as [`Step::BackFrame`].
+fn split_frame(p: &mut Pvr, d: &GlesDraw) -> i32 {
+    let mut clock = Timer::start();
+    let rc = flush(p);
+    if rc == 0 {
+        frame_begin(p, d);
+    }
+    clock.lap(Step::BackFrame);
+    rc
 }
 
 /* ------------------------------------------------------------------------- *
@@ -9188,12 +9210,11 @@ fn draw_sized(p: &mut Pvr, d: &GlesDraw) -> i32 {
     cont.do_clear_stencil = false;
     if p.b.ndraws > 0 {
         /* finish what is tiled first */
-        let rc = flush(p);
+        let rc = split_frame(p, &cont);
         if rc != 0 {
             return rc;
         }
         p.b.splits_total = p.b.splits_total.wrapping_add(1);
-        frame_begin(p, &cont);
     }
     /* A shader that reads gl_InstanceID gets each chunk's first instance as
      * the vertex fetch's base (GlesDraw::instance_id, Mesa's
@@ -9231,11 +9252,10 @@ fn draw_sized(p: &mut Pvr, d: &GlesDraw) -> i32 {
         p.b.prims = p.b.prims.saturating_add(n.saturating_mul(per));
         first += n;
         if first < inst {
-            let rc = flush(p);
+            let rc = split_frame(p, &dd);
             if rc != 0 {
                 return rc;
             }
-            frame_begin(p, &dd);
         }
     }
     0
@@ -9578,20 +9598,18 @@ fn draw_part(p: &mut Pvr, d: &GlesDraw, first: u32, count: u32, win: Option<(u32
             || p.b.gen.bump.saturating_add(GEN_PER_DRAW_MAX) as usize > p.b.gen.mem.size
             || p.b.vdm_dw.saturating_add(VDM_PER_DRAW_MAX).saturating_mul(4) > VDM_STREAM_BYTES)
     {
-        let rc = flush(p);
+        let rc = split_frame(p, d);
         if rc != 0 {
             return rc;
         }
-        frame_begin(p, d);
     }
     let mut rc = record_draw_txn(&mut p.b, &mut p.scratch, d, first, count, win);
     if rc == -EFRAME_FULL && p.b.ndraws > p.b.frame_quads {
         /* the frame's earlier draws took the room: a fresh frame has it */
-        rc = flush(p);
+        rc = split_frame(p, d);
         if rc != 0 {
             return rc;
         }
-        frame_begin(p, d);
         rc = record_draw_txn(&mut p.b, &mut p.scratch, d, first, count, win);
     }
     if rc == -EFRAME_FULL && !p.b.warned_big {
@@ -9957,6 +9975,8 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         return 0;
     }
     let mut rc: i32;
+    /* each part below is a step of draw_steps.rs (draw_one laps the rest) */
+    let mut clock = Timer::start();
 
     /* ---- topology ---- */
     let (topology, objtype) = match d.prim {
@@ -10307,6 +10327,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
     if rc != 0 {
         return rc;
     }
+    clock.lap(Step::BackVertex);
 
     /* The kick-USC and coefficient programs depend on the fragment program
      * and the sample rate, not on the draw: a frame generates each once and
@@ -10476,6 +10497,8 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         }
     }
 
+    clock.lap(Step::BackEmit);
+
     /* ---- common-store DMA PDS: texture+sampler state and/or FS uniforms ---- */
     let mut nkicks = 0usize;
     let mut shared_dw = 0u32;
@@ -10501,6 +10524,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             shared_dw += desc_dw;
         }
     }
+    clock.lap(Step::BackTextures);
     let fs_ubo = ubo_pairs(fs);
     let fs_ubo_off1 = fs_ubo.off1;
     let fs_ubos = &d.fs_ubos[..usize::from(d.num_fs_ubos).min(GLES_MAX_STAGE_UBOS)];
@@ -10715,6 +10739,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         t_pds_data = b.bg_dma_data_off;
         t_pds_code = b.bg_dma_code_off;
     }
+    clock.lap(Step::BackUniforms);
 
     /* ---- PPP state block ---- */
     let mut fi = PvrPppFragInputs::ZERO;
@@ -11123,6 +11148,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         );
         dump_words("ppp", &s.ppp[..ppp_n as usize]);
     }
+    clock.lap(Step::BackEmit);
 
     /* ---- vertex uniforms: a DOUTD program the VDM runs on a PDS state
      * update, filling the VS's shared registers (sh0..) from the block ---- */
@@ -11150,6 +11176,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         if build_desc_block(b, Some(vs), vs_textures, &mut vdesc_gpu, &mut vdesc_dw) != 0 {
             return -ENOMEM;
         }
+        clock.lap(Step::BackTextures);
         if vdesc_dw != 0 {
             vk[nvk] = PvrPdsDmaKick { address: vdesc_gpu, dwords: vdesc_dw, dest_offset: vs_shared_dw };
             nvk += 1;
@@ -11240,6 +11267,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
                 dump_words("vs_uni_block", blk);
             }
         }
+        clock.lap(Step::BackUniforms);
     }
 
     /* ---- VDM stream: [PDS state,] PPP state, VDM state, index list(s) ---- */
@@ -11335,6 +11363,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
     }
     b.dbg_draws_left = b.dbg_draws_left.saturating_sub(1);
     b.ndraws += 1;
+    clock.lap(Step::BackEmit);
     0
 }
 

@@ -605,12 +605,18 @@ fn a_gc_draw_reports_each_of_its_parts_under_its_step() {
     assert_eq!(got.len(), 1, "one report for one draw: {got:?}");
     let r = got[0];
     assert_eq!(r.untimed, 0);
-    /* GcRest: before the surface, before the tiled copies, at the end;
-     * GcEmit: the (absent) clear and the draw; GcUniforms: the blocks and
-     * the UBO copies; GcVertex: the vertex input and the indices */
-    for (s, laps) in
-        [(GcRest, 3), (GcDs, 1), (GcTiledCopy, 1), (GcFrame, 1), (GcUniforms, 2), (GcVertex, 2), (GcEmit, 2)]
-    {
+    /* BackRest: before the surface, before the tiled copies, at the end;
+     * BackEmit: the (absent) clear and the draw; BackUniforms: the blocks
+     * and the UBO copies; BackVertex: the vertex input and the indices */
+    for (s, laps) in [
+        (BackRest, 3),
+        (BackDs, 1),
+        (BackTextures, 1),
+        (BackFrame, 1),
+        (BackUniforms, 2),
+        (BackVertex, 2),
+        (BackEmit, 2),
+    ] {
         assert_eq!(r.ns[s as usize], laps * 1000, "{s:?}: {r:?}");
     }
     for s in [GlProgram, GlUniforms, GlAttribs, GlTextures, GlState] {

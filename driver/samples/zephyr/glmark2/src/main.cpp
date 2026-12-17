@@ -1535,13 +1535,14 @@ private:
     }
 
     /* The library's draw steps over the scene's frames (src/core/draw_steps.rs
-     * Step order; the GC7000's own steps are 0 on the other GPUs). */
+     * Step order; the back end's steps are 0 on a GPU whose back end times
+     * none: the V3D and the Mali). */
     void print_steps()
     {
         static_assert(OSAL_DRAW_STEPS == 12u, "a name for each step of src/core/draw_steps.rs");
         static const char *const name[OSAL_DRAW_STEPS] = {
-            "program", "uniforms", "attribs", "textures", "state", "gc rest",
-            "gc ds", "gc tiled copy", "gc frame", "gc uniforms", "gc vertex", "gc emit",
+            "program", "uniforms", "attribs", "textures", "state", "back rest",
+            "back ds", "back textures", "back frame", "back uniforms", "back vertex", "back emit",
         };
         const FrameCost &c = s_cost;
         if (c.frames == 0) {
