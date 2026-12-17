@@ -41,6 +41,11 @@
 #            reused with it. The i.MX8MP rows are built for the Verdin i.MX8MP,
 #            which is away: run i.MX8MP images on the Armadillo-X2 (the x2
 #            names of tools/cts/board-stage.sh).
+# PVR_ARM_CONF=<file> (environment, am62p only; set by tools/cts/board-stage.sh
+#            am62p common from PVR_ARM): an absolute path to an overlay conf
+#            (Kconfig lines) added to the glmark2 and gl_test rows'
+#            -DEXTRA_CONF_FILE (after msaa-fbo.conf on gl_test, ';' between).
+#            Unset or empty: the commands are exactly as without it.
 # --dry-run  print "<LABEL> <sample> <cmake arguments>" per row and build nothing
 #            (needs none of the environment below). For a row whose build
 #            directory exists it adds "<LABEL>: existing <dir>: reuse|other|
@@ -111,6 +116,7 @@ if [ "${1:-}" = --place-fw-blob ]; then
     exit 0
 fi
 DRY=0 CASES= PIPE=0
+PVR_ARM_CONF=${PVR_ARM_CONF:-}
 while [ $# -gt 0 ]; do
     case "$1" in
     --dry-run) DRY=1; shift ;;
@@ -121,10 +127,12 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
+[ -z "$PVR_ARM_CONF" ] || [[ $PVR_ARM_CONF == /* && $PVR_ARM_CONF != *[\;\ ]* ]] || die "PVR_ARM_CONF must be an absolute path without spaces or ';': $PVR_ARM_CONF"
 [ -z "$CASES" ] || [[ $CASES =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cases takes comma-separated case numbers, not '$CASES'"
 [ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|reterminal|pi5|imx8mp> <table> <img-dir> [LABEL...]"
 BOARD=$1 TABLE=$2 OUT=$3
 shift 3
+[ -z "$PVR_ARM_CONF" ] || [ "$BOARD" = am62p ] || die "PVR_ARM_CONF is for the am62p only"
 case "$BOARD" in
 am62p)
     ZBOARD=verdin_am62p/am62p54/a53
@@ -174,9 +182,12 @@ row_args() {
     ARGS=("-DYAKOGL_DIR=$REPO" "${ARM[@]}")
     if [ "$PIPE" = 1 ]; then ARGS+=("-DEXTRA_CFLAGS=-pipe"); fi
     case "$1" in
-    glmark2) SAMPLE=glmark2; ARGS+=("-DGLMARK2_SRC=${GLMARK2_SRC:-<GLMARK2_SRC>}") ;;
+    glmark2) SAMPLE=glmark2; ARGS+=("-DGLMARK2_SRC=${GLMARK2_SRC:-<GLMARK2_SRC>}")
+        [ -z "$PVR_ARM_CONF" ] || ARGS+=("-DEXTRA_CONF_FILE=$PVR_ARM_CONF") ;;
     gl_test) SAMPLE=gl_test
-        [ "${MSAA_FBO:-}" != 1 ] || ARGS+=("-DEXTRA_CONF_FILE=msaa-fbo.conf")
+        if [ "${MSAA_FBO:-}" = 1 ] && [ -n "$PVR_ARM_CONF" ]; then ARGS+=("-DEXTRA_CONF_FILE=msaa-fbo.conf;$PVR_ARM_CONF")
+        elif [ "${MSAA_FBO:-}" = 1 ]; then ARGS+=("-DEXTRA_CONF_FILE=msaa-fbo.conf")
+        elif [ -n "$PVR_ARM_CONF" ]; then ARGS+=("-DEXTRA_CONF_FILE=$PVR_ARM_CONF"); fi
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;

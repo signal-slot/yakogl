@@ -160,6 +160,18 @@
 #                     images run on the Armadillo-X2 (x2) while the Verdin
 #                     i.MX8MP is away. The multisample dEQP filters:
 #                     tools/cts/msaa-gles3-tree.txt.
+#   PVR_ARM='<suffix>:CONFIG_A=y,CONFIG_B=10'  (am62p common only; refused for any
+#                     other board or set): a glmark2/gl_test arm at one commit.
+#                     The values are written to the overlay conf
+#                     build/common/am62p-<sha8>-<suffix>.conf and passed as
+#                     -DEXTRA_CONF_FILE (absolute path, after msaa-fbo.conf on
+#                     gl_test) to both images (common-images.sh's PVR_ARM_CONF).
+#                     The suffix (lower case, digits, '-') names the build
+#                     directory build/common/am62p-<sha8>-<suffix>, the record
+#                     records/am62p/common-<sha8>-<suffix> (so the slice is
+#                     <date>-am62p-glmark2-<sha8>-<suffix>) and its
+#                     stage-notes.txt; two arms never mix. Values: y, n, a number
+#                     or a hex number. Unset: every command is the one without it.
 #   BOARD_STAGE_DRY_RUN=1  print the commands, the rows and the directories,
 #                     build and run nothing (needs no deps layout or board);
 #                     it also names the directory a killed run's stale
@@ -400,6 +412,28 @@ fi
 cd "$(git rev-parse --show-toplevel)" || die "not in the repository"
 H8=$(git rev-parse --short=8 HEAD)
 
+# PVR_ARM (am62p common): '<suffix>:CONFIG_A=y,CONFIG_B=10', the arm of a
+# glmark2/gl_test build at one commit (header). COMMON_BUILD and COMMON_REC
+# are the directories of the common set; with an arm both carry -<suffix>.
+# ARM_CONF is the overlay conf, written by the real run, printed by the dry run.
+COMMON_BUILD=build/common/$board-$H8 COMMON_REC=records/$board/common-$H8
+ARM_CONF= ARM_SUFFIX= ARM_LINES=()
+if [ -n "${PVR_ARM:-}" ]; then
+    [ "$board:$what" = am62p:common ] || die "PVR_ARM is for 'am62p common' only, not $board $what"
+    ARM_SUFFIX=${PVR_ARM%%:*}
+    [[ $PVR_ARM == *:* && $ARM_SUFFIX =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "PVR_ARM must be '<suffix>:CONFIG_A=y,CONFIG_B=10' with a suffix of lower case letters, digits and '-', not '$PVR_ARM'"
+    ARM_VALUES=${PVR_ARM#*:}
+    [ -n "$ARM_VALUES" ] || die "PVR_ARM '$PVR_ARM' sets no value"
+    [[ $ARM_VALUES != *, && $ARM_VALUES != ,* && $ARM_VALUES != *,,* ]] || die "PVR_ARM '$PVR_ARM' has an empty value"
+    IFS=, read -r -a ARM_ITEMS <<< "$ARM_VALUES"
+    for item in "${ARM_ITEMS[@]}"; do
+        [[ $item =~ ^CONFIG_[A-Z0-9_]+=(y|n|-?[0-9]+|0x[0-9a-fA-F]+)$ ]] || die "PVR_ARM value '$item' is not CONFIG_<NAME>=y|n|<number>"
+        ARM_LINES+=("$item")
+    done
+    COMMON_BUILD=$COMMON_BUILD-$ARM_SUFFIX COMMON_REC=$COMMON_REC-$ARM_SUFFIX
+    ARM_CONF=$PWD/$COMMON_BUILD.conf
+fi
+
 # pi4 gles3: the directories and the two commands' environments, built once so
 # the dry run prints the words the real run prints and runs.
 P4_BUILD=build/deqp/pi4-gles3-$H8
@@ -576,8 +610,14 @@ if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh: $board $what at $H8 (dry run: nothing is built or run, no board is reached)"
     case "$board:$what" in
     *:common)
-        echo "board-stage.sh\$ tools/cts/cts-common.sh $board build build/common/$board-$H8"
-        echo "board-stage.sh\$ tools/cts/cts-common.sh $board run build/common/$board-$H8 records/$board/common-$H8"
+        if [ -n "$ARM_CONF" ]; then
+            echo "board-stage.sh: PVR_ARM $ARM_SUFFIX: overlay $ARM_CONF (written by the real run):"
+            printf '  %s\n' "${ARM_LINES[@]}"
+            echo "board-stage.sh\$ env PVR_ARM_CONF=$ARM_CONF tools/cts/cts-common.sh $board build $COMMON_BUILD"
+        else
+            echo "board-stage.sh\$ tools/cts/cts-common.sh $board build $COMMON_BUILD"
+        fi
+        echo "board-stage.sh\$ tools/cts/cts-common.sh $board run $COMMON_BUILD $COMMON_REC"
         [ "$board" != reterminal ] || echo "board-stage.sh: measured on the reTerminal (a CM4), not on the Pi 4; console from RETERMINAL_CONSOLE_LOG (BOARD_UART=file:), else the reterminal-console lease; BOARD_HDMI_TIMINGS optional" ;;
     am62p:deqp)
         echo "board-stage.sh\$ tools/cts/am62p-deqp-images.sh tools/cts/am62p-full-tree.txt build/deqp/am62p-$H8 $H8 > build/deqp/am62p-$H8/build.out"
@@ -726,9 +766,21 @@ common)
         dated_record "records/pi5/common-$H8" || die "dated record of records/pi5/common-$H8 failed" 1
         [ "${PI5_COMMON_GM:-0}" = 1 ] || pi5_gm_gap
     else
-        run tools/cts/cts-common.sh "$board" build "build/common/$board-$H8" || die "common build failed" 1
-        run tools/cts/cts-common.sh "$board" run "build/common/$board-$H8" "records/$board/common-$H8" || die "common run failed" 1
-        dated_record "records/$board/common-$H8" || die "dated record of records/$board/common-$H8 failed" 1
+        if [ -n "$ARM_CONF" ]; then
+            mkdir -p "$COMMON_BUILD" "$COMMON_REC" || die "cannot create $COMMON_BUILD, $COMMON_REC" 1
+            printf '%s\n' "${ARM_LINES[@]}" > "$ARM_CONF" || die "cannot write $ARM_CONF" 1
+            {
+                echo "commit $H8 ($(git describe --always --dirty 2>/dev/null || echo unknown))"
+                echo "PVR_ARM=$PVR_ARM"
+                echo "overlay $ARM_CONF:"
+                printf '  %s\n' "${ARM_LINES[@]}"
+            } >> "$COMMON_REC/stage-notes.txt"
+            run env "PVR_ARM_CONF=$ARM_CONF" tools/cts/cts-common.sh "$board" build "$COMMON_BUILD" || die "common build failed" 1
+        else
+            run tools/cts/cts-common.sh "$board" build "$COMMON_BUILD" || die "common build failed" 1
+        fi
+        run tools/cts/cts-common.sh "$board" run "$COMMON_BUILD" "$COMMON_REC" || die "common run failed" 1
+        dated_record "$COMMON_REC" || die "dated record of $COMMON_REC failed" 1
     fi
     ;;
 deqp)

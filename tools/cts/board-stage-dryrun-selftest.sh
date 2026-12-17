@@ -27,6 +27,11 @@
 #      passed, records/pi4/deqp-gles3-<sha8>), no stub called; the real run
 #      calls both with that environment, no BOARD_BOOT; an incomplete stage 1
 #      stops with exit 2; pi5 and stm32mp257f-dk gles3 are still refused.
+#   7. PVR_ARM on am62p common: the dry run prints the overlay, the -<suffix>
+#      build and record directories and the build line with PVR_ARM_CONF; the
+#      real run writes the overlay, stage-notes.txt and calls the build with
+#      PVR_ARM_CONF; unset the two command lines are the plain ones; bad values
+#      and other boards or sets are refused.
 #   5. the dry runs of the other sets (am62p common/deqp/ms4, imx8mp, pi4) stop
 #      before the layout, the firmware copy, ssh and any build.
 set -uo pipefail
@@ -54,7 +59,7 @@ stub() { # stub PATH NAME: a script that logs its name, the environment it was g
 #!/bin/bash
 { printf '%s' "$2"
   for v in DEQP_MODULE YAKOGL_MSAA_FBO DEQP_PVR_NATIVE_3D DEQP_PVR_NATIVE_ARRAY DEQP_PVR_INSTANCE_DIVISOR DEQP_WORK TREE_ROWS \\
-      BOARD_BOOT BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG; do
+      BOARD_BOOT BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG PVR_ARM_CONF; do
       [ -z "\${!v+x}" ] || printf ' %s=%s' "\$v" "\${!v}"
   done
   printf ' --'; printf ' %s' "\$@"; echo; } >> "$LOG"
@@ -214,6 +219,44 @@ for bw in "pi5 gles3" "stm32mp257f-dk gles3"; do
     check "6 $bw is still refused (exit 2)" '[ "$RC" = 2 ] && [ ! -s "$LOG" ]'
 done
 rm -rf "$R/build" "$R/records" "$R/driver"
+
+# 7. PVR_ARM
+ARM='rering:CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y,CONFIG_X_MS=10'
+CB=build/common/am62p-$H8-rering CR=records/am62p/common-$H8-rering OV=$R/$CB.conf
+stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" am62p common
+PLAIN=$OUT
+check "7 unset: the plain build and run lines, no arm word" \
+    '[ "$RC" = 0 ] && grep -qxF "board-stage.sh\$ tools/cts/cts-common.sh am62p build build/common/am62p-$H8" <<< "$PLAIN" && grep -qxF "board-stage.sh\$ tools/cts/cts-common.sh am62p run build/common/am62p-$H8 records/am62p/common-$H8" <<< "$PLAIN" && ! grep -qi "PVR_ARM\|overlay" <<< "$PLAIN"'
+stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" PVR_ARM="$ARM" am62p common
+check "7 dry run: overlay lines, arm directories, PVR_ARM_CONF on the build; nothing called or written" \
+    '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] && grep -qxF "  CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y" <<< "$OUT" && grep -qxF "  CONFIG_X_MS=10" <<< "$OUT" && grep -qxF "board-stage.sh\$ env PVR_ARM_CONF=$OV tools/cts/cts-common.sh am62p build $CB" <<< "$OUT" && grep -qxF "board-stage.sh\$ tools/cts/cts-common.sh am62p run $CB $CR" <<< "$OUT" || { echo "$OUT"; false; }'
+ARMDRY=$OUT
+stage "${BOARD[@]}" PVR_ARM="$ARM" BOARD_HDMI_TIMINGS="1 2 3" am62p common
+check "7 real run: the dry run's command lines, build gets PVR_ARM_CONF, run the arm record" \
+    '[ "$RC" = 0 ] && [ "$(cmdlines "$OUT")" = "$(cmdlines "$ARMDRY")" ] && grep -q "^cts-common.sh .*PVR_ARM_CONF=$OV -- am62p build $CB$" "$LOG" && grep -q "^cts-common.sh .* -- am62p run $CB $CR$" "$LOG" || { echo "$OUT"; cat "$LOG"; false; }'
+check "7 real run: overlay holds the two lines; stage-notes.txt names the arm" \
+    '[ "$(cat "$OV")" = "CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y
+CONFIG_X_MS=10" ] && grep -qxF "PVR_ARM=$ARM" "$R/$CR/stage-notes.txt"'
+rm -rf "$R/build" "$R/records" "$R/driver"
+stage "${BOARD[@]}" BOARD_HDMI_TIMINGS="1 2 3" am62p common
+check "7 real run unset: the build gets no PVR_ARM_CONF and no overlay is written" \
+    '[ "$RC" = 0 ] || { echo "$OUT"; false; }; ! grep -q PVR_ARM_CONF "$LOG" && ! ls "$R"/build/common/*.conf > /dev/null 2>&1 && [ "$(cmdlines "$OUT")" = "$(cmdlines "$PLAIN")" ] || { diff <(cmdlines "$PLAIN") <(cmdlines "$OUT"); false; }'
+rm -rf "$R/build" "$R/records" "$R/driver"
+for bad in "nocolon" "Bad_Suf:CONFIG_A=y" "a:" "a:CONFIG_A" "a:FOO=y" "a:CONFIG_A=y;rm" "a:CONFIG_A=y,"; do
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" PVR_ARM="$bad" am62p common
+    check "7 PVR_ARM='$bad' is refused" '[ "$RC" != 0 ] && grep -q "PVR_ARM" <<< "$OUT"'
+done
+for bw in "am62p deqp" "am62p gles3" "pi4 common" "imx8mp common" "x2 common"; do
+    # shellcheck disable=SC2086
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" PVR_ARM="$ARM" BOARD_HDMI_TIMINGS="1 2 3" $bw
+    check "7 PVR_ARM with $bw is refused" '[ "$RC" != 0 ] && grep -q "PVR_ARM is for" <<< "$OUT"'
+done
+# common-images.sh: the overlay in the glmark2 and gl_test rows (real listing, no build)
+CI=$(MSAA_FBO=1 PVR_ARM_CONF=/o/arm.conf "$HERE/common-images.sh" --dry-run am62p "$HERE/common-tree.txt" "$SCR/img" 2>&1)
+check "7 common-images.sh: both rows get the overlay, gl_test after msaa-fbo.conf" \
+    '[ "$(grep -c "EXTRA_CONF_FILE=/o/arm.conf" <<< "$CI")" -ge 1 ] && grep -q "^GM glmark2 .*-DEXTRA_CONF_FILE=/o/arm.conf" <<< "$CI" && grep -q "^GT gl_test .*-DEXTRA_CONF_FILE=msaa-fbo.conf;/o/arm.conf" <<< "$CI" || { echo "$CI"; false; }'
+CI=$(PVR_ARM_CONF=/o/arm.conf "$HERE/common-images.sh" --dry-run pi4 "$HERE/common-tree.txt" "$SCR/img" 2>&1)
+check "7 common-images.sh refuses PVR_ARM_CONF for pi4" 'grep -q "am62p only" <<< "$CI"'
 
 if [ "$fails" = 0 ]; then echo "board-stage-dryrun-selftest: all ok"; exit 0; fi
 echo "board-stage-dryrun-selftest: $fails failed"
