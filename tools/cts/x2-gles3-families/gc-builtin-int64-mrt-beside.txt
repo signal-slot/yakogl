@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-builtin-int64-mrt-beside: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), builtin_functions cases of the 05769bf2 rows17-34 and 5b091df8 rows17-34 slices (measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
+# Cause: dEQP's shader executor draws each output, and each matrix column, into a 32-bit integer renderbuffer of its own. modf on vec2 (two RG32UI outputs), inverse of mat2 and the two-row matrices mat2 and mat3x2 of matrixcompmult, outerproduct and transpose (two or three RG32UI columns) put a 64-bit integer target (GC_INT_RT_64BPP) beside another draw buffer. The GC7000UL back end draws that only when every target renders into a tiled shadow of its own (wide_targets), and attachment_view (src/vivante/backend.rs:905-921) has no CPU view of attachments past the first outside the unit tests, so draw_one refuses the draw with -ENOTSUP (src/vivante/backend.rs:4136-4149), which the GL core reports as GL_INVALID_OPERATION (src/gl/draw.rs:703): 'Error in draw' at glsShaderExecUtil.cpp:684. Same cause as gc-int64-mrt-beside (docs/notes/gc-int64-mixed-targets.md, 'Open on the host'). Host: the HOST-ONLY GC7000UL list at c29a5ffe lists these cases with the same message (inverse mat2 highp not among them). 05769bf2 had no shadow path for several targets and refused the same draws.
+# issue: #24
+dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec2_*
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat3x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat3x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat3x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.*.mat2
