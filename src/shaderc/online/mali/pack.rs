@@ -395,7 +395,7 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
         Op::U32ToF32 => {
             f = Fill::new(IsaOp::U32ToF32);
             if i.src[0].swz != Swz::H01 {
-                return Err(MaliError::ConvertWiden);
+                return Err({ std::eprintln!("CFTRACE ConvertWiden {}:{}", file!(), line!()); MaliError::ConvertWiden });
             }
             f.put("src0", src_byte(&i.src[0])?)?.put("round", 0)?;
             alu_dest(&mut f, i, "dest_width")?;
@@ -488,7 +488,7 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
         Op::S32ToF32 => {
             f = Fill::new(IsaOp::S32ToF32);
             if i.src[0].swz != Swz::H01 {
-                return Err(MaliError::ConvertWiden);
+                return Err({ std::eprintln!("CFTRACE ConvertWiden {}:{}", file!(), line!()); MaliError::ConvertWiden });
             }
             f.put("src0", src_byte(&i.src[0])?)?.put("round", 0)?;
             alu_dest(&mut f, i, "dest_width")?;
@@ -1191,8 +1191,8 @@ mod tests {
         let refused = Err(MaliError::Defect(Defect::Operand));
         assert_eq!(one(Op::Cubeface1, &[lut(16), r(1), h1]), refused);
         assert_eq!(one(Op::CubeSsel, &[h1, lut(16), r(2)]), refused);
-        assert_eq!(one(Op::U32ToF32, &[Src { swz: Swz::H00, ..r(1) }]), Err(MaliError::ConvertWiden));
-        assert_eq!(one(Op::S32ToF32, &[Src { swz: Swz::B0, ..lut(4) }]), Err(MaliError::ConvertWiden));
+        assert_eq!(one(Op::U32ToF32, &[Src { swz: Swz::H00, ..r(1) }]), Err({ std::eprintln!("CFTRACE ConvertWiden {}:{}", file!(), line!()); MaliError::ConvertWiden }));
+        assert_eq!(one(Op::S32ToF32, &[Src { swz: Swz::B0, ..lut(4) }]), Err({ std::eprintln!("CFTRACE ConvertWiden {}:{}", file!(), line!()); MaliError::ConvertWiden }));
         assert_eq!(one(Op::MovI32, &[neg(r(1))]), refused);
         /* the same sources without the modifier pack */
         assert!(one(Op::Cubeface1, &[lut(16), r(1), lut(26)]).is_ok());

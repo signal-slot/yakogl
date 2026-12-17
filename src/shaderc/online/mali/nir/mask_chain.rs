@@ -122,7 +122,7 @@ impl MaskChain {
 
     pub(super) fn push(&mut self, vs: &Nir<'_>, k: Mask, f: Factor) -> Result<(), MaliError> {
         if self.n == MAX_MASK_CHAIN {
-            return Err(MaliError::IntValue);
+            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
         }
         self.leaf[self.n] = k;
         self.anchor[self.n] = if vs.len == 0 { u16::MAX } else { vs.order[vs.len - 1] };

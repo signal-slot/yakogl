@@ -98,7 +98,7 @@ pub(super) fn instr_uniform(
          * `LD_PKA.i32` ([`nir::uniform_idx`], uniarray_highp) */
         ir::Op::LoadUniformIdx { base_dw, index, comps, .. } if prec.highp => {
             if f.nubo >= MAX_UBO_READS {
-                return Err(MaliError::UniformIndexed);
+                return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
             }
             let n = nir::uniform_idx(&mut f.nir, m, base_dw, comps, lane(vals, index, 0))?;
             f.origin[n as usize] = at as u16;
@@ -126,7 +126,7 @@ pub(super) fn instr_uniform(
                 _ => comps == 4 && same,
             };
             if f.nubo >= MAX_UBO_READS || u.dword_off != base_dw || !shape || !int_word {
-                return Err(MaliError::UniformIndexed);
+                return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
             }
             let nd = NirNode {
                 kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 },

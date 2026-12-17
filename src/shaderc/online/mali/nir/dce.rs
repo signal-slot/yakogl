@@ -183,7 +183,7 @@ pub fn variant_dce(vs: &mut Nir<'_>, out: u8) -> Result<bool, MaliError> {
         return Ok(false);
     }
     if kept != vs.nloops {
-        return Err(MaliError::LoopVertex);
+        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
     }
     dce(vs, Some(out));
     Ok(true)

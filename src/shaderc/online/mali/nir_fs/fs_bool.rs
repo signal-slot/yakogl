@@ -9,7 +9,7 @@ impl<'s> Fs<'s> {
     /// compare (nir_opt_algebraic.py: `inot(flt(a, b))` is `fge(a, b)`,
     /// `inot(ieq(a, b))` `ine(a, b)`), made where `c` was.
     pub(super) fn inverse_compare(&mut self, c: Val) -> Result<Val, MaliError> {
-        let Val::Lane(n, 0) = c else { return Err(MaliError::IfForm) };
+        let Val::Lane(n, 0) = c else { return Err({ std::eprintln!("CFTRACE IfForm {}:{}", file!(), line!()); MaliError::IfForm }) };
         let nd = self.nir.nodes[n as usize];
         let inv = |x: Cmpf| match x {
             Cmpf::Lt => Cmpf::Ge,
@@ -28,7 +28,7 @@ impl<'s> Fs<'s> {
                 let at = self.origin[n as usize] as usize;
                 return self.node(Alu::Fcmp(inv(x)), nd.src, at);
             }
-            _ => return Err(MaliError::IfForm),
+            _ => return Err({ std::eprintln!("CFTRACE IfForm {}:{}", file!(), line!()); MaliError::IfForm }),
         };
         let at = self.origin[n as usize] as usize;
         self.op32(op, nd.src, at)
@@ -643,7 +643,7 @@ impl<'s> Fs<'s> {
         let (Some(i), Some(m)) = (self.chain_of(x), self.cmp_select(y)) else { return Ok(None) };
         let (mut leaves, n) = (self.sel_chain[i].1, self.sel_chain[i].2 as usize);
         if n >= MAX_SEL_LEAVES {
-            return Err(MaliError::ColourForm);
+            return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
         }
         leaves[n] = m;
         /* a chain with no measured tree was refused as the shader object's
@@ -1382,7 +1382,7 @@ impl<'s> Fs<'s> {
             return self.bool_leaves(b, leaves, n);
         }
         if *n >= MAX_BOOL_LEAVES {
-            return Err(MaliError::ColourForm);
+            return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
         }
         leaves[*n] = v;
         *n += 1;
@@ -1483,7 +1483,7 @@ impl<'s> Fs<'s> {
     pub(super) fn and16(&mut self, p: Val, q: Val, at: usize) -> Result<Val, MaliError> {
         let u = Val::Undef;
         if self.varying_cmp16(p).is_some() {
-            return Err(MaliError::IntValue);
+            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
         }
         if let (Some((Alu::Fcmp(c), [a, b, _])), Some((Alu::Fcmp(d), [x, y, _]))) = (self.alu_of(p), self.alu_of(q)) {
             if self.varying_cmp16(q).is_none() && (a == x || b == y) {
@@ -1503,7 +1503,7 @@ impl<'s> Fs<'s> {
                      * && v2.w == 0.0`; gm2_ideas_2: `LSHIFT_AND.v2i16 r4,
                      * r7^.h00, 0x0.b00, r4^` of two `FCMP_OR.v2f16.eq.m1`) */
                     (Cmpf::Eq, Cmpf::Eq, ..) | (Cmpf::Ne, Cmpf::Ne, ..) => {}
-                    _ => return Err(MaliError::IntValue),
+                    _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
                 }
             }
         }
@@ -1514,12 +1514,12 @@ impl<'s> Fs<'s> {
         if let (Some(_), Val::Lane(n, 0)) = (self.varying_cmp16(q), q) {
             let read = self.nir.nodes[..self.nir.n].iter().any(|nd| nd.src.contains(&q));
             if read {
-                return Err(MaliError::IntValue);
+                return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
             }
             self.nir.nodes[n as usize].bits = 32;
         }
         if !matches!(self.alu_of(p), Some((Alu::Fcmp(_), _))) || !matches!(self.alu_of(q), Some((Alu::Fcmp(_), _))) {
-            return Err(MaliError::IntValue);
+            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
         }
         self.node(Alu::Iand, [p, q, u], at)
     }
@@ -1593,7 +1593,7 @@ impl<'s> Fs<'s> {
             _ if op == Alu::Iand && self.mask16(a) && (self.int_compare(b) || self.bool32(b)) => {
                 self.node(op, [a, b, u], at)
             }
-            _ => Err(MaliError::IntValue),
+            _ => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
         }
     }
 

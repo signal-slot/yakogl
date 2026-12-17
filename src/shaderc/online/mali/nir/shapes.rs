@@ -149,7 +149,7 @@ pub(super) fn vs_fmod(vs: &mut Nir<'_>, x: Val, y: Val, neg_floor: Val) -> Resul
             let p = vs.alu(Alu::Fmul, y, neg_floor, Val::Undef)?;
             return vs.alu(Alu::Fadd, x, p, Val::Undef);
         }
-        _ => return Err(MaliError::FusedMultiplyAdd),
+        _ => return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd }),
     };
     let p = vs.alu(Alu::Fmul, y, floor, Val::Undef)?;
     let n = vs.alu(Alu::Fneg, p, Val::Undef, Val::Undef)?;
@@ -275,7 +275,7 @@ pub(super) fn vs_fmul_const_up(
          * the rewrite's own exact product was (deqp_vscprod_inv_cse2_mediump) */
         if vs.exact_build {
             if vs_class_of(vs, m, srcs[k].val)? == Prec::Medium {
-                return Err(MaliError::ArithConstant);
+                return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
             }
             return Ok(None);
         }
@@ -471,12 +471,12 @@ pub(super) fn const_dot(
     for c in 0..n {
         let (Val::Const(x), Val::Const(y)) = (a(c), b(c)) else { return Ok(None) };
         if !plain(x) || !plain(y) {
-            return Err(MaliError::ConstantFold);
+            return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
         }
         sum += f32::from_bits(x) * f32::from_bits(y);
     }
     if !plain(sum.to_bits()) {
-        return Err(MaliError::ConstantFold);
+        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
     }
     Ok(Some(Val::Const(sum.to_bits())))
 }

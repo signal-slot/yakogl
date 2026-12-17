@@ -120,11 +120,11 @@ pub(super) fn deriv_operand(
              * whose x the colour does not read, has no reference here:
              * [`pair_read`]) */
             if (c | 1) >= f.varyings[k as usize].comps || !pair_read(f, k, c) {
-                return Err(MaliError::FsOperandForm);
+                return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
             }
             P::Leaf(Leaf::Half { k, h: c / 2, swz: if c % 2 == 0 { Swz::H00 } else { Swz::H11 } })
         }
-        _ => return Err(MaliError::FsOperandForm),
+        _ => return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm }),
     };
     let x = pr.push(p, place)?;
     pr.scalar[x as usize] = true;
@@ -147,9 +147,9 @@ pub(super) fn coord_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val) -> Result<u8, MaliE
         }
         (None, Some(c), _) => P::Leaf(Leaf::UboLane(c)),
         /* a product with 2.0 is the late rules' `fadd(a, a)`: no reference */
-        (None, None, Val::Const(F32_TWO)) => return Err(MaliError::AlgebraicForm),
+        (None, None, Val::Const(F32_TWO)) => return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm }),
         (None, None, Val::Const(c)) => P::Leaf(Leaf::Const(u32::from(f16_rtne(c).ok_or(MaliError::Fp16Inexact)?))),
-        _ => return Err(MaliError::TexCoord),
+        _ => return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord }),
     };
     let x = pr.push(p, place)?;
     pr.scalar[x as usize] = true;
@@ -629,7 +629,7 @@ pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x
             && !(k == 0 && factored(other))
             && !mated_dividend(f, pr, sa, sb, k, other)
         {
-            return Err(MaliError::ColourForm);
+            return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
         }
     }
     Ok(())
@@ -709,7 +709,7 @@ pub(super) fn disc_key(f: &Fs<'_>, id: usize) -> u32 {
 pub(super) fn dot_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     for &(z, top) in &f.neg_dots[..f.n_neg_dots] {
         if !f.nir.uses(z).any(|(u, _)| u > top) {
-            return Err(MaliError::FsOperandForm);
+            return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
         }
     }
     Ok(())

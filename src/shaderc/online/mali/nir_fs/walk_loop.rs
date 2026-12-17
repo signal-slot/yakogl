@@ -155,7 +155,7 @@ pub(super) fn walk_loop(
         Node::Instr(id) => Some(id.0 as usize),
         _ => None,
     });
-    let Some(last) = last else { return Err(MaliError::LoopForm) };
+    let Some(last) = last else { return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm }) };
     let first = f.nir.n;
     f.loops += 1;
     let outer = f.guard;
@@ -165,7 +165,7 @@ pub(super) fn walk_loop(
     f.loops -= 1;
     r?;
     if unroll_cost(f, first) > LOOP_UNROLL_LIMIT * MAX_UNROLL_ITERATIONS {
-        return Err(MaliError::LoopForm);
+        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
     }
     for id in first..f.nir.n {
         f.origin[id] = last as u16;
@@ -530,7 +530,7 @@ pub(super) fn stored_lanes(m: &Module<'_>, body: ir::Range, masks: &mut [u8; MAX
                 Some(&ir::Op::StoreLocal { local, index: None, write_mask, .. }) => {
                     *masks.get_mut(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))? |= write_mask;
                 }
-                Some(ir::Op::StoreLocal { .. }) => return Err(MaliError::IndexedLocal),
+                Some(ir::Op::StoreLocal { .. }) => return Err({ std::eprintln!("CFTRACE IndexedLocal {}:{}", file!(), line!()); MaliError::IndexedLocal }),
                 Some(ir::Op::StoreOutput { .. }) => colour = true,
                 _ => {}
             },
@@ -656,7 +656,7 @@ impl Fs<'_> {
     /// shared with the body's `res = coords`), its first half beside a zero
     /// (`U16_TO_U32 r2, r1.h0`).
     fn live_half16(&mut self, x: Val, y: Val, at: usize) -> Result<Val, MaliError> {
-        let Val::Lane(p, _) = self.pair16(x, y, at)? else { return Err(MaliError::LoopMediump) };
+        let Val::Lane(p, _) = self.pair16(x, y, at)? else { return Err({ std::eprintln!("CFTRACE LoopMediump {}:{}", file!(), line!()); MaliError::LoopMediump }) };
         self.pair16(Val::Lane(p, 0), Val::Const(0), at)
     }
 }
@@ -893,20 +893,20 @@ pub(super) fn walk_kept_loop(
         Some(_) => f.loops > 0 || loops_in(nodes) > 0,
     };
     if !prec.highp && (nested || array_read_by_counter(m, nodes)) {
-        return Err(MaliError::LoopMediump);
+        return Err({ std::eprintln!("CFTRACE LoopMediump {}:{}", file!(), line!()); MaliError::LoopMediump });
     }
     let last = nodes.iter().rev().find_map(|n| match *n {
         Node::Instr(id) => Some(id.0 as usize),
         _ => None,
     });
-    let Some(last) = last else { return Err(MaliError::LoopForm) };
+    let Some(last) = last else { return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm }) };
     if f.nir.nloops == nir::MAX_LOOPS {
-        return Err(MaliError::BlockTableFull);
+        return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
     }
     let mut masks = [0u8; MAX_LOCALS];
     /* the colour written in the loop: no reference */
     if stored_lanes(m, body, &mut masks)? {
-        return Err(MaliError::LoopForm);
+        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
     }
     /* a lane the body stores that holds no value before the loop and is
      * read before its store in a pass (`tmp[i] = ..` of an uninitialised
@@ -998,7 +998,7 @@ pub(super) fn walk_kept_loop(
              * is not live) */
             if v == Val::Undef {
                 if !declared_in(m, nodes, l, c) {
-                    return Err(MaliError::LoopForm);
+                    return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
                 }
                 continue;
             }
@@ -1097,7 +1097,7 @@ pub(super) fn walk_kept_loop(
                     f.nir.cur = header;
                     w?
                 }
-                _ if bits == 16 => return Err(MaliError::LoopMediump),
+                _ if bits == 16 => return Err({ std::eprintln!("CFTRACE LoopMediump {}:{}", file!(), line!()); MaliError::LoopMediump }),
                 _ => v,
             };
             let id = f.nir.push_node(NirNode { kind: Kind::Phi, src: [v, Val::Undef, Val::Undef], bits, width: 1 })?;
@@ -1121,7 +1121,7 @@ pub(super) fn walk_kept_loop(
         None => walk_nodes(f, m, nodes, vals, locals, prec, false, last, None),
         Some(k) => walk_nodes(f, m, &nodes[k + 1..], vals, locals, prec, false, last, None).and_then(|flow| {
             if flow != Flow::Next {
-                return Err(MaliError::LoopForm);
+                return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
             }
             let head = &nodes[..=k];
             f.kept_body = (head.as_ptr() as usize, head.len());
@@ -1132,10 +1132,10 @@ pub(super) fn walk_kept_loop(
     (f.kept, f.kept_body, f.loops, f.guard, f.cap) = (outer_kept, outer_body, outer_loops, outer_guard, outer_cap);
     /* a body that always breaks runs once: no reference */
     if flow? == Flow::Break {
-        return Err(MaliError::LoopForm);
+        return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
     }
     /* the head test took the counter ([`walk_nodes`]) */
-    let Some(LoopCap { next: next @ Val::Lane(..), .. }) = cap else { return Err(MaliError::LoopForm) };
+    let Some(LoopCap { next: next @ Val::Lane(..), .. }) = cap else { return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm }) };
     f.nir.nodes[cap_phi as usize].src[1] = next;
     let latch = f.nir.cur;
     /* the pairs' `vec2`s stand where the body last stores their local
@@ -1177,7 +1177,7 @@ pub(super) fn walk_kept_loop(
             let (c0, c1) = pair_lanes(c);
             let (v0, v1) = (locals[l][c0], locals[l][c1]);
             if (v0, v1) == (Val::Lane(id, 0), Val::Lane(id, 1)) {
-                return Err(MaliError::LoopForm);
+                return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
             }
             let half = dead[l] & (1 << c1) != 0;
             /* the `vec2` another local's pair made of the same lanes is
@@ -1219,7 +1219,7 @@ pub(super) fn walk_kept_loop(
         let v = locals[usize::from(l)][usize::from(c)];
         /* a lane the body leaves as it found it (`nir_opt_remove_phis`) */
         if v == Val::Lane(id, 0) {
-            return Err(MaliError::LoopForm);
+            return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
         }
         f.nir.nodes[id as usize].src[1] = v;
     }
@@ -1278,13 +1278,13 @@ pub(super) fn walk_kept_loop(
     let mut nedges = 0;
     for b in f.breaks[first_break..f.nbreaks].iter().filter(|b| b.lp == lp) {
         if nedges == edges.len() {
-            return Err(MaliError::LoopForm);
+            return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
         }
         dom = Some(dom.map_or(b.block, |d| f.nir.lca(d, b.block)));
         edges[nedges] = *b;
         nedges += 1;
     }
-    let Some(dom) = dom else { return Err(MaliError::LoopForm) };
+    let Some(dom) = dom else { return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm }) };
     f.nbreaks = first_break;
     let exit = f.nir.new_block(dom)?;
     f.nir.cur = exit;
@@ -1297,7 +1297,7 @@ pub(super) fn walk_kept_loop(
          * values in the order their jumps were added (divnest's outer exit:
          * `n` and `outer`, whose copies stand before each edge's `JUMP`) */
         if edges[1].colour != f.colour {
-            return Err(MaliError::LoopForm);
+            return Err({ std::eprintln!("CFTRACE LoopForm {}:{}", file!(), line!()); MaliError::LoopForm });
         }
         /* the lanes the edges leave different, by (rank, local) from the
          * smallest up: a scan, not a table on this frame */

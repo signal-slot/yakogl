@@ -189,7 +189,7 @@ pub(super) fn vs_kept_if(m: &Module<'_>, r: ir::Range) -> bool {
 pub(super) fn vs_side(m: &Module<'_>, r: ir::Range, depth: usize) -> Result<usize, MaliError> {
     let kept = vs_kept_if(m, r);
     if kept && depth >= VS_IF_DEPTH {
-        return Err(MaliError::ControlFlow);
+        return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
     }
     vs_side_at(m, r, &mut 0, Some((!kept, depth)))
 }
@@ -298,10 +298,10 @@ pub(super) fn vs_side_at(
             IrNode::If { cond, then_, else_ } => match (vs_const_cond(m, cond), side) {
                 (Some(t), _) => n += vs_side_at(m, if t { then_ } else { else_ }, alu, side)?,
                 (None, Some((_, depth))) => n += vs_side(m, then_, depth + 1)? + vs_side(m, else_, depth + 1)? + 3,
-                (None, None) => return Err(MaliError::ControlFlow),
+                (None, None) => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
             },
-            IrNode::Loop { .. } => return Err(MaliError::LoopVertex),
-            _ => return Err(MaliError::ControlFlow),
+            IrNode::Loop { .. } => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
+            _ => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
         }
     }
     Ok(n)

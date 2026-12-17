@@ -331,7 +331,7 @@ pub fn build_follower(b: &mut Builder, parent: InstrId, leader: InstrId) -> Resu
         DerefType::Array => {
             let index = index(b.sh, leader);
             if b.sh.def(index).bits != b.sh.def(pd).bits {
-                return Err(MaliError::Arithmetic);
+                return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
             }
             build_array(b, parent, index)
         }

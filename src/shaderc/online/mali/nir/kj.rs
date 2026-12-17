@@ -22,7 +22,7 @@ use super::*;
 pub(super) fn vs_kj_settle(vs: &mut Nir<'_>, start: usize, root: Val) -> Result<usize, MaliError> {
     let n = vs.len - start;
     if n > 128 {
-        return Err(MaliError::LoopVertex);
+        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
     }
     let mut need = 0u128;
     if let Val::Lane(r, _) = root {
@@ -76,7 +76,7 @@ pub(super) fn vs_kj_exit(
     at_exit: &[[Val; 4]],
 ) -> Result<(), MaliError> {
     if s.next != Val::Undef || !matches!(mask, Val::Lane(..)) {
-        return Err(MaliError::LoopVertex);
+        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
     }
     let next = vs.alu(Alu::Iadd, Val::Lane(s.cap_phi, 0), Val::Const(u32::MAX), Val::Undef)?;
     let stop = vs.alu(Alu::Icmp(Cmpf::Lt), next, Val::Const(0), Val::Undef)?;
@@ -94,7 +94,7 @@ pub(super) fn vs_kj_exit(
     let split = vs_kj_settle(vs, start, cond)?;
     let before = vs.cur;
     if vs.order[start..vs.len].iter().any(|&id| vs.block[id as usize] != before) {
-        return Err(MaliError::LoopVertex);
+        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
     }
     let then_first = vs.new_block(before)?;
     let else_first = vs.new_block(before)?;
@@ -127,7 +127,7 @@ pub(super) fn vs_kj_exit(
         }
     }
     if vs.nifs >= MAX_IFS {
-        return Err(MaliError::BlockTableFull);
+        return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
     }
     let seq = vs.nseq;
     vs.nseq += 1;
@@ -180,7 +180,7 @@ pub(super) fn vs_kj_join(
                 let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, x, y], bits: 16, width: 1 };
                 Val::Lane(vs.push_node(nd)?, 0)
             } else if vs_is_f16(vs, a) || vs_is_f16(vs, b) {
-                return Err(MaliError::LoopVertex);
+                return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
             } else {
                 vs.alu(Alu::Bcsel, c, x, y)?
             };
@@ -311,7 +311,7 @@ pub(super) fn vs_kj_close(
     let exit = match f.exits {
         [None, None] => None,
         [Some(a), Some(b)] if a == b => Some(a),
-        _ => return Err(MaliError::LoopVertex),
+        _ => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
     };
     let len = vs.len;
     vs_kj_join(vs, f.cond, f.swap, &locals[..nl], &mut j.rows[els * nl..(els + 1) * nl])?;
@@ -335,7 +335,7 @@ pub(super) fn vs_kj_close(
         for v in vs.nodes[vs.order[q] as usize].src {
             let Val::Lane(n, _) = v else { continue };
             if vs.order[at..len].contains(&n) {
-                return Err(MaliError::LoopVertex);
+                return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
             }
         }
     }

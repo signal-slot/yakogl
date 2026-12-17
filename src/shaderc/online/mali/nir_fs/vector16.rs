@@ -465,7 +465,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
             let id = if pos + 1 < f.nir.len && f.nir.block[f.nir.order[pos + 1] as usize] == f.nir.block[a] {
                 f.nir.insert_before(pos + 1, mov)?
             } else {
-                return Err(MaliError::LoopMediump);
+                return Err({ std::eprintln!("CFTRACE LoopMediump {}:{}", file!(), line!()); MaliError::LoopMediump });
             };
             f.origin[id as usize] = f.origin[a];
             if pos < k {
@@ -1796,7 +1796,7 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
                 {
                     other[c] = v;
                 }
-                Some(_) => return Err(MaliError::VaryingDuplicate),
+                Some(_) => return Err({ std::eprintln!("CFTRACE VaryingDuplicate {}:{}", file!(), line!()); MaliError::VaryingDuplicate }),
                 None => {
                     *places.get_mut(nplaces).ok_or(defect)? = (at, n, c as u8, Val::Undef);
                     nplaces += 1;

@@ -56,12 +56,12 @@ pub(super) fn vs_const_mat16(
     let mut col = [0u32; 4];
     for (i, c) in col.iter_mut().enumerate().take(width) {
         let Val::Const(v) = lane(w, s[0], i) else {
-            return Err(MaliError::FusedMultiplyAdd);
+            return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd });
         };
         *c = half(v)?;
     }
     if width == 0 {
-        return Err(MaliError::FusedMultiplyAdd);
+        return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd });
     }
     /* the components the column's terms read: both lanes of a pair not
      * all 0.0, an odd lane not 0.0 */
@@ -89,10 +89,10 @@ pub(super) fn vs_const_mat16(
     let raw = lane(w, s[1], 0);
     let narrow = vs_class_of(vs, m, s[1].val)? == Prec::Medium;
     let (Some(l @ Val::Lane(inp, cur)), true) = (vs_lane16(vs, raw, narrow), narrow) else {
-        return Err(MaliError::FusedMultiplyAdd);
+        return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd });
     };
     if !matches!(vs.nodes[inp as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }) {
-        return Err(MaliError::FusedMultiplyAdd);
+        return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd });
     }
     let scale = vs_narrow32(vs, l, false)?;
     let cur = usize::from(cur);
@@ -173,11 +173,11 @@ fn lane16(vs: &mut Nir<'_>, t: Term, raw: Val, acc: Val) -> Result<Val, MaliErro
                     node(vs, Alu::Ffma, [Val::Const(first.h[0]), first.scale, p])
                 }
                 Some(_) => node(vs, Alu::Ffma, [Val::Const(h), t.scale, acc]),
-                None => Err(MaliError::FusedMultiplyAdd),
+                None => Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd }),
             }
         }
         v if vs_is_f16(vs, v) => node(vs, Alu::Ffma, [Val::Const(h), t.scale, v]),
-        _ => Err(MaliError::FusedMultiplyAdd),
+        _ => Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd }),
     }
 }
 
@@ -293,7 +293,7 @@ fn pair16(vs: &mut Nir<'_>, inp: u16, t: Term, acc: [Val; 2]) -> Result<[Val; 2]
                 return emit(vs, Alu::Ffma, first, p);
             }
             Some(_) => return emit(vs, Alu::Ffma, t, acc),
-            None => return Err(MaliError::FusedMultiplyAdd),
+            None => return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd }),
         }
     }
     if acc.iter().all(|&v| vs_is_f16(vs, v)) {

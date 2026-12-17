@@ -86,7 +86,7 @@ pub(super) fn vs_model_tree(vs: &mut Nir<'_>, leaf: &[Mask]) -> Result<Mask, Mal
                 *nl += 1;
                 vs.model.bool_neg(i as u16)
             }
-            _ => Err(MaliError::IntValue),
+            _ => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
         }
     }
     let Some(c) = leaf.iter().find_map(|k| match *k {
@@ -136,7 +136,7 @@ pub(super) fn vs_model_tree(vs: &mut Nir<'_>, leaf: &[Mask]) -> Result<Mask, Mal
             Some((a, b)) => {
                 let (ma, mb) = (mask(vs, a)?, mask(vs, b)?);
                 let Mask::Cmp16(Val::Lane(n, l), ..) = vs_mask_join(vs, ma, mb, floor)? else {
-                    return Err(MaliError::IntValue);
+                    return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
                 };
                 vs.model.tag[usize::from(id)] = u32::from(n) << 8 | u32::from(l);
                 floor = Some(n);
@@ -185,9 +185,9 @@ pub(super) fn vs_model_mask(vs: &mut Nir<'_>, leaves: &[Mask], c: u16) -> Result
             }
             Op::Fmax => {
                 let refs = (vs.model.ref_of(ins.src[0]), vs.model.ref_of(ins.src[1]));
-                let (Some(a), Some(b)) = refs else { return Err(MaliError::IntValue) };
+                let (Some(a), Some(b)) = refs else { return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }) };
                 let (ma, mb) = (mask(vs, a)?, mask(vs, b)?);
-                let Mask::Cmp16(v, ..) = vs_mask_join(vs, ma, mb, floor)? else { return Err(MaliError::IntValue) };
+                let Mask::Cmp16(v, ..) = vs_mask_join(vs, ma, mb, floor)? else { return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }) };
                 v
             }
             /* a compare goes right before its first user
@@ -205,7 +205,7 @@ pub(super) fn vs_model_mask(vs: &mut Nir<'_>, leaves: &[Mask], c: u16) -> Result
                     if vs.model.ins(src).op == Op::Inot {
                         let w = vs.model.ins(vs.model.ins(src).src[0]);
                         let Some(&Mask::Neg(a)) = leaves.get(usize::from(w.src[0])) else {
-                            return Err(MaliError::IntValue);
+                            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
                         };
                         *o = vs.alu(Alu::Inot, a, u, u)?;
                         /* one the walk made already, read by nothing in the
@@ -228,7 +228,7 @@ pub(super) fn vs_model_mask(vs: &mut Nir<'_>, leaves: &[Mask], c: u16) -> Result
                     }
                     *o = if vs.model.ins(src).op == Op::Flt {
                         let r = vs.model.ref_of(vs.model.ins(src).src[0]).ok_or(MaliError::IntValue)?;
-                        let Mask::Cmp16(x, leaf, d) = mask(vs, r)? else { return Err(MaliError::IntValue) };
+                        let Mask::Cmp16(x, leaf, d) = mask(vs, r)? else { return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }) };
                         let x = if leaf { vs.alu_sized(Alu::Fabs, 16, x, u, u)? } else { x };
                         vs.alu_sized(Alu::Fcmp(Cmpf::Lt), 16, x, Val::Const(u32::from(d) * 0x1_0001), u)?
                     } else {
@@ -241,7 +241,7 @@ pub(super) fn vs_model_mask(vs: &mut Nir<'_>, leaves: &[Mask], c: u16) -> Result
             }
             _ => continue,
         };
-        let Val::Lane(n, l) = made else { return Err(MaliError::IntValue) };
+        let Val::Lane(n, l) = made else { return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }) };
         vs.model.tag[usize::from(id)] = u32::from(n) << 8 | u32::from(l);
         /* a node the walk made before (the word's `inot`, a join CSE'd
          * with the expression's) does not move the place back */

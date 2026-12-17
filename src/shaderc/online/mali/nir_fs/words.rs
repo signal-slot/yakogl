@@ -232,7 +232,7 @@ pub(super) fn word_of(f: &Fs<'_>, a: Val, b: Val) -> Result<Word, MaliError> {
              * word (case 42's `vec4(t.rgb, f.a)`, `MKVEC.v2i16 r3^.h0,
              * r1.h0`) */
             (Some((t, _)), Some((u, _))) if f.look_ups[t].array && f.look_ups[u].array => Ok(Word::Lanes(a, b)),
-            _ => Err(MaliError::TexLanes),
+            _ => Err({ std::eprintln!("CFTRACE TexLanes {}:{}", file!(), line!()); MaliError::TexLanes }),
         };
     }
     Ok(match (a, b) {
@@ -241,7 +241,7 @@ pub(super) fn word_of(f: &Fs<'_>, a: Val, b: Val) -> Result<Word, MaliError> {
          * select's half, `MKVEC.v2i16 u2.w1.h0, r0^.h0` with the constant
          * a FAU word (intbig_case72.expect.json, red the folded loop) */
         (Val::Const(_), _) if !f.prec.highp => Word::Lanes(a, b),
-        (Val::Const(_), _) => return Err(MaliError::ColourPair),
+        (Val::Const(_), _) => return Err({ std::eprintln!("CFTRACE ColourPair {}:{}", file!(), line!()); MaliError::ColourPair }),
         /* a lane and 0.0: `MKVEC.v2i16 x, #0`, which bi_lower_mkvec_swz makes
          * `U16_TO_U32 x` (opt.rs; every s4_* reference draws it) */
         (_, Val::Const(y)) if half(y)? == 0 => Word::Lanes(a, b),
@@ -262,7 +262,7 @@ pub(super) fn word_of(f: &Fs<'_>, a: Val, b: Val) -> Result<Word, MaliError> {
                 } else if x / 2 == y / 2 {
                     /* a uniform's pair the other way round: not drawn by a
                      * reference */
-                    return Err(MaliError::ColourForm);
+                    return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
                 } else {
                     Word::Lanes(a, b)
                 }
@@ -315,7 +315,7 @@ pub(super) fn src32(f: &Fs<'_>, lv: &Leaves, val: &[Option<Src>], v: Val) -> Res
                 let (w, half, base) = lv.ubo.half(dword).ok_or(MaliError::FsUniform)?;
                 /* a pair of lanes ([`vectorise_int_sources`]) is one word */
                 if f.nir.nodes[n as usize].width == 2 && half != 0 {
-                    return Err(MaliError::FsUniform);
+                    return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
                 }
                 let swz = if half == 0 { Swz::H00 } else { Swz::H11 };
                 Ok(Src::of(Idx::Ubo { base, comp: (w - base) as u8 }).swz(swz))
@@ -354,7 +354,7 @@ pub(super) fn src32(f: &Fs<'_>, lv: &Leaves, val: &[Option<Src>], v: Val) -> Res
                 lv.desc.get(k).and_then(|d| d[c as usize & 1]).map(Src::ssa).ok_or(defect)
             }
             Kind::TexDesc { .. } => val.get(n as usize).copied().flatten().ok_or(defect),
-            _ => Err(MaliError::MixedPrecision),
+            _ => Err({ std::eprintln!("CFTRACE MixedPrecision {}:{}", file!(), line!()); MaliError::MixedPrecision }),
         },
         /* the halves of a pair's source ([`vectorize16`]): an fp16 value's
          * word, or a uniform's word of the fp16 block */
@@ -505,7 +505,7 @@ pub(super) fn word_not_order(f: &mut Fs<'_>) -> Result<(), MaliError> {
         && f.nir.order[..len].iter().any(|&id| {
         matches!(f.nir.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, src: [a, b, _], .. } if inot(a) && inot(b))
     }) {
-        return Err(MaliError::FsUniform);
+        return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
     }
     let mut k = 0;
     while k < len {

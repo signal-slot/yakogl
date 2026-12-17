@@ -45,7 +45,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     fn stitch_blocks(&mut self, before: BlockId, after: BlockId) -> Result<Cursor, MaliError> {
         if self.block_ends_in_jump(before) {
             if !self.block(after).first.is_none() {
-                return Err(MaliError::ControlFlow);
+                return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
             }
             for s in self.block(after).succ {
                 if !s.is_none() {
@@ -131,11 +131,11 @@ impl<'r, 'a> Shader<'r, 'a> {
             c = next;
         }
         let CfKind::Block(first) = self.cf(self.cf(self.block(before).cf).next).kind else {
-            return Err(MaliError::ControlFlow);
+            return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
         };
         self.stitch_blocks(before, first)?;
         let CfKind::Block(last) = self.cf(self.cf(ac).prev).kind else {
-            return Err(MaliError::ControlFlow);
+            return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
         };
         self.stitch_blocks(last, after)
     }

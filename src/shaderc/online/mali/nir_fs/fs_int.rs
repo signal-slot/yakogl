@@ -150,7 +150,7 @@ impl<'s> Fs<'s> {
                 }
                 Some((Alu::Fcmp(Cmpf::Ne), [a, b, _])) => self.node(Alu::Fcmp(Cmpf::Eq), [a, b, u], at),
                 Some((Alu::Fcmp(Cmpf::Eq), [a, b, _])) => self.node(Alu::Fcmp(Cmpf::Ne), [a, b, u], at),
-                _ => Err(MaliError::IntValue),
+                _ => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
             },
             /* `b2f` of such a mask: one 16-bit node, which a product makes a
              * select ([`Fs::op`]); any other reader has no reference */
@@ -308,7 +308,7 @@ impl<'s> Fs<'s> {
             /* an int converted before it is tested (`float(h)` then
              * `bool(h)`): no reference draws that order, not lowered. The
              * other order compiles ([`AluOp::I2f`] below) */
-            AluOp::I2b if int(self, p) && has32(self, Alu::I2f, [p, u, u]) => Err(MaliError::IntValue),
+            AluOp::I2b if int(self, p) && has32(self, Alu::I2f, [p, u, u]) => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
             AluOp::I2b if int(self, p) => self.int32(Alu::Icmp(Cmpf::Ne), [p, Val::Const(0), u], at),
             /* case 79's `int(abs(u_d.z)) + 1` (`IADD_IMM.i32 r1, r1^, #0x2`
              * once fused), `float(q.x)` (an fp32 value: lower_precision
@@ -390,7 +390,7 @@ impl<'s> Fs<'s> {
              * feed fp32 integer arithmetic, not lowered), the arithmetic,
              * and the mixes of a boolean and its negation (`iand(a,
              * inot(a))`): no reference compiles */
-            _ => Err(MaliError::IntValue),
+            _ => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
         }
     }
 
@@ -474,7 +474,7 @@ impl<'s> Fs<'s> {
         if let (Val::Const(x), Val::Const(y)) = (n, d) {
             return match (x as i32).checked_div(y as i32) {
                 Some(q) => Ok(Val::Const(q as u32)),
-                None => Err(MaliError::IntValue),
+                None => Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
             };
         }
         let a = self.iop(Alu::Iabs, n, u, at)?;

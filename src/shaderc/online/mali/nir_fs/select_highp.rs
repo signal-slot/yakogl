@@ -71,7 +71,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * depth or the layer count, [`Fs::tex_size`]) in a mediump shader: no
      * reference (texmore_46 and texmore_48 are highp) */
     if !f.prec.highp && f.nir.live_ifs().any(|r| r.inot) {
-        return Err(MaliError::TexKind);
+        return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind });
     }
     /* a guarded pass too large for the peephole stays a branch (femtovg's
      * filter_image) */
@@ -132,7 +132,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
             matches!(f.nir.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 1, .. })
         })
     {
-        return Err(MaliError::GuardMediump);
+        return Err({ std::eprintln!("CFTRACE GuardMediump {}:{}", file!(), line!()); MaliError::GuardMediump });
     }
     if member_chain(f) {
         pair_members16(f)?;
@@ -404,7 +404,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * ([`nir::Nir::cube_desc`]): it stands among them, in program order */
     let cube = f.live_look_ups().any(|(_, t)| t.cube.is_some());
     if cube && f.live_look_ups().count() > 1 {
-        return Err(MaliError::TexCount);
+        return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
     }
     /* so does a 2D array's, after the conversions of its coordinate made
      * where it stands (case 42's `F16_TO_F32` of the layer) */
@@ -457,7 +457,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                     .min()
                     .ok_or(MaliError::UniformIndexed)?;
                 if f.nir.uses(id as u16).any(|(u, _)| !matches!(f.nir.nodes[u as usize].kind, Kind::Alu(_))) {
-                    return Err(MaliError::UniformIndexed);
+                    return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
                 }
                 events[ne] = (f.nir.block[id], key_of(id), OFFSET, k as u16);
                 events[ne + 1] = (first.0, first.1, UBO, k as u16);
@@ -586,7 +586,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 val[id] = Some(Src::ssa(r));
                 if header {
                     if nlate == late.len() {
-                        return Err(MaliError::TooManyValues);
+                        return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
                     }
                     late[nlate] = (r, nd.src[1]);
                     nlate += 1;
@@ -602,7 +602,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                      * on the fp16 pairs' route alone ([`select`];
                      * deqp_ctrlflow_disc_basic_{always,uniform}) */
                     if !matches!(f.alu_of(nd.src[0]), Some((Alu::Fcmp(_), _))) {
-                        return Err(MaliError::DiscardForm);
+                        return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm });
                     }
                     let s = src32(f, &lv, val, nd.src[0])?;
                     p.push(Ins::new(Op::DiscardB32, &[], &[s]))?;
@@ -628,7 +628,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                  * an array look-up, the fp32 island of gl_FragCoord) no
                  * reference draws one */
                 if is_deriv(op) {
-                    return Err(MaliError::FsOperandForm);
+                    return Err({ std::eprintln!("CFTRACE FsOperandForm {}:{}", file!(), line!()); MaliError::FsOperandForm });
                 }
                 /* a refract chain's `pow` of a computed fp16 lane by a
                  * constant ([`chain_forms`]): widened, the fp32 expansion,
@@ -744,7 +744,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                                 Some(w) => w.2,
                                 None => {
                                     if nwide == wide.len() {
-                                        return Err(MaliError::TooManyValues);
+                                        return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
                                     }
                                     let r = row(p, &mut rows, Row { op: Alu::I2i32, bits: 32, width: 1 }, &s[..1])?;
                                     wide[nwide] = (c, b, r);
@@ -814,7 +814,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
          * out) */
         if let Some(fmt) = int.filter(|g| g.is_16()) {
             if targets(f).next().is_some() {
-                return Err(MaliError::IntColour);
+                return Err({ std::eprintln!("CFTRACE IntColour {}:{}", file!(), line!()); MaliError::IntColour });
             }
             for v in c {
                 load(p, &mut lv, &mut rows, v)?;
@@ -833,7 +833,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                         let lo = src32(f, &lv, val, v)?.swz(Swz::H00);
                         Src::ssa(alu(p, Op::U16ToU32, &[lo])?)
                     }
-                    _ => return Err(MaliError::IntColour),
+                    _ => return Err({ std::eprintln!("CFTRACE IntColour {}:{}", file!(), line!()); MaliError::IntColour }),
                 };
             }
             let col = alu(p, Op::Collect, &w)?;
@@ -888,7 +888,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     }
     /* a mediump colour of masks with further targets: no reference */
     if targets(f).next().is_some() {
-        return Err(MaliError::FragOutput);
+        return Err({ std::eprintln!("CFTRACE FragOutput {}:{}", file!(), line!()); MaliError::FragOutput });
     }
     let words = [word_of(f, c[0], c[1])?, word_of(f, c[2], c[3])?];
     /* a lane converted alone and in a pair is not referenced */
@@ -899,7 +899,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 for o in words {
                     let Word::Pair(pa, _) = o else { continue };
                     if load_lane(f, pa)?.is_some_and(|(u1, k1, l1)| u1 == u && k1 == k && l1 / 2 == l / 2) {
-                        return Err(MaliError::ColourForm);
+                        return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
                     }
                 }
             }

@@ -198,7 +198,7 @@ pub(super) fn vs_ladder_close(
                          * reads its register whole, no reference */
                         let (bits, wide) = bits.map_or((32, false), |nd| (nd.bits, nd.width == 2));
                         if bits == 16 && wide {
-                            return Err(MaliError::LoopVertex);
+                            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                         }
                         let src = [vs_ladder_const(t, bits)?, vs_ladder_const(e, bits)?, Val::Undef];
                         let id = vs.push_node(NirNode { kind: Kind::Phi, src, bits, width: 1 })?;
@@ -215,7 +215,7 @@ pub(super) fn vs_ladder_close(
         let seq = vs.nseq;
         vs.nseq += 1;
         if vs.nifs == MAX_IFS {
-            return Err(MaliError::LoopVertex);
+            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
         }
         vs.ifs[vs.nifs] = IfRegion {
             cond,
