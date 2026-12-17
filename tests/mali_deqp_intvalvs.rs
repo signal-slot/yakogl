@@ -72,6 +72,9 @@ const LOWERED: &[&str] = &[
     /* plan #494 fix-vs-chain-member16: a chain beside a struct's `mat2`
      * members in the mixed worklist model */
     "rnd83",
+    /* plan #494 sf-vs-boolchain: a bvec's own `inot` before the `ieq`
+     * beside it (nir/bool_chain.rs `vs_reduction_inot_first`) */
+    "rnd2",
 ];
 
 /// The [`LOWERED`] references whose vertex shader reads a cube: a build
@@ -82,7 +85,7 @@ const LOWERED: &[&str] = &[
 const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6"];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["rnd2"];
+const DIFFERS: &[&str] = &[];
 
 /// The words of each reference's `vs.varying` region (Mesa's varying
 /// program, the one that holds the product of compares).
@@ -260,14 +263,12 @@ fn rnd94_vertex_matches() {
 }
 
 /// `uniform_api.random.2`: bool and `bvecN` compares, `ivecN == 0`, float
-/// compares and a struct's `mat3` member, twelve factors. Compiles with
-/// other words ([`DIFFERS`]): the last factor's `ivec3 == ivec3(0)` and the
-/// `inot` of the bool words' `ior` that one `iand` reads stand in the
-/// other order (`ICMP_OR.u32.eq`, then `LSHIFT_OR.i32 .. .not`; Mesa's two
-/// `nir_move_comparisons` runs leave the `inot` first, which the vertex
-/// walk's one run and its `inot` move, nir/walk.rs, do not).
+/// compares and a struct's `mat3` member, twelve factors. The `inot` of the `bvec2`'s own
+/// `ior` stands before the last factor's `ivec3 == ivec3(0)`, which one
+/// `iand` reads with it, as Mesa's two `nir_move_comparisons` runs leave
+/// them (`LSHIFT_OR.i32 .. .not`, then `ICMP_OR.u32.eq`; nir/bool_chain.rs
+/// `vs_reduction_inot_first`).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn rnd2() {
     mali_ref::assert_matches("deqp_intvalvs_rnd2");
 }
