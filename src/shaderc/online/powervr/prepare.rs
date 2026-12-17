@@ -907,6 +907,15 @@ fn finish_outputs<'a>(
 /// special register, a vertex input or an immediate. A fixed temporary is
 /// never a shareable source (the sample blocks are rewritten per sample)
 /// and neither is an `idx0` read (the index is rewritten).
+///
+/// A uniform read from memory is shared too: the address sum
+/// ([`SelOp::Add64`]) and the `ld` of the same burst from the same address,
+/// whose `wdf` then goes with it. The memory is a uniform block or the
+/// draw's uniform array, which nothing writes while the draw runs, so a
+/// second `ld` reads the same dwords. Mesa's `nir_opt_cse` removes the same
+/// `load_ubo` repeated (`pco/pco_nir.c`). Mapbox's line vertex shader read
+/// the same header row of its paint-property block up to four times, each
+/// an `ld` and a wait (issue #29205).
 pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, PrepareError> {
     let n = sel.vregs as usize;
     let defs = arena.alloc_filled(n, 0u8)?;
@@ -950,7 +959,12 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
      * a value from before the `if` is offered inside either arm. Arms nest
      * (an `if` under the execution mask may hold `if`s). */
     let mut before_arm: AVec<'a, usize> = AVec::new();
+    /* The `wdf` of an `ld` that was shared away: it waits for nothing. */
+    let mut drop_wait = false;
     for g in sel.groups {
+        if core::mem::take(&mut drop_wait) && g.op == SelOp::WaitData {
+            continue;
+        }
         if let SelOp::Pred(m) = g.op {
             match m {
                 super::sel::PredArm::Then => before_arm.push(arena, kept.len())?,
@@ -974,7 +988,8 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
         for s in g.srcs.iter_mut().flatten() {
             *s = rename(*s, to);
         }
-        let shareable = (matches!(g.op, SelOp::Alu(_) | SelOp::Copy) || pure_machine(g.op))
+        let shareable = (matches!(g.op, SelOp::Alu(_) | SelOp::Copy | SelOp::Add64 | SelOp::Ld { .. })
+            || pure_machine(g.op))
             && matches!(g.dst, Some(SelDst::Virtual(v)) if once(v))
             && g.srcs.iter().flatten().all(pure_src);
         if shareable {
@@ -985,7 +1000,13 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
                 .map(|i| &out.as_slice()[*i as usize])
                 .find(|e| e.op == g.op && e.ty == g.ty && e.srcs == g.srcs);
             if let Some(Some(SelDst::Virtual(e))) = same.map(|e| e.dst) {
-                to[v.0 as usize] = e;
+                /* every register of the run: an `ld`'s burst, the pair */
+                for k in 0..g.op.dst_width() {
+                    if let Some(t) = to.get_mut((v.0 + k) as usize) {
+                        *t = VReg(e.0 + k);
+                    }
+                }
+                drop_wait = matches!(g.op, SelOp::Ld { .. });
                 continue;
             }
             kept.push(arena, out.len() as u32)?;
