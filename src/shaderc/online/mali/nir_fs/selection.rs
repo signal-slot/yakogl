@@ -325,6 +325,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = admitted | zero_kept_products(f, &pr);
     let admitted = admitted | mod_floor::floor_products(&pr);
+    let admitted = admitted | halfswap::repaired(&pr);
     /* fsopform FO1: the operand forms this graph already draws with Mesa's
      * words ([`drawn_forms`]); the graph is the shader's own, or the one the
      * link folded the vertex shader's constant lanes into ([`FsGate`]) */
