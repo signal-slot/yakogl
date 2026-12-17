@@ -46,3 +46,14 @@ gl_test:   mipchains: 41.60 ms a frame
 [00:00:08.000,190] <inf> gpu_pvr: pvr-hwperf kick seq=12 lane=3d src=ref k2s_ns=935000 gpu_ns=100000 post_ns=6500000
 [00:00:08.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=14 lane=ta src=ref k2s_ns=370000 gpu_ns=90000 post_ns=8000000
 [00:00:08.000,210] <inf> gpu_pvr: pvr-hwperf kick seq=14 lane=3d src=fb k2s_ns=30000 gpu_ns=100000 post_ns=8000000
+# A drain with the busy fields and start_ns/end_ns (1 tick = 320 ns): kick 21's TA (600..800 ticks)
+# runs inside kick 20's 3D (400..1000), and a 3D started at 1500 still runs at the last packet (1800).
+# Busy: 100..300, 400..1400 and 1500..1800 = 1500 ticks; the lane sum 1400 counts 600..800 twice.
+[00:00:09.000,100] <inf> gpu_pvr: pvr-hwperf: from=2700 widx=3600 wrap=0 size=1048576 fw_drops=0 packets=14 dropped=0 other=0 tasks=4 unmatched=0 open=1 overflow=0 span_ticks=1800 span_ns=576000 busy_ticks=1500 busy_ns=480000 busy_open_ns=96000 busy_cut=0 err=None
+[00:00:09.000,110] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=2 gpu_ticks=400 gpu_ns=128000 k2s_n=2 k2s_ticks=475 k2s_ns=152000 k2s_ref_n=2 k2s_fb_n=0
+[00:00:09.000,120] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=2 gpu_ticks=1000 gpu_ns=320000 k2s_n=2 k2s_ticks=1175 k2s_ns=376000 k2s_ref_n=2 k2s_fb_n=0
+[00:00:09.000,130] <inf> gpu_pvr: pvr-hwperf-k2s: source=own-kick ref_n=4 fb_n=0 neg_n=0 k2s_ns=528000 clock_cpu_hz=200000000 clock_core_hz=800000000
+[00:00:09.000,140] <inf> gpu_pvr: pvr-hwperf kick seq=20 lane=ta src=ref k2s_ns=20000 gpu_ns=64000 post_ns=10000000 start_ns=32000 end_ns=96000
+[00:00:09.000,150] <inf> gpu_pvr: pvr-hwperf kick seq=21 lane=ta src=ref k2s_ns=132000 gpu_ns=64000 post_ns=10048000 start_ns=192000 end_ns=256000
+[00:00:09.000,160] <inf> gpu_pvr: pvr-hwperf kick seq=20 lane=3d src=ref k2s_ns=116000 gpu_ns=192000 post_ns=10000000 start_ns=128000 end_ns=320000
+[00:00:09.000,170] <inf> gpu_pvr: pvr-hwperf kick seq=21 lane=3d src=ref k2s_ns=260000 gpu_ns=128000 post_ns=10048000 start_ns=320000 end_ns=448000

@@ -685,8 +685,123 @@ pub struct Summary {
     pub k2s_neg_n: u32,
     /// Ticks from the first to the last packet's stamp.
     pub span_ticks: u64,
+    /// The first packet's stamp: the zero of the kick lines' `start_ns` and
+    /// `end_ns` ([`drain_log_with`]). `None` before any packet.
+    pub first_ts: Option<u64>,
+    /// Ticks the GPU ran at least one task, on any lane: the union of every
+    /// task's [start, finish]. Two tasks that overlap (a TA and a 3D at once)
+    /// count their shared time once here, twice in [`Summary::gpu_ticks`].
+    /// A task still running at the end (`open_at_end`) is counted from its
+    /// start to the last packet's stamp, not carried to the next drain.
+    pub busy_ticks: u64,
+    /// The part of `busy_ticks` that only those still-running tasks add.
+    pub busy_open_ticks: u64,
+    /// Times the union may be off ([`BUSY_SLOTS`]): more separate stretches
+    /// than the slots (the oldest was summed early), or a task that reached
+    /// back before a stretch already summed (stamps out of order; its
+    /// earlier part is left out). 0: `busy_ticks` is exact.
+    pub busy_cut: u32,
     /// The error that stopped the reader, if one did.
     pub error: Option<Error>,
+}
+
+/// Separate busy stretches [`summarize_with`] holds before it sums them. A
+/// stretch is summed (and dropped) once no task can reach it again: it ends
+/// at or before the earliest start of a task still running and before the
+/// current packet. The stretches that end after the earliest running task's
+/// start are joined into one: that task covers the gaps between them when
+/// it finishes, or when it is counted to the end. So with the stamps in
+/// packet order one stretch is held at most; the slots are for stamps out of
+/// order. When they are full, the oldest stretch is summed early and
+/// [`Summary::busy_cut`] counts it.
+pub const BUSY_SLOTS: usize = 8;
+
+/// The union of the tasks' [start, finish] intervals (no heap): disjoint
+/// stretches sorted by start in a fixed array, and the sum of the ones
+/// already dropped.
+#[derive(Clone, Copy, Debug)]
+struct Busy {
+    held: [(u64, u64); BUSY_SLOTS],
+    n: usize,
+    /// Ticks of the stretches summed and dropped.
+    summed: u64,
+    /// The end of the last stretch summed: a task is never added before it.
+    floor: Option<u64>,
+    cut: u32,
+}
+
+impl Busy {
+    const fn new() -> Self {
+        Busy { held: [(0, 0); BUSY_SLOTS], n: 0, summed: 0, floor: None, cut: 0 }
+    }
+
+    fn sum_front(&mut self) {
+        let (a, b) = self.held[0];
+        self.summed += b - a;
+        self.floor = Some(b);
+        self.held.copy_within(1..self.n, 0);
+        self.n -= 1;
+    }
+
+    /// Sum and drop the stretches that no task to come can reach: those that
+    /// end at or before `bound` (the earliest running task's start, or the
+    /// current stamp), and join the ones that end after the earliest running
+    /// task's start `open_min` (the gaps between them lie inside that task).
+    fn settle(&mut self, bound: u64, open_min: Option<u64>) {
+        while self.n > 0 && self.held[0].1 <= bound {
+            self.sum_front();
+        }
+        let Some(m) = open_min else { return };
+        if let Some(i) = self.held[..self.n].iter().position(|&(_, e)| e > m) {
+            if i + 1 < self.n {
+                self.held[i].1 = self.held[self.n - 1].1;
+                self.n = i + 1;
+            }
+        }
+    }
+
+    /// Add the interval [start, end].
+    fn add(&mut self, start: u64, end: u64) {
+        let mut a = start;
+        let b = end.max(start);
+        if let Some(f) = self.floor.filter(|&f| a < f) {
+            self.cut += 1;
+            a = f;
+        }
+        if b <= a {
+            return;
+        }
+        // The held stretches that overlap or touch [a, b] are lo..hi (sorted
+        // and disjoint, so every one before lo also starts before b: hi >= lo).
+        let held = &self.held[..self.n];
+        let lo = held.iter().position(|&(_, e)| e >= a).unwrap_or(self.n);
+        let hi = held.iter().position(|&(s, _)| s > b).unwrap_or(self.n);
+        if lo < hi {
+            self.held[lo] = (a.min(self.held[lo].0), b.max(self.held[hi - 1].1));
+            self.held.copy_within(hi..self.n, lo + 1);
+            self.n -= hi - lo - 1;
+            return;
+        }
+        let mut at = lo;
+        if self.n == BUSY_SLOTS {
+            self.cut += 1;
+            if at == 0 {
+                // Older than every held stretch: it is the one summed early.
+                self.summed += b - a;
+                self.floor = Some(b);
+                return;
+            }
+            self.sum_front();
+            at -= 1;
+        }
+        self.held.copy_within(at..self.n, at + 1);
+        self.held[at] = (a, b);
+        self.n += 1;
+    }
+
+    fn total(&self) -> u64 {
+        self.summed + self.held[..self.n].iter().map(|&(a, b)| b - a).sum::<u64>()
+    }
 }
 
 impl Summary {
@@ -729,6 +844,8 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
     let mut last_bg: Option<u64> = None;
     let mut last_ord: Option<u32> = None;
     let mut first_ts: Option<u64> = None;
+    let mut last_ts = 0u64;
+    let mut busy = Busy::new();
     let mut n = 0usize;
 
     for r in Reader::new(buf) {
@@ -746,6 +863,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
         last_ord = Some(p.hdr.ordinal);
         first_ts.get_or_insert(p.hdr.ts);
         s.span_ticks = p.hdr.ts.saturating_sub(first_ts.unwrap_or(p.hdr.ts));
+        last_ts = last_ts.max(p.hdr.ts);
 
         match p.event {
             Event::Fw(_) if p.hdr.ty == ev::FW_BGSTART => last_bg = Some(p.hdr.ts),
@@ -789,6 +907,9 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                         prev_finish: prev_finish[lane.idx()],
                     };
                     prev_finish[lane.idx()] = Some(p.hdr.ts);
+                    busy.add(t.start, t.finish);
+                    let open_min = open.iter().flatten().flatten().map(|o| o.ts).min();
+                    busy.settle(open_min.map_or(p.hdr.ts, |m| m.min(p.hdr.ts)), open_min);
                     s.tasks += 1;
                     s.gpu_ticks[lane.idx()] += t.gpu_ticks();
                     s.lane_tasks[lane.idx()] += 1;
@@ -823,6 +944,16 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
         }
     }
     s.open_at_end = open.iter().flatten().filter(|e| e.is_some()).count() as u32;
+    s.first_ts = first_ts;
+    // The tasks still running: counted to the last stamp, after the union of
+    // the finished ones is taken, so that what they add is known apart.
+    let closed = busy.total();
+    for o in open.iter().flatten().flatten() {
+        busy.add(o.ts, last_ts);
+    }
+    s.busy_ticks = busy.total();
+    s.busy_open_ticks = s.busy_ticks.saturating_sub(closed);
+    s.busy_cut = busy.cut;
     (s, n)
 }
 
@@ -882,6 +1013,10 @@ fn add(a: &mut Summary, b: &Summary) {
     a.kick_to_start_ticks += b.kick_to_start_ticks;
     a.kick_to_start_n += b.kick_to_start_n;
     a.span_ticks += b.span_ticks;
+    a.first_ts = a.first_ts.or(b.first_ts);
+    a.busy_ticks += b.busy_ticks;
+    a.busy_open_ticks += b.busy_open_ticks;
+    a.busy_cut += b.busy_cut;
     a.error = a.error.or(b.error);
 }
 
@@ -899,7 +1034,9 @@ fn add(a: &mut Summary, b: &Summary) {
 /// packets (`fw_drops`) when one stretch alone fills the buffer. A stretch
 /// past a wrap mark is summarised as its two ranges, added: a task cut by the
 /// wrap counts as open in one and unmatched in the other, and the ordinal gap
-/// across it is not counted.
+/// across it is not counted. The busy time is added too (the second range's
+/// tasks come after the first's); the cut task is busy in the first range up
+/// to its last stamp, and not after.
 pub fn drain(k: &YdPvrKm, from: u32, out: &mut [Task]) -> Option<Drained> {
     drain_with(k, from, out, None)
 }
@@ -997,13 +1134,17 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
 }
 
 /// One per-kick log line of [`drain_log_with`], as its `Display`:
-/// `pvr-hwperf kick seq=S lane=L src=ref|fb|none k2s_ns=N gpu_ns=N post_ns=P`.
-/// `post_ns` is the kick's post time on the GPU's CR_TIMER scale in ns (the
-/// CPU post time through the clock pair, [`Task::post`]), or `none` when
-/// the ring has no post time for it. It is the last field.
+/// `pvr-hwperf kick seq=S lane=L src=ref|fb|none k2s_ns=N gpu_ns=N post_ns=P
+/// start_ns=N end_ns=N`. `post_ns` is the kick's post time on the GPU's
+/// CR_TIMER scale in ns (the CPU post time through the clock pair,
+/// [`Task::post`]), or `none` when the ring has no post time for it.
+/// `start_ns` and `end_ns` are the task's start and finish stamps less the
+/// window's first stamp `base` ([`Summary::first_ts`]), in ns: the firmware's
+/// clock only. New fields go at the end, so older readers keep working.
 struct KickLine<'a> {
     t: &'a Task,
     hz: u64,
+    base: u64,
 }
 
 impl core::fmt::Display for KickLine<'_> {
@@ -1026,7 +1167,52 @@ impl core::fmt::Display for KickLine<'_> {
         match t.post {
             Some(p) => write!(f, "{}", ticks_to_ns(p, self.hz)),
             None => f.write_str("none"),
-        }
+        }?;
+        write!(
+            f,
+            " start_ns={} end_ns={}",
+            ticks_to_ns(t.start.saturating_sub(self.base), self.hz),
+            ticks_to_ns(t.finish.saturating_sub(self.base), self.hz)
+        )
+    }
+}
+
+/// The totals log line of [`drain_log_with`], as its `Display`. The busy
+/// fields ([`Summary::busy_ticks`]) stand before `err=`, which stays last (its
+/// value has spaces); the fields before them are as they were.
+struct TotalsLine<'a> {
+    d: &'a Drained,
+    hz: u64,
+}
+
+impl core::fmt::Display for TotalsLine<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let (d, s, hz) = (self.d, &self.d.summary, self.hz);
+        write!(
+            f,
+            "pvr-hwperf: from={} widx={} wrap={} size={} fw_drops={} packets={} dropped={} other={} tasks={} \
+             unmatched={} open={} overflow={} span_ticks={} span_ns={} busy_ticks={} busy_ns={} busy_open_ns={} \
+             busy_cut={} err={:?}",
+            d.from,
+            d.widx,
+            d.wrap,
+            d.size,
+            d.fw_drops,
+            s.packets,
+            s.dropped,
+            s.other,
+            s.tasks,
+            s.unmatched_finish,
+            s.open_at_end,
+            s.open_overflow,
+            s.span_ticks,
+            ticks_to_ns(s.span_ticks, hz),
+            s.busy_ticks,
+            ticks_to_ns(s.busy_ticks, hz),
+            ticks_to_ns(s.busy_open_ticks, hz),
+            s.busy_cut,
+            s.error
+        )
     }
 }
 
@@ -1045,27 +1231,7 @@ pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>)
     };
     let s = &d.summary;
     let hz = u64::from(core_hz);
-    crate::km_log!(
-        k,
-        Inf,
-        "pvr-hwperf: from={} widx={} wrap={} size={} fw_drops={} packets={} dropped={} other={} tasks={} \
-         unmatched={} open={} overflow={} span_ticks={} span_ns={} err={:?}",
-        d.from,
-        d.widx,
-        d.wrap,
-        d.size,
-        d.fw_drops,
-        s.packets,
-        s.dropped,
-        s.other,
-        s.tasks,
-        s.unmatched_finish,
-        s.open_at_end,
-        s.open_overflow,
-        s.span_ticks,
-        ticks_to_ns(s.span_ticks, hz),
-        s.error
-    );
+    crate::km_log!(k, Inf, "{}", TotalsLine { d: &d, hz });
     for lane in Lane::ALL {
         let i = lane.idx();
         if s.lane_tasks[i] == 0 && !matches!(lane, Lane::Ta | Lane::ThreeD) {
@@ -1101,8 +1267,9 @@ pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>)
             j.clock.cpu_hz,
             j.clock.core_hz
         );
+        let base = s.first_ts.unwrap_or(0);
         for t in tasks.iter().take(s.tasks.min(KICK_LINES as u32) as usize) {
-            crate::km_log!(k, Inf, "{}", KickLine { t, hz });
+            crate::km_log!(k, Inf, "{}", KickLine { t, hz, base });
         }
     }
     d.widx.min(i32::MAX as u32) as i32
@@ -1337,16 +1504,158 @@ mod tests {
         use std::string::ToString;
         // Kick 2 posted 500 us early; kick 3 has no post time in the ring.
         let post = |seq: u32| (seq != 3).then_some(5000 + 1000 * u64::from(seq) - if seq == 2 { 500 } else { 10 });
-        let (_, t) = run(&stream(3), &post);
+        let (s, t) = run(&stream(3), &post);
         let hz = CLK.core_hz.into();
-        let line = |i: usize| KickLine { t: &t[i], hz }.to_string();
+        // The window starts at the first packet, kick 1's BGSTART at 1000.
+        assert_eq!(s.first_ts, Some(1000));
+        let line = |i: usize| KickLine { t: &t[i], hz, base: 1000 }.to_string();
         assert_eq!(t.len(), 6);
-        assert_eq!(line(0), "pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=40000 gpu_ns=50000 post_ns=990000");
-        assert_eq!(line(2), "pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=530000 gpu_ns=50000 post_ns=1500000");
+        assert_eq!(
+            line(0),
+            "pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=40000 gpu_ns=50000 post_ns=990000 start_ns=30000 end_ns=80000"
+        );
+        assert_eq!(
+            line(2),
+            "pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=530000 gpu_ns=50000 post_ns=1500000 start_ns=1030000 \
+             end_ns=1080000"
+        );
         // No post time for kick 3: the marker, and the task falls back.
         let l = line(4);
         assert!(l.starts_with("pvr-hwperf kick seq=3 lane=ta src=fb "), "{l}");
-        assert!(l.ends_with(" post_ns=none"), "{l}");
+        assert!(l.contains(" post_ns=none start_ns=2030000 end_ns=2080000"), "{l}");
+    }
+
+    // ---- the busy time: the union of the tasks over every lane ---------------
+
+    /// The tasks of `spans` (lane's start and finish types, start, finish),
+    /// their packets in stamp order, and `tail` an extra packet's stamp (a
+    /// PWR_CHG) after them.
+    fn timeline(spans: &[(u32, u32, u64, u64)], tail: Option<u64>) -> Buf {
+        let mut ev: Vec<(u64, u32, u32)> = Vec::new();
+        for (i, &(ty0, ty1, a, b)) in spans.iter().enumerate() {
+            ev.push((a, ty0, i as u32 + 1));
+            ev.push((b, ty1, i as u32 + 1));
+        }
+        ev.sort_by_key(|e| e.0);
+        let mut buf = Buf::new();
+        for (ts, ty, seq) in ev {
+            buf.hw(ty, ts, seq, 0xA000);
+        }
+        if let Some(ts) = tail {
+            buf.pkt(ev::PWR_CHG, ts, &[1, 2]);
+        }
+        buf
+    }
+
+    const TA: (u32, u32) = (ev::HW_TAKICK, ev::HW_TAFINISHED);
+    const D3: (u32, u32) = (ev::HW_3DKICK, ev::HW_3DFINISHED);
+
+    fn lane_sum(s: &Summary) -> u64 {
+        s.gpu_ticks.iter().sum()
+    }
+
+    #[test]
+    fn busy_counts_two_lanes_overlap_once() {
+        // An application's TA (100..300) and a UI's 3D (200..500) at once:
+        // 100 ticks shared. The lane sums count them twice; busy once.
+        let b = timeline(&[(TA.0, TA.1, 100, 300), (D3.0, D3.1, 200, 500)], None);
+        let (s, _) = summarize(&b.0, &mut []);
+        assert_eq!((s.gpu_ticks_of(Lane::Ta), s.gpu_ticks_of(Lane::ThreeD)), (200, 300));
+        assert_eq!(lane_sum(&s), 500);
+        assert_eq!((s.busy_ticks, s.busy_open_ticks, s.busy_cut), (400, 0, 0));
+        assert!(s.busy_ticks < lane_sum(&s));
+
+        // The totals line: the new fields before err=, the old ones as they were.
+        let d = Drained { summary: s, from: 0, widx: 352, wrap: 0, size: 4096, fw_drops: 0 };
+        use std::string::ToString;
+        assert_eq!(
+            TotalsLine { d: &d, hz: 800_000_000 }.to_string(),
+            "pvr-hwperf: from=0 widx=352 wrap=0 size=4096 fw_drops=0 packets=4 dropped=0 other=0 tasks=2 \
+             unmatched=0 open=0 overflow=0 span_ticks=400 span_ns=128000 busy_ticks=400 busy_ns=128000 \
+             busy_open_ns=0 busy_cut=0 err=None"
+        );
+        // The kick lines' start and end, from the first packet (100).
+        let mut out = [EMPTY_TASK; 2];
+        let (s, n) = summarize(&b.0, &mut out);
+        assert_eq!((n, s.first_ts), (2, Some(100)));
+        let l = KickLine { t: &out[1], hz: 800_000_000, base: 100 }.to_string();
+        assert!(l.ends_with(" gpu_ns=96000 post_ns=none start_ns=32000 end_ns=128000"), "{l}");
+    }
+
+    #[test]
+    fn busy_leaves_the_gaps_out() {
+        // Idle between the tasks: busy is the lane sum, and less than the span.
+        let b = timeline(
+            &[(TA.0, TA.1, 100, 200), (D3.0, D3.1, 300, 350), (TA.0, TA.1, 400, 450), (D3.0, D3.1, 450, 500)],
+            Some(900),
+        );
+        let (s, _) = summarize(&b.0, &mut []);
+        assert_eq!(lane_sum(&s), 250);
+        assert_eq!((s.busy_ticks, s.busy_open_ticks, s.busy_cut), (250, 0, 0));
+        assert_eq!(s.span_ticks, 800);
+    }
+
+    #[test]
+    fn busy_counts_nested_tasks_inside_the_long_one() {
+        // A long 3D (1000..9000) with 20 TAs inside it, each 100 ticks with a
+        // gap after it: more separate stretches than BUSY_SLOTS, all inside
+        // the 3D. Busy is the 3D alone, exact (no cut).
+        let mut spans = std::vec![(D3.0, D3.1, 1000, 9000)];
+        for i in 0..20u64 {
+            spans.push((TA.0, TA.1, 1100 + 300 * i, 1200 + 300 * i));
+        }
+        assert!(spans.len() > BUSY_SLOTS);
+        let b = timeline(&spans, None);
+        let (s, _) = summarize(&b.0, &mut []);
+        assert_eq!((s.tasks, lane_sum(&s)), (21, 8000 + 2000));
+        assert_eq!((s.busy_ticks, s.busy_open_ticks, s.busy_cut), (8000, 0, 0));
+
+        // A TA that starts before the 3D and ends inside it, and one that
+        // starts inside and ends after it: the union runs from the first
+        // start to the last end.
+        let b = timeline(&[(TA.0, TA.1, 500, 1500), (D3.0, D3.1, 1000, 3000), (TA.0, TA.1, 2500, 3500)], None);
+        let (s, _) = summarize(&b.0, &mut []);
+        assert_eq!((lane_sum(&s), s.busy_ticks, s.busy_cut), (1000 + 2000 + 1000, 3000, 0));
+    }
+
+    #[test]
+    fn busy_counts_a_running_task_to_the_last_stamp() {
+        // The 3D starts at 1000 and has no finish by the drain; a TA runs
+        // 1200..1300 inside it, and the last packet is at 1800. The 3D counts
+        // 1000..1800; busy_open is what it adds beyond the TA.
+        let mut b = Buf::new();
+        b.hw(ev::HW_3DKICK, 1000, 9, 0xA000);
+        b.hw(ev::HW_TAKICK, 1200, 10, 0xA000);
+        b.hw(ev::HW_TAFINISHED, 1300, 10, 0xA000);
+        b.pkt(ev::PWR_CHG, 1800, &[1, 2]);
+        let (s, _) = summarize(&b.0, &mut []);
+        assert_eq!((s.tasks, s.open_at_end, s.dropped, lane_sum(&s)), (1, 1, 0, 100));
+        assert_eq!((s.busy_ticks, s.busy_open_ticks, s.busy_cut), (800, 700, 0));
+    }
+
+    #[test]
+    fn busy_cut_counts_what_the_slots_could_not_hold() {
+        // The array alone: BUSY_SLOTS + 1 separate stretches, with no settle.
+        let mut u = Busy::new();
+        for i in 0..=BUSY_SLOTS as u64 {
+            u.add(100 * i, 100 * i + 10);
+        }
+        // The oldest was summed early: still exact, but counted.
+        assert_eq!((u.total(), u.cut, u.n), (10 * (BUSY_SLOTS as u64 + 1), 1, BUSY_SLOTS));
+        // A stretch that reaches back over the one summed early (0..10): its
+        // part before that end is left out, the rest joins 100..110; counted.
+        u.add(0, 105);
+        assert_eq!((u.total(), u.cut, u.held[0]), (10 * (BUSY_SLOTS as u64 + 1) + 90, 2, (10, 110)));
+
+        // A stream with the stamps out of order: a task stamped before a
+        // stretch already summed is left out of busy, and counted.
+        let mut b = Buf::new();
+        b.hw(ev::HW_TAKICK, 100, 1, 0);
+        b.hw(ev::HW_TAFINISHED, 200, 1, 0);
+        b.hw(ev::HW_3DKICK, 20, 2, 0);
+        b.hw(ev::HW_3DFINISHED, 50, 2, 0);
+        let (s, _) = summarize(&b.0, &mut []);
+        assert_eq!((lane_sum(&s), s.busy_ticks, s.busy_cut), (130, 100, 1));
     }
 
     #[test]
@@ -1813,6 +2122,8 @@ mod tests {
             assert_eq!(d.fw_drops, 0, "burst {burst}");
             assert_eq!(r.ridx(), d.widx);
             seen.extend(out[..s.tasks as usize].iter().map(|t| t.ext_job_ref));
+            // One TA lane, no overlap: busy is the lane sum, wrapped or not.
+            assert_eq!((s.busy_ticks, s.busy_cut), (s.gpu_ticks_of(Lane::Ta), 0), "burst {burst}");
             packets += s.packets;
             from = d.widx;
         }
