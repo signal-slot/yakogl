@@ -38,6 +38,17 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT};
 /// The compiler's state (its keep region and cache) is one per process.
 static COMPILING: Mutex<()> = Mutex::new(());
 
+/// The groups of the 31 programs in all, ours: the count with the data blocks
+/// allocated (it was 5,202 with the fixed blocks), so that a change
+/// that buys temporaries with instructions is seen.
+const GROUPS_PIN: usize = 4501;
+
+/// How many groups a program holds.
+fn groups_of(words: &[u32]) -> usize {
+    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    for_each_group(&bytes, |_, _| Ok(())).expect("decodes")
+}
+
 /// How many `smp` a program holds.
 fn samples(words: &[u32]) -> usize {
     let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -108,6 +119,7 @@ fn hdrsample_samples_in_about_pcos_temporaries() {
 fn sampling_fragment_shaders_need_about_pcos_temporaries() {
     let _l = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     let mut rows = Vec::new();
+    let mut groups = 0;
     for src in SHC_SOURCE_TABLE.iter().filter(|r| r.name.ends_with(".frag")) {
         let text = src.text.trim_end_matches('\0');
         let Some(theirs) = pco(text) else { continue };
@@ -117,16 +129,19 @@ fn sampling_fragment_shaders_need_about_pcos_temporaries() {
         /* the table also holds desktop GLSL, which an ES compiler refuses */
         let Ok(ours) = compile(text) else { continue };
         rows.push((src.name, theirs.temps as i32, ours.temps as i32));
+        groups += groups_of(ours.usc_words());
     }
     rows.sort_by_key(|r| r.1 - r.2);
     for (name, theirs, ours) in &rows {
         println!("{:+4} {name:48} pco {theirs:3} ours {ours:3}", ours - theirs);
     }
     let excess: i32 = rows.iter().map(|(_, theirs, ours)| ours - theirs).sum();
-    println!("{} shaders, {excess} temporaries over pco's in all", rows.len());
+    println!("{} shaders, {excess} temporaries over pco's in all, {groups} groups", rows.len());
     assert_eq!(rows.len(), 31, "the reference table's sampling fragment shaders");
     assert!(excess <= 8, "{excess} temporaries over pco's");
     for (name, theirs, ours) in &rows {
         assert!(ours - theirs <= 16, "{name}: {ours} temporaries, pco's {theirs}");
     }
+    /* fewer temporaries must not cost instructions: GROUPS_PIN groups */
+    assert!(groups <= GROUPS_PIN, "{groups} groups, over {GROUPS_PIN}");
 }
