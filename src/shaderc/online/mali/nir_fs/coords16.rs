@@ -428,11 +428,14 @@ pub(super) fn pair_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
      * @r0:r1`, then `V2F32_TO_V2F16 r0, r0, r1`) */
     /* TEX_DEPENDENT: glsl_to_nir's walk of the grafted tree instead */
     let mut k = if tex_dependent(f) { tree_order(f)? } else { 0 };
+    /* a lit colour's conversions stand where the varying is read in the
+     * tree ([`graft_order`]) */
+    let lit = lit_taps(f);
     while k < f.nir.len {
         let id = f.nir.order[k];
         let nd = f.nir.nodes[id as usize];
         let input = matches!(nd.src[0], Val::Lane(n, _) if matches!(f.nir.nodes[n as usize].kind, Kind::Input { .. }));
-        if nd.kind != Kind::Alu(Alu::F2f16) || nd.bits != 16 || !input {
+        if nd.kind != Kind::Alu(Alu::F2f16) || nd.bits != 16 || !input || lit {
             k += 1;
             continue;
         }
@@ -524,7 +527,9 @@ pub(super) fn dep_coord(f: &Fs<'_>, v: Val, seen: &mut [bool; MAX_NODES], depth:
 /// terrain's tilt-shift ([`tilt_pair`]), plus a step vector `vec2(0.0, t)`
 /// (`fadd`, or `ffma` by `(1, -1)` for `-t`) whose step is fp16 sums,
 /// products, `abs` and negations of the varying's lanes and constants read
-/// by nothing else; the colour sums and products of texels and constants.
+/// by nothing else; the colour sums and products of texels and constants,
+/// or, beside taps at a highp coordinate only, a lit colour's operations
+/// over converted varying lanes too ([`lit_taps`]; gm2_bumph_1..3).
 /// A coordinate of another form (a uniform step, gm2_texmulti_4), and any
 /// other operation, uniform or value, is refused as before
 /// ([`MaliError::TexCount`]); a product of a constant product with another
@@ -589,6 +594,34 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     if !dependent {
         dep = [false; MAX_NODES];
     }
+    /* a lit colour beside taps at a highp coordinate ([`lit_taps`];
+     * gm2_bumph_1..3, bump fs 77c5): its fp16 operations of one lane are
+     * sums, products, multiply-adds, negations, `inversesqrt` and `max(x,
+     * 0.0)` over constants, texels, converted varying lanes and each other,
+     * and a `pow` by a constant is the fp32 island [`lit_pow32`] made */
+    let lit = lit_taps(f);
+    let lit_kind = |k: Kind| {
+        matches!(
+            k,
+            Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg | Alu::Frsq | Alu::Fclamp(clamp::ZERO_INF))
+        )
+    };
+    let pow32 = |v: Val| {
+        matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::Fpow), bits: 32, width: 1, src })
+            if matches!(src[1], Val::Const(_))
+                && matches!(node(src[0]), Some(NirNode { kind: Kind::Alu(Alu::F2f32), bits: 32, width: 1, .. })))
+    };
+    let lit_operand = |v: Val| match node(v) {
+        None => matches!(v, Val::Const(_)),
+        Some(NirNode { kind: Kind::Tex, .. }) => true,
+        Some(NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, src, .. }) => converted_lane(f, v) || pow32(src[0]),
+        Some(NirNode { kind, bits: 16, width: 1, .. }) => lit_kind(kind),
+        _ => false,
+    };
+    let lit_op = |nd: &NirNode| {
+        let Kind::Alu(op) = nd.kind else { return false };
+        lit && nd.bits == 16 && nd.width == 1 && lit_kind(nd.kind) && nd.src[..op.arity()].iter().all(|&v| lit_operand(v))
+    };
     for &id in &f.nir.order[..f.nir.len] {
         let nd = f.nir.nodes[id as usize];
         let read_by_tex = f.nir.uses(id).any(|(u, _)| f.nir.nodes[u as usize].kind == Kind::Tex);
@@ -604,7 +637,23 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
         let ok = match nd.kind {
             _ if dep[id as usize] => true,
             Kind::Input { .. } | Kind::Store { .. } | Kind::Tex => true,
-            Kind::Alu(Alu::F2f16) => conv(Val::Lane(id, 0)),
+            Kind::Alu(Alu::F2f16) => {
+                conv(Val::Lane(id, 0))
+                    || (lit && nd.bits == 16 && (converted_lane(f, Val::Lane(id, 0)) || pow32(nd.src[0])))
+            }
+            /* a lit colour's `pow`: the widened fp16 base, then the power */
+            Kind::Alu(Alu::F2f32) if lit => {
+                nd.bits == 32
+                    && matches!(nd.src[0], Val::Lane(..))
+                    && lit_operand(nd.src[0])
+                    && f.nir.uses(id).all(|(u, _)| pow32(Val::Lane(u, 0)))
+            }
+            Kind::Alu(Alu::Fpow) if lit => {
+                pow32(Val::Lane(id, 0))
+                    && f.nir.uses(id).all(|(u, _)| {
+                        matches!(f.nir.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, .. })
+                    })
+            }
             /* a tilt-shift coordinate's vector: a step lane beside 0.0 */
             Kind::Alu(Alu::Vec2) => {
                 nd.bits == 16
@@ -651,10 +700,13 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
                 if nd.src[..2].iter().any(|&v| inner(v)) {
                     return Err(MaliError::ArithConstant);
                 }
-                nd.bits == 16 && nd.src[..2].iter().all(|&v| colour(v))
+                nd.bits == 16 && (nd.src[..2].iter().all(|&v| colour(v)) || lit_op(&nd))
             }
-            Kind::Alu(Alu::Fadd | Alu::Fmul) => nd.bits == 16 && nd.src[..2].iter().all(|&v| colour(v)),
-            Kind::Alu(Alu::Fneg) => neg_texel(Val::Lane(id, 0)),
+            Kind::Alu(Alu::Fadd | Alu::Fmul) => {
+                nd.bits == 16 && (nd.src[..2].iter().all(|&v| colour(v)) || lit_op(&nd))
+            }
+            Kind::Alu(Alu::Fneg) => neg_texel(Val::Lane(id, 0)) || lit_op(&nd),
+            Kind::Alu(Alu::Ffma | Alu::Frsq | Alu::Fclamp(_)) => lit_op(&nd),
             _ => false,
         };
         if !ok {
@@ -793,6 +845,206 @@ pub(super) fn ladder_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             Kind::Uniform { .. } | Kind::Phi | Kind::Store { .. } => {}
             _ => return Err(MaliError::Arithmetic),
         }
+    }
+    Ok(())
+}
+
+/// A lit colour beside taps at a highp coordinate (bump fs 77c5, scene 11;
+/// tools/mali/testdata/gm2_bumph_1..3; docs/notes/mali-tex-multi.md section
+/// 6): the shader of [`multi16`] whose every computed coordinate is a highp
+/// varying's fp32 lanes ([`Fs::hp32`], section 5's form) and whose fp16
+/// arithmetic reads a converted varying lane. Its coordinates need nothing
+/// [`pair_coords`] makes; its colour is fp16 arithmetic over texel lanes,
+/// converted varying lanes and constants ([`multi_forms`]'s lit operations).
+/// One texture: several beside a lit colour have no reference.
+pub(super) fn lit_taps(f: &Fs<'_>) -> bool {
+    let hp = f.live_look_ups().all(|(_, t)| {
+        t.coord != TexCoord::Computed || f.nir.nodes[t.node as usize].src[..2].iter().all(|&v| f.hp32(v, 0))
+    });
+    let mut samplers = f.live_look_ups().map(|(_, t)| t.sampler);
+    let one = samplers.next().is_some_and(|s| samplers.all(|x| x == s));
+    multi16(f)
+        && hp
+        && one
+        && f.nir.order[..f.nir.len].iter().any(|&id| {
+            let nd = f.nir.nodes[id as usize];
+            matches!(nd.kind, Kind::Alu(op) if op != Alu::F2f16 && nd.bits == 16
+                && nd.src[..op.arity()].iter().any(|&v| converted_lane(f, v)))
+        })
+}
+
+/// `v` is a lane of a varying's conversion ([`convert_inputs16`]).
+pub(super) fn converted_lane(f: &Fs<'_>, v: Val) -> bool {
+    let (Val::Lane(n, _) | Val::Pair(n, _)) = v else { return false };
+    matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, src, .. }
+        if matches!(src[0], Val::Lane(i, _) if matches!(f.nir.nodes[i as usize].kind, Kind::Input { .. })))
+}
+
+/// The program order of a lit colour's grafted statements ([`lit_taps`]).
+/// The nodes of a statement grafted into another's read all take the
+/// read's place ([`order_keys`]: one key), and stand among themselves in
+/// the order the IR made them, the inner statement's first. glsl_to_nir
+/// visits the grafted tree instead, children first and left to right, so
+/// an operand written before the grafted local's read comes before the
+/// local's tree (gm2_bumph_1's `v_n - 13.0 * dx * v_t - ..` written to the
+/// colour, `dx` a look-up's difference: `v_n`'s conversions, then the
+/// look-up of `dx`, then `v_t`'s). The nodes are put in the order of their
+/// places, as the rows are issued, so that the pairing ([`vectorize16`])
+/// meets them in NIR's order (gm2_bumph_3's two dots: the highlight's,
+/// read first by the colour, is the pair's low lane); those of one grafted
+/// place in the order of a walk from the stores, each IR operation's
+/// nodes (one origin) together where its first lane is reached, after
+/// every lane's operands, a load where its first reader is. An order that
+/// would read a value before it is made is not taken.
+pub(super) fn graft_order(f: &mut Fs<'_>) {
+    struct Walk {
+        rank: [u16; MAX_NODES],
+        entered: [bool; MAX_VALUES],
+        next: u16,
+    }
+    fn key(f: &Fs<'_>, id: u16) -> u32 {
+        f.keys.get(f.origin[id as usize] as usize).copied().unwrap_or(u32::MAX)
+    }
+    /* a node of a grafted tree: its key's place is another instruction's */
+    fn grafted(f: &Fs<'_>, id: u16) -> bool {
+        let k = key(f, id);
+        k != u32::MAX
+            && k & 0xffff != u32::from(f.origin[id as usize])
+            && !matches!(f.nir.nodes[id as usize].kind, Kind::Store { .. })
+    }
+    fn arity(nd: &NirNode) -> usize {
+        match nd.kind {
+            Kind::Alu(op) => op.arity(),
+            Kind::Tex => 2,
+            _ => 0,
+        }
+    }
+    fn inner(f: &Fs<'_>, id: u16, w: &mut Walk, depth: u8) -> bool {
+        if w.rank[id as usize] != u16::MAX {
+            return true;
+        }
+        let nd = f.nir.nodes[id as usize];
+        for &v in &nd.src[..arity(&nd)] {
+            if let Val::Lane(m, _) | Val::Pair(m, _) = v {
+                if !visit(f, m, w, depth + 1) {
+                    return false;
+                }
+            }
+        }
+        w.rank[id as usize] = w.next;
+        w.next += 1;
+        true
+    }
+    fn visit(f: &Fs<'_>, id: u16, w: &mut Walk, depth: u8) -> bool {
+        if depth > 96 {
+            return false;
+        }
+        if w.rank[id as usize] != u16::MAX || !grafted(f, id) {
+            return true;
+        }
+        let o = f.origin[id as usize] as usize;
+        let input = matches!(f.nir.nodes[id as usize].kind, Kind::Input { .. });
+        if !input && o < MAX_VALUES && !core::mem::replace(&mut w.entered[o], true) {
+            let unit = |f: &Fs<'_>, y: u16| {
+                f.origin[y as usize] as usize == o
+                    && grafted(f, y)
+                    && !matches!(f.nir.nodes[y as usize].kind, Kind::Input { .. })
+            };
+            /* a vector operation's operands, every lane's, then its lanes */
+            for k in 0..f.nir.len {
+                let y = f.nir.order[k];
+                let nd = f.nir.nodes[y as usize];
+                if !unit(f, y) {
+                    continue;
+                }
+                for &v in &nd.src[..arity(&nd)] {
+                    if let Val::Lane(m, _) | Val::Pair(m, _) = v {
+                        if !visit(f, m, w, depth + 1) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            for k in 0..f.nir.len {
+                let y = f.nir.order[k];
+                if unit(f, y) && !inner(f, y, w, depth) {
+                    return false;
+                }
+            }
+        }
+        inner(f, id, w, depth)
+    }
+    let len = f.nir.len;
+    let mut w = Walk { rank: [u16::MAX; MAX_NODES], entered: [false; MAX_VALUES], next: 0 };
+    for k in 0..len {
+        let id = f.nir.order[k];
+        let nd = f.nir.nodes[id as usize];
+        if let (Kind::Store { .. }, Val::Lane(m, _) | Val::Pair(m, _)) = (nd.kind, nd.src[0]) {
+            if !visit(f, m, &mut w, 0) {
+                return;
+            }
+        }
+    }
+    let mut before = [0u16; MAX_NODES];
+    before[..len].copy_from_slice(&f.nir.order[..len]);
+    /* by place ([`order_keys`]), as the rows are issued; the nodes of one
+     * grafted place by the walk's rank; the stores last, as they stand */
+    let mut at = [0u16; MAX_NODES];
+    for (k, &id) in before[..len].iter().enumerate() {
+        at[id as usize] = k as u16;
+    }
+    let place = |f: &Fs<'_>, id: u16| {
+        let store = matches!(f.nir.nodes[id as usize].kind, Kind::Store { .. });
+        let tie = if grafted(f, id) { w.rank[id as usize] } else { 0 };
+        (store, if store { 0 } else { key(f, id) }, tie, at[id as usize])
+    };
+    let mut sorted = before;
+    sorted[..len].sort_unstable_by_key(|&id| place(f, id));
+    f.nir.order[..len].copy_from_slice(&sorted[..len]);
+    /* every value made before it is read */
+    let mut pos = [0u16; MAX_NODES];
+    for (k, &id) in f.nir.order[..len].iter().enumerate() {
+        pos[id as usize] = k as u16;
+    }
+    let sound = f.nir.order[..len].iter().all(|&id| {
+        let nd = f.nir.nodes[id as usize];
+        let arity = match nd.kind {
+            Kind::Store { .. } => 1,
+            _ => arity(&nd),
+        };
+        nd.src[..arity]
+            .iter()
+            .all(|&v| !matches!(v, Val::Lane(m, _) | Val::Pair(m, _) if pos[m as usize] >= pos[id as usize]))
+    });
+    if !sound {
+        f.nir.order[..len].copy_from_slice(&before[..len]);
+    }
+}
+
+/// A lit colour's `pow` by a constant ([`lit_taps`]): GLSL's lower_precision
+/// leaves `pow` at 32 bits (`glsl_float16_funcs_to_lower`), so its fp16
+/// base is widened, the power is the fp32 island and its value is narrowed
+/// where the mediump expression takes it (gm2_bumph_3: `F16_TO_F32 r1,
+/// r0.h0`, the `FREXPE.f32.log` .. `FEXP.f32` rows, then `FADD.f32 r1.h0,
+/// r1^, 0x0.neg`). The walk's fp16 node becomes those three.
+pub(super) fn lit_pow32(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    let mut k = 0;
+    while k < f.nir.len {
+        let id = f.nir.order[k];
+        let nd = f.nir.nodes[id as usize];
+        let (Kind::Alu(Alu::Fpow), 16, 1, [x, e @ Val::Const(_), _]) = (nd.kind, nd.bits, nd.width, nd.src) else {
+            k += 1;
+            continue;
+        };
+        let wide = NirNode { kind: Kind::Alu(Alu::F2f32), src: [x, Val::Undef, Val::Undef], bits: 32, width: 1 };
+        let a = f.nir.insert_before(k, wide)?;
+        let pow = NirNode { kind: Kind::Alu(Alu::Fpow), src: [Val::Lane(a, 0), e, Val::Undef], bits: 32, width: 1 };
+        let b = f.nir.insert_before(k + 1, pow)?;
+        f.origin[a as usize] = f.origin[id as usize];
+        f.origin[b as usize] = f.origin[id as usize];
+        f.nir.nodes[id as usize] =
+            NirNode { kind: Kind::Alu(Alu::F2f16), src: [Val::Lane(b, 0), Val::Undef, Val::Undef], bits: 16, width: 1 };
+        k += 3;
     }
     Ok(())
 }

@@ -364,7 +364,64 @@ Either way:
   It is the reference whose word order (section 6.1) decides how the
   look-ups and the varying loads interleave.
 
-### 6.4 What stays refused
+### 6.4 What was done (plan #508 fix-tex-bump)
+
+The second way of section 6.3: 77c5 keeps the `multi16` route. A shader
+of this form is `lit_taps` (`nir_fs/coords16.rs`): several plain 2D
+look-ups of one texture, every computed coordinate section 5's highp
+lanes, and fp16 arithmetic that reads a converted varying lane. For it:
+
+- **Admission.** `multi_forms` admits the lit colour's one-lane fp16
+  operations: sums, products, multiply-adds, negations, `inversesqrt` and
+  `max(x, 0.0)` over constants, texels, converted varying lanes and each
+  other. Nothing else is admitted, so `multi_forms` is not a second list
+  of the lone route's forms.
+- **The order (gm2_bumph_1 against _2 and _3).** The two orders of section
+  6.1 are two facts of GLSL's tree grafting, read from the drm-shim's NIR:
+  - Written to the colour as it is, the whole sum is grafted into the
+    store, and `dx` into the sum. glsl_to_nir then visits the tree,
+    children first and left to right: `v_n`, the look-up of `dx`, `v_t`.
+    `order_keys` gives every node of such a nested graft one key, so they
+    stood in the order the IR made them (the taps first). `graft_order`
+    puts the nodes of one key in the tree's order: each IR operation's
+    lanes together, after every lane's operands.
+  - Under `normalize` nothing is grafted into the argument: the three
+    look-ups and both differences stand before `v_n`'s conversion. The
+    shim shows the same for one tap, and shows the graft happening for
+    `abs`, `max` and `dot` of the same sum. `order_keys` now leaves a
+    local that makes a look-up ungrafted when its read is in the argument
+    of a call that reads its parameter twice (`call_argument_locals`,
+    `nir_fs/order.rs`). Other locals under such an argument are not
+    measured and keep their place.
+  `graft_order` also puts the nodes in the order of their keys before the
+  pairing, so that the pairing meets the two dots as NIR has them: the
+  highlight's, read first by the colour, is the pair's low lane.
+- **The conversions.** A varying whose first lane was converted beside the
+  slot before's last lane has its next two lanes converted as one pair
+  (`convert_inputs16`: t.y and t.z). They stand where the tree reads the
+  varying, not at their first reader (`pair_coords`).
+- **The pair across two conversions.** A vector operation's first two
+  lanes that read two conversions (t.x, t.y) are one operation of two
+  lanes over their `vec2` (`conv_pair16` in `vectorize16`): `MKVEC.v2i16`,
+  then `FMA.v2f16` with the scalar's `.neg`.
+- **`pow`.** The fp16 `pow` by a constant becomes the widened base, the
+  fp32 power and the narrowing (`lit_pow32`), which the highp rows draw.
+
+gm2_bumph_1 is byte-equal in every region. gm2_bumph_2 and _3 are
+byte-equal up to the constant up the chain (section 6.3), their first
+differing words pinned in `tests/mali_gm2_bump_height.rs`. After that word
+two more differences wait, neither of this family:
+
+- the constant-product reorder itself (`tests/mali_487d.rs`'s family);
+- the colour words. Mesa keeps `rg` and `ba` two operations of two lanes
+  (`FMA.v2f16 r2, u5.w0, r1.h00, 0x2E660000.h11`, then the `ba` one). Our
+  walk makes r, g and b one lane and writes it with `IADD.v2u16 r1,
+  r0.h00, 0x0`. The values are equal.
+
+77c5 compiles and links with its vertex shader 270a
+(`tests/mali_glmark2_corpus.rs`, scene 11).
+
+### 6.5 What stays refused
 
 These keep `TexCount` as today. No gm2_bumph reference draws them:
 
@@ -372,3 +429,6 @@ These keep `TexCount` as today. No gm2_bumph reference draws them:
 - a uniform in the colour beside several look-ups;
 - a cube or a bias among the look-ups;
 - several textures.
+
+The first, second and fourth are checked in
+`tests/mali_gm2_bump_height.rs`.
