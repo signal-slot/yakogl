@@ -1022,6 +1022,16 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
     }
     let discard = sel.discard.map(|s| rename(s, to));
     let alpha_to_one = sel.alpha_to_one.map(|(a, f)| (rename(a, to), rename(f, to)));
+    /* The per-value tables and the reuse list are this pass's own working
+     * set: give them back, so the passes after it (the allocator above all)
+     * have the room. */
+    // SAFETY: nothing reads them past this point; the groups, `outputs` and
+    // the renamed sources hold copies, not references into them.
+    unsafe {
+        arena.give_back(kept.as_slice());
+        arena.give_back(to);
+        arena.give_back(defs);
+    }
     Ok(Selected { groups: out.into_slice(), vregs: sel.vregs, outputs, inputs: sel.inputs, discard, alpha_to_one })
 }
 
