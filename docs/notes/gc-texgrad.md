@@ -7,8 +7,8 @@ compiler (`src/shaderc/online/select/tex_grad.rs`) selects `textureGrad` on
 `sampler2D`, `isampler2D`, `usampler2D` and their 2D array forms. It works the
 level of detail out of the two gradients in the shader and samples at that
 level with the explicit-level look-up `textureLod` already uses; it uses no
-gradient instruction. Cube and 3D samplers, shadow samplers and
-`textureProjGrad` are not covered here. **HOST-ONLY**: the host checks what
+gradient instruction. Cube and 3D samplers take `texldd` instead (section 3);
+shadow samplers and `textureProjGrad` are not covered here. **HOST-ONLY**: the host checks what
 the compiler emits; the mip level the texture engine then samples is seen on
 the board only.
 
@@ -64,10 +64,15 @@ base level, as Mesa's lowering gives it too.
 
 ## 3. What is not done here
 
-- Cube and 3D samplers (plan #432, item fix-gc-texgrad-cube): a cube's
-  gradients are in direction space and need the face projection before the
-  size scale; a 3D sampler needs the depth in the size and three gradient
-  lanes.
+- Cube and 3D samplers are not lowered to a level: a cube's gradients are
+  in direction space and would need the face projection before the size
+  scale, a 3D sampler the depth in the size and three gradient lanes.
+  `Sel::tex_grad` hands them to the gradient instruction instead, as Mesa
+  26.2.1's etnaviv selects `nir_texop_txd` on a HALTI core (two `add`s and
+  one `texldd`, SRC1 = coord + dPdx, SRC2 = coord + dPdy; the module comment
+  of `select/tex_grad.rs`, tests/es3_texfn_grad_gc.rs). `tex_grad_at` still
+  refuses them by name, for a projective form handed on later. Transcribed,
+  not measured on the GPU.
 - `textureProjGrad` without an offset: `tex_proj.rs` still refuses it; the
   entry it needs is `tex_grad_at` after its divide (item fix-gc-proj-grad).
 - `textureGradOffset` and `textureProjGradOffset` are the offset family's
@@ -80,7 +85,8 @@ base level, as Mesa's lowering gives it too.
 `tests/es3_texgrad_gc.rs` (its own gate row): the dEQP-shaped 2D and 2D array
 shaders, fragment and vertex, float and integer, compile to one `texldl` after
 a `dp2` and a `log`, with no `texldd`; the level is a computed temporary in
-SRC1; cube and 3D are refused by name; the dEQP programs compile and link
+SRC1; every cube and 3D form is one `texldd` whose SRC1 and SRC2 an `add`
+wrote; the dEQP programs compile and link
 through the GL core on the Vivante back end. The host harness's OSAL draws
 nothing, so the picture (which mip level the gradient chose) is the board's:
 the `texturegrad` cases of `tools/cts/x2-gles3-families/gc-texfunc-grad.txt`
