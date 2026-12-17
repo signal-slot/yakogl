@@ -228,7 +228,10 @@ fn bind(format: u8, w: u32, h: u32) -> GlesTextureBind {
 /// Every class of the mask is a row above, and the rows are the mask: what
 /// the GL core stores natively on the V3D, its TMU samples. The four ETC2
 /// block classes are in the mask (tests/es3_etc2_v3d.rs); the punch-through
-/// class no GL name uses is refused by name.
+/// class no GL name uses is refused by name. The one- and two-byte classes
+/// (L8, A8, LA8, and R8 and RG8 since issue #29198) are TMU R8 / RG8 with a
+/// swizzle each, pinned against Mesa's rows in src/v3d/texture.rs
+/// (`each_format_samples_as_mesas_row`).
 #[test]
 fn the_sampled_mask_is_the_rows() {
     let rows = ROWS.iter().fold(0u64, |m, r| m | gles_texfmt_bit(r.0));
@@ -236,6 +239,8 @@ fn the_sampled_mask_is_the_rows() {
         GLES_TEXFMT_L8,
         GLES_TEXFMT_A8,
         GLES_TEXFMT_LA8,
+        GLES_TEXFMT_R8,
+        GLES_TEXFMT_RG8,
         GLES_TEXFMT_SRGB8_A8,
         GLES_TEXFMT_ETC2_RGB,
         GLES_TEXFMT_ETC2_RGBA,
@@ -247,7 +252,7 @@ fn the_sampled_mask_is_the_rows() {
     assert_eq!(
         V3D_SAMPLED_TEXFMTS,
         rows | narrow,
-        "the mask is the rows, the ES 2.0 narrow classes and the ETC2 blocks"
+        "the mask is the rows, the one- and two-byte classes and the ETC2 blocks"
     );
     let b = bind(GLES_TEXFMT_ETC2_RGB_PT, 4, 4);
     let r = texture::refusal_for(&b, false).expect("refused");

@@ -71,6 +71,8 @@ mod es3_pbo_tests;
 #[cfg(test)]
 mod fbo_combos_tests;
 #[cfg(test)]
+mod narrow_rg_tests;
+#[cfg(test)]
 mod pool_tests;
 #[cfg(all(test, feature = "precompiled-shaders", not(feature = "shaderc-online"), not(mesa_reference)))]
 mod precompiled_tests;

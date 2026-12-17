@@ -1364,6 +1364,10 @@ const TEX_PCK_INFO_COMPRESSED_UNORM: u32 = 0x11f;
 const TEXF_L8: TexFormat = tex_stride(csb::ROGUE_TEXSTATE_FORMAT_U8, [SWIZ_R, SWIZ_R, SWIZ_R, SWIZ_ONE]);
 const TEXF_A8: TexFormat = tex_stride(csb::ROGUE_TEXSTATE_FORMAT_U8, [SWIZ_ZERO, SWIZ_ZERO, SWIZ_ZERO, SWIZ_R]);
 const TEXF_LA8: TexFormat = tex_stride(csb::ROGUE_TEXSTATE_FORMAT_U8U8, [SWIZ_R, SWIZ_R, SWIZ_R, SWIZ_G]);
+/* GL_R8 and GL_RG8 in the same U8 and U8U8, read (R,0,0,1) and (R,G,0,1):
+ * Mesa's R8_UNORM and R8G8_UNORM rows (docs/es3/pvr-formats.md section 2) */
+const TEXF_R8: TexFormat = tex_stride(csb::ROGUE_TEXSTATE_FORMAT_U8, [SWIZ_R, SWIZ_ZERO, SWIZ_ZERO, SWIZ_ONE]);
+const TEXF_RG8: TexFormat = tex_stride(csb::ROGUE_TEXSTATE_FORMAT_U8U8, [SWIZ_R, SWIZ_G, SWIZ_ZERO, SWIZ_ONE]);
 
 /* The ES 3.0 storage classes (src/core/backend.rs GLES_TEXFMT_R11G11B10F ..
  * GLES_TEXFMT_RGBA32F; docs/es3/sized-formats.md): every one four components
@@ -7418,10 +7422,12 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
         one_level_format = true;
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(2);
         w[7] = TEX_PCK_INFO_COMPRESSED_UNORM; /* no pack conversion: the TPU hands back unorm */
-    } else if matches!(t.format, GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8) {
+    } else if matches!(t.format, GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8 | GLES_TEXFMT_R8 | GLES_TEXFMT_RG8) {
         fmt = match t.format {
             GLES_TEXFMT_L8 => TEXF_L8,
             GLES_TEXFMT_A8 => TEXF_A8,
+            GLES_TEXFMT_R8 => TEXF_R8,
+            GLES_TEXFMT_RG8 => TEXF_RG8,
             _ => TEXF_LA8,
         };
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(gles_texfmt_bytes(t.format));
@@ -12536,6 +12542,10 @@ const TEX_IMAGE_WORD0_A8: u64 = 0x16D04;
 #[cfg(test)]
 const TEX_IMAGE_WORD0_LA8: u64 = (7 << 27) | 0x0024;
 #[cfg(test)]
+const TEX_IMAGE_WORD0_R8: u64 = 0x2D84;
+#[cfg(test)]
+const TEX_IMAGE_WORD0_RG8: u64 = (7 << 27) | 0x0D84;
+#[cfg(test)]
 const TEX_SAMPLER_WORD0_LO: u32 = 0x0000_0FFF;
 #[cfg(test)]
 const TEX_SAMPLER_MAG_LINEAR_HI: u32 = 0x0000_0010;
@@ -13593,6 +13603,8 @@ mod tests {
                 (GLES_TEXFMT_L8, TEX_IMAGE_WORD0_L8, 1u32),
                 (GLES_TEXFMT_A8, TEX_IMAGE_WORD0_A8, 1),
                 (GLES_TEXFMT_LA8, TEX_IMAGE_WORD0_LA8, 2),
+                (GLES_TEXFMT_R8, TEX_IMAGE_WORD0_R8, 1),
+                (GLES_TEXFMT_RG8, TEX_IMAGE_WORD0_RG8, 2),
             ] {
                 let w = desc(&GlesTextureBind { format, ..base });
                 let iw0 = word0 | (2u64 << 34) | (11u64 << 48);
@@ -13612,7 +13624,11 @@ mod tests {
         assert_eq!(swiz(TEX_IMAGE_WORD0_L8), (0, 0, 0, 4), "L8 reads (L, L, L, 1)");
         assert_eq!(swiz(TEX_IMAGE_WORD0_A8), (5, 5, 5, 0), "A8 reads (0, 0, 0, A)");
         assert_eq!(swiz(TEX_IMAGE_WORD0_LA8), (0, 0, 0, 1), "LA8 reads (L, L, L, A)");
-        for w0 in [TEX_IMAGE_WORD0_L8, TEX_IMAGE_WORD0_A8, TEX_IMAGE_WORD0_LA8] {
+        assert_eq!((TEX_IMAGE_WORD0_R8 >> 27, TEX_IMAGE_WORD0_RG8 >> 27), (0, 7), "R8 is U8, RG8 U8U8");
+        assert_eq!(swiz(TEX_IMAGE_WORD0_R8), (0, 5, 5, 4), "R8 reads (R, 0, 0, 1)");
+        assert_eq!(swiz(TEX_IMAGE_WORD0_RG8), (0, 1, 5, 4), "RG8 reads (R, G, 0, 1)");
+        for w0 in [TEX_IMAGE_WORD0_L8, TEX_IMAGE_WORD0_A8, TEX_IMAGE_WORD0_LA8, TEX_IMAGE_WORD0_R8, TEX_IMAGE_WORD0_RG8]
+        {
             assert_eq!(w0 & 7, 4, "STRIDE");
         }
     }

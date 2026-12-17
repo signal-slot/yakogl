@@ -47,7 +47,7 @@ fn rnndb(name: &str) -> u32 {
 }
 
 /// Every storage class by name.
-const CLASSES: [(&str, u8); 40] = [
+const CLASSES: [(&str, u8); 42] = [
     ("GLES_TEXFMT_RGBA8", GLES_TEXFMT_RGBA8),
     ("GLES_TEXFMT_ETC2_RGB", GLES_TEXFMT_ETC2_RGB),
     ("GLES_TEXFMT_ETC2_RGBA", GLES_TEXFMT_ETC2_RGBA),
@@ -88,6 +88,8 @@ const CLASSES: [(&str, u8); 40] = [
     ("GLES_TEXFMT_R16I", GLES_TEXFMT_R16I),
     ("GLES_TEXFMT_RG16UI", GLES_TEXFMT_RG16UI),
     ("GLES_TEXFMT_RG16I", GLES_TEXFMT_RG16I),
+    ("GLES_TEXFMT_R8", GLES_TEXFMT_R8),
+    ("GLES_TEXFMT_RG8", GLES_TEXFMT_RG8),
 ];
 
 /// One row of [`ROWS`].
@@ -106,7 +108,7 @@ struct Row {
 /// INT_FILTER, whether it is in `GC_SAMPLED_TEXFMTS`, and the Mesa
 /// citation the row comes from (`F:` etnaviv_format.c, `D:`/`X:` as
 /// docs/es3/gc-formats.md section 2 names them).
-const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 40] = [
+const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 42] = [
     ("GLES_TEXFMT_RGBA8", "TEXTURE_FORMAT_A8B8G8R8", "RGBA", "-", "yes", "yes", "`F:155,164`; `X:52`"),
     ("GLES_TEXFMT_ETC2_RGB", "TEXTURE_FORMAT_EXT_NONE", "RGB1", "-", "yes", "no (block)", "`F:237,244`; `X:65-67`"),
     ("GLES_TEXFMT_ETC2_RGBA", "TEXTURE_FORMAT_EXT_RGBA8_ETC2_EAC", "RGBA", "-", "yes", "no (block)", "`F:246`; `X:68`"),
@@ -251,6 +253,12 @@ const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 40] = [
         "yes",
         "`F:148`; `D:187-189`; `X:89,166`",
     ),
+    /* GL_R8 / GL_RG8 held narrow on the PowerVR and the V3D (issue #29198);
+     * the GC keeps them in RGBA8 (its mip levels do not scale with the texel
+     * size), so their descriptor is not built: Mesa's would be L8 with G, B
+     * -> 0 and EXT_G8R8 */
+    ("GLES_TEXFMT_R8", "none", "-", "-", "-", "no", "`F:88`; `X:45`"),
+    ("GLES_TEXFMT_RG8", "none", "-", "-", "-", "no", "`F:118`; `X:72`"),
 ];
 
 fn rows() -> Vec<Row> {

@@ -1126,6 +1126,8 @@ fn every_storage_class_decodes() {
     assert_eq!(f(&[0x00, 0x3c, 0, 0], GLES_TEXFMT_R16F), [1.0, 0.0, 0.0, 1.0], "half 1.0");
     assert_eq!(f(&[51, 128], GLES_TEXFMT_LA8), [0.2, 0.2, 0.2, 128.0 / 255.0]);
     assert_eq!(f(&[51], GLES_TEXFMT_A8), [0.0, 0.0, 0.0, 0.2]);
+    assert_eq!(f(&[51], GLES_TEXFMT_R8), [0.2, 0.0, 0.0, 1.0], "R8 reads (r, 0, 0, 1)");
+    assert_eq!(f(&[51, 102], GLES_TEXFMT_RG8), [0.2, 0.4, 0.0, 1.0], "RG8 reads (r, g, 0, 1)");
     assert_eq!(
         decode(&[1, 2, 3, 4], GLES_TEXFMT_RGBA8, true),
         Some(Texel::F([3.0 / 255.0, 2.0 / 255.0, 1.0 / 255.0, 4.0 / 255.0]))

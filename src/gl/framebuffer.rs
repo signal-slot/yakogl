@@ -2467,8 +2467,22 @@ pub unsafe extern "C" fn glFramebufferTexture2D(
     if level > 0 {
         super::texture::chain_back(c, texture as usize);
     }
+    widen_colour_texture(c, attachment, texture, FN);
     replace_attachment(c, attachment, GL_TEXTURE, texture, level, layer);
     note_level_attached(c, texture, level);
+}
+
+/// A texture attached at a colour attachment point is rendered into: a
+/// GL_R8 / GL_RG8 one held narrow moves to the RGBA8 store first
+/// (`texture::widen_for_render`), the one every colour path works on. When
+/// that storage cannot be had the texture stays narrow, which no attachment
+/// takes (`attachment_storage`), and the call raises GL_OUT_OF_MEMORY; the
+/// attachment is still recorded, as GL's state requires.
+fn widen_colour_texture(c: &mut GlContext, attachment: GLenum, texture: GLuint, func: &str) {
+    let colour = !matches!(attachment, GL_DEPTH_ATTACHMENT | GL_STENCIL_ATTACHMENT | GL_DEPTH_STENCIL_ATTACHMENT);
+    if texture != 0 && colour && !super::texture::widen_for_render(c, texture as usize) {
+        c.set_error(GL_OUT_OF_MEMORY, func);
+    }
 }
 
 /// Is a level above 0 of texture `ti` attached to one of this context's
@@ -2553,6 +2567,7 @@ pub unsafe extern "C" fn glFramebufferTextureLayer(
         c.set_error(GL_INVALID_VALUE, FN);
         return;
     }
+    widen_colour_texture(c, attachment, texture, FN);
     if let Some(fb) = c.framebuffer(bound) {
         set_attachment(fb, attachment, GL_TEXTURE, texture, level, layer);
     }

@@ -131,6 +131,7 @@ struct gl_texture {
 	bool     unsized_depth;      /* a GL_DEPTH_COMPONENT / GL_DEPTH_STENCIL texture, no attachment (the ES 3.0 report only) */
 	bool     depth_texels_newer; /* the CPU wrote a depth texture's texels since the backend's depth plane matched them (gles_draw.depth_texels) */
 	uint16_t decoded_from;       /* the ETC2/EAC GL name this texture's texels were decoded from at upload (0: none) */
+	bool     render_wide;        /* a render target once: GL_R8 / GL_RG8 held in RGBA8 from then on */
 };
 
 struct gl_shader {
