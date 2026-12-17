@@ -374,6 +374,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         int_hi: [0; MAX_NODES / 64],
         vsel: [Val::Undef; 8],
         nvsel: 0,
+        retsel: [0; MAX_RET_SELECTS],
+        nretsel: 0,
         pcoord_key: u32::MAX,
         fz_key: u32::MAX,
         inputs: [None; MAX_VARYINGS],

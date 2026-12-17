@@ -581,6 +581,17 @@ pub(super) fn vectorise(
             let y = lane_tree(f, pr, b, pair, ubo)?;
             P::Leaf(Leaf::Pack { x, y })
         }
+        /* two lanes of an inlined call's flattened returns ([`ret_chain`]):
+         * each its own select, the word their `vec2` (gm2_ideasop_4: the
+         * three `MUX.v2i16`, then `MKVEC.v2i16 r0, r0^.h0, r3^.h0` where
+         * `normalize`'s product reads x and y) */
+        (Some((Alu::Bcsel, _)), Some((Alu::Bcsel, _)))
+            if a != b && ret_chain(f, a).is_some() && ret_chain(f, b).is_some() =>
+        {
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
         /* two lanes of a local vector's select of constants ([`Fs::vsel`]):
          * one `bcsel_pan` of two lanes on the compare's mask, its sides the
          * constants' words (gm2_fcsel_2: `MUX.v2i16 r1, u2.w0, u2.w1, r0.h00`
@@ -653,7 +664,13 @@ pub(super) fn vectorise(
                 let c = cmp_node(f, pr, sa[0], ubo, at)?;
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
-                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) {
+                /* an `&&` Mesa keeps and each of its compares, a
+                 * varying's among them, select as a varying's compare does
+                 * ([`and_varying_cmp`]) */
+                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform)
+                    && !varying_cmp(f, sa[0])
+                    && !and_varying_cmp(f, sa[0])
+                {
                     return Err(MaliError::FsOperandForm);
                 }
                 P::Op(Alu::Bcsel, [c, t, e])

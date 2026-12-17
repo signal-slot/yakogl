@@ -314,6 +314,16 @@ pub(super) struct Pairs {
     /// ([`early_return::chain_node`]): (the outer select, its node).
     pub(super) ret: [(Val, u8); 3 * early_return::MAX_RET_CHAINS],
     pub(super) nret: usize,
+    /// Per pair node, a 32-bit value of one lane ([`ret_chain`]): the
+    /// widening of an fp16 lane (`F16_TO_F32`), of a 16-bit mask
+    /// (`S16_TO_S32`), or the select of two such on such a mask
+    /// (`CSEL.u32.eq`). Read whole, by another such node or by its
+    /// narrowing (`P::Op(Alu::F2f16, ..)`: `FADD.f32 r.h0, r, 0x0.neg`).
+    pub(super) fp32: [bool; MAX_PAIRS],
+    /// The lanes of the return chains made ([`ret_chain`]): (the chain's
+    /// outer select, its node).
+    pub(super) chain: [(Val, u8); 8],
+    pub(super) nchain: usize,
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).
@@ -327,6 +337,7 @@ impl Pairs {
         self.nodes[self.n] = p;
         self.place[self.n] = place;
         self.scalar[self.n] = false;
+        self.fp32[self.n] = false;
         self.n += 1;
         Ok((self.n - 1) as u8)
     }

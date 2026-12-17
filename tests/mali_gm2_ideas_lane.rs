@@ -16,9 +16,13 @@
 //! - gm2_ideaslane_5 (gm2_ideaslane_7 with the specular term) and 1aca
 //!   itself (gm2_ideas_3) are past the lane and stop at the fragment pair
 //!   graph's node limit, the next step (plan #508 pair-graph-u16).
-//! - gm2_ideaslane_1 (the quotient pair as the colour) and
-//!   gm2_ideaslane_2..4 (a pair of the chain's lanes outside a loop, ideas
-//!   fs c565's family) keep their refusals.
+//! - gm2_ideaslane_1 (the quotient pair as the colour) and gm2_ideaslane_2
+//!   (a pair of the chain's lanes as a word of the colour) keep their
+//!   refusal at the colour's lanes.
+//! - gm2_ideaslane_3 and _4 (a pair of the chain's lanes outside a loop as
+//!   `normalize`'s operand, ideas fs c565's family) compile since plan #508
+//!   fix-op-ideas (`nir_fs/ret_chain.rs`, tests/mali_gm2_ideas_operand.rs):
+//!   _3 byte-equal, _4 with other words than Mesa's after the chain.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_ideas_lane
@@ -28,7 +32,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 /// `MaliError::FragmentTooLarge`: the pair graph's nodes (`MAX_PAIR_NODES`).
 const PAIR_NODES: &str = "a fragment colour of more than 255 vectorised operations and operands";
@@ -71,19 +74,32 @@ fn ideas_1aca_stops_at_the_pair_graphs_node_limit() {
 }
 
 /// The quotient pair as the colour (gm2_ideaslane_1) and a pair of the
-/// chain's lanes outside a loop (gm2_ideaslane_2: a word of the colour;
-/// gm2_ideaslane_3 and _4: `normalize`'s operand; ideas fs c565's family,
-/// plan #508 fix-op-ideas) keep their refusals.
+/// chain's lanes as a word of the colour (gm2_ideaslane_2) keep their
+/// refusal at the colour's lanes.
 #[test]
 fn the_other_reductions_keep_their_refusals() {
-    let pins = [
-        ("gm2_ideaslane_1", FRAGCOLOR_LANE),
-        ("gm2_ideaslane_2", FS_OPERAND),
-        ("gm2_ideaslane_3", FS_OPERAND),
-        ("gm2_ideaslane_4", FS_OPERAND),
-    ];
-    for (name, gap) in pins {
+    for name in ["gm2_ideaslane_1", "gm2_ideaslane_2"] {
         let e = refusal(name);
-        assert!(e.contains(gap) && mali_ref::is_gap(&e), "{name}: refused elsewhere: {e}");
+        assert!(e.contains(FRAGCOLOR_LANE) && mali_ref::is_gap(&e), "{name}: refused elsewhere: {e}");
+    }
+}
+
+/// A pair of the chain's lanes outside a loop as `normalize`'s operand,
+/// ideas fs c565's family (plan #508 fix-op-ideas, `nir_fs/ret_chain.rs`).
+#[test]
+fn gm2_ideaslane_3_matches_its_reference() {
+    mali_ref::assert_matches("gm2_ideaslane_3");
+}
+
+/// The same with two dot products after the chain: it compiles, with other
+/// words than Mesa's after the chain (the operand order of the two dot
+/// products, the dot product's rule, not the chain's). Byte-equal moves it
+/// to `assert_matches`.
+#[test]
+fn gm2_ideaslane_4_compiles() {
+    match mali_ref::outcome("gm2_ideaslane_4") {
+        Err(e) => panic!("gm2_ideaslane_4: refused: {e}"),
+        Ok(d) if d.is_empty() => println!("gm2_ideaslane_4: byte-equal now; move it to assert_matches"),
+        Ok(d) => println!("gm2_ideaslane_4: not byte-equal: {}", d[0]),
     }
 }
