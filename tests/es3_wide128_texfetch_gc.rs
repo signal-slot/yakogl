@@ -22,11 +22,9 @@
 //! - two 128-bit units and an ordinary one: each join on its own companion,
 //!   the ordinary unit's look-up untouched, and a key for one unit splits
 //!   only that unit's look-ups;
-//! - `textureGrad`: the online compiler does not select it yet, on any
-//!   sampler, so a 128-bit unit never reaches the join's own refusal ("a
-//!   gradient look-up on a 128-bit sampler is not split", `split_planes`).
-//!   The compiler's refusal text is pinned instead; when the compiler takes
-//!   it this case fails and must move to a pin of the joined form;
+//! - `textureGrad` compiles on every sampler class (select/tex_grad.rs,
+//!   `texldd`); under a key the join refuses it by its own name ("a
+//!   gradient look-up on a 128-bit sampler is not split", `split_planes`);
 //! - `textureOffset`, `texelFetchOffset` and `textureLodOffset` compile
 //!   (select/tex_offset.rs), and under a key the join refuses them by its
 //!   own name ("an offset look-up on a 128-bit sampler is not split").
@@ -285,16 +283,18 @@ fn texture_proj_divides_for_each_plane() {
     release_shader(&plain);
 }
 
-/// `textureGrad` is not selected by the online compiler on any sampler (so
-/// no 128-bit unit reaches the join's own gradient refusal): the compiler's
-/// refusal is the pin.
+/// `textureGrad` compiles on every sampler class (select/tex_grad.rs,
+/// `texldd`); a key naming the unit as a 128-bit one is refused by the
+/// join's own gradient text (`split_planes`), not split.
 #[test]
-fn texture_grad_is_refused_by_the_compiler() {
+fn texture_grad_compiles_and_the_join_refuses_it() {
     let _g = serial();
     for (prefix, out) in CLASSES {
         let src = fs(&format!("uniform highp {prefix}2D s;"), out, "textureGrad(s, uv, vec2(0.1), vec2(0.1))");
-        let e = try_compile(&src).err().expect("a gradient look-up is not selected");
-        assert!(e.contains("a GC7000 gradient look-up (textureGrad) is not selected yet"), "{prefix}: {e}");
+        let sh = try_compile(&src).unwrap_or_else(|e| panic!("{prefix}: a gradient look-up compiles: {e}"));
+        let e = variant(&sh, Wide128Planes::NONE.with(0, 5)).err().expect("a gradient look-up is not split");
+        assert!(e.contains("a gradient look-up on a 128-bit sampler is not split"), "{prefix}: {e}");
+        release_shader(&sh);
     }
 }
 
