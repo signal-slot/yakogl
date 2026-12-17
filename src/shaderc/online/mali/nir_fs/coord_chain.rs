@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! TEX_MULTI's chain of look-ups through `refract()` (glmark2 refract fs
-//! 3fae; docs/notes/mali-fs-refract.md, "fs 3fae's look-ups").
+//! 3fae; docs/notes/mali-fs-refract.md, "fs 3fae's look-ups"), and the
+//! specular term beside it ("fs 3fae's specular term").
 
 use super::*;
 
@@ -151,6 +152,8 @@ pub(super) fn pair_chain(f: &mut Fs<'_>) -> Result<(), MaliError> {
         };
         f.nir.nodes[t.node as usize].src[..2].copy_from_slice(&[Val::Lane(id, 0), Val::Lane(id, 1)]);
     }
+    reflect_neg(f)?;
+    colour_ffma(f);
     nir::dce(&mut f.nir, None);
     if dependent {
         tree_order(f)?;
@@ -158,16 +161,84 @@ pub(super) fn pair_chain(f: &mut Fs<'_>) -> Result<(), MaliError> {
     Ok(())
 }
 
+/// `reflect`'s `-2.0 * dot(N, I)` beside a chain (gm2_refrtex_4's
+/// specular term): the front end's `fmul(d, -2.0)`, read only as the first
+/// source of `ffma`s, is `fadd(d, d)` and an `fneg` each reader folds as a
+/// modifier, as [`reflect_scale`] has it on the pair graph (`FADD.v2f16 r7,
+/// r7^.h00, r7^.h00`, then `FMA.v2f16 r0, r7.neg.h00, r4^, r0^`).
+fn reflect_neg(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    let mut k = 0;
+    while k < f.nir.len {
+        let id = f.nir.order[k];
+        k += 1;
+        let nd = f.nir.nodes[id as usize];
+        let d = match nd {
+            NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 1, src: [d, Val::Const(F32_MINUS_TWO), _] }
+            | NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 1, src: [Val::Const(F32_MINUS_TWO), d, _] } => d,
+            _ => continue,
+        };
+        if !matches!(d, Val::Lane(..)) || !reflect_scale(f, Val::Lane(id, 0)) {
+            continue;
+        }
+        f.nir.nodes[id as usize] = NirNode { kind: Kind::Alu(Alu::Fadd), src: [d, d, Val::Undef], ..nd };
+        let neg = NirNode { kind: Kind::Alu(Alu::Fneg), src: [Val::Undef; 3], bits: 16, width: 1 };
+        let n = f.nir.insert_before(k, neg)?;
+        f.origin[n as usize] = f.origin[id as usize];
+        redirect(f, id, Val::Lane(n, 0));
+        f.nir.nodes[n as usize].src[0] = Val::Lane(id, 0);
+        k += 1;
+    }
+    Ok(())
+}
+
+/// The colour `vecN(s) * c + t` beside a chain (gm2_refrtex_4's `vec4(0.75)
+/// * h + c`): the walk's one product of the constant and the lane, read by
+/// every colour sum, is Mesa's vector product, fused into the vector sum
+/// before the vector is split (`nir_opt_algebraic_late`'s `ffma` of a
+/// product used once): each sum is `ffma(c, s, t)`, two of them one
+/// `FMA.v2f16 r1, u6.w1, r0.h00, r2^` once paired.
+fn colour_ffma(f: &mut Fs<'_>) {
+    let colour_sum = |f: &Fs<'_>, u: u16| {
+        matches!(f.nir.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, .. })
+            && f.nir.uses(u).all(|(r, _)| matches!(f.nir.nodes[r as usize].kind, Kind::Store { .. }))
+    };
+    for k in 0..f.nir.len {
+        let id = f.nir.order[k];
+        let nd = f.nir.nodes[id as usize];
+        let (NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 1, src: [a, b, _] }, true) =
+            (nd, matches!(nd.src[..2], [Val::Const(_), Val::Lane(..)] | [Val::Lane(..), Val::Const(_)]))
+        else {
+            continue;
+        };
+        if f.nir.uses(id).count() < 2 || !f.nir.uses(id).all(|(u, _)| colour_sum(f, u)) {
+            continue;
+        }
+        for j in 0..f.nir.len {
+            let u = f.nir.order[j] as usize;
+            let s = f.nir.nodes[u].src;
+            let t = match (s[0], s[1]) {
+                (Val::Lane(m, 0), t) | (t, Val::Lane(m, 0)) if m == id && colour_sum(f, u as u16) => t,
+                _ => continue,
+            };
+            f.nir.nodes[u] = NirNode { kind: Kind::Alu(Alu::Ffma), src: [a, b, t], bits: 16, width: 1 };
+        }
+    }
+}
+
 /// The forms of a chain measured byte-equal to Mesa 26.2.1's drm-shim
-/// (tools/mali/testdata/gm2_refrtex_1..3). Under a coordinate: the
+/// (tools/mali/testdata/gm2_refrtex_1..4). Under a coordinate: the
 /// varyings' conversions, fp16 sums, products, multiply-adds and negations
 /// of one lane or two, one-lane `frsq`, `frcp` and compares, selects, and
-/// the look-ups' texel words. The colour: texels, or sums and products of
-/// texels and constants ([`multi_forms`]'s). An operation of another kind
-/// beside the look-ups (3fae's specular term, gm2_refrtex_4: `max` and
-/// `pow`) is not a look-up's form: [`MaliError::Arithmetic`]. A uniform,
-/// or an admitted operation that no coordinate reads and that is not the
-/// colour's, has no reference ([`MaliError::TexCount`]).
+/// the look-ups' texel words. The colour: texels, or sums, products and
+/// multiply-adds of texels, constants and a `pow` ([`multi_forms`]'s, and
+/// [`colour_ffma`]'s). Under a `pow` of a constant exponent that the colour
+/// reads (3fae's specular term, gm2_refrtex_4): the same fp16 operations
+/// and dot products, `reflect`'s multiply-adds ([`reflect_neg`]) and the
+/// `max(0.0, ..)` of a dot product (`.clamp_0_inf`). A `max` or a `pow`
+/// anywhere else, or an operation of another kind, is not a chain's form:
+/// [`MaliError::Arithmetic`]. A uniform, or an admitted operation that
+/// neither a coordinate, the colour nor the `pow` reads, has no reference
+/// ([`MaliError::TexCount`]).
 pub(super) fn chain_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     let node = |v: Val| match v {
         Val::Lane(n, _) | Val::Pair(n, _) => Some(f.nir.nodes[n as usize]),
@@ -187,6 +258,8 @@ pub(super) fn chain_forms(f: &Fs<'_>) -> Result<(), MaliError> {
                 | Alu::Frsq
                 | Alu::Frcp
                 | Alu::Fcmp(_)
+                | Alu::Fclamp(clamp::ZERO_INF)
+                | Alu::Fpow
         )
     };
     for &id in &f.nir.order[..f.nir.len] {
@@ -194,21 +267,38 @@ pub(super) fn chain_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             return Err(MaliError::Arithmetic);
         }
     }
-    /* the nodes the coordinates read: the order holds each after its
-     * sources */
+    /* the nodes the coordinates read, and those a `pow` of a constant
+     * exponent reads: the order holds each after its sources */
     let mut under = [false; MAX_NODES];
+    let mut spec = [false; MAX_NODES];
     for k in (0..f.nir.len).rev() {
         let id = f.nir.order[k];
         let nd = f.nir.nodes[id as usize];
-        let arity = match nd.kind {
-            Kind::Tex => 2,
-            Kind::Alu(op) if under[id as usize] => op.arity(),
-            _ => 0,
+        if let NirNode { kind: Kind::Alu(Alu::Fpow), bits: 16, width: 1, src: [_, Val::Const(_), _] } = nd {
+            spec[id as usize] = true;
+        }
+        let (arity, sp) = match nd.kind {
+            Kind::Tex => (2, false),
+            Kind::Alu(Alu::Fpow) if spec[id as usize] => (1, true),
+            Kind::Alu(op) if under[id as usize] || spec[id as usize] => (op.arity(), spec[id as usize]),
+            _ => (0, false),
         };
         for v in &nd.src[..arity] {
             if let Val::Lane(n, _) | Val::Pair(n, _) = *v {
-                under[n as usize] = true;
+                if sp {
+                    spec[n as usize] = true;
+                }
+                if under[id as usize] || nd.kind == Kind::Tex {
+                    under[n as usize] = true;
+                }
             }
+        }
+    }
+    /* a `max` or a `pow` beside the look-ups outside the specular term */
+    for &id in &f.nir.order[..f.nir.len] {
+        let nd = f.nir.nodes[id as usize];
+        if matches!(nd.kind, Kind::Alu(Alu::Fclamp(_) | Alu::Fpow)) && (under[id as usize] || !spec[id as usize]) {
+            return Err(MaliError::Arithmetic);
         }
     }
     /* a dot product is the walk's chain of one-lane multiply-adds, the
@@ -233,25 +323,46 @@ pub(super) fn chain_forms(f: &Fs<'_>) -> Result<(), MaliError> {
                 s == 2 && matches!(f.nir.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::Ffma), width: 1, .. })
             })
     };
+    /* `reflect`'s `ffma(-(d + d), N, I)` ([`reflect_neg`]) */
+    let reflect = |nd: NirNode| match f.alu_of(nd.src[0]) {
+        Some((Alu::Fneg, [s, ..])) => matches!(f.alu_of(s), Some((Alu::Fadd, [a, b, _])) if a == b),
+        _ => false,
+    };
     let colour = |v: Val| match (v, node(v)) {
         (Val::Const(_), _) => true,
         (_, Some(NirNode { kind: Kind::Tex, .. })) => true,
         (Val::Lane(n, _) | Val::Pair(n, _), Some(NirNode { kind: Kind::Alu(Alu::Fadd | Alu::Fmul), bits: 16, .. })) => {
             !under[n as usize]
         }
+        (Val::Lane(n, _), Some(NirNode { kind: Kind::Alu(Alu::Fpow), .. })) => spec[n as usize],
         _ => false,
     };
     for &id in &f.nir.order[..f.nir.len] {
         let nd = f.nir.nodes[id as usize];
+        let (u, sp) = (under[id as usize], spec[id as usize]);
         let ok = match nd.kind {
             Kind::Input { .. } | Kind::Store { .. } | Kind::Tex => true,
             Kind::Alu(Alu::F2f16) => nd.bits == 16 && input(nd.src[0]),
             Kind::Alu(Alu::Vec2) => nd.bits == 16 && nd.width == 2 && f.texel(nd.src[0]).is_some(),
-            Kind::Alu(Alu::Frsq | Alu::Frcp | Alu::Fcmp(_)) => under[id as usize] && nd.bits == 16 && nd.width == 1,
-            Kind::Alu(Alu::Fadd | Alu::Fmul) if !under[id as usize] => {
-                nd.bits == 16 && nd.src[..2].iter().all(|&v| colour(v))
+            Kind::Alu(Alu::Frsq | Alu::Frcp | Alu::Fcmp(_)) => (u || sp) && nd.bits == 16 && nd.width == 1,
+            /* the specular term's own: its `pow` of the clamp, read by the
+             * colour, and the clamp of its dot product */
+            Kind::Alu(Alu::Fpow) => {
+                nd.bits == 16
+                    && matches!(f.alu_of(nd.src[0]), Some((Alu::Fclamp(_), _)))
+                    && f.nir.uses(id).all(|(r, _)| !under[r as usize] && !spec[r as usize])
             }
-            Kind::Alu(_) => under[id as usize] && nd.bits == 16 && (!dot_top(id) || terms(id) == Some(3)),
+            Kind::Alu(Alu::Fclamp(_)) => {
+                nd.bits == 16
+                    && nd.width == 1
+                    && matches!(nd.src[0], Val::Lane(d, 0) if dot_top(d) && terms(d) == Some(3))
+            }
+            Kind::Alu(Alu::Fadd | Alu::Fmul) if !u && !sp => nd.bits == 16 && nd.src[..2].iter().all(|&v| colour(v)),
+            Kind::Alu(Alu::Ffma) if !u && !sp => {
+                nd.bits == 16 && matches!(nd.src[0], Val::Const(_)) && nd.src.iter().all(|&v| colour(v))
+            }
+            Kind::Alu(Alu::Ffma) if sp && !u && nd.width == 1 && reflect(nd) => nd.bits == 16,
+            Kind::Alu(_) => (u || sp) && nd.bits == 16 && (!dot_top(id) || terms(id) == Some(3)),
             _ => false,
         };
         if !ok {

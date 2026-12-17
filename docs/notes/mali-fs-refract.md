@@ -367,16 +367,52 @@ In the order of the references, each one a step:
    mali-tex-dependent.md). `vn` is loaded after `normalize(-vp)` is done,
    `mc` after the first select, each at its first read.
 
+### fs 3fae's specular term (plan #508 refract-3fae-arith)
+
+Lowered. gm2_refrtex_4 is byte-equal in every region
+(`tests/mali_gm2_refract_arith.rs`), gm2_refrtex_1..3 stay so, and refract
+fs `3fae` compiles and links (its line in
+`tests/fixtures/mali_glmark2_verdicts.txt` is `ok`). A run of
+`tests/mali_corpus_diff.rs` over every reference of `tools/mali/testdata`
+before and after the change moves gm2_refrtex_4 alone.
+
+Of the four steps fix-tex-refract named, two needed no code: the `xy`
+pairs of `l` and of the `reflect`, and `vp` converted as two pairs, are
+made by `vectorize16` (nir_fs/vector16.rs), which the chain's shader
+reaches (its pairs16 route) after `pair_chain`. The rest is:
+
+- **`max(0.0, d)` and `pow(.., 50.0)` are admitted** in `chain_forms`
+  under one shape only: a `pow` of a constant exponent, read by the
+  colour, whose base is the `.clamp_0_inf` of a dot product of three
+  terms. The nodes under that `pow` (the specular term) take the forms of
+  a coordinate's operations. A `max` or a `pow` anywhere else stays
+  `MaliError::Arithmetic`; another operand stays `TexCount` (the test's
+  `forms_without_a_reference_stay_refused`).
+- **`pow` of an fp16 lane** is the fp32 expansion between a widening and a
+  narrowing (`transc_rows`, as the pair graph's): `F16_TO_F32 r0, r0^.h0`,
+  `FREXPE.f32.log` .. `FEXP.f32`, `FADD.f32 r0.h0, r0^, 0x0.neg`
+  (select_highp.rs). Its exponent is the fp32 constant `bi_fexp_32`
+  scales, the immediate `0x42480000`: `vectorize16` leaves it out of the
+  one-lane nodes whose constants it makes halves.
+- **`reflect`'s `-2.0 * d`** (`reflect_neg`): the front end's `fmul(d,
+  -2.0)`, read only as the first source of `ffma`s, is `fadd(d, d)` and an
+  `fneg` its readers fold (`FADD.v2f16 r7, r7^.h00, r7^.h00`, then
+  `FMA.v2f16 r0, r7.neg.h00, r4^, r0^`), `reflect_scale`'s rule on the
+  pair graph.
+- **`vec4(0.75) * h + c`** (`colour_ffma`): the walk has one product of
+  the constant and `h`, read by every colour sum; Mesa fuses the vector
+  product into the vector sum before it splits the vector, so each sum is
+  `ffma(0.75, h, c.k)`, paired by `vectorize16` as `FMA.v2f16 r1, u6.w1,
+  r0.h00, r2^` per texel word.
+
+The order needed nothing new: the scheduler puts the last look-up's
+coordinate after the `pow`, as Mesa's tree grafting of `c` does.
+
 ### What stays refused
 
-- 3fae's specular term (gm2_refrtex_4: `reflect`, `max` as
-  `.clamp_0_inf`, the fp32 `pow` sequence, the division by `vp.w` and the
-  constant light). It is not a look-up form. Measured after the lowering:
-  both stop in `chain_forms` at `MaliError::Arithmetic` (ARITH), for the
-  `max` and the `pow`. To lower it, gm2_refrtex_4 needs, beside those two
-  operations on this route: the `xy` pairs of the vectors no coordinate
-  reads (`l`, the `reflect`), `vp` converted as two pairs when `vp.w` is
-  read, and the colour's two `FMA.v2f16` over the last look-up's words.
+- A `max` or `pow` beside a chain in another shape than 3fae's specular
+  term: a `max` inside a coordinate, a `pow` whose base is not a clamped
+  dot product, a colour that scales the `pow` by a uniform. No reference.
 - A coordinate through a refract whose ratio is not a constant, or a
   `refract` of `vec2` or `vec4`: no reference.
 - A cube map or a projected look-up beside another: unchanged (the

@@ -18,7 +18,7 @@
 //!   rounded once (0x3aab) and that half's square (0x398f).
 //!
 //! The specular term 3fae adds to the last texel (gm2_refrtex_4: `reflect`,
-//! `max`, `pow`) is not a look-up form and stays refused, as arithmetic.
+//! `max`, `pow`) is compared in `tests/mali_gm2_refract_arith.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_refract_tex
@@ -55,14 +55,6 @@ fn gm2_refrtex_2_two_links_match_their_reference() {
 #[test]
 fn gm2_refrtex_3_three_links_match_their_reference() {
     mali_ref::assert_matches("gm2_refrtex_3");
-}
-
-/// 3fae's whole shape: the chain compiles, and the specular term beside it
-/// (`max`, `pow`) is the next refusal, arithmetic, not a look-up's.
-#[test]
-fn gm2_refrtex_4_stops_at_the_specular_arithmetic() {
-    let moved = mali_ref::refusal_change("gm2_refrtex_4", "arithmetic other than +, -, *");
-    assert!(moved.is_none(), "{}", moved.unwrap_or_default());
 }
 
 /// Forms of a chain that no reference draws stay refused: a ratio that is

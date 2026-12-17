@@ -630,6 +630,16 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 if is_deriv(op) {
                     return Err(MaliError::FsOperandForm);
                 }
+                /* a refract chain's `pow` of a computed fp16 lane by a
+                 * constant ([`chain_forms`]): widened, the fp32 expansion,
+                 * narrowed to the low half (gm2_refrtex_4: `F16_TO_F32 r0,
+                 * r0^.h0` .. `FEXP.f32`, `FADD.f32 r0.h0, r0^, 0x0.neg`) */
+                if let (Alu::Fpow, 16, 1, Val::Const(k)) = (op, nd.bits, nd.width, nd.src[1]) {
+                    let x = src32(f, &lv, val, nd.src[0])?.swz(Swz::H00);
+                    let k = Src::of(Idx::Const(k));
+                    val[id] = Some(Src::ssa(transc_rows(p, &mut rows, op, x, k, true)?).swz(Swz::H00));
+                    continue;
+                }
                 /* the `vec2` of an fp16 look-up's two texels is its word
                  * ([`Fs::vec16`]): no instruction, the readers take it whole */
                 if let (Alu::Vec2, 16, 2, [Val::Const(a), Val::Const(b), _]) = (op, nd.bits, nd.width, nd.src) {
