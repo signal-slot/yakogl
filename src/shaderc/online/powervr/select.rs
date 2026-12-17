@@ -3437,11 +3437,20 @@ impl<'a> Sel<'a> {
         use ir::AluOp::*;
         let imm = |v: u32| Some(SelSrc::Imm(v));
         let a = self.fresh_group(SelOp::Machine(MachineOp::Iabs), [Some(x), None, None])?;
-        let b = self.fresh_group(SelOp::Machine(MachineOp::Iabs), [Some(y), None, None])?;
+        /* A positive constant divisor is its own magnitude, so a power of
+         * two reaches udiv_value's shift ([`Sel::udiv_value`]), and the
+         * quotient takes the dividend's sign. (A negative constant reaches
+         * here as an `ineg` of one, not as an immediate.) */
+        let positive = matches!(y, SelSrc::Imm(d) if (d as i32) > 0);
+        let b = if positive { y } else { self.fresh_group(SelOp::Machine(MachineOp::Iabs), [Some(y), None, None])? };
         let res = self.udiv_value(a, b, rem)?;
         /* emit_idiv's sign: the quotient's is x ^ y's, the remainder's
          * the dividend's. */
-        let sign_of = if rem { x } else { self.fresh_typed(SelOp::Alu(Ixor), OpType::U32, [Some(x), Some(y), None])? };
+        let sign_of = if rem || positive {
+            x
+        } else {
+            self.fresh_typed(SelOp::Alu(Ixor), OpType::U32, [Some(x), Some(y), None])?
+        };
         let neg = self.fresh_typed(SelOp::Alu(Ilt), OpType::S32, [Some(sign_of), imm(0), None])?;
         let nres = self.fresh_typed(SelOp::Alu(Ineg), OpType::S32, [Some(res), None, None])?;
         self.emit(SelGroup {
@@ -3464,9 +3473,26 @@ impl<'a> Sel<'a> {
     /// estimate, one umul_high refinement of it, the quotient and remainder
     /// from it, and two corrections. The quotient, or the remainder when
     /// `rem`.
+    ///
+    /// A constant power of two `b` is a shift (the quotient) or a mask (the
+    /// remainder): nir_opt_algebraic's `udiv(a, #b(is_pos_power_of_two))`
+    /// and `umod` rules, which Mesa runs before `nir_lower_idiv`
+    /// (`pco/pco_nir.c`). Mapbox's `unpack_float` divides by 256 eight
+    /// times in its line vertex shader (issue #29205).
     fn udiv_value(&mut self, a: SelSrc, b: SelSrc, rem: bool) -> Result<SelSrc, SelectError> {
         use ir::AluOp::*;
         let imm = |v: u32| Some(SelSrc::Imm(v));
+        if let SelSrc::Imm(d) = b {
+            if d.is_power_of_two() {
+                return if rem {
+                    self.fresh_typed(SelOp::Alu(Iand), OpType::U32, [Some(a), imm(d - 1), None])
+                } else if d == 1 {
+                    Ok(a)
+                } else {
+                    self.fresh_group(SelOp::Machine(MachineOp::Ushr), [Some(a), imm(d.trailing_zeros()), None])
+                };
+            }
+        }
         let fb = self.fresh_group(SelOp::Machine(MachineOp::U2f), [Some(b), None, None])?;
         let fr = self.fresh_typed(SelOp::Alu(Frcp), OpType::F32, [Some(fb), None, None])?;
         let fr =
