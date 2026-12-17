@@ -289,17 +289,27 @@ fn variant_for(b: &mut Block, rvs: &ShcShader, lod: shaderc::LodKey, vtx: shader
     Some(slot)
 }
 
-/// The draw's vertex-input variant (`build_common`): its key, its shader and
-/// the GPU address of its code, for the vertex half `lod` of the draw's
-/// sampler-state key. `None`: no array is keyed, or the variant cannot be
-/// had, and the draw converts its arrays.
+/// The draw's vertex shader when it is a variant (`build_common`): its
+/// vertex-input key, its shader and the GPU address of its code, for the
+/// vertex half `lod` of the draw's sampler-state key. A uniform-value
+/// variant (`draw_uvar.rs`, issue #29236) when the program keys a uniform
+/// word and its variant can be had, compiled for the arrays' key too;
+/// otherwise the vertex-input variant. `None`: neither, and the draw takes
+/// the program's shader (converting its keyed arrays).
 pub(super) fn for_draw(
     c: &GlContext,
     pg: &mut ProgGpu,
     p: &GlProgram,
+    program: GLuint,
     lod: shaderc::LodKey,
 ) -> Option<(shaderc::VtxKey, *const ShcShader, u64)> {
     let key = draw_vtx_key(c, p);
+    #[cfg(feature = "shaderc-online")]
+    if let Some((vs, usc)) = super::uvar::for_draw(c, pg, p, program, lod, key) {
+        return Some((key, vs, usc));
+    }
+    #[cfg(not(feature = "shaderc-online"))]
+    let _ = program;
     if key.is_none() {
         return None;
     }
@@ -311,15 +321,16 @@ pub(super) fn for_draw(
 
 /// The draw's vertex-input key, asked for ahead of the draw
 /// (`draw_elements`, which uses the element buffer in place only when every
-/// array is read in place): `VtxKey::NONE` when no array is keyed or the
-/// variant cannot be had. `build_common` then finds the same slot.
-pub(super) fn ready(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram) -> shaderc::VtxKey {
+/// array is read in place): `VtxKey::NONE` when no array is keyed or no
+/// variant that decodes them can be had. `build_common` then finds the same
+/// slot ([`for_draw`]).
+pub(super) fn ready(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, program: GLuint) -> shaderc::VtxKey {
     let key = draw_vtx_key(c, p);
     if key.is_none() {
         return key;
     }
     let lod = vertex_lod_key(c, pg, p);
-    match pg.vtx.take().and_then(|b| variant_for(b, &p.rvs, lod, key)) {
+    match for_draw(c, pg, p, program, lod) {
         Some(_) => key,
         None => shaderc::VtxKey::NONE,
     }
