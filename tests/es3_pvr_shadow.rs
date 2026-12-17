@@ -220,7 +220,9 @@ fn a_shadow_look_up_is_the_plain_sample_and_a_one_channel_gather() {
                 (gather["fcnorm"], gather["dmn"], gather["proj"], gather["nncoords"]),
                 (1, enum_value("dmn", "2d"), 0, 0)
             );
-            assert_eq!(plain["data"], gather["data"], "all read the one data block");
+            /* each reads a data block of its own, in temporaries the
+             * allocator chose (no longer one fixed block for all) */
+            assert_ne!(gather["data"], u32::MAX, "{sampler} {e}: the gather's data block");
         }
     }
     let fs = fragment("samplerCubeShadow", "o = vec4(texture(s, c));");

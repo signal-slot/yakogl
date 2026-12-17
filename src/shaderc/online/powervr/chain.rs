@@ -249,11 +249,10 @@ fn build_vertex_in<'a>(
         return Err(ChainError::WrongStage);
     }
     let sel = select_in(m, a, layout).map_err(ChainError::Select)?;
-    /* Samples, as in a fragment shader: the data and result blocks in fixed
-     * temporaries (from 0: a vertex shader pins no iterated input), the
+    /* Samples, as in a fragment shader: the data and result runs, the
      * uniform block moved past the descriptors. */
     let native_cube = native_flags(sel.groups);
-    let (sel, sampled) = expand_samples(sel, 0, m.uniforms, a)?;
+    let (sel, sampled) = expand_samples(sel, m.uniforms, a)?;
     let ubo = ubo_place(sel.groups, layout.as_ref(), TEX_DESC_DWORDS * sampled.len() as u16)?;
     let invariant = invariant_slots(m, a)?;
     let (sel, prep): (Selected<'a>, PrepareStats) = prepare_fused(&sel, a, invariant).map_err(ChainError::Prepare)?;
@@ -1113,7 +1112,7 @@ fn build_fragment_with<'a>(
      * the coordinate group in front of it, which the expansion consumes */
     let native_cube = native_flags(groups);
     let sel = Selected { groups, vregs: sel.vregs, outputs, inputs: &[], discard, alpha_to_one };
-    let (sel, sampled) = expand_samples(sel, pinned_n, m.uniforms, a)?;
+    let (sel, sampled) = expand_samples(sel, m.uniforms, a)?;
     let ubo = ubo_place(sel.groups, layout.as_ref(), TEX_DESC_DWORDS * sampled.len() as u16)?;
 
     let invariant = invariant_slots(m, a)?;
@@ -2002,28 +2001,28 @@ pub const SAMPLER_DWORD: u16 = 8;
 pub const GATHER_SAMPLER_DWORD: u16 = 16;
 
 /// Expand selection's sample markers into what the builder emits, as pco
-/// emits it for `texture2D` (measured with pco_shc build-new):
+/// emits it (`pco_emit_nir_smp`, pco_nir_tex.c, and the programs of the
+/// reference table):
 ///
-/// * the coordinate into the first two registers of a 16-register sample
-///   data block and zero into the other fourteen (pco's fourteen `mbyp`s),
-///   the zeros only where an earlier sample has not already left them
-///   (pco writes them before every sample; the block is ours alone, so the
-///   words read the same either way);
+/// * a move of each data word into a new run of virtual registers, the
+///   sample's data block: only the words the `smp` flags say it reads
+///   ([`SelOp::sample_data_words`]);
 /// * the `smp`, reading descriptor slot `i` -- the sampler's rank among the
 ///   sampled bindings, which is the order the driver lays descriptors out in
-///   (`build_desc_block` sorts them by binding) -- and writing a 4-register
-///   result block;
-/// * `wdf`, and a move of each result to the value's own register.
+///   (`build_desc_block` sorts them by binding) -- and the data block, and
+///   writing its four results straight into the four virtual registers
+///   selection gave them;
+/// * `wdf`.
 ///
-/// The data and result blocks are fixed temporaries from `first_free`,
-/// which every sample shares: a fixed temporary is reserved for the whole
-/// program by the allocator. Uniform reads move past the descriptors, which
-/// the driver puts before the block (`sh0.. (sh20.. after a texture)`).
+/// The allocator places both runs where it likes (`alloc::mark_runs`):
+/// each is live only from its first write to the `wdf`, as pco's are, not
+/// reserved for the whole program. Uniform reads move past the
+/// descriptors, which the driver puts before the block (`sh0.. (sh20..
+/// after a texture)`).
 ///
 /// Returns the program and the sampled bindings in slot order.
 fn expand_samples<'a>(
     sel: Selected<'a>,
-    first_free: u16,
     decls: &[ir::UniformDecl<'_>],
     a: &'a Arena<'a>,
 ) -> Result<(Selected<'a>, &'a [u8]), ChainError> {
@@ -2074,34 +2073,20 @@ fn expand_samples<'a>(
      * uniform_api.*.unused_uniforms.sampler2D_samplerCube_*, host). */
     let slots = descriptor_bindings(decls, sorted, a)?;
     let base = TEX_DESC_DWORDS * slots.len() as u16;
-    let data = first_free;
-    let dest = first_free + 16;
 
     let shift = |s: SelSrc| match s {
         SelSrc::Fixed { bank: Bank::Shared, reg, mods } => SelSrc::Fixed { bank: Bank::Shared, reg: reg + base, mods },
         other => other,
     };
-    /* At most 23 groups per sample (three coordinate words, fourteen zeros,
-     * the sample, the wait, four result moves; gradient words take the
-     * place of zeros), sized once. */
-    let mut out: AVec<'a, SelGroup> = AVec::with_capacity(a, sel.groups.len() + 22 * samples).map_err(oom)?;
+    /* At most 17 groups per sample (thirteen data words, two for a sample
+     * index, the sample, the wait), sized once. */
+    let mut out: AVec<'a, SelGroup> = AVec::with_capacity(a, sel.groups.len() + 16 * samples).map_err(oom)?;
     let copy = |dst: SelDst, src: SelSrc| SelGroup {
         op: SelOp::Copy,
         ty: OpType::F32,
         dst: Some(dst),
         srcs: [Some(src), None, None],
     };
-    let temp = |r: u16| SelSrc::Fixed { bank: Bank::Temp, reg: r, mods: Mods::default() };
-    /* Which words of the data block hold zero at this point of the program. */
-    let mut zeroed = [false; 16];
-    /* Per open `if` (its markers, `if_convert`): the words zero before it,
-     * and those zero at the end of its then arm. An arm runs in some
-     * instances only (under the execution mask, `if_convert`'s masked
-     * form, an arm may sample): the else arm starts from what held before
-     * the `if`, and after the `if` a word is zero only if both arms left it
-     * so. An `if` without a sample changes nothing here. */
-    let mut if_states: [([bool; 16], [bool; 16]); 16] = [([false; 16], [false; 16]); 16];
-    let mut if_depth = 0usize;
     let mut vregs = sel.vregs;
     /* a cube sample's third coordinate (SelOp::SampleZ, right before it) */
     let mut cube_z: Option<SelSrc> = None;
@@ -2112,34 +2097,10 @@ fn expand_samples<'a>(
      * and d/dy per coordinate */
     let mut grads: [Option<SelSrc>; 6] = [None; 6];
     let mut n_grads = 0usize;
-    for (at, g) in sel.groups.iter().enumerate() {
+    for g in sel.groups {
         let mut g = *g;
         for s in g.srcs.iter_mut().flatten() {
             *s = shift(*s);
-        }
-        if let SelOp::Pred(m) = g.op {
-            match m {
-                super::sel::PredArm::Then => {
-                    let slot = if_states.get_mut(if_depth).ok_or(ChainError::FragmentInputsNotBuilt)?;
-                    slot.0 = zeroed;
-                    if_depth += 1;
-                }
-                super::sel::PredArm::Else => {
-                    let slot = if_depth
-                        .checked_sub(1)
-                        .and_then(|d| if_states.get_mut(d))
-                        .ok_or(ChainError::FragmentInputsNotBuilt)?;
-                    slot.1 = zeroed;
-                    zeroed = slot.0;
-                }
-                super::sel::PredArm::End => {
-                    if_depth = if_depth.checked_sub(1).ok_or(ChainError::FragmentInputsNotBuilt)?;
-                    let (_, then_end) = if_states[if_depth];
-                    for (z, t) in zeroed.iter_mut().zip(then_end) {
-                        *z = *z && t;
-                    }
-                }
-            }
         }
         if matches!(g.op, SelOp::SampleZ { .. }) {
             cube_z = g.srcs[0];
@@ -2184,27 +2145,6 @@ fn expand_samples<'a>(
             .map_err(oom)?;
             g.srcs[0] = Some(SelSrc::Virtual { v: at_reg, mods: Mods::default() });
         }
-        /* The top of a loop is reached from before it and from its own end:
-         * a word a projective sample in the body writes is not known to be
-         * zero there. (The body runs at least once, so what holds at its end
-         * holds after the loop.) */
-        if g.op == SelOp::LoopBegin {
-            let body = sel.groups[at..].iter().take_while(|x| x.op != SelOp::LoopEnd);
-            /* words 2 and 3: a divisor or a level, then a layer's two
-             * address words, then an offset's lookup */
-            for x in body.clone() {
-                if let SelOp::Sample { proj, lod, offset, cube, layer, ms, .. } = x.op {
-                    let coords = 2 + usize::from(cube);
-                    let grad_words = if lod == SmpLod::Gradients { 2 * coords } else { 0 };
-                    let data_words = coords
-                        + grad_words
-                        + usize::from(proj || lod.in_block())
-                        + 2 * usize::from(layer)
-                        + usize::from(offset.is_some() || ms);
-                    zeroed[2..data_words.max(2)].fill(false);
-                }
-            }
-        }
         /* A word of the image state: the descriptor's shared register,
          * now that the descriptors are placed. */
         if let SelOp::TexWord { binding, word } = g.op {
@@ -2234,13 +2174,18 @@ fn expand_samples<'a>(
             return Err(ChainError::FragmentInputsNotBuilt);
         };
         let slot = slots.iter().position(|b| *b == binding).ok_or(ChainError::OutOfScratch)? as u16;
-        out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data }, u)).map_err(oom)?;
-        out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + 1 }, v)).map_err(oom)?;
+        /* The data block: a run of new virtual registers, word k at
+         * `data + k`. */
+        let data = vregs;
+        vregs += g.op.sample_data_words();
+        let word = |k: u16| SelDst::Virtual(VReg(data + u32::from(k)));
+        out.push(a, copy(word(0), u)).map_err(oom)?;
+        out.push(a, copy(word(1), v)).map_err(oom)?;
         /* A cube (`smp` 3d): the third coordinate, then the level (pco's
          * program for a samplerCube: x, y, z in the first three words). */
         let coords = if cube {
             let z = cube_z.take().ok_or(ChainError::FragmentInputsNotBuilt)?;
-            out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + 2 }, z)).map_err(oom)?;
+            out.push(a, copy(word(2), z)).map_err(oom)?;
             3
         } else {
             2
@@ -2248,47 +2193,46 @@ fn expand_samples<'a>(
         /* The projective form's divisor, or the level word (replacing or
          * biasing the level), follows the coordinate (pco_emit_nir_smp's
          * order). */
-        let first_zero = if proj || lod.in_block() {
+        let filled = if proj || lod.in_block() {
             let q = g.srcs[2].ok_or(ChainError::FragmentInputsNotBuilt)?;
-            out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + coords }, q)).map_err(oom)?;
+            out.push(a, copy(word(coords), q)).map_err(oom)?;
             coords + 1
         } else {
             coords
         };
         /* The gradients (`lodm = gradients`): d/dx then d/dy of each
          * coordinate after the coordinates, pco_emit_nir_smp's order. */
-        let first_zero = if lod == SmpLod::Gradients {
+        let filled = if lod == SmpLod::Gradients {
             if n_grads != 2 * usize::from(coords) {
                 return Err(ChainError::FragmentInputsNotBuilt);
             }
             for (k, gs) in grads[..n_grads].iter().enumerate() {
                 let gs = gs.ok_or(ChainError::FragmentInputsNotBuilt)?;
-                out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + first_zero + k as u16 }, gs))
-                    .map_err(oom)?;
+                out.push(a, copy(word(filled + k as u16), gs)).map_err(oom)?;
             }
-            first_zero + n_grads as u16
+            filled + n_grads as u16
         } else if n_grads != 0 {
             return Err(ChainError::FragmentInputsNotBuilt);
         } else {
-            first_zero
+            filled
         };
         n_grads = 0;
         /* A 2D array's layer address (`tao`): the low then the high dword
          * after the level word -- which is always there, a zero bias when
          * the shader has none (pco_nir_tex.c:285-300) -- or after the
          * gradient words, before the lookup word. */
-        let first_zero = if layer {
+        let filled = if layer {
             if !(lod.in_block() || lod == SmpLod::Gradients) {
                 return Err(ChainError::FragmentInputsNotBuilt);
             }
             let (lo, hi) = addr.take().ok_or(ChainError::FragmentInputsNotBuilt)?;
-            out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + first_zero }, lo)).map_err(oom)?;
-            out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + first_zero + 1 }, hi)).map_err(oom)?;
-            first_zero + 2
+            out.push(a, copy(word(filled), lo)).map_err(oom)?;
+            out.push(a, copy(word(filled + 1), hi)).map_err(oom)?;
+            filled + 2
         } else if addr.is_some() {
             return Err(ChainError::FragmentInputsNotBuilt);
         } else {
-            first_zero
+            filled
         };
         /* The lookup word ends the block (pco_emit_nir_smp's order:
          * coordinates, divisor, level, then the lookup): an offset's bits
@@ -2296,9 +2240,9 @@ fn expand_samples<'a>(
          * (pco_nir_tex.c:303-336). A constant index is folded into the
          * word; a register's is shifted into place (pco's bitfield_insert,
          * without its mask: the index is the caller's 0..7). */
-        let first_zero = if offset.is_some() || ms {
+        let filled = if offset.is_some() || ms {
             let bits = offset.map_or(0, super::sel::lookup_bits);
-            let word = match (ms, g.srcs[2]) {
+            let lookup = match (ms, g.srcs[2]) {
                 (false, _) => SelSrc::Imm(bits),
                 (true, Some(SelSrc::Imm(n))) if n >> super::sel::LOOKUP_MS_NUM_BITS == 0 => {
                     SelSrc::Imm(bits | super::sel::lookup_ms_bits(n))
@@ -2328,22 +2272,15 @@ fn expand_samples<'a>(
                     )))
                 }
             };
-            out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + first_zero }, word)).map_err(oom)?;
-            first_zero + 1
+            out.push(a, copy(word(filled), lookup)).map_err(oom)?;
+            filled + 1
         } else {
-            first_zero
+            filled
         };
-        /* The block is fixed temporaries nothing else writes, and the
-         * program is straight-line, so a word zeroed for an earlier sample
-         * is still zero: only a word some sample has since written with
-         * data (a projective divisor, a level) is zeroed again. */
-        for k in first_zero..16 {
-            if !zeroed[usize::from(k)] {
-                out.push(a, copy(SelDst::Fixed { bank: Bank::Temp, reg: data + k }, SelSrc::Imm(0))).map_err(oom)?;
-                zeroed[usize::from(k)] = true;
-            }
+        /* Nothing past the words the flags name: the TPU reads no other. */
+        if u32::from(filled) != g.op.sample_data_words() {
+            return Err(ChainError::FragmentInputsNotBuilt);
         }
-        zeroed[..usize::from(first_zero)].fill(false);
         let shared = |r: u16| SelSrc::Fixed { bank: Bank::Shared, reg: r, mods: Mods::default() };
         /* The sampler state: the descriptor's words 8..11, but for a gather,
          * which reads the gather sampler of words 16..19 -- pco's
@@ -2363,19 +2300,16 @@ fn expand_samples<'a>(
                 op: SelOp::Sample { binding, proj, lod, fetch, offset, cube, layer, gather, ms },
                 /* F32, or an integer look-up's S32 / U32 (`select::smp_type`) */
                 ty: g.ty,
-                dst: Some(SelDst::Fixed { bank: Bank::Temp, reg: dest }),
+                dst: Some(SelDst::Virtual(r)),
                 srcs: [
                     Some(shared(TEX_DESC_DWORDS * slot)),
-                    Some(temp(data)),
+                    Some(SelSrc::Virtual { v: VReg(data), mods: Mods::default() }),
                     Some(shared(TEX_DESC_DWORDS * slot + state)),
                 ],
             },
         )
         .map_err(oom)?;
         out.push(a, SelGroup { op: SelOp::WaitData, ty: OpType::F32, dst: None, srcs: [None; 3] }).map_err(oom)?;
-        for k in 0..4u16 {
-            out.push(a, copy(SelDst::Virtual(VReg(r.0 + k as u32)), temp(dest + k))).map_err(oom)?;
-        }
     }
     let outputs = a.alloc_copy(sel.outputs).map_err(oom)?;
     for (_, c) in outputs.iter_mut() {
@@ -2783,7 +2717,7 @@ mod tests {
         let mut buf = std::vec![0u8; 64 << 10];
         let a = Arena::new(&mut buf);
         assert_eq!(descriptor_bindings(&decls, &[0, 6], &a).unwrap(), &[0, 5, 6, 7], "m1 is not sampled");
-        let (out, sampled) = expand_samples(sel, 8, &decls, &a).expect("expands");
+        let (out, sampled) = expand_samples(sel, &decls, &a).expect("expands");
         assert_eq!(sampled, &[0, 6]);
         let desc_regs: std::vec::Vec<u16> = out
             .groups
@@ -2799,12 +2733,15 @@ mod tests {
         assert!(row_sampled(5, 3, &[6]) && !row_sampled(5, 3, &[8]) && !row_sampled(1, 1, &[0, 6]));
     }
 
-    /// The sample data block's spare words are zeroed where nothing has
-    /// zeroed them yet: all fourteen before the first sample, none before a
-    /// projective one that follows (its divisor is word 2), and only word 2
-    /// again before the plain sample after that.
+    /// Each sample's data block is a run of new virtual registers holding
+    /// only the words its flags name (two coordinates; three with a
+    /// projective divisor), moved there right before the `smp`; nothing
+    /// pads it with zeros, and the four results land in the value's own
+    /// registers, with no move out. pco's data and result registers are
+    /// allocated like any value (hdrsample.frag: 8 temporaries); a block of
+    /// fixed temporaries reserved for the whole program cost 20 more.
     #[test]
-    fn the_sample_block_is_zeroed_once_and_again_only_where_data_was_written() {
+    fn a_sample_reads_a_run_of_its_own_words_and_writes_its_results_in_place() {
         let v = |r: u32| Some(SelSrc::Virtual { v: VReg(r), mods: Mods::default() });
         let sample = |proj: bool, dst: u32| SelGroup {
             op: SelOp::Sample {
@@ -2826,13 +2763,30 @@ mod tests {
         let sel = Selected { groups: &groups, vregs: 40, outputs: &[], inputs: &[], discard: None, alpha_to_one: None };
         let mut buf = std::vec![0u8; 64 << 10];
         let a = Arena::new(&mut buf);
-        let (out, _) = expand_samples(sel, 8, &[], &a).expect("expands");
-        let zeros_before: std::vec::Vec<usize> = out
-            .groups
-            .split(|g| matches!(g.op, SelOp::Sample { .. }))
-            .map(|run| run.iter().filter(|g| g.op == SelOp::Copy && g.srcs[0] == Some(SelSrc::Imm(0))).count())
-            .collect();
-        assert_eq!(zeros_before[..3], [14, 0, 1]);
+        let (out, _) = expand_samples(sel, &[], &a).expect("expands");
+        let parts: std::vec::Vec<&[SelGroup]> = out.groups.split(|g| matches!(g.op, SelOp::Sample { .. })).collect();
+        let smps: std::vec::Vec<&SelGroup> =
+            out.groups.iter().filter(|g| matches!(g.op, SelOp::Sample { .. })).collect();
+        assert_eq!(smps.len(), 3);
+        let mut next = 40;
+        for (k, (smp, want_dst)) in smps.iter().zip([10, 20, 30]).enumerate() {
+            let words = smp.op.sample_data_words();
+            assert_eq!(smp.dst, Some(SelDst::Virtual(VReg(want_dst))), "results in place");
+            assert_eq!(smp.srcs[1], v(next), "a fresh run");
+            /* the moves before it: exactly its words, in order, from the
+             * coordinate (and divisor) */
+            let moves: std::vec::Vec<_> = parts[k].iter().filter(|g| g.op == SelOp::Copy).collect();
+            let want: std::vec::Vec<_> = (0..words).map(|w| (Some(SelDst::Virtual(VReg(next + w))), v(w))).collect();
+            let got: std::vec::Vec<_> = moves.iter().map(|g| (g.dst, g.srcs[0])).collect();
+            assert_eq!(got, want, "sample {k}");
+            next += words;
+        }
+        assert_eq!(out.vregs, next);
+        /* after each `smp` only its wait: no move out of a result block */
+        for part in &parts[1..] {
+            assert_eq!(part.first().map(|g| g.op), Some(SelOp::WaitData));
+        }
+        assert!(out.groups.iter().all(|g| !matches!(g.dst, Some(SelDst::Fixed { .. }))));
     }
 
     /// A multisample load's lookup word, after the two coordinates as pco
@@ -2863,7 +2817,13 @@ mod tests {
             dst: Some(SelDst::Virtual(VReg(10))),
             srcs: [v(0), v(1), index],
         };
-        let word2 = |dst: &SelDst| *dst == SelDst::Fixed { bank: Bank::Temp, reg: 8 + 2 };
+        /* the lookup word: word 2 of the data block, the run from the
+         * sample's `srcs[1]` */
+        let word2 = |out: &Selected<'_>, dst: &SelDst| {
+            let smp = out.groups.iter().find(|g| matches!(g.op, SelOp::Sample { .. })).unwrap();
+            let Some(SelSrc::Virtual { v: data, .. }) = smp.srcs[1] else { panic!("a virtual data block") };
+            *dst == SelDst::Virtual(VReg(data.0 + 2))
+        };
         let off = lookup_word(1, -1);
         for (offset, index, want) in [
             (None, SelSrc::Imm(3), 3 << 16),
@@ -2875,8 +2835,9 @@ mod tests {
                 Selected { groups: &groups, vregs: 40, outputs: &[], inputs: &[], discard: None, alpha_to_one: None };
             let mut buf = std::vec![0u8; 64 << 10];
             let a = Arena::new(&mut buf);
-            let (out, _) = expand_samples(sel, 8, &[], &a).expect("expands");
-            let w: std::vec::Vec<_> = out.groups.iter().filter(|g| g.dst.as_ref().is_some_and(word2)).collect();
+            let (out, _) = expand_samples(sel, &[], &a).expect("expands");
+            let w: std::vec::Vec<_> =
+                out.groups.iter().filter(|g| g.dst.as_ref().is_some_and(|d| word2(&out, d))).collect();
             assert_eq!(w.len(), 1, "{offset:?} {index:?}");
             assert_eq!((w[0].op, w[0].srcs[0]), (SelOp::Copy, Some(SelSrc::Imm(want))));
             let s = out.groups.iter().find(|g| matches!(g.op, SelOp::Sample { .. })).unwrap();
@@ -2890,7 +2851,7 @@ mod tests {
                 Selected { groups: &groups, vregs: 40, outputs: &[], inputs: &[], discard: None, alpha_to_one: None };
             let mut buf = std::vec![0u8; 64 << 10];
             let a = Arena::new(&mut buf);
-            let (out, _) = expand_samples(sel, 8, &[], &a).expect("expands");
+            let (out, _) = expand_samples(sel, &[], &a).expect("expands");
             let alu: std::vec::Vec<_> = out.groups.iter().filter(|g| matches!(g.op, SelOp::Alu(_))).collect();
             assert_eq!(alu[0].op, SelOp::Alu(AluOp::Ishl));
             assert_eq!(alu[0].srcs[..2], [v(5), Some(SelSrc::Imm(16))]);
@@ -2903,7 +2864,7 @@ mod tests {
                 assert_eq!(alu.len(), 1);
             }
             let Some(SelDst::Virtual(at)) = last.dst else { panic!("a virtual word") };
-            let w = out.groups.iter().find(|g| g.dst.as_ref().is_some_and(word2)).unwrap();
+            let w = out.groups.iter().find(|g| g.dst.as_ref().is_some_and(|d| word2(&out, d))).unwrap();
             assert_eq!(w.srcs[0], Some(SelSrc::Virtual { v: at, mods: Mods::default() }));
             assert!(out.vregs > 40);
         }
@@ -2915,7 +2876,7 @@ mod tests {
                 Selected { groups: &groups, vregs: 40, outputs: &[], inputs: &[], discard: None, alpha_to_one: None };
             let mut buf = std::vec![0u8; 64 << 10];
             let a = Arena::new(&mut buf);
-            assert!(expand_samples(sel, 8, &[], &a).is_err(), "{lod:?} {index:?}");
+            assert!(expand_samples(sel, &[], &a).is_err(), "{lod:?} {index:?}");
         }
     }
 
@@ -2983,7 +2944,7 @@ mod tests {
             /* the outputs `prepared` is read from: the same steps, kept */
             let m = super::super::abi::with_matrix_varyings_split(&l.module, a).unwrap();
             let sel = super::super::select::select(m, a).unwrap();
-            let (sel, _) = expand_samples(sel, 0, m.uniforms, a).unwrap();
+            let (sel, _) = expand_samples(sel, m.uniforms, a).unwrap();
             let (sel, _) = prepare_fused(&sel, a, invariant_slots(m, a).unwrap()).unwrap();
             let sel = share_common(&sel, a).unwrap();
             let sel = index_high_shared(&sel, a).unwrap();

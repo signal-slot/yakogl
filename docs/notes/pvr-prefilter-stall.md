@@ -103,9 +103,10 @@ model, which lacks `msk_lsl`.
 - H2: `USC_MAX_TEMPS` 248, as Mesa uses. Then this shader is refused again
   (it needs 250) until its register pressure drops. That pressure comes from
   about 100 locals carried round the loop and joined at every flattened `if`,
-  plus the 20 temporaries the sample block pins for the whole program
+  plus the 20 temporaries the sample block pinned for the whole program
   (`expand_samples`: 16 data words and 4 result words, where this program
-  reads 4 data words).
+  reads 4 data words; since issue #29205 the blocks are runs the allocator
+  places, live from their moves to the `wdf`).
 
 ## The H1 guard (host-verified, not yet on the board)
 

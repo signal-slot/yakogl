@@ -182,12 +182,12 @@ mod powervr {
                 "quad_vs",
                 fb(PVR_INTERNAL_QUAD_VS, (0, 6, 0, 0, 0, 0), (PVR_USC_FBLOAD_VS_TEMPS, PVR_USC_FBLOAD_VS_DWORDS)),
             ),
-            ("fbload", fb(PVR_INTERNAL_FBLOAD, (26, 116, 1, 2, 0, 23), (PVR_USC_FBLOAD_TEMPS, PVR_USC_FBLOAD_DWORDS))),
+            ("fbload", fb(PVR_INTERNAL_FBLOAD, (11, 76, 1, 2, 0, 23), (PVR_USC_FBLOAD_TEMPS, PVR_USC_FBLOAD_DWORDS))),
             (
                 "fbload_f16x4",
                 fb(
                     PVR_INTERNAL_FBLOAD_F16X4,
-                    (45, 138, 2, 2, 0, 23),
+                    (30, 98, 2, 2, 0, 23),
                     (PVR_USC_FBLOAD_F16X4_TEMPS, PVR_USC_FBLOAD_F16X4_DWORDS),
                 ),
             ),
@@ -195,7 +195,7 @@ mod powervr {
                 "fbload_f16",
                 fb(
                     PVR_INTERNAL_FBLOAD_F16,
-                    (44, 126, 1, 2, 0, 23),
+                    (29, 86, 1, 2, 0, 23),
                     (PVR_USC_FBLOAD_F16_TEMPS, PVR_USC_FBLOAD_F16_DWORDS),
                 ),
             ),
@@ -203,7 +203,7 @@ mod powervr {
                 "fbload_f32",
                 fb(
                     PVR_INTERNAL_FBLOAD_F32,
-                    (44, 124, 1, 2, 0, 23),
+                    (29, 84, 1, 2, 0, 23),
                     (PVR_USC_FBLOAD_F32_TEMPS, PVR_USC_FBLOAD_F32_DWORDS),
                 ),
             ),

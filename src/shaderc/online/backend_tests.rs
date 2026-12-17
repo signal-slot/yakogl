@@ -1445,7 +1445,11 @@ fn a_sample_kill_variant_carries_the_discard_epilogue() {
 /// look-up recomputed its `textureSize`): 269 and 1057 groups in the base,
 /// and 92 and 327 in the LINEAR program. Before the function was keyed,
 /// the variants' figures were those with it read when the shader runs:
-/// NEAREST 46 and 117, LINEAR 92 and 259.
+/// NEAREST 46 and 117, LINEAR 92 and 259. Before each sample's data block
+/// held only its words, in registers the allocator places (issue #29205:
+/// no zero fill, no moves in a fixed block and out of it): 255 and 907
+/// groups in the base; NEAREST 46 and 117, LINEAR 92 and 259, keyed
+/// NEAREST 43 and 106, keyed LINEAR 83 and 218.
 /// ES 3.00 shaders: a build that reports ES 2.0 refuses them.
 #[cfg(all(feature = "gpu-powervr", not(feature = "report-es2")))]
 #[test]
@@ -1494,10 +1498,7 @@ fn a_shadow_look_up_costs_its_compares_and_the_levels_it_reads() {
     }
     assert_eq!(
         got,
-        [
-            ((255, 3), vec![(46, 1), (92, 1), (43, 1), (83, 1)]),
-            ((907, 15), vec![(117, 5), (259, 5), (106, 5), (218, 5)])
-        ],
+        [((226, 3), vec![(28, 1), (75, 1), (25, 1), (66, 1)]), ((826, 15), vec![(75, 5), (226, 5), (64, 5), (185, 5)])],
         "(groups, samples) of the base program, then the NEAREST and LINEAR programs with the function read when \
          the shader runs and with LEQUAL keyed, for one and five look-ups"
     );

@@ -236,22 +236,17 @@ fn the_data_block_puts_the_address_after_the_level_word() {
         let block = with_native_array(true, || {
             compile_with(Stage::Fragment, &src, |_, image| data_block(image)).unwrap_or_else(|m| panic!("{e}: {m}"))
         });
-        /* every word of the block is written before the sample (the chain
-         * zeroes the rest; a zero is a move from a register the allocator
-         * keeps zero in, so it shows as computed), and the lookup word is
-         * the immediate at the place the order puts it -- after u, v, the
-         * level, the two address words (and the gradient pairs) */
-        assert_eq!(block.len(), 16, "{e}: the whole block is written");
+        /* every word of the block the flags name is written before the
+         * sample (the TPU reads no other: the registers past it are the
+         * allocator's, as pco's are), and the lookup word is the immediate
+         * at the place the order puts it -- after u, v, the level, the two
+         * address words (and the gradient pairs), last */
+        assert!(block.len() >= want.len(), "{e}: the block is written: {block:?}");
         for (k, w) in want.iter().enumerate() {
             if w.is_some() {
                 assert_eq!(block[k], *w, "{e}: word {k} of the data block");
             }
         }
-        assert!(
-            block[want.len()..].iter().all(|w| w.is_none()),
-            "{e}: no lookup word past the block: {:?}",
-            &block[want.len()..]
-        );
     }
 }
 
