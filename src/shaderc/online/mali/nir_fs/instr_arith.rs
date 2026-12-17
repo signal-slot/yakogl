@@ -335,7 +335,10 @@ pub(super) fn instr_arith(
                     }
                 }
                 for i in lanes.clone() {
-                    let (mut x, mut y) = (f.fp16_operand(lane(vals, s[0], i)), f.fp16_operand(lane(vals, s[1], i)));
+                    let (mut x, mut y) = (
+                        f.kernel_operand(m, id.0, lane(vals, s[0], i))?,
+                        f.kernel_operand(m, id.0, lane(vals, s[1], i))?,
+                    );
                     let mut rule = rule;
                     /* `fadd(fmul(a, 0.0), fmul(a, #c))` where the pair walk
                      * folded the zero product to 0.0 (or a sum of zero

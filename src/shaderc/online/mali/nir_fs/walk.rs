@@ -460,6 +460,10 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
      * `highp vec3 res = step(in0, in1)`) */
     let copies =
         highp_locals_copy(m, &prec, vals, f.ir_live, &|v| f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v))?;
+    /* or a kernel's result narrowed where Mesa narrows it ([`mixprec`]) */
+    let island = |v: Val| f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v) || f.narrowed_kernel(v);
+    let copies =
+        copies || (highp_locals_copy(m, &prec, vals, f.ir_live, &island)? && mixprec::narrowed_stores(&f, m, vals)?);
     f.mixed |= !copies || (f.fc_copy && f.frag16.is_some());
     /* a global highp `const` whose highp operations GLSL folds whole */
     f.mixed |= prec.highp_consts && !highp_consts_fold(m);

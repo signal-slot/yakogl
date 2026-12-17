@@ -40,7 +40,7 @@ pub(super) fn instr_builtin(
                  * link as `exp2`'s (arith step 1b; deqp_arith_op_angle
                  * _sin_fs_mediump: `FMA.f32 r0, r2, u2.w0, u2.w1` of
                  * the loaded lane, no `F16_TO_F32`; [`Leaf::RawLane`]) */
-                let xv = f.fp16_operand(x);
+                let xv = f.kernel_operand(m, id.0, x)?;
                 if f.varying_lane(xv) {
                     *o = f.node(op, [xv, Val::Undef, Val::Undef], at)?;
                     continue;
@@ -65,7 +65,7 @@ pub(super) fn instr_builtin(
         ir::Op::Alu(AluOp::Fexp2, s) => {
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
-                let x = f.fp16_operand(lane(vals, s[0], i));
+                let x = f.kernel_operand(m, id.0, lane(vals, s[0], i))?;
                 /* `fexp2(fmul(flog2(a), b))` is `fpow(a, b)`
                  * (nir_opt_algebraic.py:1872; the front end's `pow`),
                  * `bi_fpow_32`: `log2(a)`, then `bi_fexp_32` with `b` as
