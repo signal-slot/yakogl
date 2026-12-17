@@ -69,3 +69,6 @@ run: selftest_row tools/cts/t6-uboot-rows-selftest.sh
 # the effect2d scenes). Host only: no board, no build.
 row: tools   pi4-glmark2-dumps.sh --self-test (an effect2d kernel's ; stays escaped in the build argument)
 run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test
+
+row: tools   am62p-wait-ab-verdict-selftest.sh (AM62P glmark2 wait arms: frame ms, re-posts, pictures, one sha8)
+run: selftest_row tools/cts/am62p-wait-ab-verdict-selftest.sh

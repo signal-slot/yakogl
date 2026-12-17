@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-am62p-glmark2-a3fc1fae: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=a3fc1fae60002ef0a26d38ad7d5a3bd50a20a57a
+date=2026-12-11
+result=cases
+value=ms
