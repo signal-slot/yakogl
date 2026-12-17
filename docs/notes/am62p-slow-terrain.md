@@ -423,6 +423,20 @@ reported strings (`tests/es2_report_guard.rs`).
    - Files: `driver/rust/src/gpu/pvr/**`, `driver/src/pvr_render.*`,
      `driver/src/pvr_usc_eot_blob.h`, `src/pvr/backend.rs`: all **#325's**.
    - Expected: unknown until one TQ blit is timed against a kick.
+   - Decision rule, written 2026-12-17 before the board run, in
+     `pvr-tq-mipmap.md`, "The go/no-go rule for the board run": gl_test
+     case 252 `tqprobe` prints one line,
+     `tq-probe: render_us=<median> tq_us=<median> n=<N>
+     verdict=<PASS|FAIL>`. With rho = tq_us / render_us, terrain's 43 mip
+     kicks a frame and the measured marginal price c = 0.35 ms a kick
+     (case 219, item 2's measurement above), the whole prize is
+     43 x c ~ 15 ms a frame and the predicted saving is
+     G = 15 ms x (1 - rho). **Go** at rho <= 0.5 (G ~ 7.5 ms or more);
+     **no-go** at rho > 2/3 (G ~ 5 ms or less); between, no-go for now,
+     revisited only by a later record that moves c, never by rerunning the
+     case. A FAIL line, `tq_us=none` or n < 20 gives no verdict. The
+     verdict's slice is
+     `tools/cts/log/<date>-am62p-gltest-<sha8>-tq/`.
    - Confirms it: the TQ job's post -> fence time against `kick->frag`.
 
 Not candidates:
