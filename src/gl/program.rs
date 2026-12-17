@@ -840,6 +840,33 @@ fn bound_range(c: &GlContext, binding: u8) -> Option<(usize, usize, usize)> {
     Some((bind.buffer as usize, start, len))
 }
 
+/// One dword of the vertex stage's uniform block `k` (its index in the
+/// stage's block table) as the draw would read it: the 4 bytes at `byte`
+/// of the range bound to the block's binding point, read from the buffer's
+/// storage (a draw-time uniform-value key, `draw_uvar.rs`, issue #29236).
+/// `None` when the block has no binding, the binding no buffer, the range
+/// does not hold the 4 bytes whole, or the storage has no CPU view. No
+/// allocation, no lock: a few table reads and one 4-byte load (uncached on
+/// the AM62P, issue #29062).
+pub(super) fn vertex_block_word(c: &GlContext, program: GLuint, k: u8, byte: u32) -> Option<u32> {
+    let bl = program_blocks(c.group, program);
+    let b = bl.b[..usize::from(bl.count)].iter().find(|b| b.vs == k.wrapping_add(1))?;
+    let (bi, start, len) = bound_range(c, b.binding)?;
+    let byte = byte as usize;
+    if byte.checked_add(4)? > len {
+        return None;
+    }
+    let buf = super::buffer_table::live(c.group, bi as GLuint)?;
+    if buf.mem.cpu.is_null() {
+        return None;
+    }
+    // SAFETY: `start + byte + 4` is inside the range `bound_range` cut at the
+    // buffer's end, so inside its storage, which the CPU can read; an
+    // unaligned read, as the range's offset may be any multiple of the
+    // binding alignment.
+    Some(unsafe { core::ptr::read_unaligned((buf.mem.cpu as *const u8).add(start + byte) as *const u32) })
+}
+
 /// Before a draw: each active uniform block of `program`, read from the
 /// range bound to its binding point, into the block's rows in each stage's
 /// default block -- element by element, column by column, a row-major
