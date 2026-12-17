@@ -574,7 +574,7 @@ linked at 0x200000 and loaded there by the firmware (measured, U6).
 
 | step | state |
 |---|---|
-| Tryboot run of an `rpi_5` image from the SD card (`board.sh pi5 run`), end line read on the UART, Linux back | **done** (2026-11-19 `rpi5_wdog`, `rpi5_dtb`; gl_test 6 of 6 at `cf5b732e1`) |
+| Tryboot run of an `rpi_5` image from the SD card (`board.sh pi5 run`), end line read on the UART, Linux back | **done** (2026-11-19 `rpi5_wdog`, `rpi5_dtb`; gl_test passed through it) |
 | Boot loader reads `kernel=` from `tryboot.txt`, loads at 0x200000, passes the DTB in x0 | **done** (measured above) |
 | Same `kernel=` line in `config.txt`, boot at power-on (not allowed for the repository-built partition, see "Standalone boot: one-shot tryboot only") with no `tryboot` flag | **untested** (`board.sh pi5 default <image> forever` is meant to write it, with a person at the board; never run on the Pi 5) |
 | The image arms the BCM2712 `pm` watchdog first, so a hung image resets the SoC | **done** (`rpi5_wdog`: reset 30 s after boot, loader restarted within 10 s) |
@@ -587,14 +587,45 @@ linked at 0x200000 and loaded there by the firmware (measured, U6).
 | Reading the result with no host: `uart10` (3-pin debug connector, 115200 8N1) on a serial console | **done** for `board.sh` (it reads the console); **untested** as a boot with no `board.sh` |
 | HDMI via the NanoKVM (1920x1080 screenshots) | confirmation only, never proof: **untested**, and no current image draws a verdict on HDMI |
 | Restoring Linux (remove `yakogl-default.bin`, `nodefault` / put back `config-linux.txt`) | **untested** on the Pi 5; the Pi 4's flow is the model |
-| A card built from the repository (our `config.txt` and image on a clean boot partition, not a stock Pi OS card) | **untested**: `tools/rpi5/boot-partition.sh` writes a directory (and with `--fat` a FAT32 image file, never a device) holding `config.txt` (the lines `board.sh` writes, from `tools/rpi5/boot-config.sh`), the image as `kernel=`'s file and the pinned `bcm2712-rpi-5-b.dtb` (`tools/rpi5/firmware.pin`: raspberrypi/firmware commit and sha256); `boot-partition-selftest.sh` checks it offline. No board booted such a card |
+| A card built from the repository (our `config.txt` and image on a clean boot partition, not a stock Pi OS card) | **untested**: `tools/rpi5/boot-partition.sh` builds it on the host ("The tool" below): a directory holding `config.txt` (the lines `tools/rpi5/boot-config.sh` writes, but `kernel=` only under `[tryboot]`), the image under `--kernel`'s name and the pinned `bcm2712-rpi-5-b.dtb` (`tools/rpi5/firmware.pin`: raspberrypi/firmware commit and sha256), and writes `autoboot.txt` for the card's first partition next to it; with `--fat`, a FAT32 image file, never a device. `boot-partition-selftest.sh` checks it offline. No board booted such a card |
+
+**The tool.** `tools/rpi5/boot-partition.sh [options] <zephyr.bin>` is host
+only. Its options and defaults:
+
+- `--out DIR`: the boot partition's directory (default `$TMPDIR/rpi5-boot`;
+  it must be new or empty).
+- `--kernel NAME`: the image's name on the partition, named by `config.txt`'s
+  `kernel=` (default `zephyr.bin`; a plain file name, and the Pi 5's stock
+  `kernel_2712.img` is refused).
+- `--firmware DIR`, or `--fetch DIR`: the pinned firmware files — a directory
+  that has them, or have `--fetch` download them over HTTPS from
+  raspberrypi/firmware at the commit of `tools/rpi5/firmware.pin`. One of the
+  two is needed; every file's sha256 is checked against the pin before
+  anything is written.
+- `--fat FILE`: also write a FAT32 image of the directory (`mkfs.vfat` and
+  mtools needed); `--fat-size-mib N` its size in MiB (default 128, at least
+  64); `FILE` must not be under `/dev`.
+- `--test-partition N`, `--normal-partition N`: the card's partitions
+  `autoboot.txt` names (defaults 3 and 1; 1 to 99, and not the same).
+- `--autoboot FILE`: where `autoboot.txt` is written (default
+  `<out>-autoboot.txt`; never inside `--out` — it belongs on the normal OS's
+  first partition — and never an existing file).
+- `--pin FILE`: another pin file (the selftest's stub).
+- `--check CONFIG AUTOBOOT`: check only two such files for the one-shot rule
+  below (with the two partition numbers); exit 1 if they breach it.
+
+The image must carry the arm64 Image header (`ARM\x64` at offset 56), as the
+firmware loads it at 0x200000. `boot-partition-selftest.sh` checks the
+config.txt lines, the file list, the pin and the refusals offline; a host
+without mtools leaves the FAT image a gap (exit 77), not a pass.
 
 ### Standalone boot: one-shot tryboot only
 
 A boot partition built by `tools/rpi5/boot-partition.sh` (the directory, or
-with `--fat` the FAT32 image file `boot.img`) is **never the board's default
-boot**. The rule, from the Raspberry Pi documentation of `autoboot.txt` and
-tryboot ("Fail-safe OS updates (tryboot)", `raspberrypi.com/documentation`):
+with `--fat` a FAT32 image file, `boot.img` below) is **never the board's
+default boot**. The rule, from the Raspberry Pi documentation of
+`autoboot.txt` and tryboot ("Fail-safe OS updates (tryboot)",
+`raspberrypi.com/documentation`):
 
 - The board's own boot partition (the normal OS) stays where it is and stays
   the default. Its first FAT partition holds an `autoboot.txt` with
@@ -616,8 +647,14 @@ tryboot ("Fail-safe OS updates (tryboot)", `raspberrypi.com/documentation`):
   repository-built partition the power-on boot: a failed image would then
   boot-loop and the board has no power control.
 - Before the reboot, read back `autoboot.txt` and the partition layout; stop
-  if the `[all]` partition is not the normal OS. In the one-shot boot
+  if the `[all]` partition is not the normal OS (`boot-partition.sh --check
+  CONFIG AUTOBOOT`, with the same `--test-partition` and `--normal-partition`
+  numbers, checks the two files and exits 1 on a breach). In the one-shot boot
   `/proc/device-tree/chosen/bootloader/tryboot` reads 1 and in the next 0.
+
+While `autoboot.txt` is on the card, a tryboot goes to the test partition, so
+`board.sh pi5`'s tryboot.txt runs do not work then: remove `autoboot.txt`
+after the session.
 
 **A failed boot on the serial console** (`uart10`, 115200 8N1;
 `uart_2ndstage=1` makes the boot loader log there). A tryboot that started
