@@ -26,6 +26,9 @@ pub(super) fn vectorise(
         _ => pair,
     };
     let place = (f.key(a), pair);
+    if let Some(v) = builtin_pair::word(f, pr, a, b, pair, ubo)? {
+        return Ok(v);
+    }
     /* a built-in on a varying's fp32 word ([`raw_transc`]) is drawn as a
      * lane alone beside a constant (the operator suites' `color.x = res`,
      * the constant under `color * 0.5 + 0.5` a tree of constants): beside
