@@ -799,6 +799,21 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             let x = lane_tree(f, pr, d, pair, ubo)?;
             P::Op(Alu::Fneg, [lone_node(pr, P::Op(Alu::Fadd, [x, x, 0]), place)?, 0, 0])
         }
+        /* an fp32 product of a varying's lane as loaded and an int
+         * uniform's float (lower_precision lowers no operation that reads
+         * an int's conversion, and `f2f32(f2fmp(a))` is `a`): the load's
+         * word ([`Leaf::Word`]) by the conversion, at 32 bits, narrowed
+         * alone ([`op`]'s rows; deqp_defects_irindex_cmp19's `d.z *
+         * float(f)`: `S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^, r0^,
+         * 0x0.neg`, then `FADD.f32 r0.h0, r0^, 0x0.neg`) */
+        (Some((Alu::Fmul, [a, ..])), ..) if word_by_int(f, v).is_some() => {
+            let (w, i) = word_by_int(f, v).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let (loc, c) = f.input_lane(w).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let (k, c) = index(f, loc, c)?;
+            let x = lone_node(pr, P::Leaf(Leaf::Word { k, c }), place)?;
+            let y = lane_tree(f, pr, i, pair, ubo)?;
+            P::Op(Alu::Fmul, if w == a { [x, y, 0] } else { [y, x, 0] })
+        }
         (Some((Alu::Fmul, s)), ..) => {
             let x = lane_tree(f, pr, s[0], pair, ubo)?;
             let y = lane_tree(f, pr, s[1], pair, ubo)?;
@@ -1062,4 +1077,22 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
         pr.org[x as usize] = column_origin(f, v);
     }
     Ok(x)
+}
+
+/// `v` is a mediump shader's 32-bit product of a varying's lane as loaded
+/// and an int uniform's float ([`Fs::int_uniform_float`]): (the lane, the
+/// float), whichever the product's order ([`lane_tree`]'s arm).
+fn word_by_int(f: &Fs<'_>, v: Val) -> Option<(Val, Val)> {
+    let Val::Lane(n, _) = v else { return None };
+    let NirNode { kind: Kind::Alu(Alu::Fmul), bits: 32, src: [a, b, _], .. } = f.nir.nodes[n as usize] else {
+        return None;
+    };
+    let raw = |x: Val| f.alu_of(x).is_none() && f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+    let int = |x: Val| f.int_uniform_float(x).is_some();
+    match () {
+        _ if f.prec.highp => None,
+        _ if raw(a) && int(b) => Some((a, b)),
+        _ if raw(b) && int(a) => Some((b, a)),
+        _ => None,
+    }
 }
