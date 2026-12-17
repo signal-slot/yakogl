@@ -1,13 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! Byte-compare of the Mali online compiler against the Mesa 26.2.1
+//! references `tools/mali/testdata/deqp_bs_contract_a_*` (plan #494 item
+//! fix-bs-contract-a, contract A of the sites-basic-shader analysis): a
+//! vertex `if (p == q)` of two highp float vectors that no constant
+//! decides. `vs_bs_reduce` (src/shaderc/online/mali/nir/bs_reduce.rs)
+//! cuts `ball_fequalN` into its lanes last lane first and joins the
+//! `feq`s with `iand`, as Mesa's `lower_reduction` does. Before, both
+//! vertex shaders were refused as Arithmetic at `vs_reduce`'s last arms
+//! when glCompileShader compiled them alone.
+//!
+//! Each reference is drawn with `tools/mali/deqp_ref.sh --instrument shim`:
+//!
+//! - `33`, `54`: dEQP-GLES2 fragment_ops.interaction.basic_shader.33 and
+//!   .54 verbatim (their `.license` names the case). Their fragment
+//!   shaders leave the selected varying unread, so the linked program has
+//!   no varying shader and the reduction is gone: these show the cases
+//!   compile and link to Mesa's words;
+//! - `33_live`, `54_live`: the same vertex shaders with a fragment shader
+//!   of ours that reads the varying (`d.xzxz`, the two lanes the select
+//!   leaves computed, and `k`), so the reduction is in the varying
+//!   shader: `s == vec2(-3.0, -0.5)` of an attribute against two
+//!   different constants, and `p == o` of two vec4 attributes.
+//!
+//! ```text
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_bs_contract_a
+//! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
+
 #[test]
-fn probe() {
-    for id in ["85ef42e088bbde61", "530972205b12770e"] {
-        let vs = std::fs::read_to_string(format!("/home/orion/connected-deps/deqp-es2-programs-da11eb6b/programs/{id}.vert")).unwrap();
-        let fs = std::fs::read_to_string(format!("/home/orion/connected-deps/deqp-es2-programs-da11eb6b/programs/{id}.frag")).unwrap();
-        match mali_ref::compile_pair(&vs, &fs) {
-            Ok(_) => println!("{id}: ok"),
-            Err(e) => println!("{id}: {e}"),
-        }
-    }
+fn basic_shader_33() {
+    mali_ref::assert_matches("deqp_bs_contract_a_33");
+}
+
+#[test]
+fn basic_shader_54() {
+    mali_ref::assert_matches("deqp_bs_contract_a_54");
+}
+
+#[test]
+fn basic_shader_33_live() {
+    mali_ref::assert_matches("deqp_bs_contract_a_33_live");
+}
+
+#[test]
+fn basic_shader_54_live() {
+    mali_ref::assert_matches("deqp_bs_contract_a_54_live");
 }
