@@ -229,6 +229,15 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   if(CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)
     list(APPEND _yd_features pvr-hwperf)
   endif()
+  if(CONFIG_GL_TEST_PVR_TQ)
+    # gl_test case 252 (tqprobe, driver/samples/zephyr/gl_test/Kconfig) calls
+    # the crate's pvr_debug_tq_* entries (gpu::pvr/transfer.rs), which it
+    # compiles under `test-knobs` beside the `pvr` feature above. The sample's
+    # knob depends on GL_TEST_KNOBS, which selects CONFIG_YAKOGL_TEST_KNOBS:
+    # only a test image reaches here, and every other image's archive stays
+    # as it was (docs/notes/pvr-test-knobs.md).
+    list(APPEND _yd_features test-knobs)
+  endif()
   if(CONFIG_YAKOGL_DRV_IMX8MP_MEDIA_PD)
     list(APPEND _yd_features imx8mp)
   endif()
