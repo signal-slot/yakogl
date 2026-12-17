@@ -292,9 +292,52 @@ Byte-equal: gm2_terrarith_2, _3, _8. What stays, each pinned in the test:
 | gm2_terrarith_5 | `ColourForm` | `floor` of two varying lanes as a pair read further (the arm takes computed operands only: with it ours compiled to 21 words against Mesa's 23, the `step` products vectorised where Mesa keeps each lane) |
 | gm2_terrarith_6 | `ColourForm` | rule 4 (`fsat` from `fmax(K - dot, 0.0)`) |
 | gm2_terrarith_7 | compiles, differs | the vectorisation of two scalar chains |
-| gm2_terrarith_9 | `MixedPrecision` | the helper's result read by a mediump operation: Mesa narrows it at the return, a lane at a time, high lane first (`FADD.f32 r3.h0`, `FADD.f32 r2.h0`, `MKVEC.v2i16 r2, r2^.h0, r3^.h0`), and widens the next call's argument (`F16_TO_F32 r3, r2.h1`). The walk refuses the mediump reader (`reads_result`) so that the island's arms do not compute it at fp32; the pair graph has no leaf for a pair of two such narrowings as an operand, nor `lane_tree` one for a single one |
+| gm2_terrarith_9 | byte-equal since terrain-1637-highp (5.7) | the helper's result read by a mediump operation: Mesa narrows it at the return, a lane at a time, high lane first (`FADD.f32 r3.h0`, `FADD.f32 r2.h0`, `MKVEC.v2i16 r2, r2^.h0, r3^.h0`), and widens the next call's argument (`F16_TO_F32 r3, r2.h1`) |
 
 terrain fs `1637` itself is past the ARITH refusal. The next one the walk
-meets is gm2_terrarith_9's: `MixedPrecision`, a mediump operation on the
-highp helper's result (the octave's nested helper calls). That is the
-fixture's line for it now; behind it lie rules 4 to 7 of 5.3.
+met was gm2_terrarith_9's: `MixedPrecision`, a mediump operation on the
+highp helper's result (the octave's nested helper calls), lowered in 5.7;
+behind it lie rules 4 to 7 of 5.3.
+
+### 5.7 The helper's result read by a mediump operation (terrain-1637-highp)
+
+gm2_terrarith_9 (`wrap(wrap(c) + x.x)`) is byte-equal; the test is
+`tests/mali_gm2_terrain_highp.rs`. Three steps, each in its own place:
+
+- **The narrowing at the return** (`nir_fs/mod_floor.rs`,
+  `Fs::narrow_result`, called before `instr_alu_forms`' arms when
+  `reads_result` holds). Each lane of an operand that is the helper's
+  result (`helper_result`: an fp32 `ffma` of the island `Fs::helper32`
+  made) is narrowed in place in the walk's values by `narrow_stored`
+  (`FADD.f32 rN.h0, x, 0x0.neg`), lanes 1, 0, 3, 2 in turn, Mesa's high
+  lane of each pair first. The result is mediump (the helper's return
+  type), so every later reader takes the narrowed lane; the mediump
+  operation itself is then the walk's own fp16 arm.
+- **The route** (`nir_fs/vector16.rs`, `int_colour16`). The shader is a
+  highp shader's program over fp16 pairs, as gm2_terrarith_3's: the one
+  node the route did not admit is the `f2f32` that widens a computed fp16
+  lane for the next call (`helper_argument`: an operation of the island
+  reads it).
+- **The pair** (`vector16.rs`, `int_pair16`). Two narrowed lanes of the
+  result are the same operand of two one-lane fp16 operations, which
+  `vectorize16` pairs over their `vec2` (`MKVEC.v2i16 r2, r2^.h0,
+  r3^.h0`), as it pairs two narrowed integers' floats.
+
+A mediump operation on the result with no reference (`wrap(x) * 0.5`,
+`wrap(x) + wrap(x.yxwz)`) now compiles on the same steps; the test
+holds those as a gap or a compile, not as a byte comparison.
+
+One more step was needed for 1637 and has no reference of its own: the
+walk's arm for fp16 arithmetic on a narrowed fp32 island
+(`instr_alu.rs`, `Fs::narrowed` / `Fs::alu16`, case 218's) took the
+narrowed result too and refused the octave's `permute(..) + i.y +
+vec4(0.0, i1.y, i2.y, 1.0)` (a pair of a constant and a lane against the
+narrowed pair) as `FragCoordMediump`. The helper's narrowed result is
+left out of that arm (`narrowed_result`), so its readers are the walk's
+own fp16 arms, as gm2_terrarith_9's sum is.
+
+terrain fs `1637` is then past this refusal and meets refusal 3 of 5.1:
+`TooManyValues`, the fragment walk's node table full at `MAX_NODES`
+(1536, `nir/nodes.rs` `push_node`), rule 6 of 5.3. The test pins that
+when the glmark2 corpus is at hand. Rules 4 to 7 of 5.3 remain, rule 6
+first.
