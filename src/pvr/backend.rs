@@ -9489,10 +9489,10 @@ fn next_seq_piece(d: &GlesDraw, total: u32, start: u32, unit: u32, overlap: u32,
 fn draw_sequential_pieces(p: &mut Pvr, d: &GlesDraw) -> i32 {
     let (unit, overlap) = cut_unit(d.prim);
     /* every piece starts at an even vertex: its index address is the list's
-     * plus two bytes a vertex, and VDMCTRL_INDEX_LIST1 has no address bits
-     * 1:0 (index_base_addrlsb must be 0; an odd start was refused by name on
-     * the host's csbgen). A triangle list then steps by six, a line strip or
-     * a point list by two. */
+     * plus two bytes a vertex, kept 4-byte aligned as these pieces were
+     * built and run (a B16 list may start at any 2-byte address,
+     * pvr_vdm_emit_index_list). A triangle list then steps by six, a line
+     * strip or a point list by two. */
     let unit = if unit % 2 == 0 { unit } else { unit * 2 };
     let second = d.index_count2 != 0 && d.index_buf2_gpu != 0;
     let total = d.index_count;
