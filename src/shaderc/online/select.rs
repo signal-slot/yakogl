@@ -2962,17 +2962,16 @@ impl<'a> Sel<'a> {
     /// `es300/texsize.frag`'s sizes straight from such a register (contents
     /// 5, 6, 7 with the unit as data).
     ///
-    /// Only level 0: another level is `max(size >> lod, 1)` per lane with the
-    /// layer count unshifted (Mesa leaves it to nir_lower_tex's
-    /// `lower_txs_lod`), which nothing in the corpus asks for and nothing has
-    /// measured, so it is refused by name.
-    fn tex_size(&mut self, id: ir::InstrId, sampler: u8, lod: ir::Src) -> Result<(), SelectError> {
+    /// A level other than a literal 0 is `max(size >> lod, 1)` per lane with
+    /// a 2D array's layer count unshifted, as Mesa's nir_lower_tex
+    /// `lower_txs_lod` lowers it for etnaviv (`tex_size_at_level`).
+    fn tex_size(&mut self, id: ir::InstrId, sampler: u8, dim: ir::TexDim, lod: ir::Src) -> Result<(), SelectError> {
         let zero = match self.m.def(lod.val) {
             Some(ir::Op::ConstI32(bits)) => bits[usize::from(lod.swizzle[0])] == 0,
             _ => false,
         };
         if !zero {
-            return Err(SelectError::Unsupported("textureSize at a level other than a literal 0 is not selected yet"));
+            return self.tex_size_at_level(id, sampler, dim, lod);
         }
         let kinds = [
             crate::shaderc::SHC_VIV_CONST_TEXTURE_WIDTH,
@@ -2987,6 +2986,66 @@ impl<'a> Sel<'a> {
                 .dst(SelDst::Virtual { v: VReg(id.0), write_mask: build::WRITE_MASK_ALL })
                 .operand(MOV_OPERAND, SelSrc::Physical(p)),
         )
+    }
+
+    /// `textureSize(s, lod)` at a level that is not a literal 0: the base
+    /// size from the driver register `tex_size` reads, every lane shifted
+    /// right by the level and kept at least 1 (nir_lower_tex.c
+    /// `lower_txs_lod`: `imax(ishr(size, lod), 1)`, the array's layer count
+    /// left alone). The shift amounts are one register, `lod & [~0, ~0, m,
+    /// 0]` with m = ~0 for a volume (its depth halves per level) and 0 for a
+    /// 2D array (its layers do not): three full-width instructions, no
+    /// partial writes. A level outside the texture's range gives an
+    /// undefined result in GL (ES 3.0 section 8.9); here it is the shifted
+    /// size clamped to 1.
+    fn tex_size_at_level(
+        &mut self,
+        id: ir::InstrId,
+        sampler: u8,
+        dim: ir::TexDim,
+        lod: ir::Src,
+    ) -> Result<(), SelectError> {
+        let kinds = [
+            crate::shaderc::SHC_VIV_CONST_TEXTURE_WIDTH,
+            crate::shaderc::SHC_VIV_CONST_TEXTURE_HEIGHT,
+            crate::shaderc::SHC_VIV_CONST_TEXTURE_DEPTH,
+        ];
+        let (reg, lanes) = self.driver_reg(kinds.map(|k| ConstSlot { contents: k, data: u32::from(sampler) }))?;
+        let mut p = build::Src::reg(build::RGROUP_UNIFORM_0, reg);
+        p.swizzle = [lanes[0], lanes[1], lanes[2], lanes[2]];
+        let size = SelSrc::Physical(p);
+        let level = lane_of(self.src(lod)?, 0);
+        let depth_mask = if dim == ir::TexDim::D3 { u32::MAX } else { 0 };
+        let keep = self.const_file_src([u32::MAX, u32::MAX, depth_mask, 0], ir::SWIZZLE_IDENTITY)?;
+        let amount = self.size_calc(ir::AluOp::Iand, None, &[level, keep])?;
+        let shifted = self.size_calc(ir::AluOp::Ushr, None, &[size, amount])?;
+        let one = self.int_literal_src([1; 4], ir::SWIZZLE_IDENTITY)?;
+        self.size_calc(ir::AluOp::Imax, Some(VReg(id.0)), &[shifted, one])?;
+        Ok(())
+    }
+
+    /// One full-width integer operation of `tex_size_at_level`, into `dst`
+    /// or a fresh register: the native opcode when there is one, the
+    /// lowering library's sequence otherwise (`Imax` is a `select`).
+    fn size_calc(&mut self, op: ir::AluOp, dst: Option<VReg>, srcs: &[SelSrc]) -> Result<SelSrc, SelectError> {
+        let ty = op_type(op).ok_or(SelectError::Unsupported("an operation with no settled type"))?;
+        let v = dst.unwrap_or_else(|| {
+            let v = VReg(self.next_vreg);
+            self.next_vreg += 1;
+            v
+        });
+        let d = SelDst::Virtual { v, write_mask: build::WRITE_MASK_ALL };
+        match builtins::native(op, ty).and_then(build::op_id) {
+            Some(opid) if !opid.reads_one_component() => {
+                let mut i = SelInstr::new(opid, ty).dst(d);
+                for (ord, s) in srcs.iter().enumerate() {
+                    i = i.operand(ord, *s);
+                }
+                self.emit(i)?;
+            }
+            _ => self.lower_one(op, d, srcs)?,
+        }
+        Ok(SelSrc::Virtual { v, swizzle: ir::SWIZZLE_IDENTITY, neg: false, abs: false })
     }
 
     /// The constant register holding these three driver-filled dwords, and
@@ -3620,7 +3679,7 @@ impl<'a> Sel<'a> {
                 (None, None, Some(lod)) => self.tex_fetch(id, sampler, coord, lod),
                 (None, None, None) => self.tex_es3(id, &op),
             },
-            ir::Op::TexSize { sampler, lod, .. } => self.tex_size(id, sampler, lod),
+            ir::Op::TexSize { sampler, dim, lod } => self.tex_size(id, sampler, dim, lod),
             /* `discard` is one `texkill`, with no operands and no
              * destination. Measured against the reference:
              *
