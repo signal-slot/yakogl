@@ -32,8 +32,16 @@
 //! vertex shaders are byte-equal to Mesa's (their fragment shaders refuse),
 //! `rand6` compiles with other words (Mesa pushes the `mat4` member's first
 //! word in another FAU slot, so its narrowings pair otherwise), and
-//! `rand21` and `rand79` stop at the vertex NIR's node table (nir/nodes.rs
-//! `MAX_NODES`: every statement's tree stays until DCE).
+//! `rand21` and `rand79` stopped at the vertex NIR's node table (nir/nodes.rs
+//! `MAX_NODES`: every statement's tree stayed in it).
+//!
+//! Plan #494 fix-vs-nodetable: the tree a statement's model replaces leaves
+//! the table (nir/nodes.rs `Nir::leave`, its slot taken again by
+//! `Nir::slot` once the table has no new one), so `rand21`, `rand3` and
+//! `rand79` no longer meet it. None compiles yet: each stops at the gap
+//! that stood behind the table, `rand21` at a uniform past the FAU's 128
+//! words, `rand3` and `rand79` at an integer or boolean value
+//! ([`REFUSED`]; [`node_table_not_met`]).
 //!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
 //! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
@@ -53,6 +61,9 @@ const FRAG_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TOO_LARGE: &str =
     "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
+const UBO_FALLBACK: &str =
+    "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
+const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 const CUBE_ELEMENT: &str =
     "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
 
@@ -68,14 +79,14 @@ const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 const REFUSED: &[(&str, &str)] = &[
     ("deqp_intval_uniapi_mixvec", CUBE_ELEMENT),
     ("deqp_intval_uniapi_texmixed", FRAG_LANE),
-    ("deqp_ivtex_rand21", TOO_LARGE),
+    ("deqp_ivtex_rand21", UBO_FALLBACK),
     ("deqp_ivtex_rand24", CUBE_ELEMENT),
     ("deqp_ivtex_rand25", FRAG_LANE),
     ("deqp_ivtex_rand29", FRAG_LANE),
-    ("deqp_ivtex_rand3", TOO_LARGE),
+    ("deqp_ivtex_rand3", INT_VALUE),
     ("deqp_ivtex_rand37", FRAG_LANE),
     ("deqp_ivtex_rand72", FRAG_LANE),
-    ("deqp_ivtex_rand79", TOO_LARGE),
+    ("deqp_ivtex_rand79", INT_VALUE),
     ("deqp_ivtex_rand82", CUBE_ELEMENT),
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
@@ -164,6 +175,21 @@ fn rand25_vertex_matches() {
 #[test]
 fn rand94_vertex_matches() {
     vertex_matches(94);
+}
+
+/// The vertex shaders of `uniform_api.random.21`, `.3` and `.79` are not
+/// refused at the vertex NIR's node table (plan #494 fix-vs-nodetable: a
+/// statement's replaced tree leaves it); each is refused at a gap behind
+/// it ([`REFUSED`]) or compiles.
+#[test]
+fn node_table_not_met() {
+    for n in [21, 3, 79] {
+        let r = mali_ref::Reference::load(&format!("deqp_ivtex_rand{n}"));
+        if let Err(e) = mali_ref::compile_pair(&r.vs, PLAIN_FS) {
+            assert_ne!(e, TOO_LARGE, "random.{n}'s vertex shader meets the node table");
+            assert!(mali_ref::is_gap(&e), "random.{n}: refused with no gap's message: {e}");
+        }
+    }
 }
 
 /// `uniform_api.random.6` compiles with other words than Mesa's

@@ -216,13 +216,9 @@ impl Nir<'_> {
 
     /// A node inserted into the order before position `k`; its id.
     pub(in super::super) fn insert_before(&mut self, k: usize, nd: NirNode) -> Result<u16, MaliError> {
-        if self.n >= MAX_NODES {
-            return Err(MaliError::TooManyValues);
-        }
-        let id = self.n as u16;
-        self.nodes[self.n] = nd;
-        self.block[self.n] = self.block[self.order[k] as usize];
-        self.n += 1;
+        let id = self.slot()?;
+        self.nodes[id as usize] = nd;
+        self.block[id as usize] = self.block[self.order[k] as usize];
         self.order.copy_within(k..self.len, k + 1);
         self.order[k] = id;
         self.len += 1;

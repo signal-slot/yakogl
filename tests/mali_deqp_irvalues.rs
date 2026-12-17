@@ -19,8 +19,11 @@
 //! goes to the mixed worklist model, and the shader stops at the vertex
 //! NIR's node table instead (nir/nodes.rs `MAX_NODES`: each of its
 //! statements leaves its tree in the order until DCE), whose refusal has
-//! the front end's `TooManyValues` text; [`random79_is_past_the_tables`]
-//! pins it.
+//! the front end's `TooManyValues` text. Since plan #494 fix-vs-nodetable
+//! the tree a statement replaces leaves that table (nir/nodes.rs
+//! `Nir::leave`), and the shader stops behind it at "an integer or boolean
+//! value" again (a vertex bool chain no model takes);
+//! [`random79_is_past_the_tables`] pins that it meets no table.
 //! random.3 has no reference and no pair in the tree: `gl_ref.py` cannot
 //! draw its struct sampler members (spike-res2-3), and its pair is in no
 //! committed log. So the tables themselves are checked with made shaders
@@ -35,9 +38,9 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal random.79 stops at once past the front end's tables: the
-/// vertex NIR's node table (`MaliError::TooManyValues`, the text of the
-/// front end's own value table too).
+/// The refusal random.79 stopped at once past the front end's tables, and
+/// no longer meets: the vertex NIR's node table (`MaliError::TooManyValues`,
+/// the text of the front end's own value table too).
 const TEXT_NODES: &str =
     "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
 /// The locals table's own refusal, which random.79 no longer meets.
@@ -58,9 +61,8 @@ fn vs(n: usize) -> String {
 }
 
 /// `uniform_api.random.79`: past `MAX_VALUES` and `MAX_LOCALS` and past the
-/// vertex compare chain's integer value, it never meets the locals table
-/// again; its next refusal is a gap (the vertex NIR's node table when
-/// written, printed when it moves), or it compiles (printed).
+/// vertex NIR's node table, it never meets either table again; its next
+/// refusal is a gap (printed), or it compiles (printed).
 #[test]
 fn random79_is_past_the_tables() {
     let r = mali_ref::Reference::load("deqp_newtext_values_random79");
@@ -69,9 +71,8 @@ fn random79_is_past_the_tables() {
         Err(e) => {
             assert!(!e.contains(TEXT_LOCALS), "random.79 still meets the locals table: {e}");
             assert!(mali_ref::is_gap(&e), "random.79: refused with no gap's message: {e}");
-            if e != TEXT_NODES {
-                println!("random.79: refused at another gap than the node table: {e}");
-            }
+            assert_ne!(e, TEXT_NODES, "random.79 still meets the node table");
+            println!("random.79: refused behind the tables: {e}");
         }
     }
 }
