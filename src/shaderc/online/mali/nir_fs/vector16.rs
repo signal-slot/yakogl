@@ -703,6 +703,42 @@ pub(super) fn pair_members16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let Kind::Uniform { dword, .. } = f.nir.nodes[u as usize].kind else { return None };
         member_lane(f, dword)
     };
+    /* the check of a ±0.0 constant is the `fabs` of the narrowing itself
+     * (no `fadd`): it stands right before its first reader, so its
+     * vector's narrowings do too (deqp_colbig_init_get_nested_both: each
+     * column's two `V2F32_TO_V2F16` right before its `FMAX.v2f16`s) */
+    let mut k = 0;
+    while k < f.nir.len {
+        let r = f.nir.order[k] as usize;
+        k += 1;
+        let NirNode { kind: Kind::Alu(Alu::Fabs), bits: 16, width: 1, src: [Val::Lane(n, _), ..] } = f.nir.nodes[r]
+        else {
+            continue;
+        };
+        if member(f, n as usize).is_none() {
+            continue;
+        }
+        let reads = |f: &Fs<'_>, id: usize| match f.nir.nodes[id].kind {
+            Kind::Alu(op) => f.nir.nodes[id].src[..op.arity()].contains(&Val::Lane(r as u16, 0)),
+            _ => false,
+        };
+        let Some(mut j) = (k..f.nir.len).find(|&j| reads(f, f.nir.order[j] as usize)) else { continue };
+        /* the other such checks already before that reader stay there,
+         * this one before them (each move passes a node that is none, so
+         * the walk ends) */
+        let zero_check = |f: &Fs<'_>, id: usize| {
+            matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::Fabs), bits: 16, width: 1, src: [Val::Lane(n, _), ..] }
+                if member(f, n as usize).is_some())
+        };
+        while j > k && zero_check(f, f.nir.order[j - 1] as usize) {
+            j -= 1;
+        }
+        if j > k {
+            f.nir.order.copy_within(k..j, k - 1);
+            f.nir.order[j - 1] = r as u16;
+            k -= 1;
+        }
+    }
     let mut placed = [0u16; MAX_PACKED];
     let mut nplaced = 0;
     let mut k = 0;
@@ -788,6 +824,29 @@ pub(super) fn pair_members16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let Some(j) = (k..f.nir.len)
             .find(|&j| check(f, f.nir.order[j] as usize).is_some_and(|(q, m)| q == r && m != l && m / 2 == l / 2))
         else {
+            /* a lane whose pair's other lane checks ±0.0 has the pair's
+             * only `fadd` (`nir_opt_algebraic` drops the other's, `a + 0.0`
+             * with the sign kept by the `fabs` that reads it): it stays one
+             * lane, and stands with its vector's other `fadd`s as a pair's
+             * does (deqp_newtext_ftl_struct_in_array_both's `FADD.v2f16 r5,
+             * r4.h11, u32.w0` before the first pair's `FMAX.v2f16`) */
+            let abs = f.nir.order[..f.nir.len].iter().copied().find(|&o| {
+                matches!(f.nir.nodes[o as usize], NirNode { kind: Kind::Alu(Alu::Fabs), bits: 16, width: 1, src: [v, ..] }
+                    if v == Val::Lane(a as u16, 0))
+            });
+            let Some(i) = last[..nlast].iter().position(|e| e.0 == r) else { continue };
+            let after = last[i].1;
+            let at = f.nir.order[..f.nir.len].iter().position(|&o| o == after).ok_or(defect)?;
+            if at >= k - 1 {
+                continue;
+            }
+            for id in [a as u16].into_iter().chain(abs).rev() {
+                let from = f.nir.order[..f.nir.len].iter().position(|&o| o == id).ok_or(defect)?;
+                f.nir.order.copy_within(at + 1..from, at + 2);
+                f.nir.order[at + 1] = id;
+            }
+            last[i].1 = abs.unwrap_or(a as u16);
+            k = f.nir.order[..f.nir.len].iter().position(|&o| o as usize == a).ok_or(defect)? + 1;
             continue;
         };
         let (vec2, abs) = join_checks(f, &mut k, a, f.nir.order[j] as usize, l % 2 == 0)?;

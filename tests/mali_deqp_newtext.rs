@@ -86,6 +86,10 @@ const LOWERED: &[&str] = &[
     /* its constant float `if`-condition folds before the walks (issue
      * #11309, cfdead.rs through `nir::fold_f32`) */
     "link_cond47",
+    /* plan #494 fix-ftl-zero-pairs: a member lane that checks ±0.0 is the
+     * `fabs` of its narrowing, and the lane beside it keeps the pair's one
+     * `fadd`, where its vector's other checks stand (`pair_members16`) */
+    "ftl_struct_in_array_both",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -172,9 +176,11 @@ fn ftl_random20() {
     assert_matches("ftl_random20");
 }
 
-/// `uniform_api.*.struct_in_array.mat4_mat2_both`: the compares in both stages.
+/// `uniform_api.*.struct_in_array.mat4_mat2_both`: the compares in both
+/// stages. A column's lane that checks 0.0 has no `fadd`, so the lane beside
+/// it is `FADD.v2f16 r5, r4.h11, u32.w0` of one lane, with its vector's
+/// other checks (nir_fs/vector16.rs `pair_members16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ftl_struct_in_array_both() {
     assert_matches("ftl_struct_in_array_both");
 }
