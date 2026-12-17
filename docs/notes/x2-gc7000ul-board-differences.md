@@ -169,3 +169,73 @@ header RUN_BOUND text 276 -> 306, the x2 block 487-498 -> 529-540,
 `REC0` 1427 -> 1482, `run_kexec` 2295 -> 2350, `kexec_wait_back`
 2543-2551 -> 2611-2619. `driver/tools/kexec-zephyr/README.md` moved 12 lines
 down (356-383 -> 368-395, 421-429 -> 433-441). The rest is unchanged.
+
+## Line interpolation: why the gc-line-interpolation family has no code fix
+
+This section is the explanation the stage-4 plan asked for in place of a fix
+for the family `gc-line-interpolation`
+(`tools/cts/x2-gles3-families/gc-line-interpolation.txt`). The
+GC7000UL line interpolation differs from dEQP-GLES3's reference in the
+weights the rasterizer gives a line's attributes, and the difference is the
+hardware's, shared with NXP's own driver.
+
+**Which cases.** The names the X2 records hold, all under
+`dEQP-GLES3.functional.rasterization.`: `interpolation.basic.lines`,
+`interpolation.basic.line_strip`, `interpolation.basic.line_strip_wide`,
+`interpolation.projected.lines`, `interpolation.projected.lines_wide`,
+`fbo.rbo_singlesample.interpolation.lines` and
+`fbo.texture_2d.interpolation.lines`. The triangles, strips, fans and line
+loops, and the wide-line names the records show Pass, are not affected: this
+is how a line's varyings are interpolated, not which pixels a line covers
+and not the wide-line registers (`docs/notes/vivante-st-line-width.md` is
+the width path). A `rbo_multisample_*` line-wide name that fails belongs to
+the multisample renderbuffer work, not to this explanation.
+
+**What dEQP checks and what the hardware does.** dEQP's verifier tries two
+rules for a one-pixel line's fragment colour, described in full for the same
+cases in `docs/notes/pvr-rasterization-qw.md` (section 2): the exact ES 3.0
+rule, the pixel centre projected onto the segment, and the major-axis rule,
+the pixel's coordinate along the line's major axis. The GC7000UL iterates a
+line's attributes with the major-axis weights — "major-axis weights of
+lines", the name the cause table gives the family
+(`tools/cts/imx8mp-gles3-causes.tsv`, the `gc-line-interpolation` rows).
+The two rules differ by the pixel's off-line distance times the tangent of
+the line's angle to its major axis, over the line's length, so a short
+oblique line differs from the exact rule on a few pixels by about one colour
+step; the picture is otherwise the reference's. dEQP's message is the
+measurement: "Interpolation was calculated using projected coordinateds"
+(the spelling is dEQP's) means the board fits the major-axis rule and at
+least one pixel does not fit the exact one.
+
+**Why no code fix exists.** Lines go to the GC7000UL as hardware lines: the
+back end passes `GL_LINES`, `GL_LINE_STRIP` and `GL_LINE_LOOP` through
+(`src/vivante/backend.rs`, the `GC_PRIM_LINES` map and the
+`GC_PA_LINE_WIDTH` / `GC_PA_WIDE_LINE_WIDTH0/1` words) and the varyings are
+iterated by the rasterizer; no state word of the driver selects a line's
+attribute weights. The only way to the exact rule is to stop using hardware
+lines and draw each line as a quad, which puts the coverage that passes
+today at risk — the verdict `docs/notes/pvr-rasterization-qw.md` reaches
+for the same five cases on the PowerVR, which warns on the same names.
+
+**The evidence that it is the hardware.** The dEQP-GLES2 run on the same GPU
+lists the same names as hardware-reference: NXP's own driver gives the same
+names on the narrow ones and its images agree with ours within 1 LSB
+(`docs/es2-cts-failures.md`, section C, the two `rasterization.interpolation`
+rows). A deviation the vendor's driver shares, in the vendor's own pictures,
+cannot be taken out from our side. The X2 records show the same pattern:
+the console-read records
+(`tools/cts/log/2026-12-13-imx8mp-gles3-x2-5b091df8-rows17-26/`,
+`tools/cts/log/2026-12-14-x2-gles2-08a5b215/`) hold these names as dEQP
+QualityWarnings with the message above, while the triangles and loops Pass;
+the count-table-era records
+(`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34/`,
+`tools/cts/log/2026-11-imx8mp-gles3-x2-05769bf2-rows17-34/`) list the same
+names among the entry's fails. The tree does not establish whether dEQP's
+verdict word or the status read moved between the two record forms; under
+either reading the names stay out of Pass, and dEQP's own wording counts a
+QualityWarning as a pass with a warning
+(`docs/es2-cts-failures.md`, "QualityWarning and CompatibilityWarning").
+
+**Verdict.** Hardware-reference: acceptable behaviour of the GC7000UL line
+rasterizer, shared with NXP's driver. The family keeps no `Fixed:` line and
+no fix is planned for it.
