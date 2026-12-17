@@ -5007,7 +5007,7 @@ impl<'a> Sel<'a> {
         let bcsel = SelOp::Alu(ir::AluOp::Bcsel);
         for (i, g) in self.groups.as_slice().iter().enumerate() {
             if let Some(SelDst::Virtual(v)) = g.dst {
-                let width = if matches!(g.op, SelOp::Sample { .. }) { 4 } else { g.op.dst_width() };
+                let width = g.op.dst_width();
                 for r in v.0..v.0 + width {
                     if let (Some(d), Some(at)) = (defs.get_mut(r as usize), def_at.get_mut(r as usize)) {
                         *d = d.saturating_add(1);
@@ -5178,7 +5178,7 @@ impl<'a> Sel<'a> {
         let inexact = inexact_v.as_mut_slice();
         for (i, g) in self.groups.as_slice().iter().enumerate() {
             if let Some(SelDst::Virtual(v)) = g.dst {
-                let width = if matches!(g.op, SelOp::Sample { .. }) { 4 } else { g.op.dst_width() };
+                let width = g.op.dst_width();
                 for r in v.0..v.0 + width {
                     if let (Some(d), Some(at)) = (defs.get_mut(r as usize), def_at.get_mut(r as usize)) {
                         *d = d.saturating_add(1);
@@ -5320,7 +5320,7 @@ impl<'a> Sel<'a> {
         };
         for g in self.groups.as_slice() {
             if let Some(SelDst::Virtual(v)) = g.dst {
-                let width = if matches!(g.op, SelOp::Sample { .. }) { 4 } else { g.op.dst_width() };
+                let width = g.op.dst_width();
                 for k in 0..width {
                     bump(defs, VReg(v.0 + k), 1);
                 }
@@ -5602,7 +5602,7 @@ impl<'a> Sel<'a> {
                  * reads none of lane 0, and judging the group by lane 0
                  * deleted the fetch and left `.w` read from nothing
                  * (8bittextmask_a.frag, caught by the survey). */
-                let width = if matches!(g.op, SelOp::Sample { .. }) { 4 } else { g.op.dst_width() };
+                let width = g.op.dst_width();
                 let regs = v0.0..v0.0 + width;
                 let used = regs.clone().any(|r| live.get(r as usize).copied().unwrap_or(false));
                 if !used {

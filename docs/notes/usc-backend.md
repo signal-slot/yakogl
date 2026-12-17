@@ -92,11 +92,15 @@ alignment, record and interpreted pixel.
   bcsel, the eight compares, iadd, imul and i2f; `sqrt` as `frcp(frsq)`;
   `gl_PointSize` clamped to 1..511 after the varyings; modifier sets held to
   what the corpus shows (`prepare::attested_mods`).
-- `texture2D(s, uv)` in a fragment shader, as pco emits it: coordinate plus
-  fourteen zeros into a 16-register data block, `smp_brief` reading the
-  image at shared 20*slot and the sampler at +8 (slot = rank of the binding,
-  the driver's descriptor order), `wdf`, four moves out; uniform reads move
+- `texture2D(s, uv)` in a fragment shader, as pco emits it: the coordinate
+  into a data block of only the words the `smp` flags name, `smp_brief`
+  reading the image at shared 20*slot and the sampler at +8 (slot = rank of
+  the binding, the driver's descriptor order), `wdf`; uniform reads move
   past the descriptors; the record lists the sampled samplers and no others.
+  The data block and the four results are runs of virtual registers the
+  allocator places (issue #29205; first it was a 16-word block with
+  fourteen zeros and a 4-word result block in fixed temporaries, with moves
+  in and out).
 - Selection defects the texture reach exposed, each fixed and each
   invisible to the selection-vs-bytes check (it executes selection's own
   program): store retargeting moved the first of several writers of a dot
@@ -282,7 +286,8 @@ Host-verified against pco and the IR, not run on silicon.
   from the first pco program seen; pco's other programs overlap them with
   live values, so the hardware does not read them for these forms. Relaxed,
   twelve more of pco's fragment programs run, and every one agrees with
-  ours. Our builder still zeroes them, which costs moves and is safe.
+  ours. Our builder zeroed them until issue #29205; now it writes only the
+  words the flags name, as pco does.
 
     fragment 116 through (101 identical to pco, 15 noted)
 
@@ -407,6 +412,9 @@ changes, none specific to the shader:
   samples write, and the program is straight-line, so a word stays zero
   until a projective sample puts its divisor there. pco zeroes them before
   every sample; the words the hardware reads are the same either way.
+  (Since issue #29205 there are no spare words: each sample's block holds
+  only the words its flags name, as the reference table's pco programs
+  do.)
 - Common subexpressions over the prepared program (`prepare::share_common`):
   every iteration moved the same uniforms and took the same `rcp(extent)`
   (102 reciprocals, now 3). Only values that cannot differ between the two

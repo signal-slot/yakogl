@@ -330,12 +330,13 @@ pub enum SelOp {
     /// `srcs[0..2]`, and the four results in the four consecutive virtual
     /// registers from `dst`. It never reaches the builder in that form: the
     /// chain expands it (`chain::expand_samples`) into moves filling the
-    /// sample data block, one resolved `Sample`, a [`SelOp::WaitData`] and
-    /// moves out of the result block.
+    /// sample's data block, one resolved `Sample` and a [`SelOp::WaitData`].
     ///
     /// As the BUILDER takes it: `srcs` are the image descriptor (shared),
-    /// the data block's first temporary and the sampler state (shared), and
-    /// `dst` the result block's first temporary -- pco's `smp` operands.
+    /// the data block -- a run of [`SelOp::sample_data_words`] virtual
+    /// registers, its first named -- and the sampler state (shared), and
+    /// `dst` the first of the four result registers, as selection named it
+    /// -- pco's `smp` operands.
     /// `proj`: `texture2DProj`, the hardware's projective form (`smp` with
     /// `proj`), whose selection form carries the divisor as `srcs[2]`.
     /// `lod`: how the level is chosen ([`SmpLod`]); a replaced level or a
@@ -690,24 +691,42 @@ impl SelOp {
     /// How many consecutive registers a group carrying this writes from its
     /// `dst`: the run the allocator places as one block of temporaries
     /// (`alloc::allocate`). 1 for every operation but [`SelOp::Ld`] (its
-    /// burst) and [`SelOp::Add64`] (a pair). A [`SelOp::Sample`] also writes
-    /// four, but only as the chain resolves it, into fixed temporaries
-    /// (`chain::expand_samples`), so it never reaches the allocator as a run.
+    /// burst), [`SelOp::Add64`] (a pair) and [`SelOp::Sample`] (its four
+    /// results, `chan` 4).
     pub fn dst_width(self) -> u32 {
         match self {
             SelOp::Ld { burst } => u32::from(burst.max(1)),
             SelOp::Add64 => 2,
+            SelOp::Sample { .. } => 4,
             _ => 1,
         }
     }
 
     /// How many consecutive registers operand `slot` names from the one it
-    /// carries: 2 for an [`SelOp::Ld`]'s address pair, 1 otherwise.
+    /// carries: 2 for an [`SelOp::Ld`]'s address pair, the data words of a
+    /// [`SelOp::Sample`]'s data block in slot 1 ([`SelOp::sample_data_words`];
+    /// the builder's form, after `chain::expand_samples`), 1 otherwise.
     pub fn src_width(self, slot: usize) -> u32 {
         match (self, slot) {
             (SelOp::Ld { .. }, 0) => 2,
+            (SelOp::Sample { .. }, 1) => self.sample_data_words(),
             _ => 1,
         }
+    }
+
+    /// How many words a [`SelOp::Sample`]'s data block holds, in
+    /// `pco_emit_nir_smp`'s order (pco_nir_tex.c): the coordinates (three
+    /// for a cube or a native 3D texture), the divisor or the level word,
+    /// the gradients (d/dx and d/dy per coordinate), a layer's two address
+    /// words, then the lookup word of an offset or a sample index. The
+    /// `smp` flags tell the TPU which of them are there, and it reads no
+    /// other word: pco pads its data vector with undefined values, which
+    /// its allocator gives no register. 0 for any other operation.
+    pub fn sample_data_words(self) -> u32 {
+        let SelOp::Sample { proj, lod, offset, cube, layer, ms, .. } = self else { return 0 };
+        let coords = 2 + u32::from(cube);
+        let grads = if lod == SmpLod::Gradients { 2 * coords } else { 0 };
+        coords + grads + u32::from(proj || lod.in_block()) + 2 * u32::from(layer) + u32::from(offset.is_some() || ms)
     }
 }
 
@@ -916,7 +935,26 @@ mod tests {
             gather: false,
             ms: false,
         };
-        assert_eq!(s.dst_width(), 1);
+        /* four results; the data block reads only the words the flags
+         * name: two coordinates, then each option's own */
+        assert_eq!((s.dst_width(), s.src_width(0), s.src_width(1), s.src_width(2)), (4, 1, 2, 1));
+        let with = |f: &dyn Fn(&mut SelOp)| {
+            let mut o = s;
+            f(&mut o);
+            o.src_width(1)
+        };
+        let set = |o: &mut SelOp, p: bool, l: SmpLod, c: bool, y: bool, m: bool, off: bool| {
+            if let SelOp::Sample { proj, lod, cube, layer, ms, offset, .. } = o {
+                (*proj, *lod, *cube, *layer, *ms) = (p, l, c, y, m);
+                *offset = if off { Some(lookup_word(1, -1)) } else { None };
+            }
+        };
+        assert_eq!(with(&|o| set(o, true, SmpLod::Implicit, false, false, false, false)), 3, "x, y, q");
+        assert_eq!(with(&|o| set(o, false, SmpLod::Bias, true, false, false, false)), 4, "x, y, z, bias");
+        assert_eq!(with(&|o| set(o, false, SmpLod::Gradients, true, false, false, false)), 9, "x, y, z, 6 gradients");
+        assert_eq!(with(&|o| set(o, false, SmpLod::Replace, false, true, false, true)), 6, "x, y, lod, lo, hi, lookup");
+        assert_eq!(with(&|o| set(o, false, SmpLod::Implicit, false, false, true, false)), 3, "x, y, lookup");
+        assert_eq!(SelOp::Copy.sample_data_words(), 0);
     }
 
     /// `SelOp`'s two questions must agree with `SelGroup`'s for every kernel

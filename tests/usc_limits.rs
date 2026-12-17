@@ -6502,16 +6502,21 @@ fn what_exact_gradients_cost_a_program() {
         let (off, on) = (cost(0), cost(yakogl::shaderc::PVR_PROJ_LOD_DEFAULT));
         println!("  {name:14} dwords {} -> {}, groups {} -> {}, temps {} -> {}", off.0, on.0, off.1, on.1, off.2, on.2);
         assert!(on.1 > off.1, "{name}: the switch changed nothing");
-        /* 23 groups for the first look-up of a 2D varying -- W's no-divide
+        /* 27 groups for the first look-up of a 2D varying -- W's no-divide
          * iterate with its fences (8), 1/W, W's two slopes, and per
-         * coordinate its two slopes, two fmads and two scalings -- 29 for a
-         * cube's three coordinates; a later look-up of the same varying
-         * reuses them and adds only its gradient words (4 for 2D). A
-         * program whose vertex shader writes a constant W pays nothing
+         * coordinate its two slopes, two fmads, two scalings and its two
+         * gradient words -- 35 for a cube's three coordinates; a later
+         * look-up of the same varying reuses the gradients and moves them
+         * into its own data block (at most 4 groups per coordinate). The
+         * gradient words count since the program without them stopped
+         * padding its data block with zeros, which they used to replace
+         * (on the textured quad the switch-off program went from 44 groups
+         * to 22, the default one from 67 to 49). A program whose vertex
+         * shader writes a constant W pays nothing
          * (backend.rs a_constant_w_program_samples_as_the_switch_off_does). */
         let lookups = if name.ends_with("(2)") { 2 } else { 1 };
         let coords = if name == "cube" { 3 } else { 2 };
-        let bound = 11 + 6 * coords + 2 * coords * (lookups - 1);
+        let bound = 11 + 8 * coords + 4 * coords * (lookups - 1);
         assert!(on.1 <= off.1 + bound, "{name}: the gradients cost {} groups, over {bound}", on.1 - off.1);
     }
 }

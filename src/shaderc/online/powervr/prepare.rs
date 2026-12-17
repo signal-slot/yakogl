@@ -905,8 +905,9 @@ fn finish_outputs<'a>(
 /// written once,
 /// every source a virtual register written at most once, a uniform, a
 /// special register, a vertex input or an immediate. A fixed temporary is
-/// never a shareable source (the sample blocks are rewritten per sample)
-/// and neither is an `idx0` read (the index is rewritten).
+/// never a shareable source, and neither is an `idx0` read (the index is
+/// rewritten). A move into a word of a run read whole (a sample's data
+/// block) is never shared.
 ///
 /// A uniform read from memory is shared too: the address sum
 /// ([`SelOp::Add64`]) and the `ld` of the same burst from the same address,
@@ -919,6 +920,9 @@ fn finish_outputs<'a>(
 pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, PrepareError> {
     let n = sel.vregs as usize;
     let defs = arena.alloc_filled(n, 0u8)?;
+    /* Per value, the width of the group that writes it as the first of its
+     * run (`SelOp::dst_width`), 0 for none. */
+    let wide = arena.alloc_filled(n, 0u8)?;
     let bump = |v: VReg, defs: &mut [u8]| {
         if let Some(d) = defs.get_mut(v.0 as usize) {
             *d = d.saturating_add(1);
@@ -929,9 +933,39 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
             bump(v, defs);
             /* A sample writes a block of four from its first, an `ld` or
              * `add64_32` its run (`SelOp::dst_width`). */
-            let width = if matches!(g.op, SelOp::Sample { .. }) { 4 } else { g.op.dst_width() };
+            let width = g.op.dst_width();
             for k in 1..width {
                 bump(VReg(v.0 + k), defs);
+            }
+            if let Some(w) = wide.get_mut(v.0 as usize) {
+                *w = u8::try_from(width).unwrap_or(u8::MAX);
+            }
+        }
+    }
+    /* A run read whole (a sample's data block, an `ld`'s address pair,
+     * `SelOp::src_width`) must stay one run. A run one group writes whole
+     * (the pair an `add64_32` writes) is renamed whole when that group is
+     * shared, so it stays one. A run built word by word (a sample's data
+     * block, filled by moves) is not: its words count as written many
+     * times, so no move into one is shared with an equal move elsewhere
+     * (which would rename the word out of its run). */
+    for g in sel.groups {
+        for (slot, s) in g.srcs.iter().enumerate() {
+            let width = g.op.src_width(slot);
+            let Some(SelSrc::Virtual { v, .. }) = s else { continue };
+            if width <= 1 {
+                continue;
+            }
+            let at = |k: u32| (v.0 + k) as usize;
+            let whole = wide.get(at(0)).is_some_and(|w| u32::from(*w) == width)
+                && (0..width).all(|k| defs.get(at(k)).is_some_and(|d| *d == 1));
+            if whole {
+                continue;
+            }
+            for k in 0..width {
+                if let Some(d) = defs.get_mut(at(k)) {
+                    *d = u8::MAX;
+                }
             }
         }
     }
@@ -1032,7 +1066,91 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
         arena.give_back(to);
         arena.give_back(defs);
     }
-    Ok(Selected { groups: out.into_slice(), vregs: sel.vregs, outputs, inputs: sel.inputs, discard, alpha_to_one })
+    let side = |v: VReg| {
+        let is = |s: &SelSrc| matches!(s, SelSrc::Virtual { v: x, .. } if *x == v);
+        outputs.iter().flat_map(|(_, c)| c.iter().flatten()).any(is)
+            || discard.iter().any(is)
+            || alpha_to_one.iter().any(|(a, f)| is(a) || is(f))
+            || sel.inputs.iter().any(|(_, c)| c.contains(&Some(v)))
+    };
+    let len = coalesce_run_words(out.as_mut_slice(), &side);
+    let groups = &out.into_slice()[..len];
+    Ok(Selected { groups, vregs: sel.vregs, outputs, inputs: sel.inputs, discard, alpha_to_one })
+}
+
+/// Write each word of a sample's data block where its value is computed,
+/// as pco's allocator does (hdrsample.frag: the `fmad`s write the
+/// coordinate straight into the block): a move into a word of a sample's
+/// data block (`SelOp::src_width`) whose source is a virtual register
+/// without modifiers, written once by a one-register group and read by
+/// that move alone, is dropped, and the group that computes the value
+/// writes the word instead. On hdrsample.frag that is two moves and two
+/// temporaries.
+///
+/// In place, on [`share_common`]'s program (after sharing, which may give
+/// a value a second reader): returns the program's new length. `side` says
+/// whether something other than a group reads a value (an output, the
+/// discard flag, alpha-to-one; an input is written before the first
+/// group). No table: each candidate is checked by a walk over the program,
+/// and there are a few per sample, so the pass costs no scratch (with
+/// per-value tables, dEQP's uniform_api.random.83 vertex shader needed
+/// 45 KB more, of the 80 KB it has to spare).
+fn coalesce_run_words(groups: &mut [SelGroup], side: &dyn Fn(VReg) -> bool) -> usize {
+    /* a dropped move, until the program is compacted: a move with no
+     * destination, which nothing else makes */
+    let gone = |g: &SelGroup| g.op == SelOp::Copy && g.dst.is_none();
+    let writes = |g: &SelGroup, v: VReg| match g.dst {
+        Some(SelDst::Virtual(x)) => (x.0..x.0 + g.op.dst_width()).contains(&v.0),
+        _ => false,
+    };
+    let reads = |g: &SelGroup, v: VReg| {
+        g.srcs
+            .iter()
+            .enumerate()
+            .filter(|(slot, s)| match s {
+                Some(SelSrc::Virtual { v: x, .. }) => (x.0..x.0 + g.op.src_width(*slot)).contains(&v.0),
+                _ => false,
+            })
+            .count()
+    };
+    /* Each sample's moves come after the previous sample (its `wdf`) and
+     * before it: the walks back cover the program once. */
+    let mut from = 0;
+    for j in 0..groups.len() {
+        let (SelOp::Sample { .. }, Some(SelSrc::Virtual { v: data, .. })) = (groups[j].op, groups[j].srcs[1]) else {
+            continue;
+        };
+        let block = data.0..data.0 + groups[j].op.src_width(1);
+        for i in from..j {
+            let (SelOp::Copy, Some(SelDst::Virtual(w)), Some(SelSrc::Virtual { v, mods })) =
+                (groups[i].op, groups[i].dst, groups[i].srcs[0])
+            else {
+                continue;
+            };
+            if !block.contains(&w.0) || mods != Mods::default() || side(v) {
+                continue;
+            }
+            let mut defs = groups.iter().enumerate().filter(|(_, g)| writes(g, v));
+            let (Some((d, def)), None) = (defs.next(), defs.next()) else { continue };
+            if d >= i || def.op.dst_width() != 1 {
+                continue;
+            }
+            if groups.iter().map(|g| reads(g, v)).sum::<usize>() != 1 {
+                continue;
+            }
+            groups[d].dst = Some(SelDst::Virtual(w));
+            groups[i] = SelGroup { op: SelOp::Copy, ty: groups[i].ty, dst: None, srcs: [None; 3] };
+        }
+        from = j + 1;
+    }
+    let mut kept = 0;
+    for i in 0..groups.len() {
+        if !gone(&groups[i]) {
+            groups[kept] = groups[i];
+            kept += 1;
+        }
+    }
+    kept
 }
 
 /// A machine operation whose value is a function of its sources alone: no

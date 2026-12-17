@@ -469,7 +469,7 @@ pub fn allocate<'a>(
                 });
             };
             for k in 0..width {
-                busy[reg + k] = r.last as i64;
+                busy[reg + k] = ranges[v + k].last as i64;
                 phys[v + k] = (reg + k) as u16;
             }
             high.temps = high.temps.max((reg + width) as u16);
@@ -528,16 +528,19 @@ const FOLLOWER: u8 = u8::MAX;
 /// The runs of consecutive temporaries a program writes and reads
 /// (`docs/notes/pvr-ubo-memory-load.md` §2, §4): the destination of a
 /// [`SelOp::Ld`] (its burst) and the pair an [`SelOp::Add64`] writes, which
-/// an `ld` then reads as its address ([`SelOp::src_width`]).
+/// an `ld` then reads as its address ([`SelOp::src_width`]); a
+/// [`SelOp::Sample`]'s four results, and its data block, which moves fill
+/// one word at a time and the `smp` reads as one run.
 ///
 /// Marks every register of a run live where the group names the run, makes
-/// the registers of one run live over the union of their ranges (they are
-/// placed together, so each holds its register as long as any does), and
-/// keeps an `ld`'s destination and its address pair live to the
-/// [`SelOp::WaitData`] after it: the data lands there, not at the `ld`, so
-/// nothing else may be given those temporaries in between. Returns, per
-/// value, the run's width for its first register, [`FOLLOWER`] for the
-/// others and 0 for a value outside every run.
+/// the registers of one run live from the first write of any of them (they
+/// are placed together there), each to its own last read, and
+/// keeps an `ld`'s destination and its address pair, and a sample's
+/// results and data block, live to the [`SelOp::WaitData`] after it: the
+/// data lands there, not at the `ld` or `smp`, so nothing else may be given
+/// those temporaries in between. Returns, per value, the run's width for
+/// its first register, [`FOLLOWER`] for the others and 0 for a value
+/// outside every run.
 fn mark_runs<'a>(groups: &[SelGroup], ranges: &mut [Range], a: &Arena<'a>) -> Result<&'a [u8], AllocError> {
     let runs = a.alloc_filled(ranges.len(), 0u8).map_err(AllocError::Scratch)?;
     let twice = AllocError::Unsupported("a register of one run written as part of another");
@@ -560,27 +563,52 @@ fn mark_runs<'a>(groups: &[SelGroup], ranges: &mut [Range], a: &Arena<'a>) -> Re
             }
         }
         for (slot, s) in g.srcs.iter().enumerate() {
-            if let Some(SelSrc::Virtual { v, .. }) = s {
-                for k in 1..g.op.src_width(slot) {
-                    mark(ranges, VReg(v.0 + k), i);
+            let width = g.op.src_width(slot);
+            if let (Some(SelSrc::Virtual { v, .. }), true) = (s, width > 1) {
+                /* A run read whole: the pair an `add64_32` wrote as one is
+                 * already marked; a sample's data block is marked here. */
+                let head = v.0 as usize;
+                match runs.get(head) {
+                    Some(0) => runs[head] = width as u8,
+                    Some(w) if *w as u32 == width => {}
+                    _ => return Err(twice),
+                }
+                for k in 1..width {
+                    let f = VReg(v.0 + k);
+                    match runs.get_mut(f.0 as usize) {
+                        Some(r) if *r == 0 || *r == FOLLOWER => *r = FOLLOWER,
+                        _ => return Err(twice),
+                    }
+                    mark(ranges, f, i);
                 }
             }
         }
-        if let SelOp::Ld { .. } = g.op {
+        /* the run the load or sample reads: an `ld`'s address, a sample's
+         * data block */
+        let read_run = match g.op {
+            SelOp::Ld { .. } => Some(0),
+            SelOp::Sample { .. } => Some(1),
+            _ => None,
+        };
+        if let Some(slot) = read_run {
             let wait = groups[i + 1..].iter().position(|w| w.op == SelOp::WaitData).map_or(i, |k| i + 1 + k);
             if let Some(SelDst::Virtual(v)) = g.dst {
                 for k in 0..width {
                     mark(ranges, VReg(v.0 + k), wait);
                 }
             }
-            if let Some(SelSrc::Virtual { v, .. }) = g.srcs[0] {
-                for k in 0..g.op.src_width(0) {
+            if let Some(SelSrc::Virtual { v, .. }) = g.srcs[slot] {
+                for k in 0..g.op.src_width(slot) {
                     mark(ranges, VReg(v.0 + k), wait);
                 }
             }
         }
     }
-    /* One range per run, over all its registers. */
+    /* One start per run, its first register's write: the registers are
+     * placed together there. Each ends at its own last read: once the run
+     * is written, a register whose value is dead is free again (a sample's
+     * `.x`, read by the first of four products, no longer holds a register
+     * the other three products could use). */
     let mut v = 0usize;
     while v < runs.len() {
         let w = usize::from(runs[v]);
@@ -596,7 +624,7 @@ fn mark_runs<'a>(groups: &[SelGroup], ranges: &mut [Range], a: &Arena<'a>) -> Re
             }
         }
         for r in &mut ranges[v..end] {
-            *r = u;
+            *r = Range { first: u.first, last: if r.used { r.last } else { u.last }, used: u.used };
         }
         v = end;
     }
