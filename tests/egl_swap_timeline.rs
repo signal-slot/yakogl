@@ -26,6 +26,10 @@
 //! * GLES_NATIVE_WINDOW_PIPELINED: the overlap without EGL's buffers (the
 //!   application double-buffers the window itself), the timeline of the
 //!   AM62P's 462 and the Pi 4's 188.
+//! * A frame of two kicks from two contexts (a page drawn into a texture by
+//!   one, the window drawn by the other), on a backend that waits for one
+//!   kick (`wait_kick`): the swap waits for the previous frame's last kick,
+//!   never for its own frame's first (#29206).
 //!
 //! The boards are modelled by what their show and vertical sync do (the
 //! code cited at each [`Board`]); the GPU is a fake backend whose kicks
@@ -82,6 +86,10 @@ enum Ev {
     /// `through`.
     WaitPrevious {
         through: u32,
+    },
+    /// `wait_kick`: the wait for kick `kick` (and the kicks before it).
+    WaitKick {
+        kick: u32,
     },
     /// The display took buffer `gpu`; `running` when a kick that renders
     /// into it had not completed (a torn or partial picture); `waited` when
@@ -284,6 +292,19 @@ unsafe extern "C" fn b_finish_previous() -> i32 {
     0
 }
 
+/// One kick and the ones before it (the GPU runs them in order); the kick
+/// being recorded is submitted first.
+unsafe extern "C" fn b_wait_kick(kick: u32) -> i32 {
+    with_fake(|f| {
+        if kick > f.submitted {
+            f.submit();
+        }
+        f.complete(kick);
+        f.log.push(Ev::WaitKick { kick });
+    });
+    0
+}
+
 unsafe extern "C" fn b_kick_id() -> u32 {
     with_fake(|f| f.submitted + 1)
 }
@@ -292,7 +313,7 @@ unsafe extern "C" fn b_kick_pending(id: u32) -> bool {
     with_fake(|f| id > f.completed && (id <= f.submitted || f.open.is_some()))
 }
 
-fn backend_table() -> YakoglBackend {
+fn backend_table(wait_kick: bool) -> YakoglBackend {
     YakoglBackend {
         name: c"egl_swap_timeline".as_ptr(),
         native_attrib_formats: 0,
@@ -316,7 +337,7 @@ fn backend_table() -> YakoglBackend {
         surface_swapped: None,
         texture_uploaded: None,
         max_instance_divisor: 1,
-        wait_kick: None,
+        wait_kick: if wait_kick { Some(b_wait_kick) } else { None },
         samples_texel_copies: false,
         attachment_gone: None,
         depth_resolve: None,
@@ -386,10 +407,28 @@ struct Run {
 /// `FRAMES` frames on `board`: per frame the CPU work (a clear), then the
 /// swap; `skip_draw` names a frame whose application draws nothing.
 fn run(board: Board, window: Window, interval: Option<EGLint>, skip_draw: Option<u32>) -> Run {
+    run_with(board, window, interval, skip_draw, Shape::OnePass)
+}
+
+/// What one frame of the application is.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    /// One context draws the window (a clear), on a backend without
+    /// `wait_kick`.
+    OnePass,
+    /// Two contexts, as a page in a UI toolkit (embedded WebGL in Slint):
+    /// the page's context draws into its own target (a pbuffer here, a
+    /// texture there), then the window's context draws the window. Two
+    /// kicks a frame, on a backend with `wait_kick`.
+    PageThenWindow,
+}
+
+fn run_with(board: Board, window: Window, interval: Option<EGLint>, skip_draw: Option<u32>, shape: Shape) -> Run {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     *FAKE.lock().unwrap_or_else(|e| e.into_inner()) =
         Some(Fake { present_waits: board.present_waits, ..Fake::default() });
-    let table: &'static YakoglBackend = Box::leak(Box::new(backend_table()));
+    let two = shape == Shape::PageThenWindow;
+    let table: &'static YakoglBackend = Box::leak(Box::new(backend_table(two)));
     let mut pixels = vec![0u8; (W * H * 4) as usize + 4096];
     let phys = (pixels.as_mut_ptr() as u64 + 4095) & !4095;
     let format =
@@ -400,8 +439,9 @@ fn run(board: Board, window: Window, interval: Option<EGLint>, skip_draw: Option
     #[rustfmt::skip]
     let cfg_list = [
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
-        EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE,
+        EGL_SURFACE_TYPE, EGL_WINDOW_BIT | EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE,
     ];
+    let pbuf_list = [EGL_WIDTH, W as EGLint, EGL_HEIGHT, H as EGLint, EGL_NONE];
     let ctx_list = [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE];
     // SAFETY: tests are serialised; the tables are static or leaked; every
     // pointer passed is live for its call.
@@ -419,6 +459,14 @@ fn run(board: Board, window: Window, interval: Option<EGLint>, skip_draw: Option
         assert!(!s.is_null(), "eglCreateWindowSurface: {:#x}", eglGetError());
         let c = eglCreateContext(dpy, cfg, core::ptr::null_mut(), ctx_list.as_ptr());
         assert!(!c.is_null());
+        let (page_s, page_c) = if two {
+            let ps = eglCreatePbufferSurface(dpy, cfg, pbuf_list.as_ptr());
+            let pc = eglCreateContext(dpy, cfg, core::ptr::null_mut(), ctx_list.as_ptr());
+            assert!(!ps.is_null() && !pc.is_null(), "the page's surface and context: {:#x}", eglGetError());
+            (ps, pc)
+        } else {
+            (core::ptr::null_mut(), core::ptr::null_mut())
+        };
         assert_eq!(eglMakeCurrent(dpy, s, s, c), 1);
         let mut rb = 0;
         assert_eq!(eglQuerySurface(dpy, s, EGL_RENDER_BUFFER, &mut rb), 1);
@@ -433,6 +481,14 @@ fn run(board: Board, window: Window, interval: Option<EGLint>, skip_draw: Option
                 let running = f.running();
                 f.log.push(Ev::Cpu { frame, running });
             });
+            if two {
+                /* the page: its own context and target; the switch back
+                 * to the window's context submits it (EGL 1.5 3.7.3) */
+                assert_eq!(eglMakeCurrent(dpy, page_s, page_s, page_c), 1);
+                yakogl::gl::state::glClearColor(1.0, 0.0, frame as f32 / FRAMES as f32, 1.0);
+                yakogl::gl::state::glClear(GL_COLOR_BUFFER_BIT);
+                assert_eq!(eglMakeCurrent(dpy, s, s, c), 1);
+            }
             if skip_draw != Some(frame) {
                 yakogl::gl::state::glClearColor(0.0, 0.0, frame as f32 / FRAMES as f32, 1.0);
                 yakogl::gl::state::glClear(GL_COLOR_BUFFER_BIT);
@@ -445,6 +501,10 @@ fn run(board: Board, window: Window, interval: Option<EGLint>, skip_draw: Option
         eglMakeCurrent(dpy, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
         eglDestroyContext(dpy, c);
         eglDestroySurface(dpy, s);
+        if two {
+            eglDestroyContext(dpy, page_c);
+            eglDestroySurface(dpy, page_s);
+        }
         eglTerminate(dpy);
         drop(pixels);
         Run { log, window_gpu: phys }
@@ -651,6 +711,81 @@ fn a_pipelined_window_overlaps_without_egls_buffers() {
                 board.name,
                 dump(ev)
             );
+        }
+    }
+}
+
+/* ---- two contexts a frame --------------------------------------------------------- */
+
+/// The kick the page's context drew frame `frame` into: the draw between
+/// the frame's CPU work and its swap.
+fn page_kick(log: &[Ev], frame: u32) -> u32 {
+    let a =
+        log.iter().position(|e| matches!(e, Ev::Cpu { frame: f, .. } if *f == frame)).expect("the frame's CPU work");
+    let b = log.iter().position(|e| *e == Ev::Swap(frame)).expect("the swap began");
+    log[a..b]
+        .iter()
+        .find_map(|e| match e {
+            Ev::Draw { kick, .. } => Some(*kick),
+            _ => None,
+        })
+        .expect("the page drew")
+}
+
+/// A frame of two kicks (the page's, then the window's), the embedded-WebGL
+/// page in Slint measured on the AM62P (#29206): the swap of frame N waits
+/// for frame N-1's last kick (`wait_kick`) and returns with both kicks of
+/// frame N running, so frame N+1's CPU work overlaps them. The first swap,
+/// with no frame before it, keeps "every kick but the last". A double
+/// buffer still shows frame N-1's buffer complete. Revert check: with the
+/// swap's wait as `finish_previous` ("every kick but the last") the swap of
+/// frame N waits through frame N's page kick, and the page's GPU time adds
+/// to the frame's CPU time.
+#[test]
+fn a_two_context_frames_swap_waits_for_the_frame_before_and_not_its_own_page() {
+    for board in [AM62P, PI4] {
+        for window in [Window::Pipelined, Window::Back] {
+            let r = run_with(board, window, None, None, Shape::PageThenWindow);
+            let log = &r.log;
+            for frame in 0..FRAMES {
+                let who = format!(
+                    "{} {}, swap {frame}",
+                    board.name,
+                    if window == Window::Back { "back" } else { "pipelined" }
+                );
+                let page = page_kick(log, frame);
+                let (kick, _) = frame_kick(log, frame).expect("the window drew");
+                assert_eq!(kick, page + 1, "{who}: two kicks a frame\n  {}", dump(log));
+                let ev = swap_events(log, frame);
+                let waits: Vec<Ev> = ev
+                    .iter()
+                    .filter(|e| matches!(e, Ev::WaitEnd { .. } | Ev::WaitPrevious { .. } | Ev::WaitKick { .. }))
+                    .cloned()
+                    .collect();
+                if frame == 0 {
+                    assert_eq!(waits, [Ev::WaitPrevious { through: page }], "{who}\n  {}", dump(ev));
+                    continue;
+                }
+                let (prev_last, prev_target) = frame_kick(log, frame - 1).expect("the frame before drew");
+                assert_eq!(waits, [Ev::WaitKick { kick: prev_last }], "{who}: the frame before only\n  {}", dump(ev));
+                if window == Window::Back {
+                    assert!(
+                        ev.contains(&Ev::Present { gpu: prev_target, running: false, waited: false }),
+                        "{who}: shows the frame before, complete\n  {}",
+                        dump(ev)
+                    );
+                }
+                if frame + 1 < FRAMES {
+                    let next_cpu = log
+                        .iter()
+                        .find_map(|e| match e {
+                            Ev::Cpu { frame: f, running } if *f == frame + 1 => Some(running.clone()),
+                            _ => None,
+                        })
+                        .expect("the next frame's CPU work");
+                    assert_eq!(next_cpu, [page, kick], "{who}: both of the frame's kicks still run");
+                }
+            }
         }
     }
 }

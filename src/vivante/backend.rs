@@ -4856,12 +4856,18 @@ pub(super) fn kick_fence(kick_id: u32) -> i64 {
 }
 
 /// [`kick::wait_kick`](super::kick::wait_kick) for the GL core
-/// (`YakoglBackend::wait_kick`).
+/// (`YakoglBackend::wait_kick`): the sync waits, and the swap of a pipelined
+/// or double-buffered window, which waits for its previous frame's last kick
+/// here instead of in [`gc_finish_previous`]. So it also frees what that
+/// call freed: dtpu mode 3's retired copies whose kicks completed (the
+/// 64-bit targets are retired by `kick::wait_kick` itself).
 pub extern "C" fn gc_wait_kick(kick_id: u32) -> i32 {
     if !g().inited {
         return -1;
     }
-    super::kick::wait_kick(kick_id)
+    let rc = super::kick::wait_kick(kick_id);
+    super::depth_sample::reap_copies();
+    rc
 }
 
 /// [`gc_kick_pending`] without writing anything back.

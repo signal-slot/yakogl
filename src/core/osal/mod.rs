@@ -128,6 +128,10 @@ pub const OSAL_WAIT_SITE_SETTLE: u32 = 6;
 pub const OSAL_WAIT_SITE_DS_DUMP: u32 = 7;
 pub const OSAL_WAIT_SITE_FINISH: u32 = 8;
 pub const OSAL_WAIT_SITE_SWAP: u32 = 9;
+/// The backend's wait for one kick (`YakoglBackend::wait_kick`): a window
+/// swap's wait for its previous frame, a sync wait. 10 and 11 are the
+/// OSAL's own (src/osal/osal_internal.h).
+pub const OSAL_WAIT_SITE_KICK: u32 = 12;
 
 /// in = [`crate::draw_steps::OsalDrawStats`] through the out pointer: one
 /// timed scope's draw steps, added to the OSAL's totals; -ENOTSUP where the

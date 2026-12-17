@@ -44,6 +44,9 @@ int  pvr_backend_draw(const struct gles_draw *draw);
 int  pvr_backend_flush(void);
 int  pvr_backend_finish(void);
 int  pvr_backend_finish_previous(void);
+/* Wait for kick kick_id alone (and the kicks before it), submitting nothing
+ * recorded after it (YakoglBackend::wait_kick). */
+int  pvr_backend_wait_kick(uint32_t kick_id);
 uint32_t pvr_backend_kick_id(void);
 void pvr_backend_counters(uint32_t *kicks, uint32_t *waits);
 void pvr_backend_workload(uint32_t *draws, uint32_t *tiles);
@@ -130,9 +133,9 @@ enum pvr_backend_option {
 	 * PVR_BACKEND_OPT_PBE_TWIDDLE; set by cube_probe.c, retired with pvrgpu.ko,
 	 * in the history at 8b53557f). */
 	PVR_BACKEND_OPT_PBE_TWIDDLE,
-	/* MEASUREMENT: 1 = one kick in flight: the swap waits for its own kick
-	 * too (backend.rs PVR_BACKEND_OPT_ONE_IN_FLIGHT; driver/docs/pvr-render.md).
-	 */
+	/* MEASUREMENT: 1 = one kick in flight: each flush (the swap's too)
+	 * waits for the kick it submitted (backend.rs
+	 * PVR_BACKEND_OPT_ONE_IN_FLIGHT; driver/docs/pvr-render.md). */
 	PVR_BACKEND_OPT_ONE_IN_FLIGHT,
 	/* RETIRED (was SWAP_DROPS_ZS: the swap always drops the window's
 	 * depth/stencil, measured on the AM62P, glmark2 315 -> 550). */

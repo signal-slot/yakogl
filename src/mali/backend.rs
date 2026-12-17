@@ -4000,6 +4000,42 @@ pub extern "C" fn mali_finish_previous() -> i32 {
     wait_slot(g, i).err().map_or(0, |(rc, _)| rc)
 }
 
+/// Wait until kick `id` has completed, submitting nothing recorded after
+/// it (`YakoglBackend::wait_kick`: the sync waits, and a window swap's wait
+/// for its previous frame). The open frame's kick is submitted first. The
+/// GPU runs the kicks in order, so the slots holding `id` and the kicks
+/// before it are waited for, oldest first, and a slot holding a later kick
+/// keeps running. A kick no slot holds was waited for when its slot was
+/// taken again. Returns 0 or the first wait's error, as [`mali_finish`].
+pub extern "C" fn mali_wait_kick(id: u32) -> i32 {
+    // SAFETY: as in `mali_init`.
+    let g = unsafe { STATE.get() };
+    if id == 0 {
+        return 0;
+    }
+    if id > g.kicks {
+        let rc = end_open(g);
+        if rc != 0 {
+            return rc;
+        }
+    }
+    let kick = |s: &Slot| s.in_flight.map_or(0, |f| f.kick);
+    let mut order: [usize; SLOTS] = core::array::from_fn(|i| i);
+    order.sort_unstable_by_key(|&i| kick(&g.slots[i]));
+    let mut first = 0;
+    for i in order {
+        let k = kick(&g.slots[i]);
+        if k == 0 || k > id {
+            continue;
+        }
+        let rc = wait_slot(g, i).err().map_or(0, |(rc, _)| rc);
+        if first == 0 {
+            first = rc;
+        }
+    }
+    first
+}
+
 /// The kick being recorded: the open frame, or the next one (each frame is
 /// one kick).
 pub extern "C" fn mali_kick_id() -> u32 {
@@ -4655,7 +4691,7 @@ pub static yakogl_backend_mali: YakoglBackend = YakoglBackend {
     /* every divisor as one draw (`1D POT Divisor` or `1D NPOT Divisor`):
      * the core never draws an instanced draw instance by instance here */
     max_instance_divisor: frame::MAX_INSTANCE_DIVISOR,
-    wait_kick: None,
+    wait_kick: Some(mali_wait_kick),
     samples_texel_copies: false,
     attachment_gone: Some(mali_attachment_gone),
     depth_resolve: Some(mali_depth_resolve),

@@ -29,7 +29,8 @@
 //!   the reference depth of every texel, bit for bit;
 //! * the buffer is stamped with the sampling draw's kick; after the last
 //!   frame `gc_attachment_gone` retires it, and its memory is freed only once
-//!   that kick completed (at once when it had, `Gpu::Done`).
+//!   that kick completed (at once when it had, `Gpu::Done`; else by the
+//!   swap's wait for that kick, `gc_wait_kick`).
 //!
 //! `a_copy_without_memory_falls_back_to_the_cpu_resolve`: with the buffer's
 //! allocation refused, mode 3 answers no and the frame takes the CPU resolve
@@ -62,7 +63,9 @@ use yakogl::gl::state::{glClear, glColorMask, glViewport};
 use yakogl::gl::texture::glDeleteTextures;
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_attachment_gone, gc_finish, gc_init, gc_kick_id, gc_kick_pending, gc_shutdown};
+use yakogl::vivante::backend::{
+    gc_attachment_gone, gc_finish, gc_init, gc_kick_id, gc_kick_pending, gc_shutdown, gc_wait_kick,
+};
 use yakogl::vivante::depth_sample::{
     copies_held, copy_live, copy_rs_writes, copy_sampler_words, gc_debug_set_depth_tpu, mode, CopySamplerWords,
     DepthView, DEPTH_TPU_RSCOPY,
@@ -473,11 +476,15 @@ fn check_release() {
         }
         _ => {}
     }
-    /* every kick completes: the retired buffer goes */
-    assert_eq!(gc_finish(), 0);
+    /* the next swap's wait for that kick (`gc_wait_kick`, the wait of a
+     * double-buffered window's swap for its previous frame): the retired
+     * buffer goes with it. Revert check: without the reap in
+     * `gc_wait_kick`, the lagging GPU's buffer is kept. */
+    assert_eq!(gc_wait_kick(kick), 0);
     if !FREED.lock().unwrap().contains(&base) || copies_held() != 0 {
-        problem(format!("after gc_finish the buffer is not freed ({} held)", copies_held()));
+        problem(format!("after gc_wait_kick({kick}) the buffer is not freed ({} held)", copies_held()));
     }
+    assert_eq!(gc_finish(), 0);
 }
 
 fn run_copy(gpu: Gpu) -> (Vec<Counts>, bool) {

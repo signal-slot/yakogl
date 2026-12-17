@@ -3215,6 +3215,47 @@ fn finish_previous_waits_for_the_older_of_two_window_jobs() {
     assert_eq!(v3d_finish(), 0);
 }
 
+/// A frame of two jobs (a page drawn into a texture by one context, the
+/// window drawn by the other), two frames: the swap of frame 2 waits for
+/// frame 1's last job (`v3d_wait_kick`, what `eglSwapBuffers` asks for a
+/// pipelined or double-buffered window), which the submit of frame 2's
+/// window job already waited for, so it waits for nothing, and both jobs of
+/// frame 2 keep running. A wait for the older job outstanding waits for it
+/// alone. Revert check: with `v3d_wait_kick`'s old rule (the newer job
+/// answers to every kick up to its own), the first wait waits for both jobs
+/// of frame 2.
+#[test]
+fn wait_kick_for_the_previous_frames_last_job_leaves_the_frames_own_jobs_running() {
+    let rig = async_rig();
+    let one: [f32; 6] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let pass = |rig: &Rig, target: u64| {
+        let mut d = rig.draw();
+        d.target_gpu = target;
+        d.attribs[0].cpu = one.as_ptr() as *const c_void;
+        d.attribs[0].cpu_bytes = 24;
+        assert_eq!(draw(&d), 0, "{:?}", rig.gl.logs());
+        assert_eq!(v3d_flush(), 0);
+        g().kicks
+    };
+    let page = TARGET + 0x10_0000;
+    let (_, window_1) = (pass(&rig, page), pass(&rig, TARGET));
+    let (page_2, window_2) = (pass(&rig, page), pass(&rig, TARGET));
+    let (_, waits) = counters();
+    assert!(!v3d_kick_pending(window_1), "frame 2's window job waited for it at its submit");
+    assert!(v3d_kick_pending(page_2) && v3d_kick_pending(window_2));
+    /* the swap of frame 2 */
+    assert_eq!(v3d_wait_kick(window_1), 0);
+    assert_eq!(counters().1, waits, "nothing waited for");
+    assert!(v3d_kick_pending(page_2), "the frame's own first job keeps running");
+    assert!(v3d_kick_pending(window_2));
+    /* the older job outstanding: that job alone */
+    assert_eq!(v3d_wait_kick(page_2), 0);
+    assert_eq!(counters().1, waits + 1);
+    assert!(!v3d_kick_pending(page_2));
+    assert!(v3d_kick_pending(window_2), "the newer job keeps running");
+    assert_eq!(v3d_finish(), 0);
+}
+
 /// DEMO13's direct loop on the async OSAL (records/pi4/record_DEMO13_cluster_demo13_4ed1c629.txt):
 /// two window surfaces drawn in turn, Slint's FBO depth buffers filling the
 /// other zs slots, a two-job frame now and then on the second surface, and

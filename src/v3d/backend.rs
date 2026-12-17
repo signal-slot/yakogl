@@ -7333,15 +7333,22 @@ pub extern "C" fn v3d_finish() -> i32 {
 }
 
 /// Wait until kick `kick_id` has completed, submitting nothing recorded
-/// after it (`YakoglBackend::wait_kick`, for eglClientWaitSync and
-/// glClientWaitSync). Three cases:
-/// - the job in flight is that kick or a later one, or answers to it
-///   (`InFlight::alias`): wait for it (`wait_in_flight`); only that job,
-///   never the open one;
-/// - an older kick than both jobs outstanding: it has completed already,
-///   since `flush` waits for the older of two before it submits the next;
-/// - a kick not submitted yet (the open job; a fence is made after a flush,
-///   so a sync wait never names it): submit it and wait, as finish does.
+/// after it (`YakoglBackend::wait_kick`: eglClientWaitSync,
+/// glClientWaitSync, and a window swap's wait for its previous frame). It
+/// waits for exactly the jobs that keep `v3d_kick_pending(kick_id)` true:
+/// - a kick not submitted yet (the open job, or the open job's
+///   `open_alias`): submit it and wait, as finish does;
+/// - the newer job outstanding (`in_flight`) is that kick, or answers to it
+///   (`InFlight::alias`): wait for it, and so for the older one before it;
+/// - the older job outstanding (`queued`) is that kick or answers to it:
+///   wait for that job alone; the newer one keeps running;
+/// - an older kick than the jobs outstanding: it has completed already,
+///   since `flush` waits for the older of two before it submits the next.
+///
+/// It used to wait for the newer job whenever that job was the kick or a
+/// later one, so a wait for the older job, or for one completed long ago,
+/// waited for every job: a window swap that waits for its previous frame's
+/// last job then waited for its own frame too.
 pub extern "C" fn v3d_wait_kick(kick_id: u32) -> i32 {
     let g = g();
     if !g.inited {
@@ -7350,12 +7357,13 @@ pub extern "C" fn v3d_wait_kick(kick_id: u32) -> i32 {
     if kick_id == 0 {
         return 0;
     }
-    if kick_id > g.kicks {
+    if kick_id > g.kicks || (g.j.open && kick_id == g.open_alias) {
         let rc = flush_job(g);
         let waited = wait_in_flight(g);
         return if rc < 0 { rc } else { waited };
     }
-    let answers = |f: Option<InFlight>| f.is_some_and(|f| f.kick >= kick_id || f.alias == kick_id);
+    /* `v3d_kick_pending`'s rule: the job is that kick or a newer one */
+    let answers = |f: Option<InFlight>| f.is_some_and(|f| kick_id >= f.kick || f.alias == kick_id);
     if answers(g.in_flight) {
         /* the newer job: the older one runs before it */
         wait_in_flight(g)

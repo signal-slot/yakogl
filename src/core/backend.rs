@@ -1834,7 +1834,11 @@ pub struct YakoglBackend {
     pub flush: Option<unsafe extern "C" fn() -> i32>,
     /// Wait for every submitted frame.
     pub finish: Option<unsafe extern "C" fn() -> i32>,
-    /// Wait for the frame before the last submitted one (pipelined swap).
+    /// Wait for the frame before the last submitted one, as the backend
+    /// counts frames (every kick but the last; the GC7000: the kicks before
+    /// its previous call). The swap's wait where the GL core has no kick of
+    /// the window's previous frame for `wait_kick`: the first swap, a
+    /// pbuffer, a backend without `wait_kick`.
     pub finish_previous: Option<unsafe extern "C" fn() -> i32>,
     /// The kick being recorded: the id the frame open now has, or the one
     /// the next frame will have. After a `draw` that returned 0 it names the
@@ -1882,9 +1886,15 @@ pub struct YakoglBackend {
     /// The largest divisor an instanced draw's arrays may have to be handed
     /// over as one draw (`GlesAttrib::divisor`); 0 or 1: divisor 1 only.
     pub max_instance_divisor: u32,
-    /// Wait until kick `kick_id` (already submitted) has completed, submitting
-    /// nothing recorded after it: 0, or a negative errno. `None` keeps the
-    /// sync waits on `finish`.
+    /// Wait until kick `kick_id` has completed, submitting nothing recorded
+    /// after it (the kick being recorded is submitted first): 0, or a
+    /// negative errno. The kick ids of every context are one sequence and
+    /// the GPU runs the kicks in that order, so the kicks before it are
+    /// complete too. It waits for no kick that `kick_pending(kick_id)` does
+    /// not need: a later kick keeps running. The sync waits use it, and so
+    /// does the swap of a pipelined or EGL-double-buffered window, for the
+    /// last kick of the window's previous frame. `None` keeps the sync waits
+    /// on `finish` and the swap on `finish_previous`.
     pub wait_kick: Option<unsafe extern "C" fn(kick_id: u32) -> i32>,
     /// True when a draw never reads a texture's storage on the GPU (the
     /// backend samples CPU-made copies): a CPU write into a texture a
