@@ -7,8 +7,9 @@
 //! The question it answers: the i.MX8MP cluster's frame 2 spent about
 //! 2.75 s inside glDraw* with the online compiler, none of it compiling and
 //! about none of it waiting for the GPU (CHECK_RUN, 2026-10-05). The GL
-//! core's `build_common` and the GC7000 backend's `draw_one` each cut their
-//! work into [`Step`]s with a [`Timer`]. When the outermost timer of a
+//! core's `build_common`, the GC7000 backend's `draw_one` and the PowerVR
+//! backend's `pvr_backend_draw` each cut their work into [`Step`]s with a
+//! [`Timer`]. When the outermost timer of a
 //! scope ends, the scope's steps go to the OSAL in one
 //! OSAL_QUERY_DRAW_STATS ([`OsalDrawStats`]); the OSAL keeps the totals and
 //! an application reads them there (zephyr_timing.c `osal_draw_stats`), as
@@ -43,27 +44,40 @@ pub enum Step {
     GlTextures,
     /// GL core: the fixed-function state.
     GlState,
-    /// GC7000: the refusal checks, the multisample set-up and the draw's
-    /// bookkeeping around the steps below.
-    GcRest,
-    /// GC7000: the depth/stencil surface chosen (`ds_cache::select`; a
-    /// plane moved on the CPU is here).
-    GcDs,
-    /// GC7000: the tiled copies of mipmapped layered textures.
-    GcTiledCopy,
-    /// GC7000: a frame submitted and the next opened (a wait for a slot's
-    /// kick is here), and memory for a draw too large for the arena.
-    GcFrame,
-    /// GC7000: the uniform blocks copied into the stream or memory.
-    GcUniforms,
-    /// GC7000: the vertex input and the indices.
-    GcVertex,
-    /// GC7000: the clear and the draw written into the stream.
-    GcEmit,
+    /* The back end's steps. A build has one back end (Cargo.toml: exactly
+     * one `gpu-*`), so the back ends share these numbers: each says below
+     * what it counts under them. One set keeps the steps within the
+     * record's 4-bit step field (record.rs CHECK_RUN_STEP_MAX), which a set
+     * per back end would not. */
+    /// The back end's checks and bookkeeping around its steps below.
+    BackRest,
+    /// The depth/stencil surface chosen. GC7000: `ds_cache::select` (a
+    /// plane moved on the CPU is here). PowerVR: the frame's depth/stencil
+    /// buffers made room for, resolved, seeded and refused.
+    BackDs,
+    /// The textures' data or state the draw needs. GC7000: the tiled copies
+    /// of mipmapped layered textures. PowerVR: the texture descriptors of
+    /// both stages.
+    BackTextures,
+    /// A frame submitted and the next opened (a wait for a kick is here),
+    /// and, on the GC7000, memory for a draw too large for the arena.
+    BackFrame,
+    /// The uniforms and uniform blocks. GC7000: copied into the stream or
+    /// memory. PowerVR: the snapshots, the block address pairs and the
+    /// common-store DMA programs that fill the shared registers.
+    BackUniforms,
+    /// The vertex input and the indices. PowerVR: the staged indices and
+    /// arrays copied into the arena and the vertex-fetch PDS program.
+    BackVertex,
+    /// The draw's state and commands. GC7000: the clear and the draw
+    /// written into the stream. PowerVR: the fragment kick and varying PDS
+    /// programs, the PPP state block, the depth-bias and scissor tables and
+    /// the VDM words.
+    BackEmit,
 }
 
 /// How many [`Step`]s there are.
-pub const STEPS: usize = Step::GcEmit as usize + 1;
+pub const STEPS: usize = Step::BackEmit as usize + 1;
 
 /// record.rs numbers the steps after its two the application measures
 /// itself (the other GL calls, and glDraw* outside these steps).

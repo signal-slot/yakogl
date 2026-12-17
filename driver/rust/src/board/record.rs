@@ -493,7 +493,8 @@ values! {
     // the steps of a frame, the slowest of which CHECK_RUN names: the
     // GL calls the cluster times other than glDraw*, glDraw* outside the
     // steps the library times, and those steps (src/core/draw_steps.rs Step,
-    // numbered from CHECK_RUN_STEP_GL_PROGRAM)
+    // numbered from CHECK_RUN_STEP_GL_PROGRAM; the BACK_* steps are the one
+    // back end's of the build, the GC7000's or the PowerVR's)
     CHECK_RUN_STEP_GL_CALLS = 0;
     CHECK_RUN_STEP_GL_DRAW_REST = 1;
     CHECK_RUN_STEP_GL_PROGRAM = 2;
@@ -501,13 +502,13 @@ values! {
     CHECK_RUN_STEP_GL_ATTRIBS = 4;
     CHECK_RUN_STEP_GL_TEXTURES = 5;
     CHECK_RUN_STEP_GL_STATE = 6;
-    CHECK_RUN_STEP_GC_REST = 7;
-    CHECK_RUN_STEP_GC_DS = 8;
-    CHECK_RUN_STEP_GC_TILED_COPY = 9;
-    CHECK_RUN_STEP_GC_FRAME = 10;
-    CHECK_RUN_STEP_GC_UNIFORMS = 11;
-    CHECK_RUN_STEP_GC_VERTEX = 12;
-    CHECK_RUN_STEP_GC_EMIT = 13;
+    CHECK_RUN_STEP_BACK_REST = 7;
+    CHECK_RUN_STEP_BACK_DS = 8;
+    CHECK_RUN_STEP_BACK_TEXTURES = 9;
+    CHECK_RUN_STEP_BACK_FRAME = 10;
+    CHECK_RUN_STEP_BACK_UNIFORMS = 11;
+    CHECK_RUN_STEP_BACK_VERTEX = 12;
+    CHECK_RUN_STEP_BACK_EMIT = 13;
     CHECK_RUN_STEPS = 14;
 }
 
@@ -520,13 +521,13 @@ pub const CHECK_RUN_STEP_NAMES: [&str; CHECK_RUN_STEPS as usize] = [
     "the GL core's attributes",
     "the GL core's textures",
     "the GL core's fixed-function state",
-    "the GC7000 draw's bookkeeping",
-    "the GC7000 depth/stencil surface",
-    "the GC7000 tiled copies",
-    "the GC7000 frame submit and open",
-    "the GC7000 uniforms",
-    "the GC7000 vertex input and indices",
-    "the GC7000 command stream",
+    "the back end's bookkeeping",
+    "the back end's depth/stencil surface",
+    "the back end's textures",
+    "the back end's frame submit and open",
+    "the back end's uniforms",
+    "the back end's vertex input and indices",
+    "the back end's state and commands",
 ];
 
 /* every step number (0..CHECK_RUN_STEPS) stays below the saturated value,
@@ -2178,7 +2179,7 @@ mod tests {
             cause: CHECK_RUN_OVER_BUDGET,
             refused: 0,
             runs: 0,
-            step: CHECK_RUN_STEP_GC_FRAME,
+            step: CHECK_RUN_STEP_BACK_FRAME,
             frame: 2,
             step_ms: 2782,
             busy_ms: 2600,

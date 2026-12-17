@@ -520,6 +520,11 @@ struct Platform {
     completed_to: i64,
     /// Every fence the backend waited for, in order.
     waits: Vec<i64>,
+    /// The OSAL clock: (the next read, its step). `None` answers -EINVAL,
+    /// as before the draw steps were timed here.
+    clock: Option<(u64, u64)>,
+    /// Every OSAL_QUERY_DRAW_STATS report, in order.
+    draw_stats: Vec<crate::draw_steps::OsalDrawStats>,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -658,6 +663,26 @@ unsafe extern "C" fn p_completed() -> i64 {
 }
 
 unsafe extern "C" fn p_query(what: u32, out: *mut c_void, out_sz: usize) -> i32 {
+    if what == crate::osal::OSAL_QUERY_CLOCK_NS && !out.is_null() && out_sz == 8 {
+        return match with_platform(|p| p.clock.as_mut().map(|c| (c.0, c.0 += c.1).0)) {
+            Some(ns) => {
+                // SAFETY: a u64 out-parameter of the size given.
+                unsafe { *(out as *mut u64) = ns };
+                0
+            }
+            None => -EINVAL,
+        };
+    }
+    if what == crate::osal::OSAL_QUERY_DRAW_STATS {
+        if out.is_null() || out_sz != size_of::<crate::draw_steps::OsalDrawStats>() {
+            with_platform(|p| p.faults.push(format!("a {out_sz}-byte draw stats report")));
+            return -EINVAL;
+        }
+        // SAFETY: the library's report of the size checked above.
+        let d = unsafe { *(out as *const crate::draw_steps::OsalDrawStats) };
+        with_platform(|p| p.draw_stats.push(d));
+        return 0;
+    }
     if what != OSAL_QUERY_RENDER_STATIC || out_sz != size_of::<PvrRenderStatic>() {
         return -EINVAL;
     }
@@ -948,6 +973,49 @@ fn a_draw_refused_100_times_logs_each_cause_once() {
     assert_eq!(repeated_lines(&lines), [], "{lines:?}");
     assert!(lines.len() <= 3, "a few causes, not a line per draw: {lines:?}");
     assert!(crate::osal::log_repeats().1.wrapping_sub(repeats0) >= 99, "the refusal ran 100 times: {lines:?}");
+}
+
+/// Each part of a PowerVR draw is counted under its step
+/// (draw_steps.rs) and the draw is reported to the OSAL once: with a clock
+/// that moves 1000 ns a read, a step's time is its laps. The AM62P's
+/// Mapbox page spent about 55-60 us a draw in the back end with no step
+/// to name (2026-12-18); this names it.
+#[test]
+fn a_pvr_draw_reports_each_of_its_parts_under_its_step() {
+    use crate::draw_steps::Step::*;
+    let rig = Rig::new();
+    let uniforms = [0u32; 16];
+    let mut d = rig.draw(3);
+    d.vs_uniform_cpu = uniforms.as_ptr() as *const c_void;
+    d.vs_uniform_dwords = 16;
+    with_platform(|p| p.clock = Some((1_000_000, 1000)));
+    assert_eq!(draw(&d), 0);
+    let got = with_platform(|p| core::mem::take(&mut p.draw_stats));
+    assert_eq!(got.len(), 1, "one report for one draw: {got:?}");
+    let r = got[0];
+    assert_eq!(r.untimed, 0);
+    /* draw_one: BackDs before and after the frame's flush, BackFrame for
+     * that flush and for the frame it opens, BackRest around record_draw
+     * (its own start and the lap); record_draw: BackVertex the indices,
+     * arrays and vertex-fetch program, BackEmit the kick and varying
+     * programs, the PPP block and the VDM words, BackTextures and
+     * BackUniforms once a stage */
+    for (s, laps) in [
+        (BackRest, 2),
+        (BackDs, 2),
+        (BackTextures, 2),
+        (BackFrame, 2),
+        (BackUniforms, 2),
+        (BackVertex, 1),
+        (BackEmit, 3),
+    ] {
+        assert_eq!(r.ns[s as usize], laps * 1000, "{s:?}: {r:?}");
+    }
+    for s in [GlProgram, GlUniforms, GlAttribs, GlTextures, GlState] {
+        assert_eq!(r.ns[s as usize], 0, "{s:?}: the GL core did not run: {r:?}");
+    }
+    assert_eq!(pvr_backend_flush(), 0);
+    assert!(with_platform(|p| core::mem::take(&mut p.draw_stats)).is_empty(), "a flush outside a draw is not timed");
 }
 
 #[test]

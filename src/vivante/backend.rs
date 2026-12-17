@@ -4202,7 +4202,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* sized for the larger of the storage GL gave and the target: ES 3.0 lets
      * them differ, and the pixel engine addresses it in target pixels */
     let (ds_w, ds_h) = (gl.ds_w.max(gl.target_w), gl.ds_h.max(gl.target_h));
-    clock.lap(Step::GcRest);
+    clock.lap(Step::BackRest);
     let selected = match super::ds_cache::select_in(
         ds_layout,
         key,
@@ -4219,7 +4219,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         Ok(s) => s,
         Err(rc) => return rc,
     };
-    clock.lap(Step::GcDs);
+    clock.lap(Step::BackDs);
     if gl.target_gpu == 0 && ensure_no_colour_surface() != 0 {
         return -ENOMEM;
     }
@@ -4237,7 +4237,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * finished first, unless the resolve engine can tile it in the stream
      * (`record_all` below). Without its copy the draw would read the wrong
      * faces (or texels), so it is refused. */
-    clock.lap(Step::GcRest);
+    clock.lap(Step::BackRest);
     if super::tiled_copy::prepare(gl, kick_pending_retired, finish) != 0 {
         return -1;
     }
@@ -4273,7 +4273,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             glog_once!("yakogl/vivante: a draw into a tiled 64-bit target uses depth or stencil: their surface's layout in that mode is unmeasured (wide_target.rs)");
         }
     }
-    clock.lap(Step::GcTiledCopy);
+    clock.lap(Step::BackTextures);
 
     /* A stream with no room left, an arena that cannot take this draw's
      * copies, or a draw that leaves a multisampled target ends the frame.
@@ -4318,7 +4318,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     if big && ensure_extra(need) != 0 {
         return -ENOMEM;
     }
-    clock.lap(Step::GcFrame);
+    clock.lap(Step::BackFrame);
     /* The multisampled destination is set after the frame decision: a
      * kick that ended because this draw left a 4x target has resolved into
      * that target's own storage, not into this draw's (C3). The submits
@@ -4472,7 +4472,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         if big && ensure_extra(need) != 0 {
             return -ENOMEM;
         }
-        clock.lap(Step::GcFrame);
+        clock.lap(Step::BackFrame);
         mark.restore_ms_dest();
         let again = Mark::take();
         rc = record_ms(&mut clock);
@@ -4505,7 +4505,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             restore.is_some() || ds_retention::draw_writes(gl)[0] || ds_retention::draw_clears(gl)[0].is_some(),
         );
     }
-    clock.lap(Step::GcRest);
+    clock.lap(Step::BackRest);
     rc
 }
 
@@ -4676,7 +4676,7 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
     {
         return -1;
     }
-    clock.lap(Step::GcEmit);
+    clock.lap(Step::BackEmit);
     if gl.index_count == 0 {
         return 0; /* a clear-only kick has no geometry */
     }
@@ -4707,13 +4707,13 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
         };
         d.fs_uniforms = u;
     }
-    clock.lap(Step::GcUniforms);
+    clock.lap(Step::BackUniforms);
 
     let f = &mut g.frames[cur];
     if build_vertex_input(f, &mut d, gl) != 0 {
         return -1;
     }
-    clock.lap(Step::GcVertex);
+    clock.lap(Step::BackVertex);
     /* a stage that reads a uniform array at a run-time index loads it from a
      * copy of its block in memory (select.rs LoadUniformIdx) */
     if reads_ubo(vs) {
@@ -4728,7 +4728,7 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
             return -1;
         }
     }
-    clock.lap(Step::GcUniforms);
+    clock.lap(Step::BackUniforms);
 
     if gl.index_buf_gpu != 0 || !gl.index_cpu.is_null() {
         d.indexed = true;
@@ -4746,9 +4746,9 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
             }
         }
     }
-    clock.lap(Step::GcVertex);
+    clock.lap(Step::BackVertex);
     let rc = emit_draw(f, &d, depth.0, depth.1);
-    clock.lap(Step::GcEmit);
+    clock.lap(Step::BackEmit);
     rc
 }
 

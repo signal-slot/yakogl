@@ -35,7 +35,7 @@ compile_error!(
 // name it by path (`crate::glog!(...)`).
 #[macro_use]
 extern crate yakogl_core;
-pub use yakogl_core::{ds_retention, msaa_hw, osal, target_key, util};
+pub use yakogl_core::{draw_steps, ds_retention, msaa_hw, osal, target_key, util};
 pub use yakogl_core::{glog, glog_once};
 pub use yakogl_core::{HOST_TEST, REPORT_ES2};
 /// The GL front end and the shader back ends, as the library names them.
