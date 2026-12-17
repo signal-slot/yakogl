@@ -306,6 +306,14 @@ pub(super) struct Pairs {
     /// fsarith_77_vtransc): each half widened, each expanded at fp32, then
     /// one narrowing of the two ([`op`]).
     pub(super) transc_pair: [bool; MAX_PAIRS],
+    /// Per pair node, a row that is not fp16 lanes, made by
+    /// [`early_return::chain_node`] and selected by
+    /// [`early_return::wide_row`].
+    pub(super) wide32: [bool; MAX_PAIRS],
+    /// The lanes of the early-return chains built
+    /// ([`early_return::chain_node`]): (the outer select, its node).
+    pub(super) ret: [(Val, u8); 3 * early_return::MAX_RET_CHAINS],
+    pub(super) nret: usize,
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).

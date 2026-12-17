@@ -877,8 +877,13 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
         (Some((Alu::Bcsel, [m, t, e])), ..)
             if f.mask16(m)
                 && matches!(f.alu_of(m), Some((Alu::Iand, _)))
-                && matches!((t, e), (Val::Const(_), Val::Const(_))) =>
+                && (matches!((t, e), (Val::Const(_), Val::Const(_))) || chain_lane(f, v).is_some()) =>
         {
+            /* computed sides: a lane of a function's early-return chain,
+             * its inner selects fp32 ([`chain_node`]; gm2_ideaslane_6) */
+            if !matches!((t, e), (Val::Const(_), Val::Const(_))) {
+                return chain_node(f, pr, v, ubo);
+            }
             let Some((_, [p, q, _])) = f.alu_of(m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let mut k = [0u8; 2];
             for (n, c) in k.iter_mut().zip([p, q]) {

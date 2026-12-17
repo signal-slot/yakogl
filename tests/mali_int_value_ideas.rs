@@ -12,9 +12,12 @@
 //! (`tests/mali_deqp_intval3.rs`).
 //!
 //! Both shaders, and their smaller forms gm2_cf_earlyret_fs and
-//! gm2_cf_constloop_struct_fs, then stop at the selects of the flattened
-//! function: FS_OPERAND (c565) and FRAGCOLOR_LANE (1aca). Pinned below, so
-//! that the item that lowers them moves them to [`mali_ref::assert_matches`].
+//! gm2_cf_constloop_struct_fs, then stopped at the selects of the flattened
+//! function: FS_OPERAND (c565) and FRAGCOLOR_LANE (1aca). c565's and the
+//! smaller forms' are pinned below, so that the item that lowers them moves
+//! them to [`mali_ref::assert_matches`]. 1aca's lane is lowered
+//! (`nir_fs/early_return.rs`); where it stands now is pinned in
+//! `tests/mali_gm2_ideas_lane.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_int_value_ideas
@@ -39,16 +42,16 @@ fn ideas_c565_is_past_int_value_at_its_operand_form() {
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
-/// ideas 1aca (gm2_ideas_3) and its loop over a struct array alone
-/// (gm2_cf_constloop_struct_fs) are past INT_VALUE and refused at the
-/// colour's lanes.
+/// ideas 1aca's loop over a struct array alone (gm2_cf_constloop_struct_fs)
+/// is past INT_VALUE and refused at the colour's lanes. 1aca itself
+/// (gm2_ideas_3) is past them too (`tests/mali_gm2_ideas_lane.rs`).
 #[test]
-fn ideas_1aca_is_past_int_value_at_its_colour_lanes() {
-    let moved: Vec<String> = ["gm2_ideas_3", "gm2_cf_constloop_struct_fs"]
-        .iter()
-        .filter_map(|n| mali_ref::refusal_change(n, FRAGCOLOR_LANE))
-        .collect();
+fn ideas_1aca_struct_loop_is_past_int_value_at_its_colour_lanes() {
+    let moved: Vec<String> =
+        ["gm2_cf_constloop_struct_fs"].iter().filter_map(|n| mali_ref::refusal_change(n, FRAGCOLOR_LANE)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
+    let past = mali_ref::outcome("gm2_ideas_3").err().is_none_or(|e| !e.contains(FRAGCOLOR_LANE));
+    assert!(past, "gm2_ideas_3 is refused at its colour's lanes again");
 }
 
 fn fragment_text(fs: &str) -> String {
