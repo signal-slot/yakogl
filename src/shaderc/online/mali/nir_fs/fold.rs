@@ -130,7 +130,7 @@ pub(super) const fn float32_op(op: Alu) -> bool {
 /// non-zero result has no reference: refused.
 pub(super) fn fold_const16(a: AluOp, p: u32, q: u32) -> Result<u32, MaliError> {
     let h = |b: u32| f16_rtne(b).map(|h| f32::from_bits(super::super::select::f16_bits(h)));
-    let (Some(p), Some(q)) = (h(p), h(q)) else { return Err(MaliError::ConstantFold) };
+    let (Some(p), Some(q)) = (h(p), h(q)) else { return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold }) };
     let r = if a == AluOp::Fadd { p + q } else { p * q }.to_bits();
     let r = f16_rtne(r).ok_or(MaliError::ConstantFold)?;
     Ok(super::super::select::f16_bits(r))
@@ -272,7 +272,7 @@ pub(super) fn fold_fdot16(n: usize, p: [u32; 4], q: [u32; 4]) -> Result<u32, Mal
         _ => (m[3] + m[2]) + (m[1] + m[0]),
     };
     if !r.is_finite() {
-        return Err(MaliError::ConstantFold);
+        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
     }
     round16(r.to_bits())
 }
@@ -486,12 +486,12 @@ pub(in super::super) fn highp_consts_fold(m: &Module<'_>) -> bool {
 pub(super) fn fold_const32(a: AluOp, x: Val, y: Val) -> Result<u32, MaliError> {
     let (Val::Const(p), Val::Const(q)) = (x, y) else { return Err(MaliError::Defect(Defect::IrIndex)) };
     if !nir::plain(p) || !nir::plain(q) {
-        return Err(MaliError::ConstantFold);
+        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
     }
     let (p, q) = (f32::from_bits(p), f32::from_bits(q));
     let r = if a == AluOp::Fadd { p + q } else { p * q }.to_bits();
     if !nir::plain(r) {
-        return Err(MaliError::ConstantFold);
+        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
     }
     round16(r)
 }
@@ -520,7 +520,7 @@ pub(super) fn builtin16(m: &Module<'_>, id: u32) -> Option<Result<[Val; 4], Mali
         return None;
     }
     if (0..w).any(|i| (i + 1..w).any(|j| j / 2 != i / 2 && out[i] == out[j] && !same_pair(&out, i, j))) {
-        return Some(Err(MaliError::Arithmetic));
+        return Some(Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }));
     }
     Some(Ok(out))
 }
@@ -544,7 +544,7 @@ fn same_pair(out: &[Val; 4], i: usize, j: usize) -> bool {
 pub(super) fn round16(bits: u32) -> Result<u32, MaliError> {
     let h = f16_rtne(bits).ok_or(MaliError::ConstantFold)?;
     if h & 0x7fff == 0 && bits & 0x7fff_ffff != 0 {
-        return Err(MaliError::ConstantFold);
+        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
     }
     Ok(super::super::select::f16_bits(h))
 }

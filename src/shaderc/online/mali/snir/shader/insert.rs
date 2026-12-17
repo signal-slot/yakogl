@@ -35,7 +35,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             Cursor::AfterInstr(c) => !is_jump(self, c) && (!jump || self.instr(c).next.is_none()),
         };
         if !legal {
-            return Err(MaliError::ControlFlow);
+            return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
         }
         let block = match cursor {
             Cursor::BeforeBlock(b) | Cursor::AfterBlock(b) => b,

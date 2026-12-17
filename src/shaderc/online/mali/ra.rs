@@ -698,7 +698,7 @@ fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8,
         }
     }
     if !l.solve() {
-        return Err(MaliError::Spill);
+        return Err({ std::eprintln!("CFTRACE Spill {}:{}", file!(), line!()); MaliError::Spill });
     }
     /* bi_install_registers (bi_ra.c:577-590) */
     let reg = |idx: Idx| -> Result<Idx, MaliError> {

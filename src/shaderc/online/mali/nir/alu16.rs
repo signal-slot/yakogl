@@ -87,7 +87,7 @@ pub(super) fn vs_alu16(
          * product is a vector built of them, which no rule sees through
          * (deqp_vscprod_degrees_mediump_vec3's `color.xyz = res`) */
         if (0..2).any(|k| (0..width).all(|i| konst(x[k][i]) && cprod(x[1 - k][i]))) {
-            return Err(MaliError::ArithConstant);
+            return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
         }
     }
     if let Some(k) = vs_identity16(op, &x, width) {
@@ -147,7 +147,7 @@ pub(super) fn vs_alu16(
                      * would read as one half in both, which has no
                      * reference */
                     (Val::Const(a), Val::Const(b)) if half(b)? != 0 => Val::Const(half(a)? | (half(b)? << 16)),
-                    (Val::Const(_), _) | (_, Val::Const(_)) => return Err(MaliError::Fp16Inexact),
+                    (Val::Const(_), _) | (_, Val::Const(_)) => return Err({ std::eprintln!("CFTRACE Fp16Inexact {}:{}", file!(), line!()); MaliError::Fp16Inexact }),
                     _ => vs_vec16(vs, c, d)?,
                 };
                 let n = vs_node16(vs, op, [v, kk, u])?;

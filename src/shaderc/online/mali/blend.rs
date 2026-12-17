@@ -229,9 +229,9 @@ impl View for snir::Shader<'_, '_> {
                 I::LoadUbo => Intr::LoadUbo,
                 I::BlendPan => Intr::Blend,
                 I::BlendReturnPan => Intr::BlendReturn,
-                _ => return Err(MaliError::BlendVariantNotLowered),
+                _ => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
             }),
-            _ => return Err(MaliError::BlendVariantNotLowered),
+            _ => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
         })
     }
 
@@ -297,7 +297,7 @@ impl<X: View> Sel<'_, '_, X> {
         match (self.nir.kind(d)?, self.val(d)) {
             (Kind::Const, _) => Ok(Src::of(Idx::Const(self.nir.konst(d, 0) as u32))),
             (_, V::Word(v)) => Ok(Src::ssa(v)),
-            _ => Err(MaliError::BlendVariantNotLowered),
+            _ => Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
         }
     }
 
@@ -309,7 +309,7 @@ impl<X: View> Sel<'_, '_, X> {
         let bits = self.nir.bits(d) as usize;
         let offset = swz[0] as usize * bits / 32;
         if (1..comps).any(|c| swz[c] as usize * bits / 32 != offset) {
-            return Err(MaliError::BlendVariantNotLowered);
+            return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
         }
         let lanes = if bits == 16 {
             let c0 = swz[0] & 1;
@@ -323,7 +323,7 @@ impl<X: View> Sel<'_, '_, X> {
         } else if bits == 32 {
             Swz::H01
         } else {
-            return Err(MaliError::BlendVariantNotLowered);
+            return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
         };
         let src = match (self.nir.kind(d)?, self.val(d)) {
             (Kind::Const, _) => {
@@ -340,7 +340,7 @@ impl<X: View> Sel<'_, '_, X> {
             (_, V::Word(v)) if offset == 0 => Src::ssa(v),
             (_, V::Swz(v, inner)) if offset == 0 => return Ok(Src::ssa(v).swz(compose(inner, lanes))),
             (_, V::Pair(w, _)) => Src::ssa(w[offset]),
-            _ => return Err(MaliError::BlendVariantNotLowered),
+            _ => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
         };
         Ok(src.swz(lanes))
     }
@@ -354,7 +354,7 @@ impl<X: View> Sel<'_, '_, X> {
             (_, V::Word(v)) if w == 0 => Src::ssa(v).swz(lane),
             (_, V::Swz(v, inner)) if w == 0 => Src::ssa(v).swz(compose(inner, lane)),
             (_, V::Pair(ws, _)) => Src::ssa(ws[w]).swz(lane),
-            _ => return Err(MaliError::BlendVariantNotLowered),
+            _ => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
         })
     }
 }
@@ -394,7 +394,7 @@ pub fn shader<'s>(
     conversion: u32,
 ) -> Result<BlendShader<'s>, MaliError> {
     if conversion != key.target.conversion() || !matches!(key.samples, 1 | 4) || key.mask & 0xf == 0 {
-        return Err(MaliError::BlendVariantNotLowered);
+        return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
     }
     let mut nir = Nir::new(scratch)?;
     super::blend_nir::build(&mut nir, key)?;
@@ -416,7 +416,7 @@ pub fn shader_snir<'s>(
     conversion: u32,
 ) -> Result<BlendShader<'s>, Result<snir::PassError, MaliError>> {
     if conversion != 0xed000 || !matches!(key.samples, 1 | 4) || key.mask & 0xf == 0 {
-        return Err(Err(MaliError::BlendVariantNotLowered));
+        return Err(Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }));
     }
     let mut sh = snir::Shader::new(scratch, snir::Stage::Fragment).map_err(Err)?;
     super::blend_nir::build_snir(&mut sh, key).map_err(Ok)?;
@@ -464,7 +464,7 @@ fn select<X: View>(s: &mut Sel<'_, '_, X>, p: &mut Prog<'_>, i: X::I) -> Result<
             let r1 = s.preload(p, 1)?;
             Ok(V::Pair([r0, r1], None))
         }
-        Kind::Intr(Intr::BlendInputDual) => Err(MaliError::BlendVariantNotLowered),
+        Kind::Intr(Intr::BlendInputDual) => Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
         Kind::Intr(Intr::Coverage) => w(s.preload(p, ra::CUMULATIVE_COVERAGE)?),
         Kind::Intr(Intr::SampleId) => {
             /* bi_load_sample_id_to: (r61 >> 16) & 0x1f */
@@ -483,11 +483,11 @@ fn select<X: View>(s: &mut Sel<'_, '_, X>, p: &mut Prog<'_>, i: X::I) -> Result<
              * (`bi_opt_push_ubo`): the first one this load reads */
             let (index, offset) = (operand(0), operand(1));
             if !s.is_const(index)? || nir.konst(index, 0) != 1 || !s.is_const(offset)? {
-                return Err(MaliError::BlendVariantNotLowered);
+                return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
             }
             let offset = nir.konst(offset, 0);
             if offset % 4 != 0 || offset / 4 + nir.comps(i) as u64 > 4 || nir.bits(i) != 32 {
-                return Err(MaliError::BlendVariantNotLowered);
+                return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
             }
             Ok(V::Ubo(offset as u16 / 4))
         }
@@ -507,11 +507,11 @@ fn select<X: View>(s: &mut Sel<'_, '_, X>, p: &mut Prog<'_>, i: X::I) -> Result<
                     };
                     alu(p, Op::Collect, &[word(0), word(1)])?
                 }
-                _ => return Err(MaliError::BlendVariantNotLowered),
+                _ => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
             };
             let desc = operand(1);
             if !s.is_const(desc)? {
-                return Err(MaliError::BlendVariantNotLowered);
+                return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
             }
             let desc = nir.konst(desc, 0);
             alu(
@@ -539,7 +539,7 @@ fn select<X: View>(s: &mut Sel<'_, '_, X>, p: &mut Prog<'_>, i: X::I) -> Result<
 
 fn select_alu<X: View>(s: &mut Sel<'_, '_, X>, p: &mut Prog<'_>, i: X::I, op: N) -> Result<V, MaliError> {
     let nir = s.nir;
-    let refused = Err(MaliError::BlendVariantNotLowered);
+    let refused = Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
     let src = |k: usize| s.src(i, k);
     let v2 = |p: &mut Prog<'_>, o: Op, srcs: &[Src]| alu(p, o, srcs).map(V::Word);
     let operand = |k: usize| nir.operand(i, k).0;
@@ -586,7 +586,7 @@ fn select_alu<X: View>(s: &mut Sel<'_, '_, X>, p: &mut Prog<'_>, i: X::I, op: N)
                 V::Ubo(first) => Ok(Src::of(Idx::Uniform(first + swz[c] as u16))),
                 /* an fp32 colour's registers */
                 V::Quad(r) => Ok(Src::ssa(r[swz[c] as usize & 3])),
-                _ => Err(MaliError::BlendVariantNotLowered),
+                _ => Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
             };
             if n == 2 {
                 v2(p, Op::V2f32ToV2f16, &[u(0)?, u(1)?])

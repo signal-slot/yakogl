@@ -1624,7 +1624,7 @@ impl Tree<'_, '_, '_> {
                 let v = ValueId(i as u32);
                 if let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
                     if self.int_chain(v, op, 0) >= 3 && !self.unread_tree(v) {
-                        return Err(MaliError::Rebalance);
+                        return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
                     }
                 }
             }
@@ -1640,7 +1640,7 @@ impl Tree<'_, '_, '_> {
                     /* a value of several uses: what GLSL had there (a
                      * temporary, a copy) is not kept */
                     if self.chain(v) >= 3 {
-                        return Err(MaliError::Rebalance);
+                        return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
                     }
                     continue;
                 }
@@ -1655,12 +1655,12 @@ impl Tree<'_, '_, '_> {
     /// `handled`, then each operand expression of the (rebuilt) tree.
     fn visit(&mut self, v: ValueId, handled: bool, depth: usize) -> Result<(), MaliError> {
         if depth > MAX_TREE {
-            return Err(MaliError::Rebalance);
+            return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
         }
         if handled && self.tree_op(v).is_some() {
             match self.reduction(v) {
                 Reduction::Yes(k) if k > 2 => self.dsw(v)?,
-                Reduction::Unknown if self.chain(v) >= 3 => return Err(MaliError::Rebalance),
+                Reduction::Unknown if self.chain(v) >= 3 => return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance }),
                 _ => {}
             }
         }
@@ -1695,7 +1695,7 @@ impl Tree<'_, '_, '_> {
             for j in 0..2 {
                 rec[k].1[j] = if self.inline(s[j].val) && matches!(self.op(s[j].val), Some(IrOp::Alu(..))) {
                     if nrec > MAX_TREE || nw == MAX_TREE {
-                        return Err(MaliError::Rebalance);
+                        return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
                     }
                     rec[nrec].0 = s[j].val.0;
                     work[nw] = (nrec, s[j].val);
@@ -1719,19 +1719,19 @@ impl Tree<'_, '_, '_> {
          * ascending value order */
         let first = rec[1..nrec].iter().map(|r| r.0).min().ok_or(MaliError::Defect(Defect::IrIndex))?;
         if rec[1..nrec].iter().any(|r| r.0 > root.0) {
-            return Err(MaliError::Rebalance);
+            return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
         }
         let (p0, p1) = (self.pos[first as usize], self.pos[root.0 as usize]);
         if p0 == u32::MAX || p1 == u32::MAX || p0 > p1 {
-            return Err(MaliError::Rebalance);
+            return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
         }
         let span = &self.m.nodes[p0 as usize..=p1 as usize];
         let mut ids = [0u32; 2 * MAX_TREE + 2];
         let mut nids = 0usize;
         for nd in span {
-            let IrNode::Instr(id) = *nd else { return Err(MaliError::Rebalance) };
+            let IrNode::Instr(id) = *nd else { return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance }) };
             if nids == ids.len() || (nids > 0 && ids[nids - 1] >= id.0) {
-                return Err(MaliError::Rebalance);
+                return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
             }
             ids[nids] = id.0;
             nids += 1;
@@ -1757,18 +1757,18 @@ impl Tree<'_, '_, '_> {
                             | IrOp::LoadLocal { index: None, .. }
                     )
                 ) {
-                    return Err(MaliError::Rebalance);
+                    return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
                 }
             }
             order[nord] = id;
             nord += 1;
         }
         if nord != nids {
-            return Err(MaliError::Rebalance);
+            return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
         }
         /* an `if` reads no value of the span (the node list stays) */
         if self.m.nodes.iter().any(|nd| matches!(nd, IrNode::If { cond, .. } if ids[..nids].contains(&cond.val.0))) {
-            return Err(MaliError::Rebalance);
+            return Err({ std::eprintln!("CFTRACE Rebalance {}:{}", file!(), line!()); MaliError::Rebalance });
         }
         /* old id order[j] becomes ids[j] */
         let map = |v: u32| -> u32 { order[..nord].iter().position(|&o| o == v).map_or(v, |j| ids[j]) };
@@ -1869,7 +1869,7 @@ impl Tree<'_, '_, '_> {
         match (self.class(ir1), self.class(ir2)) {
             (Prec::High, Prec::High) | (Prec::Medium, Prec::Medium) => {}
             (Prec::High | Prec::Medium, Prec::High | Prec::Medium) => return Ok(false),
-            _ => return Err(MaliError::ArithConstant),
+            _ => return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }),
         }
         let Some(IrOp::Alu(_, s2)) = self.op(ir2) else { return Ok(false) };
         /* a swizzle is no `as_expression()`; a scalar operand of a vector
@@ -1894,7 +1894,7 @@ impl Tree<'_, '_, '_> {
         };
         if let Some(k2) = swap {
             if mixed {
-                return Err(MaliError::ArithConstant);
+                return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
             }
             /* reassociate_operands(ir1, const_index, ir2, k2) */
             let Some(IrOp::Alu(a1, mut s1)) = self.op(ir1) else { return Err(MaliError::Defect(Defect::IrIndex)) };
@@ -1909,7 +1909,7 @@ impl Tree<'_, '_, '_> {
                 let w2 = self.width(ir2);
                 let scalar = |s: Src| (0..w2 as usize).all(|i| s.swizzle[i] == s.swizzle[0]);
                 if w2 > 1 && scalar(s2[0]) && scalar(s2[1]) {
-                    return Err(MaliError::ArithConstant);
+                    return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
                 }
             }
             s1[2] = s1[1];
@@ -2043,7 +2043,7 @@ impl Tree<'_, '_, '_> {
                         any = true;
                         continue;
                     }
-                    None => return Err(MaliError::ArithConstant),
+                    None => return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }),
                 },
                 (Some(x), None) => (0, x),
                 (None, Some(x)) => (1, x),
@@ -2064,7 +2064,7 @@ impl Tree<'_, '_, '_> {
             let splat = read.iter().all(|&l| v[l as usize & 3] == v[read[0] as usize & 3]);
             let folded_lane = read.iter().any(|&l| matches!(v[l as usize & 3] & !F32_NEG_ZERO, 0 | 0x3f80_0000));
             if self.highp_fragment && !splat && folded_lane {
-                return Err(MaliError::ArithConstant);
+                return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
             }
             let other = s[1 - k];
             /* `is_used_by_non_fsat` (nir_search_helpers.h:477-492): read by
@@ -2126,7 +2126,7 @@ impl Tree<'_, '_, '_> {
                 }
             }
             if clamped {
-                return Err(MaliError::ArithConstant);
+                return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
             }
             if chain {
                 self.neg_chain(p, nid, c, swizzle, other)?;
@@ -2184,7 +2184,7 @@ impl Tree<'_, '_, '_> {
     /// after the inner product moves the literal into the inner product's
     /// place). Anything else is refused ([`MaliError::ArithConstant`]).
     fn neg_chain(&mut self, p: usize, nid: usize, c: Src, swizzle: [u8; 4], other: Src) -> Result<(), MaliError> {
-        let refuse = Err(MaliError::ArithConstant);
+        let refuse = Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
         let w = usize::from(self.comps[p]).clamp(1, 4);
         let inner = other.val.0 as usize;
         let cid = c.val.0 as usize;
@@ -2421,7 +2421,7 @@ impl Tree<'_, '_, '_> {
             /* a literal is negated in place: this compare must be its only reader */
             let alone = negated || self.uses[cid] == Use::Alu(i as u32);
             if !alone {
-                return Err(MaliError::ArithConstant);
+                return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
             }
             /* `fneg(b)`: a literal flips its sign, a negated literal is its
              * literal */
@@ -2506,7 +2506,7 @@ impl Tree<'_, '_, '_> {
             for k in 0..2 {
                 let other = self.folded(orig[1 - k]);
                 if zero[k] && other[..w].iter().any(|l| l.maybe_const()) {
-                    return Err(MaliError::NegZeroShared);
+                    return Err({ std::eprintln!("CFTRACE NegZeroShared {}:{}", file!(), line!()); MaliError::NegZeroShared });
                 }
             }
             let swap = match op {
@@ -2740,14 +2740,14 @@ impl Tree<'_, '_, '_> {
                     return Ok(Some(inner));
                 }
                 if v[..w].iter().any(|l| l.may_be_zero()) {
-                    return Err(MaliError::NegZeroShared);
+                    return Err({ std::eprintln!("CFTRACE NegZeroShared {}:{}", file!(), line!()); MaliError::NegZeroShared });
                 }
                 Ok(None)
             }
             Some(&IrOp::ConstF32(v)) if lanes(&v, &s.swizzle, F32_NEG_ZERO) => {
                 match self.zero_for_compares(s.val.0 as usize) {
                     Some(true) => Ok(Some(s)),
-                    _ => Err(MaliError::NegZeroShared),
+                    _ => Err({ std::eprintln!("CFTRACE NegZeroShared {}:{}", file!(), line!()); MaliError::NegZeroShared }),
                 }
             }
             /* any other value that folds to -0.0 (`const float z = -0.0;`,
@@ -2781,7 +2781,7 @@ impl Tree<'_, '_, '_> {
                     return Ok(Some(s));
                 }
                 if (0..w).any(|l| v[l].may_be_neg0() && !self.sum_off_zero(s, l)) {
-                    return Err(MaliError::NegZeroShared);
+                    return Err({ std::eprintln!("CFTRACE NegZeroShared {}:{}", file!(), line!()); MaliError::NegZeroShared });
                 }
                 Ok(None)
             }

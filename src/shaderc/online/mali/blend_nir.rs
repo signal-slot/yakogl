@@ -311,7 +311,7 @@ impl<'a> Nir<'a> {
     /// A new instruction, not yet in the block.
     fn new_instr(&mut self, kind: Kind, comps: u8, bits: u8) -> R<u16> {
         if self.alloc == MAX {
-            return Err(MaliError::OutOfScratch);
+            return Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch });
         }
         let i = self.alloc;
         self.alloc += 1;
@@ -335,7 +335,7 @@ impl<'a> Nir<'a> {
     /// Put `i` at block position `at`, its sources joining their use lists.
     fn insert(&mut self, i: u16, at: usize) -> R<()> {
         if self.len == MAX {
-            return Err(MaliError::OutOfScratch);
+            return Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch });
         }
         self.order.copy_within(at..self.len, at + 1);
         self.order[at] = i;
@@ -1372,7 +1372,7 @@ fn float_bits(f: f64, bits: u8) -> R<u64> {
         }
         32 => Ok((f as f32).to_bits() as u64),
         64 => Ok(f.to_bits()),
-        _ => Err(MaliError::BlendVariantNotLowered),
+        _ => Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
     }
 }
 
@@ -1398,7 +1398,7 @@ fn eval(op: Op, bits: u8, src_bits: u8, a: &[u64]) -> R<u64> {
         Op::U2u8 => Ok(a[0] & 0xff),
         Op::Pack32_4x8Split => Ok((a[0] & 0xff) | (a[1] & 0xff) << 8 | (a[2] & 0xff) << 16 | (a[3] & 0xff) << 24),
         Op::Mov | Op::Vec2 | Op::Vec3 | Op::Vec4 => Ok(a[0]),
-        _ => Err(MaliError::BlendVariantNotLowered),
+        _ => Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
     }
 }
 
@@ -2283,7 +2283,7 @@ impl Nir<'_> {
             return Ok(m);
         }
         if depth > FP_CLASS_DEPTH {
-            return Err(MaliError::BlendVariantNotLowered);
+            return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
         }
         let r = self.fp_class_of(d, memo, depth)?;
         memo[d as usize].set(r);
@@ -2552,7 +2552,7 @@ impl Nir<'_> {
                 let n = self.uses(i, &mut u);
                 u[..n].iter().any(|x| self.alu_op(x.user) != Some(Op::Fsat))
             }
-            Cond::Unknown => return Err(MaliError::BlendVariantNotLowered),
+            Cond::Unknown => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
         })
     }
 
@@ -2606,7 +2606,7 @@ impl Nir<'_> {
                 let memo: [core::cell::Cell<u16>; MAX] = core::array::from_fn(|_| core::cell::Cell::new(NO_CLASS));
                 self.fp_class(d, &memo, 0)? & ex == 0
             }
-            VarCond::Unknown => return Err(MaliError::BlendVariantNotLowered),
+            VarCond::Unknown => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
         })
     }
 
@@ -2750,7 +2750,7 @@ impl Nir<'_> {
                 let op = match op {
                     Op::F2f if b == 16 => Op::F2f16,
                     Op::U2u if b == 8 => Op::U2u8,
-                    Op::F2f | Op::U2u | Op::Other => return Err(MaliError::BlendVariantNotLowered),
+                    Op::F2f | Op::U2u | Op::Other => return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }),
                     o => o,
                 };
                 if op.output_size() != 0 {
@@ -2862,7 +2862,7 @@ impl Nir<'_> {
                 if has(&st, it as u8) {
                     for &r in p.item_rules[it] {
                         if nc == cands.len() {
-                            return Err(MaliError::BlendVariantNotLowered);
+                            return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
                         }
                         cands[nc] = r;
                         nc += 1;
@@ -2883,7 +2883,7 @@ impl Nir<'_> {
                 }
                 let Some(m) = found else { continue };
                 if rule.refuse {
-                    return Err(MaliError::BlendVariantNotLowered);
+                    return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
                 }
                 /* the replacement goes before the root, or after the
                  * source of a unary negation (nir_search.c:600-629) */
@@ -2940,7 +2940,7 @@ impl Nir<'_> {
                             if states[x.user as usize] != ns {
                                 states[x.user as usize] = ns;
                                 if *at == MAX {
-                                    return Err(MaliError::OutOfScratch);
+                                    return Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch });
                                 }
                                 aw[*at] = x.user;
                                 *at += 1;
@@ -2953,7 +2953,7 @@ impl Nir<'_> {
                     let x = aw[ah];
                     ah += 1;
                     if tail == wl.len() {
-                        return Err(MaliError::OutOfScratch);
+                        return Err({ std::eprintln!("CFTRACE OutOfScratch {}:{}", file!(), line!()); MaliError::OutOfScratch });
                     }
                     wl[tail] = x;
                     tail += 1;
@@ -3066,7 +3066,7 @@ impl Nir<'_> {
         self.copy_prop()?;
         self.dce()?;
         if self.overflow.get() {
-            return Err(MaliError::BlendVariantNotLowered);
+            return Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered });
         }
         Ok(())
     }
@@ -3275,7 +3275,7 @@ mod tests {
             assert!(n.fp_class(at, &memo(), 0).is_ok(), "at the bound");
             /* one more: the constant past it */
             let past = chain[FP_CLASS_DEPTH as usize + 1];
-            assert_eq!(n.fp_class(past, &memo(), 0), Err(MaliError::BlendVariantNotLowered));
+            assert_eq!(n.fp_class(past, &memo(), 0), Err({ std::eprintln!("CFTRACE BlendVariantNotLowered {}:{}", file!(), line!()); MaliError::BlendVariantNotLowered }));
         })
         .expect("the scratch arena is free");
     }

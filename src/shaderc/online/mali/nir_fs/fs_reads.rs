@@ -72,7 +72,7 @@ impl<'s> Fs<'s> {
                 && x.src.iter().any(|v| matches!(v, Val::Lane(m, _) if *m == n))
         });
         if read16 && self.nir.nodes[n as usize].bits == 16 {
-            return Err(MaliError::MixedPrecision);
+            return Err({ std::eprintln!("CFTRACE MixedPrecision {}:{}", file!(), line!()); MaliError::MixedPrecision });
         }
         self.nir.nodes[n as usize].bits = 32;
         Ok(())
@@ -134,16 +134,16 @@ impl<'s> Fs<'s> {
     ) -> Result<(), MaliError> {
         let u = Val::Undef;
         if self.nir.nifs >= nir::MAX_IFS {
-            return Err(MaliError::BlockTableFull);
+            return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
         }
         if self.nsizes >= MAX_SIZE_QUERIES {
-            return Err(MaliError::TexCount);
+            return Err({ std::eprintln!("CFTRACE TexCount {}:{}", file!(), line!()); MaliError::TexCount });
         }
         let extra = match dim {
             ir::TexDim::D2 => None,
             ir::TexDim::D3 => Some(7 * 4),
             ir::TexDim::D2Array => Some(6 * 4),
-            ir::TexDim::Cube => return Err(MaliError::TexKind),
+            ir::TexDim::Cube => return Err({ std::eprintln!("CFTRACE TexKind {}:{}", file!(), line!()); MaliError::TexKind }),
         };
         let first = self.nir.n;
         let before = self.nir.cur;

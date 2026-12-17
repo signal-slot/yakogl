@@ -145,7 +145,7 @@ pub fn trim_vector(b: &mut Builder, src: DefId, n: u8) -> Result<DefId, MaliErro
 pub fn vec(b: &mut Builder, comps: &[DefId]) -> Result<DefId, MaliError> {
     /* Up to a vec4: the sources below are an array of four. */
     if comps.len() > 4 {
-        return Err(MaliError::Arithmetic);
+        return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
     }
     let op = op_vec(comps.len() as u32).ok_or(MaliError::Arithmetic)?;
     let mut srcs = [AluSrc::from(comps[0]); 4];

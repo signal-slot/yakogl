@@ -70,10 +70,10 @@ pub(super) fn walk<'s>(
     pair: bool,
 ) -> Result<Nir<'s>, MaliError> {
     if m.instrs.len() > MAX_VALUES {
-        return Err(MaliError::TooManyValues);
+        return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
     }
     if m.locals.len() > MAX_LOCALS {
-        return Err(MaliError::TooManyLocals);
+        return Err({ std::eprintln!("CFTRACE TooManyLocals {}:{}", file!(), line!()); MaliError::TooManyLocals });
     }
     let mut vs = Nir::new(scratch)?;
     vs.numbering_walk = numbering;
@@ -210,7 +210,7 @@ pub(super) fn walk<'s>(
                     super::super::nir_fs::uniform_read_trips(m, m.nodes_of(body)),
                 ) {
                     if !vs_ladder_medium(m, m.nodes_of(body)) {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                     let nl = m.locals.len().max(1);
                     let rows = scratch
@@ -276,7 +276,7 @@ pub(super) fn walk<'s>(
                             match super::super::nir_fs::peels_initial_break(m, &nodes[..at], &nodes[at + 1..]) {
                                 Some(true) => steps[k..end].rotate_left(h - k + 1),
                                 Some(false) => {}
-                                None => return Err(MaliError::LoopVertex),
+                                None => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
                             }
                         }
                     }
@@ -317,7 +317,7 @@ pub(super) fn walk<'s>(
                 /* a loop in a loop: both unrolled, or no reference */
                 if !matches!(lp, VsLoop::None) {
                     if matches!(lp, VsLoop::Kept) || !counted || nouter == outer.len() {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                     outer[nouter] = lp;
                     nouter += 1;
@@ -331,7 +331,7 @@ pub(super) fn walk<'s>(
                      * carried (a highp one) has no vertex reference
                      * (mali_int_loops.rs `a_counted_loop_of_33_passes_stays_refused`) */
                     if past_limit && kept_loop.as_ref().is_some_and(|s| s.npair == 0) {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                     VsLoop::Kept
                 };
@@ -363,7 +363,7 @@ pub(super) fn walk<'s>(
                         continue;
                     }
                     if !vs_is_icmp32(&vs, c) || ld.nframes == ld.frames.len() {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                     let nl = ld.nl;
                     let i = ld.nframes;
@@ -382,7 +382,7 @@ pub(super) fn walk<'s>(
                         if vs.n - first
                             > super::super::nir_fs::LOOP_UNROLL_LIMIT * super::super::nir_fs::MAX_UNROLL_ITERATIONS
                         {
-                            return Err(MaliError::LoopVertex);
+                            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                         }
                         lp = VsLoop::None;
                         if nouter > 0 {
@@ -395,7 +395,7 @@ pub(super) fn walk<'s>(
                     (VsLoop::Kept, Some(s)) if s.next == Val::Undef => vs_kept_head(&mut vs, s, c, w.locals)?,
                     /* a test that does not fold in a pass of an unrolled
                      * loop (`complex_unroll`) has no vertex reference */
-                    _ => return Err(MaliError::LoopVertex),
+                    _ => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
                 }
                 continue;
             }
@@ -438,7 +438,7 @@ pub(super) fn walk<'s>(
             Step::JLoop(end, _) => {
                 if !matches!(lp, VsLoop::None) {
                     if matches!(lp, VsLoop::Kept) || nouter == outer.len() {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                     outer[nouter] = lp;
                     nouter += 1;
@@ -459,7 +459,7 @@ pub(super) fn walk<'s>(
                 };
                 match kept_loop.as_mut() {
                     Some(s) if s.next == Val::Undef => vs_kept_head(&mut vs, s, c, w.locals)?,
-                    _ => return Err(MaliError::LoopVertex),
+                    _ => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
                 }
                 k = x as usize;
                 continue;
@@ -488,7 +488,7 @@ pub(super) fn walk<'s>(
                 };
                 if let Some(on) = exit {
                     if !vs_is_icmp32(&vs, c) {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                     k = x;
                     let nl = j.nl;
@@ -500,7 +500,7 @@ pub(super) fn walk<'s>(
                             vs_kj_flush(&mut vs, s, j)?;
                         }
                         if j.npend == j.pend.len() || s.next != Val::Undef {
-                            return Err(MaliError::LoopVertex);
+                            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                         }
                         j.pend((c, on, Val::Undef), vs.len, w.locals);
                         continue;
@@ -525,7 +525,7 @@ pub(super) fn walk<'s>(
                         _ => k == f.then.1,
                     };
                     if !last || f.exits[side].is_some() {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                     f.exits[side] = Some(if on { c } else { vs_inverse_test(&mut vs, c)? });
                     continue;
@@ -536,7 +536,7 @@ pub(super) fn walk<'s>(
                     || j.nframes == j.frames.len()
                     || !vs_is_icmp32(&vs, c)
                 {
-                    return Err(MaliError::LoopVertex);
+                    return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                 }
                 j.set_row(1 + 2 * j.nframes, w.locals);
                 j.frames[j.nframes] = Some(KjFrame {
@@ -552,14 +552,14 @@ pub(super) fn walk<'s>(
                 k = at;
                 continue;
             }
-            Step::JElse(_) | Step::Brk if kj.is_some() => return Err(MaliError::LoopVertex),
+            Step::JElse(_) | Step::Brk if kj.is_some() => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
             /* a `continue` ends the pass: the then side's own, or the
              * body's last statement (what follows it never runs) */
             Step::Cont if kj.is_some() => {
                 let Some(j) = kj.as_ref() else { return Err(MaliError::Defect(Defect::IrIndex)) };
                 if let Some(f) = j.nframes.checked_sub(1).and_then(|i| j.frames[i].as_ref()) {
                     if f.in_then && k - 1 != f.then.1 {
-                        return Err(MaliError::LoopVertex);
+                        return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                     }
                 }
                 k = j.end;
@@ -601,7 +601,7 @@ pub(super) fn walk<'s>(
                 match lane(w, src, 0) {
                     Val::Const(0) => k = at as usize,
                     Val::Const(_) => {}
-                    _ => return Err(MaliError::LoopVertex),
+                    _ => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
                 }
                 continue;
             }
@@ -613,7 +613,7 @@ pub(super) fn walk<'s>(
                 let VsLoop::Unroll { end, first, .. } = lp else { return Err(MaliError::Defect(Defect::IrIndex)) };
                 if vs.n - first > super::super::nir_fs::LOOP_UNROLL_LIMIT * super::super::nir_fs::MAX_UNROLL_ITERATIONS
                 {
-                    return Err(MaliError::LoopVertex);
+                    return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                 }
                 lp = VsLoop::None;
                 if nouter > 0 {
@@ -635,7 +635,7 @@ pub(super) fn walk<'s>(
                     VsLoop::Unroll { ref mut pass, .. } => {
                         *pass += 1;
                         if *pass > super::super::nir_fs::MAX_UNROLL_ITERATIONS {
-                            return Err(MaliError::LoopVertex);
+                            return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex });
                         }
                         k = begin as usize + 1;
                     }
@@ -789,7 +789,7 @@ pub(super) fn walk<'s>(
                     if slot == IoSlot::VertexId { super::super::ra::VERTEX_ID } else { super::super::ra::INSTANCE_ID };
                 out[0] = Val::Lane(vs.load(Kind::Preload { reg })?, 0);
             }
-            IrOp::LoadInput { .. } => return Err(MaliError::SpecialInput),
+            IrOp::LoadInput { .. } => return Err({ std::eprintln!("CFTRACE SpecialInput {}:{}", file!(), line!()); MaliError::SpecialInput }),
             IrOp::LoadUniform { dword_off, comps } => {
                 let (u, total) = uniform_of_stage(m, dword_off, true)?;
                 /* a struct's mediump matrix member, one an array or not:
@@ -806,7 +806,7 @@ pub(super) fn walk<'s>(
                  * way it has no reference */
                 let highp_arr = matrix_array(u).is_some() && !fp16_uniform(u, fp16) && !member;
                 if highp_arr && !vs_copied_to_medium(&vs, m, ValueId(id.0))? {
-                    return Err(MaliError::UniformArray);
+                    return Err({ std::eprintln!("CFTRACE UniformArray {}:{}", file!(), line!()); MaliError::UniformArray });
                 }
                 let float = matches!(u.gl_type as u32, GL_FLOAT | GL_FLOAT_VEC2 | GL_FLOAT_VEC3 | GL_FLOAT_VEC4);
                 vs.members16 |= member;
@@ -972,7 +972,7 @@ pub(super) fn walk<'s>(
                     }
                 }
             }
-            IrOp::LoadLocal { .. } | IrOp::StoreLocal { .. } => return Err(MaliError::IndexedLocal),
+            IrOp::LoadLocal { .. } | IrOp::StoreLocal { .. } => return Err({ std::eprintln!("CFTRACE IndexedLocal {}:{}", file!(), line!()); MaliError::IndexedLocal }),
             IrOp::StoreOutput { slot, src } => {
                 let mut lanes = [Val::Undef; 4];
                 for (i, t) in lanes.iter_mut().enumerate() {
@@ -1041,7 +1041,7 @@ pub(super) fn walk<'s>(
                         vs.note(Prod::PointSize);
                         point_size = Some(lanes[0]);
                     }
-                    _ => return Err(MaliError::FragOutput),
+                    _ => return Err({ std::eprintln!("CFTRACE FragOutput {}:{}", file!(), line!()); MaliError::FragOutput }),
                 }
             }
             /* a product or sum the front end classed mediump over a
@@ -1133,7 +1133,7 @@ pub(super) fn walk<'s>(
                         })
                     })
                 {
-                    return Err(MaliError::TexVertex);
+                    return Err({ std::eprintln!("CFTRACE TexVertex {}:{}", file!(), line!()); MaliError::TexVertex });
                 }
                 /* lanes an arm makes for every lane at once, at lane 0 */
                 let mut held = [Val::Undef; 4];
@@ -1167,7 +1167,7 @@ pub(super) fn walk<'s>(
                     if (0..2)
                         .any(|k| (0..width.max(1)).any(|i| half16(lane(w, s[k], i)) && !konst(lane(w, s[1 - k], i))))
                     {
-                        return Err(MaliError::ArithConstant);
+                        return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
                     }
                 }
                 /* a constant times a 16-bit product with a constant
@@ -1183,7 +1183,7 @@ pub(super) fn walk<'s>(
                     let konst = |v: Val| matches!(v, Val::Const(_));
                     if (0..2).any(|k| (0..width.max(1)).any(|i| konst(lane(w, s[k], i)) && cprod(lane(w, s[1 - k], i))))
                     {
-                        return Err(MaliError::ArithConstant);
+                        return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
                     }
                 }
                 /* `degrees`: Mesa's factor is the literal 57.29578
@@ -1258,7 +1258,7 @@ pub(super) fn walk<'s>(
                                 .iter()
                                 .any(|op| matches!(op, IrOp::Alu(AluOp::Fexp2, e) if e[0].val == ValueId(id.0)));
                         if (0..arity).any(|k| kernel(x(k))) && !pow_inner {
-                            return Err(MaliError::Arithmetic);
+                            return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
                         }
                         let pow = matches!(vs_alu_of(&vs, x(0)), Some((Alu::Fmul, [p, q, _]))
                             if vs.is_alu(p, Alu::Flog2) || vs.is_alu(q, Alu::Flog2));
@@ -1294,13 +1294,13 @@ pub(super) fn walk<'s>(
                                 .filter(|&i| xs[0][i] != Val::Undef)
                                 .all(|i| load(xs[0][i]).is_some() && load(xs[0][i]) == load(xs[0][0]))
                         {
-                            return Err(MaliError::Arithmetic);
+                            return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
                         }
                         if matches!(a, AluOp::Fsin | AluOp::Fcos | AluOp::Flog2 | AluOp::Fexp2)
                             && vs_alu_of(&vs, x(0)).is_some()
                             && !(a == AluOp::Fexp2 && pow)
                         {
-                            return Err(MaliError::Arithmetic);
+                            return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
                         }
                     }
                     /* a mediump sum or product of two constants: fp16 at
@@ -1456,7 +1456,7 @@ pub(super) fn walk<'s>(
                             if is_mat_term(m, &s)
                                 && [x(0), x(1)].iter().any(|v| matches!(v, Val::Const(F32_ONE | F32_MINUS_ONE))) =>
                         {
-                            return Err(MaliError::ArithConstant);
+                            return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
                         }
                         /* a mat3's or mat2's column has no lane past its rows
                          * (the front end's term is four lanes wide) */
@@ -1597,7 +1597,7 @@ pub(super) fn walk<'s>(
                         /* a step of `asin`, `acos`, `atan` or `atan(y, x)`
                          * ([`is_trig_ffma`], deqp_fmavs2_trig_*) */
                         AluOp::Ffma if is_trig_ffma(m, &s) => vs.alu(Alu::Ffma, x(0), x(1), x(2))?,
-                        AluOp::Ffma => return Err(MaliError::FusedMultiplyAdd),
+                        AluOp::Ffma => return Err({ std::eprintln!("CFTRACE FusedMultiplyAdd {}:{}", file!(), line!()); MaliError::FusedMultiplyAdd }),
                         AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4 if l == 0 => {
                             vs.note(Prod::Dot);
                             let n = match a {
@@ -1672,7 +1672,7 @@ pub(super) fn walk<'s>(
                             Val::Const(b) if (b as i32) > 0 && b.is_power_of_two() => {
                                 vs.alu(Alu::Iand, x(0), Val::Const(b - 1), Val::Undef)?
                             }
-                            _ => return Err(MaliError::IntValue),
+                            _ => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
                         },
                         /* logic and equality of two 16-bit masks: 16-bit
                          * ([`vs_mask_op16`]) */
@@ -1796,7 +1796,7 @@ pub(super) fn walk<'s>(
                                  * `FMA_RSCALE` factor of the `FEXP`
                                  * (deqp_foldvs_exact_pow2); not lowered */
                                 if vs.exact_build {
-                                    return Err(MaliError::AlgebraicForm);
+                                    return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm });
                                 }
                                 let (l, b) = if vs.is_alu(p, Alu::Flog2) { (p, q) } else { (q, p) };
                                 let base = vs_alu_of(&vs, l).map(|(_, s)| s[0]).unwrap_or(Val::Undef);
@@ -1816,7 +1816,7 @@ pub(super) fn walk<'s>(
                                 if matches!(b, Val::Const(c) if matches!(f32::from_bits(c), 1.0 | 3.0 | 4.0))
                                     || (two && (medium || vs.medium_build))
                                 {
-                                    return Err(MaliError::AlgebraicForm);
+                                    return Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm });
                                 }
                                 if two {
                                     vs.alu(Alu::Fmul, base, base, Val::Undef)?
@@ -1840,7 +1840,7 @@ pub(super) fn walk<'s>(
                             if held[l] == Val::Undef {
                                 let zero = Val::Const(F32_ZERO);
                                 if (0..lanes).any(|i| matches!(xs[0][i], Val::Const(_))) {
-                                    return Err(MaliError::Arithmetic);
+                                    return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
                                 }
                                 /* a lane past the operand's has none */
                                 let live = |i: usize| xs[0][i] != Val::Undef;
@@ -2169,7 +2169,7 @@ pub(super) fn walk<'s>(
                         },
                         /* `%` with a run-time divisor and the unsigned
                          * forms have no reference (ES 1.00 has neither) */
-                        AluOp::Udiv | AluOp::Umod | AluOp::Umin | AluOp::Umax => return Err(MaliError::IntValue),
+                        AluOp::Udiv | AluOp::Umod | AluOp::Umin | AluOp::Umax => return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }),
                         /* `log2`, `exp2`, `pow`, `exp` and `log` of constants:
                          * the GLSL front end folds the call with the C
                          * library at fp32 ([`super::super::nir_fs::libm_call`]), as
@@ -2196,7 +2196,7 @@ pub(super) fn walk<'s>(
                             if !plain(r) && m.lanes_of(ValueId(id.0)).is_some_and(|n| l >= usize::from(n)) {
                                 Val::Undef
                             } else if !plain(r) {
-                                return Err(MaliError::ConstantFold);
+                                return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
                             } else {
                                 vs.note_user(Prod::Folded);
                                 Val::Const(r)
@@ -2215,7 +2215,7 @@ pub(super) fn walk<'s>(
                             vs.note_user(Prod::Folded);
                             Val::Const(r)
                         }
-                        _ => return Err(MaliError::Arithmetic),
+                        _ => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
                     };
                 }
                 /* a mediump product built at 32 bits ([`Nir::medium32`]) */
@@ -2317,7 +2317,7 @@ pub(super) fn walk<'s>(
                     .copied()
                     .find(|&k| vs.nodes[k as usize].kind == kind && vs.nodes[k as usize].src == src);
                 let n = match seen {
-                    Some(k) if half && vs.nodes[k as usize].bits != 16 => return Err(MaliError::TexVertex),
+                    Some(k) if half && vs.nodes[k as usize].bits != 16 => return Err({ std::eprintln!("CFTRACE TexVertex {}:{}", file!(), line!()); MaliError::TexVertex }),
                     Some(k) => k,
                     None => vs.push_sized(kind, src, if half { 16 } else { 32 })?,
                 };
@@ -2325,9 +2325,9 @@ pub(super) fn walk<'s>(
                     *o = Val::Lane(n, c as u8);
                 }
             }
-            IrOp::Tex { .. } | IrOp::TexSize { .. } => return Err(MaliError::TexVertex),
+            IrOp::Tex { .. } | IrOp::TexSize { .. } => return Err({ std::eprintln!("CFTRACE TexVertex {}:{}", file!(), line!()); MaliError::TexVertex }),
             /* fragment only (the front end refuses it in a vertex shader) */
-            IrOp::Discard => return Err(MaliError::DiscardForm),
+            IrOp::Discard => return Err({ std::eprintln!("CFTRACE DiscardForm {}:{}", file!(), line!()); MaliError::DiscardForm }),
         }
         let origin = |origins: &[[u16; 4]], s: ir::Src, i: usize| {
             origins.get(s.val.0 as usize).map_or(0, |o| o[s.swizzle[i] as usize & 3])
@@ -2498,7 +2498,7 @@ pub(super) fn walk<'s>(
     let exact = m.outputs.iter().any(|o| o.is_invariant()) && !output_copies(m, true);
     let pragma = m.outputs.iter().any(|o| o.invariant == crate::shaderc::online::ir::Invariance::Pragma);
     if exact && pragma {
-        return Err(MaliError::Invariant);
+        return Err({ std::eprintln!("CFTRACE Invariant {}:{}", file!(), line!()); MaliError::Invariant });
     }
     /* the locations the output lanes read, whichever the fragment shader
      * reads ([`build`]) */
@@ -2617,13 +2617,13 @@ pub(super) fn walk<'s>(
         for v in outs {
             if let Val::Lane(n, _) | Val::Pair(n, _) = *v {
                 if vs.reads_node(n, |x, _| nested[..nnested].iter().any(|r| (r.0..r.1).contains(&x))) {
-                    return Err(MaliError::ControlFlow);
+                    return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
                 }
             }
         }
     }
     if p.contains(&Val::Undef) {
-        return Err(MaliError::PositionLane);
+        return Err({ std::eprintln!("CFTRACE PositionLane {}:{}", file!(), line!()); MaliError::PositionLane });
     }
     /* the varyings, laid out as Mesa's link does (nir_opt_varyings): it
      * propagates a constant lane into the fragment shader (sel_v_const: a
@@ -2701,7 +2701,7 @@ pub(super) fn walk<'s>(
             /* never written and so not stored ([`compact_layout`] over
              * the reads the undef lanes left out) */
             None if vs.masks[k] == 0 => continue,
-            None => return Err(MaliError::VaryingForm),
+            None => return Err({ std::eprintln!("CFTRACE VaryingForm {}:{}", file!(), line!()); MaliError::VaryingForm }),
         };
         let attr = |l: Val| match l {
             Val::Lane(id, c) => match vs.nodes[id as usize].kind {
@@ -2719,7 +2719,7 @@ pub(super) fn walk<'s>(
         for (c, l) in stored.map(|c| (c, lanes[c])) {
             let (mut flat, mut smooth) = (false, false);
             match l {
-                Val::Undef => return Err(MaliError::VaryingForm),
+                Val::Undef => return Err({ std::eprintln!("CFTRACE VaryingForm {}:{}", file!(), line!()); MaliError::VaryingForm }),
                 Val::Const(_) if phis & (1 << (v.location as usize * 4 + c)) != 0 => {
                     flat = true;
                     const_flat = true;
@@ -2744,7 +2744,7 @@ pub(super) fn walk<'s>(
                     nclasses += 1;
                     continue;
                 }
-                Val::Const(_) => return Err(MaliError::VaryingNotFromAttribute),
+                Val::Const(_) => return Err({ std::eprintln!("CFTRACE VaryingNotFromAttribute {}:{}", file!(), line!()); MaliError::VaryingNotFromAttribute }),
                 /* a convergent lane (`nir_vertex_divergence_analysis`: no
                  * attribute behind it) is promoted to flat, its store
                  * below: one behind a texture look-up (a `tex` is no
@@ -2797,7 +2797,7 @@ pub(super) fn walk<'s>(
             let key = (varying_origins[v.location as usize & (MAX_VARYINGS - 1)][c], l);
             let in_matrix = matrix & 1u64.checked_shl(u32::from(v.location) * 4 + c as u32).unwrap_or(0) != 0;
             if seen[..nseen].contains(&key) && !in_matrix {
-                return Err(MaliError::VaryingDuplicate);
+                return Err({ std::eprintln!("CFTRACE VaryingDuplicate {}:{}", file!(), line!()); MaliError::VaryingDuplicate });
             }
             seen[nseen] = key;
             nseen += 1;
@@ -2811,14 +2811,14 @@ pub(super) fn walk<'s>(
         }
     }
     if pair && const_flat && classes[..nclasses].iter().any(|l| !l.2) {
-        return Err(MaliError::VaryingNotFromAttribute);
+        return Err({ std::eprintln!("CFTRACE VaryingNotFromAttribute {}:{}", file!(), line!()); MaliError::VaryingNotFromAttribute });
     }
     /* the convergent lanes that take the interpolated vec4's free words:
      * stored as they are, no conversion */
     let mut words = [0u8; 4 * MAX_VARYINGS];
     let filled = fill(&classes[..nclasses], &mut words)?;
     if loop_flat != 0 && (loop_flat & !filled != 0 || phi_smooth) {
-        return Err(MaliError::VaryingNotFromAttribute);
+        return Err({ std::eprintln!("CFTRACE VaryingNotFromAttribute {}:{}", file!(), line!()); MaliError::VaryingNotFromAttribute });
     }
     for (&(loc, c, _), &w) in classes[..nclasses].iter().zip(&words) {
         if let Some(k) = vs.varyings[..vs.nvar].iter().position(|v| v.location == loc) {
@@ -2857,7 +2857,7 @@ pub(super) fn walk<'s>(
         _ => false,
     };
     if is_zero(p[3]) && !const_position {
-        return Err(MaliError::ConstantFold);
+        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
     }
     let mut w = p[3];
     let mut clamp_low = true;

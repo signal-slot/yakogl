@@ -98,7 +98,7 @@ impl<'s> Fs<'s> {
             /* `fmul(fneg(b2f(a)), b)` is `bcsel(a, fneg(b), 0.0)`
              * (nir_opt_algebraic.py:1696), a form no reference draws: refused
              * before the graph's `fmul(fneg(a), b)` rule rewrites it */
-            AluOp::Fmul if [x, y].iter().any(|v| self.is_neg_b2f(*v)) => Err(MaliError::AlgebraicForm),
+            AluOp::Fmul if [x, y].iter().any(|v| self.is_neg_b2f(*v)) => Err({ std::eprintln!("CFTRACE AlgebraicForm {}:{}", file!(), line!()); MaliError::AlgebraicForm }),
             /* a mediump shader's product of a constant and a boolean's float
              * (case 218's `32.0 * right`, `right = step(32.0, gl_FragCoord.x)`
              * a mediump local): both operands mediump, lower_precision lowers
@@ -456,9 +456,9 @@ impl<'s> Fs<'s> {
                  * with the sum it is read by, byte-equal to gm2_fclane_3's
                  * `vd.r * vd.r`); 1.0, 3.0 and 4.0 have no reference */
                 Some((a, b)) if f32::from_bits(b) == 2.0 => self.op32(Alu::Fmul, [a, a, u], at),
-                _ => Err(MaliError::Arithmetic),
+                _ => Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
             },
-            _ => Err(MaliError::Arithmetic),
+            _ => Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
         }
     }
 
@@ -813,7 +813,7 @@ impl<'s> Fs<'s> {
                     },
                     _ => None,
                 };
-                let Some((c0, x0, c1, y1)) = chain else { return Err(MaliError::ArithConstant) };
+                let Some((c0, x0, c1, y1)) = chain else { return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant }) };
                 inner[i] = self.op32(Alu::Ffma, [c0, x0, lane(0, i)], id)?;
                 outer[i] = (c1, y1);
             }
@@ -841,7 +841,7 @@ impl<'s> Fs<'s> {
                     let t = if x <= 0.0 { y } else { x.abs() };
                     let neg = y.min(1.0 / t) < 0.0;
                     if !nir::plain(r.to_bits()) || neg != r.is_sign_negative() {
-                        return Err(MaliError::ConstantFold);
+                        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
                     }
                     *o = Val::Const(r.abs().to_bits());
                 }
@@ -862,7 +862,7 @@ impl<'s> Fs<'s> {
             && !all_const
             && (0..w).any(|i| [lane(0, i), lane(1, i)].iter().any(|v| matches!(v, Val::Const(F32_ONE | F32_MINUS_ONE))))
         {
-            return Err(MaliError::ArithConstant);
+            return Err({ std::eprintln!("CFTRACE ArithConstant {}:{}", file!(), line!()); MaliError::ArithConstant });
         }
         /* `log2`, `exp2`, `pow`, `exp` and `log` of constants: the GLSL
          * front end folds the call with the C library at fp32
@@ -876,7 +876,7 @@ impl<'s> Fs<'s> {
                 let (f, x, y) = libm_call(m, a, srcs, vals, i).ok_or(MaliError::ConstantFold)?;
                 let r = mesa_fold::fold_glsl(f, x, y).to_bits();
                 if !nir::plain(r) {
-                    return Err(MaliError::ConstantFold);
+                    return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
                 }
                 *o = Val::Const(r);
             }
@@ -907,7 +907,7 @@ impl<'s> Fs<'s> {
                     let c = konst(i).ok_or(MaliError::Defect(Defect::IrIndex))?;
                     let r = mesa_fold::fold_glsl(mesa_fold::Libm::Atan, c, 0.0);
                     if !nir::plain(r.to_bits()) {
-                        return Err(MaliError::ConstantFold);
+                        return Err({ std::eprintln!("CFTRACE ConstantFold {}:{}", file!(), line!()); MaliError::ConstantFold });
                     }
                     *o = Val::Const(r.to_bits());
                 }
@@ -933,11 +933,11 @@ impl<'s> Fs<'s> {
         if a == AluOp::Idiv {
             let k = match lane(1, 0) {
                 Val::Const(d) if d > 1 && d.is_power_of_two() && d < 1 << 31 => d.trailing_zeros(),
-                _ => return Err(MaliError::Arithmetic),
+                _ => return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic }),
             };
             let n = (0..w).take_while(|&i| lane(0, i) != Val::Undef).count();
             if (0..n).any(|i| lane(1, i) != lane(1, 0)) {
-                return Err(MaliError::Arithmetic);
+                return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
             }
             let u = Val::Undef;
             let mut sign = [u; 4];

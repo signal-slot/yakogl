@@ -264,7 +264,7 @@ pub(super) fn conversion_order(
          * (gm2_cf_loop1_if_fs's `highp vec3 lv` beside two packed mediump
          * vec3s) have no reference */
         if bases.count_ones() > 1 && vectors && (f.prec.highp || f.mixed) {
-            return Err(MaliError::FsVaryingLoad);
+            return Err({ std::eprintln!("CFTRACE FsVaryingLoad {}:{}", file!(), line!()); MaliError::FsVaryingLoad });
         }
         /* (a slot with a matrix varying's lanes is converted at its load,
          * where `main` starts, the even lane low whichever variable is
@@ -458,7 +458,7 @@ pub(super) fn conversion_order(
         /* the same conversions; a tree's at the load, in Mesa's order */
         let same = nm == no && mesa[..nm].iter().all(|g| ours[..no].contains(g));
         if !same {
-            return Err(MaliError::FsVaryingLoad);
+            return Err({ std::eprintln!("CFTRACE FsVaryingLoad {}:{}", file!(), line!()); MaliError::FsVaryingLoad });
         }
         let mut n_at = 0;
         for g in mesa[..nm].iter().filter(|g| tree[k] & 1 << g.0 != 0) {

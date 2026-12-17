@@ -217,7 +217,7 @@ impl Nir<'_> {
     /// A node inserted into the order before position `k`; its id.
     pub(in super::super) fn insert_before(&mut self, k: usize, nd: NirNode) -> Result<u16, MaliError> {
         if self.n >= MAX_NODES {
-            return Err(MaliError::TooManyValues);
+            return Err({ std::eprintln!("CFTRACE TooManyValues {}:{}", file!(), line!()); MaliError::TooManyValues });
         }
         let id = self.n as u16;
         self.nodes[self.n] = nd;

@@ -194,7 +194,7 @@ pub(super) fn kept_whole(
                 && reads(&src[..arity])
                 && reached(id, nd.width)
         });
-        return if other { Err(MaliError::FsVaryingLoad) } else { Ok(false) };
+        return if other { Err({ std::eprintln!("CFTRACE FsVaryingLoad {}:{}", file!(), line!()); MaliError::FsVaryingLoad }) } else { Ok(false) };
     }
     let (mut fp32, mut unknown) = (false, false);
     for v in colour {
@@ -240,7 +240,7 @@ pub(super) fn kept_whole(
         }
     }
     match (unknown, fp32) {
-        (true, _) => Err(MaliError::FsVaryingLoad),
+        (true, _) => Err({ std::eprintln!("CFTRACE FsVaryingLoad {}:{}", file!(), line!()); MaliError::FsVaryingLoad }),
         (false, true) => Ok(false),
         /* a lowered colour: the lane keeps its varying whole through a
          * value whose `f2fmp` the link keeps, not through ones it undoes
@@ -490,11 +490,11 @@ pub fn layout(
                     && first.is_some_and(|z| z.gl_type == o.gl_type && z.components == 4)))
     };
     if !m.outputs.iter().all(target) {
-        return Err(MaliError::FragOutput);
+        return Err({ std::eprintln!("CFTRACE FragOutput {}:{}", file!(), line!()); MaliError::FragOutput });
     }
     let c = f.colour.ok_or(MaliError::NoColour)?;
     if c.contains(&Val::Undef) {
-        return Err(MaliError::ColourForm);
+        return Err({ std::eprintln!("CFTRACE ColourForm {}:{}", file!(), line!()); MaliError::ColourForm });
     }
     f.mat_col = 0;
     f.arr_el = 0;
@@ -517,7 +517,7 @@ pub fn layout(
         _ => false,
     };
     if !targets(f).all(|(_, t)| t.iter().all(leaf)) {
-        return Err(MaliError::FragOutput);
+        return Err({ std::eprintln!("CFTRACE FragOutput {}:{}", file!(), line!()); MaliError::FragOutput });
     }
     /* what the program reads: the colour's lanes, each `if`'s condition
      * and each discard's, and the fp16 bias of a look-up these read (no
@@ -547,7 +547,7 @@ pub fn layout(
      * are not lowered */
     if let Some(zw) = f.frag_zw {
         if (0..2).any(|k| c.iter().any(|&root| reaches(f, root, Val::Lane(zw, k)))) {
-            return Err(MaliError::SpecialInput);
+            return Err({ std::eprintln!("CFTRACE SpecialInput {}:{}", file!(), line!()); MaliError::SpecialInput });
         }
     }
     let mut read = [0u8; MAX_VARYINGS];
@@ -640,7 +640,7 @@ pub fn layout(
     for d in decls.clone() {
         /* a `flat` one is loaded `.src_flat32` (intbool_89_flatlast) */
         if d.interp != ir::INTERP_SMOOTH && d.interp != ir::INTERP_FLAT {
-            return Err(MaliError::Interpolation);
+            return Err({ std::eprintln!("CFTRACE Interpolation {}:{}", file!(), line!()); MaliError::Interpolation });
         }
     }
     /* (rank, location, components): a stable insertion by the vertex rank */
@@ -649,7 +649,7 @@ pub fn layout(
     for d in decls {
         let rank = order.map_or(0, |o| o.rank(d.location));
         if nd >= MAX_VARYINGS {
-            return Err(MaliError::VaryingLocation);
+            return Err({ std::eprintln!("CFTRACE VaryingLocation {}:{}", file!(), line!()); MaliError::VaryingLocation });
         }
         let at = by[..nd].iter().position(|x| x.0 > rank).unwrap_or(nd);
         by.copy_within(at..nd, at + 1);
@@ -779,7 +779,7 @@ pub fn layout(
     }
     let s = nclasses as u16;
     if declared_flat && smooth {
-        return Err(MaliError::VaryingNotFromAttribute);
+        return Err({ std::eprintln!("CFTRACE VaryingNotFromAttribute {}:{}", file!(), line!()); MaliError::VaryingNotFromAttribute });
     }
     /* the scalar slots from which the lanes are flat: every one with no
      * interpolated lane, else those past the interpolated vec4s the
@@ -813,7 +813,7 @@ pub fn layout(
     let z = FsVarying::new(FRAG_Z, 1, 0, f.fz_key);
     for v in slots[..nslots].iter().copied().chain(pcoord.then_some(pc)).chain(fz.then_some(z)) {
         if f.nvar >= MAX_VARYINGS {
-            return Err(MaliError::VaryingLocation);
+            return Err({ std::eprintln!("CFTRACE VaryingLocation {}:{}", file!(), line!()); MaliError::VaryingLocation });
         }
         /* equal first reads: the earlier slot first, or where only
          * compares read the slots, the slot the first compare reads first
@@ -851,7 +851,7 @@ pub fn layout(
              * which this walk does not: no form there yet */
             let mid = (x, y) == (1, 2) && !f.prec.highp;
             if k != k1 || !(matches!((x, y), (0, 1) | (2, 3)) || mid) {
-                return Err(MaliError::TexCoord);
+                return Err({ std::eprintln!("CFTRACE TexCoord {}:{}", file!(), line!()); MaliError::TexCoord });
             }
             f.look_ups[j].load = Some(k);
             f.look_ups[j].load_lane = x;

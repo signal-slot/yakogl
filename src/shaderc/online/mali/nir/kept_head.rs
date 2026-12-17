@@ -27,7 +27,7 @@ pub(super) fn vs_kept_head(
     c: Val,
     locals: &[[Val; 4]; MAX_LOCALS],
 ) -> Result<(), MaliError> {
-    let Val::Lane(n, 0) = c else { return Err(MaliError::LoopVertex) };
+    let Val::Lane(n, 0) = c else { return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }) };
     let nd = vs.nodes[n as usize];
     let inv = match nd.kind {
         Kind::Alu(Alu::Icmp(Cmpf::Lt)) => Alu::Icmp(Cmpf::Ge),
@@ -41,7 +41,7 @@ pub(super) fn vs_kept_head(
          * fragment walk's float tests */
         Kind::Alu(Alu::Fcmp(Cmpf::Lt)) => Alu::Fcmp(Cmpf::Ge),
         /* an unsigned or other float test has no vertex reference */
-        _ => return Err(MaliError::LoopVertex),
+        _ => return Err({ std::eprintln!("CFTRACE LoopVertex {}:{}", file!(), line!()); MaliError::LoopVertex }),
     };
     /* a 16-bit test (the fp16 counter's, [`vs_kept_cmp16`]) stays one:
      * `FCMP_OR.v2f16.ge.m1`, its mask OR-ed with the cap's as `.h0` */

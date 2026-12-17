@@ -148,7 +148,7 @@ pub fn push_ubo(
             continue;
         }
         if fau.available() < range[k] as usize {
-            return Err(MaliError::FauFull);
+            return Err({ std::eprintln!("CFTRACE FauFull {}:{}", file!(), line!()); MaliError::FauFull });
         }
         for c in 0..range[k] {
             let w = fau.emit(FauWord::Sysval(*sv, c))?;
@@ -207,7 +207,7 @@ pub fn push_ubo(
                 Idx::Ubo { base, comp } => {
                     let at = ubo_at.get(usize::from(base) + usize::from(comp)).copied().unwrap_or(u16::MAX);
                     if at == u16::MAX {
-                        return Err(MaliError::UboFallback);
+                        return Err({ std::eprintln!("CFTRACE UboFallback {}:{}", file!(), line!()); MaliError::UboFallback });
                     }
                     at
                 }
@@ -597,7 +597,7 @@ impl U64Table {
     fn insert(&mut self, key: u32, data: u32) -> Result<(), MaliError> {
         if self.entries >= HASH_SIZES[self.size_index].0 {
             if self.size_index + 1 >= HASH_SIZES.len() {
-                return Err(MaliError::TooManyConstants);
+                return Err({ std::eprintln!("CFTRACE TooManyConstants {}:{}", file!(), line!()); MaliError::TooManyConstants });
             }
             /* `_mesa_hash_table_rehash`: the old slots in order */
             let old = self.slots;
@@ -676,7 +676,7 @@ fn histogram(
                 Some(e) => e.1 += 1,
                 None => {
                     if *n >= values.len() {
-                        return Err(MaliError::TooManyConstants);
+                        return Err({ std::eprintln!("CFTRACE TooManyConstants {}:{}", file!(), line!()); MaliError::TooManyConstants });
                     }
                     values[*n] = (v, 1);
                     *n += 1;

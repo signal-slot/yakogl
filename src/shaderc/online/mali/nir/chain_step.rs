@@ -101,7 +101,7 @@ pub(super) fn vs_chain_step(
     let at = if let Some(l) = statement {
         if x0 == Val::Const(F32_ONE) {
             chains.iter_mut().filter(|c| c.stmt && c.key == l).for_each(|c| c.live = false);
-            let Some(free) = place(chains) else { return Err(MaliError::IntValue) };
+            let Some(free) = place(chains) else { return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }) };
             /* the product on the right, before its place can be taken */
             let right = expr_at(chains, s[1].val, x1).map(|c| {
                 chains[c].as_factor();
@@ -149,7 +149,7 @@ pub(super) fn vs_chain_step(
                 let free = chains.iter().position(|c| !c.live).or_else(|| {
                     (0..MAX_MASK_CHAINS).filter(|&i| !chains[i].stmt && Some(i) != right).min_by_key(|&i| chains[i].key)
                 });
-                let Some(free) = free else { return Err(MaliError::IntValue) };
+                let Some(free) = free else { return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }) };
                 chains[free] = c;
                 free
             }
@@ -219,11 +219,11 @@ pub(super) fn vs_chain_step(
         c.nprov = 0;
         c.nvalue = 0;
         chains[at] = c;
-        return if n > 3 || c.vector { Err(MaliError::IntValue) } else { Ok(None) };
+        return if n > 3 || c.vector { Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue }) } else { Ok(None) };
     };
     if c.pairwise {
         chains[at].live = false;
-        return Err(MaliError::IntValue);
+        return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
     }
     let (leaf, anchor) = (c.leaf, c.anchor);
     let n0 = vs.n;
@@ -253,7 +253,7 @@ pub(super) fn vs_chain_step(
             continue;
         }
         if c.nprov == c.prov.len() {
-            return Err(MaliError::IntValue);
+            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
         }
         c.prov[c.nprov] = id as u16;
         c.nprov += 1;

@@ -234,7 +234,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// refused.
     fn split_block_end(&mut self, b: BlockId) -> Result<BlockId, MaliError> {
         if self.block_ends_in_jump(b) {
-            return Err(MaliError::ControlFlow);
+            return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
         }
         let parent = self.cf(self.block(b).cf).parent;
         let new = self.block_create(parent)?;
@@ -299,7 +299,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `i` move to a new block in front.
     fn split_block_before_instr(&mut self, i: InstrId) -> Result<BlockId, MaliError> {
         if matches!(self.instr(i).kind, Kind::Phi) {
-            return Err(MaliError::ControlFlow);
+            return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow });
         }
         let block = self.instr(i).block;
         let new = self.split_block_beginning(block)?;
@@ -362,7 +362,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         let is_if = match self.cf(node).kind {
             CfKind::If { .. } => true,
             CfKind::Loop { .. } => false,
-            CfKind::Block(_) => return Err(MaliError::ControlFlow),
+            CfKind::Block(_) => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
         };
         let (before, after) = self.split_block_cursor(cursor)?;
         if let CfKind::If { cond, .. } = self.cf(node).kind {
@@ -492,7 +492,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                     _ => return Err(MaliError::Defect(super::Defect::IrIndex)),
                 }
             }
-            JumpKind::Continue | JumpKind::Goto | JumpKind::GotoIf => return Err(MaliError::ControlFlow),
+            JumpKind::Continue | JumpKind::Goto | JumpKind::GotoIf => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
         };
         for s in self.block(b).succ {
             if !s.is_none() {
@@ -535,10 +535,10 @@ impl<'r, 'a> Shader<'r, 'a> {
             let target = match self.cf(parent).kind {
                 CfKind::If { .. } => match self.cf(self.cf(parent).next).kind {
                     CfKind::Block(n) => n,
-                    _ => return Err(MaliError::ControlFlow),
+                    _ => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
                 },
                 CfKind::Loop { body, .. } => self.cf_tree_first(body.first),
-                CfKind::Block(_) => return Err(MaliError::ControlFlow),
+                CfKind::Block(_) => return Err({ std::eprintln!("CFTRACE ControlFlow {}:{}", file!(), line!()); MaliError::ControlFlow }),
             };
             self.link_blocks(b, target, BlockId::NONE)?;
             return self.insert_phi_undef(target, b);

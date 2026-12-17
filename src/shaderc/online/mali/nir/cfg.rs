@@ -19,7 +19,7 @@ impl<'s> Nir<'s> {
     /// an `if` it ends with); its index, after every block so far.
     pub(in super::super) fn new_block(&mut self, dom: u8) -> Result<u8, MaliError> {
         if self.nblocks as usize >= MAX_BLOCKS {
-            return Err(MaliError::BlockTableFull);
+            return Err({ std::eprintln!("CFTRACE BlockTableFull {}:{}", file!(), line!()); MaliError::BlockTableFull });
         }
         let b = self.nblocks;
         self.dom[b as usize] = dom;

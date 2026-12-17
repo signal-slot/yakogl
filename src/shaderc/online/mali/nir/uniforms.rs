@@ -45,7 +45,7 @@ pub fn uniform_of_stage<'m>(
         if array_element(u).is_some() || (vertex && matrix_array(u).is_some()) {
             return Ok((u, u.dwords));
         }
-        return Err(MaliError::UniformArray);
+        return Err({ std::eprintln!("CFTRACE UniformArray {}:{}", file!(), line!()); MaliError::UniformArray });
     }
     let comps = match u.gl_type as u32 {
         GL_FLOAT => 1,
@@ -70,7 +70,7 @@ pub fn uniform_of_stage<'m>(
         GL_INT_VEC3 | GL_UNSIGNED_INT_VEC3 => 3,
         /* intuni_intrt's `uvec4 u_v`, `.xyz` at `u2.w0` to `u3.w0` */
         GL_INT_VEC4 | GL_UNSIGNED_INT_VEC4 => 4,
-        _ => return Err(MaliError::UniformType),
+        _ => return Err({ std::eprintln!("CFTRACE UniformType {}:{}", file!(), line!()); MaliError::UniformType }),
     };
     Ok((u, comps))
 }
@@ -223,7 +223,7 @@ pub(in super::super) fn uniform_idx_at(
                 if uniform_of(m, dword).is_ok_and(|(i, _)| i.gl_type as u32 == GL_INT)));
         let shape = comps == 1 && matches!(u.gl_type as u32, GL_FLOAT | GL_INT);
         if !shape || u.array_len > 1 || u.dword_off != base_dw || !int_word {
-            return Err(MaliError::UniformIndexed);
+            return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
         }
         let src = [idx, Val::Undef, Val::Undef];
         return g.push_node(NirNode {
@@ -254,7 +254,7 @@ pub(in super::super) fn uniform_idx_at(
         _ => false,
     };
     if !shape || u.array_len <= 1 || u.dword_off != base_dw || !int_word {
-        return Err(MaliError::UniformIndexed);
+        return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
     }
     let src = [idx, Val::Undef, Val::Undef];
     g.push_node(NirNode { kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 }, src, bits: 32, width: 1 })
@@ -310,7 +310,7 @@ pub(in super::super) fn uniform_idx16(
         _ => false,
     };
     if !shape || u.array_len <= 1 || u.dword_off != base_dw || !int_word {
-        return Err(MaliError::UniformIndexed);
+        return Err({ std::eprintln!("CFTRACE UniformIndexed {}:{}", file!(), line!()); MaliError::UniformIndexed });
     }
     let src = [idx, Val::Undef, Val::Undef];
     g.push_node(NirNode { kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 }, src, bits: 16, width: 1 })

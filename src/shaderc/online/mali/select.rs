@@ -170,7 +170,7 @@ pub fn generic_layout(
     let mut n = 0;
     for (location, comps, gl_type) in decls {
         if n >= MAX_VARYINGS {
-            return Err(MaliError::VaryingLocation);
+            return Err({ std::eprintln!("CFTRACE VaryingLocation {}:{}", file!(), line!()); MaliError::VaryingLocation });
         }
         if !(1..=4).contains(&comps) {
             /* the front end's varyings are 1 to 4 components */
@@ -381,7 +381,7 @@ impl UboLayout {
     /// the frame: at most [`MAX_UBO_ROWS`] rows.
     pub fn kept(self) -> Result<UboLayout, MaliError> {
         if self.n > MAX_UBO_ROWS {
-            return Err(MaliError::UboRowsFull);
+            return Err({ std::eprintln!("CFTRACE UboRowsFull {}:{}", file!(), line!()); MaliError::UboRowsFull });
         }
         Ok(self)
     }
@@ -398,7 +398,7 @@ impl UboLayout {
 
     fn push(&mut self, dword: u16, comps: u16, halves: bool) -> Result<(), MaliError> {
         if self.n >= self.rows.len() {
-            return Err(MaliError::UboRowsFull);
+            return Err({ std::eprintln!("CFTRACE UboRowsFull {}:{}", file!(), line!()); MaliError::UboRowsFull });
         }
         let row = UboRow { dword, word: self.words, comps, halves };
         self.rows[self.n] = row;
@@ -651,7 +651,7 @@ impl UboLayout {
         for &(name, word, halves) in uniforms {
             if name == FB_WPOS_Y_TRANSFORM_NAME {
                 if halves || word < l.words {
-                    return Err(MaliError::UniformType);
+                    return Err({ std::eprintln!("CFTRACE UniformType {}:{}", file!(), line!()); MaliError::UniformType });
                 }
                 l.words = word;
                 l.push(super::nir_fs::FB_WPOS_Y_TRANSFORM, 4, false)?;
@@ -659,7 +659,7 @@ impl UboLayout {
             }
             let u = m.uniforms.iter().find(|u| u.name == name).ok_or(MaliError::UniformType)?;
             if u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK || word < l.words {
-                return Err(MaliError::UniformType);
+                return Err({ std::eprintln!("CFTRACE UniformType {}:{}", file!(), line!()); MaliError::UniformType });
             }
             let (_, comps) = super::nir_fs::uniform_extent(m, u.dword_off)?;
             l.words = word;
@@ -766,7 +766,7 @@ impl UboLayout {
                  * ([`UboLayout::push_uniform`]) */
                 GL_FLOAT_MAT2 => (4, true),
                 GL_FLOAT_MAT3 => (9, true),
-                _ => return Err(MaliError::FsUniform),
+                _ => return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform }),
             };
             /* a float uniform Mesa keeps fp32 (declared highp, a struct's
              * member, gl_DepthRange's): one word a component, read at 32
@@ -781,7 +781,7 @@ impl UboLayout {
                  * `FADD.f32 r0.h0, u2.w0, 0x0.neg`); a highp vector array
                  * has no reference */
                 if u.array_len > 1 && !u.name.contains('.') && u.gl_type as u32 != GL_FLOAT {
-                    return Err(MaliError::FsUniform);
+                    return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
                 }
                 false
             } else {
@@ -796,7 +796,7 @@ impl UboLayout {
                  * pass a u16; one of this shape is `u.dwords` long */
                 let (all, dwords) = (u32::from(n) * u32::from(cols), u32::from(u.dwords));
                 if dwords != all * u32::from(stride) && dwords != (all - 1) * u32::from(stride) + u32::from(rows) {
-                    return Err(MaliError::FsUniform);
+                    return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
                 }
                 for c in 0..n * cols {
                     l.push(u.dword_off + c * stride, rows, halves)?;

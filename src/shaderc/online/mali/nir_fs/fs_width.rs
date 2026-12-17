@@ -453,7 +453,7 @@ impl<'s> Fs<'s> {
         }
         let Val::Lane(n, _) = v else { return Err(MaliError::Defect(Defect::IrIndex)) };
         let Some(k) = self.nir.order[..self.nir.len].iter().position(|&x| x == n) else {
-            return Err(MaliError::IntValue);
+            return Err({ std::eprintln!("CFTRACE IntValue {}:{}", file!(), line!()); MaliError::IntValue });
         };
         let id = self.nir.insert_before(k + 1, nd)?;
         self.nir.block[id as usize] = self.nir.block[n as usize];
@@ -491,7 +491,7 @@ impl<'s> Fs<'s> {
         let lane_const = matches!((x, y), (Val::Lane(..), Val::Const(_)) | (Val::Const(_), Val::Lane(..)))
             && (self.is_f16(x) || self.is_f16(y));
         if !texels && !lane_const && (!self.is_f16(x) || !self.is_f16(y)) {
-            return Err(MaliError::FragCoordMediump);
+            return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump });
         }
         self.node16(Alu::Vec2, [x, y, Val::Undef], 2, at)
     }
@@ -563,7 +563,7 @@ impl<'s> Fs<'s> {
                         } else if v == y32 {
                             y16
                         } else {
-                            return Err(MaliError::FragCoordMediump);
+                            return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump });
                         }
                     }
                     v => v,
@@ -711,17 +711,17 @@ impl<'s> Fs<'s> {
                         continue;
                     }
                     if !(own(p) || own(q)) || !ok(p) || !ok(q) {
-                        return Err(MaliError::FragCoordMediump);
+                        return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump });
                     }
                     let v = self.vec16_of(p, q, true, at)?;
                     let kk = match (c, d) {
                         (Val::Const(a), Val::Const(b)) if a == b => Val::Const(a),
                         (Val::Const(_), Val::Const(_)) => self.node16(Alu::Vec2, [c, d, u], 2, at)?,
-                        (Val::Const(_), _) | (_, Val::Const(_)) => return Err(MaliError::FragCoordMediump),
+                        (Val::Const(_), _) | (_, Val::Const(_)) => return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump }),
                         /* a second look-up's texels are its words too
                          * (gm2_texcoord_4) */
                         _ if a == AluOp::Fadd => self.vec16_of(c, d, true, at)?,
-                        _ => return Err(MaliError::FragCoordMediump),
+                        _ => return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump }),
                     };
                     let Val::Lane(n, _) = self.node16(op, [v, kk, u], 2, at)? else {
                         return Err(MaliError::Defect(Defect::IrIndex));
@@ -772,11 +772,11 @@ impl<'s> Fs<'s> {
                     x.swap(0, 1);
                 }
                 if !self.texel16(x[0][0]) || !matches!(x[1][0], Val::Const(_)) {
-                    return Err(MaliError::FragCoordMediump);
+                    return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump });
                 }
                 out[0] = self.node16(Alu::Fmul, [x[0][0], x[1][0], u], 1, at)?;
             }
-            _ => return Err(MaliError::FragCoordMediump),
+            _ => return Err({ std::eprintln!("CFTRACE FragCoordMediump {}:{}", file!(), line!()); MaliError::FragCoordMediump }),
         }
         for i in w..lanes {
             out[i] = out[w - 1];

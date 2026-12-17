@@ -179,7 +179,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// rule 2).
     pub fn alu_create(&mut self, op: NirOp, srcs: &[AluSrc], comps: u8, bits: u8) -> Result<InstrId, MaliError> {
         if !op.is_reachable() {
-            return Err(MaliError::Arithmetic);
+            return Err({ std::eprintln!("CFTRACE Arithmetic {}:{}", file!(), line!()); MaliError::Arithmetic });
         }
         let i = self.instr_create(Kind::Alu { op, fp_math_ctrl: 0, nsw: false, nuw: false })?;
         for s in srcs {

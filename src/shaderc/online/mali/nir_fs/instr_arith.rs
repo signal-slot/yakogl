@@ -54,7 +54,7 @@ pub(super) fn instr_arith(
              * order is both): refused */
             let mixed = (0..2).any(|k| (0..w).all(|i| f.is_const(lane(vals, s[k], i), ident)));
             if a == AluOp::Fadd && mixed && !whole {
-                return Err(MaliError::FsVaryingLoad);
+                return Err({ std::eprintln!("CFTRACE FsVaryingLoad {}:{}", file!(), line!()); MaliError::FsVaryingLoad });
             }
             /* a pair of constant lanes of a vector constructor with a
              * computed lane, whose constants straddle a pair of the
@@ -169,7 +169,7 @@ pub(super) fn instr_arith(
                 }
             }
             if uncertain.iter().zip(&cut).any(|(&u, &c)| u && !c) {
-                return Err(MaliError::FsUniform);
+                return Err({ std::eprintln!("CFTRACE FsUniform {}:{}", file!(), line!()); MaliError::FsUniform });
             }
             let straddles = |pair: usize| straddles(pair) || cut[pair / 2];
             /* a product pair cut across a constructor's packed constant
