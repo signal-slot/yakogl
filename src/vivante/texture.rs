@@ -770,11 +770,12 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
         return -ENOMEM;
     }
     let samp_ctrl0 = samp_ctrl0_word(t, uwrap, vwrap, wwrap);
-    write_sampler(c, slot, samp_ctrl0, samp_ctrl1(t), desc_gpu as u32);
+    let lod_minmax = samp_lod_minmax_word(t);
+    write_sampler(c, slot, samp_ctrl0, samp_ctrl1(t), lod_minmax, desc_gpu as u32);
     /* the companion takes the same sampler state, written right after its
      * binding's, as Mesa writes it (etnaviv_texture_desc.c:499-513) */
     if let Some(y) = companion {
-        write_sampler(c, y, samp_ctrl0, samp_ctrl1(t), companion_gpu as u32);
+        write_sampler(c, y, samp_ctrl0, samp_ctrl1(t), lod_minmax, companion_gpu as u32);
     }
     0
 }
@@ -836,17 +837,56 @@ fn compares_depth(t: &GlesTextureBind) -> bool {
         )
 }
 
+/// SAMP_LOD_MINMAX for `t`: GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD
+/// (`GlesTextureBind::lod_range`, the sampler object's when one is bound,
+/// else the texture's) in the register's 5.8 fixed point, as Mesa's
+/// etnaviv builds it (etnaviv_texture_desc.c:86-123, Mesa 26.2.1):
+///
+/// - each value clamped to [-16, 15 + 255/256] and scaled by 256
+///   (`etna_lod_to_fixp58`), its low 16 bits in the field: 0xfff is the
+///   largest, which GL's default 1000 saturates to;
+/// - the minimum never below 0: Mesa's GL core stores
+///   `MAX2(param, 0.0f)` for MIN_LOD (main/samplerobj.c:702, texobj.c:385;
+///   "Gallium doesn't allow negative numbers"), so GL's default -1000 and
+///   every negative MIN_LOD are 0, which is what this register always held;
+/// - the maximum at least 4 (1/64 of a level) when the minifying and
+///   magnifying filters differ, compared as Mesa's unsigned `MAX2` does (a
+///   negative maximum, two's complement in 32 bits, stays what it is).
+///
+/// The range is relative to the base level, as GL's lambda is (ES 3.0.6
+/// 3.8.10.1): Mesa writes it unchanged beside the descriptor's
+/// BASELOD(first_level), and so does this ([`base_lod`]).
+///
+/// The bind already holds the values in 1/256 of a level
+/// (`GlesTextureBind::LOD_ONE`), rounded down, which is the field's own unit;
+/// Mesa truncates toward zero, which differs only for a negative maximum's
+/// last 1/256. A bind without `lod_set` (every ES 2.0 draw, and the back
+/// end's own draws from `GlesTextureBind::ZERO`) is GL's defaults: min 0,
+/// max 0xfff, the word this register held before it carried the range.
+fn samp_lod_minmax_word(t: &GlesTextureBind) -> u32 {
+    const FP58_MIN: i32 = -16 * 256;
+    let (min, max) = if t.lod_set == 0 {
+        (0, GC_SAMP_LOD_FP58_MAX)
+    } else {
+        let fp58 = |v: i16| i32::from(v).clamp(FP58_MIN, GC_SAMP_LOD_FP58_MAX as i32) as u32;
+        (fp58(t.min_lod.max(0)), fp58(t.max_lod))
+    };
+    let max_floor = if t.min_linear != t.linear_filter { 4 } else { 0 };
+    samp_lod_max(max.max(max_floor)) | samp_lod_min(min)
+}
+
 /// One slot's sampler registers and its descriptor address.
-fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, desc_gpu: u32) {
+fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, lod_minmax: u32, desc_gpu: u32) {
     c.state(nte_descriptor_tx_ctrl(slot), 0); /* no tile status */
     c.state(nte_descriptor_samp_ctrl0(slot), samp_ctrl0);
     c.state(nte_descriptor_samp_ctrl1(slot), samp_ctrl1);
     /*
-     * The sampler's own LOD range, which is GL_TEXTURE_MIN_LOD and
-     * GL_TEXTURE_MAX_LOD -- and ES 2.0 has no way to set either, so it is
-     * always 0 and the 1000 GL starts at, saturated to the field's 0xfff.
+     * The sampler's own LOD range, GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD
+     * ([`samp_lod_minmax_word`]); ES 2.0 has no way to set either, so there
+     * it is always 0 and the 1000 GL starts at, saturated to the field's
+     * 0xfff.
      *
-     * This used to hold the chain length instead, (levels - 1) << 8, on the
+     * This once held the chain length instead, (levels - 1) << 8, on the
      * reasoning that the LOD should not run past the last level. The last
      * level is already named by the descriptor's BASELOD, so that was a
      * second clamp on the same thing -- and it sat exactly on the LOD a
@@ -854,7 +894,7 @@ fn write_sampler(c: &mut GcCmd, slot: u32, samp_ctrl0: u32, samp_ctrl1: u32, des
      * fetched and level 2 could not. Mesa writes the sampler's range here and
      * nothing else.
      */
-    c.state(nte_descriptor_samp_lod_minmax(slot), samp_lod_max(GC_SAMP_LOD_FP58_MAX) | samp_lod_min(0));
+    c.state(nte_descriptor_samp_lod_minmax(slot), lod_minmax);
     c.state(nte_descriptor_samp_lod_bias(slot), 0);
     c.state(nte_descriptor_samp_anisotropy(slot), 0);
     write_desc_addr(c, slot, desc_gpu);
