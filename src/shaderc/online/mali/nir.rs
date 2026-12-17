@@ -72,6 +72,7 @@ mod alu16;
 mod alu16u;
 mod alu_sized;
 mod atan_vs;
+mod bs_reduce;
 mod build;
 mod cfg;
 mod chain16;
