@@ -615,6 +615,7 @@ pub(super) fn splat_rcp(f: &Fs<'_>, v: Val) -> bool {
 pub(super) fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x: u8, y: u8) -> Result<(), MaliError> {
     let in_order = |n: u8| matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
     let in_order = |n: u8| in_order(n) || halfswap_rest::uniform_dividend(pr, n);
+    let in_order = |n: u8| in_order(n) || halfswap::mated_dividend(f, pr, sa, sb, n);
     /* the reciprocal first and a sum second is the factored sum of a
      * matrix's columns over a float (`fadd(fmul(a, b), fmul(a, c))` is
      * `fmul(a, fadd(b, c))`, [`Fs::shared_factor`]): the columns' sums on
