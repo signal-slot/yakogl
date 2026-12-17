@@ -105,9 +105,10 @@ from the select arms of `vectorise` (`nir_fs/vectorise.rs`):
 
 So the production is **a select's mask that is the `iand` of two fp16
 compares**, in the condition of a flattened `if`. Its message is the generic
-FS_OPERAND text. The same stop is reached by gm2_celop_2, _3 and _4. On
-main, gm2_celop_1 (constant sides) compiles but differs from its reference;
-see below.
+FS_OPERAND text. The same stop is reached by gm2_celop_2, _3 and _4.
+gm2_celop_1 (constant sides) compiled but differed from its reference until
+rule 1 below landed (plan #508 cel-iand, `lane_tree.rs` `and_cmps`;
+`tests/mali_gm2_cel_operand.rs` pins it byte-equal).
 
 ### Mesa's listing
 

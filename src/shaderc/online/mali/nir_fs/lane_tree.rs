@@ -130,7 +130,22 @@ pub(super) fn plain_cmp(f: &Fs<'_>, m: Val) -> bool {
             _ => false,
         }
     }
-    matches!(f.alu_of(m), Some((Alu::Fcmp(_), [a, b, _])) if plain(f, a, 0) && plain(f, b, 0))
+    let one = |m: Val| matches!(f.alu_of(m), Some((Alu::Fcmp(_), [a, b, _])) if plain(f, a, 0) && plain(f, b, 0));
+    one(m) || and_cmps(f, m).is_some_and(|(a, b)| one(a) && one(b))
+}
+
+/// `m` is the 16-bit `&&` of two fp16 compares' masks, the condition `a &&
+/// b` of a flattened `if` (cel fs fea0's specular step): Some((`a`, `b`)),
+/// in the front end's order. Mesa keeps each compare and ands the masks,
+/// the first read through its low half (gm2_celop_1: `FCMP_OR.v2f16.lt.m1
+/// r1, 0x0, r1^.h00, 0x0`, `FCMP_OR.v2f16.lt.m1 r0, 0x34000000.h11, r0^.h00,
+/// 0x0`, then `LSHIFT_AND.v2i16 r0, r1^.h00, 0x0.b00, r0^`). [`plain_cmp`]
+/// still asks each compare to be plain on its own. An `iand` of another
+/// boolean, an `ior`, an `inot` or a nest of `&&`s has no reference here.
+pub(super) fn and_cmps(f: &Fs<'_>, m: Val) -> Option<(Val, Val)> {
+    let Some((Alu::Iand, [a, b, _])) = f.alu_of(m) else { return None };
+    let cmp = |v: Val| f.mask16(v) && matches!(f.alu_of(v), Some((Alu::Fcmp(_), _)));
+    (f.mask16(m) && cmp(a) && cmp(b)).then_some((a, b))
 }
 
 /// Lane `t`, fp16 arithmetic of constants and of `e`, a select of two
@@ -179,6 +194,16 @@ pub(super) fn mask_node(
     place: (u32, u8),
     ubo: &UboLayout,
 ) -> Result<u8, MaliError> {
+    /* the `&&` of two compares ([`and_cmps`]): both compares and the
+     * `iand` stand where the `iand` does (Mesa's `nir_move_comparisons`
+     * moves the compares down to the `iand`, which stays), the `&&`'s left
+     * compare the `LSHIFT_AND`'s `.h00` operand */
+    if let Some((a, b)) = and_cmps(f, m) {
+        let at = (f.key(m), place.1);
+        let x = mask_node(f, pr, a, at, ubo)?;
+        let y = mask_node(f, pr, b, at, ubo)?;
+        return lone_node(pr, P::Op(Alu::Iand, [x, y, 0]), at);
+    }
     let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err(MaliError::FsOperandForm) };
     let x = lane_tree(f, pr, s[0], place.1, ubo)?;
     let y = lane_tree(f, pr, s[1], place.1, ubo)?;
