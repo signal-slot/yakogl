@@ -74,6 +74,7 @@ mod alu32;
 mod alu_sized;
 mod atan_vs;
 mod bool_chain;
+mod bs_reduce;
 mod build;
 mod ceilsign16;
 mod cfg;
