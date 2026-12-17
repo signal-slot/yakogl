@@ -7,6 +7,9 @@
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+# Every case sees only the route variables it declares: the caller's
+# T6_CONSOLE, T6_HAND and T6_POWER (a lease-route session sets them) are dropped.
+unset T6_CONSOLE T6_HAND T6_POWER T6_LEASE_TRANSCRIPTS
 T=$(mktemp -d "${TMPDIR:-/tmp}/t6rows.XXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT
 fails=0
