@@ -459,3 +459,88 @@ is a forecast, not a proof:
   the fragment shader at compile time.
 - The references are drawn on the G610. Their G310 check is
   `g310-equiv-5`'s.
+
+## 7. FO1 is done: what the gate admits
+
+Plan #494, item `fix-fsopform-admit` (issue #28537). **HOST-ONLY**: the
+compare is `tests/mali_ref`'s against Mesa 26.2.1's words, and nothing ran
+on a board. Step FO1 is an admission rule with no new emission:
+`drawn_forms` (`nir_fs/admitted.rs`), added to the gate's `admitted` set
+in `select` (`nir_fs/selection.rs`). It reads the pair graph of the IR the
+compile was given: the shader's own for glCompileShader, and the one with
+the vertex shader's constant lanes folded in for the link's compile
+(`compile_fs_for_vs`). A production is taken only when **every** node of
+that form in that place has an admitted shape, so one other shape keeps
+the refusal for the whole colour.
+
+The forms admitted, each a colour word that no other operation reads:
+
+- **`Mk@AddA`** (shape MA): a varying's lane beside a constant
+  (`Leaf::Mk`), or a `vec2` of one one-lane operation and a varying's lane
+  (`Leaf::Pack`), first in a sum. The other operand is a varying's or a
+  uniform's pair in order, its negation, or a constant pair. A constant
+  pair must have two different halves, neither a zero. It stands in the
+  first word, or in both words with four different halves.
+- **`Mk@MulB`** (shape MB): the lane then the constant second in a
+  product. The first factor is a varying's or a uniform's pair in order,
+  or a constant pair when both words are such products and the four
+  constant halves differ. The reciprocals' `vec2` second in the product
+  with a lane alone (`float / vecN`) is admitted too.
+- **`Mk@NegSrc`** (shape NS): the lane beside a constant under an `fneg`
+  whose only reader is a fused product: the `fneg` is its first factor,
+  the second a constant pair of two different halves, the addend a
+  constant or a pair in order.
+- **`Splat@AddA`** (shape SA): a lane alone first in a sum with a
+  varying's pair read swapped, or with its negation, in both words
+  (`float + vec4`, `float - vec4`).
+
+`tests/mali_deqp_fsopform.rs` pins the references this makes byte-equal
+in `LOWERED`: `ma_rnd_expr3`, `ma_inter_25`, `mb_div_float_vec3`,
+`mb_div_float_vec4`, `ns_rnd_expr64`, `sa_add_float_vec4`, and the new
+`mb_cond4` (`shaders.random.conditionals.fragment.4`, drawn with
+`tools/mali/deqp_ref.sh --instrument shim`).
+
+What the rule leaves refused, and why:
+
+- **A shape whose words differ.** These keep the text until their own
+  step: a sum that another operation reads (FO2a's constant chains), a
+  constant pair with a zero half (Mesa drops `x + 0.0`), a second `vec2`
+  as the other operand (FO2b), more than one one-lane tree in the colour
+  (FO2b/FO2c), the lane of a load whose pair is read swapped, a `vec2` of
+  two slots under `fneg` (FO2d), and every `Op@AddB`, `Mk@FmaB`,
+  `Neg@FmaC` and `Const@NegSrc`.
+- **One constant vector with a repeated component.** Mesa's
+  `nir_opt_shrink_vectors` drops the repeated component of a `load_const`.
+  The second word's pair is then no aligned pair of it, and Mesa draws
+  that word's operation per lane. Measured on the shim:
+  `vec4(-0.25, -0.25, 0.0, 0.5) * vec4(d, -0.0, b, a)` gives
+  `FMA.v2f16 r0, 0x0, r0^.h11, 0x0.neg` for the lane alone, while
+  `vec4(0.0, -1.75, 0.5, 2.0) * vec4(d, -0.5, b, 3.0)` keeps both words as
+  `FMA.v2f16` of a `MKVEC`. The pair graph of one word does not show the
+  other word's constants once they are folded, so a constant pair is
+  admitted only where all four halves are seen and differ (a sum's first
+  word needs only its own two).
+- **A `combined` case whose `fragment` twin differs** (section 2's note
+  on twins). The two share one fragment source, so glCompileShader gives
+  the gate the same graph for both. The `fragment` twin's vertex shader
+  stores no constant lane, so that compile is its program and its words
+  differ. The `combined` twin would be byte-equal after the link's
+  compile, but it never gets there: the same graph is refused at
+  glCompileShader. The gate cannot tell them apart. Admitting these needs
+  the refusal to wait for the link (as `MaliShader::undef_inputs` does for
+  `ControlFlow`), which is outside the gate, or the `fragment` twin's own
+  step (FO2).
+- **The other way round.** `shaders.random.conditionals.fragment.4` is
+  byte-equal and admitted. Its `combined` twin shares the source, so it
+  now passes glCompileShader, and the link's compile has no operand form
+  left to refuse. Its words differ from Mesa's in one constant: the link
+  folds the varying to `-0.0` where Mesa has `0.0`. That is the signed
+  zero of `mali-deqp-negzero.md`, not an operand form.
+
+To measure a later step the same way: print `f.prods & !admitted` and
+`pr.nodes[..pr.n]` at the gate under `cfg(feature = "host-test")`
+(`bit = form * PLACES + place`), with `f.prec.consts.is_empty()` to tell
+the shader's own compile from the link's, and run
+`tests/mali_corpus_diff.rs` over the programs of a
+`tools/mali/deqp-host-measure.sh` run with their references from
+`tools/mali/corpus_diff.py --stage ref`. The print is not committed.

@@ -312,6 +312,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = admitted | zero_kept_products(f, &pr);
     let admitted = admitted | mod_floor::floor_products(&pr);
+    /* fsopform FO1: the operand forms this graph already draws with Mesa's
+     * words ([`drawn_forms`]) */
+    let admitted = admitted | drawn_forms(&pr, roots);
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }

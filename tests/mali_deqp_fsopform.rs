@@ -49,6 +49,21 @@ const LOWERED: &[&str] = &[
      * matrices folded at fp16, each product and sum rounded (nir_fs.rs
      * `walk_nodes`' `Ffma` arm of three constants). */
     "ob_matmul_const_mat4",
+    /* Plan #494 fix-fsopform-admit, step FO1: admission only
+     * (nir_fs/admitted.rs `drawn_forms`). The gate takes the operand forms
+     * whose pair graph the walk already draws with Mesa's words: a lane
+     * beside a constant first in a sum that is a colour word (`Mk@AddA`),
+     * second in such a product (`Mk@MulB`, the reciprocals' `vec2` of
+     * `float / vecN` too), under the fneg of a fused product's first
+     * factor (`Mk@NegSrc`), and a lane alone first in a sum with a swapped
+     * pair (`Splat@AddA`). */
+    "ma_inter_25",
+    "ma_rnd_expr3",
+    "mb_cond4",
+    "mb_div_float_vec3",
+    "mb_div_float_vec4",
+    "ns_rnd_expr64",
+    "sa_add_float_vec4",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -72,6 +87,7 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("mafma_rnd_exp9", 14),
     ("maob_rnd_cond40", 11),
     ("maob_rnd_expr1", 14),
+    ("mb_cond4", 12),
     ("mb_div_float_vec3", 19),
     ("mb_div_float_vec4", 21),
     ("mb_inter_45", 9),
@@ -184,10 +200,10 @@ fn if_inter_21() {
 }
 
 /// `fragment_ops.interaction.basic_shader.25`: production `Mk@AddA`: a
-/// `vec2` of halves of two words first in a sum; byte-equal with the gate
-/// off. Shape MA, step FO1 (`nir_fs.rs:15454`).
+/// `vec2` of halves of two words first in a sum, the sum a colour word and
+/// its other operand a uniform's pair: admitted by step FO1
+/// (`drawn_forms`). Shape MA.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ma_inter_25() {
     assert_matches("ma_inter_25");
 }
@@ -201,10 +217,10 @@ fn ma_inter_95() {
     assert_matches("ma_inter_95");
 }
 
-/// `shaders.random.basic_expression.fragment.3`: production `Mk@AddA`; byte-
-/// equal with the gate off. Shape MA, step FO1 (`nir_fs.rs:15454`).
+/// `shaders.random.basic_expression.fragment.3`: production `Mk@AddA`, the
+/// sum a colour word and its other operand a negated varying pair: admitted
+/// by step FO1 (`drawn_forms`). Shape MA.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ma_rnd_expr3() {
     assert_matches("ma_rnd_expr3");
 }
@@ -245,21 +261,31 @@ fn maob_rnd_expr1() {
     assert_matches("maob_rnd_expr1");
 }
 
+/// `shaders.random.conditionals.fragment.4`: `a * vec4(e, -1, d + c, b -
+/// 4.5)`: production `Mk@MulB`, the varying lane `e` then the constant -1.0
+/// second in the product of a colour word, the first factor the varying
+/// `a`'s pair in order (`MKVEC.v2i16 r0, r0^.h0, u2.w0.h0`, `FMA.v2f16 r0,
+/// r1^, r0^, 0x0.neg`): admitted by step FO1 (`drawn_forms`). Shape MB. The
+/// pair is the one a HOST-ONLY `tools/mali/deqp-host-measure.sh` run at
+/// 16648f458 logged (plan #494, fix-fsopform-admit).
+#[test]
+fn mb_cond4() {
+    assert_matches("mb_cond4");
+}
+
 /// `shaders.operator.binary_operator.div.mediump_float_vec3_fragment`:
 /// `float / vec3`: production `Mk@MulB` (the reciprocals' `vec2` second in
-/// the product); byte-equal with the gate off. Shape MB, step FO1
-/// (`nir_fs.rs:15454`).
+/// the product with the lane alone): admitted by step FO1 (`drawn_forms`).
+/// Shape MB.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mb_div_float_vec3() {
     assert_matches("mb_div_float_vec3");
 }
 
 /// `shaders.operator.binary_operator.div.mediump_float_vec4_fragment`:
-/// `float / vec4`: production `Mk@MulB`; byte-equal with the gate off. Shape
-/// MB, step FO1 (`nir_fs.rs:15454`).
+/// `float / vec4`: production `Mk@MulB`, admitted by step FO1
+/// (`drawn_forms`). Shape MB.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mb_div_float_vec4() {
     assert_matches("mb_div_float_vec4");
 }
@@ -336,10 +362,10 @@ fn ns_matsub_const_mat3() {
     assert_matches("ns_matsub_const_mat3");
 }
 
-/// `shaders.random.basic_expression.fragment.64`: production `Mk@NegSrc`;
-/// byte-equal with the gate off. Shape NS, step FO1 (`nir_fs.rs:15454`).
+/// `shaders.random.basic_expression.fragment.64`: production `Mk@NegSrc`,
+/// the fneg the first factor of a colour word's fused product: admitted by
+/// step FO1 (`drawn_forms`). Shape NS.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ns_rnd_expr64() {
     assert_matches("ns_rnd_expr64");
 }
@@ -373,10 +399,10 @@ fn ob_rnd_expr0() {
 }
 
 /// `shaders.operator.binary_operator.add.mediump_float_vec4_fragment`:
-/// `float + vec4`: production `Splat@AddA`; byte-equal with the gate off.
-/// Shape SA, step FO1 (`nir_fs.rs:15454`).
+/// `float + vec4`: production `Splat@AddA`, the other operand the varying's
+/// swapped pair in both colour words: admitted by step FO1 (`drawn_forms`).
+/// Shape SA.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn sa_add_float_vec4() {
     assert_matches("sa_add_float_vec4");
 }
