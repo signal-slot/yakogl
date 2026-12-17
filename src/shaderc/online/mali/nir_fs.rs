@@ -56,6 +56,7 @@ use crate::shaderc::online::mesa_fold;
 mod admitted;
 mod asincos;
 mod builtins;
+mod cmp_int;
 mod colnode;
 mod conversions;
 mod coords16;

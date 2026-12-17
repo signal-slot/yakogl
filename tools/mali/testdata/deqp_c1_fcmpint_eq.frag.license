@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The frag shader of a plan #494 item fix-c1-fcmpint pair, cut down from dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.91 (VK-GL-CTS 93bca01): a mediump varying compared with an int uniform's float, `j == float(l)` alone.

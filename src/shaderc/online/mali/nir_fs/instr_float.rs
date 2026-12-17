@@ -89,6 +89,7 @@ pub(super) fn instr_float(
                     for (k, v) in xy.iter_mut().enumerate() {
                         *v = match *v {
                             v if f.int_float(v) => v,
+                            v if cmp_int::lane32(f, v).is_some() => cmp_int::lane32(f, v).unwrap_or(v),
                             v if f.is_f16(v) && local(k) => f.widen_local(v)?,
                             /* a constant the link made of a vertex
                              * shader's constant varying, `atemp = a +
