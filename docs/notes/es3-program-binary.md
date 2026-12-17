@@ -153,7 +153,7 @@ All fields are little-endian at fixed offsets: 80 bytes, then the payload.
 | Offset | Bytes | Field |
 |---|---|---|
 | 0 | 4 | magic `YKPB` |
-| 4 | 2 | format version, 1 |
+| 4 | 2 | format version, 2 |
 | 6 | 2 | header bytes, 80 |
 | 8 | 4 | payload bytes |
 | 12 | 4 | GPU tag: `V3D4`, `PVRB`, `GC7K` or `MALI`, from the `gpu-*` feature |
@@ -186,10 +186,15 @@ The payload holds the link inputs, in order:
 ```
 u32 vs_bytes, vs source (no NUL, none inside)
 u32 fs_bytes, fs source (no NUL, none inside)
-u8  nbinds (<= MAX_ATTRIB_BINDS); per binding: u8 name_len (1..=31), name, u8 index (< MAX_VERTEX_ATTRIBS)
+u8  nbinds (<= MAX_ATTRIB_BINDS); per binding: u16 name_len (1..=65535), name, u8 index (< MAX_VERTEX_ATTRIBS)
 u32 tf_mode (the request's mode as stored: 0, INTERLEAVED_ATTRIBS or SEPARATE_ATTRIBS)
 u32 tf_count, u32 tf_bytes, tf names (NUL-separated; exactly tf_count NULs; the last byte a NUL)
 ```
+
+Version 2 (issue #29187) gave a binding name a u16 length. Version 1 had a
+u8 length of at most 31, the bytes a 32-byte `GlAttribBind::name` holds;
+since a bound name is kept whole on the heap, a binding name has no such
+limit. A version-1 binary is refused like any other version.
 
 The payload must end exactly at `payload bytes`. A short field, a count over
 its limit, an interior NUL or trailing bytes is a rejection like a header
@@ -228,9 +233,9 @@ same link with these inputs.
 4. Its cost: a load into a fresh process compiles again, so the load does not
    save "online compilation" (the purpose §2.12.4 names). That is allowed:
    the spec requires only that a binary loads under the same configuration
-   and then runs correctly. A later format version 2 may add per-back-end
+   and then runs correctly. A later format version may add per-back-end
    code as an optional section, with the sources kept as the fallback.
-   Version 1 does not.
+   Versions 1 and 2 do not.
 
 ### When the binary is made (decision)
 

@@ -31,8 +31,8 @@ pub fn map_key(map: &ShcAttribMap) -> [u8; SHC_MAX_DECLARED_ATTRIBS * 34 + 1] {
     k
 }
 
-/// The record key of `glsl` compiled with the zeroed varyings `zero` (their
-/// names, each with a NUL; `None` for none), the attribute map `map`, the
+/// The record key of `glsl` compiled with the zeroed varyings `zero` (the
+/// SHA-256 of their whole names, each with a NUL; `None` for none), the attribute map `map`, the
 /// facts, `fs_reads`: the bytes of the fragment shader's reads a program's
 /// vertex shader is built for (`None` for none), and `fs_moved`: the bytes
 /// of the fragment shader's expressions that vertex shader computes for it
@@ -40,7 +40,7 @@ pub fn map_key(map: &ShcAttribMap) -> [u8; SHC_MAX_DECLARED_ATTRIBS * 34 + 1] {
 #[allow(clippy::too_many_arguments)]
 pub fn record_key(
     glsl: &[u8],
-    zero: Option<&[u8]>,
+    zero: Option<[u8; 32]>,
     map: Option<&ShcAttribMap>,
     w_constant: bool,
     lod_key: LodKey,
@@ -58,7 +58,7 @@ pub fn record_key(
 #[allow(clippy::too_many_arguments)]
 pub fn record_key_of(
     source_sha: [u8; 32],
-    zero: Option<&[u8]>,
+    zero: Option<[u8; 32]>,
     map: Option<&ShcAttribMap>,
     w_constant: bool,
     lod_key: LodKey,
@@ -67,15 +67,16 @@ pub fn record_key_of(
     fs_moved: Option<&[u8]>,
 ) -> [u8; 32] {
     let mut sha = source_sha;
-    let mut chain = |extra: &[u8]| {
+    let mut chain_sha = |extra: [u8; 32]| {
         let mut both = [0u8; 64];
         both[..32].copy_from_slice(&sha);
-        both[32..].copy_from_slice(&sha256(extra));
+        both[32..].copy_from_slice(&extra);
         sha = sha256(&both);
     };
     if let Some(zero) = zero {
-        chain(zero);
+        chain_sha(zero);
     }
+    let mut chain = |extra: &[u8]| chain_sha(sha256(extra));
     if let Some(map) = map {
         chain(&map_key(map));
     }

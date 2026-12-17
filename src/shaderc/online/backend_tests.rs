@@ -520,6 +520,13 @@ fn a_shaders_block_table_is_kept_with_it_and_freed_with_it() {
     assert_eq!(store::keep_in_use(), before, "the table went with the record");
 }
 
+/// The whole name the record keeps beside uniform table row `k`, when the
+/// row's field cannot hold it (`ShcNames::uniforms`).
+#[cfg(not(feature = "report-es2"))] // its tests compile GLSL ES 3.00
+fn pooled(sh: &ShcShader, k: usize) -> Option<&'static str> {
+    crate::shaderc::ShcNames::find(crate::shaderc::long_names(sh).uniforms, k).map(|n| n.name)
+}
+
 /// A shader of ordinary names has no name pool: nothing was cut, so
 /// nothing is kept twice, and the record's keep footprint is the one it
 /// had before the pool existed.
@@ -532,10 +539,10 @@ fn a_shader_of_short_names_has_an_empty_name_pool() {
                    layout(std140) uniform Light { vec4 colour; } light;\nuniform vec4 tint;\n\
                    void main() { o = light.colour * tint; }";
     let sh = compile_out(SHC_STAGE_FRAGMENT, src);
-    assert!(base_of(&sh).expect("our record").names.is_empty(), "no row was cut");
+    assert!(crate::shaderc::long_names(&sh).uniforms.is_empty(), "no row was cut");
     for k in 0..sh.uniform_table().len() {
-        assert_eq!(pooled_uniform_name(&sh, k), None);
-        assert_eq!(uniform_name(&sh, k), crate::util::name_bytes(&sh.uniform_table()[k].name));
+        assert_eq!(pooled(&sh, k), None);
+        assert_eq!(crate::shaderc::uniform_row_name(&sh, k), crate::util::name_bytes(&sh.uniform_table()[k].name));
     }
     release(&sh);
 }
@@ -549,8 +556,7 @@ fn a_shader_of_short_names_has_an_empty_name_pool() {
 /// the pool goes back with the record.
 ///
 /// Revert check: resolve the member's row by the field alone again and
-/// `row` is `SHC_BLOCK_NO_ROW`; let the link read the field alone again
-/// and it refuses the stage with "64-byte name field".
+/// `row` is `SHC_BLOCK_NO_ROW`.
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
 fn a_block_member_row_the_field_cut_keeps_its_whole_name_and_links() {
@@ -575,9 +581,9 @@ fn a_block_member_row_the_field_cut_keeps_its_whole_name_and_links() {
     let row = sh.uniform_table()[k];
     assert_eq!(crate::util::name_bytes(&row.name), "a".repeat(63).as_bytes(), "the field holds 63 of them");
     let whole = std::format!("{instance}.uniformMember");
-    assert_eq!(pooled_uniform_name(&sh, k), Some(whole.as_str()), "the pool holds the whole name");
-    assert_eq!(uniform_name(&sh, k), whole.as_bytes());
-    assert_eq!(base_of(&sh).expect("our record").names.len(), 1, "and only that row");
+    assert_eq!(pooled(&sh, k), Some(whole.as_str()), "the pool holds the whole name");
+    assert_eq!(crate::shaderc::uniform_row_name(&sh, k), whole.as_bytes());
+    assert_eq!(crate::shaderc::long_names(&sh).uniforms.len(), 1, "and only that row");
     let vs = "#version 300 es\nlayout(location = 0) in vec4 p;\nvoid main() { gl_Position = p; }";
     let (rc, text, prog) = link(vs, sh);
     assert_eq!(rc, 0, "the link accepts the cut row of a block member: {text}");
@@ -614,8 +620,8 @@ fn two_cut_rows_of_one_prefix_each_find_their_own_row() {
         crate::util::name_bytes(&table[usize::from(ms[1].1)].name),
         "which the field cannot tell apart"
     );
-    assert_eq!(pooled_uniform_name(&sh, usize::from(ms[0].1)), Some(std::format!("{instance}.x").as_str()));
-    assert_eq!(pooled_uniform_name(&sh, usize::from(ms[1].1)), Some(std::format!("{instance}.y").as_str()));
+    assert_eq!(pooled(&sh, usize::from(ms[0].1)), Some(std::format!("{instance}.x").as_str()));
+    assert_eq!(pooled(&sh, usize::from(ms[1].1)), Some(std::format!("{instance}.y").as_str()));
     release(&sh);
 }
 
@@ -624,8 +630,8 @@ fn two_cut_rows_of_one_prefix_each_find_their_own_row() {
 /// and `glGetUniformLocation`'s names from the pool
 /// (`shaderc::uniform_row_name`), not from the field.
 ///
-/// Revert check: let the link accept a full field only for a block
-/// member's row again and it refuses the stage with "64-byte name field".
+/// Revert check: keep no whole name for a row whose field it fills
+/// (`keep_uniform_names`) and `pooled` is None.
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
 fn a_cut_default_block_uniform_keeps_its_whole_name_and_links() {
@@ -642,7 +648,7 @@ fn a_cut_default_block_uniform_keeps_its_whole_name_and_links() {
         .iter()
         .position(|u| crate::util::name_bytes(&u.name) == name.as_bytes())
         .expect("the row, whole at 63 of 64");
-    assert_eq!(pooled_uniform_name(&sh, k), Some(name.as_str()), "the pool says it is whole");
+    assert_eq!(pooled(&sh, k), Some(name.as_str()), "the pool says it is whole");
     assert!(crate::shaderc::uniform_blocks(&sh).members.is_empty(), "no block member fills it");
     let vs = "#version 300 es\nlayout(location = 0) in vec4 p;\nvoid main() { gl_Position = p; }";
     let (rc, text, fs) = link(vs, sh);
@@ -653,7 +659,7 @@ fn a_cut_default_block_uniform_keeps_its_whole_name_and_links() {
         .iter()
         .position(|u| crate::util::name_bytes(&u.name) == name.as_bytes())
         .expect("the linked row");
-    assert_eq!(uniform_name(&fs, k), name.as_bytes());
+    assert_eq!(crate::shaderc::uniform_row_name(&fs, k), name.as_bytes());
     release(&fs);
 }
 

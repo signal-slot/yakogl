@@ -29,12 +29,12 @@
 //! between two builds of the same shader, or one that disagrees with the
 //! location table built from the same rows.
 //!
-//! For the #47 name-pool flip this is the one invariant to hold on to: the
-//! POOL may be ordered however deduplicates best (sorted by name is fine, and
-//! is what makes a rebuild diff cleanly), because an entry reaches its name
-//! through an offset. The ROWS must stay where they are. Sorting rows by name
-//! while interning would silently renumber every `glGetActiveUniform` and
-//! `glGetActiveAttrib` index in the table.
+//! A name pool, should one ever intern these names, may be ordered however
+//! deduplicates best (sorted by name is fine, and is what makes a rebuild
+//! diff cleanly), because an entry reaches its name through an offset. The
+//! ROWS must stay where they are. Sorting rows by name while interning would
+//! silently renumber every `glGetActiveUniform` and `glGetActiveAttrib`
+//! index in the table.
 
 use crate::glsl::Uniform;
 use crate::glsl2usc::{Attrib, Shader, Varying};
@@ -50,9 +50,22 @@ fn fit<T: TryFrom<i64>>(v: i64, what: &str, shader: &str) -> R<T> {
     T::try_from(v).map_err(|_| Error::Fatal(format!("{shader}: {what} = {v} does not fit its shc_shader field")))
 }
 
-/// A NUL-padded name field (the library's own `cname`, truncating to N-1).
-fn name_field<const N: usize>(s: &str) -> [c_char; N] {
-    cname::<N>(s)
+/// A NUL-padded name field (the library's own `cname`), refusing a name the
+/// field cannot hold whole: N-1 bytes or more. A table shader has no record
+/// to keep a longer name beside it (`ShcNames`), and the library reads a
+/// field with no record as the whole name (`shaderc::varying_name`), so a
+/// name that fills the field is refused here, where the whole name still
+/// exists.
+fn name_field<const N: usize>(s: &str, sh: &str) -> R<[c_char; N]> {
+    if s.len() + 1 >= N {
+        return Err(Error::Fatal(format!(
+            "{sh}: the name {} has {} bytes; its {N}-byte field holds {} whole",
+            py::repr(s),
+            s.len(),
+            N - 2
+        )));
+    }
+    Ok(cname::<N>(s))
 }
 
 fn varying(v: &Varying, sh: &str) -> R<ShcVarying> {
@@ -61,7 +74,7 @@ fn varying(v: &Varying, sh: &str) -> R<ShcVarying> {
         components: fit(v.components, "varying components", sh)?,
         interp: fit(v.interp, "varying interp", sh)?,
         vtxout_off: fit(v.vtxout_off, "varying vtxout_off", sh)?,
-        name: name_field(&v.name),
+        name: name_field(&v.name, sh)?,
     })
 }
 
@@ -71,14 +84,14 @@ fn attrib(a: &Attrib, sh: &str) -> R<ShcAttrib> {
         components: fit(a.components, "attrib components", sh)?,
         vi_reg: fit(a.vi_reg, "attrib vi_reg", sh)?,
         format: fit(a.format, "attrib format", sh)?,
-        name: name_field(&a.name),
+        name: name_field(&a.name, sh)?,
         gl_type: fit(a.gl_type, "attrib gl_type", sh)?,
     })
 }
 
 fn uniform(u: &Uniform, sh: &str) -> R<ShcUniform> {
     Ok(ShcUniform {
-        name: name_field(&u.name),
+        name: name_field(&u.name, sh)?,
         dword_off: fit(u.dword_off, "uniform dword_off", sh)?,
         dwords: fit(u.dwords, "uniform dwords", sh)?,
         gl_type: fit(u.gl_type, "uniform gl_type", sh)?,
@@ -459,7 +472,7 @@ mod tests {
     /// order because `build_locations` and `active_uniform_nth` walk them in
     /// that order to number `glGetActiveUniform`. See the module comment.
     ///
-    /// The #47 name pool may be sorted however it likes; if interning ever
+    /// A name pool may be sorted however it likes; if interning ever
     /// reorders these rows instead, this test is what says so.
     #[test]
     fn attribs_sort_by_location_and_uniforms_keep_the_front_ends_order() {
@@ -482,6 +495,30 @@ mod tests {
             ["u_mvp", "u_alpha", "u_colour"],
             "uniform rows keep the order the front end produced -- sorting them would renumber glGetActiveUniform"
         );
+    }
+
+    /// A table shader has no record to keep a long name beside it, so the
+    /// emitter refuses a name its field cannot hold whole (31 bytes of 32,
+    /// 63 of 64) instead of writing a cut one; one byte shorter is written.
+    #[test]
+    fn a_name_that_fills_its_field_is_refused() {
+        let attrib = |name: &str| {
+            let mut sh = Shader::new("vs");
+            sh.name = "long".into();
+            sh.attribs = vec![a(name, 0)];
+            build(&sh).map(|_| ())
+        };
+        assert!(attrib(&"a".repeat(30)).is_ok(), "30 bytes fit a 32-byte field whole");
+        let e = attrib(&"a".repeat(31)).expect_err("31 bytes fill it");
+        assert!(format!("{e:?}").contains("32-byte field"), "{e:?}");
+        let uniform = |name: &str| {
+            let mut sh = Shader::new("vs");
+            sh.name = "long".into();
+            sh.uniforms = vec![u(name, 0)];
+            build(&sh).map(|_| ())
+        };
+        assert!(uniform(&"u".repeat(62)).is_ok());
+        assert!(uniform(&"u".repeat(63)).is_err(), "63 bytes fill a 64-byte field");
     }
 
     #[test]

@@ -428,6 +428,20 @@ pub fn assemble_from_ir_with(
     members: &[(u16, u16)],
     opts: select::SelectOptions,
 ) -> Result<ShcShader, CompileError> {
+    assemble_from_ir_named(m, scratch, uniforms, front_flipped, members, opts).map(|(sh, _)| sh)
+}
+
+/// [`assemble_from_ir_with`], with the whole names of the rows it wrote,
+/// in `scratch` ([`RowNames`]).
+#[cfg(feature = "gpu-vivante")]
+pub fn assemble_from_ir_named<'s>(
+    m: &ir::Module<'_>,
+    scratch: &Arena<'s>,
+    uniforms: &[crate::shaderc::ShcUniform],
+    front_flipped: bool,
+    members: &[(u16, u16)],
+    opts: select::SelectOptions,
+) -> Result<Named<'s>, CompileError> {
     let sel = select::select_with(m, scratch, front_flipped, members, opts)?;
 
     /* The stage, because the fragment file's r0 is gl_FragCoord whether the
@@ -610,11 +624,11 @@ pub fn assemble_from_ir_with(
          * and a compiler picking them freshly is an unmeasured change to a
          * word nobody can check. Zero is what the M3 shaders carry. */
     };
-    let mut sh = abi::assemble(&p, uniforms, m.uniform_dwords)?;
+    let (mut sh, names) = abi::assemble_named(&p, uniforms, m.uniform_dwords)?;
     /* The flag the PowerVR program carries for the same fact, so a reader of
      * the program need not know which GPU's fields to look at. */
     sh.writes_depth = u8::from(sel.ps_depth_out_reg.is_some());
-    Ok(sh)
+    Ok((sh, names.copied_into(scratch)?))
 }
 
 /// Every OUTPUT register the ABI pins for this shader: these must hold their
@@ -656,28 +670,163 @@ pub fn compile(
 /// What a compile's reflection says that `ShcShader` does not carry, in the
 /// compile's scratch: the uniform-block table (`reflect::block_table`), the
 /// uniform rows (the vertex stage's and the fragment stage's; one of them
-/// empty for a one-stage compile) and the fragment outputs. The online back
-/// end copies what it needs into the keep record next to the shader
-/// (`backend::keep_blocks`).
+/// empty for a one-stage compile), the fragment outputs, and the whole names
+/// of the rows the back end wrote into the shader's fixed name fields
+/// ([`RowNames`]). The online back end copies what it needs into the keep
+/// record next to the shader (`backend::keep_blocks`).
 #[derive(Clone, Copy)]
 pub struct Blocks<'s> {
     pub blocks: &'s [super::reflect::BlockDesc<'s>],
     pub members: &'s [super::reflect::BlockMember<'s>],
     pub rows: [&'s [super::reflect::UniformRow<'s>]; 2],
+    /// Which of `rows` the shader's uniform table was made from: the stage
+    /// whose record it is (0), or for a V3D program the fragment stage (1).
+    /// A table row's whole name is that stage's reflection row's.
+    pub table: usize,
     /// The fragment stage's outputs (empty for a vertex shader).
     pub outputs: &'s [super::reflect::OutputRow<'s>],
+    /// The source's vertex attributes, in declaration order (empty for a
+    /// fragment shader): what an attribute row's declaration index
+    /// (`ShcLongName::decl`) counts.
+    pub attribs: &'s [super::reflect::AttribRow<'s>],
+    /// The whole names of the io rows the back end wrote.
+    pub io: RowNames<'s>,
 }
 
 impl<'s> Blocks<'s> {
     /// One stage's.
     pub fn of(r: &super::reflect::Reflection<'s>) -> Blocks<'s> {
-        Blocks { blocks: r.blocks, members: r.block_members, rows: [r.uniforms, &[]], outputs: r.outputs }
+        Blocks {
+            blocks: r.blocks,
+            members: r.block_members,
+            rows: [r.uniforms, &[]],
+            table: 0,
+            outputs: r.outputs,
+            attribs: r.attribs,
+            io: RowNames::NONE,
+        }
     }
 
     /// A program's (the V3D builds one stage-pair's code at link): the
-    /// fragment stage's blocks and outputs, both stages' uniform rows.
+    /// fragment stage's blocks and outputs, both stages' uniform rows, the
+    /// table the fragment stage's.
     pub fn of_program(vs: &super::reflect::Reflection<'s>, fs: &super::reflect::Reflection<'s>) -> Blocks<'s> {
-        Blocks { blocks: fs.blocks, members: fs.block_members, rows: [vs.uniforms, fs.uniforms], outputs: fs.outputs }
+        Blocks {
+            blocks: fs.blocks,
+            members: fs.block_members,
+            rows: [vs.uniforms, fs.uniforms],
+            table: 1,
+            outputs: fs.outputs,
+            attribs: &[],
+            io: RowNames::NONE,
+        }
+    }
+
+    /// These, with the whole names of the io rows the back end wrote.
+    pub fn named(self, io: RowNames<'s>) -> Blocks<'s> {
+        Blocks { io, ..self }
+    }
+
+    /// These, for a vertex shader compiled with the link's attribute map,
+    /// whose reflection rows the map moved and thinned: `attribs` are the
+    /// source's declarations ([`Blocks::attribs`]).
+    pub fn declared_as(self, attribs: &'s [super::reflect::AttribRow<'s>]) -> Blocks<'s> {
+        Blocks { attribs, ..self }
+    }
+}
+
+/// The whole names of the io rows a back end wrote into a compiled
+/// shader's fixed 32-byte name fields, row for row: `varyings[i]` names
+/// `ShcShader::varyings[i]`, and so on. A field holds 31 bytes of a name
+/// (`util::set_name`); the name itself is kept here, in the compile's
+/// scratch, and the online back end keeps each one the field could not
+/// hold in the record (`backend::keep_blocks`, `ShcNames`). Every writer of
+/// a name field writes it through [`RowNames::put`], so the two cannot
+/// disagree.
+#[derive(Clone, Copy)]
+pub struct RowNames<'s> {
+    pub varyings: [&'s str; 16],
+    pub attribs: [&'s str; 16],
+    /// `ShcShader::declared`'s rows (a vertex shader whose layout waits for
+    /// the link).
+    pub declared: [&'s str; crate::shaderc::SHC_MAX_DECLARED_ATTRIBS],
+    /// GC7000: `ShcViv::in_` and `ShcViv::out`.
+    pub viv_in: [&'s str; crate::shaderc::SHC_VIV_MAX_IO],
+    pub viv_out: [&'s str; crate::shaderc::SHC_VIV_MAX_IO],
+}
+
+/// A record and the whole names of the rows its back end wrote
+/// ([`RowNames`]): what the online back end keeps.
+pub type Named<'s> = (ShcShader, RowNames<'s>);
+
+/// Which of a [`RowNames`]'s lists a row is in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RowKind {
+    Varying,
+    Attrib,
+    Declared,
+    VivIn,
+    VivOut,
+}
+
+impl<'s> RowNames<'s> {
+    pub const NONE: RowNames<'static> = RowNames {
+        varyings: [""; 16],
+        attribs: [""; 16],
+        declared: [""; crate::shaderc::SHC_MAX_DECLARED_ATTRIBS],
+        viv_in: [""; crate::shaderc::SHC_VIV_MAX_IO],
+        viv_out: [""; crate::shaderc::SHC_VIV_MAX_IO],
+    };
+
+    /// The list of `kind`.
+    pub fn list(&self, kind: RowKind) -> &[&'s str] {
+        match kind {
+            RowKind::Varying => &self.varyings,
+            RowKind::Attrib => &self.attribs,
+            RowKind::Declared => &self.declared,
+            RowKind::VivIn => &self.viv_in,
+            RowKind::VivOut => &self.viv_out,
+        }
+    }
+
+    /// The same names, copied into `a`: a back end whose rows borrow a
+    /// shorter-lived view of the compile's scratch hands them on with the
+    /// compile's own lifetime.
+    pub fn copied_into<'t>(&self, a: &Arena<'t>) -> Result<RowNames<'t>, ArenaError> {
+        let mut out = RowNames::NONE;
+        for kind in [RowKind::Varying, RowKind::Attrib, RowKind::Declared, RowKind::VivIn, RowKind::VivOut] {
+            let src = self.list(kind);
+            let dst: &mut [&'t str] = match kind {
+                RowKind::Varying => &mut out.varyings,
+                RowKind::Attrib => &mut out.attribs,
+                RowKind::Declared => &mut out.declared,
+                RowKind::VivIn => &mut out.viv_in,
+                RowKind::VivOut => &mut out.viv_out,
+            };
+            for (d, s) in dst.iter_mut().zip(src) {
+                if !s.is_empty() {
+                    *d = a.alloc_str(s)?;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Write `name` into a row's C name field (cut to what it holds, the
+    /// field's C view) and keep it whole as row `row` of `kind`. A row past
+    /// the list is a writer's own bound to check first; it is ignored here.
+    pub fn put(&mut self, kind: RowKind, row: usize, field: &mut [core::ffi::c_char], name: &'s str) {
+        crate::util::set_name(field, name.as_bytes());
+        let list: &mut [&'s str] = match kind {
+            RowKind::Varying => &mut self.varyings,
+            RowKind::Attrib => &mut self.attribs,
+            RowKind::Declared => &mut self.declared,
+            RowKind::VivIn => &mut self.viv_in,
+            RowKind::VivOut => &mut self.viv_out,
+        };
+        if let Some(slot) = list.get_mut(row) {
+            *slot = name;
+        }
     }
 }
 
@@ -934,7 +1083,9 @@ fn compile_vivante<'s>(
             let (m, _) =
                 super::powervr::abi::with_attrib_map(scratch, &lowered.module, lowered.reflection.attribs, map)
                     .map_err(attrib)?;
-            return assemble_from_ir_blocks(m, scratch, uniforms, false, &members[..n]).map(|sh| (sh, blocks));
+            let opts = select::SelectOptions::now();
+            let (sh, names) = assemble_from_ir_named(m, scratch, uniforms, false, &members[..n], opts)?;
+            return Ok((sh, blocks.named(names)));
         }
         /* More attribute locations declared than the front end has vertex
          * elements (16; a matrix takes one a column): which of them alias is
@@ -951,15 +1102,18 @@ fn compile_vivante<'s>(
             .map(|r| u32::from(super::powervr::abi::matrix_columns(r.gl_type).unwrap_or(1)))
             .sum();
         if locations > crate::shaderc::SHC_VIV_MAX_ATTRIB_LOCATIONS {
-            return Ok((deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, attrib)?, blocks));
+            let (sh, names) = deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, attrib)?;
+            return Ok((sh, blocks.named(names)));
         }
     }
     let _ = keep;
-    let mut sh = assemble_from_ir_blocks(&lowered.module, scratch, uniforms, front_flipped, &members[..n])?;
+    let opts = select::SelectOptions::now();
+    let (mut sh, names) =
+        assemble_from_ir_named(&lowered.module, scratch, uniforms, front_flipped, &members[..n], opts)?;
     /* Says the draw has to pick between the two senses (the GL core asks for
      * the variant only for a shader that says so). */
     sh.reads_front_facing = u8::from(stage == crate::shaderc::SHC_STAGE_FRAGMENT && lowered.module.uses_front_facing);
-    Ok((sh, blocks))
+    Ok((sh, blocks.named(names)))
 }
 
 /// The V3D build: one stage compiles to its reflection and no code; the
@@ -1012,11 +1166,12 @@ pub fn compile_linked_blocks<'s>(
             .sum();
         if locations > crate::shaderc::SHC_V3D_MAX_ATTRIB_LOCATIONS {
             let attrib = |e| CompileError::BackEnd(BackEndError::Attrib(e));
-            return Ok((deferred_vertex(&l.module, l.reflection.attribs, keep, attrib)?, blocks));
+            let (sh, names) = deferred_vertex(&l.module, l.reflection.attribs, keep, attrib)?;
+            return Ok((sh, blocks.named(names)));
         }
     }
-    let sh = super::v3d_abi::stage_shader(stage, &l.module, &l.reflection, scratch, keep)?;
-    Ok((sh, blocks))
+    let (sh, names) = super::v3d_abi::stage_shader_named(stage, &l.module, &l.reflection, scratch, keep)?;
+    Ok((sh, blocks.named(names)))
 }
 
 /// A vertex shader's front end run with the attribute locations the link
@@ -1029,16 +1184,20 @@ fn lower_vertex_mapped<'a>(
     glsl: &[u8],
     map: Option<&crate::shaderc::ShcAttribMap>,
     scratch: &'a Arena<'a>,
-) -> Result<super::lower::Lowered<'a>, CompileError> {
+) -> Result<(super::lower::Lowered<'a>, &'a [super::reflect::AttribRow<'a>]), CompileError> {
     let l = lower_source(crate::shaderc::SHC_STAGE_VERTEX, glsl, &[], scratch)?;
+    /* the source's declarations, before the map moves and drops rows */
+    let declared = l.reflection.attribs;
     let Some(map) = map else {
-        return Ok(l);
+        return Ok((l, declared));
     };
     let super::lower::Lowered { module, reflection } = l;
     let module = scratch.alloc_copy(core::slice::from_ref(&module))?;
     let (m, rows) = super::powervr::abi::with_attrib_map(scratch, &module[0], reflection.attribs, map)
         .map_err(|e| CompileError::BackEnd(BackEndError::Attrib(e)))?;
-    Ok(super::lower::Lowered { module: *m, reflection: super::reflect::Reflection { attribs: rows, ..reflection } })
+    let mapped =
+        super::lower::Lowered { module: *m, reflection: super::reflect::Reflection { attribs: rows, ..reflection } };
+    Ok((mapped, declared))
 }
 
 /// A vertex shader compiled with the attribute locations the link decided
@@ -1053,9 +1212,10 @@ pub fn compile_vs_mapped_blocks<'s>(
     scratch: &'s Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    let l = lower_vertex_mapped(glsl, Some(map), scratch)?;
-    let sh = super::v3d_abi::stage_shader(crate::shaderc::SHC_STAGE_VERTEX, &l.module, &l.reflection, scratch, keep)?;
-    Ok((sh, Blocks::of(&l.reflection)))
+    let (l, declared) = lower_vertex_mapped(glsl, Some(map), scratch)?;
+    let (sh, names) =
+        super::v3d_abi::stage_shader_named(crate::shaderc::SHC_STAGE_VERTEX, &l.module, &l.reflection, scratch, keep)?;
+    Ok((sh, Blocks::of(&l.reflection).named(names).declared_as(declared)))
 }
 
 /// The primitive class a program's binary is built for.
@@ -1096,13 +1256,13 @@ impl ProgramKey {
 /// The fragment IR comes with the zero-varying list already applied
 /// (`lower::zero_varyings`, as on every GPU), so the key does not carry it.
 #[cfg(feature = "gpu-v3d")]
-pub fn compile_program(
+pub fn compile_program<'s>(
     vs: &super::lower::Lowered<'_>,
-    fs: &super::lower::Lowered<'_>,
+    fs: &super::lower::Lowered<'s>,
     key: ProgramKey,
     scratch: &Arena<'_>,
     keep: &'static Arena<'static>,
-) -> Result<ShcShader, CompileError> {
+) -> Result<Named<'s>, CompileError> {
     use super::v3d::chain::{compile_program_rt as chain_program, Prim, Target};
     /* the TLB blends: no blend variant exists on this GPU */
     if key.blend_key != 0 {
@@ -1114,8 +1274,14 @@ pub fn compile_program(
         ProgramPrim::Lines => Prim::Lines,
         ProgramPrim::Points => Prim::Points,
     };
-    let fs_stage =
-        super::v3d_abi::stage_shader(crate::shaderc::SHC_STAGE_FRAGMENT, &fs.module, &fs.reflection, scratch, keep)?;
+    /* the program's io rows are the fragment stage's: their names too */
+    let (fs_stage, names) = super::v3d_abi::stage_shader_named(
+        crate::shaderc::SHC_STAGE_FRAGMENT,
+        &fs.module,
+        &fs.reflection,
+        scratch,
+        keep,
+    )?;
     let prog = chain_program(
         &vs.module,
         &fs.module,
@@ -1128,7 +1294,7 @@ pub fn compile_program(
         crate::shaderc::compile_rt_f32(),
         scratch,
     )?;
-    Ok(super::v3d_abi::program_shader(fs_stage, &prog, keep)?)
+    Ok((super::v3d_abi::program_shader(fs_stage, &prog, keep)?, names))
 }
 
 /// The V3D program of two sources at glLinkProgram: both through the front
@@ -1154,7 +1320,7 @@ pub fn link_sources<'s>(
     scratch: &'s Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    let vs = lower_vertex_mapped(vs_glsl, vs_map, scratch)?;
+    let (vs, _) = lower_vertex_mapped(vs_glsl, vs_map, scratch)?;
     /* the vertex stage's c = 0.5 remap (`lodkey`): in the vertex stage's key
      * only, the fragment stage's explicit levels are not remapped */
     let vs = super::lodkey::remap_mag_switch(scratch, vs, vs_key.mag_switch).map_err(|e| CompileError::Rejected {
@@ -1163,8 +1329,8 @@ pub fn link_sources<'s>(
         msg: e.msg,
     })?;
     let fs = lower_source(crate::shaderc::SHC_STAGE_FRAGMENT, fs_glsl, zero, scratch)?;
-    let sh = compile_program(&vs, &fs, ProgramKey { vs_lod: vs_key, ..ProgramKey::LINK }, scratch, keep)?;
-    Ok((sh, Blocks::of_program(&vs.reflection, &fs.reflection)))
+    let (sh, names) = compile_program(&vs, &fs, ProgramKey { vs_lod: vs_key, ..ProgramKey::LINK }, scratch, keep)?;
+    Ok((sh, Blocks::of_program(&vs.reflection, &fs.reflection).named(names)))
 }
 
 /// The PowerVR build: the USC chain (`powervr::chain`). A vertex shader goes
@@ -1216,12 +1382,12 @@ pub fn compile_vs_mapped_blocks<'s>(
 /// 32 declared, 16 locations). The Mali's active attributes follow its own
 /// rule ([`deferred_record`], `mali::compile_lowered`).
 #[cfg(not(feature = "gpu-mali"))]
-fn deferred_vertex(
+fn deferred_vertex<'s>(
     m: &super::ir::Module<'_>,
-    attribs: &[super::reflect::AttribRow<'_>],
+    attribs: &[super::reflect::AttribRow<'s>],
     keep: &'static Arena<'static>,
     record: impl Fn(super::powervr::abi::UscAbiError) -> CompileError,
-) -> Result<ShcShader, CompileError> {
+) -> Result<Named<'s>, CompileError> {
     use super::powervr::abi::{attribs_read, matrix_columns};
     /* active: loaded by any LoadInput in the lowered IR, dead branches
      * included (the front end's static use, ES 2.0 2.10.4) */
@@ -1236,27 +1402,25 @@ fn deferred_vertex(
 /// The record of a vertex shader whose layout waits for the link
 /// (`layout_at_link`, [`deferred_vertex`]): no code, and every declared
 /// attribute of `attribs` with no location, `active` saying which ones the
-/// shader reads.
+/// shader reads; and their whole names, row for row.
 #[doc(hidden)]
-pub fn deferred_record(
-    attribs: &[super::reflect::AttribRow<'_>],
+pub fn deferred_record<'s>(
+    attribs: &[super::reflect::AttribRow<'s>],
     active: impl Fn(&super::reflect::AttribRow<'_>) -> bool,
     keep: &'static Arena<'static>,
     record: impl Fn(super::powervr::abi::UscAbiError) -> CompileError,
-) -> Result<ShcShader, CompileError> {
+) -> Result<Named<'s>, CompileError> {
     use super::powervr::abi::{matrix_columns, UscAbiError};
     use crate::shaderc::{ShcAttribBinding, SHC_ATTRIB_NO_LOCATION, SHC_MAX_DECLARED_ATTRIBS};
     if attribs.len() > SHC_MAX_DECLARED_ATTRIBS {
         return Err(record(UscAbiError::TooManyAttribs { got: attribs.len(), max: SHC_MAX_DECLARED_ATTRIBS }));
     }
     let mut declared = [ShcAttribBinding::ZERO; SHC_MAX_DECLARED_ATTRIBS];
+    let mut names = RowNames::NONE;
     for (i, (d, r)) in declared.iter_mut().zip(attribs).enumerate() {
-        if r.name.len() >= d.name.len() {
-            return Err(record(UscAbiError::NameTooLong { index: i, len: r.name.len() }));
-        }
-        for (c, b) in d.name.iter_mut().zip(r.name.bytes()) {
-            *c = b as _;
-        }
+        names.put(RowKind::Declared, i, &mut d.name, r.name);
+        /* the entry is declaration `i`: the link's map names it so */
+        d.decl = i as u8;
         d.location = SHC_ATTRIB_NO_LOCATION;
         d.columns = matrix_columns(r.gl_type).unwrap_or(1);
         d.gl_type = r.gl_type;
@@ -1272,7 +1436,7 @@ pub fn deferred_record(
     sh.layout_at_link = 1;
     sh.declared = kept.as_ptr();
     sh.num_declared = attribs.len() as u8;
-    Ok(sh)
+    Ok((sh, names))
 }
 
 /// The PowerVR's compile of one stage, with the zero-varying list and, for
@@ -1288,7 +1452,7 @@ fn compile_powervr<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     use super::powervr::alloc::{AllocError, RegFile};
-    use super::powervr::chain::{compile_fragment_for, compile_vertex_with, ChainError};
+    use super::powervr::chain::{compile_fragment_for_named, compile_vertex_named, ChainError};
     let st = match stage {
         crate::shaderc::SHC_STAGE_VERTEX => super::sema::Stage::Vertex,
         crate::shaderc::SHC_STAGE_FRAGMENT => super::sema::Stage::Fragment,
@@ -1336,13 +1500,15 @@ fn compile_powervr<'s>(
             let decoded = super::vtxfmt::decode_inputs(scratch, m, key).map_err(oom)?;
             &scratch.alloc_copy(core::slice::from_ref(&decoded)).map_err(oom)?[0]
         };
-        compile_vertex_with(m, &lowered.reflection, attribs, scratch)
+        compile_vertex_named(m, &lowered.reflection, attribs, scratch)
     } else {
-        compile_fragment_for(&lowered.module, &lowered.reflection, scratch, blend_key)
+        compile_fragment_for_named(&lowered.module, &lowered.reflection, scratch, blend_key)
     };
     let blocks = Blocks::of(&lowered.reflection);
     match r {
-        Ok(sh) => Ok((sh, blocks)),
+        /* the names borrow the chain's view of the scratch: copied there
+         * with the compile's own lifetime */
+        Ok((sh, names)) => Ok((sh, blocks.named(names.copied_into(scratch)?))),
         /* Too many attributes for one location's registers each: the link
          * knows which of them alias, so the layout waits for it. With the
          * link's map this is a real refusal. */
@@ -1350,7 +1516,8 @@ fn compile_powervr<'s>(
             if map.is_none() && stage == crate::shaderc::SHC_STAGE_VERTEX =>
         {
             let record = |e| CompileError::BackEnd(BackEndError::Usc(ChainError::Record(e)));
-            Ok((deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, record)?, blocks))
+            let (sh, names) = deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, record)?;
+            Ok((sh, blocks.named(names)))
         }
         Err(ChainError::OutOfScratch) => Err(CompileError::OutOfMemory { which: Which::Scratch, left: 0 }),
         Err(ChainError::Record(crate::shaderc::online::powervr::abi::UscAbiError::OutOfMemory { left })) => {

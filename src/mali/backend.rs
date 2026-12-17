@@ -1512,7 +1512,8 @@ fn compile_clear_program(log: &mut [core::ffi::c_char; 256]) -> Result<ClearProg
     let at_zero = fs
         .uniform_table()
         .iter()
-        .any(|u| crate::util::name_bytes(&u.name) == b"u_color" && u.dword_off == 0 && u.dwords == 4);
+        .enumerate()
+        .any(|(k, u)| crate::shaderc::uniform_row_name(&fs, k) == b"u_color" && u.dword_off == 0 && u.dwords == 4);
     if !at_zero {
         give_back(&vs, &fs);
         return Err("u_color is not the fragment stage's dwords 0..3");

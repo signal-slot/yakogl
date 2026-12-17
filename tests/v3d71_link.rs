@@ -296,7 +296,7 @@ fn the_7_1_link_refuses_by_name_and_links_lines_and_points() {
             let f = lower::compile_to_ir(a, sema::Stage::Fragment, a.alloc_str(COLOR_UV_FS).unwrap())
                 .map_err(|e| e.msg)
                 .unwrap();
-            compile_program71_shader(&v, &f, key, a, store::keep()).map(|sh| {
+            compile_program71_shader(&v, &f, key, a, store::keep()).map(|(sh, _)| {
                 let p = sh.v3d;
                 [
                     words(&sh, p.fs.code_off, p.fs.code_bytes),

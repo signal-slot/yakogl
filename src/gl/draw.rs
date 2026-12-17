@@ -4156,11 +4156,11 @@ pub(super) fn fill_depth_range_uniforms(p: &mut GlProgram, range: [GLclampf; 2])
 
 /// One stage of [`fill_depth_range_uniforms`].
 fn fill_stage_depth_range(sh: &ShcShader, block: &mut [f32], values: [f32; 3]) {
-    for u in sh.uniform_table() {
+    for (k, u) in sh.uniform_table().iter().enumerate() {
         if u.dword_off == SHC_UNIFORM_NO_BLOCK {
             continue;
         }
-        let name = util::name_bytes(&u.name);
+        let name = crate::shaderc::uniform_row_name(sh, k);
         let Some(k) = SHC_DEPTH_RANGE_ROWS.iter().position(|m| m.as_bytes() == name) else {
             continue;
         };

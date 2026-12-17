@@ -40,7 +40,8 @@ use std::sync::Mutex;
 use yakogl::shaderc::online::mali::MaliShader;
 use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{
-    ShcAttribBinding, ShcAttribMap, ShcShader, SHC_MAX_DECLARED_ATTRIBS, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX,
+    ShcAttribBinding, ShcAttribMap, ShcShader, SHC_ATTRIB_NO_DECL, SHC_MAX_DECLARED_ATTRIBS, SHC_STAGE_FRAGMENT,
+    SHC_STAGE_VERTEX,
 };
 
 const LOG: usize = 4096;
@@ -282,7 +283,7 @@ fn attrib_map(vs_src: &str, binds: &[(String, u8)]) -> ShcAttribMap {
             *c = b as c_char;
         }
         let (gl_type, columns) = declared_type(vs_src, n);
-        *d = ShcAttribBinding { name, location: *loc, columns, gl_type, active: 1 };
+        *d = ShcAttribBinding { name, location: *loc, columns, gl_type, active: 1, decl: SHC_ATTRIB_NO_DECL };
     }
     map.count = binds.len() as u8;
     map

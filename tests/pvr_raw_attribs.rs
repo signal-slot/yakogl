@@ -917,3 +917,95 @@ fn deleting_a_program_gives_its_variants_back() {
     assert_eq!(live_variant_blocks(), blocks, "the block is given back");
     assert_eq!(LIVE_GPU.load(Ordering::Relaxed), gpu, "the variants' code is freed");
 }
+
+/// Attribute names longer than the 32-byte record field (issue #29187):
+/// a packed SHORT array behind a 48-character name and an UNSIGNED_BYTE
+/// one behind a 40-character name that shares its first 40 characters,
+/// bound in the reverse of their declaration order, drawn indexed. Each
+/// name is bound by its whole name (the two share the 31 bytes a field
+/// keeps), and the variant is keyed and decoded by the vertex shader's
+/// input location (here the declaration order; `attrib_app_index` takes
+/// each to its bound index): each input gets its own array's format, and
+/// the decode equals the CPU rows.
+#[test]
+fn long_named_packed_attributes_are_keyed_and_decoded_by_their_locations() {
+    let _g = context();
+    let short_name = format!("a_{}", "x".repeat(38));
+    let pos_name = format!("{short_name}_normal0");
+    assert_eq!((short_name.len(), pos_name.len()), (40, 48));
+    let vs = format!(
+        "attribute vec2 {pos_name}; attribute vec4 {short_name}; varying vec4 v; varying vec4 w; \
+         void main() {{ v = vec4({pos_name}, 0.0, 1.0); w = {short_name}; gl_Position = v + w; }}"
+    );
+    const FS: &str = "precision mediump float; varying vec4 v; varying vec4 w; void main() { gl_FragColor = v + w; }";
+    const N: usize = 8;
+    ELEMENTS.store(N, Ordering::Relaxed);
+    let stride = 8usize;
+    /* the long SHORT name at location 1, the other at 0 */
+    let pos = Array {
+        index: 1,
+        size: 2,
+        ty: GL_SHORT,
+        normalized: false,
+        integer: false,
+        stride: stride as GLsizei,
+        offset: 0,
+    };
+    let data_arr = Array { index: 0, size: 4, ty: GL_UNSIGNED_BYTE, offset: 4, ..pos };
+    let mut data = fill(&pos, N, 3);
+    let bytes = fill(&data_arr, N, 4);
+    for v in 0..N {
+        let at = data_arr.offset + v * stride;
+        data[at..at + 4].copy_from_slice(&bytes[at..at + 4]);
+    }
+    let indices: Vec<u8> = [1u16, 2, 3, 3, 2, 4, 5, 6, 7].iter().flat_map(|i| i.to_le_bytes()).collect();
+    let p = program(&vs, FS, &[short_name.as_str(), pos_name.as_str()]);
+    let at = |n: &str| {
+        let n = CString::new(n).unwrap();
+        // SAFETY: plain GL call; a NUL-terminated name.
+        unsafe { glGetAttribLocation(p, n.as_ptr()) }
+    };
+    assert_eq!((at(&short_name), at(&pos_name)), (0, 1), "each name where it was bound");
+    let vb = buffer(GL_ARRAY_BUFFER, &data);
+    pos.set();
+    data_arr.set();
+    let ib = buffer(GL_ELEMENT_ARRAY_BUFFER, &indices);
+    // SAFETY: plain GL calls.
+    unsafe { glUseProgram(p) };
+    let draw = || unsafe { glDrawElements(GL_TRIANGLES, 9, GL_UNSIGNED_SHORT, core::ptr::null()) };
+    let raw = on(&RAW, draw);
+    let cpu = on(&CONVERT, draw);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glDeleteBuffers(1, &vb);
+        glDeleteBuffers(1, &ib);
+        glUseProgram(0);
+        glDeleteProgram(p);
+    }
+    assert!(!raw.index_cpu && raw.index_buf_gpu != 0, "the element buffer is used in place");
+    assert_ne!(raw.code, cpu.code, "the variant's code decodes");
+    /* by the shader's input: the long SHORT name is declared first */
+    assert_eq!(raw.vtx_key.at(0), pos.format(), "{pos_name} is keyed as the SHORT array");
+    assert_eq!(raw.vtx_key.at(1), data_arr.format(), "{short_name} is keyed as the UNSIGNED_BYTE array");
+    assert_eq!(raw.attribs.len(), 2);
+    /* the fetches, told apart by where they read: the SHORT array at the
+     * vertex's byte 0, the UNSIGNED_BYTE one at byte 4 */
+    let base = raw.attribs.iter().map(|f| f.at).min().unwrap();
+    let fetch = |arr: &Array| raw.attribs.iter().position(|f| f.at == base + arr.offset as u64).expect("its fetch");
+    for (arr, name, out) in [(pos, pos_name.as_str(), "v"), (data_arr, short_name.as_str(), "w")] {
+        let i = fetch(&arr);
+        let f = &raw.attribs[i];
+        assert_eq!((f.format, f.components, f.stride as usize), (GLES_ATTRIBF_RAW, 1, stride), "{name} in place");
+        let comps = arr.size as usize;
+        let cpu_rows = &cpu.attribs[i];
+        for v in 1..N {
+            let words: Vec<(&str, VtxFormat, [u32; 4])> = vec![
+                (pos_name.as_str(), pos.format(), raw.attribs[fetch(&pos)].words[v]),
+                (short_name.as_str(), data_arr.format(), raw.attribs[fetch(&data_arr)].words[v]),
+            ];
+            let got = eval_decoded(&vs, &words, out);
+            let row = v * cpu_rows.components as usize;
+            assert_eq!(got[..comps], cpu_rows.rows[row..row + comps], "{name} vertex {v}");
+        }
+    }
+}

@@ -1027,6 +1027,67 @@ mod tests {
         }
     }
 
+    /// Names the records' fixed fields cannot hold (issue #29187): a
+    /// varying of 31 characters (Mapbox GL's, which fills the 32-byte field
+    /// to its last byte) and of 200, two varyings alike for 40, an attribute
+    /// of 64 and a uniform of 80. The pair is a row each, every such name
+    /// is in its row's `ShcNames` whole, which is what an image without the
+    /// compiler reads (`shaderc::varying_name`, `attrib_name`,
+    /// `uniform_row_name` take a row's names from its `ShcBlocks`), and
+    /// each row is what a fresh compile makes, names included.
+    ///
+    /// Revert check: print `ShcNames::EMPTY` for every row (table.rs
+    /// `blocks_text`) and no whole name is in the table.
+    #[test]
+    fn a_row_keeps_every_name_its_fields_cannot_hold_whole() {
+        let _c = compiler();
+        let long = |p: &str, n: usize| format!("{p}{}", "x".repeat(n - p.len()));
+        let (v31, v200, a64, u80) =
+            ("v_gamma_scale_size_fade_opacity".to_string(), long("v_", 200), long("a_", 64), long("u_", 80));
+        let alike = long("v_alike_", 40);
+        let (first, second) = (format!("{alike}_first"), format!("{alike}_second"));
+        let vs = format!(
+            "attribute vec4 {a64};\nvarying highp vec4 {v31};\nvarying highp vec4 {v200};\n\
+             varying highp vec4 {first};\nvarying highp vec2 {second};\n\
+             void main(){{ {v31} = {a64}; {v200} = {a64} * 2.0; {first} = {a64}; {second} = {a64}.xy;\n\
+             gl_Position = {a64}; }}\n"
+        );
+        let fs = format!(
+            "precision highp float;\nuniform vec4 {u80};\nvarying highp vec4 {v31};\nvarying highp vec4 {v200};\n\
+             varying highp vec2 {second};\n\
+             void main(){{ gl_FragColor = {v31} + {v200} + {u80} + vec4({second}, 0.0, 0.0); }}\n"
+        );
+        let a = tree("long-names", &[("l.vert", &vs), ("l.frag", &fs)], "dir . gc7000\napp x\npair l.vert l.frag\n");
+        let g = generate(&a, "test").expect("the pair");
+        for name in [&v31, &v200, &first, &second, &a64, &u80] {
+            assert!(g.text.contains(&format!("name: \"{name}\" }}")), "{name} is in the table whole");
+        }
+        let names = |stage| g.rows.iter().find(|r| r.stage == stage).expect("the stage's row").names;
+        let (vs_names, fs_names) =
+            (names(yakogl::shaderc::SHC_STAGE_VERTEX), names(yakogl::shaderc::SHC_STAGE_FRAGMENT));
+        /* where each GPU keeps a varying's whole name: the GC7000 wires the
+         * stages through its io rows (`ShcViv::out`, `in_`; its varying rows
+         * stay empty), the others through the varying rows */
+        #[cfg(feature = "gpu-vivante")]
+        let (outs, ins) = (vs_names.viv_out, fs_names.viv_in);
+        #[cfg(not(feature = "gpu-vivante"))]
+        let (outs, ins) = (vs_names.varyings, fs_names.varyings);
+        let whole = |l: &[yakogl::shaderc::ShcLongName]| {
+            let mut v: Vec<&str> = l.iter().map(|n| n.name).collect();
+            v.sort();
+            v
+        };
+        let mut want_out = std::vec![v31.as_str(), v200.as_str(), first.as_str(), second.as_str()];
+        want_out.sort();
+        assert_eq!(whole(outs), want_out, "the vertex row's outputs");
+        let mut want_in = std::vec![v31.as_str(), v200.as_str(), second.as_str()];
+        want_in.sort();
+        assert_eq!(whole(ins), want_in, "the fragment row's inputs");
+        assert_eq!(whole(vs_names.attribs), [a64.as_str()]);
+        assert_eq!(whole(fs_names.uniforms), [u80.as_str()]);
+        verify(&g, "test", &g.text.clone(), "the regeneration").expect("each row is a fresh compile");
+    }
+
     /// A vertex shader the compile leaves to the link (the GC7000 places 17
     /// attributes only with the program's locations) is compiled again with
     /// the map the link makes, and that record is a row with its map.

@@ -61,7 +61,8 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use yakogl::shaderc::online::backend::RecordView;
 use yakogl::shaderc::{
-    ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcFragOutput, ShcShader, ShcUniform, SHC_STAGE_FRAGMENT,
+    ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcFragOutput, ShcLongName, ShcNames, ShcShader,
+    ShcUniform, SHC_STAGE_FRAGMENT,
 };
 
 /// Where a row came from: the job, and the step of it that made the record
@@ -114,6 +115,9 @@ pub struct Row {
     pub arrays: Vec<u16>,
     pub unused: Vec<u16>,
     pub outputs: Vec<ShcFragOutput>,
+    /// The record's whole names its fixed fields cannot hold (`ShcNames`),
+    /// so a build without the compiler answers as one with it.
+    pub names: ShcNames,
     pub origin: (Origin, Step),
     code: Vec<u32>,
     uniforms: Vec<ShcUniform>,
@@ -162,6 +166,18 @@ impl Row {
             r.blocks.members.iter().map(|m| ShcBlockMember { name: leak(m.name), ..*m }).collect();
         let outputs: Vec<ShcFragOutput> =
             r.blocks.outputs.iter().map(|o| ShcFragOutput { name: leak(o.name), ..*o }).collect();
+        let long = |l: &[ShcLongName]| -> &'static [ShcLongName] {
+            Vec::leak(l.iter().map(|n| ShcLongName { name: leak(n.name), ..*n }).collect())
+        };
+        let n = &r.blocks.names;
+        let names = ShcNames {
+            varyings: long(n.varyings),
+            attribs: long(n.attribs),
+            declared: long(n.declared),
+            uniforms: long(n.uniforms),
+            viv_in: long(n.viv_in),
+            viv_out: long(n.viv_out),
+        };
         /* the row owns everything its shader points at; it is not a record */
         sh.priv_ = core::ptr::null();
         let mut row = Row {
@@ -185,6 +201,7 @@ impl Row {
             arrays: r.blocks.arrays.to_vec(),
             unused: r.blocks.unused.to_vec(),
             outputs,
+            names,
             origin,
             code,
             uniforms,
@@ -333,16 +350,22 @@ fn disagreements(had: &[ReflField], new: &[ReflField]) -> Vec<String> {
  * have no use for them and they live here. */
 
 fn print_binding(b: &ShcAttribBinding) -> String {
-    let ShcAttribBinding { name, location, columns, gl_type, active } = *b;
+    let ShcAttribBinding { name, location, columns, gl_type, active, decl } = *b;
     format!(
-        "ShcAttribBinding {{ name: cname(\"{}\"), location: {location}, columns: {columns}, gl_type: 0x{gl_type:04x}, active: {active} }}",
+        "ShcAttribBinding {{ name: cname(\"{}\"), location: {location}, columns: {columns}, gl_type: 0x{gl_type:04x}, active: {active}, decl: {decl} }}",
         name_str(&name)
     )
 }
 
+/// `ShcAttribBinding::ZERO`, the entry a map's unused places hold.
 fn binding_is_zero(b: &ShcAttribBinding) -> bool {
-    let ShcAttribBinding { name, location, columns, gl_type, active } = *b;
-    is_zero(&name) && location == 0 && columns == 0 && gl_type == 0 && active == 0
+    let ShcAttribBinding { name, location, columns, gl_type, active, decl } = *b;
+    is_zero(&name)
+        && location == 0
+        && columns == 0
+        && gl_type == 0
+        && active == 0
+        && decl == ShcAttribBinding::ZERO.decl
 }
 
 fn uniform_is_zero(u: &ShcUniform) -> bool {
@@ -777,22 +800,49 @@ fn print_map(m: &ShcAttribMap, ident: &str) -> Result<String, String> {
     Ok(s)
 }
 
-/// `ShcBlocks { ... }` of row `r`: its uniform blocks and fragment
-/// outputs, inline.
+/// `ShcBlocks { ... }` of row `r`: its uniform blocks, fragment outputs and
+/// the names its fixed fields cannot hold, inline.
 fn blocks_text(r: &Row) -> String {
-    if r.blocks.is_empty() && r.members.is_empty() && r.arrays.is_empty() && r.unused.is_empty() && r.outputs.is_empty()
+    let n = &r.names;
+    let lists = [n.varyings, n.attribs, n.declared, n.uniforms, n.viv_in, n.viv_out];
+    let no_names = lists.iter().all(|l| l.is_empty());
+    if r.blocks.is_empty()
+        && r.members.is_empty()
+        && r.arrays.is_empty()
+        && r.unused.is_empty()
+        && r.outputs.is_empty()
+        && no_names
     {
         return "ShcBlocks::EMPTY".to_string();
     }
     let list = |v: Vec<String>| if v.is_empty() { "&[]".to_string() } else { format!("&[{}]", v.join(", ")) };
+    let names = if no_names {
+        "ShcNames::EMPTY".to_string()
+    } else {
+        let long = |l: &[ShcLongName]| list(l.iter().map(print_long_name).collect());
+        format!(
+            "ShcNames {{ varyings: {}, attribs: {}, declared: {}, uniforms: {}, viv_in: {}, viv_out: {} }}",
+            long(n.varyings),
+            long(n.attribs),
+            long(n.declared),
+            long(n.uniforms),
+            long(n.viv_in),
+            long(n.viv_out),
+        )
+    };
     format!(
-        "ShcBlocks {{ blocks: {}, members: {}, arrays: {}, unused: {}, outputs: {} }}",
+        "ShcBlocks {{ blocks: {}, members: {}, arrays: {}, unused: {}, outputs: {}, names: {names} }}",
         list(r.blocks.iter().map(print_block).collect()),
         list(r.members.iter().map(print_member).collect()),
         list(r.arrays.iter().map(|a| a.to_string()).collect()),
         list(r.unused.iter().map(|a| a.to_string()).collect()),
         list(r.outputs.iter().map(print_output).collect()),
     )
+}
+
+fn print_long_name(n: &ShcLongName) -> String {
+    let ShcLongName { row, decl, name } = *n;
+    format!("ShcLongName {{ row: {row}, decl: {decl}, name: \"{}\" }}", rs_str(name))
 }
 
 fn print_output(o: &ShcFragOutput) -> String {
@@ -962,7 +1012,8 @@ pub fn emit(
             "#[allow(unused_imports)]",
             "use super::{",
             "    ShcAttrib, ShcAttribBinding, ShcAttribMap, ShcBlock, ShcBlockMember, ShcBlocks, ShcFragOutput,",
-            "    ShcPrecompiledLink, ShcPrecompiledReflection, ShcPrecompiledRow, ShcSource, ShcUniform, ShcVarying,",
+            "    ShcLongName, ShcNames, ShcPrecompiledLink, ShcPrecompiledReflection, ShcPrecompiledRow, ShcSource,",
+            "    ShcUniform, ShcVarying,",
             "    SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX,",
             "};",
         ]
@@ -1141,6 +1192,7 @@ mod tests {
             arrays: Vec::new(),
             unused: Vec::new(),
             outputs: Vec::new(),
+            names: ShcNames::EMPTY,
             origin: (Origin::Alone { src: "a.vert".into() }, Step::Compile),
             code: Vec::new(),
             uniforms: Vec::new(),

@@ -1453,7 +1453,7 @@ fn at_bindings<'a>(
     binds: &[(String, u8)],
 ) -> Result<ir::Module<'a>, String> {
     use crate::shaderc::online::powervr::abi::{attribs_read, matrix_columns, with_attrib_map};
-    use crate::shaderc::{ShcAttribBinding, ShcAttribMap};
+    use crate::shaderc::{ShcAttribBinding, ShcAttribMap, SHC_ATTRIB_NO_DECL};
     if binds.is_empty() {
         return Ok(l.module);
     }
@@ -1475,7 +1475,7 @@ fn at_bindings<'a>(
         for (c, b) in name.iter_mut().zip(r.name.bytes()) {
             *c = b as core::ffi::c_char;
         }
-        *d = ShcAttribBinding { name, location, columns, gl_type: r.gl_type, active: 1 };
+        *d = ShcAttribBinding { name, location, columns, gl_type: r.gl_type, active: 1, decl: SHC_ATTRIB_NO_DECL };
     }
     map.count = attribs.len() as u8;
     let module = arena.alloc_copy(core::slice::from_ref(&l.module)).map_err(|_| "out of scratch".to_string())?;

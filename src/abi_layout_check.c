@@ -131,6 +131,7 @@ _Static_assert(offsetof(struct shc_attrib_binding, location) == 32, "struct shc_
 _Static_assert(offsetof(struct shc_attrib_binding, columns) == 33, "struct shc_attrib_binding.columns");
 _Static_assert(offsetof(struct shc_attrib_binding, gl_type) == 34, "struct shc_attrib_binding.gl_type");
 _Static_assert(offsetof(struct shc_attrib_binding, active) == 36, "struct shc_attrib_binding.active");
+_Static_assert(offsetof(struct shc_attrib_binding, decl) == 37, "struct shc_attrib_binding.decl");
 _Static_assert(sizeof(struct shc_attrib_map) == 1218, "struct shc_attrib_map");
 _Static_assert(offsetof(struct shc_attrib_map, count) == 0, "struct shc_attrib_map.count");
 _Static_assert(offsetof(struct shc_attrib_map, b) == 2, "struct shc_attrib_map.b");

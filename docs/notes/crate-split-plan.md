@@ -503,7 +503,7 @@ that only add a manifest and a `lib.rs`.
   `Libm`, `fma32`, `f32_to_f16`, `f16_to_f32`;
   `online::codegen::{lower_source, lower_source_nir, deferred_record}`;
   `shaderc::link::{reject_duplicate, reject_truncated_names,
-  duplicate_name}`. `online::powervr::{unroll, abi}` needed nothing.
+  duplicate_name}` (gone since issue #29187, with the refusal they made). `online::powervr::{unroll, abi}` needed nothing.
 - Tests. `shaderc`'s unit-test binary cannot hold the code generator: a
   dev-dependency on the crate above would be a second copy of `shaderc`
   with its own compile cache and its own table. So in a Mali build the

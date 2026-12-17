@@ -59,7 +59,7 @@ fn round_trip() {
     let s = full_snapshot(&BINDS);
     let b = serialize(&s);
     assert_eq!(&b[..4], b"YKPB");
-    assert_eq!(u16::from_le_bytes([b[4], b[5]]), 1);
+    assert_eq!(u16::from_le_bytes([b[4], b[5]]), 2);
     assert_eq!(u16::from_le_bytes([b[6], b[7]]), 80);
     assert_eq!(u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize, b.len() - 80);
     assert_eq!(&b[12..16], &TAG);
@@ -101,7 +101,8 @@ fn write_refuses_what_parse_would_refuse() {
     let many = [Binding { name: b"a", index: 0 }; MAX_ATTRIB_BINDS + 1];
     check(Snapshot { binds: &many, ..base }, ERR_BIND_COUNT);
     check(Snapshot { binds: &[Binding { name: b"", index: 0 }], ..base }, ERR_BIND_NAME);
-    check(Snapshot { binds: &[Binding { name: &[b'x'; 32], index: 0 }], ..base }, ERR_BIND_NAME);
+    let too_long = vec![b'x'; MAX_BIND_NAME + 1];
+    check(Snapshot { binds: &[Binding { name: &too_long, index: 0 }], ..base }, ERR_BIND_NAME);
     check(Snapshot { binds: &[Binding { name: b"a\0", index: 0 }], ..base }, ERR_BIND_NAME);
     check(Snapshot { binds: &[Binding { name: b"a", index: 16 }], ..base }, ERR_BIND_INDEX);
     check(Snapshot { tf: TfRequest { mode: 1, ..base.tf }, ..base }, ERR_TF_MODE);
@@ -109,6 +110,21 @@ fn write_refuses_what_parse_would_refuse() {
     check(Snapshot { tf: TfRequest { names: b"v_a\0v_b", count: 1, ..base.tf }, ..base }, ERR_TF_NAMES);
     check(Snapshot { tf: TfRequest { names: b"", count: 1, ..base.tf }, ..base }, ERR_TF_NAMES);
     check(Snapshot { tf: TfRequest { names: b"\0", count: 0, ..base.tf }, ..base }, ERR_TF_NAMES);
+}
+
+/// A binding keeps its whole name (issue #29187): names that fill and pass
+/// the program's 32-byte field, and the longest GLSL ES 3.00 identifier,
+/// come back byte for byte.
+#[test]
+fn a_binding_name_longer_than_the_field_round_trips_whole() {
+    let names: Vec<Vec<u8>> = [31usize, 32, 64, 255, 1024].iter().map(|&n| vec![b'a'; n]).collect();
+    let binds: Vec<Binding> = names.iter().enumerate().map(|(i, n)| Binding { name: n, index: i as u8 }).collect();
+    let s = full_snapshot(&binds);
+    let b = serialize(&s);
+    let p = parse(&b, &ID, &TAG).unwrap();
+    check_matches(&p, &s);
+    let lens: Vec<usize> = p.binds.iter().map(|b| b.name.len()).collect();
+    assert_eq!(lens, [31, 32, 64, 255, 1024]);
 }
 
 #[test]
@@ -139,7 +155,7 @@ fn zero_bindings_and_no_tf() {
 
 #[test]
 fn maximal_bindings_and_tf_count() {
-    // MAX_ATTRIB_BINDS bindings with 31-byte names and every index.
+    // MAX_ATTRIB_BINDS bindings with the longest names and every index.
     let names: Vec<[u8; MAX_BIND_NAME]> =
         (0..MAX_ATTRIB_BINDS).map(|i| [b'a' + (i % 26) as u8; MAX_BIND_NAME]).collect();
     let binds: Vec<Binding> =
@@ -249,7 +265,7 @@ fn overlong_length_fields_are_refused() {
             if wide {
                 c[at..at + 4].copy_from_slice(&n.to_le_bytes());
             } else {
-                c[at] = n.min(255) as u8;
+                c[at..at + 2].copy_from_slice(&(n.min(0xffff) as u16).to_le_bytes());
             }
             reseal(&mut c);
             assert!(parse(&c, &ID, &TAG).is_err(), "field at {at} = {n}");
@@ -276,7 +292,7 @@ fn payload_field_rules() {
     let b = serialize(&s);
     let vs_at = HEADER_BYTES + 4;
     let nb_at = HEADER_BYTES + 4 + VS.len() + 4 + FS.len();
-    let index0_at = nb_at + 1 + 1 + BINDS[0].name.len();
+    let index0_at = nb_at + 1 + 2 + BINDS[0].name.len();
     let mode_at = b.len() - s.tf.names.len() - 12;
     let edit = |at: usize, v: u8| {
         let mut c = b.clone();
@@ -287,7 +303,7 @@ fn payload_field_rules() {
     let refused = |at: usize, v: u8| parse(&edit(at, v), &ID, &TAG).err();
     assert_eq!(refused(vs_at + 3, 0), Some(ERR_SOURCE_NUL));
     assert_eq!(refused(nb_at + 1, 0), Some(ERR_BIND_NAME));
-    assert_eq!(refused(nb_at + 2, 0), Some(ERR_BIND_NAME));
+    assert_eq!(refused(nb_at + 3, 0), Some(ERR_BIND_NAME));
     assert_eq!(refused(index0_at, MAX_VERTEX_ATTRIBS as u8), Some(ERR_BIND_INDEX));
     assert_eq!(refused(index0_at, 255), Some(ERR_BIND_INDEX));
     assert_eq!(refused(mode_at, 0x8e), Some(ERR_TF_MODE));

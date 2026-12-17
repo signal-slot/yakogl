@@ -4512,7 +4512,8 @@ fn build_clear_program(
     let placed = |&(name, off): &(&[u8], u16)| {
         fs.uniform_table()
             .iter()
-            .any(|u| crate::util::name_bytes(&u.name) == name && u.dword_off == off && u.dwords == 4)
+            .enumerate()
+            .any(|(k, u)| crate::shaderc::uniform_row_name(&fs, k) == name && u.dword_off == off && u.dwords == 4)
     };
     if !uniforms.iter().all(placed) {
         give_back(&fs);

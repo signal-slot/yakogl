@@ -20,9 +20,8 @@
 use core::ffi::c_char;
 use core::fmt::Write;
 
-use crate::shaderc::link::{duplicate_name, reject_duplicate, reject_truncated_names};
-use crate::shaderc::ShcShader;
-use crate::util::{name_bytes, Bytes, CStrWriter, EINVAL};
+use crate::shaderc::{varying_name, ShcShader};
+use crate::util::{Bytes, CStrWriter, EINVAL};
 
 /// The Mali's link of two layouts that place one varying at different
 /// offsets even with the fragment shader compiled for the vertex shader's
@@ -137,24 +136,13 @@ pub unsafe fn link_shaders_mali(
     }
     // SAFETY: both are non-null and point at valid shc_shader objects.
     let (vs, fs_mut) = unsafe { (&*vs, &mut *fs) };
-    for (sh, stage) in [(vs, "vertex"), (&*fs_mut, "fragment")] {
-        let rc = reject_truncated_names(sh, &mut log, who, stage);
-        if rc != 0 {
-            return rc;
-        }
-        let varyings = &sh.varyings[..(sh.num_varyings as usize).min(sh.varyings.len())];
-        if let Some(d) = duplicate_name(varyings, |v| name_bytes(&v.name)) {
-            let what = if stage == "vertex" { "vertex outputs" } else { "fragment inputs" };
-            return reject_duplicate(&mut log, who, what, d);
-        }
-    }
     let (at, order) = match pair(vs, fs_mut, &mut log, who) {
         Pairing::Linked => return 0,
         Pairing::Refused(rc) => return rc,
         Pairing::Differ { at, order } => (at, order),
     };
     let differ = |log: &mut CStrWriter, fs: &ShcShader| {
-        let _ = write!(log, "{who}: {MALI_LAYOUTS_DIFFER} ('{}')", Bytes(name_bytes(&fs.varyings[at].name)));
+        let _ = write!(log, "{who}: {MALI_LAYOUTS_DIFFER} ('{}')", Bytes(varying_name(fs, at)));
         -crate::util::ENOTSUP
     };
     /* the compile goes through the record cache, which holds only shaders
@@ -232,13 +220,15 @@ fn pair(vs: &ShcShader, fs: &ShcShader, log: &mut CStrWriter, who: &str) -> Pair
     let mut order = [NO_RANK; ORDER_LOCATIONS];
     let mut differ = None;
     let outputs = &vs.varyings[..(vs.num_varyings as usize).min(vs.varyings.len())];
+    /* by the whole names (`shaderc::varying_name`), never the cut fields */
     for (i, v) in fs.varyings[..(fs.num_varyings as usize).min(fs.varyings.len())].iter().enumerate() {
-        let o = outputs.iter().find(|o| name_bytes(&o.name) == name_bytes(&v.name));
+        let name = varying_name(fs, i);
+        let o = (0..outputs.len()).find(|&j| varying_name(vs, j) == name).map(|j| &outputs[j]);
         let Some(o) = o.filter(|o| o.components >= v.components) else {
             let _ = write!(
                 log,
                 "{who}: fragment varying '{}{}",
-                Bytes(name_bytes(&v.name)),
+                Bytes(name),
                 if o.is_some() {
                     "' is narrower in the vertex shader"
                 } else {
@@ -271,7 +261,7 @@ fn pair(vs: &ShcShader, fs: &ShcShader, log: &mut CStrWriter, who: &str) -> Pair
             }
         };
         if let Some(why) = why {
-            let _ = write!(log, "{who}: {why} ('{}')", Bytes(name_bytes(&v.name)));
+            let _ = write!(log, "{who}: {why} ('{}')", Bytes(name));
             return Pairing::Refused(-crate::util::ENOTSUP);
         }
         /* the vertex slot's rank: the generic slots before it */

@@ -1660,10 +1660,10 @@ mod rec {
             give_back(&fs);
             return Err("the program did not link");
         }
-        let placed = fs
-            .uniform_table()
-            .iter()
-            .any(|u| crate::util::name_bytes(&u.name) == b"u_color" && u.dword_off == 0 && u.dwords == 4);
+        let placed =
+            fs.uniform_table().iter().enumerate().any(|(k, u)| {
+                crate::shaderc::uniform_row_name(&fs, k) == b"u_color" && u.dword_off == 0 && u.dwords == 4
+            });
         if !placed {
             give_back(&fs);
             return Err("a colour uniform is not at its four dwords of the fragment block");

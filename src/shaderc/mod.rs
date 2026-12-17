@@ -869,25 +869,105 @@ pub fn block_reads_in_place(sh: &ShcShader) -> Option<u16> {
     }
 }
 
+/// The whole name of row `row` of a list whose fixed field is `field`:
+/// the record's [`ShcLongName`] when the field could not hold the name,
+/// else the field's bytes, which then are the name whole (the writer,
+/// `util::set_name`, stores every name shorter than the field's last byte
+/// in full). A table shader (the Mesa reference) has no record: its
+/// generator refuses a name its field cannot hold
+/// (`tools/yakogl-tools/src/emit.rs`), so its fields are whole.
+fn whole_name<'s>(list: &'static [ShcLongName], row: usize, field: &'s [c_char]) -> &'s [u8] {
+    match ShcNames::find(list, row) {
+        Some(n) => n.name.as_bytes(),
+        None => crate::util::name_bytes(field),
+    }
+}
+
+/// The names `sh`'s record keeps beside its fixed fields ([`ShcNames`]):
+/// empty for a table shader and for a shader whose names all fit.
+pub fn long_names(sh: &ShcShader) -> ShcNames {
+    uniform_blocks(sh).names
+}
+
 /// Row `k` of `sh`'s uniform table as the source names it, whatever its
 /// length: the 64-byte [`ShcUniform::name`] field holds 63 characters, and
-/// the online compiler's record keeps the whole name of a row the field cut
-/// (its name pool, `online::backend::uniform_name`). Every other row -- and
-/// every row of a table shader, or of a build without the online compiler
-/// -- is the field's bytes, which are the whole name of every row the link
-/// accepts without a pool (`link::reject_truncated_names`). Empty for a `k`
-/// the table has no row at.
+/// the record of a shader our compiler made keeps the whole name of every
+/// row the field cannot hold ([`ShcNames::uniforms`]), a precompiled row
+/// too, so a build without the online compiler answers the same. Empty for
+/// a `k` the table has no row at.
 ///
 /// The GL core names, matches and reports uniform rows through this, never
 /// through the field (docs/notes/reflection-long-names.md).
 pub fn uniform_row_name(sh: &ShcShader, k: usize) -> &[u8] {
-    #[cfg(feature = "shaderc-online")]
-    {
-        online::backend::uniform_name(sh, k)
+    match sh.uniform_table().get(k) {
+        Some(u) => whole_name(long_names(sh).uniforms, k, &u.name),
+        None => &[],
     }
-    #[cfg(not(feature = "shaderc-online"))]
-    {
-        sh.uniform_table().get(k).map_or(&[], |u| crate::util::name_bytes(&u.name))
+}
+
+/// Row `i` of `sh`'s varyings (vertex outputs, fragment inputs) as the
+/// source names it ([`uniform_row_name`]'s rule); empty for an unnamed row
+/// (a matrix's later column) and for an `i` past `num_varyings`. The link
+/// pairs the two stages on this, never on the 32-byte field.
+pub fn varying_name(sh: &ShcShader, i: usize) -> &[u8] {
+    match sh.varyings[..usize::from(sh.num_varyings).min(sh.varyings.len())].get(i) {
+        Some(v) => whole_name(long_names(sh).varyings, i, &v.name),
+        None => &[],
+    }
+}
+
+/// Row `i` of `sh`'s attributes as the source names it ([`varying_name`]).
+pub fn attrib_name(sh: &ShcShader, i: usize) -> &[u8] {
+    match sh.attribs[..usize::from(sh.num_attribs).min(sh.attribs.len())].get(i) {
+        Some(a) => whole_name(long_names(sh).attribs, i, &a.name),
+        None => &[],
+    }
+}
+
+/// The attribute row `i`'s index in the source's declarations, for the
+/// link's map ([`ShcAttribBinding::decl`]): known for a row whose name the
+/// field cannot hold, [`SHC_ATTRIB_NO_DECL`] for every other (its field
+/// names it whole).
+pub fn attrib_decl(sh: &ShcShader, i: usize) -> u8 {
+    ShcNames::find(long_names(sh).attribs, i).map_or(SHC_ATTRIB_NO_DECL, |n| n.decl)
+}
+
+/// The declared attributes of a vertex shader whose layout waits for the
+/// link (`ShcShader::declared`, `layout_at_link`); empty for every other.
+pub fn declared(sh: &ShcShader) -> &[ShcAttribBinding] {
+    if sh.declared.is_null() {
+        return &[];
+    }
+    // SAFETY: the compile's list of num_declared entries, kept with the shader.
+    unsafe { core::slice::from_raw_parts(sh.declared, usize::from(sh.num_declared)) }
+}
+
+/// Entry `i` of `sh`'s declared attributes ([`declared`]) as the source
+/// names it ([`varying_name`]).
+pub fn declared_name(sh: &ShcShader, i: usize) -> &[u8] {
+    match declared(sh).get(i) {
+        Some(d) => whole_name(long_names(sh).declared, i, &d.name),
+        None => &[],
+    }
+}
+
+/// GC7000: input register row `i` (`ShcViv::in_`) as the source names it
+/// ([`varying_name`]).
+#[cfg(feature = "gpu-vivante")]
+pub fn viv_in_name(sh: &ShcShader, i: usize) -> &[u8] {
+    match sh.viv.in_[..usize::from(sh.viv.num_in).min(SHC_VIV_MAX_IO)].get(i) {
+        Some(io) => whole_name(long_names(sh).viv_in, i, &io.name),
+        None => &[],
+    }
+}
+
+/// GC7000: output register row `i` (`ShcViv::out`) as the source names it
+/// ([`varying_name`]).
+#[cfg(feature = "gpu-vivante")]
+pub fn viv_out_name(sh: &ShcShader, i: usize) -> &[u8] {
+    match sh.viv.out[..usize::from(sh.viv.num_out).min(SHC_VIV_MAX_IO)].get(i) {
+        Some(io) => whole_name(long_names(sh).viv_out, i, &io.name),
+        None => &[],
     }
 }
 

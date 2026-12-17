@@ -1736,17 +1736,19 @@ fn const_lane(m: &ir_mod::Module<'_>, v: ir_mod::ValueId, lane: u8, depth: u8) -
 /// The record of a compiled stage: the front end's reflection, the code in
 /// `usc` (as 32-bit words, little endian, the position program first) and
 /// the [`MaliShader`] in `priv_`, all in keep.
-fn record(
+fn record<'s>(
     stage: u32,
-    l: &super::lower::Lowered<'_>,
+    l: &super::lower::Lowered<'s>,
     at_front_end: bool,
     sc: &StageCode<'_>,
     scratch: &Arena<'_>,
     keep: &'static Arena<'static>,
-) -> Result<ShcShader, CompileError> {
+) -> Result<super::codegen::Named<'s>, CompileError> {
+    use super::codegen::{RowKind, RowNames};
     let oom_keep = |_| CompileError::OutOfMemory { which: Which::Keep, left: keep.left() };
     let m = &l.module;
     let mut sh = ShcShader::ZERO;
+    let mut names = RowNames::NONE;
     let dwords = keep.alloc_filled(sc.code.len() * 2, 0u32).map_err(oom_keep)?;
     for (k, w) in sc.code.iter().enumerate() {
         dwords[2 * k] = *w as u32;
@@ -1776,7 +1778,7 @@ fn record(
     for io in ios.iter().filter(listed) {
         /* at most 16: a location of 16 or above is refused (VaryingLocation) */
         let dst = sh.varyings.get_mut(n).ok_or(refused(MaliError::Defect(Defect::IrIndex)))?;
-        crate::util::set_name(&mut dst.name, io.name.as_bytes());
+        names.put(RowKind::Varying, n, &mut dst.name, io.name);
         dst.location = io.location;
         dst.components = io.components;
         dst.interp = io.interp;
@@ -1849,7 +1851,7 @@ fn record(
             }
             covered |= span;
             let dst = sh.attribs.get_mut(n).ok_or(refused(MaliError::Defect(Defect::IrIndex)))?;
-            crate::util::set_name(&mut dst.name, a.name.as_bytes());
+            names.put(RowKind::Attrib, n, &mut dst.name, a.name);
             dst.location = if at_front_end { a.location } else { next };
             dst.components = a.components;
             dst.vi_reg = a.location;
@@ -1881,7 +1883,7 @@ fn record(
     /* tagged: a record that has not been through the cache (the cache keeps
      * this pointer beside its own record when it publishes the shader) */
     sh.priv_ = super::backend::codegen_priv(rec.as_ptr() as *const core::ffi::c_void);
-    Ok(sh)
+    Ok((sh, names))
 }
 
 /// Does a vertex stage read a cube map as the 2D array of its six faces
@@ -2000,8 +2002,8 @@ fn awaiting_record<'s>(
     let decls = super::reflect::interface(scratch, st, src).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
     let mut sc = snir::product::stage_code(stage, &[], fau::Layout::EMPTY);
     sc.info.awaits_program = Some(e);
-    let sh = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
-    let blocks = Blocks::of(&l.reflection);
+    let (sh, names) = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
+    let blocks = Blocks::of(&l.reflection).named(names);
     Ok((sh, blocks))
 }
 
@@ -2030,6 +2032,8 @@ pub fn compile_program_stage<'s>(
     let text = scratch.alloc_str(text).map_err(|_| snir::PassError::Mali(MaliError::OutOfScratch))?;
     let decls = super::reflect::interface(scratch, st, text)
         .map_err(|_| snir::PassError::Mali(MaliError::Defect(Defect::IrIndex)))?;
+    /* the source's declarations, before a map moves and drops rows */
+    let declared = l.reflection.attribs;
     let (l, at_front_end) = match src.map.filter(|_| stage == SHC_STAGE_VERTEX) {
         None => (l, decls.es3()),
         Some(map) => {
@@ -2043,8 +2047,8 @@ pub fn compile_program_stage<'s>(
         }
     };
     let rec = |_| snir::PassError::Refused { pass: "the product's record", shape: "the record does not fit" };
-    let sh = record(stage, &l, at_front_end, &sc, scratch, keep).map_err(rec)?;
-    let blocks = Blocks::of(&l.reflection);
+    let (sh, names) = record(stage, &l, at_front_end, &sc, scratch, keep).map_err(rec)?;
+    let blocks = Blocks::of(&l.reflection).named(names).declared_as(declared);
     Ok((sh, blocks))
 }
 
@@ -2131,8 +2135,8 @@ fn compile_lowered<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     if stage == SHC_STAGE_VERTEX {
-        if let Some(deferred) = deferred_vertex(&l, keep, scratch)? {
-            let blocks = Blocks::of(&l.reflection);
+        if let Some((deferred, names)) = deferred_vertex(&l, keep, scratch)? {
+            let blocks = Blocks::of(&l.reflection).named(names);
             return Ok((deferred, blocks));
         }
     }
@@ -2174,8 +2178,8 @@ fn compile_lowered<'s>(
     }
     .map_err(refused)?;
     let sc = StageCode { info: MaliShader { undef_inputs, ..sc.info }, ..sc };
-    let sh = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
-    let blocks = Blocks::of(&l.reflection);
+    let (sh, names) = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
+    let blocks = Blocks::of(&l.reflection).named(names);
     Ok((sh, blocks))
 }
 
@@ -2200,11 +2204,11 @@ fn compile_lowered<'s>(
 /// Active is [`record`]'s rule ([`statically_read`]): an attribute read
 /// only in a side of an `if` its constant condition does not take is not,
 /// so max_inactive_* (32 declared, 16 active) keeps its code here.
-fn deferred_vertex(
-    l: &super::lower::Lowered<'_>,
+fn deferred_vertex<'s>(
+    l: &super::lower::Lowered<'s>,
     keep: &'static Arena<'static>,
     scratch: &Arena<'_>,
-) -> Result<Option<ShcShader>, CompileError> {
+) -> Result<Option<super::codegen::Named<'s>>, CompileError> {
     if !waits_for_link(l, scratch)? {
         return Ok(None);
     }
@@ -2368,8 +2372,8 @@ pub fn compile_vs_for_reads<'s>(
     let mut mv = [motion::Moved::NONE; motion::MAX_MOVED];
     let n = motion::decode(moved, &mut mv).map_err(refused)?;
     let sc = compile_module_for(&l.module, decls.uniforms, Some(reads), &mv[..n], scratch).map_err(refused)?;
-    let sh = record(SHC_STAGE_VERTEX, &l, decls.es3(), &sc, scratch, keep)?;
-    let blocks = Blocks::of(&l.reflection);
+    let (sh, names) = record(SHC_STAGE_VERTEX, &l, decls.es3(), &sc, scratch, keep)?;
+    let blocks = Blocks::of(&l.reflection).named(names);
     Ok((sh, blocks))
 }
 
@@ -2962,6 +2966,8 @@ pub fn compile_vs_mapped_blocks<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     let l = lower_source(SHC_STAGE_VERTEX, glsl, &[], scratch)?;
+    /* the source's declarations, before the map moves and drops rows */
+    let declared = l.reflection.attribs;
     let module = scratch.alloc_copy(core::slice::from_ref(&l.module)).map_err(|_| refused(MaliError::OutOfScratch))?;
     let (m, rows) = super::powervr::abi::with_attrib_map(scratch, &module[0], l.reflection.attribs, map)
         .map_err(|e| CompileError::BackEnd(super::codegen::BackEndError::Attrib(e)))?;
@@ -2974,8 +2980,8 @@ pub fn compile_vs_mapped_blocks<'s>(
     let mut mv = [motion::Moved::NONE; motion::MAX_MOVED];
     let n = motion::decode(moved, &mut mv).map_err(refused)?;
     let sc = compile_module_for(&l.module, decls.uniforms, reads, &mv[..n], scratch).map_err(refused)?;
-    let sh = record(SHC_STAGE_VERTEX, &l, true, &sc, scratch, keep)?;
-    let blocks = Blocks::of(&l.reflection);
+    let (sh, names) = record(SHC_STAGE_VERTEX, &l, true, &sc, scratch, keep)?;
+    let blocks = Blocks::of(&l.reflection).named(names).declared_as(declared);
     Ok((sh, blocks))
 }
 
