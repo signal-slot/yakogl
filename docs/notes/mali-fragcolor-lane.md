@@ -100,8 +100,8 @@ No glmark2 scene changes: fea0 is the only glmark2 shader with an
 The design is plan #508 study-lane-ideas; the lone lane's lowering landed
 with lane-ideas-land (5.5). glmark2's ideas scene (scene 20) has a lit-lamp
 fragment shader, fs 1aca. It was refused at FRAGCOLOR_LANE ("a gl_FragColor
-lane other than the varying's own lane or a constant"). Its INT_VALUE step is in docs/notes/mali-ideas.md
-section 4. Its whole text is `gm2_ideas_3`. The references for this step are
+lane other than the varying's own lane or a constant"). Its INT_VALUE step
+is in docs/notes/mali-ideas.md section 4. Its whole text is `gm2_ideas_3`. The references for this step are
 the original reductions `tools/mali/testdata/gm2_ideaslane_1..7`: Mesa 26.2.1
 panfrost on drm-shim with `--uniform-values`, each with its `.nir.sha`. All
 seven share one vertex shader, which hands over `v_eye` (a vec4 whose w can be
@@ -279,30 +279,50 @@ own commit.
   vec4, `q` an fp16 uniform vec4). The walk records no width. Any other
   three-deep select keeps its refusal.
 - **`lane_tree`'s `Iand` arm** takes that lane and hands it to `chain_node`,
-  which builds every chain of the shader at the first lane asked for, at
-  one place, in the order of Mesa's program: what the chains share once,
-  each chain's quotient and inner selects, the selects on `p.w == 0.0` lane
-  by lane over the chains (z, y, x), then each chain's `LSHIFT_AND`,
-  narrowings and `MUX`es. The rows that are not fp16 lanes (`F16_TO_F32`,
-  `S16_TO_S32`, the fp32 select, `FADD.f32 r.h0`) are pair nodes marked
-  `Pairs::wide32`, selected by `wide_row`.
-- **Drawn for one chain and for three of one `p`** (the second chain in the
-  IR's order stands first, as in gm2_ideaslane_7 and _5). Two chains, a
-  chain with a lane nothing selects, and chains of two `p`s have no
-  reference and keep FRAGCOLOR_LANE. gm2_cf_constloop_struct_fs still stops
-  there.
-- **Checked:** the chains' rows of gm2_ideaslane_7 are byte-equal to the
-  reference's; those of gm2_ideaslane_6 are the reference's but for the
-  register numbers (Mesa converts `p`'s (z, w) pair before its (x, y) pair
-  there; `conversion_order` has them in lane order).
-- **Not byte-equal as whole programs.** Past the chains, gm2_ideaslane_6
-  differs in the order of its last products and of `v_nrm`'s conversions,
-  and gm2_ideaslane_7 in `normalize` of the lone lanes (Mesa's `MKVEC.v2i16`
-  of x and y after the dot) and in the order of the sums. gm2_ideaslane_5
-  is refused at FS_OPERAND in its specular term. These are the readers'
-  forms, not the chain's.
-- **1aca (gm2_ideas_3)** is past the lane with its three chains built, and
-  stops at its specular term, not at the pair graph's node limit: the pair
-  of `pow(..) * spc.x` and `pow(..) * spc.y`, two products of one `fpow` by
-  different constants, comes back to itself through `lane_tree` and is
-  refused as `Defect(LaneCycle)` (`pair_node`), well before that limit.
+  which builds every chain of the shader at the first lane asked for, each
+  chain where its own selects stand, its rows in the order of Mesa's NIR:
+  `vec3(q)` widened, the compares and the `iand`, `-p` and `q - p`, the
+  quotients, the two fp32 selects lane by lane, the narrowings, the outer
+  selects. What the chains share is the first chain's. The rows that are not
+  fp16 lanes (`F16_TO_F32`, `S16_TO_S32`, the fp32 select, `FADD.f32 r.h0`)
+  are pair nodes marked `Pairs::wide32`, selected by `wide_row`.
+- **The program's order is the scheduler's.** The listings of 5.2 are
+  Mesa's output after `bi_pressure_schedule`. The rows must go in before it
+  in NIR's order: a first version that emitted them in the scheduled order
+  had a lower peak pressure than Mesa's input, so `sched.rs` kept its order
+  and the conversions of `p` and the last rows of gm2_ideaslane_6 differed.
+- **Drawn for one chain and for three of one `p`.** Two chains, a chain
+  with a lane nothing selects, and chains of two `p`s have no reference and
+  keep FRAGCOLOR_LANE. gm2_cf_constloop_struct_fs still stops there.
+- **What the readers of gm2_ideaslane_7 needed**, each general:
+  - *A loop's vector instructions.* The nodes of an unrolled loop share
+    their origin, so `Fs::pair_lane` did not see `normalize`'s product as a
+    vector's lanes. `Fs::loop_lane` keeps each node's instruction and lanes
+    from its pass (`walk_passes`), and `Fs::loop_pair_lane` pairs x and y
+    for a node `mates` left alone. A node that is both lanes of an aligned
+    pair is a `vec2` already and takes no mate (`Fs::loop_vec2`; 1aca's
+    `ffma %145.xx, %146.xx, %93.xx` beside two scalars).
+  - *The chain's x and y as an operand* (`vectorise`): the `vec2` of the
+    two selects, `MKVEC.v2i16`, under `normalize`'s product. Only for a
+    chain a loop's pass made.
+  - *`a * k + b * k`* with the constant shared (`Fs::shared_factor`):
+    `k * (a + b)`, nir_opt_algebraic.py:246, which has no condition on
+    `a`. Inside a loop the product stands in its pass, after its sum.
+    Under the product by the constants' word the sum is a sum of two lanes
+    (`Fs::loop_vector_sum`); read `.xx` by the next sum it is one lane.
+- **Checked:** gm2_ideaslane_6 and gm2_ideaslane_7 are byte-equal to their
+  references, the whole pair.
+- **gm2_ideaslane_5 and 1aca (gm2_ideas_3)** are past the lane, their three
+  chains built, and are refused at the pair graph's 255 nodes
+  (`MaliError::FragmentTooLarge`), pinned in the test. gm2_ideaslane_5 can
+  be compared with its reference only once the graph is wider
+  (pair-graph-u16).
+- **Left as they were:** gm2_ideaslane_1 (FRAGCOLOR_LANE) and
+  gm2_ideaslane_2..4 (FS_OPERAND). The operand arm above is held to a
+  loop's pass. Without that condition gm2_ideaslane_3 and gm2_ideas_2
+  (ideas fs c565) compile byte-equal; gm2_ideaslane_4 compiles with the
+  factors of two dot products in another order than Mesa's (`reflect`'s dot
+  and the diffuse dot share `l.z * n.z`, `l` first in both), and
+  gm2_cf_earlyret_fs compiles, not byte-equal, not looked at. That is
+  fix-op-ideas's step, and the dots' order is 1aca's next one after the
+  graph is wider.

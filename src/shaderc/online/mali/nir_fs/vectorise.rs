@@ -344,6 +344,25 @@ pub(super) fn vectorise(
             let y = lane(pr, b)?;
             P::Leaf(Leaf::Pack { x, y })
         }
+        /* two lanes of a function's early-return chain ([`chain_lane`]) an
+         * unrolled loop's pass made, as an operation's operand: each its
+         * own select, the pair their `vec2` (gm2_ideaslane_7's
+         * `normalize`: `MKVEC.v2i16 %54^.h00, %55^.h00`, then `FMA.v2f16
+         * %170^, %60.h00, 0x0.neg`). Outside a loop the pair keeps its
+         * refusal (gm2_ideaslane_3, ideas fs c565's family), and so does
+         * the pair as a word of the colour (gm2_ideaslane_2) */
+        _ if a != b
+            && f.in_loop(a)
+            && f.in_loop(b)
+            && chain_lane(f, a).is_some()
+            && chain_lane(f, b).is_some()
+            && !f.colour.is_some_and(|c| (a, b) == (c[0], c[1]) || (a, b) == (c[2], c[3])) =>
+        {
+            pr.hint = None;
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
         _ if scalar_pair(f, pr, a, b) => {
             pr.hint = None;
             let x = lane_tree(f, pr, a, pair, ubo)?;
@@ -774,8 +793,21 @@ pub(super) fn vectorise(
             P::Leaf(Leaf::Pack { x, y })
         }
         (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb))) => {
-            let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
-            let y = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
+            /* one sum of a loop's pass in both lanes beside a factor that
+             * differs by lane: a sum of two lanes ([`Fs::loop_vector_sum`]) */
+            let side = |pr: &mut Pairs, k: usize| -> Result<u8, MaliError> {
+                let sum = if sa[k] == sb[k] && sa[1 - k] != sb[1 - k] { f.loop_vector_sum(sa[k]) } else { None };
+                let Some([p, q]) = sum else { return vectorise(f, pr, sa[k], sb[k], pair, ubo) };
+                let x = vectorise(f, pr, p, p, pair, ubo)?;
+                let y = vectorise(f, pr, q, q, pair, ubo)?;
+                let node = P::Op(Alu::Fadd, [x, y, 0]);
+                match (0..pr.n).find(|&i| !pr.scalar[i] && pr.nodes[i] == node) {
+                    Some(i) => Ok(i as u8),
+                    None => pr.push(node, (f.key(sa[k]), pair)),
+                }
+            };
+            let x = side(pr, 0)?;
+            let y = side(pr, 1)?;
             divided_pair(f, pr, sa, sb, x, y)?;
             P::Op(Alu::Fmul, [x, y, 0])
         }

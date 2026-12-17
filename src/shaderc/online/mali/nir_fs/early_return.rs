@@ -23,11 +23,12 @@
 //! narrowed alone (`FADD.f32 r.h0`).
 //!
 //! [`chain_lane`] names the shape; [`chain_node`] builds every chain of the
-//! shader at once, in the order Mesa's program has them
-//! (tools/mali/testdata/gm2_ideaslane_6: one chain; _7 and _5: three chains
-//! of one `p`, scheduled side by side), all at one place, so that
-//! [`select`] keeps the order they are made in. [`wide_row`] selects the
-//! rows that are not two fp16 lanes ([`Pairs::wide32`]).
+//! shader, each where its selects stand and in the order of Mesa's NIR
+//! (tools/mali/testdata/gm2_ideaslane_6: one chain; _7: three chains of one
+//! `p`, one a pass of an unrolled loop). The order Mesa's program has them
+//! in is the scheduler's (sched.rs), as Mesa's is `bi_pressure_schedule`'s.
+//! [`wide_row`] selects the rows that are not two fp16 lanes
+//! ([`Pairs::wide32`]).
 
 use super::*;
 
@@ -123,11 +124,14 @@ fn part(pr: &mut Pairs, x: u8, h: u8, place: (u32, u8)) -> Result<u8, MaliError>
 
 /// Lane `v` of an early-return chain ([`chain_lane`]) as its outer select's
 /// node of one lane. The first call builds every chain of the shader
-/// ([`Pairs::ret`]): what the chains share once (`p.w == 0.0` and its
-/// widened mask, `-p`, `p.xyz / p.w`), each chain's quotient, inner selects
-/// and outer selects in Mesa's order. That order is drawn for one chain
-/// (gm2_ideaslane_6) and for three of one `p` (gm2_ideaslane_7, _5: the
-/// second in the IR's order first); two chains, a chain with a lane no
+/// ([`Pairs::ret`]), each at the place of its own selects, its rows in the
+/// order of Mesa's NIR (gm2_ideaslane_6's `NIR_DEBUG=print_fs`): `vec3(q)`
+/// widened, the two compares and their `iand`, `-p` and `q - p`, the
+/// quotients, the two fp32 selects lane by lane, their narrowings, the
+/// outer selects. What the chains share (`p`'s leaves, `p.w == 0.0` and its
+/// widened mask, `-p`, `p.xyz / p.w`) is the first chain's, as
+/// `nir_opt_cse` leaves it. Drawn for one chain (gm2_ideaslane_6) and for
+/// three of one `p` (gm2_ideaslane_7); two chains, a chain with a lane no
 /// select reads, and chains of two `p`s have no reference and keep
 /// [`MaliError::ColourForm`].
 pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<u8, MaliError> {
@@ -142,7 +146,6 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
     let mut chains =
         [(ChainLane { loc: 0, qd: 0, lane: 0, pw: Val::Undef, qw: Val::Undef }, [Val::Undef; 3]); MAX_RET_CHAINS];
     let mut n = 0;
-    let mut key = u32::MAX;
     for id in 0..f.nir.n {
         let x = Val::Lane(id as u16, 0);
         let Some(l) = chain_lane(f, x) else { continue };
@@ -160,18 +163,11 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
             return Err(MaliError::ColourForm);
         }
         c.1[l.lane as usize] = x;
-        key = key.min(f.key(x));
     }
     let whole = chains[..n].iter().all(|c| c.1.iter().all(|&x| x != Val::Undef) && c.0.loc == chains[0].0.loc);
-    let order: &[usize] = match n {
-        1 => &[0],
-        3 => &[1, 0, 2],
-        _ => return Err(MaliError::ColourForm),
-    };
-    if !whole {
+    if !matches!(n, 1 | 3) || !whole {
         return Err(MaliError::ColourForm);
     }
-    let at = (key, 0u8);
     /* `p`: the load's two converted pairs */
     let loc = chains[0].0.loc;
     let mut k = 0;
@@ -182,37 +178,12 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
         }
         k = j;
     }
-    let pxy = two(pr, P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }), at)?;
-    let pz = lone(pr, P::Leaf(Leaf::Half { k, h: 1, swz: Swz::H00 }), at)?;
-    let pw = lone(pr, P::Leaf(Leaf::Half { k, h: 1, swz: Swz::H11 }), at)?;
-    let zero = lone(pr, P::Leaf(Leaf::Const(0)), at)?;
-    /* `p.xyz / p.w`: z a lane alone, x and y a pair, made where the first
-     * quotient pair of a `q` reads it (three chains), or with z (one) */
-    let rp = lone(pr, P::Op(Alu::Frcp, [pw, 0, 0]), at)?;
-    let pzq = lone(pr, P::Op(Alu::Fmul, [pz, rp, 0]), at)?;
-    let npzq = lone(pr, P::Op(Alu::Fneg, [pzq, 0, 0]), at)?;
-    let mut npxyq = None;
-    let mut quot_xy = |pr: &mut Pairs| -> Result<u8, MaliError> {
-        if let Some(x) = npxyq {
-            return Ok(x);
-        }
-        let pxyq = two(pr, P::Op(Alu::Fmul, [pxy, rp, 0]), at)?;
-        let x = two(pr, P::Op(Alu::Fneg, [pxyq, 0, 0]), at)?;
-        npxyq = Some(x);
-        Ok(x)
-    };
-    if n == 1 {
-        quot_xy(pr)?;
-    }
-    /* per chain: `q`'s leaves, its compare, its inner selects' lanes (x, y,
-     * z) */
-    let mut q = [[0u8; 5]; MAX_RET_CHAINS];
-    let mut mq = [0u8; MAX_RET_CHAINS];
-    let mut sel = [[0u8; 3]; MAX_RET_CHAINS];
-    for (i, &c) in order.iter().enumerate() {
-        let last = i + 1 == order.len();
-        let (w, half, base) = ubo.half(chains[c].0.qd).ok_or(MaliError::FsUniform)?;
-        let same = |d: u16, word: u16, h: u8| ubo.half(chains[c].0.qd + d) == Some((word, h, base));
+    /* each chain where its selects stand; a node the first chain made is
+     * found again by the later ones ([`lone`], [`two`], [`wide`]) */
+    for (l, sel) in &chains[..n] {
+        let at = (sel.iter().map(|&x| f.key(x)).min().unwrap_or(u32::MAX), 0u8);
+        let (w, half, base) = ubo.half(l.qd).ok_or(MaliError::FsUniform)?;
+        let same = |d: u16, word: u16, h: u8| ubo.half(l.qd + d) == Some((word, h, base));
         if half != 0 || !same(1, w, 1) || !same(2, w + 1, 0) || !same(3, w + 1, 1) {
             return Err(MaliError::ColourForm);
         }
@@ -223,78 +194,61 @@ pub(super) fn chain_node(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) ->
         let qy = lone(pr, uni(comp, Swz::H11), at)?;
         let qz = lone(pr, uni(comp + 1, Swz::H00), at)?;
         let qw = lone(pr, uni(comp + 1, Swz::H11), at)?;
-        q[c] = [qx, qy, qz, qw, qxy];
+        /* `vec3(q)`, the third return's value, widened */
+        let mut wq = [0u8; 3];
+        for (o, x) in wq.iter_mut().zip([qx, qy, qz]) {
+            *o = wide(pr, Alu::F2f32, [x, 0, 0], at)?;
+        }
+        let pxy = two(pr, P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }), at)?;
+        let pz = lone(pr, P::Leaf(Leaf::Half { k, h: 1, swz: Swz::H00 }), at)?;
+        let pw = lone(pr, P::Leaf(Leaf::Half { k, h: 1, swz: Swz::H11 }), at)?;
+        let zero = lone(pr, P::Leaf(Leaf::Const(0)), at)?;
+        let mp = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [pw, zero, 0]), at)?;
+        let mq = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [qw, zero, 0]), at)?;
+        let and = lone(pr, P::Op(Alu::Iand, [mp, mq, 0]), at)?;
+        /* `-p`, then `q - p` */
+        let npxy = two(pr, P::Op(Alu::Fneg, [pxy, 0, 0]), at)?;
+        let npz = lone(pr, P::Op(Alu::Fneg, [pz, 0, 0]), at)?;
+        let dxy = two(pr, P::Op(Alu::Fadd, [qxy, npxy, 0]), at)?;
+        let dz = lone(pr, P::Op(Alu::Fadd, [qz, npz, 0]), at)?;
+        let mut wnp = [0u8; 3];
+        for (l, o) in wnp.iter_mut().enumerate() {
+            let h = if l == 2 { npz } else { part(pr, npxy, l as u8, at)? };
+            *o = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
+        }
+        /* the quotients: z a lane alone, x and y a pair */
         let rq = lone(pr, P::Op(Alu::Frcp, [qw, 0, 0]), at)?;
+        let rp = lone(pr, P::Op(Alu::Frcp, [pw, 0, 0]), at)?;
+        let pxyq = two(pr, P::Op(Alu::Fmul, [pxy, rp, 0]), at)?;
+        let pzq = lone(pr, P::Op(Alu::Fmul, [pz, rp, 0]), at)?;
+        let npxyq = two(pr, P::Op(Alu::Fneg, [pxyq, 0, 0]), at)?;
+        let npzq = lone(pr, P::Op(Alu::Fneg, [pzq, 0, 0]), at)?;
+        let qxyq = two(pr, P::Op(Alu::Ffma, [qxy, rq, npxyq]), at)?;
         let qzq = lone(pr, P::Op(Alu::Ffma, [qz, rq, npzq]), at)?;
-        let mut qxyq = None;
-        if last {
-            let np = quot_xy(pr)?;
-            qxyq = Some(two(pr, P::Op(Alu::Ffma, [qxy, rq, np]), at)?);
+        let mut wquot = [0u8; 3];
+        for (l, o) in wquot.iter_mut().enumerate() {
+            let h = if l == 2 { qzq } else { part(pr, qxyq, l as u8, at)? };
+            *o = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
         }
-        let wqzq = wide(pr, Alu::F2f32, [qzq, 0, 0], at)?;
-        mq[c] = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [qw, zero, 0]), at)?;
-        let wqz = wide(pr, Alu::F2f32, [qz, 0, 0], at)?;
-        let m32 = wide(pr, Alu::I2i32, [mq[c], 0, 0], at)?;
-        sel[c][2] = wide(pr, Alu::Bcsel, [m32, wqz, wqzq], at)?;
-        let qxyq = match qxyq {
-            Some(x) => x,
-            None => {
-                let np = quot_xy(pr)?;
-                two(pr, P::Op(Alu::Ffma, [qxy, rq, np]), at)?
-            }
-        };
-        let wqy = wide(pr, Alu::F2f32, [qy, 0, 0], at)?;
-        let h = part(pr, qxyq, 1, at)?;
-        let wqyq = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
-        sel[c][1] = wide(pr, Alu::Bcsel, [m32, wqy, wqyq], at)?;
-        let h = part(pr, qxyq, 0, at)?;
-        let wqxq = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
-        let wqx = wide(pr, Alu::F2f32, [qx, 0, 0], at)?;
-        sel[c][0] = wide(pr, Alu::Bcsel, [m32, wqx, wqxq], at)?;
-    }
-    /* the selects on `p.w == 0.0`, lane by lane over the chains: z, y, x */
-    let npz = lone(pr, P::Op(Alu::Fneg, [pz, 0, 0]), at)?;
-    let wnpz = wide(pr, Alu::F2f32, [npz, 0, 0], at)?;
-    let mp = lone(pr, P::Op(Alu::Fcmp(Cmpf::Eq), [pw, zero, 0]), at)?;
-    let m32 = wide(pr, Alu::I2i32, [mp, 0, 0], at)?;
-    for &c in order {
-        sel[c][2] = wide(pr, Alu::Bcsel, [m32, wnpz, sel[c][2]], at)?;
-    }
-    let npxy = two(pr, P::Op(Alu::Fneg, [pxy, 0, 0]), at)?;
-    for l in [1u8, 0] {
-        let h = part(pr, npxy, l, at)?;
-        let wnp = wide(pr, Alu::F2f32, [h, 0, 0], at)?;
-        for &c in order {
-            sel[c][l as usize] = wide(pr, Alu::Bcsel, [m32, wnp, sel[c][l as usize]], at)?;
+        /* the two inner selects, fp32, each level x, y, z */
+        let m32 = wide(pr, Alu::I2i32, [mq, 0, 0], at)?;
+        let mut inner = [0u8; 3];
+        for l in 0..3 {
+            inner[l] = wide(pr, Alu::Bcsel, [m32, wq[l], wquot[l]], at)?;
         }
-    }
-    /* each chain's outer selects: the `&&`, then z, then y and x, the fp32
-     * chain narrowed before `q - p` but in the last chain */
-    for (i, &c) in order.iter().enumerate() {
-        let last = i + 1 == order.len();
-        let [_, _, qz, _, qxy] = q[c];
-        let and = lone(pr, P::Op(Alu::Iand, [mp, mq[c], 0]), at)?;
+        let m32 = wide(pr, Alu::I2i32, [mp, 0, 0], at)?;
+        for l in 0..3 {
+            inner[l] = wide(pr, Alu::Bcsel, [m32, wnp[l], inner[l]], at)?;
+        }
+        /* the fp32 chain narrowed, then the outer select, a lane each */
         let mut narrow = [0u8; 3];
-        let dz = if last { Some(lone(pr, P::Op(Alu::Fadd, [qz, npz, 0]), at)?) } else { None };
-        narrow[2] = wide(pr, Alu::F2f16, [sel[c][2], 0, 0], at)?;
-        let dz = match dz {
-            Some(x) => x,
-            None => lone(pr, P::Op(Alu::Fadd, [qz, npz, 0]), at)?,
-        };
-        let z = lone(pr, P::Op(Alu::Bcsel, [and, dz, narrow[2]]), at)?;
-        let dxy = if last { Some(two(pr, P::Op(Alu::Fadd, [qxy, npxy, 0]), at)?) } else { None };
-        narrow[1] = wide(pr, Alu::F2f16, [sel[c][1], 0, 0], at)?;
-        narrow[0] = wide(pr, Alu::F2f16, [sel[c][0], 0, 0], at)?;
-        let dxy = match dxy {
-            Some(x) => x,
-            None => two(pr, P::Op(Alu::Fadd, [qxy, npxy, 0]), at)?,
-        };
-        let h = part(pr, dxy, 1, at)?;
-        let y = lone(pr, P::Op(Alu::Bcsel, [and, h, narrow[1]]), at)?;
-        let h = part(pr, dxy, 0, at)?;
-        let x = lone(pr, P::Op(Alu::Bcsel, [and, h, narrow[0]]), at)?;
-        for (l, node) in [x, y, z].into_iter().enumerate() {
-            pr.ret[pr.nret] = (chains[c].1[l], node);
+        for l in 0..3 {
+            narrow[l] = wide(pr, Alu::F2f16, [inner[l], 0, 0], at)?;
+        }
+        for l in 0..3 {
+            let then = if l == 2 { dz } else { part(pr, dxy, l as u8, at)? };
+            let node = lone(pr, P::Op(Alu::Bcsel, [and, then, narrow[l]]), at)?;
+            pr.ret[pr.nret] = (sel[l], node);
             pr.nret += 1;
         }
     }

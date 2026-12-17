@@ -649,7 +649,12 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
      * last lane of an odd width is an operation of its own, below */
     let hint = pr.hint.take();
     let splat = core::mem::take(&mut pr.splat);
-    if let Some((lanes, i, w)) = f.pair_lane(v, hint) {
+    /* (a lane of an unrolled pass's vector instruction that [`mates`] did
+     * not pair: [`Fs::loop_pair_lane`]) */
+    let unmated = matches!(v, Val::Lane(n, 0) if pr.mate.get(n as usize).copied().flatten().is_none()
+        && !pr.apart.get(n as usize).copied().unwrap_or(false));
+    let lane_of = f.pair_lane(v, hint).or_else(|| if unmated { f.loop_pair_lane(v) } else { None });
+    if let Some((lanes, i, w)) = lane_of {
         let h = i / 2;
         /* a pair the walk split ([`Fs::split`]) is no operation of two
          * lanes, nor a pair of sums kept one lane each ([`split_sum`]):
