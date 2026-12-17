@@ -57,3 +57,6 @@ run: selftest_row tools/cts/selftest_am62p_ramlog_reserve.sh
 # link refusal, a result line split by the watchdog line).
 row: tools   mali-refusal-family selftest (refusal family per case, probes apart)
 run: python3 -I tools/cts/testdata/mali-refusal-family/selftest.py
+
+row: tools   am62p-wait-ab-verdict-selftest.sh (AM62P glmark2 wait arms: frame ms, re-posts, pictures, one sha8)
+run: selftest_row tools/cts/am62p-wait-ab-verdict-selftest.sh

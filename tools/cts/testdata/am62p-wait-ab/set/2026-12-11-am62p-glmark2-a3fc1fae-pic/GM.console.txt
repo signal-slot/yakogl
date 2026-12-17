@@ -1,0 +1,24 @@
+# Excerpt of the console of tools/cts/log/2026-12-11-am62p-glmark2-a3fc1fae (terrain, shadow, refract), made-up arm for the selftest.
+04:36:58 [terrain] <default>:W: render: fence 110412 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=frame set last_posted=110415
+04:36:59 W: render: fence 110463 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (2 so far) site=frame set last_posted=110466
+04:36:59 W: render: fence 110514 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (3 so far) site=frame set last_posted=110517
+04:36:59 W: render: fence 110565 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (4 so far) site=frame set last_posted=110568
+04:36:59 W: render: fence 110616 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (5 so far) site=frame set last_posted=110619
+04:36:59 W: render: fence 110667 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (6 so far) site=frame set last_posted=110670
+04:36:59 W: render: fence 110718 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (7 so far) site=frame set last_posted=110721
+04:36:59 W: render: fence 110769 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (8 so far) site=frame set last_posted=110772
+04:37:09 glmark2-frame: [terrain] <default>: 126 frames; us per frame: gl 78920, swap 907, show 0, other 1, frame 50000; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 79.111 ms
+04:37:09 glmark2-steps: [terrain] <default>: us per frame: program 202, uniforms 10, attribs 11, textures 24, state 5, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 255; untimed laps 0
+04:37:09 glmark2-counters: [terrain] <default>: frames 126 kicks 6427 waits 6159 draws 7561 tiles 2833498 reposts 126 wait_timeouts 0
+04:37:09 glmark2-picture: [terrain] <default>: 800x600; probes c 575d11ff, tl 57590fff, tr 768e24ff, bl 556115ff, br 728d23ff; crc16 dfed, crc16q fd62; mean 119 129 44; black no
+04:37:19 glmark2-frame: [shadow] <default>: 947 frames; us per frame: gl 388, swap 10172, show 0, other 1, frame 10561; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 10.381 ms
+04:37:19 glmark2-steps: [shadow] <default>: us per frame: program 9, uniforms 3, attribs 5, textures 210, state 1, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 230; untimed laps 0
+04:37:19 glmark2-counters: [shadow] <default>: frames 947 kicks 2841 waits 946 draws 5683 tiles 10701100 reposts 0 wait_timeouts 0
+04:37:19 glmark2-picture: [shadow] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4c4c4cff; crc16 92d0, crc16q c98d; mean 0 0 0; black no
+04:37:31 [refract] <default>: FPS: 29 FrameTime: 34.918 ms
+04:37:31 glmark2-frame: [refract] <default>: 288 frames; us per frame: gl 33984, swap 854, show 0, other 0, frame 34838; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 36.921 ms
+04:37:31 glmark2-steps: [refract] <default>: us per frame: program 10, uniforms 2, attribs 3, textures 6, state 1, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 23; untimed laps 0
+04:37:31 glmark2-counters: [refract] <default>: frames 288 kicks 3744 waits 3164 draws 6049 tiles 8726400 reposts 1 wait_timeouts 0
+04:37:31 glmark2-picture: [refract] <default>: 800x600; probes c 734989ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 c077, crc16q 7539; mean 24 20 33; black no
+04:38:53 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+04:38:53 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
