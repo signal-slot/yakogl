@@ -42,6 +42,9 @@ const LOWERED: &[&str] = &[
     "c_int_lt",
     "c_int_two",
     "c_ivec4",
+    /* plan #494 ubo-ldpka: its uniforms past the FAU's 128 words are
+     * loaded from uniform buffer 0 (fau.rs `push_ubo`, `keep_loads`) */
+    "light_amount_0_16",
     "light_amount_2_2",
     "mask1632",
 ];
@@ -129,7 +132,6 @@ fn c_ivec4() {
 
 /// `light_amount` with 0 directional and 16 omni lights.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn light_amount_0_16() {
     mali_ref::assert_matches("deqp_intval5_light_amount_0_16");
 }

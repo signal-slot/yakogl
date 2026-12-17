@@ -46,6 +46,7 @@ tools/shaders/es100/int_compare.frag: ok
 tools/shaders/es100/intlit.frag: ok
 tools/shaders/es100/ioswap.vert: ok
 tools/shaders/es100/light_amount.frag: ok
+tools/shaders/es100/light_amount_0_16.vert: ok
 tools/shaders/es100/light_amount_2_2.vert: ok
 tools/shaders/es100/loop_nested.vert: ok
 tools/shaders/es100/loop_uniform.dowhile.vert: ok

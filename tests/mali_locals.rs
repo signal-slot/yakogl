@@ -54,7 +54,7 @@ fn gm2_locals_noise_matches_its_reference() {
 fn gm2_locals_box_and_vsum_stop_at_their_next_family() {
     let pins = [
         ("gm2_locals_box", "a fragment shader texture look-up beside another"),
-        ("gm2_locals_vsum", "a uniform past the FAU's 128 words"),
+        ("gm2_locals_vsum", "more than the split file's 32 work registers"),
     ];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));

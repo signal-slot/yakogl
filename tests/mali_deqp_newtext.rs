@@ -86,6 +86,12 @@ const LOWERED: &[&str] = &[
     /* its constant float `if`-condition folds before the walks (issue
      * #11309, cfdead.rs through `nir::fold_f32`) */
     "link_cond47",
+    /* plan #494 ubo-ldpka (NT3): a load past the FAU's 128 words stays an
+     * `LD_PKA` from uniform buffer 0 (fau.rs `push_ubo`, `keep_loads`) */
+    "ubo_light_10omni",
+    "ubo_light_12omni",
+    "ubo_light_14omni",
+    "ubo_light_16dir",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -316,28 +322,24 @@ fn texlanes_tex55() {
 
 /// `light_amount.10omni`: past the FAU, Mesa loads from UBO 0 (`LD_PKA`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_10omni() {
     assert_matches("ubo_light_10omni");
 }
 
 /// `light_amount.12omni`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_12omni() {
     assert_matches("ubo_light_12omni");
 }
 
 /// `light_amount.14omni`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_14omni() {
     assert_matches("ubo_light_14omni");
 }
 
 /// `light_amount.16dir`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_16dir() {
     assert_matches("ubo_light_16dir");
 }
