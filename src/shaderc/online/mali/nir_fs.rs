@@ -114,6 +114,7 @@ mod leaves;
 mod loop_return;
 mod mat_sum;
 mod mates;
+mod mixprec;
 mod mod_floor;
 mod multi_colour;
 mod operands;
