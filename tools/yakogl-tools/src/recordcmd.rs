@@ -907,13 +907,13 @@ mod tests {
             (Step::GlAttribs, record::CHECK_RUN_STEP_GL_ATTRIBS),
             (Step::GlTextures, record::CHECK_RUN_STEP_GL_TEXTURES),
             (Step::GlState, record::CHECK_RUN_STEP_GL_STATE),
-            (Step::GcRest, record::CHECK_RUN_STEP_GC_REST),
-            (Step::GcDs, record::CHECK_RUN_STEP_GC_DS),
-            (Step::GcTiledCopy, record::CHECK_RUN_STEP_GC_TILED_COPY),
-            (Step::GcFrame, record::CHECK_RUN_STEP_GC_FRAME),
-            (Step::GcUniforms, record::CHECK_RUN_STEP_GC_UNIFORMS),
-            (Step::GcVertex, record::CHECK_RUN_STEP_GC_VERTEX),
-            (Step::GcEmit, record::CHECK_RUN_STEP_GC_EMIT),
+            (Step::BackRest, record::CHECK_RUN_STEP_BACK_REST),
+            (Step::BackDs, record::CHECK_RUN_STEP_BACK_DS),
+            (Step::BackTextures, record::CHECK_RUN_STEP_BACK_TEXTURES),
+            (Step::BackFrame, record::CHECK_RUN_STEP_BACK_FRAME),
+            (Step::BackUniforms, record::CHECK_RUN_STEP_BACK_UNIFORMS),
+            (Step::BackVertex, record::CHECK_RUN_STEP_BACK_VERTEX),
+            (Step::BackEmit, record::CHECK_RUN_STEP_BACK_EMIT),
         ];
         assert_eq!(RECORD_STEP_BASE, record::CHECK_RUN_STEP_GL_PROGRAM);
         assert_eq!(pairs.len(), STEPS, "every library step is paired");
