@@ -31,7 +31,7 @@ use yakogl::shaderc::online::powervr::builtins::{shape, Shape};
 use yakogl::shaderc::online::powervr::chain::{build_vertex, compile_fragment, Built, ChainError};
 use yakogl::shaderc::online::powervr::decode::decode_group;
 use yakogl::shaderc::online::powervr::sel::{
-    Bank, MachineOp, Mods, PredArm, SelDst, SelOp, SelSrc, SmpLod, Trig, IDX_SELF,
+    Bank, FloatTest, MachineOp, Mods, PredArm, SelDst, SelOp, SelSrc, SmpLod, Trig, IDX_SELF,
 };
 use yakogl::shaderc::online::powervr::select::{select, Selected};
 use yakogl::shaderc::online::powervr::verify::{check_group, check_write, skeleton};
@@ -1329,6 +1329,10 @@ fn run_selected_from(
             SelOp::Machine(MachineOp::F2u) => "f2u",
             SelOp::Machine(MachineOp::Uge) => "uge",
             SelOp::Machine(MachineOp::UmulHi) => "umulhi",
+            SelOp::Machine(MachineOp::Scmp(FloatTest::Lt)) => "scmp.lt",
+            SelOp::Machine(MachineOp::Scmp(FloatTest::Ge)) => "scmp.ge",
+            SelOp::Machine(MachineOp::Scmp(FloatTest::Eq)) => "scmp.eq",
+            SelOp::Machine(MachineOp::Scmp(FloatTest::Ne)) => "scmp.ne",
             SelOp::Alu(a) => match a {
                 AluOp::Fadd => "fadd",
                 AluOp::Fmul => "fmul",
@@ -1480,6 +1484,11 @@ fn run_selected_from(
                 p0 = false;
                 f32::from_bits(a[0]).cos().to_bits()
             }
+            /* a keyed shadow compare: 1.0 where it holds, else 0.0 */
+            "scmp.lt" => (f(0) < f(1)) as u32 * 1.0f32.to_bits(),
+            "scmp.ge" => (f(0) >= f(1)) as u32 * 1.0f32.to_bits(),
+            "scmp.eq" => (f(0) == f(1)) as u32 * 1.0f32.to_bits(),
+            "scmp.ne" => (f(0) != f(1)) as u32 * 1.0f32.to_bits(),
             "pselone" => {
                 if p0 {
                     1.0f32.to_bits()

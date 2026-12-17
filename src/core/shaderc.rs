@@ -1166,16 +1166,20 @@ pub struct ShcBackend {
     /// the first time it is drawn after its link. `None`: no variants (the
     /// offline table).
     pub lod_sensitivity: Option<unsafe extern "C" fn(sh: *const ShcShader) -> u64>,
-    /// The shader compiled again for `key` (a [`LodKey`], within its
-    /// sensitivity), everything else as the input was compiled (the attribute
-    /// map, the constant W); 0 and `*out` filled, which the caller releases
-    /// like a blend variant, or < 0. A fragment result is linked by the
-    /// caller (`link`) as a blend variant is; its blend variants inherit the
-    /// key. Key 0 copies the input. Failures as for `blend_variant`.
+    /// The shader compiled again for a [`LodKey`] within its sensitivity,
+    /// in two words: `key` ([`LodKey::bits`]) and `compare_func`
+    /// ([`LodKey::compare_func`], four bits a binding, which the first word
+    /// has no room for), everything else as the input was compiled (the
+    /// attribute map, the constant W); 0 and `*out` filled, which the caller
+    /// releases like a blend variant, or < 0. A fragment result is linked by
+    /// the caller (`link`) as a blend variant is; its blend variants inherit
+    /// the key. Both words 0 copies the input. Failures as for
+    /// `blend_variant`.
     pub sampler_variant: Option<
         unsafe extern "C" fn(
             sh: *const ShcShader,
             key: u64,
+            compare_func: u64,
             out: *mut ShcShader,
             log: *mut c_char,
             log_sz: usize,

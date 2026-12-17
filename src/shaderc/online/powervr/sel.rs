@@ -527,6 +527,12 @@ pub enum MachineOp {
     /// `lower_alphatst` builds it): 1.0 where p0 is set, 0.0 where it is
     /// clear. No operand.
     PselOne,
+    /// `scmp(a, b)` (pco's `group_map(O_SCMP)`, NIR's `slt`/`sge`/`seq`/
+    /// `sne`): 1.0 when `a <test> b` holds as floats, else 0.0, in one
+    /// group and with no predicate. A shadow compare whose function the
+    /// compile's key says (`shaderc::LodKey::compare_func`) is one of these
+    /// in place of [`MachineOp::AlphaTst`], its wait and [`MachineOp::PselOne`].
+    Scmp(FloatTest),
     /// `p0 = (x == 0)` and nothing else (`tstz.p0`, pco's own form of a
     /// predicate write): a loop's test, on `counter >= trip`, so p0 holds
     /// while the counter is below the trip count.
@@ -602,6 +608,18 @@ impl MachineOp {
     }
 }
 
+/// The test of a [`MachineOp::Scmp`]: the four `tst` operations pco's
+/// `to_tst_op_main` gives NIR's float compares (`slt`/`flt` less, `sge`/
+/// `fge` greater or equal, `seq`/`feq` equal, `sne`/`fneu` not equal). The
+/// other two orders are these with the operands swapped, as NIR has them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FloatTest {
+    Lt,
+    Ge,
+    Eq,
+    Ne,
+}
+
 /// Which function a `fred` reduces for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Trig {
@@ -627,7 +645,7 @@ impl SelOp {
             SelOp::Alu(op) => SelGroup::arity(op),
             SelOp::Machine(MachineOp::Ubfe) => 3,
             SelOp::Machine(MachineOp::PckCov | MachineOp::LoopTest | MachineOp::Tstz | MachineOp::MovS1) => 1,
-            SelOp::Machine(MachineOp::Ushr | MachineOp::Uge | MachineOp::UmulHi) => 2,
+            SelOp::Machine(MachineOp::Ushr | MachineOp::Uge | MachineOp::UmulHi | MachineOp::Scmp(_)) => 2,
             SelOp::Machine(MachineOp::Iabs | MachineOp::U2f | MachineOp::F2u | MachineOp::Fsat) => 1,
             SelOp::Machine(MachineOp::SavMsk | MachineOp::PselOne) => 0,
             SelOp::Machine(MachineOp::AlphaTst) => 3,

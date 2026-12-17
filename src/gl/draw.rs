@@ -172,8 +172,9 @@ struct ProgFsVariant {
     /// 0 = unused slot.
     blend_key: u32,
     /// The fragment half of the sampler-state variant it was compiled from
-    /// ([`ProgLodVariant::key`]); 0 = the program's own fragment shader.
-    lod_key: u64,
+    /// ([`ProgLodVariant::key`]); `LodKey::NONE` = the program's own
+    /// fragment shader.
+    lod_key: shaderc::LodKey,
     /// Looked up and not available.
     missing: bool,
     /// [`ProgGpu::fs_clock`] at its last use.
@@ -257,7 +258,7 @@ struct ProgW128Variant {
     /// The fragment stage's render-target plane key ([`rt_planes_key`]).
     rt: RtPlanes,
     /// The sampler-state key ([`ProgLodVariant::key`]) it was compiled for.
-    lod: [u64; 2],
+    lod: [shaderc::LodKey; 2],
     /// Asked for and not available: its draws are refused.
     missing: bool,
     /// [`ProgGpu::w128_clock`] at its last use.
@@ -281,8 +282,9 @@ const PROG_MAX_LOD_VARIANTS: usize = 2;
 /// program's own shader and its USC (`own_*` false).
 struct ProgLodVariant {
     used: bool,
-    /// [vertex, fragment] `shaderc::LodKey` bits; never both 0 in a used slot.
-    key: [u64; 2],
+    /// [vertex, fragment] `shaderc::LodKey`; never both `LodKey::NONE` in a
+    /// used slot.
+    key: [shaderc::LodKey; 2],
     /// Asked for and not available (the compile or the upload failed): its
     /// draws take the program's own shaders.
     missing: bool,
@@ -1777,15 +1779,15 @@ pub unsafe extern "C" fn gl_draw_debug_usc(program: GLuint, fragment: i32) -> *c
 /// room (the compiler's [`VARIANT_NO_ROOM`], or GPU memory for its USC)
 /// leaves the slot free, so a later draw asks again.
 ///
-/// `lod_key` is the fragment key of the sampler-state variant `rfs` is (0:
-/// the program's own): a blend variant is of one fragment shader, so the
+/// `lod_key` is the fragment key of the sampler-state variant `rfs` is
+/// (`LodKey::NONE`: the program's own): a blend variant is of one fragment shader, so the
 /// slots are keyed by both.
 fn fs_variant_for(
     pg: &mut ProgGpu,
     rvs: &ShcShader,
     rfs: &ShcShader,
     key: u32,
-    lod_key: u64,
+    lod_key: shaderc::LodKey,
 ) -> Result<Option<usize>, &'static str> {
     if key == 0 {
         return Ok(None);
@@ -1923,6 +1925,8 @@ struct BindingState {
     /// TEXTURE_COMPARE_MODE is COMPARE_REF_TO_TEXTURE (the sampler
     /// object's, else the texture's, as [`compare_op`] reads it).
     compare: bool,
+    /// TEXTURE_COMPARE_FUNC, read the same way.
+    func: GLenum,
 }
 
 /// The texture a stage's sampler binding reads at this draw. `None`: no
@@ -1942,7 +1946,7 @@ fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<BindingSt
         Some((min, mag, _, _, _)) => (min, mag),
         None => (t.min_filter, t.mag_filter),
     };
-    let (mode, _) = super::es3::sampler_compare(c.index, unit).unwrap_or((t.compare_mode, t.compare_func));
+    let (mode, func) = super::es3::sampler_compare(c.index, unit).unwrap_or((t.compare_mode, t.compare_func));
     Some(BindingState {
         min,
         mag,
@@ -1950,6 +1954,7 @@ fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<BindingSt
         texfmt: t.texfmt,
         fixed: texture_fixed_depth(t),
         compare: mode == GL_COMPARE_REF_TO_TEXTURE,
+        func,
     })
 }
 
@@ -1971,7 +1976,8 @@ fn is_shadow_type(gl_type: u16) -> bool {
 /// LINEAR minification, or a texture of one level, `sampling_fields`' rule;
 /// for a shadow sampler, also the same filter within the level for
 /// minification and magnification and the compare mode on; and of those
-/// shadow bindings, the ones whose filter is LINEAR, `shadow_linear`),
+/// shadow bindings, the ones whose filter is LINEAR, `shadow_linear`, and
+/// each one's compare function, `compare_func`),
 /// those with mag LINEAR and min NEAREST_MIPMAP_* (`mag_switch`), those
 /// whose texture is stored in a class of 32-bit channels (`ret32`: R32F, a
 /// depth texture, and RGBA32F / RGBA32UI / RGBA32I, which the V3D's TMU
@@ -1993,7 +1999,7 @@ fn stage_lod_key(c: &GlContext, s: shaderc::LodKey, sh: &ShcShader, units: &[u8;
         {
             continue;
         }
-        let Some(BindingState { min, mag, levels, texfmt, fixed, compare }) =
+        let Some(BindingState { min, mag, levels, texfmt, fixed, compare, func }) =
             binding_filters(c, units[binding as usize] as usize, gl_type)
         else {
             continue;
@@ -2019,16 +2025,20 @@ fn stage_lod_key(c: &GlContext, s: shaderc::LodKey, sh: &ShcShader, units: &[u8;
          * level by the level of detail (ES 3.0.6 3.8.11: min where it is
          * above 0, mag elsewhere); without it (`pcf_taps` on one level) the
          * two filters must be the same. The variant compiles the look-up of
-         * that one filter (`shadow_linear`), and compares: with the compare
-         * mode NONE the base program returns the depth itself */
+         * that one filter (`shadow_linear`), and compares by the function
+         * bound now (`compare_func`): with the compare mode NONE the base
+         * program returns the depth itself */
         let shadow = is_shadow_type(gl_type);
         let one_filter = !shadow
             || (compare
                 && (mag == GL_LINEAR) == matches!(min, GL_LINEAR | GL_LINEAR_MIPMAP_NEAREST | GL_LINEAR_MIPMAP_LINEAR));
         if s.mip_free & bit != 0 && !mipmapped && one_filter {
             k.mip_free |= bit;
-            if s.shadow_linear & bit != 0 && shadow && mag == GL_LINEAR {
-                k.shadow_linear |= bit;
+            if s.shadow_linear & bit != 0 && shadow {
+                if mag == GL_LINEAR {
+                    k.shadow_linear |= bit;
+                }
+                k.compare_func |= shaderc::LodKey::compare_func_of(binding, func);
             }
         }
         if s.mag_switch & bit != 0
@@ -2044,7 +2054,7 @@ fn stage_lod_key(c: &GlContext, s: shaderc::LodKey, sh: &ShcShader, units: &[u8;
 /// The draw's sampler-state key, [vertex, fragment]; the program's
 /// sensitivity is asked of the back end the first time (after a link, the
 /// cache is new).
-fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) -> [u64; 2] {
+fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) -> [shaderc::LodKey; 2] {
     let ask = |sh: &ShcShader| match shaderc::backend().and_then(|b| b.lod_sensitivity) {
         // SAFETY: a linked program's shader, valid for the call.
         Some(f) => unsafe { f(sh) },
@@ -2056,24 +2066,22 @@ fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) ->
         pg.lod_sense = [sense(&p.rvs), sense(&p.rfs) & !shaderc::LOD_KEY_SAMPLE_KILL];
         pg.lod_sense_known = true;
     }
-    let kill = if needs_sample_kill(d, &p.rfs) {
+    let kill = needs_sample_kill(d, &p.rfs) && {
         if pg.kill_sense == 0 {
             pg.kill_sense = if ask(&p.rfs) & shaderc::LOD_KEY_SAMPLE_KILL != 0 { 2 } else { 1 };
         }
-        if pg.kill_sense == 2 {
-            shaderc::LOD_KEY_SAMPLE_KILL
-        } else {
-            0
-        }
-    } else {
-        0
+        pg.kill_sense == 2
     };
+    let none = shaderc::LodKey::NONE;
     if pg.lod_sense == [0, 0] {
-        return [0, kill];
+        return [none, shaderc::LodKey { sample_kill: kill, ..none }];
     }
     [
-        stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[0]), &p.rvs, &p.vs_sampler_unit).bits(),
-        stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[1]), &p.rfs, &p.fs_sampler_unit).bits() | kill,
+        stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[0]), &p.rvs, &p.vs_sampler_unit),
+        shaderc::LodKey {
+            sample_kill: kill,
+            ..stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[1]), &p.rfs, &p.fs_sampler_unit)
+        },
     ]
 }
 
@@ -2106,7 +2114,7 @@ fn free_lod_variant(pg: &mut ProgGpu, i: usize) {
     // SAFETY: every field of ProgLodVariant is valid when all-zero.
     unsafe { core::ptr::write_bytes(v as *mut ProgLodVariant, 0, 1) };
     let shared = pg.lod_var.iter().any(|o| o.used && o.key[1] == fs_key);
-    if fs_key != 0 && !shared {
+    if !fs_key.is_none() && !shared {
         for b in pg.fs_var.iter_mut().filter(|b| b.blend_key != 0 && b.lod_key == fs_key) {
             if !b.usc.impl_.is_null() {
                 osal::gpu_free(&mut b.usc);
@@ -2122,11 +2130,11 @@ fn free_lod_variant(pg: &mut ProgGpu, i: usize) {
 /// variant's vertex shader, its code uploaded)? When the fragment key is set
 /// it is; on the V3D the program holds both stages' code, so a vertex key
 /// (`cube_noseam`, `mag_switch`) rebuilds it too.
-fn fs_rebuilt(key: [u64; 2]) -> bool {
-    key[1] != 0 || (cfg!(feature = "gpu-v3d") && key[0] != 0)
+fn fs_rebuilt(key: [shaderc::LodKey; 2]) -> bool {
+    !key[1].is_none() || (cfg!(feature = "gpu-v3d") && !key[0].is_none())
 }
 
-/// The variant slot for `key` (not [0, 0]): found, or compiled into a free
+/// The variant slot for `key` (not both `LodKey::NONE`): found, or compiled into a free
 /// or the least recently used slot. `None` when it cannot be had -- no
 /// such back end entry, a compile, link or upload failure: the draw then
 /// takes the program's own shaders, which is what every draw did before
@@ -2134,7 +2142,7 @@ fn fs_rebuilt(key: [u64; 2]) -> bool {
 /// A failure is remembered in the slot, so it is not retried every draw,
 /// except a compile refused for want of room ([`VARIANT_NO_ROOM`]), which
 /// frees the slot so a later draw asks again.
-fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [u64; 2]) -> Option<usize> {
+fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [shaderc::LodKey; 2]) -> Option<usize> {
     pg.lod_clock = pg.lod_clock.wrapping_add(1);
     let now = pg.lod_clock;
     if let Some(i) = pg.lod_var.iter().position(|v| v.used && v.key == key) {
@@ -2153,9 +2161,12 @@ fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [u64
     let fail = |v: &mut ProgLodVariant, why: &str, log: &[core::ffi::c_char], rc: i32| -> Option<usize> {
         if !LOD_VARIANT_LOGGED.swap(true, Ordering::Relaxed) {
             glog!(
-                "yakogl: no sampler-state variant for key {:#x}/{:#x} ({}: {}); its draws take the program's own shaders",
-                v.key[0],
-                v.key[1],
+                "yakogl: no sampler-state variant for key {:#x}:{:#x}/{:#x}:{:#x} ({}: {}); its draws take the \
+                 program's own shaders",
+                v.key[0].bits(),
+                v.key[0].compare_func,
+                v.key[1].bits(),
+                v.key[1].compare_func,
                 why,
                 log_text(log)
             );
@@ -2182,12 +2193,12 @@ fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [u64
         return fail(v, "the shader back end has none", &log, -util::ENOENT);
     };
     // SAFETY: the program's shaders and the slot's outputs, all valid; the log is as long as said.
-    let rc = unsafe { variant(rvs, key[0], &mut v.vs, log.as_mut_ptr(), log.len()) };
+    let rc = unsafe { variant(rvs, key[0].bits(), key[0].compare_func, &mut v.vs, log.as_mut_ptr(), log.len()) };
     if rc != 0 {
         return fail(v, "the vertex shader does not compile", &log, rc);
     }
     // SAFETY: as above.
-    let rc = unsafe { variant(rfs, key[1], &mut v.fs, log.as_mut_ptr(), log.len()) };
+    let rc = unsafe { variant(rfs, key[1].bits(), key[1].compare_func, &mut v.fs, log.as_mut_ptr(), log.len()) };
     if rc != 0 {
         return fail(v, "the fragment shader does not compile", &log, rc);
     }
@@ -2205,7 +2216,7 @@ fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [u64
         }
     }
     let mut uploaded = true;
-    for (k, sh, m) in [(key[0] != 0, &v.vs, &mut v.vs_usc), (fs_rebuilt(key), &v.fs, &mut v.fs_usc)] {
+    for (k, sh, m) in [(!key[0].is_none(), &v.vs, &mut v.vs_usc), (fs_rebuilt(key), &v.fs, &mut v.fs_usc)] {
         if !k || sh.usc_dw == 0 || sh.usc.is_null() {
             continue;
         }
@@ -2387,7 +2398,7 @@ fn wide128_select(
     pg: &mut ProgGpu,
     p: &GlProgram,
     d: &mut GlesDraw,
-    lod: [u64; 2],
+    lod: [shaderc::LodKey; 2],
     base_vs: &ShcShader,
     fs_blend: bool,
 ) -> Result<(), &'static str> {
@@ -2549,7 +2560,7 @@ fn w128_variant_for(
     base_vs: &ShcShader,
     planes: [shaderc::Wide128Planes; 2],
     rt: RtPlanes,
-    lod: [u64; 2],
+    lod: [shaderc::LodKey; 2],
 ) -> Result<usize, &'static str> {
     pg.w128_clock = pg.w128_clock.wrapping_add(1);
     let now = pg.w128_clock;
@@ -2604,7 +2615,7 @@ fn w128_variant_for(
             continue;
         }
         let (src, out) = if stage == 0 { (rvs, &mut v.vs) } else { (rfs, &mut v.fs) };
-        let key = shaderc::LodKey::from_bits(lod[stage]);
+        let key = lod[stage];
         let rc = if stage == 1 && !rt.is_empty() {
             shaderc::rt_planes_variant(src, rt, key, out, &mut log)
         } else {
@@ -4541,15 +4552,15 @@ fn build_common(
      * -- so only the code the draw points at changes. Blend variants below
      * are of its fragment shader. */
     let lod_key = draw_lod_key(c, pg, p, d);
-    let lod = if lod_key == [0, 0] { None } else { lod_variant_for(pg, &p.rvs, &p.rfs, lod_key) };
+    let lod = if lod_key.iter().all(|k| k.is_none()) { None } else { lod_variant_for(pg, &p.rvs, &p.rfs, lod_key) };
     /* copies for the blend variant's compile: `pg` is borrowed mutably there */
     let lod_shaders = lod.map(|i| (pg.lod_var[i].vs, pg.lod_var[i].fs));
-    let fs_lod_key = lod.map_or(0, |i| pg.lod_var[i].key[1]);
+    let fs_lod_key = lod.map_or(shaderc::LodKey::NONE, |i| pg.lod_var[i].key[1]);
     if let Some(i) = lod {
         let v = &pg.lod_var[i];
         d.vs = &v.vs;
         d.fs = &v.fs;
-        if v.key[0] != 0 {
+        if !v.key[0].is_none() {
             d.vs_usc_gpu = v.vs_usc.gpu;
         }
         if fs_rebuilt(v.key) {
@@ -4562,7 +4573,7 @@ fn build_common(
     };
     /* what the plane key below compiles for, once the textures are bound */
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
-    let (w128_lod, w128_base_vs) = (lod.map_or([0, 0], |i| pg.lod_var[i].key), *base_vs);
+    let (w128_lod, w128_base_vs) = (lod.map_or([shaderc::LodKey::NONE; 2], |i| pg.lod_var[i].key), *base_vs);
 
     /* blending: swap in the FS variant compiled for this blend state, and
      * pass the state on as well for a backend that blends in hardware */
@@ -10431,11 +10442,60 @@ mod tests {
             set_filters(depth, 0, min, mag);
             assert_eq!(key(&gl), keyed, "min {min:#x} mag {mag:#x}");
         }
+        /* the compare function bound now (`compare_func`), with either
+         * filter: LESS .. GEQUAL keyed, NEVER and ALWAYS read when the
+         * shader runs; none where the binding is not keyed mip_free.
+         * Revert check: without the key's function `compare_func` is 0. */
+        let func = |gl: &Gl| -> u64 {
+            let c = gl.ctx();
+            let p = &c.objs_ref().programs[obj_index(prog)];
+            stage_lod_key(c, sense, &p.rfs, &p.fs_sampler_unit).compare_func
+        };
+        assert_eq!(func(&gl), 0, "the default function LEQUAL, but no mip_free here (NEAREST_MIPMAP_LINEAR)");
+        for (min, mag) in [(GL_LINEAR, GL_LINEAR), (GL_NEAREST, GL_NEAREST)] {
+            set_filters(depth, 0, min, mag);
+            assert_eq!(func(&gl), 4, "the default function: LEQUAL, 1 + 3");
+            for f in GL_NEVER..=GL_ALWAYS {
+                // SAFETY: a plain GL call on the bound texture.
+                unsafe { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, f as GLint) };
+                let want = if f == GL_NEVER || f == GL_ALWAYS { 0 } else { u64::from(1 + f - GL_NEVER) };
+                assert_eq!(func(&gl), want, "min {min:#x} mag {mag:#x} function {f:#x}");
+            }
+            // SAFETY: a plain GL call on the bound texture.
+            unsafe { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL as GLint) };
+        }
+        /* a sampler object's function replaces the texture's (ES 3.0 3.8.2) */
+        let mut smp: GLuint = 0;
+        // SAFETY: plain GL calls.
+        unsafe {
+            crate::gl::es3::glGenSamplers(1, &mut smp);
+            crate::gl::es3::glSamplerParameteri(smp, GL_TEXTURE_MIN_FILTER, GL_LINEAR as GLint);
+            crate::gl::es3::glSamplerParameteri(smp, GL_TEXTURE_MAG_FILTER, GL_LINEAR as GLint);
+            crate::gl::es3::glSamplerParameteri(smp, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE as GLint);
+            crate::gl::es3::glSamplerParameteri(smp, GL_TEXTURE_COMPARE_FUNC, GL_GREATER as GLint);
+            crate::gl::es3::glBindSampler(0, smp);
+        }
+        assert_eq!(key(&gl), (1, 1));
+        assert_eq!(func(&gl), 5, "the sampler object's GREATER, 1 + 4");
+        // SAFETY: plain GL call.
+        unsafe { crate::gl::es3::glBindSampler(0, 0) };
+        assert_eq!(func(&gl), 4, "the texture's LEQUAL again");
+        /* a draw takes the variant of that key, both words through the
+         * back end's `sampler_variant` */
+        set_filters(depth, 0, GL_LINEAR, GL_LINEAR);
+        draw_tri(&gl);
+        let keyed = prog_gpu(&gl, prog)
+            .lod_var
+            .iter()
+            .any(|v| v.used && !v.missing && v.key[1].shadow_linear == 1 && v.key[1].compare_func == 4);
+        assert!(keyed, "the draw's variant is keyed LINEAR and LEQUAL, and compiled");
+
         /* the compare mode NONE: the base program, which returns the depth */
         set_filters(depth, 0, GL_LINEAR, GL_LINEAR);
         // SAFETY: a plain GL call on the bound texture.
         unsafe { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE as GLint) };
         assert_eq!(key(&gl), (0, 0), "compare mode NONE");
+        assert_eq!(func(&gl), 0, "compare mode NONE: no function");
     }
 
     /* ---- 128-bit plane-join variants (GC7000, wide128_select) ---- */

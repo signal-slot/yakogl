@@ -853,6 +853,117 @@ fn the_nearest_variant_is_the_plain_compare_alone() {
     assert_eq!(runs, 6 * 3 * 2, "runs");
 }
 
+/// The variants with the compare function in the key too
+/// (`LodKey::compare_func`, as the GL core keys the function bound at the
+/// draw): each of the six functions it keys (LESS .. GEQUAL; NEVER and
+/// ALWAYS stay read when the shader runs) compiled as one float compare
+/// gives the pixel of the same variant with the function read
+/// from sampler meta dword 12 when the shader runs (`alphatst`), and the
+/// model's, for the LINEAR variant (the compare per texel of one gather)
+/// and the NEAREST one (the plain sample's compare), on a 2D sampler, a
+/// native 2D array and a stacked one. The references: a texel's own depth,
+/// the float just below it and the float just above it, so equality and
+/// both orders are on the edge. Then the fixed-point clamp (ES 3.0.6
+/// 3.8.15.1, dword 12 bit 3): a footprint with a texel of depth 0.0 and the
+/// reference -0.25, which compares as 0.0 with the bit and as -0.25 without
+/// it. The keyed variant's dword 12 holds another function in bits 0..2
+/// (7 - f): it must compare by the key's.
+///
+/// Revert check: with `shadow_compare` taking the function from dword 12
+/// whatever the key says, every keyed pixel is 7 - f's and the test fails.
+#[test]
+fn a_keyed_compare_function_gives_the_pixel_of_the_function_read_at_run_time() {
+    let marker = sampler_marker("s");
+    let state = usc_exec::tex_state(marker);
+    let size = |d: u32| usc_exec::tex_size_2d(state, d);
+    const FIXED: u32 = 8;
+    const GL_NEVER: u32 = 0x0200;
+    let below = |x: f32| if x > 0.0 { f32::from_bits(x.to_bits() - 1) } else { -f32::from_bits(1) };
+    let above = |x: f32| f32::from_bits(x.to_bits() + 1);
+    let holds = |f: u32, r: f32, d: f32| (f & 1 != 0 && r < d) || (f & 2 != 0 && r == d) || (f & 4 != 0 && r > d);
+    let cmp = |f: u32, r: f32| move |d: f32| if holds(f, r, d) { 1.0f32 } else { 0.0 };
+    /* (u, v) of a texel of depth 0.0 at level 0, 0.6 of a texel past its
+     * corner, so that the plain sample reads it and it is the first tap of
+     * the gather's footprint */
+    let zero = (0..64u32 * 64)
+        .map(|k| ((k % 64) as f32, (k / 64) as f32))
+        .map(|(i, j)| [(i + 0.6) / 64.0, (j + 0.6) / 64.0])
+        .find(|uv| usc_exec::sample_model(marker, uv[0].to_bits(), uv[1].to_bits(), 0) == 0)
+        .expect("a texel of depth 0.0");
+    /* another texel, 0.6 past its corner too */
+    let other = [20.6 / 64.0, 49.6 / 64.0];
+    let forms: &[(&str, bool, [f32; 2])] = &[
+        ("sampler2DShadow", false, other),
+        ("sampler2DShadow", false, zero),
+        ("sampler2DArrayShadow", true, other),
+        ("sampler2DArrayShadow", false, other),
+    ];
+    let layers = 4.0f32;
+    let layer = 2u32;
+    let mut runs = 0;
+    let mut outcomes = [false; 2];
+    for &(sampler, native, [u, v]) in forms {
+        let array = sampler == "sampler2DArrayShadow";
+        let src = fragment(sampler, if array { "o = vec4(texture(s, c));" } else { "o = vec4(texture(s, c.xyz));" });
+        let src = if array && !native { stacked(&src) } else { src };
+        let uv = if array && !native {
+            let (su, sv) =
+                usc_exec::array_uv(state, layers.to_bits(), [u.to_bits(), v.to_bits(), (layer as f32).to_bits()]);
+            [f32::from_bits(su), f32::from_bits(sv)]
+        } else {
+            [u, v]
+        };
+        let texture = if array && native { usc_exec::marker_at_layer(marker, layer) } else { marker };
+        let taps = usc_exec::gather_model(texture, uv[0].to_bits(), uv[1].to_bits(), [0, 0]).map(f32::from_bits);
+        let plain = f32::from_bits(usc_exec::sample_model(texture, uv[0].to_bits(), uv[1].to_bits(), 0));
+        for (linear, word) in [(0, 0), (1, 1)] {
+            /* (reference, dword 12 bit 3): at the depth NEAREST compares,
+             * or the first tap's for LINEAR */
+            let refs: Vec<(f32, u32)> = if [u, v] == zero {
+                assert_eq!((plain, taps[0]), (0.0, 0.0), "the texel of depth 0.0");
+                vec![(-0.25, FIXED), (-0.25, 0)]
+            } else {
+                let d = if linear == 1 { taps[0] } else { plain };
+                vec![(d, FIXED), (below(d), FIXED), (above(d), FIXED), (d, 0)]
+            };
+            for &(dref, fixed) in &refs {
+                let lanes = if array { [u, v, layer as f32, dref] } else { [u, v, dref, 1.0] };
+                let val = |n: &str, k: u32| -> u32 {
+                    match n {
+                        "c" => lanes[k as usize].to_bits(),
+                        "pvr_layers_s" => layers.to_bits(),
+                        _ => 0,
+                    }
+                };
+                let r = if fixed != 0 { dref.clamp(0.0, 1.0) } else { dref };
+                for f in 1..7u32 {
+                    let what =
+                        format!("{sampler} native {native} linear {linear} function {f} dref {dref} fixed {fixed}");
+                    let generic = LodKey { mip_free: 1, shadow_linear: linear, ..LodKey::NONE };
+                    let keyed = LodKey { compare_func: LodKey::compare_func_of(0, GL_NEVER + f), ..generic };
+                    let (want_px, want_levels) = run_keyed(&src, native, generic, [f | fixed, word], &val);
+                    let (px, levels) = run_keyed(&src, native, keyed, [(7 - f) | fixed, word], &val);
+                    assert_eq!(px, want_px, "{what}: the pixel of the function read when the shader runs");
+                    assert_eq!(levels, want_levels, "{what}: the same samples");
+                    let want = if linear == 1 {
+                        pcf_model(word, 0.0, uv, |_| taps.map(cmp(f, r)), size)
+                    } else {
+                        cmp(f, r)(plain)
+                    };
+                    let want = (want.clamp(0.0, 1.0) * 255.0).round() as u32;
+                    assert!((px & 0xff).abs_diff(want) <= 1, "{what}: ours {}, the model {want}", px & 0xff);
+                    if linear == 0 {
+                        outcomes[usize::from(px & 0xff != 0)] = true;
+                    }
+                    runs += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(outcomes, [true, true], "both outcomes of one compare");
+    assert_eq!(runs, (4 + 2 + 4 + 4) * 2 * 6, "runs");
+}
+
 /* ---- the gather sampler of a native 2D array ------------------------------ */
 
 /// The descriptor of a native 2D array (`GLES_TEXTYPE_2D_ARRAY_TWIDDLED`)

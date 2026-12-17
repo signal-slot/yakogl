@@ -127,10 +127,14 @@ fn vertex_ret32_forms_build_and_key() {
         let key = LodKey { ret32: 1, ..LodKey::NONE };
         let mut vvar = ShcShader::ZERO;
         // SAFETY: a vertex record and a real output.
-        assert_eq!(unsafe { variant(&vso, key.bits(), &mut vvar, core::ptr::null_mut(), 0) }, 0, "{what}");
+        assert_eq!(
+            unsafe { variant(&vso, key.bits(), key.compare_func, &mut vvar, core::ptr::null_mut(), 0) },
+            0,
+            "{what}"
+        );
         let mut base = ShcShader::ZERO;
         // SAFETY: the program record and a real output.
-        assert_eq!(unsafe { variant(&prog, 0, &mut base, core::ptr::null_mut(), 0) }, 0, "{what}");
+        assert_eq!(unsafe { variant(&prog, 0, 0, &mut base, core::ptr::null_mut(), 0) }, 0, "{what}");
         link(&vvar, &mut base).unwrap_or_else(|e| panic!("{what}: the keyed link: {e}"));
         for (stage, s) in [("vs", base.v3d.vs.uniform_stream()), ("cs", base.v3d.cs.uniform_stream())] {
             let words = p1(s);
