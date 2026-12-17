@@ -32,6 +32,10 @@
 //!   slot only if that one was not used for [`IDLE_DRAWS`] draws of the
 //!   program; otherwise the draw takes the general shader. After
 //!   [`MAX_REPLACED`] replacements the program keys no more.
+//! - the compiler builds none that would take the last sixteenth of its
+//!   keep region, and the application's compiles take the room of the
+//!   least recently used ones back (`draw_room.rs`): a variant never makes
+//!   the application's shader fail.
 //!
 //! A program whose vertex shader has no such word holds no block (a marker
 //! pointer, [`NO_WORDS`]); one that has holds it from its first draw until
@@ -77,6 +81,9 @@ struct Variant {
     missing: bool,
     /// [`Block::clock`] at its last use.
     stamp: u32,
+    /// [`super::variant_tick`] at its last use: its age among every
+    /// program's variants, for [`super::room`].
+    used_at: u32,
     vs: ShcShader,
     usc: OsalGpuMem,
 }
@@ -142,6 +149,32 @@ impl Variants {
             for v in &b.var {
                 t.add(&v.usc);
             }
+        }
+    }
+
+    /// The least recently used variant that holds a compiled shader, as
+    /// (its [`super::variant_tick`] stamp, its slot); `None` when none does.
+    /// A "no gain" or failed slot holds none.
+    pub(super) fn oldest(&self, now: u32) -> Option<(u32, usize)> {
+        if self.0 == Self::no_words() {
+            return None;
+        }
+        // SAFETY: as in `block`; read only.
+        let b = unsafe { self.0.as_ref() }?;
+        b.var
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.used && !v.missing)
+            .max_by_key(|(_, v)| now.wrapping_sub(v.used_at))
+            .map(|(i, v)| (v.used_at, i))
+    }
+
+    /// Give variant `slot` back ([`super::room`]): the slot is free, not
+    /// taken over ([`Block::replaced`] stays), and a later draw with its
+    /// value compiles it again.
+    pub(super) fn evict(&mut self, slot: usize) {
+        if let Some(v) = self.block().and_then(|b| b.var.get_mut(slot)) {
+            free_variant(v);
         }
     }
 
@@ -272,6 +305,7 @@ fn variant_for(
     let now = b.clock;
     if let Some(i) = b.var.iter().position(|v| v.used && v.lod == lod && v.vtx == vtx && v.uni == uni) {
         b.var[i].stamp = now;
+        b.var[i].used_at = super::variant_tick();
         return (!b.var[i].missing).then_some(i);
     }
     let slot = match b.var.iter().position(|v| !v.used) {
@@ -295,6 +329,7 @@ fn variant_for(
     v.vtx = vtx;
     v.uni = uni;
     v.stamp = now;
+    v.used_at = super::variant_tick();
     let mut log = [0 as core::ffi::c_char; 192];
     let fail = |v: &mut Variant, why: &str, log: &[core::ffi::c_char], rc: i32| -> Option<usize> {
         if rc != 0 && !UNI_VARIANT_LOGGED.swap(true, Ordering::Relaxed) {
@@ -318,7 +353,9 @@ fn variant_for(
         }
         None
     };
+    let note = compile_note::start();
     let rc = shaderc::online::backend::uniform_variant(rvs, lod, vtx, uni, &mut v.vs, &mut log);
+    note.done(compile_note::Kind::Variant, "uniform-value", SHC_STAGE_VERTEX, rc);
     if rc != 0 {
         return fail(v, "the vertex shader does not compile", &log, rc);
     }

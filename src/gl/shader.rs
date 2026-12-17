@@ -337,7 +337,13 @@ pub unsafe extern "C" fn glCompileShader(shader: GLuint) {
     }
     // SAFETY: source is the NUL-terminated copy glShaderSource made; the log
     // buffer is INFO_LOG_SIZE bytes.
-    let rc = compile(stage, s.source, &mut s.compiled_shader, log.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE);
+    /* a variant that only speeds draws up never makes this fail: the
+     * keep region gives them back first (draw::with_keep_room) */
+    let note = super::compile_note::start();
+    let (source, out) = (s.source, &mut s.compiled_shader);
+    let rc =
+        super::draw::with_keep_room(|| compile(stage, source, out, log.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE));
+    note.done(super::compile_note::Kind::App, "glCompileShader", stage, rc);
     s.compiled = rc == 0;
     s.missing = false;
     // SAFETY: source is the NUL-terminated copy glShaderSource made.
@@ -622,12 +628,14 @@ pub unsafe extern "C" fn glGetShaderPrecisionFormat(
     }
 }
 
-/// Unit tests: clear the info logs and the unknown-shader dump counter
+/// Unit tests: clear the info logs and the unknown-shader dump counter, and
+/// turn the compile log off
 /// (process-global; testutil::TestGl calls this when it is created and dropped).
 #[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised; every field is valid when all-zero.
     unsafe { core::ptr::write_bytes(STATE.as_ptr(), 0, 1) };
+    super::compile_note::reset_for_tests(); /* the compile log off */
 }
 
 #[cfg(test)]
@@ -1302,6 +1310,35 @@ mod tests {
         assert_eq!(sh.num_attribs, 2, "passthrough.vert: a_pos, a_color");
         assert_eq!(gl.error(), GL_NO_ERROR);
         assert!(gl.logs().is_empty(), "nothing is logged for a successful compile");
+    }
+
+    /// `gl_debug_set_compile_log(1)` prints one `yakogl-compile:` line per
+    /// compile (issue #29236), and nothing before or after it is on: the
+    /// lines the other tests read are the same. Revert check: with
+    /// `compile_note::start` ignoring the switch, the first compile logs.
+    #[test]
+    fn the_compile_log_prints_one_line_per_compile_only_when_asked() {
+        let gl = TestGl::new(8, 8);
+        let compile = |name: &str| {
+            // SAFETY: plain GL calls.
+            unsafe {
+                let s = glCreateShader(GL_VERTEX_SHADER);
+                set_source(s, &table_source(name));
+                glCompileShader(s);
+                assert_eq!(get_iv(s, GL_COMPILE_STATUS), 1);
+                glDeleteShader(s);
+            }
+        };
+        compile("passthrough.vert");
+        assert!(gl.logs().is_empty(), "off by default");
+        super::super::compile_note::gl_debug_set_compile_log(1);
+        compile("passthrough.vert");
+        let logs = gl.logs();
+        super::super::compile_note::gl_debug_set_compile_log(0);
+        assert_eq!(logs.len(), 1, "{logs:?}");
+        assert!(logs[0].starts_with("yakogl-compile: kind=app what=glCompileShader stage=vertex rc=0 us="), "{logs:?}");
+        compile("passthrough.vert");
+        assert!(gl.logs().is_empty(), "off again");
     }
 
     #[test]

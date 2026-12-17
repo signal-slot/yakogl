@@ -342,6 +342,49 @@ fn blend_variant_of_a_foreign_shader_is_refused_rather_than_guessed() {
     assert_eq!(rc, -EINVAL);
 }
 
+/// A draw's variant points at the text of the record it was compiled from
+/// rather than keep a copy of it (issue #29236: Streets' line shader is
+/// 12.6 KB of text, and each variant of it kept one), and holds that
+/// record: the variant outlives the caller's copy of its base, and the
+/// last holder of the two frees both. Revert check: with `publish_as`
+/// copying the text, the two texts are at two addresses.
+#[test]
+#[cfg(any(feature = "gpu-powervr", feature = "gpu-vivante"))]
+fn a_variant_points_at_its_bases_text() {
+    let _serial = test_lock();
+    let before = store::keep_in_use();
+    let fs = compile_out(
+        SHC_STAGE_FRAGMENT,
+        "precision mediump float; uniform vec4 c; void main(){ gl_FragColor = c * 0.5; } // a shared text\n",
+    );
+    /* a key that is a compile on this GPU: the PowerVR lowers blending
+     * into the shader; the GC7000 blends in hardware, and compiles a
+     * variant for a flipped front face */
+    #[cfg(feature = "gpu-powervr")]
+    let key = crate::shaderc::shc_blend_key(
+        crate::shaderc::SHC_BF_ONE,
+        crate::shaderc::SHC_BF_INV_SRC_ALPHA,
+        crate::shaderc::SHC_BF_ONE,
+        crate::shaderc::SHC_BF_INV_SRC_ALPHA,
+        crate::shaderc::SHC_BLEND_ADD,
+        crate::shaderc::SHC_BLEND_ADD,
+    );
+    #[cfg(feature = "gpu-vivante")]
+    let key = crate::shaderc::SHC_VIV_KEY_FRONT_FLIPPED;
+    let mut bv = ShcShader::ZERO;
+    // SAFETY: a shader this back end compiled, a real output, no log.
+    assert_eq!(unsafe { online_blend_variant(&fs, key, &mut bv, core::ptr::null_mut(), 0) }, 0);
+    assert_ne!(bv.priv_, fs.priv_, "a record of its own");
+    let text = base_of(&fs).unwrap().source;
+    assert_eq!(base_of(&bv).unwrap().source.as_ptr(), text.as_ptr(), "the variant's text is its base's");
+    assert_eq!(holders(&fs), Some(2), "the variant holds its base");
+    release(&fs);
+    assert_eq!(holders(&fs), Some(1), "the base lives while its variant does");
+    release(&bv);
+    assert_eq!(holders(&fs), None, "the variant's release let go of its base");
+    assert_eq!(store::keep_in_use(), before, "both freed");
+}
+
 #[test]
 fn blend_key_zero_is_the_shader_itself() {
     let _serial = test_lock();

@@ -80,8 +80,19 @@ pub struct Compiled {
     /// The source, kept because a blend variant is the same text compiled
     /// again for one blend state: what the preprocessor makes of the
     /// application's source ([`super::pp::compact`], issue #29125), which
-    /// compiles to the same code in a fraction of the bytes.
+    /// compiles to the same code in a fraction of the bytes. A record
+    /// compiled again from another one (a variant, a program record) does
+    /// not copy it: it points at that record's text, or at a precompiled
+    /// row's in the image ([`Compiled::parent`]).
     source: &'static [u8],
+    /// The record whose keep extent holds `source`, when it is not this
+    /// one: held ([`Compiled::refs`]) until this record is freed, so the
+    /// text outlives every record that points at it. Null when the record
+    /// owns its text, or the text is a precompiled row's. Never a record
+    /// with a parent itself ([`Base::of_record`]), so the chain is one
+    /// link. Issue #29236: Streets' line shader is 12.6 KB of text, and
+    /// each of its variants kept a copy.
+    parent: *mut Compiled,
     /// The SHA-256 of the application's source `source` was made from: the
     /// first link of the key of every record compiled again from this one
     /// ([`record_key`]), so that key is the one a compile of the source
@@ -149,12 +160,28 @@ struct Glsl<'s> {
     /// `text` is a record's kept text, made by [`super::pp::compact`]
     /// already ([`compact_into_keep`] leaves it as it is).
     compact: bool,
+    /// A draw's variant of a record or a precompiled row
+    /// ([`Base::variant_glsl`]): the record published from `text` points
+    /// at it rather than keep a copy ([`publish_as`]).
+    shared: Option<Shared>,
+}
+
+/// A text a record can point at instead of copying: a record's (held by
+/// the new record) or a precompiled row's (in the image). Only a draw's
+/// variant shares: the GL core holds it beside the program's own shader,
+/// which holds the text anyway. A link's record replaces the shader it was
+/// compiled from, so it keeps its own copy and that shader can go.
+#[derive(Clone, Copy)]
+struct Shared {
+    text: &'static [u8],
+    /// The record whose extent holds `text`; null for a row's.
+    owner: *mut Compiled,
 }
 
 impl<'s> Glsl<'s> {
     /// The application's own source.
     fn of(text: &'s [u8]) -> Glsl<'s> {
-        Glsl { text, sha: sha256(text), compact: false }
+        Glsl { text, sha: sha256(text), compact: false, shared: None }
     }
 }
 
@@ -163,10 +190,11 @@ impl<'s> Glsl<'s> {
 /// compile, in its scratch, which is rewound before the compile uses it.
 /// So it is part of the compile's run ([`store::with_scratch`] counts
 /// runs), and the compile has the whole scratch. `None` when `source` is a
-/// record's kept text already, when the text is no shorter, or when it
-/// does not fit: the record keeps `source.text` then.
+/// record's kept text already or a text the record points at
+/// ([`Glsl::shared`]), when the text is no shorter, or when it does not
+/// fit: the record keeps `source.text` then.
 fn compact_into_keep(scratch: &super::arena::Arena<'_>, source: Glsl<'_>) -> Option<&'static [u8]> {
-    if source.compact {
+    if source.compact || source.shared.is_some() {
         return None;
     }
     let text = core::str::from_utf8(source.text).ok()?;
@@ -648,11 +676,13 @@ fn publish_as(
     let full = || keep.left();
     /* What the open arena hands out is good until the extent it becomes is
      * freed, which is after the last holder of the record lets go. */
-    /* the text the compile kept ([`compact_into_keep`]), or the text as
-     * it came */
-    let src: &'static [u8] = match text_kept {
-        Some(t) => t,
-        None => keep.alloc_copy(source.text).map_err(|_| full())?,
+    /* the text the compile kept ([`compact_into_keep`]), the record's or
+     * row's it was compiled again from (held below, once the record is
+     * made), or the text as it came */
+    let (src, parent): (&'static [u8], *mut Compiled) = match (text_kept, source.shared) {
+        (Some(t), _) => (t, core::ptr::null_mut()),
+        (None, Some(s)) => (s.text, s.owner),
+        (None, None) => (keep.alloc_copy(source.text).map_err(|_| full())?, core::ptr::null_mut()),
     };
     let attrib_map: Option<&'static crate::shaderc::ShcAttribMap> = match map {
         Some(m) => Some(&keep.alloc_copy(core::slice::from_ref(m)).map_err(|_| full())?[0]),
@@ -676,6 +706,7 @@ fn publish_as(
                 blend_key,
                 switches: switches_now(),
                 source: src,
+                parent,
                 source_sha: source.sha,
                 w_constant: facts.w_constant,
                 lod_key: facts.lod_key,
@@ -695,6 +726,11 @@ fn publish_as(
     let rec_ptr = rec.as_mut_ptr();
     shader.priv_ = rec_ptr as *const c_void;
     let extent = txn.commit();
+    if !parent.is_null() {
+        // SAFETY: the record `source` was read from, live: the caller holds
+        // a shader of it (or of a record that holds it) for the call.
+        unsafe { (*parent).refs += 1 };
+    }
     // SAFETY: `rec_ptr` is the one-element allocation just made, initialised
     // by `alloc_filled`, inside the extent just committed; this is the only
     // reference to it.
@@ -1038,6 +1074,9 @@ pub struct Base {
     /// [`Compiled::source_sha`]; `None` for a precompiled row, whose
     /// `source` is the application's source itself (hashed when asked).
     pub source_sha: Option<[u8; 32]>,
+    /// The record whose keep extent holds `source` ([`Compiled::parent`]);
+    /// null for a precompiled row.
+    owner: *mut Compiled,
     w_constant: bool,
     lod_key: LodKey,
     vtx_key: VtxKey,
@@ -1059,6 +1098,7 @@ impl Base {
             blend_key: r.blend_key,
             source: r.source,
             source_sha: None,
+            owner: core::ptr::null_mut(),
             w_constant: r.w_constant,
             lod_key: r.lod_key,
             /* the table has no vertex-input or uniform-value variant */
@@ -1081,6 +1121,9 @@ impl Base {
             blend_key: r.blend_key,
             source: r.source,
             source_sha: Some(r.source_sha),
+            /* the record that holds the text: this one, or the one it
+             * points at (never two links) */
+            owner: if r.parent.is_null() { r as *const Compiled as *mut Compiled } else { r.parent },
             w_constant: r.w_constant,
             lod_key: r.lod_key,
             vtx_key: r.vtx_key,
@@ -1101,7 +1144,14 @@ impl Base {
             text: self.source,
             sha: self.source_sha.unwrap_or_else(|| sha256(self.source)),
             compact: self.source_sha.is_some(),
+            shared: None,
         }
+    }
+
+    /// [`Base::glsl`] for a draw's variant ([`variant_of`]): the variant's
+    /// record points at this text rather than copy it ([`Glsl::shared`]).
+    fn variant_glsl(&self) -> Glsl<'static> {
+        Glsl { shared: Some(Shared { text: self.source, owner: self.owner }), ..self.glsl() }
     }
 }
 
@@ -1153,15 +1203,27 @@ pub fn release(sh: &ShcShader) {
     let Some(p) = record_of(sh) else {
         return;
     };
-    // SAFETY: a live record; single-threaded by contract.
-    let rec = unsafe { &mut *p };
-    debug_assert!(rec.refs > 0, "a live record with no holders");
-    rec.refs = rec.refs.saturating_sub(1);
-    if rec.refs == 0 {
+    drop_holder(p);
+}
+
+/// Take one holder off record `p`; the last one frees it, and then lets go
+/// of the record whose text it pointed at ([`Compiled::parent`]).
+fn drop_holder(p: *mut Compiled) {
+    let mut p = p;
+    while !p.is_null() {
+        // SAFETY: a live record (its holder is letting go); single-threaded
+        // by contract.
+        let rec = unsafe { &mut *p };
+        debug_assert!(rec.magic == MAGIC && rec.refs > 0, "a live record with no holders");
+        rec.refs = rec.refs.saturating_sub(1);
+        if rec.refs != 0 {
+            return;
+        }
         cache_remove(p);
-        let extent = rec.extent;
+        let (extent, parent) = (rec.extent, rec.parent);
         rec.magic = 0;
         store::free_keep(extent);
+        p = parent;
     }
 }
 
@@ -1695,26 +1757,57 @@ pub unsafe extern "C" fn online_compile(
 /// every draw that asks for it.
 static VARIANT_NO_ROOM_AT: Global<Option<u64>> = Global::new(None);
 
-/// A draw's variant of `glsl` (at the program's end of the keep region):
-/// from the cache, or compiled, or refused at once with
+/// A draw's variant of `base` (at the program's end of the keep region),
+/// whose record points at `base`'s text ([`Base::variant_glsl`]): from the
+/// cache, or compiled, or refused at once with
 /// [`crate::shaderc::VARIANT_NO_ROOM`] while the keep region is known to be
 /// full (see [`VARIANT_NO_ROOM_AT`]).
 fn variant_of(
     stage: u32,
-    glsl: Glsl<'_>,
+    base: &Base,
     blend_key: u32,
     map: Option<&crate::shaderc::ShcAttribMap>,
     facts: Facts<'_>,
     log: &mut CStrWriter,
 ) -> Result<ShcShader, i32> {
-    variant_keyed(record_key(glsl, &ZeroList::EMPTY, map, facts), stage, glsl, blend_key, map, facts, log)
+    let sha = record_key(base.glsl(), &ZeroList::EMPTY, map, facts);
+    variant_keyed(sha, stage, base, blend_key, map, facts, log)
+}
+
+/// The part of the keep region a variant that only makes a draw faster
+/// leaves free: the region's size divided by this (64 KiB of the board's
+/// 1 MiB). A vertex-input variant ([`online_vertex_variant`]) or a
+/// uniform-value one ([`uniform_variant`]) is refused with
+/// [`crate::shaderc::VARIANT_NO_ROOM`] when it would leave less, and the
+/// draw takes the program's own shader. The application's compiles get
+/// that room back from the GL core, which gives such variants back when
+/// one is refused (`gl::draw::with_keep_room`); the reserve is for the
+/// compiles a draw cannot go without and that cannot wait for that (a
+/// blend variant). Issue #29236: on the board, three uniform-value
+/// variants of Streets' line shader filled the region and the next
+/// application shader was refused.
+pub const SPEED_VARIANT_RESERVE_DIV: usize = 16;
+
+/// The keep-free count ([`store::keep_frees`]) at which a speed variant
+/// was last refused for the reserve: until something is freed, the same
+/// variant would be refused again, so it is refused at once.
+static SPEED_NO_ROOM_AT: Global<Option<u64>> = Global::new(None);
+
+/// A variant that only makes a draw faster ([`SPEED_VARIANT_RESERVE_DIV`]).
+fn is_speed_variant(facts: &Facts<'_>) -> bool {
+    !facts.vtx_key.is_none() || !facts.uni_key.is_none()
+}
+
+/// The keep bytes free now, against the reserve a speed variant leaves.
+fn speed_reserve_left() -> bool {
+    store::keep_size().saturating_sub(store::keep_in_use()) >= store::keep_size() / SPEED_VARIANT_RESERVE_DIV
 }
 
 /// [`variant_of`] for the record key `sha` its caller made.
 fn variant_keyed(
     sha: [u8; 32],
     stage: u32,
-    glsl: Glsl<'_>,
+    base: &Base,
     blend_key: u32,
     map: Option<&crate::shaderc::ShcAttribMap>,
     facts: Facts<'_>,
@@ -1724,6 +1817,19 @@ fn variant_keyed(
         return Ok(hit);
     }
     let frees = store::keep_frees();
+    let speed = is_speed_variant(&facts);
+    // SAFETY: single-threaded by contract.
+    let speed_no_room_at = unsafe { SPEED_NO_ROOM_AT.get() };
+    if speed && (*speed_no_room_at == Some(frees) || !speed_reserve_left()) {
+        let _ = write!(
+            log,
+            "online shaderc: a variant that only speeds a draw up leaves 1/{} of the keep region free ({} of {} bytes in use)",
+            SPEED_VARIANT_RESERVE_DIV,
+            store::keep_in_use(),
+            store::keep_size()
+        );
+        return Err(crate::shaderc::VARIANT_NO_ROOM);
+    }
     // SAFETY: single-threaded by contract.
     let no_room_at = unsafe { VARIANT_NO_ROOM_AT.get() };
     if *no_room_at == Some(frees) {
@@ -1736,12 +1842,28 @@ fn variant_keyed(
         );
         return Err(crate::shaderc::VARIANT_NO_ROOM);
     }
+    let glsl = base.variant_glsl();
     let r =
         compile_and_publish_keyed(sha, stage, glsl, blend_key, &ZeroList::EMPTY, map, facts, store::KeepEnd::Low, log);
     if r.as_ref().err() == Some(&crate::shaderc::VARIANT_NO_ROOM) {
         *no_room_at = Some(frees);
     }
-    r.map(|rec| rec.shader)
+    let rec = r?;
+    if speed && !speed_reserve_left() {
+        /* it fitted, into the reserve: given back, and the draw takes the
+         * program's own shader */
+        release(&rec.shader);
+        *speed_no_room_at = Some(store::keep_frees());
+        let _ = write!(
+            log,
+            "online shaderc: a variant that only speeds a draw up leaves 1/{} of the keep region free ({} of {} bytes in use)",
+            SPEED_VARIANT_RESERVE_DIV,
+            store::keep_in_use(),
+            store::keep_size()
+        );
+        return Err(crate::shaderc::VARIANT_NO_ROOM);
+    }
+    Ok(rec.shader)
 }
 
 /// The variant of a compiled fragment shader for one blend state.
@@ -1788,7 +1910,7 @@ pub unsafe extern "C" fn online_blend_variant(
         let _ = log.write_str("online shaderc: a blend variant of a vertex shader");
         return -EINVAL;
     }
-    match variant_of(SHC_STAGE_FRAGMENT, base.glsl(), blend_key, None, Facts::of(&base), &mut log) {
+    match variant_of(SHC_STAGE_FRAGMENT, &base, blend_key, None, Facts::of(&base), &mut log) {
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
             unsafe { out.write(sh) };
@@ -2477,7 +2599,7 @@ pub fn v3d_f32_rt_variant(
         consts: LinkConsts::NONE,
         snir: SnirPartner::NONE,
     };
-    let mut fs = match variant_of(SHC_STAGE_FRAGMENT, pr.glsl(), 0, None, facts, &mut log) {
+    let mut fs = match variant_of(SHC_STAGE_FRAGMENT, &pr, 0, None, facts, &mut log) {
         Ok(sh) => sh,
         Err(rc) => return rc,
     };
@@ -3147,7 +3269,7 @@ pub fn wide128_variant(
         }
     }
     let _restore = Restore(wide128::set_compile_planes(planes));
-    match variant_keyed(sha, base.stage, base.glsl(), 0, base.attrib_map, facts, &mut log) {
+    match variant_keyed(sha, base.stage, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
             0
@@ -3212,7 +3334,7 @@ pub fn rt_planes_variant(
         }
     }
     let _restore = Restore(rtp::set_compile_rt_planes(rt));
-    match variant_keyed(sha, base.stage, base.glsl(), 0, base.attrib_map, facts, &mut log) {
+    match variant_keyed(sha, base.stage, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
             0
@@ -3333,7 +3455,7 @@ pub unsafe extern "C" fn online_sampler_variant(
             consts: LinkConsts::NONE,
             snir: SnirPartner::NONE,
         };
-        return match variant_of(SHC_STAGE_FRAGMENT, base.glsl(), 0, None, facts, &mut log) {
+        return match variant_of(SHC_STAGE_FRAGMENT, &base, 0, None, facts, &mut log) {
             Ok(sh) => {
                 V3D_VARIANTS_BUILT.fetch_add(1, Relaxed);
                 // SAFETY: out is non-null and points at the caller's shc_shader.
@@ -3351,7 +3473,7 @@ pub unsafe extern "C" fn online_sampler_variant(
         return -EINVAL; /* a variant of the plain shader only; blending comes after */
     }
     let facts = Facts { lod_key, ..Facts::of(&base) };
-    match variant_of(base.stage, base.glsl(), 0, base.attrib_map, facts, &mut log) {
+    match variant_of(base.stage, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
             unsafe { out.write(sh) };
@@ -3411,7 +3533,7 @@ pub unsafe extern "C" fn online_vertex_variant(
         return -EINVAL;
     }
     let facts = Facts { lod_key: LodKey::from_words(key, compare_func), vtx_key, ..Facts::of(&base) };
-    match variant_of(SHC_STAGE_VERTEX, base.glsl(), 0, base.attrib_map, facts, &mut log) {
+    match variant_of(SHC_STAGE_VERTEX, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(sh) => {
             // SAFETY: out is non-null and points at the caller's shc_shader.
             unsafe { out.write(sh) };
@@ -3531,7 +3653,7 @@ pub fn uniform_variant(
         return -EINVAL;
     }
     let facts = Facts { lod_key: lod, vtx_key: vtx, uni_key: uni, ..Facts::of(&base) };
-    match variant_of(SHC_STAGE_VERTEX, base.glsl(), 0, base.attrib_map, facts, &mut log) {
+    match variant_of(SHC_STAGE_VERTEX, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
             0
@@ -3645,6 +3767,7 @@ mod cache_tests {
                     blend_key: 0,
                     switches: 0,
                     source: b"",
+                    parent: core::ptr::null_mut(),
                     source_sha: [0; 32],
                     w_constant: false,
                     lod_key: LodKey::NONE,

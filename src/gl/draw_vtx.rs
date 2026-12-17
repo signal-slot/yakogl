@@ -45,6 +45,9 @@ struct Variant {
     missing: bool,
     /// [`Block::clock`] at its last use.
     stamp: u32,
+    /// [`super::variant_tick`] at its last use: its age among every
+    /// program's variants, for [`super::room`].
+    used_at: u32,
     vs: ShcShader,
     usc: OsalGpuMem,
 }
@@ -99,6 +102,29 @@ impl Variants {
             for v in &b.var {
                 t.add(&v.usc);
             }
+        }
+    }
+
+    /// The least recently used variant that holds a compiled shader, as
+    /// (its [`super::variant_tick`] stamp, its slot); `None` when none does.
+    #[cfg(feature = "shaderc-online")]
+    pub(super) fn oldest(&self, now: u32) -> Option<(u32, usize)> {
+        // SAFETY: as in `block`; read only.
+        let b = unsafe { self.0.as_ref() }?;
+        b.var
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.used && !v.missing)
+            .max_by_key(|(_, v)| now.wrapping_sub(v.used_at))
+            .map(|(i, v)| (v.used_at, i))
+    }
+
+    /// Give variant `slot` back ([`super::room`]): a later draw with its key
+    /// compiles it again.
+    #[cfg(feature = "shaderc-online")]
+    pub(super) fn evict(&mut self, slot: usize) {
+        if let Some(v) = self.block().and_then(|b| b.var.get_mut(slot)) {
+            free_variant(v);
         }
     }
 
@@ -230,6 +256,7 @@ fn variant_for(b: &mut Block, rvs: &ShcShader, lod: shaderc::LodKey, vtx: shader
     let now = b.clock;
     if let Some(i) = b.var.iter().position(|v| v.used && v.lod == lod && v.vtx == vtx) {
         b.var[i].stamp = now;
+        b.var[i].used_at = super::variant_tick();
         return (!b.var[i].missing).then_some(i);
     }
     let slot = b
@@ -243,6 +270,7 @@ fn variant_for(b: &mut Block, rvs: &ShcShader, lod: shaderc::LodKey, vtx: shader
     v.lod = lod;
     v.vtx = vtx;
     v.stamp = now;
+    v.used_at = super::variant_tick();
     let mut log = [0 as core::ffi::c_char; 192];
     let fail = |v: &mut Variant, why: &str, log: &[core::ffi::c_char], rc: i32| -> Option<usize> {
         if !VTX_VARIANT_LOGGED.swap(true, Ordering::Relaxed) {
@@ -272,9 +300,11 @@ fn variant_for(b: &mut Block, rvs: &ShcShader, lod: shaderc::LodKey, vtx: shader
         return fail(v, "the shader back end has none", &log, -util::ENOENT);
     };
     let [lo, hi] = vtx.words();
+    let note = compile_note::start();
     // SAFETY: the program's vertex shader and the slot's output, both valid;
     // the log is as long as said.
     let rc = unsafe { variant(rvs, lod.bits(), lod.compare_func, lo, hi, &mut v.vs, log.as_mut_ptr(), log.len()) };
+    note.done(compile_note::Kind::Variant, "vertex-input", SHC_STAGE_VERTEX, rc);
     if rc != 0 {
         return fail(v, "the vertex shader does not compile", &log, rc);
     }

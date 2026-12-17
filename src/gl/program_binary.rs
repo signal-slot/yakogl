@@ -300,7 +300,11 @@ fn compile(stage: u32, src: &CSrc) -> Option<Compiled> {
     let mut out = Compiled(unsafe { core::mem::zeroed() });
     let mut log = [0u8; INFO_LOG_SIZE];
     // SAFETY: a NUL-terminated source; the log buffer is INFO_LOG_SIZE bytes.
-    let rc = unsafe { compile(stage, src.0, &mut out.0, log.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE) };
+    let note = super::compile_note::start();
+    let rc = super::draw::with_keep_room(|| unsafe {
+        compile(stage, src.0, &mut out.0, log.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE)
+    });
+    note.done(super::compile_note::Kind::App, "glProgramBinary", stage, rc);
     (rc == 0).then_some(out)
 }
 

@@ -662,3 +662,101 @@ fn a_default_uniform_word_is_keyed_and_a_value_that_saves_little_is_not() {
     unsafe { glDeleteProgram(p) };
     stop_using();
 }
+
+/* ---- room for the application's shaders ------------------------------------ */
+
+/// The keep region's free bytes now.
+#[cfg(not(feature = "report-es2"))]
+fn keep_free() -> usize {
+    use yakogl::shaderc::online::store;
+    store::keep_size() - store::keep_in_use()
+}
+
+/// A vertex shader object of [`LINE_VS`]'s code, its own text (and so its
+/// own record) by `k`; `None` when glCompileShader refused it.
+#[cfg(not(feature = "report-es2"))]
+fn filler(k: usize) -> Option<GLuint> {
+    let text = CString::new(format!("{LINE_VS}// filler {k}\n")).unwrap();
+    // SAFETY: plain GL calls; one NUL-terminated source.
+    unsafe {
+        let s = glCreateShader(GL_VERTEX_SHADER);
+        let p: [*const c_char; 1] = [text.as_ptr()];
+        glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
+        glCompileShader(s);
+        let mut ok: GLint = 0;
+        glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
+        if ok == 1 {
+            Some(s)
+        } else {
+            glDeleteShader(s);
+            None
+        }
+    }
+}
+
+/// A variant only makes a draw faster; the application's shader is not
+/// optional (issue #29236: on the board, three variants of Streets' line
+/// shader filled the keep region and the next application shader was
+/// refused, so a program was never linked and its draws were lost).
+///
+/// The three masks build their variants while the region has room. The
+/// application then fills the region with shaders (each fits as it is),
+/// and compiles and links one more program, which fits only in the
+/// variants' room: it compiles and links, the variants given back. The
+/// masks then draw what the GLSL defines with the program's own shader:
+/// with the region this full a variant is not built (it would take the
+/// reserve the compiler keeps for the draw's own compiles). Revert check:
+/// with `draw::with_keep_room` running the compile once, the last
+/// program's vertex shader is refused for want of keep room.
+#[test]
+#[cfg(not(feature = "report-es2"))]
+fn the_applications_shaders_take_the_room_of_variants() {
+    let _g = context();
+    let evicted0 = variants_evicted();
+    let (p, hb) = line_program();
+    let in_use0 = yakogl::shaderc::online::store::keep_in_use();
+    for mask in [0u32, 0x90, 0x1] {
+        let d = draw_with(hb, mask);
+        assert_eq!(d.uni.n, 1, "mask {mask:#x}: a variant");
+        assert_eq!(outputs(&d, mask), want(mask), "mask {mask:#x}");
+    }
+    let held = yakogl::shaderc::online::store::keep_in_use() - in_use0;
+    assert!(held > 0, "the variants hold keep bytes");
+
+    /* one filler's bytes, then as many more as the free bytes hold */
+    let free = keep_free();
+    let first = filler(0).expect("the first filler fits");
+    let one = free - keep_free();
+    assert!(one > 0);
+    let mut fillers = vec![first];
+    for k in 1..free / one {
+        fillers.push(filler(k).unwrap_or_else(|| panic!("filler {k} refused: {} bytes free", keep_free())));
+    }
+    assert_eq!(variants_evicted(), evicted0, "the fillers fitted as they were");
+    assert!(keep_free() < one && keep_free() + held >= one, "one more vertex shader fits only in the variants' room");
+
+    /* one more program: compiled and linked */
+    let extra = program(&format!("{LINE_VS}// one more\n"), LINE_FS, &["a_feature_index", "a_pos"]);
+    assert!(variants_evicted() > evicted0, "the variants gave their room back");
+    // SAFETY: plain GL calls.
+    unsafe { glUseProgram(p) };
+
+    /* the masks draw right again, with the program's own shader */
+    let (_, compiled0) = uniform_variant_counts();
+    for mask in [0u32, 0x90, 0x1] {
+        let d = draw_with(hb, mask);
+        assert!(d.uni.is_none(), "mask {mask:#x}: no variant in the reserve");
+        assert_eq!(outputs(&d, mask), want(mask), "mask {mask:#x} after the fill");
+    }
+    assert_eq!(uniform_variant_counts().1, compiled0, "and none compiled");
+
+    // SAFETY: plain GL calls.
+    unsafe {
+        for s in fillers {
+            glDeleteShader(s);
+        }
+        glDeleteProgram(extra);
+        glDeleteProgram(p);
+    }
+    stop_using();
+}

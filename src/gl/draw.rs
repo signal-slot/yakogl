@@ -26,6 +26,7 @@ use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use super::buffer;
 use super::buffer_table;
+use super::compile_note;
 use super::consts::*;
 use super::context::{
     self, gl_trace, obj_index, tex_pitch, GlContext, GlProgram, GlTexture, GlVertexAttrib, CAP_COLOR_ATTACHMENTS,
@@ -319,6 +320,39 @@ pub use vtx::live_variant_blocks;
 mod uvar;
 #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
 pub use uvar::uniform_variant_counts;
+
+/// Room in the keep region for the application's shaders: variants given
+/// back when it is full (issue #29236).
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+#[path = "draw_room.rs"]
+mod room;
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
+pub use room::variants_evicted;
+
+/// An application's compile or link step (the back end's return), run
+/// again after variants that only speed draws up are given back when the
+/// keep region has no room for it ([`room`]). Elsewhere, run once: no other
+/// build keeps such variants.
+pub(crate) fn with_keep_room(compile: impl FnMut() -> i32) -> i32 {
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    return room::with_room(compile);
+    #[cfg(not(all(feature = "gpu-powervr", feature = "shaderc-online")))]
+    {
+        let mut compile = compile;
+        compile()
+    }
+}
+
+/// Uses of a vertex-input or uniform-value variant, by every program: the
+/// stamp that orders them for [`room`].
+#[cfg(feature = "gpu-powervr")]
+static VARIANT_TICK: AtomicU32 = AtomicU32::new(0);
+
+/// The next [`VARIANT_TICK`] stamp.
+#[cfg(feature = "gpu-powervr")]
+fn variant_tick() -> u32 {
+    VARIANT_TICK.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+}
 
 /// The file-static state of the draw path. Every field is valid when all-zero.
 struct DrawState {
@@ -1847,6 +1881,7 @@ fn fs_variant_for(
     v.lod_key = lod_key;
     v.stamp = now;
     let mut log = [0 as core::ffi::c_char; 192];
+    let note = compile_note::start();
     let rc = match shaderc::backend().and_then(|b| b.blend_variant) {
         // SAFETY: `rfs` and `v.sh` are valid for the call; the log is as long as said.
         Some(f) => unsafe { f(rfs, key, &mut v.sh, log.as_mut_ptr(), log.len()) },
@@ -1857,6 +1892,7 @@ fn fs_variant_for(
             -util::ENOENT
         }
     };
+    note.done(compile_note::Kind::Variant, "blend", SHC_STAGE_FRAGMENT, rc);
     /* No room in the compiler now is not a property of the blend state: the
      * slot is freed, so a draw after something was freed tries again (the
      * back end refuses at once until then). This draw is refused. */
@@ -2240,13 +2276,17 @@ fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [sha
     let Some(variant) = shaderc::backend().and_then(|b| b.sampler_variant) else {
         return fail(v, "the shader back end has none", &log, -util::ENOENT);
     };
+    let note = compile_note::start();
     // SAFETY: the program's shaders and the slot's outputs, all valid; the log is as long as said.
     let rc = unsafe { variant(rvs, key[0].bits(), key[0].compare_func, &mut v.vs, log.as_mut_ptr(), log.len()) };
+    note.done(compile_note::Kind::Variant, "sampler-state", SHC_STAGE_VERTEX, rc);
     if rc != 0 {
         return fail(v, "the vertex shader does not compile", &log, rc);
     }
+    let note = compile_note::start();
     // SAFETY: as above.
     let rc = unsafe { variant(rfs, key[1].bits(), key[1].compare_func, &mut v.fs, log.as_mut_ptr(), log.len()) };
+    note.done(compile_note::Kind::Variant, "sampler-state", SHC_STAGE_FRAGMENT, rc);
     if rc != 0 {
         return fail(v, "the fragment shader does not compile", &log, rc);
     }
