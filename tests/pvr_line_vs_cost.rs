@@ -6,15 +6,22 @@
 //!
 //! The real shader reads a header block of offsets and a mask, then up to
 //! eleven paint properties of the vertex's feature, each under a branch on
-//! one mask bit; its colours are decoded with `int / 256`. Two things made
-//! it longer than Mesa makes it, and both are pinned here:
+//! one mask bit; its colours are decoded with `int / 256`; it projects with
+//! `u_matrix` twice, far apart. Three things made it longer or wider than
+//! Mesa makes it, and all are pinned here:
 //!
 //! - the same header row was read from memory again for every property
 //!   (an `add64_32`, an `ld` and a wait each); Mesa's `nir_opt_cse` keeps
 //!   one `load_ubo` of a place (`prepare::share_common`);
 //! - `int / 256` was the general divide (a reciprocal and two corrections,
 //!   about twenty groups); Mesa's `nir_opt_algebraic` makes a division by a
-//!   power of two a shift (`select::udiv_value`).
+//!   power of two a shift (`select::udiv_value`);
+//! - every uniform an arithmetic operation read was first moved into a
+//!   temporary, and CSE kept the moved value for its later readers: the
+//!   matrix stayed in 16 temporaries from the first product to the second.
+//!   Mesa reads a uniform in place in `s0`, `s2` and `s3` and moves it only
+//!   for another slot, right before its reader (`prepare::SHARED_SLOTS`,
+//!   `prepare::share_common`).
 //!
 //! The shader below is ours, written for this test in the shape of the real
 //! one. It is compiled through the product's entry and its bytes are run on
@@ -43,6 +50,8 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_VERTEX};
 /// property read under its mask bit, the colour decoded with `/ 256`.
 const LINE_VS: &str = "#version 300 es
 precision highp float;
+uniform mat4 u_matrix;
+uniform vec2 u_scale;
 layout(std140) uniform Header { uvec4 header[3]; } u_h;
 layout(std140) uniform Props { vec4 props[64]; } u_p;
 uniform vec4 u_fallback;
@@ -69,6 +78,7 @@ float readFloat(uint base, bool dd, uint off, float fb) {
     return s.x + s.y;
 }
 void main() {
+    vec4 ext = u_matrix * vec4(vec2(a_pos) * u_scale, 0.0, 0.0);
     uint mask = u_h.header[0][0];
     uint blockSize = u_h.header[0][2];
     uint base = uint(a_feature_index) * blockSize;
@@ -81,7 +91,7 @@ void main() {
     uint p = uint(a_pos.y);
     v_ints = vec4(float(a_pos.x / 256), float(a_pos.x / -256), float(p / 256u), float(p % 256u));
     v_more = vec4(float(a_pos.x % 256), float(a_pos.y / 3), float(a_pos.y % 3), float(a_pos.x / 1));
-    gl_Position = vec4(vec2(a_pos), float(u_h.header[2].x), 1.0);
+    gl_Position = u_matrix * vec4(vec2(a_pos), float(u_h.header[2].x), 1.0) + ext;
 }
 ";
 
@@ -93,10 +103,14 @@ void main() {
 ///   not a shared register), and the five properties. It was 18 before the
 ///   same read was shared: row 0 was read three times, row 1 four times,
 ///   `u_fallback` five times.
-/// - 257 groups. It was 338 with every divide by a power of two the general
-///   divide.
+/// - 292 groups and 37 temporaries. It was 306 and 54 with every uniform
+///   moved before an arithmetic read and the moves shared; 326 and 37 with
+///   the moves made per reader but no uniform read in place. (Before the
+///   matrix products were added it was 257 groups, and 338 with every divide
+///   by a power of two the general divide.)
 const LDS: usize = 9;
-const GROUPS: usize = 257;
+const GROUPS: usize = 292;
+const TEMPS: u16 = 37;
 
 fn compile(src: &str) -> ShcShader {
     let text = CString::new(src).unwrap();
@@ -150,6 +164,12 @@ fn run(sh: &ShcShader, header: &[u32; 12], props: &[u32], feature: f32, pos: [i3
     for (k, v) in [-1.0f32, -2.0, -3.0, -4.0].iter().enumerate() {
         inp.shared[fb + k] = v.to_bits();
     }
+    for (u, vals) in [("u_matrix", &MATRIX[..]), ("u_scale", &SCALE[..])] {
+        let at = rows.iter().find(|r| name(&r.name) == u).expect(u).dword_off as usize;
+        for (k, v) in vals.iter().enumerate() {
+            inp.shared[at + k] = v.to_bits();
+        }
+    }
     /* the pairs: the array's at ubo_addr_off1 - 1, then one per block in
      * declaration order (Header, Props) */
     let pair = rec.ubo_addr_off1 as usize - 1;
@@ -182,7 +202,22 @@ fn run(sh: &ShcShader, header: &[u32; 12], props: &[u32], feature: f32, pos: [i3
         let o = v.vtxout_off as u32;
         by_name.insert(name(&v.name), core::array::from_fn(|c| out.get(&(o + c as u32)).copied().unwrap_or(0)));
     }
+    by_name.insert("gl_Position".into(), core::array::from_fn(|c| out.get(&(c as u32)).copied().unwrap_or(0)));
     by_name
+}
+
+/// `u_matrix`, column by column, and `u_scale`.
+const MATRIX: [f32; 16] =
+    [0.5, -1.25, 0.75, 0.0, 2.0, 0.25, -0.5, 0.0, -0.75, 1.5, 0.125, 0.0, 3.0, -2.0, 0.5, 1.0];
+const SCALE: [f32; 2] = [0.5, -2.0];
+
+/// `gl_Position` as the GLSL defines it, in f64: the shader's sums may round
+/// in another order, so it is compared within a relative 1e-6.
+fn position(pos: [i32; 2], z: f32) -> [f64; 4] {
+    let m = |c: usize, r: usize| f64::from(MATRIX[4 * c + r]);
+    let (x, y) = (f64::from(pos[0] as f32), f64::from(pos[1] as f32));
+    let (sx, sy) = (x * f64::from(SCALE[0]), y * f64::from(SCALE[1]));
+    core::array::from_fn(|r| m(0, r) * x + m(1, r) * y + m(2, r) * f64::from(z) + m(3, r) + m(0, r) * sx + m(1, r) * sy)
 }
 
 fn f(v: f32) -> u32 {
@@ -258,17 +293,28 @@ fn the_line_shader_computes_what_the_glsl_says() {
             for (k, w) in want(mask, pos) {
                 assert_eq!(got[&k], w, "{k}, mask {mask:#x}, pos {pos:?}");
             }
+            let z = header(mask)[8] as f32;
+            for (c, w) in position(pos, z).iter().enumerate() {
+                let g = f64::from(f32::from_bits(got["gl_Position"][c]));
+                let scale = w.abs().max(f64::from(pos[0] as f32).abs()).max(f64::from(z)).max(1.0);
+                assert!((g - w).abs() <= scale * 1e-6, "gl_Position.{c}: {g} want {w}, mask {mask:#x}, pos {pos:?}");
+            }
             judged += 1;
         }
     }
     assert_eq!(judged, 32 * positions.len());
 }
 
-/// The compile's `ld`s and groups are pinned ([`LDS`], [`GROUPS`]): a
-/// header row read again, or a divide by 256 made general again, shows
-/// here before it shows on the board. Revert checks, each alone:
-/// `share_common` not sharing `SelOp::Add64` and `SelOp::Ld` gives 18
-/// `ld`s; `udiv_value` without its power-of-two rule gives 338 groups.
+/// The compile's `ld`s, groups and temporaries are pinned ([`LDS`],
+/// [`GROUPS`], [`TEMPS`]): a header row read again, a divide by 256 made
+/// general again or a uniform held in a temporary again shows here before
+/// it shows on the board. Revert checks, each alone: `share_common` not
+/// sharing `SelOp::Add64` and `SelOp::Ld`, or comparing a uniform move by
+/// its register rather than its uniform, gives 18 `ld`s; `udiv_value`
+/// without its power-of-two rule gives more groups; sharing uniform moves
+/// gives 287 groups and 38 temporaries; no slot reading a uniform gives 326
+/// groups; no swap of a uniform into slot 0 gives 294; dead uniform moves
+/// kept give 301.
 #[test]
 fn the_line_shader_reads_each_header_row_once() {
     let sh = compile(LINE_VS);
@@ -276,5 +322,5 @@ fn the_line_shader_reads_each_header_row_once() {
     let lds = ops.get("ld").copied().unwrap_or(0);
     assert_eq!(lds, LDS, "ld count; every op: {ops:?}");
     assert_eq!(ops.get("wdf").copied().unwrap_or(0), LDS, "one wdf per ld; every op: {ops:?}");
-    assert_eq!(groups, GROUPS, "groups; every op: {ops:?}");
+    assert_eq!((groups, sh.temps), (GROUPS, TEMPS), "groups and temporaries; every op: {ops:?}");
 }

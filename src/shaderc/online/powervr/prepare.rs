@@ -15,13 +15,13 @@
 //!    holding that value (pco's `const_reg_defs`, transcribed below), and
 //!    otherwise a `bbyp0bm_imm32` move into a fresh value. The USC has no
 //!    source slot that carries a literal.
-//! 2. **A register file an operation is never seen reading in that slot**
-//!    gets an `mbyp` into a fresh value first. The measured case is the
-//!    uniform file: across the 576,296 groups of the offline table no
-//!    arithmetic operation ever reads `shared` -- 31,555 `mbyp`s do, and
-//!    their results are what the arithmetic reads. Whether the hardware
-//!    would accept a uniform in an `fmad` directly is a question the corpus
-//!    cannot answer, and a program is not the place to ask it.
+//! 2. **A register file an operation cannot read in that slot** gets an
+//!    `mbyp` into a fresh value first. For the uniform file the rule is
+//!    Mesa's ([`SHARED_SLOTS`]): a uniform is read in place from `s0`, `s2`
+//!    or `s3`, and a product's or a sum's operands are swapped to put it
+//!    there ([`commute_shared`]). Only a uniform in another slot is moved.
+//!    For the other files the rule is what the offline table shows
+//!    ([`attested_banks`]).
 //! 3. **A modifier no form of the operation carries on that slot** is moved:
 //!    first by an exact algebraic identity where one exists (a product's sign
 //!    moves between its factors; a sum's operands commute), and otherwise into
@@ -180,8 +180,22 @@ pub const POINT_SIZE_MAX: f32 = 511.0;
 /// `floor(x)` for every input, `-0.0` and NaN included, which `x + 0.0` is not.
 const FONE: u16 = 64;
 
-/// The register files each operation reads in each source slot anywhere in
-/// the offline table, measured over its 576,296 groups (usc-backend,
+/// The source slots that may name a shared register (a uniform): `s0`, `s2`
+/// and `s3`, by TRUE slot (0..2 the lower source section, 3..5 the upper).
+///
+/// Mesa's rule (`ref_src_map_valid`, `src/imagination/pco/pco_internal.h`,
+/// MIT, read and transcribed): pco reads a uniform in place in these slots
+/// and `pco_legalize` moves it only for another slot. Our encoder agrees:
+/// `s1`, `s4` and `s5` have no source variant with a bank field wide enough
+/// for the shared file (`legalise::choose_src_variant`), the other three
+/// do. Before, every arithmetic read of a uniform went through an `mbyp`,
+/// because the offline table never shows one: on the line vertex shader of
+/// issue #29205 those copies, shared by [`share_common`], held 20
+/// temporaries at its peak.
+pub const SHARED_SLOTS: [bool; 6] = [true, false, true, true, false, false];
+
+/// The register files other than the shared one each operation reads in
+/// each source slot anywhere in the offline table, measured over its 576,296 groups (usc-backend,
 /// 2026-09-23; `every_attested_bank_occurs_in_the_corpus` re-measures every
 /// entry). A file absent here for a slot is one pco never put there, and
 /// this pass moves the value rather than find out on a board.
@@ -283,6 +297,9 @@ pub struct PrepareStats {
     pub sign_moved: u32,
     /// Sums whose operands were swapped to put a negation on slot 0.
     pub swapped: u32,
+    /// Products and sums whose operands were swapped to put a uniform on
+    /// slot 0 ([`commute_shared`]).
+    pub shared_swapped: u32,
     /// Operands moved because no form carries their modifiers.
     pub mod_move: u32,
     /// Output components moved before the write.
@@ -443,7 +460,58 @@ fn bank_ok(op: &str, slot: usize, s: &SelSrc) -> bool {
         SelSrc::Fixed { bank, .. } => *bank,
         SelSrc::Imm(_) => return false,
     };
+    /* A single operation's operand `i` is its true slot `i`. */
+    if bank == Bank::Shared && op != "mbyp" {
+        return SHARED_SLOTS.get(slot).copied().unwrap_or(false) && direct_shared(s);
+    }
     attested_banks(op, slot).contains(&bank)
+}
+
+/// Can a template read its operand `i` from a shared register? Only when
+/// every true slot the template puts it in is one of [`SHARED_SLOTS`].
+pub fn template_shared_ok(t: &super::shapes::Template, i: usize) -> bool {
+    use super::shapes::Arg;
+    let mut any = false;
+    for (slot, a) in t.slots.iter().enumerate() {
+        if *a == Some(Arg::Op(i)) {
+            if !SHARED_SLOTS[slot] {
+                return false;
+            }
+            any = true;
+        }
+    }
+    any
+}
+
+/// A shared register a source names directly: below
+/// [`SHARED_DIRECT_LIMIT`]. One above it is still moved for an arithmetic
+/// reader: [`index_high_shared`] reads it through `idx0` only for a move, a
+/// sample and an `add64_32`.
+fn direct_shared(s: &SelSrc) -> bool {
+    matches!(s, SelSrc::Fixed { bank: Bank::Shared, reg, .. } if *reg < SHARED_DIRECT_LIMIT)
+}
+
+fn is_shared(s: &Option<SelSrc>) -> bool {
+    matches!(s, Some(SelSrc::Fixed { bank: Bank::Shared, .. }))
+}
+
+/// Swap a product's factors or a sum's operands when that puts a uniform
+/// in slot 0, where it is read in place ([`SHARED_SLOTS`]), instead of
+/// slot 1, where it would need a move. Exact: `a * b == b * a` and
+/// `a + b == b + a` for every float, each operand keeping its modifiers.
+/// Not done when the swapped modifier set is one the operation is not seen
+/// carrying: the move is then the cheaper fix.
+fn commute_shared(op: &'static str, srcs: &mut [Option<SelSrc>; 3], stats: &mut PrepareStats) {
+    if !matches!(op, "fadd" | "fmul" | "fmad") || !is_shared(&srcs[1]) || is_shared(&srcs[0]) {
+        return;
+    }
+    let mut t = *srcs;
+    t.swap(0, 1);
+    let m = [mods_of(&t[0]), mods_of(&t[1]), mods_of(&t[2])];
+    if attested_mods(op).contains(&mods_mask(&m)) && instr_region(op, PH_0, &m, &[]).is_ok() {
+        *srcs = t;
+        stats.shared_swapped += 1;
+    }
 }
 
 /// Move a sign between the factors of a product, or swap a sum's operands,
@@ -660,9 +728,11 @@ fn prepare_one(p: &mut Prep<'_>, g: SelGroup) -> Result<(), PrepareError> {
     }
     {
         /* A template's operands are plain registers in the temporaries or
-         * the constants: an immediate becomes its constant or a move, and
-         * anything with a modifier or in another file is moved. */
-        if super::shapes::template_for(g.op).is_some() {
+         * the constants, or a uniform where the template puts the operand
+         * only in slots that read one ([`template_shared_ok`]): an
+         * immediate becomes its constant or a move, and anything with a
+         * modifier or in another file is moved. */
+        if let Some(t) = super::shapes::template_for(g.op) {
             let mut g = g;
             for i in 0..g.op.arity() {
                 let s = g.srcs[i].ok_or(PrepareError::Unsupported("a template operand that is missing"))?;
@@ -673,7 +743,9 @@ fn prepare_one(p: &mut Prep<'_>, g: SelGroup) -> Result<(), PrepareError> {
                 let plain = match s {
                     SelSrc::Virtual { mods, .. } => mods == Mods::default(),
                     SelSrc::Fixed { bank, mods, .. } => {
-                        mods == Mods::default() && matches!(bank, Bank::Temp | Bank::Special)
+                        mods == Mods::default()
+                            && (matches!(bank, Bank::Temp | Bank::Special)
+                                || (bank == Bank::Shared && template_shared_ok(t, i) && direct_shared(&s)))
                     }
                     SelSrc::Imm(_) => false,
                 };
@@ -716,6 +788,7 @@ fn prepare_one(p: &mut Prep<'_>, g: SelGroup) -> Result<(), PrepareError> {
             }
         }
         canonicalise(op, &mut g.srcs, &mut p.stats);
+        commute_shared(op, &mut g.srcs, &mut p.stats);
 
         for (i, src) in g.srcs[..n].iter_mut().enumerate() {
             let Some(s) = *src else { continue };
@@ -945,11 +1018,23 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
         SelSrc::Virtual { v, mods } => SelSrc::Virtual { v: to.get(v.0 as usize).copied().unwrap_or(v), mods },
         other => other,
     };
+    /* An operand as CSE compares it: a plain uniform move's value is its
+     * uniform. */
+    let key = |moved: &[u16], s: SelSrc| match s {
+        SelSrc::Virtual { v, mods } if mods == Mods::default() => match moved.get(v.0 as usize) {
+            Some(&reg) if reg != NOT_MOVED => SelSrc::Fixed { bank: Bank::Shared, reg, mods },
+            _ => s,
+        },
+        other => other,
+    };
     let pure_src = |s: &SelSrc| match s {
         SelSrc::Virtual { v, .. } => once(*v),
         SelSrc::Fixed { bank, .. } => matches!(bank, Bank::Shared | Bank::Special | Bank::VtxIn),
         SelSrc::Imm(_) => true,
     };
+    /* Per value, the shared register a plain uniform move wrote into it. */
+    const NOT_MOVED: u16 = u16::MAX;
+    let moved = arena.alloc_filled(n, NOT_MOVED)?;
     let mut out: AVec<'a, SelGroup> = AVec::with_capacity(arena, sel.groups.len())?;
     /* Indices into `out` of the groups a later one may reuse. */
     let mut kept: AVec<'a, u32> = AVec::with_capacity(arena, sel.groups.len())?;
@@ -988,8 +1073,23 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
         for s in g.srcs.iter_mut().flatten() {
             *s = rename(*s, to);
         }
+        /* A move of a uniform into a temporary is not shared: it exists
+         * only because its reader cannot take the uniform in that slot, and
+         * pco makes that move after its CSE, right before the reader
+         * (`pco_legalize`). Shared, it held the uniform in a temporary from
+         * its first reader to its last: 20 temporaries at the peak of the
+         * line vertex shader of issue #29205. Its readers are still
+         * compared by the uniform it moves (`key`), as pco's CSE sees
+         * them before the move exists. */
+        let uniform_move = g.op == SelOp::Copy && is_shared(&g.srcs[0]);
+        if let (Some(SelSrc::Fixed { bank: Bank::Shared, reg, mods }), Some(SelDst::Virtual(v))) = (g.srcs[0], g.dst) {
+            if let (true, true, Some(m)) = (uniform_move, once(v) && mods == Mods::default(), moved.get_mut(v.0 as usize)) {
+                *m = reg;
+            }
+        }
         let shareable = (matches!(g.op, SelOp::Alu(_) | SelOp::Copy | SelOp::Add64 | SelOp::Ld { .. })
             || pure_machine(g.op))
+            && !uniform_move
             && matches!(g.dst, Some(SelDst::Virtual(v)) if once(v))
             && g.srcs.iter().flatten().all(pure_src);
         if shareable {
@@ -998,7 +1098,11 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
                 .as_slice()
                 .iter()
                 .map(|i| &out.as_slice()[*i as usize])
-                .find(|e| e.op == g.op && e.ty == g.ty && e.srcs == g.srcs);
+                .find(|e| {
+                    e.op == g.op
+                        && e.ty == g.ty
+                        && e.srcs.map(|x| x.map(|x| key(moved, x))) == g.srcs.map(|x| x.map(|x| key(moved, x)))
+                });
             if let Some(Some(SelDst::Virtual(e))) = same.map(|e| e.dst) {
                 /* every register of the run: an `ld`'s burst, the pair */
                 for k in 0..g.op.dst_width() {
@@ -1022,7 +1126,60 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
     }
     let discard = sel.discard.map(|s| rename(s, to));
     let alpha_to_one = sel.alpha_to_one.map(|(a, f)| (rename(a, to), rename(f, to)));
-    Ok(Selected { groups: out.into_slice(), vregs: sel.vregs, outputs, inputs: sel.inputs, discard, alpha_to_one })
+    /* A uniform move whose reader was shared away reads nothing now. */
+    let read = arena.alloc_filled(n, false)?;
+    let mut note = |s: &SelSrc, w: u32| {
+        if let SelSrc::Virtual { v, .. } = s {
+            for k in 0..w.max(1) {
+                if let Some(r) = read.get_mut((v.0 + k) as usize) {
+                    *r = true;
+                }
+            }
+        }
+    };
+    for g in out.as_slice() {
+        for (slot, s) in g.srcs.iter().enumerate() {
+            if let Some(s) = s {
+                note(s, g.op.src_width(slot));
+            }
+        }
+    }
+    for (_, c) in outputs.iter() {
+        c.iter().flatten().for_each(|s| note(s, 1));
+    }
+    discard.iter().for_each(|s| note(s, 1));
+    alpha_to_one.iter().for_each(|(a, f)| {
+        note(a, 1);
+        note(f, 1);
+    });
+    let dead = |g: &SelGroup| {
+        g.op == SelOp::Copy
+            && is_shared(&g.srcs[0])
+            && matches!(g.dst, Some(SelDst::Virtual(v)) if !read.get(v.0 as usize).copied().unwrap_or(true))
+    };
+    let mut kept_n = 0;
+    let all = out.as_mut_slice();
+    for i in 0..all.len() {
+        if !dead(&all[i]) {
+            all[kept_n] = all[i];
+            kept_n += 1;
+        }
+    }
+    let groups = &out.into_slice()[..kept_n];
+    /* The per-value tables are this pass's own: give them back, newest
+     * first, so the passes after it (the allocator above all) have the
+     * room. uniform_api.random.83's vertex shader, 18958 dwords, ran out of
+     * the 4 MiB scratch by 14 KiB without this. */
+    // SAFETY: none of these is read past this point; `groups`, `outputs`
+    // and the renamed sources hold copies, not references into them.
+    unsafe {
+        arena.give_back(read);
+        arena.give_back(kept.as_slice());
+        arena.give_back(moved);
+        arena.give_back(to);
+        arena.give_back(defs);
+    }
+    Ok(Selected { groups, vregs: sel.vregs, outputs, inputs: sel.inputs, discard, alpha_to_one })
 }
 
 /// A machine operation whose value is a function of its sources alone: no
