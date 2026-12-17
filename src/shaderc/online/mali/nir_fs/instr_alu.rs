@@ -46,16 +46,19 @@ pub(super) fn instr_alu_forms(
 ) -> Result<Option<[Val; 4]>, MaliError> {
     let at = id.0 as usize;
     let mut out = [Val::Undef; 4];
+    /* a mediump operation on the helper's result: the result narrowed
+     * at the return, then the operation is the mediump walk's
+     * ([`mod_floor::reads_result`], [`Fs::narrow_result`]) */
+    if let ir::Op::Alu(a, s) = *op {
+        if mod_floor::reads_result(f, m, id, a, &s, vals)? {
+            f.narrow_result(a, &s, vals, at)?;
+        }
+    }
     match *op {
         /* a highp helper's operation in a mediump shader, fp32
          * ([`mod_floor::highp_helper`], terrain fs 1637's `mod` helper) */
         ir::Op::Alu(a, s) if mod_floor::highp_helper(f, m, id, a, &s, vals)? => {
             out = f.helper32(m, a, &s, vals, at, width_of(m, ir::ValueId(id.0)))?;
-        }
-        /* a mediump operation on the helper's result: Mesa's narrowing
-         * at the return, not lowered ([`mod_floor::reads_result`]) */
-        ir::Op::Alu(a, s) if mod_floor::reads_result(f, m, id, a, &s, vals)? => {
-            return Err(MaliError::MixedPrecision);
         }
         ir::Op::Alu(AluOp::Fadd, s)
             if (0..width_of(m, ir::ValueId(id.0)))
@@ -325,7 +328,10 @@ pub(super) fn instr_alu_forms(
                 && (0..ir_arity(a)).any(|k| {
                     (0..4).any(|i| {
                         let v = lane(vals, s[k], i);
-                        f.narrowed(v) || f.island16(v, 0)
+                        /* (not a highp helper's result narrowed at the
+                         * return: the walk's own fp16 arms take its
+                         * readers, [`mod_floor::narrowed_result`]) */
+                        (f.narrowed(v) && !mod_floor::narrowed_result(f, v)) || f.island16(v, 0)
                     })
                 })
                 && (0..ir_arity(a)).all(|k| {

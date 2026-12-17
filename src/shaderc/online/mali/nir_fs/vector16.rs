@@ -497,11 +497,15 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
 /// same operand of two one-lane fp16 operations [`Fs::int_lanes16`] made:
 /// `nir_opt_vectorize` pairs the operations over the `vec2` of the two
 /// (deqp_fcfp16_ivec4_to_vec2: `MKVEC.v2i16 r0, r1^.h0, r0^.h0` then
-/// `FADD.v2f16 r0, r0^, u2.w0.neg` of `vec2(in0) - ref_out0`).
+/// `FADD.v2f16 r0, r0^, u2.w0.neg` of `vec2(in0) - ref_out0`). So are two
+/// lanes of a highp helper's result narrowed at the return
+/// ([`super::mod_floor::helper_result`]; gm2_terrarith_9's `MKVEC.v2i16
+/// r2, r2^.h0, r3^.h0`, then `FADD.v2f16 r2, r2^, r0.h00`).
 fn int_pair16(f: &Fs<'_>, p: Val, q: Val) -> bool {
     let int16 = |v: Val| {
         matches!(v, Val::Lane(n, 0) if matches!(f.nir.nodes[n as usize],
-            NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src } if f.int_float(src[0])))
+            NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src }
+                if f.int_float(src[0]) || super::mod_floor::helper_result(f, src[0])))
     };
     p != q && int16(p) && int16(q)
 }
@@ -1558,6 +1562,9 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
         && (0..f.nir.n).filter(|&k| live(k)).all(|k| match f.nir.nodes[k] {
             NirNode { kind: Kind::Preload { .. } | Kind::Uniform { .. }, .. } => true,
             NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
+            /* a computed fp16 lane widened for a highp helper's call
+             * ([`super::mod_floor::helper_argument`]) */
+            NirNode { kind: Kind::Alu(Alu::F2f32), bits: 32, .. } if super::mod_floor::helper_argument(f, k) => true,
             NirNode { kind: Kind::Alu(op), bits: 32, .. } => op.is_int() || arith(op),
             /* fp16 compares of varying lanes and their `b2f`s added to
              * varying lanes (dEQP's `sequence` operator, [`b2f_sum16`]) */
