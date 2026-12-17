@@ -166,6 +166,16 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_dyn_nested_tricky_dataflow_1", true),
     ("fs_for_uni_nested_tricky_dataflow_1", true),
     ("fs_wh_uni_nested_tricky_dataflow_1", true),
+    /* plan #494 fix-lp3-tricky2 (LP3 G3): `nested_tricky_dataflow_2`, the
+     * inner loop entered on `res = coords.wxyz` and its result carried by
+     * the outer loop (`coords = res`): one pair of phis for `res` and
+     * `coords`, the inner phis the outer pairs regrouped, compared with
+     * `CapEdit` in src/shaderc/online/mali/cflow2_tests.rs (with
+     * deqp_loops_l2_for_dyn_nested_tricky_dataflow_2); the do-while ones
+     * stay in [`OPEN_STEPS`] */
+    ("fs_for_uni_nested_tricky_dataflow_2", true),
+    ("fs_wh_dyn_nested_tricky_dataflow_2", true),
+    ("fs_wh_uni_nested_tricky_dataflow_2", true),
     ("vs_do_con_101_iterations", true),
     ("vs_do_dyn_basic_highp_float", false),
     ("vs_do_dyn_sequence", true),
@@ -392,7 +402,6 @@ const OPEN_STEPS: &[(&str, &str)] = &[
     ("fs_do_dyn_mixed_break_continue", "LP2"),
     ("fs_do_uni_sequence", "LP3"),
     ("fs_do_uni_nested_sequence", "LP3"),
-    ("fs_wh_uni_nested_tricky_dataflow_2", "LP3"),
     ("fs_do_uni_nested_tricky_dataflow_2", "LP3"),
     ("fs_do_dyn_nested_tricky_dataflow_2", "LP3"),
     ("vs_wh_uni_nested_sequence", "LP7"),
