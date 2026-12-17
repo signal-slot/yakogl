@@ -323,6 +323,15 @@ fn overlaps((a, an): (Held, u32), (b, bn): (Held, u32)) -> bool {
 /// of program comes first. pco puts the `wdf` right after each `ld`
 /// (`pco_schedule.c`), and so does the sequence the selector emits; this
 /// holds every other order to the same rule.
+///
+/// A [`SelOp::Sample`] is held to it too, with its four result registers
+/// and its data block (`srcs[1]`, [`SelOp::src_width`]) for the `ld`'s
+/// destination and address: the TPU writes the results when the `wdf`
+/// waits for them. Since the results and the data block are registers the
+/// allocator places, not a block of fixed temporaries kept for samples
+/// alone, a result register given to anything else before the `wdf` would
+/// be overwritten under it, or a `wdf` missing on a path would leave the
+/// program to read results that never landed.
 pub fn check_ld_waits(groups: &[SelGroup]) -> Result<(), LdWait> {
     const MAX_PENDING: usize = 8;
     /* (the ld's index, its register run) */
@@ -350,10 +359,15 @@ pub fn check_ld_waits(groups: &[SelGroup]) -> Result<(), LdWait> {
         if let Some((ld, _)) = touched.find_map(|t| pending.iter().flatten().find(|(_, p)| overlaps(t, *p)).copied()) {
             return Err(LdWait::Early { ld, at });
         }
-        if let SelOp::Ld { .. } = g.op {
+        let read_run = match g.op {
+            SelOp::Ld { .. } => Some(0),
+            SelOp::Sample { .. } => Some(1),
+            _ => None,
+        };
+        if let Some(slot) = read_run {
             let regs = [
                 g.dst.as_ref().and_then(held_dst).map(|h| (h, g.op.dst_width())),
-                g.srcs[0].as_ref().and_then(held_of).map(|h| (h, g.op.src_width(0))),
+                g.srcs[slot].as_ref().and_then(held_of).map(|h| (h, g.op.src_width(slot))),
             ];
             for r in regs.into_iter().flatten() {
                 let slot = pending.iter_mut().find(|p| p.is_none()).ok_or(LdWait::TooMany { at })?;
@@ -707,6 +721,44 @@ mod ld_tests {
         };
         assert_eq!(check_ld_waits(&[vld, read21, wdf]), Err(LdWait::Early { ld: 0, at: 1 }));
         assert_eq!(check_ld_waits(&[vld, wdf, read21]), Ok(()));
+    }
+
+    /// A sample's four result registers and its data block are held from
+    /// the `smp` to its `wdf` as an `ld`'s are: a result register read or
+    /// written, or a data word written, before the `wdf` is refused, and so
+    /// is a sample with no `wdf` before an edge or the end.
+    #[test]
+    fn a_register_the_sample_holds_touched_before_the_wait_is_refused() {
+        use super::super::sel::SmpLod;
+        let wdf = marker(SelOp::WaitData);
+        /* data block t2..t3 (two coordinates), results t4..t7 */
+        let smp = SelGroup {
+            op: SelOp::Sample {
+                binding: 0,
+                proj: false,
+                lod: SmpLod::Implicit,
+                fetch: false,
+                offset: None,
+                cube: false,
+                layer: false,
+                gather: false,
+                ms: false,
+            },
+            ty: OpType::F32,
+            dst: tdst(4),
+            srcs: [sh(0), t(2), sh(8)],
+        };
+        assert_eq!(check_ld_waits(&[copy(2, 0), copy(3, 1), smp, wdf, copy(9, 7), copy(2, 5)]), Ok(()));
+        for (k, g) in [copy(9, 4), copy(9, 7), copy(6, 0), copy(3, 0), copy(9, 2)].into_iter().enumerate() {
+            assert_eq!(check_ld_waits(&[smp, g, wdf]), Err(LdWait::Early { ld: 0, at: 1 }), "case {k}: {g:?}");
+        }
+        /* outside both runs: fine */
+        assert_eq!(check_ld_waits(&[smp, copy(9, 8), wdf]), Ok(()));
+        assert_eq!(check_ld_waits(&[smp]), Err(LdWait::NoWait { ld: 0 }));
+        assert_eq!(
+            check_ld_waits(&[smp, marker(SelOp::Pred(super::super::sel::PredArm::End)), wdf]),
+            Err(LdWait::NoWait { ld: 0 })
+        );
     }
 
     /// A `wdf` must come before a loop or `if` edge and before the end.
