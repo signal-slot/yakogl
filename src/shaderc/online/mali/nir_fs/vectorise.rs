@@ -1158,6 +1158,17 @@ pub(super) fn vectorise(
                 {
                     P::Leaf(Leaf::Zext(lane_tree(f, pr, a, pair, ubo)?))
                 }
+                /* a uniform's component, then another constant, as the
+                 * colour's first word: `MKVEC.v2i16 u.h0, <constant>.h0`,
+                 * the constant a pushed word (deqp_unitype4_fs_other's
+                 * `vec4(float(a), c - float(b), a, 0.5 * float(a))`, `c -
+                 * b` the 1.0 the link folds: `MKVEC.v2i16 r1, u2.w0.h0,
+                 * u2.w1.h0`). The colour's second word has no reference */
+                (Some(_), None, _, Val::Const(c)) if f.colour.is_some_and(|w| (a, b) == (w[0], w[1])) => {
+                    let half = f16(c)?;
+                    let x = lane_tree(f, pr, a, pair, ubo)?;
+                    P::Leaf(Leaf::Lane { x, half, first: false })
+                }
                 /* one half of the block beside a varying's or a computed
                  * lane, as an operation's operand: the same `vec2`, the
                  * half read in place (deqp_fsunires_rsg_expr12's `vec4(float(e),
