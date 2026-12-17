@@ -848,6 +848,7 @@ fn bound_range(c: &GlContext, binding: u8) -> Option<(usize, usize, usize)> {
 /// does not hold the 4 bytes whole, or the storage has no CPU view. No
 /// allocation, no lock: a few table reads and one 4-byte load (uncached on
 /// the AM62P, issue #29062).
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
 pub(super) fn vertex_block_word(c: &GlContext, program: GLuint, k: u8, byte: u32) -> Option<u32> {
     let bl = program_blocks(c.group, program);
     let b = bl.b[..usize::from(bl.count)].iter().find(|b| b.vs == k.wrapping_add(1))?;
@@ -2170,9 +2171,13 @@ fn link_attrib_layout(
     }
     let mut out = ShcShader::ZERO;
     let mut clog = [0u8; INFO_LOG_SIZE];
+    let note = super::compile_note::start();
     // SAFETY: the source is the shader object's NUL-terminated copy; `map`
     // and `out` live across the call; the log buffer is INFO_LOG_SIZE bytes.
-    let rc = unsafe { relink(vs_src, &map, &p.rfs, &mut out, clog.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE) };
+    let rc = super::draw::with_keep_room(|| unsafe {
+        relink(vs_src, &map, &p.rfs, &mut out, clog.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE)
+    });
+    note.done(super::compile_note::Kind::App, "glLinkProgram attributes", shaderc::SHC_STAGE_VERTEX, rc);
     if rc != 0 {
         write_log(
             log,
@@ -2219,11 +2224,14 @@ fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_
     }
     let mut out = ShcShader::ZERO;
     let mut clog = [0u8; INFO_LOG_SIZE];
+    let note = super::compile_note::start();
     // SAFETY: the source is the shader object's NUL-terminated copy; the
     // fragment shader and `out` live across the call; the log buffer is
     // INFO_LOG_SIZE bytes.
-    let rc =
-        unsafe { relink(vs_src, core::ptr::null(), &p.rfs, &mut out, clog.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE) };
+    let rc = super::draw::with_keep_room(|| unsafe {
+        relink(vs_src, core::ptr::null(), &p.rfs, &mut out, clog.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE)
+    });
+    note.done(super::compile_note::Kind::App, "glLinkProgram vertex for fragment", shaderc::SHC_STAGE_VERTEX, rc);
     match rc {
         1 => Ok(()),
         0 => {
@@ -2671,9 +2679,12 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
     p.fs_uniform_alloc = (fdw + context::BLEND_CONSTS_DWORDS) as u16;
 
     if let Some(link) = shaderc::backend().and_then(|b| b.link) {
+        let note = super::compile_note::start();
+        let (rvs, rfs) = (&p.rvs, &mut p.rfs);
         // SAFETY: both stages are valid ShcShader copies; the log buffer is
         // INFO_LOG_SIZE bytes.
-        let rc = link(&p.rvs, &mut p.rfs, log.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE);
+        let rc = super::draw::with_keep_room(|| link(rvs, rfs, log.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE));
+        note.done(super::compile_note::Kind::App, "glLinkProgram", shaderc::SHC_STAGE_FRAGMENT, rc);
         if rc != 0 {
             return Err(LinkFailure::of(rc));
         }

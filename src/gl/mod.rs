@@ -20,6 +20,7 @@ pub mod context;
 pub mod blit;
 pub mod buffer;
 pub mod buffer_table;
+pub(crate) mod compile_note;
 pub mod draw;
 pub mod draw_buffers_indexed;
 pub mod egl;
