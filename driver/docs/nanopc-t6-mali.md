@@ -909,6 +909,12 @@ milestones (Zephyr booted by U-Boot), as on every board.
   connections (the adapter first refused the connection, then carried no byte);
   the board stayed in Armbian, `/boot` stock (issue #11874). Detail:
   docs/notes/nanopc-t6-uboot-handover.md, "Session 8".
+  State since: a read-only check (no reboot) found `nanopc-t6-console` still
+  dead on a fresh lease and after about 16 minutes idle. The burst cause is
+  confirmed (the stream died after about 248 KB at 1500000 baud); the idle
+  cause is unproven. Session 9 waits for the farm to fix the adapter (F1 to F3
+  of the note); nothing new was measured on the board, so the sign-off from
+  U-Boot stays open.
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
