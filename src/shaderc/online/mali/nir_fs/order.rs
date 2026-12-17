@@ -19,7 +19,8 @@ use super::*;
 /// IR index.
 pub fn order_keys(m: &Module<'_>, keys: &mut [u32]) {
     let n = m.instrs.len().min(MAX_VALUES).min(keys.len());
-    let grafted = grafted_locals(m, n);
+    let mut grafted = grafted_locals(m, n);
+    call_argument_locals(m, n, &mut grafted);
     /* an `if`'s condition tree is placed by the condition's own
      * instruction (the `if` stands right after it) */
     let conds = m.nodes.iter().filter_map(|nd| match *nd {
@@ -869,4 +870,71 @@ pub(super) fn folded_counter(m: &Module<'_>, l: usize, vals: &[[Val; 4]]) -> boo
         .filter(|&id| has(&set, ir::ValueId(id as u32)))
         .all(|id| vals.get(id).is_some_and(|w| w.iter().all(|v| matches!(v, Val::Const(_) | Val::Undef))));
     stores > 0 && folded
+}
+
+/// A local read in the argument of a call whose body reads its parameter
+/// more than once ([`order_keys`]'s `params`: `normalize(e)`, the front
+/// end's `e * frsq(dot(e, e))`) keeps its own statement: Mesa grafts no
+/// assignment into that argument, though it does into an operator's
+/// (`abs`, `max`, `dot`). Measured on Mesa 26.2.1's drm-shim: gm2_bumph_2
+/// and _3's `normalize(v_n - 13.0 * dx * v_t - 13.0 * dy * v_b)`, whose
+/// three look-ups and two differences all stand before `v_n`'s conversion,
+/// where gm2_bumph_1's same sum written to the colour has `v_n`'s
+/// conversion before the second look-up (docs/notes/mali-tex-multi.md
+/// section 6). Only a local whose tree makes a look-up: the others'
+/// places under such an argument are not measured.
+fn call_argument_locals(m: &Module<'_>, n: usize, grafted: &mut [Option<ir::ValueId>; MAX_LOCALS]) {
+    let looks_up = |root: ir::ValueId| {
+        let mut stack = [0u32; 64];
+        let (mut sp, mut found) = (1, false);
+        stack[0] = root.0;
+        while sp > 0 && !found {
+            sp -= 1;
+            match m.instrs.get(stack[sp] as usize) {
+                Some(ir::Op::Tex { .. }) => found = true,
+                Some(ir::Op::Alu(a, srcs)) => {
+                    for x in srcs.iter().take(ir_arity(*a)) {
+                        if sp < stack.len() {
+                            stack[sp] = x.val.0;
+                            sp += 1;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        found
+    };
+    for i in 0..n {
+        let ir::Op::Alu(a, s) = m.instrs[i] else { continue };
+        let k = ir_arity(a);
+        let twice = (0..k).any(|p| (p + 1..k).any(|q| s[p].val == s[q].val));
+        if !twice || !matches!(m.instrs.get(s[0].val.0 as usize), Some(ir::Op::Alu(..))) {
+            continue;
+        }
+        let mut stack = [0u32; 64];
+        let mut sp = 1;
+        stack[0] = s[0].val.0;
+        while sp > 0 {
+            sp -= 1;
+            match m.instrs.get(stack[sp] as usize) {
+                Some(ir::Op::Alu(a, srcs)) => {
+                    for x in srcs.iter().take(ir_arity(*a)) {
+                        if sp < stack.len() {
+                            stack[sp] = x.val.0;
+                            sp += 1;
+                        }
+                    }
+                }
+                Some(ir::Op::LoadLocal { local, index: None, .. }) => {
+                    if let Some(g) = grafted.get_mut(local.0 as usize) {
+                        if g.is_some_and(looks_up) {
+                            *g = None;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
 }

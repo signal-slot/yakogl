@@ -57,6 +57,10 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         chain_forms(f)?;
     } else if multi16(f) {
         tilt_steps(f)?;
+        if lit_taps(f) {
+            graft_order(f);
+            lit_pow32(f)?;
+        }
         pair_coords(f)?;
         nir::dce(&mut f.nir, None);
         multi_forms(f)?;
