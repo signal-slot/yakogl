@@ -132,12 +132,22 @@ UNIT_MB = 128
 # lower, at most 389 MB, yakogl-mali-genxml's unit test). A clippy compile
 # is the same crate's at about two thirds of its test build's peak, so it
 # has no class of its own.
+#
+# `shaderc` (the yakogl_shaderc library) was measured again on main
+# (2026-12-18, a 64-thread host, rustc 1.99.1, the same rules), because the
+# gate's own run on main found it over: 1,280 MB in the PowerVR tier row
+# (nightly run 50109692691). The measurement above had missed two compiles
+# of it, now in the set: the tier sets' (precompiled-shaders: the library
+# compiles the 9 MB table, 1,278 MB here) and the glmark2 PERF row's
+# `cargo build -p yakogl-tools` (the dev profile, opt-level 1), its largest
+# at 1,460 MB. The other classes the measurement covers peaked inside what
+# they book in the same run, and are left as they were.
 CLASSES = (
     # name                    kind            crate                  feature measured  books
     ("shaderc-mali-unit-test", "unit-test", "yakogl_shaderc_mali", "*", 2159, 2816),
     ("shaderc-mali", "crate", "yakogl_shaderc_mali", "*", 1973, 2560),
     ("shaderc-unit-test", "unit-test", "yakogl_shaderc", "*", 1551, 2048),
-    ("shaderc", "crate", "yakogl_shaderc", "*", 989, 1280),
+    ("shaderc", "crate", "yakogl_shaderc", "*", 1460, 1920),
     ("gl-unit-test", "unit-test", "yakogl_gl", "*", 1311, 1664),
     ("gl", "crate", "yakogl_gl", "*", 565, 768),
     ("mali-unit-test", "unit-test", "yakogl_mali", "*", 712, 896),
