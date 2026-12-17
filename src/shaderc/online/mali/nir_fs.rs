@@ -90,6 +90,8 @@ mod leaves;
 mod mat_sum;
 mod mates;
 mod mod_floor;
+mod multi_colour;
+use self::multi_colour::*;
 mod operands;
 mod order;
 mod pair_forms;

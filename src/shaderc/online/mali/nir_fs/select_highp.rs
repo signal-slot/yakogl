@@ -59,6 +59,8 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         tilt_steps(f)?;
         pair_coords(f)?;
         nir::dce(&mut f.nir, None);
+        colour_products(f);
+        pair_built(f)?;
         multi_forms(f)?;
     }
     let mut inots = f.nir.inverted_guards();
@@ -103,6 +105,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
             linked = true;
         }
         vectorize16(f)?;
+        if multi16(f) {
+            pair_scaled(f)?;
+        }
         if f.uni_vec16 {
             pair_phis16(f)?;
         }

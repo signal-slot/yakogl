@@ -97,7 +97,7 @@ section 3.
 | a step the colour also reads | none in glmark2 | no reference |
 | both lanes stepped, `vec2(t, t)` | none in glmark2 | no reference |
 
-## 4. Terrain fs c549 and 4d26 (plan #508 study-tex-terrain)
+## 4. Terrain fs c549 and 4d26 (plan #508 study-tex-terrain, fix-tex-terrain)
 
 The two other terrain shaders with several look-ups stop at TexCount
 before any tilt-shift rule applies. c549 is the normal-from-height pass:
@@ -238,8 +238,8 @@ FMA.v2f16 r1, r2^, r1^, 0x0.neg                    the (b, a) pair times it; x, 
 
 ### 4.3 The rules
 
-Each rule is a scratch change measured against the references and then
-reverted. None is on main.
+Rules 1 to 3 are on main (plan #508 fix-tex-terrain; section 4.5 says
+where). The measurements quoted under them are the study's scratch ones.
 
 1. **A reciprocal step (c549).** The `multi_forms` step set also takes an
    fp16 `frcp` of a step operand and the fp16 uniform lane it reads, when
@@ -296,3 +296,39 @@ reverted. None is on main.
 The new pairs go through `tests/shaderc71_mali_testdata.rs` (the V3D back
 ends) like every pair of tools/mali/testdata. They are not in
 tools/mali/testdata/cases.txt, the pan_shc control list.
+
+### 4.5 What is lowered (plan #508 fix-tex-terrain)
+
+gm2_terrtex_1, _2 and _3 are byte-equal, words and facts
+(`tests/mali_gm2_terrain_tex.rs`), and c549 compiles and links. 4d26
+stays refused as TEX_MULTI: its coordinate is lowered, its lit colour is
+not (rule 4).
+
+- **Rule 1** (`nir_fs/coord_chain.rs`, `nir_fs/coords16.rs`). `uniform_rcp`
+  is the fp16 `frcp` of a uniform's lane. It is no link of a refract chain
+  (`coord_chain`), and `multi_forms` takes it as a step operation. A
+  uniform's fp16 lanes are admitted when only such reciprocals read them,
+  or when no step and no coordinate reads them (the colour's `h`).
+- **Rule 2** (`nir_fs/coords16.rs`). `uniform_word` is the leaf: two fp16
+  uniform lanes that are the low and the high half of one word of the
+  uniform block. `pair_coords` keeps a memo of the coordinates
+  `uniform_coord` recognises (`fadd(fmul(<word>, <converted pair>),
+  <word>)`), so every look-up reading the same two lanes shares one node
+  and one widening. `multi_forms` admits that coordinate and its product,
+  nothing wider: a product by a uniform alone, or by one uniform lane
+  twice, stays refused.
+- **Rule 3** (`nir_fs/multi_colour.rs`, called from `select_highp`).
+  `colour_products` is nir_opt_algebraic.py:2394 on the one-lane fp16
+  products no coordinate reads. It is its own pass rather than a wider
+  `fs_rules.rs` or `glsl.rs` rule, because those run before the walk knows
+  which products are a coordinate's. `pair_built` makes the x and y lanes
+  of a constructor's two scalars times one constant a single operation of
+  two lanes over their `vec2` (`MKVEC.v2i16 r0, r1^.h0, r0^.h0`).
+  `pair_scaled`, after `vectorize16`, does the same for a (constant,
+  uniform lane) pair times the two lanes of one value (`MKVEC.v2i16 r2,
+  u5.w0.h0, r2^.h0`). `multi_forms`' colour takes a one-lane fp16 `ffma`
+  and `frsq`, a uniform's fp16 lane, and those `vec2`s.
+- **Still refused** (the last two tests of that file): a step's uniform lane the
+  colour reads too, a reciprocal step of a varying's lane, and a varying
+  the colour reads beside the look-ups. The last is gm2_terrtex_4 and _5,
+  4d26's tangent frame and light.

@@ -12,6 +12,12 @@ fn chain_op(nd: NirNode) -> bool {
     matches!(nd, NirNode { kind: Kind::Alu(Alu::Frsq | Alu::Frcp | Alu::Fcmp(_) | Alu::Bcsel), bits: 16, width: 1, .. })
 }
 
+/// `nd` is the fp16 `frcp` of a uniform's lane.
+pub(super) fn uniform_rcp(f: &Fs<'_>, nd: NirNode) -> bool {
+    matches!(nd, NirNode { kind: Kind::Alu(Alu::Frcp), bits: 16, width: 1, src }
+        if matches!(src[0], Val::Lane(u, _) if matches!(f.nir.nodes[u as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })))
+}
+
 /// The shader of [`multi16`] has a computed coordinate that reads, through
 /// fp16 arithmetic, a `frsq`, a `frcp`, a compare or a select
 /// (gm2_refrtex_1..3): its coordinates pair as [`pair_chain`]'s, not
@@ -38,7 +44,10 @@ pub(super) fn coord_chain(f: &Fs<'_>) -> bool {
             continue;
         }
         let nd = f.nir.nodes[n as usize];
-        if chain_op(nd) {
+        /* a step's reciprocal of a uniform lane is no link of a chain
+         * (terrain fs c549's `1.0 / resolution.x`, gm2_terrtex_1:
+         * [`tilt_pair`]'s step) */
+        if chain_op(nd) && !uniform_rcp(f, nd) {
             return true;
         }
         let Kind::Alu(op) = nd.kind else { continue };
