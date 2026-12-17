@@ -342,6 +342,9 @@ pub(super) fn vs_model_mixed(
 /// (deqp_intvalvs_rnd94: the `ivec2`'s `ICMP_OR.u32.eq`, then the
 /// products' `FCMP_OR.v2f16.lt`, then their `LSHIFT_AND.v2i16`).
 pub(super) fn move_compares16_late(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
+    /* the last of the vertex shader's moves: a vector's own `inot` keeps
+     * its place before the zero test beside it */
+    vs_reduction_inot_first(vs);
     move_before_users_by(vs, scratch, &|vs, id| {
         let cmp32 = |v: Val| match v {
             Val::Lane(n, _) => matches!(
