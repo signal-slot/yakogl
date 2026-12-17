@@ -3672,16 +3672,20 @@ const REF_INDEX_ABOVE_U16: &str = "an index above 0xffff on a back end that read
      (YakoglBackend::max_index_size; GL_MAX_ELEMENT_INDEX is 0xffff there)";
 
 /// The alignment a u16 index buffer's address needs to be read in place.
-/// The PowerVR's VDM takes it 4-byte aligned (VDMCTRL_INDEX_LIST1
-/// index_base_addrlsb, driver/docs/gpu-recipes/multidraw_stencil_recipe.md;
-/// pvr_vdm_emit_index_list refuses a misaligned one instead of masking it),
-/// so an element-buffer offset of 2 must not reach it unstaged: the old
-/// masked form silently read two bytes earlier, pairing every index's wrong
-/// halves (dEQP-GLES2 draw.draw_elements.indices.buffer.index_short, its
-/// "index offset 2" iteration). Such a draw stages the indices instead.
-/// The other GPUs keep reading in place at any 2-byte offset.
+/// The PowerVR's VDM takes a whole number of indices (VDMCTRL_INDEX_LIST1
+/// index_base_addrlsb has no shift; Mesa's pvr writes a u16 list at any
+/// 2-byte address, pvr_vdm_emit_index_list refuses an odd one instead of
+/// masking it), so an element-buffer offset of 2 is read in place and an
+/// odd one is staged. The old masked form read two bytes early, pairing
+/// every index's wrong halves (dEQP-GLES2
+/// draw.draw_elements.indices.buffer.index_short, "index offset 2").
+///
+/// Until 2026-12 this was 4 and an offset of 2 was staged: a copy of the
+/// draw's indices, read from the element buffer (uncached memory on the
+/// AM62P), at every draw. Mapbox draws its segments at multiples of six
+/// bytes, so about half its draws paid it, O(indices) each (issue #29255).
 #[cfg(feature = "gpu-powervr")]
-const INDEX_ADDR_ALIGN: u64 = 4;
+const INDEX_ADDR_ALIGN: u64 = 2;
 #[cfg(not(feature = "gpu-powervr"))]
 const INDEX_ADDR_ALIGN: u64 = 1;
 
@@ -11318,29 +11322,48 @@ mod tests {
         assert_eq!(d.prim, GLES_PRIM_TRI_STRIP);
     }
 
-    /// An element-buffer offset that leaves the u16 indices off the
-    /// index address alignment ([`INDEX_ADDR_ALIGN`]): on the PowerVR they
-    /// are staged, the three indices from byte 2 on, not read in place two
-    /// bytes early (dEQP draw_elements.indices.buffer.index_short, offset 2).
+    /// An element-buffer offset of 2 (a draw from an odd first index, as
+    /// Mapbox draws its segments): the u16 indices are read in place on
+    /// every GPU, nothing staged, no index read on the CPU (issue #29255:
+    /// the PowerVR copied them at every such draw).
     #[test]
-    fn a_u16_element_buffer_off_the_address_alignment_is_staged() {
+    fn a_u16_element_buffer_at_offset_2_is_read_in_place() {
         let gl = Gl::new(16, 16);
         basic_vbo(&gl);
         let idx: [u16; 6] = [7, 0, 1, 2, 1, 0];
         let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&idx));
         let base = gl.ctx().buffer_record(ib).unwrap().mem.gpu;
-        assert!(base.is_multiple_of(4), "the buffer itself is aligned: only the offset is off");
+        assert!(base.is_multiple_of(4), "the buffer itself is aligned: only the offset is 2");
         // SAFETY: plain GL call; the pointer is a buffer offset.
         unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 2 as *const c_void) };
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = one(&gl);
+        assert_eq!(d.draw.index_buf_gpu, base + 2, "in place");
+        assert!(d.draw.index_cpu.is_null() && d.draw.index_bytes == 0, "not staged");
+        assert_eq!((d.draw.index_count, d.draw.index_size), (3, 2));
+    }
+
+    /// An odd element-buffer offset leaves the u16 indices off a whole
+    /// index ([`INDEX_ADDR_ALIGN`]): on the PowerVR they are staged, the
+    /// three indices from byte 1 on, not read in place a byte early.
+    #[test]
+    fn a_u16_element_buffer_at_an_odd_offset_is_staged_on_the_powervr() {
+        let gl = Gl::new(16, 16);
+        basic_vbo(&gl);
+        /* from byte 1: 0, 1, 2 (little-endian u16) */
+        let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, &[9, 0, 0, 1, 0, 2, 0, 0]);
+        let base = gl.ctx().buffer_record(ib).unwrap().mem.gpu;
+        // SAFETY: plain GL call; the pointer is a buffer offset.
+        unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 1 as *const c_void) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let d = one(&gl);
         if INDEX_ADDR_ALIGN == 1 {
-            assert_eq!(d.draw.index_buf_gpu, base + 2, "in place on this GPU");
+            assert_eq!(d.draw.index_buf_gpu, base + 1, "in place on this GPU");
             return;
         }
-        assert_ne!(d.draw.index_buf_gpu, base + 2, "not read in place from an unaligned address");
+        assert_ne!(d.draw.index_buf_gpu, base + 1, "not read in place from an odd address");
         assert!(!d.draw.index_cpu.is_null() && d.draw.index_bytes == 6, "staged");
-        assert_eq!(u16s(&d.index_data), [0, 1, 2], "the indices from byte 2 on");
+        assert_eq!(u16s(&d.index_data), [0, 1, 2], "the indices from byte 1 on");
     }
 
     #[test]

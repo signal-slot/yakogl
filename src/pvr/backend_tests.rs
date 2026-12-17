@@ -268,15 +268,16 @@ unsafe extern "C" fn pvr_vdm_emit_index_list_instanced(
     index_size: u32,
     why: *mut PvrVdmFieldRefusal,
 ) -> i32 {
-    /* as the real emitter: the index address has no bits 1:0 (a piece of a
-     * sequential draw from an odd vertex was refused so on the host's
-     * csbgen while this fake took it) */
-    if with_gen(|g| g.refuse_index_list) || addr & 3 != 0 {
+    /* as the real emitter: the index address is a whole number of indices
+     * (a piece of a sequential draw from an odd byte was refused so on the
+     * host's csbgen while this fake took it) */
+    let low = addr & (u64::from(index_size.max(1)) - 1);
+    if with_gen(|g| g.refuse_index_list) || low != 0 {
         // SAFETY: the backend passes its own refusal record.
         unsafe {
             *why = PvrVdmFieldRefusal {
-                field: c"VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits 1:0)".as_ptr(),
-                value: if addr & 3 != 0 { addr & 3 } else { 2 },
+                field: c"VDMCTRL_INDEX_LIST1.index_base_addrlsb (address bits below the index size)".as_ptr(),
+                value: if low != 0 { low } else { 2 },
                 max: 0,
                 unit_bytes: 0,
             };
