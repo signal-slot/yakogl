@@ -1020,7 +1020,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             let swz = if half == 0 { Swz::H00 } else { Swz::H11 };
             P::Leaf(Leaf::Uniform { base, comp: (w - base) as u8, swz })
         }
-        _ => { { fn d(f: &Fs<'_>, v: Val, dep: usize) { if dep > 5 { eprintln!("{:w$}...", "", w = dep*2); return; } let bits = if let Val::Lane(n, _) = v { f.nir.nodes[n as usize].bits } else { 0 }; match f.alu_of(v) { Some((op, s)) => { eprintln!("{:w$}{:?} = {:?} b{} m16={}", "", v, op, bits, f.mask16(v), w = dep*2); for &x in &s[..op.arity()] { d(f, x, dep+1); } } None => eprintln!("{:w$}{:?} b{} in={:?} ud={:?} iuf={:?} wide={:?} kind={:?}", "", v, bits, f.input_lane(v), f.uniform_dword(v), f.int_uniform_float(v), f.wide_uniform(v), if let Val::Lane(n,_) = v { Some(f.nir.nodes[n as usize].kind) } else { None }, w = dep*2) } } eprintln!("CF8SITE"); d(f, v, 0); eprintln!("{}", std::backtrace::Backtrace::force_capture()) }; return Err(MaliError::ColourForm) },
+        _ => return Err(MaliError::ColourForm),
     };
     let x = lone_node(pr, p, place)?;
     if matches!(p, P::Op(..)) {
