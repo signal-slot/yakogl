@@ -14,6 +14,9 @@
 
 use super::*;
 
+/// A slot whose node left the table ([`Nir::leave`]): no node is an `fadd` of 0 bits.
+const LEFT: NirNode = NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Undef; 3], bits: 0, width: 1 };
+
 impl<'s> Nir<'s> {
     pub(super) fn push(&mut self, kind: Kind, src: [Val; 3]) -> Result<u16, MaliError> {
         self.push_sized(kind, src, 32)
@@ -62,21 +65,60 @@ impl<'s> Nir<'s> {
 
     /// Node `nd`, appended to the program order.
     pub(in super::super) fn push_node(&mut self, nd: NirNode) -> Result<u16, MaliError> {
-        if self.n >= MAX_NODES {
-            return Err(MaliError::TooManyValues);
-        }
-        let id = self.n as u16;
-        self.nodes[self.n] = nd;
+        let id = self.slot()?;
+        self.nodes[id as usize] = nd;
         /* a node of an invariant output's exact arithmetic is exact, every
          * lane of it: `propagate_invariance` makes the variable precise,
          * not only the lanes the output reads (deqp_cfold3_inv_highp_loop2's
          * lane w, [`fuse`]) */
-        self.exact[self.n] = self.exact_build;
-        self.block[self.n] = self.cur;
+        self.exact[id as usize] = self.exact_build;
+        self.block[id as usize] = self.cur;
         self.order[self.len] = id;
-        self.n += 1;
         self.len += 1;
         Ok(id)
+    }
+
+    /// The slot of a new node: the next one the table has never held, and
+    /// once there is none, one a replaced tree left ([`Nir::leave`]), as
+    /// new as a first slot (no flag of the node it held). So the table
+    /// limits the nodes a shader holds at one time, as Mesa's instruction
+    /// list does, not every node the walk ever made; a shader that fits
+    /// without a second use of a slot numbers its nodes as before. A
+    /// slot taken again after the shader's own code has an id below
+    /// `user_end`: its node is not exact, and [`fuse`] names its
+    /// production as the shader's own.
+    pub(in super::super) fn slot(&mut self) -> Result<u16, MaliError> {
+        if self.n < MAX_NODES {
+            self.n += 1;
+            return Ok(self.n as u16 - 1);
+        }
+        let id = (0..self.n).find(|&i| self.nodes[i] == LEFT).ok_or(MaliError::TooManyValues)?;
+        self.exact[id] = false;
+        self.nonuniform[id] = false;
+        self.uniform_load[id] = u16::MAX;
+        self.live[id] = false;
+        for bits in [&mut self.member_f16, &mut self.member_mat, &mut self.medium32] {
+            bits[id / 64] &= !(1 << (id % 64));
+        }
+        /* an expression product whose root stood here is the left tree's */
+        for e in self.exprs.iter_mut().filter(|e| usize::from(e.root) == id) {
+            *e = ExprProd::NONE;
+        }
+        Ok(id as u16)
+    }
+
+    /// Node `id` of a tree a statement replaced, which nothing reads any
+    /// more, leaves the order and the table: its slot is free for a later
+    /// node ([`Nir::slot`]). `uniform_api.random.21`'s vertex shader
+    /// multiplies one varying by a compare 24 times, and each statement's
+    /// model makes the whole product's tree again (model_mixed.rs
+    /// `vs_model_mixed`): the trees it left were half of a full table.
+    pub(super) fn leave(&mut self, id: u16) {
+        if let Some(at) = self.order[..self.len].iter().position(|&x| x == id) {
+            self.order.copy_within(at + 1..self.len, at);
+            self.len -= 1;
+            self.nodes[id as usize] = LEFT;
+        }
     }
 
     /// The node of a load, CSE'd by what it loads; `comps` grows to the

@@ -130,10 +130,7 @@ pub(super) fn vs_model_mixed(
     if !(0..*nemit).any(|k| vs.uses(vs.chain_emit[e0 + k]).any(|(r, _)| !old(vs, r))) {
         for k in 0..*nemit {
             let id = vs.chain_emit[e0 + k];
-            if let Some(at) = vs.order[..vs.len].iter().position(|&x| x == id) {
-                vs.order.copy_within(at + 1..vs.len, at);
-                vs.len -= 1;
-            }
+            vs.leave(id);
         }
     }
     *nemit = 0;
@@ -200,10 +197,7 @@ pub(super) fn vs_model_mixed(
                 }
                 return Ok(Val::Lane(n, 0));
             }
-            if let Some(p) = at(vs, n) {
-                vs.order.copy_within(p + 1..vs.len, p);
-                vs.len -= 1;
-            }
+            vs.leave(n);
         }
         let mut last = floor.and_then(|f| at(vs, f));
         for s in nd.src {
