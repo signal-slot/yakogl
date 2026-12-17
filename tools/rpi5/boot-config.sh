@@ -8,11 +8,15 @@
 
 # rpi_boot_config BOARD KERNEL [HDMI_TIMINGS]
 #   BOARD pi5 writes no arm_64bit (the Pi 5's firmware ignores it); any other
-#   board (pi4, reterminal) writes arm_64bit=1. HDMI_TIMINGS (17 integers, Pi 4
+#   board (pi4, reterminal) writes arm_64bit=1. BOARD pi4 also writes
+#   arm_boost=1: the board's stock config.txt has it, so Linux runs the cores
+#   up to 1.8 GHz, and a Zephyr run gets the same limit (issue #29110; without
+#   it the firmware's limit is 1.5 GHz). HDMI_TIMINGS (17 integers, Pi 4
 #   only: the caller does not pass it for the Pi 5) adds the hdmi_* lines.
 rpi_boot_config() {
     printf '%s\n' '[all]' "kernel=$2"
     [ "$1" = pi5 ] || printf '%s\n' arm_64bit=1
+    [ "$1" != pi4 ] || printf '%s\n' arm_boost=1
     printf '%s\n' enable_uart=1 uart_2ndstage=1
     if [ -n "${3:-}" ]; then
         printf '%s\n' hdmi_group=2 hdmi_mode=87 "hdmi_timings=$3"
