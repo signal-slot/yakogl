@@ -2061,20 +2061,40 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         }
 
         let mut zero = ZeroList::EMPTY;
+        /* Uses means STATICALLY uses: a load of one of its locations
+         * anywhere in the fragment IR, taken or not. Decided from the IR
+         * the front end gives, because the compiled shader does not keep a
+         * read under a constant false condition (`dead_branch`): dEQP
+         * `linkage.varying_type_mismatch_1` reads its varying only under
+         * `if (false)`. A varying the record lists counts too. */
+        let Ok(fl) = super::lower::compile_to_ir(a, Stage::Fragment, fsrc) else {
+            return Ok((ZeroList::EMPTY, false));
+        };
+        let statically_read = |name: &str| {
+            fl.module
+                .inputs
+                .iter()
+                .filter(|d| d.kind == ir::IoKind::Varying && base_name(d.name.as_bytes()) == name.as_bytes())
+                .any(|d| {
+                    fl.module.instrs.iter().any(
+                        |op| matches!(op, ir::Op::LoadInput { slot: ir::IoSlot::Varying(l), .. } if *l == d.location),
+                    )
+                })
+        };
+        let listed = |name: &str| {
+            let mut found = false;
+            each_input(&fs_copy, |n| found |= n == name.as_bytes());
+            found
+        };
         let mut bad: Option<(&str, bool)> = None;
-        each_input(&fs_copy, |name| {
-            if bad.is_some() {
-                return;
-            }
-            let Some(fv) = fi.reflection.varyings.iter().find(|v| v.name.as_bytes() == name) else {
-                return;
-            };
+        for fv in fi.reflection.varyings.iter().filter(|v| statically_read(v.name) || listed(v.name)) {
             match vi.reflection.varyings.iter().find(|v| v.name == fv.name) {
                 None => bad = Some((fv.name, true)),
                 Some(vv) if vv.gl_type != fv.gl_type || vv.count != fv.count => bad = Some((fv.name, false)),
-                Some(_) => {}
+                Some(_) => continue,
             }
-        });
+            break;
+        }
         if let Some((name, undeclared)) = bad {
             let _ = write!(
                 log,
@@ -2110,12 +2130,10 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         /* A constant W (the vertex shader's gl_Position.w, strictly: see
          * ir::Module::constant_position_w) makes every varying affine: the
          * fragment shader is then compiled without exact gradients, when it
-         * has any (PowerVR, shaderc::pvr_proj_lod). Asked only then, so a
-         * program pays the fragment front end again only when it gains. */
+         * has any (PowerVR, shaderc::pvr_proj_lod). */
         #[cfg(feature = "gpu-powervr")]
         let affine = vl.module.constant_position_w().is_some()
-            && super::lower::compile_to_ir(a, Stage::Fragment, fsrc)
-                .is_ok_and(|fl| super::powervr::select::samples_with_plane_gradients(&fl.module));
+            && super::powervr::select::samples_with_plane_gradients(&fl.module);
         #[cfg(not(feature = "gpu-powervr"))]
         let affine = false;
         let written = |name: &str| {

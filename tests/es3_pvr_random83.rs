@@ -230,7 +230,10 @@ fn random_83_compiles_and_links() {
 /// the end: `prepare::share_common` kept its per-value tables (written
 /// once, renames, the reuse list) for the rest of the compile. It gives them
 /// back now, and the peak is 3,956,032. Revert check: without the give-back
-/// the peak is 4,136,292 and this fails.
+/// the peak is 4,136,292 and this fails. Since `dead_branch` (issue
+/// #29232) it is 3,814,712: that pass folds part of this shader and gives
+/// back its own working tables. When it kept them, and rebuilt the tree
+/// once per round, the peak was 4,182,676.
 #[test]
 fn random_83_vertex_scratch_peak() {
     let _g = context();

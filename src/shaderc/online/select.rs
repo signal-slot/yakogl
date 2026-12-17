@@ -8610,14 +8610,18 @@ mod int_literal_tests {
     ///
     /// Revert check: restore that refusal in `instr` and remove the two
     /// arms in `src`, and this panics on rc -95.
+    ///
+    /// `k` is `3 + int(in0)`, not `3`: a slot of a constant is read as the
+    /// constant before selection (`dead_branch`), and the 3 must reach an
+    /// integer operation.
     #[test]
     fn an_int_literal_is_an_s20_immediate() {
         let (t, _) = listing_of(
-            "attribute vec4 p;\nattribute float in0;\nvarying float out0;\nvoid main(){ float a=in0; int k=3; for(int i=0;i<40;i++){ a=a+1.0; } out0=a+float(k); gl_Position=p; }",
+            "attribute vec4 p;\nattribute float in0;\nvarying float out0;\nvoid main(){ float a=in0; int k=3+int(in0); for(int i=0;i<40;i++){ a=a+1.0; } out0=a+float(k); gl_Position=p; }",
         );
         assert!(t.contains("cmp.lt.s32") && t.contains(", 40:s20,"), "the bound is the integer 40:\n{t}");
         assert!(t.contains("add.s32") && t.contains(", 1:s20"), "the step is the integer 1:\n{t}");
-        assert!(t.contains("3:s20") && t.contains("i2f.s32"), "float(k) converts the integer 3:\n{t}");
+        assert!(t.contains("3:s20") && t.contains("i2f.s32"), "float(k) converts a sum with the integer 3:\n{t}");
         for line in t.lines().filter(|l| l.contains(".s32")) {
             assert!(!line.contains(":f20"), "no float literal feeds an integer op: {line}\n{t}");
         }
@@ -8680,14 +8684,30 @@ mod int_literal_tests {
 
     /// A literal an s20 immediate cannot hold goes to the constant file as
     /// its 32-bit pattern, and a bool is the all-ones mask the comparisons
-    /// already produce (`-1:s20`).
+    /// already produce. The bools are compared with `c`, read from an
+    /// attribute: a select on a constant bool is decided before selection
+    /// (`dead_branch`) and leaves no literal. As a comparison's operand
+    /// the bool is a constant-file word, as the wide int is.
     #[test]
     fn a_wide_int_and_a_bool_literal() {
         let (t, consts) = listing_of(
-            "attribute vec4 p;\nattribute float in0;\nvarying float out0;\nvoid main(){ int k=int(in0)+1000000; bvec2 b=bvec2(true,false); out0=float(k)+(b.x?1.0:0.0)+(b.y?2.0:0.0); gl_Position=p; }",
+            "attribute vec4 p;\nattribute float in0;\nvarying float out0;\nvoid main(){ int k=int(in0)+1000000; bvec2 b=bvec2(true,false); bool c=in0>0.5; out0=float(k)+(c==b.x?1.0:0.0)+(c!=b.y?2.0:0.0); gl_Position=p; }",
         );
         assert!(consts.contains(&1_000_000), "1000000 is in the constant file as an integer: {consts:x?}\n{t}");
-        assert!(t.contains("-1:s20") && t.contains(" 0:s20"), "true is all ones, false zero:\n{t}");
+        /* The word the comparison reads (`uN.cccc`), wherever the file
+         * puts it: the order of the words differs between builds. */
+        let word_read = |op: &str| -> u32 {
+            let line = t.lines().find(|l| l.contains(op)).unwrap_or_else(|| panic!("no {op}:\n{t}"));
+            let src = line
+                .split([' ', ','])
+                .find_map(|w| w.strip_prefix('u').and_then(|r| r.split_once('.')))
+                .unwrap_or_else(|| panic!("{op} reads no constant: {line}"));
+            let reg: usize = src.0.parse().expect("a register number");
+            let lane = "xyzw".find(&src.1[..1]).expect("a lane");
+            consts[reg * 4 + lane]
+        };
+        assert_eq!(word_read("cmp.eq.s32"), u32::MAX, "c == true reads the all-ones word: {consts:x?}\n{t}");
+        assert_eq!(word_read("cmp.ne.s32"), 0, "c != false reads the zero word: {consts:x?}\n{t}");
     }
 }
 
