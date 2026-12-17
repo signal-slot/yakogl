@@ -2621,7 +2621,7 @@ mod early {
                          * only the early passes compared */
                         let c = if nir {
                             m::early_passes_nir(&mut p, &mut layout, false, &ubo, s)
-                                .and_then(|()| m::finish_tail(&mut p, &mut layout, false, s, out, &mut marks))
+                                .and_then(|_| m::finish_tail(&mut p, &mut layout, false, s, out, &mut marks))
                         } else {
                             m::finish_passes(&mut p, &mut layout, false, &ubo, s, out, &mut marks)
                         };

@@ -604,6 +604,7 @@ pub const STRUCT_VALUES: &[&str] = &[
     "deqp_fclane2_struct_basic_float",
     "deqp_fclane2_struct_basic_int",
     "deqp_fclane2_struct_nested_float",
+    "deqp_intval5_light_amount_0_16",
     "deqp_intval5_light_amount_2_2",
     "deqp_intvalvs_bb_ais8",
     "deqp_intvalvs_bb_nsa9",
