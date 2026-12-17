@@ -40,8 +40,10 @@ static COMPILING: Mutex<()> = Mutex::new(());
 
 /// The groups of the 31 programs in all, ours: the count with the data blocks
 /// allocated (it was 5,202 with the fixed blocks), so that a change
-/// that buys temporaries with instructions is seen.
-const GROUPS_PIN: usize = 4501;
+/// that buys temporaries with instructions is seen. 4,487 since the front
+/// end folds constant branches and integer constants (`dead_branch`, issue
+/// #29232); it was 4,501.
+const GROUPS_PIN: usize = 4487;
 
 /// How many groups a program holds.
 fn groups_of(words: &[u32]) -> usize {
@@ -111,10 +113,10 @@ fn hdrsample_samples_in_about_pcos_temporaries() {
 }
 
 /// Every fragment shader of the reference table that samples, ours
-/// against pco's: in all, at most 8 temporaries more than pco's over the
-/// 31 (0.3 a shader; it was 535, 17.3 a shader), and none more than 16
-/// over (array.frag, whose `textureSize` and `texelFetch` integer work is
-/// not the sample's). Printed with `--nocapture`.
+/// against pco's: in all, at most 6 temporaries more than pco's over the
+/// 31 (0.2 a shader; it was 535, 17.3 a shader, and 8 before
+/// `dead_branch`), and none more than 16 over (array.frag, whose
+/// `textureSize` and `texelFetch` integer work is not the sample's). Printed with `--nocapture`.
 #[test]
 fn sampling_fragment_shaders_need_about_pcos_temporaries() {
     let _l = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
@@ -138,7 +140,8 @@ fn sampling_fragment_shaders_need_about_pcos_temporaries() {
     let excess: i32 = rows.iter().map(|(_, theirs, ours)| ours - theirs).sum();
     println!("{} shaders, {excess} temporaries over pco's in all, {groups} groups", rows.len());
     assert_eq!(rows.len(), 31, "the reference table's sampling fragment shaders");
-    assert!(excess <= 8, "{excess} temporaries over pco's");
+    /* 6 since `dead_branch` (issue #29232); it was 8 */
+    assert!(excess <= 6, "{excess} temporaries over pco's");
     for (name, theirs, ours) in &rows {
         assert!(ours - theirs <= 16, "{name}: {ours} temporaries, pco's {theirs}");
     }

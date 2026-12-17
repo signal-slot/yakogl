@@ -103,6 +103,9 @@ pub mod backend;
 pub mod builtin_call;
 /// The pipeline from GLSL text to a `ShcShader`, and why a compile failed.
 pub mod codegen;
+/// Branches on a constant condition folded, and the code only they kept
+/// alive removed (every back end but the Mali's, which runs Mesa's passes).
+pub mod dead_branch;
 /// The reference evaluator: the lowering's tests, `yakogl-tools online-eval`,
 /// the host tests that compare what the back end emits against what the IR
 /// means (`tests/backend_differential.rs`), and the transform-feedback

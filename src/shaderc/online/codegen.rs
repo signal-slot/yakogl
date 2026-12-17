@@ -276,7 +276,21 @@ pub fn lower_source<'a>(
     zero: &[&str],
     scratch: &Arena<'a>,
 ) -> Result<super::lower::Lowered<'a>, CompileError> {
-    lower_source_with(stage, glsl, zero, scratch, false)
+    lower_source_with(stage, glsl, zero, scratch, false, false)
+}
+
+/// [`lower_source`] with constant branches folded and the code only they
+/// kept removed (`dead_branch`), before the front end's garbage is given
+/// back: the V3D's program is built from it. The Mali's is not: it runs
+/// Mesa's own passes on the front end's module.
+#[cfg(feature = "gpu-v3d")]
+fn lower_source_folded<'a>(
+    stage: u32,
+    glsl: &[u8],
+    zero: &[&str],
+    scratch: &Arena<'a>,
+) -> Result<super::lower::Lowered<'a>, CompileError> {
+    lower_source_with(stage, glsl, zero, scratch, false, true)
 }
 
 /// [`lower_source`] with the origin table the Mali shader NIR reads
@@ -291,7 +305,7 @@ pub fn lower_source_nir<'a>(
     zero: &[&str],
     scratch: &Arena<'a>,
 ) -> Result<super::lower::Lowered<'a>, CompileError> {
-    lower_source_with(stage, glsl, zero, scratch, true)
+    lower_source_with(stage, glsl, zero, scratch, true, false)
 }
 
 #[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
@@ -301,6 +315,7 @@ fn lower_source_with<'a>(
     zero: &[&str],
     scratch: &Arena<'a>,
     origins: bool,
+    fold: bool,
 ) -> Result<super::lower::Lowered<'a>, CompileError> {
     let st = match stage {
         crate::shaderc::SHC_STAGE_VERTEX => super::sema::Stage::Vertex,
@@ -316,6 +331,7 @@ fn lower_source_with<'a>(
     let mark = scratch.used();
     super::lower::compile_to_ir_with(scratch, st, src, super::MAT_TIMES_VEC_ORDER, origins)
         .and_then(|l| super::lower::zero_varyings(scratch, l, zero))
+        .and_then(|l| if fold { super::dead_branch::fold(scratch, l) } else { Ok(l) })
         .and_then(|l| super::lower::relocate(scratch, l, src, mark))
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })
 }
@@ -1063,6 +1079,7 @@ fn compile_vivante<'s>(
         })
         /* integer samplers read as the float look-up (docs/es3/gc-formats.md §3) */
         .and_then(|l| super::vivante::int_tex::float_typed_lookups(scratch, l))
+        .and_then(|l| super::dead_branch::fold(scratch, l))
         .and_then(|l| lower::relocate(scratch, l, src, mark))
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
     let uniforms = reflect::uniform_rows(&lowered.reflection, scratch)?;
@@ -1185,7 +1202,7 @@ fn lower_vertex_mapped<'a>(
     map: Option<&crate::shaderc::ShcAttribMap>,
     scratch: &'a Arena<'a>,
 ) -> Result<(super::lower::Lowered<'a>, &'a [super::reflect::AttribRow<'a>]), CompileError> {
-    let l = lower_source(crate::shaderc::SHC_STAGE_VERTEX, glsl, &[], scratch)?;
+    let l = lower_source_folded(crate::shaderc::SHC_STAGE_VERTEX, glsl, &[], scratch)?;
     /* the source's declarations, before the map moves and drops rows */
     let declared = l.reflection.attribs;
     let Some(map) = map else {
@@ -1328,7 +1345,7 @@ pub fn link_sources<'s>(
         tok: Token::new(e.tok),
         msg: e.msg,
     })?;
-    let fs = lower_source(crate::shaderc::SHC_STAGE_FRAGMENT, fs_glsl, zero, scratch)?;
+    let fs = lower_source_folded(crate::shaderc::SHC_STAGE_FRAGMENT, fs_glsl, zero, scratch)?;
     let (sh, names) = compile_program(&vs, &fs, ProgramKey { vs_lod: vs_key, ..ProgramKey::LINK }, scratch, keep)?;
     Ok((sh, Blocks::of_program(&vs.reflection, &fs.reflection).named(names)))
 }
@@ -1478,6 +1495,7 @@ fn compile_powervr<'s>(
     let lowered = super::lower::compile_to_ir(scratch, st, src)
         .and_then(|l| super::lower::zero_varyings(scratch, l, zero))
         .and_then(|l| super::lodkey::remap_mag_switch(scratch, l, mag_switch))
+        .and_then(|l| super::dead_branch::fold(scratch, l))
         .and_then(|l| super::lower::relocate(scratch, l, src, mark))
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
     let r = if stage == crate::shaderc::SHC_STAGE_VERTEX {
