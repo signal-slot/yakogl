@@ -85,4 +85,29 @@ drain 6 (line 37): unmarked
   post-to-post: 2 of 4 kicks, mean 750.000 us, sum 1500.000 us, min 600.000 us, max 900.000 us
   post-to-geom-start: 4 of 4 kicks, mean 400.000 us, min 130.000 us, max 700.000 us
   geom-end-to-frag-start: 3 of 4 kicks, mean 436.667 us, min 155.000 us, max 1000.000 us
+
+drain 7 (line 52): unmarked
+  from=2700 widx=3600 wrap=0 size=1048576 fw_drops=0 packets=14 dropped=0 other=0 tasks=4 unmatched=0 open=1 overflow=0 err=None
+  span 576.000 us
+  busy 480.000 us (union of the tasks over all lanes), lane sum 448.000 us: 64.000 us on more than one lane at once
+  busy includes 96.000 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=0, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2       128.000       64.000          -      2       152.000       76.000
+  3d     fragment            2       320.000      160.000          -      2       376.000      188.000
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (4 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      20 ta     ref       10000.000            20.000     64.000     32.000     96.000
+      21 ta     ref       10048.000           132.000     64.000    192.000    256.000
+      20 3d     ref       10000.000           116.000    192.000    128.000    320.000
+      21 3d     ref       10048.000           260.000    128.000    320.000    448.000
+  post-to-start: 4 of 4 kicks, mean 132.000 us a kick, sum 528.000 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      20     10000.000               -          20.000     64.000          32.000    192.000
+      21     10048.000          48.000         132.000     64.000          64.000    128.000
+  post-to-post: 1 of 2 kicks, mean 48.000 us, sum 48.000 us, min 48.000 us, max 48.000 us
+  post-to-geom-start: 2 of 2 kicks, mean 76.000 us, min 20.000 us, max 132.000 us
+  geom-end-to-frag-start: 2 of 2 kicks, mean 48.000 us, min 32.000 us, max 64.000 us
 warning: line 24: lane line with no totals line before it

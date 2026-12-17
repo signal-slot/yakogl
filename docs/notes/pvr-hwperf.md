@@ -385,7 +385,7 @@ The enable half of (d) is in, off by default, route 1; no board run yet.
   scene and one after it give that scene's figures:
 
 ```
-pvr-hwperf: from=<b> widx=<b> wrap=<b> size=<b> fw_drops=<n> packets=<n> dropped=<n> other=<n> tasks=<n> unmatched=<n> open=<n> overflow=<n> span_ticks=<t> span_ns=<ns> err=None
+pvr-hwperf: from=<b> widx=<b> wrap=<b> size=<b> fw_drops=<n> packets=<n> dropped=<n> other=<n> tasks=<n> unmatched=<n> open=<n> overflow=<n> span_ticks=<t> span_ns=<ns> busy_ticks=<t> busy_ns=<ns> busy_open_ns=<ns> busy_cut=<n> err=None
 pvr-hwperf lane=ta tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k2s_ns=<ns> k2s_ref_n=<n> k2s_fb_n=<n>
 pvr-hwperf lane=3d tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k2s_ns=<ns> k2s_ref_n=<n> k2s_fb_n=<n>
 ```
@@ -395,6 +395,7 @@ pvr-hwperf lane=3d tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k
   `FW_BGSTART` before the start. `k2s_ref_n` counts the tasks joined to
   their own kick, `k2s_fb_n` those on the old mark (`k2s_n` is their sum;
   the two new fields are at the end of the line, `decode.py` ignores them).
+  The `busy_` fields of the totals line are in "The GPU's busy time" below.
   The ns assume raw `CR_TIMER` stamps at 800 MHz, which the first
   board run checks (clock, above); the ticks are printed raw for that.
 - Host tests (`driver/rust/src/gpu/pvr/fwinit.rs`): with the flag clear
@@ -777,8 +778,10 @@ needs: each kick's post time beside its firmware stamps. The line has carried
 it since `a0eed8023`:
 
 ```
-pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none> k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none>
+pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none> k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none> start_ns=<ns> end_ns=<ns>
 ```
+
+(`start_ns` and `end_ns` came later: "The GPU's busy time" below.)
 
 - **Where the time is taken.** `kick_times::post_recorded` (the hook
   `render.rs` calls at the end of `submit`, after the kick command is on the
@@ -797,9 +800,10 @@ pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none> k2s_ns=<ns> gpu_ns=<ns> po
   `CR_TIMER` ticks, and the line prints it in ns like the other `*_ns`
   fields. `post_ns=none` means the ring no longer had the kick (`seq` 0, or
   more than `POST_RING` kicks since).
-- **The field is last on the line**, so a reader of the older format still
-  reads the line, and `tools/pvr-hwperf/decode.py` skips kick lines that
-  lack it (logs from before the field).
+- **The field was added at the end of the line**, so a reader of the older
+  format still reads the line, and `tools/pvr-hwperf/decode.py` skips kick
+  lines that lack it (logs from before the field). Later fields
+  (`start_ns`, `end_ns`) go after it for the same reason.
 
 `decode.py` prints one row a kick from these lines (the `ta` and `3d` lines
 of one `seq`), and a summary of each column:
@@ -832,4 +836,60 @@ Limits a reader has to keep in mind:
 - The line holds no raw `cntvct` value and no raw start stamp. A reader who
   wants to redo the conversion with another rate for the packet stamp needs
   both; that is a change to the line (two more fields at its end), not done
-  here.
+  here. (`start_ns` is relative to the drain's first packet, not the raw
+  stamp.)
+
+## The GPU's busy time (issue #29216)
+
+A window's swap now waits only for its own previous frame, so two jobs can
+run on the GPU at once: an application's TA beside its UI's 3D, for
+example. The lane lines' `gpu_ns` then count the shared time once on each
+lane, and their sum can no longer tell more GPU work from overlap. The drain
+prints the GPU's busy time beside them:
+
+```
+pvr-hwperf: ... span_ticks=<t> span_ns=<ns> busy_ticks=<t> busy_ns=<ns> busy_open_ns=<ns> busy_cut=<n> err=None
+pvr-hwperf kick ... post_ns=<ns|none> start_ns=<ns> end_ns=<ns>
+```
+
+- **`busy_ticks`, `busy_ns`**: the time at least one task ran, on any lane:
+  the union of every task's [start, finish] in the drained window
+  (`Summary::busy_ticks`). The lane sum less the busy time (of the finished
+  tasks, below) is the time counted on two lanes or more. The fields stand
+  before `err=`, which stays last because its value has spaces; every field
+  before them is as it was.
+- **A task still running at the drain** (`open=` above 0) is counted from
+  its start to the drain's last packet. It is not carried to the next
+  drain: the drain keeps no state between calls (the caller passes only
+  `from`), and the next drain sees that task's finish as `unmatched`, as
+  before; its time from the next window's start to its finish is in neither
+  window's busy time. `busy_open_ns` is the part of `busy_ns` that only these
+  tasks add. Lane lines do not count running tasks at all, so with
+  `busy_open_ns` above 0 the busy time can be larger than the lane sum.
+- **How it is kept, with no heap** (`hwperf::Busy`): each task is added as
+  it is paired (at its finish packet) to a sorted list of disjoint stretches
+  in a fixed array of `BUSY_SLOTS` (8). A stretch is summed and dropped once
+  no task can reach it again: it ends at or before the earliest start of a
+  task still running and before the current packet. The stretches that end
+  after that earliest start are joined into one, because the running task
+  covers the gaps between them when it finishes (or is counted to the end).
+  So with the stamps in packet order the list holds one stretch at most, and
+  a long 3D with any number of short TAs inside it stays exact.
+- **Past the limit, counted**: `busy_cut` counts each time the union may be
+  off. Two cases: the slots are full (only with stamps out of order), and
+  the oldest stretch is summed early; or a task reaches back before a
+  stretch already summed, and its earlier part is left out. `busy_cut=0`
+  means `busy_ticks` is exact. `decode.py` prints a `warning:` otherwise.
+- **A wrapped stretch** (two ranges, "The read index") adds the two ranges'
+  busy times. The task cut by the wrap is busy in the first range up to its
+  last packet, and not after.
+- **`start_ns`, `end_ns`** on a kick line: the task's start and finish
+  stamps less the drain's first packet stamp (`Summary::first_ts`, the zero
+  of `span_ticks` too), in ns at the core clock. They are on the firmware's
+  clock only, so they do not depend on the clock pair. With them a reader
+  sees which tasks overlapped. `decode.py` shows them as `start_us` and
+  `end_us` in the kick table, and prints the busy time beside the lane sum.
+
+The drain's output is only log text: no structure of it is shared with C
+(`yd_pvr_hwperf_drain` and `yd_pvr_hwperf_drain_join` return the write
+index), so the C header does not change.

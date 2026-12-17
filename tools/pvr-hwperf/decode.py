@@ -13,6 +13,7 @@ matter:
 
   pvr-hwperf: from=.. widx=.. wrap=.. size=.. fw_drops=.. packets=.. dropped=..
       other=.. tasks=.. unmatched=.. open=.. overflow=.. span_ticks=.. span_ns=..
+      [busy_ticks=.. busy_ns=.. busy_open_ns=.. busy_cut=..]
       err=..                                          (one drain's totals)
   pvr-hwperf lane=L tasks=.. gpu_ticks=.. gpu_ns=.. k2s_n=.. k2s_ticks=..
       k2s_ns=..                                       (one lane of that drain)
@@ -28,12 +29,18 @@ hwperf::ticks_to_ns). The log's own *_ns fields are checked against that clock.
 A drain given a join also prints one line a task (at most 80 a drain):
 
   pvr-hwperf kick seq=.. lane=.. src=ref|fb|none k2s_ns=.. gpu_ns=..
-      post_ns=..|none                                 (post_ns: newer logs)
+      post_ns=..|none [start_ns=.. end_ns=..]         (post_ns: newer logs)
 
 and the kick lines that carry post_ns give two more tables: one row a line,
 and one row a kick (seq) with post-to-post, post-to-geometry-start and
 geometry-end-to-fragment-start, each with a summary line. Kick lines without
 post_ns (an older log) are skipped.
+
+The busy fields (newer logs) give the GPU's busy time: the union of every
+task's start..finish over all lanes, so two tasks at once count once. It
+prints beside the lane sum, and their difference is the time counted on more
+than one lane. start_ns and end_ns on a kick line (newer logs) are the task's
+start and finish from the drain's first packet; the kick table shows them.
 
 The lane table comes from lane totals only, so the max GPU time is not in the
 log: the max column prints "-" and the drain says that no job refs are
@@ -65,6 +72,7 @@ LANE_WHAT = {
 TOTAL_KEYS = ("from", "widx", "wrap", "size", "fw_drops", "packets", "dropped",
               "other", "tasks", "unmatched", "open", "overflow", "span_ticks",
               "span_ns")
+BUSY_KEYS = ("busy_ticks", "busy_ns", "busy_open_ns", "busy_cut")  # newer logs only
 KICK_KEYS = ("seq", "k2s_ns", "gpu_ns")
 LANE_KEYS = ("tasks", "gpu_ticks", "gpu_ns", "k2s_n", "k2s_ticks", "k2s_ns")
 
@@ -97,6 +105,12 @@ def parse_totals(text):
     if not sep:
         raise Bad("missing err")
     f = fields(head, TOTAL_KEYS)
+    if any(k in f for k in BUSY_KEYS):
+        for k in BUSY_KEYS:
+            v = f.get(k)
+            if v is None or not v.isdigit():
+                raise Bad(f"{k}={v!r} is not a number")
+            f[k] = int(v)
     f["err"] = err.strip()
     return f
 
@@ -173,10 +187,16 @@ def read(lines):
             if post != "none" and not post.isdigit():
                 warns.append(f"line {no}: kick line not read (post_ns={post!r} is not a number)")
                 continue
+            span = [f.get("start_ns"), f.get("end_ns")]
+            if any(v is not None and not v.isdigit() for v in span):
+                warns.append(f"line {no}: kick line not read (start_ns or end_ns is not a number)")
+                continue
             cur.setdefault("kicks", []).append(
                 {"seq": f["seq"], "lane": f.get("lane", "?"), "src": f.get("src", "?"),
                  "k2s_ns": f["k2s_ns"], "gpu_ns": f["gpu_ns"],
-                 "post_ns": None if post == "none" else int(post)})
+                 "post_ns": None if post == "none" else int(post),
+                 "start_ns": None if span[0] is None else int(span[0]),
+                 "end_ns": None if span[1] is None else int(span[1])})
             continue
         m = LANE.search(line)
         if m:
@@ -221,7 +241,10 @@ def show_kicks(d, w):
     """
     kicks = d["kicks"]
     w(f"  kicks with a post time field ({len(kicks)} lines; the drain prints at most 80):\n")
-    w(f"  {'seq':>6} {'lane':<6} {'src':<5} {'post_us':>13} {'post_to_start_us':>17} {'gpu_us':>10}\n")
+    # start_us and end_us only for a log whose kick lines carry them
+    span = any(k["start_ns"] is not None for k in kicks)
+    w(f"  {'seq':>6} {'lane':<6} {'src':<5} {'post_us':>13} {'post_to_start_us':>17} {'gpu_us':>10}"
+      + (f" {'start_us':>10} {'end_us':>10}" if span else "") + "\n")
     ref = []
     for k in kicks:
         p2s = k["k2s_ns"] if k["src"] == "ref" and k["post_ns"] is not None else None
@@ -229,7 +252,9 @@ def show_kicks(d, w):
             ref.append(p2s)
         w(f"  {k['seq']:>6} {k['lane']:<6} {k['src']:<5}"
           f" {'-' if k['post_ns'] is None else ns_us(k['post_ns']):>13}"
-          f" {'-' if p2s is None else ns_us(p2s):>17} {ns_us(k['gpu_ns']):>10}\n")
+          f" {'-' if p2s is None else ns_us(p2s):>17} {ns_us(k['gpu_ns']):>10}"
+          + (f" {'-' if k['start_ns'] is None else ns_us(k['start_ns']):>10}"
+             f" {'-' if k['end_ns'] is None else ns_us(k['end_ns']):>10}" if span else "") + "\n")
     if ref:
         w(f"  post-to-start: {len(ref)} of {len(kicks)} kicks, mean {ns_us(round(sum(ref) / len(ref)))} us"
           f" a kick, sum {ns_us(sum(ref))} us\n")
@@ -321,8 +346,21 @@ def show(drains, warns, hz, out):
         t = d["tot"]
         w("  " + " ".join(f"{k}={t[k]}" for k in TOTAL_KEYS[:12]) + f" err={t['err']}\n")
         w(f"  span {us(t['span_ticks'], hz)} us\n")
+        busy = "busy_ticks" in t
+        if busy:
+            lane_ticks = sum(f["gpu_ticks"] for f in d["lanes"].values())
+            twice = lane_ticks * CLOCKS_PER_TICK * 10**9 - t["busy_ticks"] * CLOCKS_PER_TICK * 10**9 \
+                + t["busy_open_ns"] * hz
+            w(f"  busy {us(t['busy_ticks'], hz)} us (union of the tasks over all lanes), lane sum"
+              f" {us(lane_ticks, hz)} us: {ns_us(max(0, round(Fraction(twice, hz))))} us on more than one"
+              f" lane at once\n")
+            if t["busy_open_ns"]:
+                w(f"  busy includes {ns_us(t['busy_open_ns'])} us of tasks still running at the drain"
+                  " (counted to its last packet; log's ns)\n")
         # the log's ns at the clock pvr_fw_boot.c passed: same as ours?
         pairs = [(t["span_ticks"], t["span_ns"])]
+        if busy:
+            pairs.append((t["busy_ticks"], t["busy_ns"]))
         for f in d["lanes"].values():
             pairs += [(f["gpu_ticks"], f["gpu_ns"]), (f["k2s_ticks"], f["k2s_ns"])]
         if any(ticks_ns(tk, hz) != ns for tk, ns in pairs):
@@ -335,6 +373,9 @@ def show(drains, warns, hz, out):
             notes.append(f"packets lost (fw_drops={t['fw_drops']}, dropped={t['dropped']})")
         if t["err"] != "None":
             notes.append(f"reader stopped: {t['err']}")
+        if t.get("busy_cut"):
+            notes.append(f"busy may be off (busy_cut={t['busy_cut']}: stamps out of order or"
+                         " more stretches than the drain holds)")
         if t["unmatched"] or t["open"] or t["overflow"]:
             notes.append(f"unpaired tasks (unmatched={t['unmatched']}, open={t['open']},"
                          f" overflow={t['overflow']})")
