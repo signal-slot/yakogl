@@ -575,7 +575,8 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		s_frees.frame_open = *(const uint32_t *)out != 0;
 		return 0;
 	}
-	if (what == OSAL_QUERY_CLOCK_NS || what == OSAL_QUERY_DRAW_STATS)
+	if (what == OSAL_QUERY_CLOCK_NS || what == OSAL_QUERY_DRAW_STATS || what == OSAL_QUERY_PMU_READ ||
+	    what == OSAL_QUERY_DRAW_PMU)
 		return osal_zephyr_timing_query(what, out, out_sz);
 	/* OSAL_QUERY_RENDER_STATIC is a PowerVR firmware object. This GPU has
 	 * no firmware. */

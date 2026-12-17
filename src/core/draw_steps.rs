@@ -16,11 +16,22 @@
 //! it reads the OSAL's GPU waits. The library keeps no totals and exports
 //! nothing of its own for it.
 //!
+//! Where the OSAL reads the CPU's PMU (OSAL_QUERY_PMU_READ: the Zephyr
+//! OSALs with CONFIG_YAKOGL_DRAW_STEP_PMU), each lap also reads the cycle
+//! and event counters, and the scope's counts per step go to the OSAL in one
+//! OSAL_QUERY_DRAW_PMU ([`OsalDrawPmu`]) next to the times, which an
+//! application reads with `osal_draw_pmu`. The question it answers: whether
+//! a step's time on the board is instructions, cache refills or neither.
+//! [`OsalDrawStats`] stays as it is; an OSAL that reads no PMU refuses
+//! the first read (-ENOTSUP) and is not asked again.
+//!
 //! A step's time is exclusive: a draw nested inside another step (a
 //! pending clear the GL core draws on its own) is counted under its own
 //! steps and taken out of the outer step's, and the scope is reported once,
 //! by the outermost timer. A lap that could not read the clock is counted
-//! in `untimed`, never as zero time.
+//! in `untimed`, never as zero time. The PMU counts are exclusive the same
+//! way; a lap whose two reads are of different CPUs (the thread moved) is
+//! counted in [`OsalDrawPmu::unread`], never as zero.
 
 use crate::osal;
 use crate::util::Global;
@@ -95,16 +106,73 @@ pub struct OsalDrawStats {
 /* zephyr_timing.c pins the C side to the same size: 8 * OSAL_DRAW_STEPS + 8 */
 const _: () = assert!(STEPS == 12 && core::mem::size_of::<OsalDrawStats>() == 8 * STEPS + 8);
 
+/// The PMU counters a lap reads: [0] the cycle counter, [1..] the event
+/// counters (`OSAL_PMU_COUNTERS`, osal_internal.h).
+pub const PMU_COUNTERS: usize = 7;
+
+/// `struct osal_pmu_read` (osal_internal.h): the counters at one moment.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalPmuRead {
+    /// [0] 64 bits wide, the event counters 32 ([`pmu_delta`]).
+    pub count: [u64; PMU_COUNTERS],
+    /// The CPU whose counters these are.
+    pub cpu: u32,
+    pub reserved: u32,
+}
+
+/// `struct osal_draw_pmu` (osal_internal.h): one scope's PMU counts per
+/// step.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalDrawPmu {
+    pub count: [[u64; PMU_COUNTERS]; STEPS],
+    /// The event of each counter: the OSAL fills it in for the application;
+    /// the library reports 0.
+    pub event: [u32; PMU_COUNTERS],
+    /// Laps whose counts were not kept (the reads of two CPUs, or one read
+    /// missing).
+    pub unread: u32,
+}
+/* zephyr_timing.c pins the C side to the same sizes */
+const _: () = assert!(
+    PMU_COUNTERS == 7
+        && core::mem::size_of::<OsalPmuRead>() == 8 * PMU_COUNTERS + 8
+        && core::mem::size_of::<OsalDrawPmu>() == 8 * STEPS * PMU_COUNTERS + 4 * PMU_COUNTERS + 4
+);
+
+/// Counter `c`'s count from `from` to `to`: the cycle counter is 64 bits
+/// wide (PMCR_EL0.LC), the PMUv3 event counters 32, so theirs is taken
+/// modulo 2^32 (a lap of more than 2^32 events, seconds of a 1.4 GHz core,
+/// would read short).
+pub fn pmu_delta(c: usize, from: u64, to: u64) -> u64 {
+    if c == 0 {
+        to.wrapping_sub(from)
+    } else {
+        u64::from((to as u32).wrapping_sub(from as u32))
+    }
+}
+
 /// The scope being timed: its steps so far, the running sum the exclusive
-/// laps subtract from, and how many timers are live in it.
+/// laps subtract from, and how many timers are live in it; the same for the
+/// PMU counts, and whether any lap read the PMU.
 struct Scope {
     stats: OsalDrawStats,
     sum: u64,
     depth: u32,
+    pmu: OsalDrawPmu,
+    pmu_sum: [u64; PMU_COUNTERS],
+    pmu_any: bool,
 }
 
-static SCOPE: Global<Scope> =
-    Global::new(Scope { stats: OsalDrawStats { ns: [0; STEPS], untimed: 0, reserved: 0 }, sum: 0, depth: 0 });
+static SCOPE: Global<Scope> = Global::new(Scope {
+    stats: OsalDrawStats { ns: [0; STEPS], untimed: 0, reserved: 0 },
+    sum: 0,
+    depth: 0,
+    pmu: OsalDrawPmu { count: [[0; PMU_COUNTERS]; STEPS], event: [0; PMU_COUNTERS], unread: 0 },
+    pmu_sum: [0; PMU_COUNTERS],
+    pmu_any: false,
+});
 
 fn scope() -> &'static mut Scope {
     // SAFETY: single-threaded by contract (the GL entry points); each
@@ -119,21 +187,43 @@ fn scope() -> &'static mut Scope {
 /// asked again.
 static OFF_FOR: AtomicUsize = AtomicUsize::new(0);
 
+/// As [`OFF_FOR`], for the PMU reads (OSAL_QUERY_PMU_READ).
+static PMU_OFF_FOR: AtomicUsize = AtomicUsize::new(0);
+
 fn ops_id() -> usize {
     osal::ops().map_or(0, |o| o as *const osal::OsalOps as usize)
 }
 
 /// The installed OSAL has said it keeps no totals.
 fn off() -> bool {
-    let id = OFF_FOR.load(Ordering::Relaxed);
+    off_for(&OFF_FOR)
+}
+
+/// The installed OSAL is the one `which` names (it said no).
+fn off_for(which: &AtomicUsize) -> bool {
+    let id = which.load(Ordering::Relaxed);
     if id == 0 {
         return false;
     }
     if id == ops_id() {
         return true;
     }
-    OFF_FOR.store(0, Ordering::Relaxed);
+    which.store(0, Ordering::Relaxed);
     false
+}
+
+/// The PMU counters now, or `None` where the OSAL reads none: its first
+/// refusal (-ENOTSUP, or any error) stops the reads, as [`OFF_FOR`] the
+/// timing.
+fn pmu_now() -> Option<OsalPmuRead> {
+    if off_for(&PMU_OFF_FOR) {
+        return None;
+    }
+    let r = osal::pmu_read().ok();
+    if r.is_none() {
+        PMU_OFF_FOR.store(ops_id(), Ordering::Relaxed);
+    }
+    r
 }
 
 /// Times consecutive steps: each [`Timer::lap`] counts the time since the
@@ -142,13 +232,16 @@ fn off() -> bool {
 pub struct Timer {
     at: Option<u64>,
     counted: u64,
+    pmu_at: Option<OsalPmuRead>,
+    pmu_counted: [u64; PMU_COUNTERS],
 }
 
 impl Timer {
     pub fn start() -> Timer {
         let s = scope();
         s.depth += 1;
-        Timer { at: if off() { None } else { osal::clock_ns() }, counted: s.sum }
+        let (at, pmu_at) = if off() { (None, None) } else { (osal::clock_ns(), pmu_now()) };
+        Timer { at, counted: s.sum, pmu_at, pmu_counted: s.pmu_sum }
     }
 
     /// The time since the last lap, less any nested timer's, under `step`.
@@ -157,6 +250,7 @@ impl Timer {
             return;
         }
         let now = osal::clock_ns();
+        let pmu = pmu_now();
         let s = scope();
         match (self.at, now) {
             (Some(a), Some(b)) => {
@@ -169,6 +263,25 @@ impl Timer {
         }
         self.at = now;
         self.counted = s.sum;
+        match (self.pmu_at, pmu) {
+            (None, None) => {}
+            (Some(a), Some(b)) if a.cpu == b.cpu => {
+                let row = &mut s.pmu.count[step as usize];
+                for (c, total) in row.iter_mut().enumerate() {
+                    let nested = s.pmu_sum[c].wrapping_sub(self.pmu_counted[c]);
+                    let own = pmu_delta(c, a.count[c], b.count[c]).saturating_sub(nested);
+                    *total = total.wrapping_add(own);
+                    s.pmu_sum[c] = s.pmu_sum[c].wrapping_add(own);
+                }
+                s.pmu_any = true;
+            }
+            _ => {
+                s.pmu.unread = s.pmu.unread.wrapping_add(1);
+                s.pmu_any = true;
+            }
+        }
+        self.pmu_at = pmu;
+        self.pmu_counted = s.pmu_sum;
     }
 }
 
@@ -181,6 +294,9 @@ impl Drop for Timer {
         }
         let mut stats = core::mem::take(&mut s.stats);
         s.sum = 0;
+        let mut pmu = core::mem::take(&mut s.pmu);
+        let pmu_any = core::mem::take(&mut s.pmu_any);
+        s.pmu_sum = [0; PMU_COUNTERS];
         if off() {
             return;
         }
@@ -188,5 +304,24 @@ impl Drop for Timer {
         if osal::report_draw_stats(&mut stats) == -crate::util::ENOTSUP {
             OFF_FOR.store(ops_id(), Ordering::Relaxed);
         }
+        if pmu_any && osal::report_draw_pmu(&mut pmu) == -crate::util::ENOTSUP {
+            PMU_OFF_FOR.store(ops_id(), Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pmu_delta;
+
+    /// The cycle counter wraps at 2^64, an event counter at 2^32: a read
+    /// past the wrap is the count since, not a huge number.
+    #[test]
+    fn a_counters_lap_wraps_at_its_width() {
+        assert_eq!(pmu_delta(0, u64::MAX - 1, 3), 5);
+        assert_eq!(pmu_delta(1, 0xFFFF_FFFE, 3), 5);
+        assert_eq!(pmu_delta(6, 0xFFFF_FFFE, 0x1_0000_0003), 5, "only the low 32 bits count");
+        assert_eq!(pmu_delta(0, 3, 0x1_0000_0003), 0x1_0000_0000, "the cycle counter keeps 64 bits");
+        assert_eq!(pmu_delta(1, 3, 0x1_0000_0003), 0);
     }
 }
