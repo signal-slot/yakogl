@@ -1,7 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# unclassified-builtin-draw-invalid-operation: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
-# Cause: NOT YET KNOWN. The cases fail with 'Error in draw: glGetError() returned GL_INVALID_OPERATION' (glsShaderExecUtil.cpp:684) in shaders.builtin_functions.common and .precision; the slices name no deeper cause (rows17-26 and rows27 READMEs count them only).
-# issue: to be filed (proposed: 'GC7000UL: builtin_functions common/precision cases end in GL_INVALID_OPERATION at the shader-exec draw'); run: #24
-dEQP-GLES3.functional.shaders.builtin_functions.common.*	Error in draw: glGetError\(\) returned GL_INVALID_OPERATION
-dEQP-GLES3.functional.shaders.builtin_functions.precision.*	Error in draw: glGetError\(\) returned GL_INVALID_OPERATION

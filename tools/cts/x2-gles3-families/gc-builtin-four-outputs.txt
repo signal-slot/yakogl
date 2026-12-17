@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-builtin-four-outputs: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), builtin_functions cases of the 05769bf2 rows17-34 and 5b091df8 rows17-34 slices (measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
+# Cause: the mat4, mat4x2 and mat4x3 results of matrixcompmult, outerproduct and transpose have four columns, which dEQP's shader executor declares as fragment outputs at locations 0-3 (glsShaderExecUtil.cpp:356, 'layout(location = 3) out highp uvecN o_out_3'). The GC7000UL build answers GL_MAX_DRAW_BUFFERS 3 (DRAW_TARGETS, src/core/backend.rs:917-921; RC14), and since 709097514 glLinkProgram refuses an output location at or past draw_targets() (check_fragment_output_locations, src/gl/program.rs:1780-1788), so executor->isOk() is false: 'Shader compilation failed' (glsBuiltinPrecisionTests.cpp:4967) in the 5b091df8 slices. 05769bf2 predates that check; its message-less fails are the same limit seen later (the host list at c29a5ffe records 'Failed to set up framebuffer object: GL_INVALID_ENUM' for the same 54 cases, the fourth colour attachment, docs/es3/host-gc-gles3-c29a5ffe/README.md). Read from the code and dEQP's source; not reproduced by a host run in this item.
+# issue: #24
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4x3
