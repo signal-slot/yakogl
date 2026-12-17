@@ -2965,6 +2965,9 @@ fn fs_reference_sources() -> Vec<&'static str> {
     /* `vec2(bvec2(v))`: the two-lane fp16 `b2f` (plan #402 fix-irindex;
      * tests/mali_deqp_irindex.rs) */
     srcs.push(td!("deqp_irindex_b2f16_pair.frag"));
+    /* `ceil(v.yzwx)`: the two-lane fp16 `fceil` (plan #494
+     * fix-c1-fbuiltinpair; tests/mali_c1_fbuiltinpair.rs) */
+    srcs.push(td!("deqp_fclres_ceil_vec4_mp.frag"));
     srcs
 }
 

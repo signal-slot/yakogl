@@ -359,7 +359,7 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 }
 
 /// The rows [`emit`] selects, each with the `bi_emit_alu` case it is.
-pub const ROWS: [(Row, &str); 104] = [
+pub const ROWS: [(Row, &str); 105] = [
     (row(Alu::Fadd, 32, 1), "nir_op_fadd: FADD.f32"),
     (row(Alu::Fmul, 32, 1), "nir_op_fmul: FMA.f32 a, b, -0.0"),
     (row(Alu::Ffma, 32, 1), "nir_op_ffma: FMA.f32"),
@@ -451,6 +451,10 @@ pub const ROWS: [(Row, &str); 104] = [
      * cflow_68_armselect: `MUX.v2i16 r1, u2.w0, u2.w1, r0.h00`) */
     (row(Alu::Bcsel, 16, 2), "nir_op_bcsel_pan of two 16-bit lanes: MUX.v2i16.int_zero else, then, c.h00"),
     (row(Alu::Ffloor, 16, 2), "nir_op_ffloor of two 16-bit lanes: FROUND.v2f16.rtn"),
+    /* two lanes of a vector `ceil` that `nir_opt_vectorize` paired
+     * (tools/mali/testdata/deqp_fclres_ceil_vec4_mp: `FROUND.v2f16.rtp r0,
+     * r0^.h10`) */
+    (row(Alu::Fceil, 16, 2), "nir_op_fceil of two 16-bit lanes: FROUND.v2f16.rtp"),
     /* a colour lane paired with a constant (tools/mali/testdata/texmore_2:
      * `FMA.v2f16 r1, r3^.h00, 0x38000000.h11, r1^.h00`) */
     (row(Alu::Ffma, 16, 1), "nir_op_ffma of one 16-bit lane: FMA.v2f16 a.hN, b.hN, c.hN"),
@@ -902,6 +906,7 @@ pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
          * `MUX.v2i16 r5, r2.h00, r1.h11, r4.h00` of `ICMP_OR.u32.eq.m1 r4`) */
         (Alu::Bcsel, 16, 1) => ins(p, Op::MuxV2i16, &[s[2], s[1], lone(s[0])])?,
         (Alu::Ffloor, 16, 2) => ins(p, Op::FroundV2f16 { round: Round::Rtn }, &s[..1])?,
+        (Alu::Fceil, 16, 2) => ins(p, Op::FroundV2f16 { round: Round::Rtp }, &s[..1])?,
         (Alu::F2i32, 32, 1) => ins(p, Op::F16ToS32, &s[..1])?,
         /* `bi_arshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0))`
          * (:3053-3055). A uniform's word takes no byte lane: the amount is
