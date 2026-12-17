@@ -7350,10 +7350,15 @@ fn a_narrow_texture_is_tiled_at_its_own_texel_size_with_its_tmu_type_and_swizzle
     let rig = Rig::new();
     rig.init();
     const R: u8 = V3D_SWIZZLE_RED;
-    let cases: [(u8, u32, u32, [u8; 4]); 3] = [
+    const Z: u8 = V3D_SWIZZLE_ZERO;
+    let cases: [(u8, u32, u32, [u8; 4]); 5] = [
         (GLES_TEXFMT_L8, 1, V3D_TEXTURE_DATA_FORMAT_R8, [R, R, R, V3D_SWIZZLE_ONE]),
-        (GLES_TEXFMT_A8, 1, V3D_TEXTURE_DATA_FORMAT_R8, [V3D_SWIZZLE_ZERO, V3D_SWIZZLE_ZERO, V3D_SWIZZLE_ZERO, R]),
+        (GLES_TEXFMT_A8, 1, V3D_TEXTURE_DATA_FORMAT_R8, [Z, Z, Z, R]),
         (GLES_TEXFMT_LA8, 2, V3D_TEXTURE_DATA_FORMAT_RG8, [R, R, R, V3D_SWIZZLE_GREEN]),
+        /* GL_R8 / GL_RG8 held narrow (issue #29198): R8_UNORM X001 and
+         * R8G8_UNORM XY01 */
+        (GLES_TEXFMT_R8, 1, V3D_TEXTURE_DATA_FORMAT_R8, [R, Z, Z, V3D_SWIZZLE_ONE]),
+        (GLES_TEXFMT_RG8, 2, V3D_TEXTURE_DATA_FORMAT_RG8, [R, V3D_SWIZZLE_GREEN, Z, V3D_SWIZZLE_ONE]),
     ];
     let mut checked = 0u32;
     for (format, bpp, type_, swizzle) in cases {
@@ -7394,8 +7399,8 @@ fn a_narrow_texture_is_tiled_at_its_own_texel_size_with_its_tmu_type_and_swizzle
             }
         }
     }
-    /* L8 and A8: (32 + 8 + 2 + 1 + 91) bytes each; LA8 twice that */
-    assert_eq!(checked, 134 * 4, "every texel byte of every level was compared");
+    /* L8, A8 and R8: (32 + 8 + 2 + 1 + 91) bytes each; LA8 and RG8 twice that */
+    assert_eq!(checked, 134 * 7, "every texel byte of every level was compared");
 }
 
 /// The GL core's narrow store on this build (`narrow_la_texels` is true for
@@ -7417,8 +7422,15 @@ fn the_gl_cores_narrow_store_is_the_one_the_backend_reads() {
     unsafe { crate::backend::g_backend = &yakogl_backend_v3d };
     // SAFETY: plain GL call.
     unsafe { crate::gl::state::glPixelStorei(GL_UNPACK_ALIGNMENT, 1) };
-    let fmts =
-        [(GL_LUMINANCE, GLES_TEXFMT_L8, 1u32), (GL_ALPHA, GLES_TEXFMT_A8, 1), (GL_LUMINANCE_ALPHA, GLES_TEXFMT_LA8, 2)];
+    /* GL_RED and GL_RG (GL_EXT_texture_rg) are kept as R8 and RG8 since
+     * issue #29198 */
+    let fmts = [
+        (GL_LUMINANCE, GLES_TEXFMT_L8, 1u32),
+        (GL_ALPHA, GLES_TEXFMT_A8, 1),
+        (GL_LUMINANCE_ALPHA, GLES_TEXFMT_LA8, 2),
+        (GL_RED, GLES_TEXFMT_R8, 1),
+        (GL_RG, GLES_TEXFMT_RG8, 2),
+    ];
     let mut compared = 0u32;
     for (format, texfmt, bpp) in fmts {
         for (w, h, levels) in [(8u32, 4u32, 4u32), (13, 7, 1)] {
@@ -7478,7 +7490,7 @@ fn the_gl_cores_narrow_store_is_the_one_the_backend_reads() {
             unsafe { glDeleteTextures(1, &name) };
         }
     }
-    assert_eq!(compared, 134 * 4, "every uploaded byte was found");
+    assert_eq!(compared, 134 * 7, "every uploaded byte was found");
 
     /* an LA8 cube: face f of level L at gl_level_layered's place, 2 bytes a texel */
     let (size, levels) = (8u32, 4u32);

@@ -26,8 +26,8 @@ use super::{draw, framebuffer};
 use crate::backend::{
     self, gles_texfmt_bytes, GLES_SURF_RGB10_A2, GLES_SURF_RGB565, GLES_SURF_XRGB8888, GLES_TEXFMT_A8,
     GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2_RGBA, GLES_TEXFMT_ETC2_SRGB_RGB, GLES_TEXFMT_ETC2_SRGB_RGBA, GLES_TEXFMT_L8,
-    GLES_TEXFMT_LA8, GLES_TEXFMT_R16F, GLES_TEXFMT_R32F, GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGBA16F,
-    GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8,
+    GLES_TEXFMT_LA8, GLES_TEXFMT_R16F, GLES_TEXFMT_R32F, GLES_TEXFMT_R8, GLES_TEXFMT_RG8, GLES_TEXFMT_RGB10A2,
+    GLES_TEXFMT_RGB565, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::{self, Global};
@@ -1297,7 +1297,7 @@ fn note_unconverted(ti: usize) -> bool {
 }
 
 /// Is the texture's storage something the upload converters write (RGBA8,
-/// the float texel formats or the narrow luminance/alpha ones; not
+/// the float texel formats or the narrow L8/A8/LA8/R8/RG8 ones; not
 /// block-compressed, not an RGB565 image)?
 fn texels_writable(t: &GlTexture) -> bool {
     t.has_image()
@@ -1305,7 +1305,7 @@ fn texels_writable(t: &GlTexture) -> bool {
         && (matches!(
             t.texfmt,
             GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F
-        ) || is_narrow_la(t.texfmt)
+        ) || is_narrow(t.texfmt)
             || es3_formats::by_index(t.es3_fmt).is_some())
 }
 
@@ -1536,6 +1536,103 @@ fn grow_npot_chain(t: &mut GlTexture, oom: &mut bool) -> bool {
     }
     (t.faces_set, t.max_level, t.immutable, t.immutable_levels) = (faces_set, max_level, immutable, immutable_levels);
     t.chain_levels > 1
+}
+
+/// Texture `ti` is about to be a colour render target (glFramebufferTexture2D,
+/// glFramebufferTextureLayer, an EGLImage of it): it is marked
+/// [`GlTexture::render_wide`], so a GL_R8 / GL_RG8 image specified from now
+/// on is held in RGBA8, and storage held narrow ([`GLES_TEXFMT_R8`],
+/// [`GLES_TEXFMT_RG8`]) moves to RGBA8 now, every texel as (r, 0, 0, 1) or
+/// (r, g, 0, 1), in the same layout: [`narrow_rg_class`] stores the classes
+/// only where the layout scales with the texel size, so level `l` moves from
+/// `level_off[l]` to four (R8) or two (RG8) times it. Every colour path
+/// (the attachment, the back end's target, read-back, copies, blits,
+/// glGenerateMipmap's GPU chain) then sees the RGBA8 store it always had for
+/// these formats. A texture that is only sampled never comes here and keeps
+/// its quarter or half (issue #29198).
+///
+/// No wait: the narrow storage is freed as a re-specification frees storage
+/// a pending kick still samples (the OSAL holds it until the kick is done).
+/// False when the RGBA8 storage could not be had: the texture keeps its
+/// narrow storage (no attachment while it stands) and the caller reports
+/// GL_OUT_OF_MEMORY.
+pub(crate) fn widen_for_render(c: &mut GlContext, ti: usize) -> bool {
+    let Some(t) = c.objs().textures.get_mut(ti) else { return true };
+    if !t.used {
+        return true;
+    }
+    t.render_wide = true;
+    if !matches!(t.texfmt, GLES_TEXFMT_R8 | GLES_TEXFMT_RG8) || t.mem.impl_.is_null() || t.external {
+        return true;
+    }
+    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+    let k = RGBA8_BPP as usize / bpp;
+    let texels = t.mem.size / bpp;
+    let Some(bytes) = texels.checked_mul(RGBA8_BPP as usize).filter(|&b| b <= u32::MAX as usize) else {
+        return false;
+    };
+    let mut next = OsalGpuMem::ZERO;
+    if !alloc_texels(t.width, t.height, t.layers as u32, GLES_TEXFMT_RGBA8, t.chain_levels, bytes, &mut next) {
+        return false;
+    }
+    let ops = osal::ops();
+    let (gpu_read, gpu_write) = (ops.and_then(|o| o.gpu_read), ops.and_then(|o| o.gpu_write));
+    if !t.mem.cpu.is_null() {
+        // SAFETY: the whole CPU mapping of the allocation.
+        unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
+    }
+    /* a chunk of texels at a time: read narrow, write four bytes each */
+    const CHUNK: usize = 256;
+    let mut narrow = [0u8; CHUNK * 2];
+    let mut wide = [0u8; CHUNK * 4];
+    let mut ok = true;
+    let mut at = 0usize;
+    while at < texels && ok {
+        let n = (texels - at).min(CHUNK);
+        let (src_off, len) = (at * bpp, n * bpp);
+        if !t.mem.cpu.is_null() {
+            // SAFETY: the n texels from `at` lie inside the old allocation.
+            unsafe { core::ptr::copy_nonoverlapping((t.mem.cpu as *const u8).add(src_off), narrow.as_mut_ptr(), len) };
+        } else if let Some(read) = gpu_read {
+            // SAFETY: `narrow` holds `len` bytes; the OSAL bounds the read.
+            ok = unsafe { read(&mut t.mem, src_off, narrow.as_mut_ptr() as *mut c_void, len) } == 0;
+        } else {
+            ok = false;
+        }
+        for (i, px) in wide[..n * 4].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            *px = if bpp == 1 { [narrow[i], 0, 0, 0xff] } else { [narrow[i * 2], narrow[i * 2 + 1], 0, 0xff] };
+        }
+        let dst_off = at * RGBA8_BPP as usize;
+        if !next.cpu.is_null() {
+            // SAFETY: the n wide texels from `at` lie inside the new allocation.
+            unsafe { core::ptr::copy_nonoverlapping(wide.as_ptr(), (next.cpu as *mut u8).add(dst_off), n * 4) };
+        } else if let Some(write) = gpu_write {
+            // SAFETY: `wide` holds n * 4 bytes; the OSAL bounds the write.
+            ok &= unsafe { write(&mut next, dst_off, wide.as_ptr() as *const c_void, n * 4) } == 0;
+        } else {
+            ok = false;
+        }
+        at += n;
+    }
+    if !ok {
+        /* the texels could not be moved: the narrow storage stays */
+        osal::gpu_free(&mut next);
+        return false;
+    }
+    if !next.cpu.is_null() {
+        // SAFETY: the whole CPU mapping of the new allocation.
+        unsafe { osal::cache_flush(next.cpu, next.size) };
+    }
+    context::release_storage(&mut t.mem, &mut t.external);
+    t.mem = next;
+    t.texfmt = GLES_TEXFMT_RGBA8;
+    t.bpp = RGBA8_BPP as u8;
+    for off in t.level_off.iter_mut() {
+        *off *= k as u32;
+    }
+    t.cpu_wrote = true;
+    stamp_texels(t);
+    true
 }
 
 /// Lay a chain out again for a level 0 of `w x h` while level 0 itself has
@@ -2579,9 +2676,9 @@ unsafe fn texture_write_rect(
         }
         return ok;
     }
-    if is_narrow_la(t.texfmt) {
-        /* L8/A8/LA8: each chunk converted to RGBA8 on the stack, then packed
-         * to its 1 or 2 bytes a texel */
+    if is_narrow(t.texfmt) {
+        /* L8/A8/LA8/R8/RG8: each chunk converted to RGBA8 on the stack, then
+         * packed to its 1 or 2 bytes a texel */
         const NROW_MAX: u32 = 64;
         let mut rgba = [0u8; NROW_MAX as usize * 4];
         let mut row = [0u8; NROW_MAX as usize * 2];
@@ -2599,7 +2696,7 @@ unsafe fn texture_write_rect(
                     src_used_bytes(n, format, type_),
                 );
                 convert_row(&mut rgba, s, n, format, type_);
-                pack_narrow_la(&mut row, &rgba, n as usize, texfmt);
+                pack_narrow(&mut row, &rgba, n as usize, texfmt);
                 if !t.mem.cpu.is_null() {
                     // SAFETY: row y + j of the level holds w texels from x
                     // (caller's contract); `row` holds the n packed ones.
@@ -2851,6 +2948,18 @@ unsafe fn texture_copy_from_fb(
                         p[1] = 0;
                         p[2] = 0;
                     }
+                    /* the channels an R or RG image lacks read 0, 0, 1
+                     * (ES 3.0 table 3.11), whatever the read buffer had
+                     * there: the RGBA8 store keeps them as such */
+                    GL_RED | GL_R8 => {
+                        p[1] = 0;
+                        p[2] = 0;
+                        p[3] = 0xff;
+                    }
+                    GL_RG | GL_RG8 => {
+                        p[2] = 0;
+                        p[3] = 0xff;
+                    }
                     _ => {}
                 }
             }
@@ -3082,7 +3191,7 @@ unsafe fn tex_image_2d(
     if level == 0 {
         /* A cube map's six faces are specified one call each: the first
          * lays out the whole (stacked) storage, the others find it. */
-        let texfmt = texfmt_of(internalformat);
+        let texfmt = texfmt_of(internalformat, t.render_wide);
         let differs = t.layers as u32 != layers
             || t.width != width as u32
             || t.height != height as u32
@@ -3183,7 +3292,7 @@ unsafe fn tex_image_2d(
             && w0 <= MAX_TEXTURE_SIZE as u32
             && h0 <= MAX_TEXTURE_SIZE as u32
         {
-            if texture_alloc_storage(t, w0, h0, layers, texfmt_of(internalformat)) != 0 {
+            if texture_alloc_storage(t, w0, h0, layers, texfmt_of(internalformat, t.render_wide)) != 0 {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
@@ -3211,7 +3320,14 @@ unsafe fn tex_image_2d(
             && w0 <= MAX_TEXTURE_SIZE as u32
             && h0 <= MAX_TEXTURE_SIZE as u32
         {
-            if !relayout_keeping_levels(t, w0, h0, layers, texfmt_of(internalformat), NpotChain::from(false, false)) {
+            if !relayout_keeping_levels(
+                t,
+                w0,
+                h0,
+                layers,
+                texfmt_of(internalformat, t.render_wide),
+                NpotChain::from(false, false),
+            ) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
@@ -4976,7 +5092,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
                 | GLES_TEXFMT_R16F
                 | GLES_TEXFMT_R32F
                 | GLES_TEXFMT_RGB10A2
-        ) || is_narrow_la(t.texfmt))
+        ) || is_narrow(t.texfmt))
         && !t.external;
     if t.target == GL_TEXTURE_3D {
         generate_mipmap_3d(c, ti, filtered);
@@ -5110,8 +5226,8 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     let rgb10a2 = t.texfmt == GLES_TEXFMT_RGB10A2;
     let comps = if matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F) {
         4usize
-    } else if is_narrow_la(t.texfmt) {
-        bpp /* one byte a channel: L, A, or L and A */
+    } else if is_narrow(t.texfmt) {
+        bpp /* one byte a channel: L, A, R, L and A, or R and G */
     } else {
         1
     };
@@ -5278,7 +5394,7 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool) {
         let rgb10a2 = t.texfmt == GLES_TEXFMT_RGB10A2;
         let comps = if matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F) {
             4usize
-        } else if is_narrow_la(t.texfmt) {
+        } else if is_narrow(t.texfmt) {
             bpp
         } else {
             1
@@ -5861,7 +5977,7 @@ fn tex_image_3d_level(
     format: GLenum,
     type_: GLenum,
 ) -> bool {
-    let texfmt = texfmt_of(internalformat);
+    let texfmt = texfmt_of(internalformat, t.render_wide);
     let es3 = es3_index(internalformat as GLenum);
     let bit = 1u16 << level.min(15);
     let same_format = |t: &GlTexture| t.format == format && t.es3_fmt == es3 && t.texfmt == texfmt;
@@ -6085,7 +6201,9 @@ unsafe fn tex_image_3d(
             return true; /* recorded, of no size or format the chain has */
         }
     } else if level == 0 {
-        if texture_alloc_storage(t, width as u32, height as u32, depth as u32, texfmt_of(internalformat)) != 0 {
+        if texture_alloc_storage(t, width as u32, height as u32, depth as u32, texfmt_of(internalformat, t.render_wide))
+            != 0
+        {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
             return false;
         }
@@ -6828,8 +6946,9 @@ fn es3_sub_image_check(c: &mut GlContext, ti: usize, format: GLenum, type_: GLen
     ok
 }
 
-/// The texel format a glTexImage2D/3D internal format is stored in.
-fn texfmt_of(internalformat: GLint) -> u8 {
+/// The texel format a glTexImage2D/3D internal format is stored in, in a
+/// texture whose [`GlTexture::render_wide`] is `render_wide`.
+fn texfmt_of(internalformat: GLint, render_wide: bool) -> u8 {
     let tf = sized_format(internalformat as GLenum).map_or(GLES_TEXFMT_RGBA8, |(_, _, tf)| tf);
     /* ES 2.0's luminance/alpha formats go narrow where the backend samples
      * them so: a quarter (L8, A8) or half (LA8) of the RGBA8 store */
@@ -6841,24 +6960,69 @@ fn texfmt_of(internalformat: GLint) -> u8 {
             _ => {}
         }
     }
-    tf
+    narrow_rg_class(internalformat as GLenum, tf, render_wide)
 }
 
-/// Is `f` one of the narrow luminance/alpha texel formats?
-fn is_narrow_la(f: u8) -> bool {
-    matches!(f, GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8)
+/// The class GL_R8, GL_RG8 and the unsized GL_RED / GL_RG are stored in:
+/// [`GLES_TEXFMT_R8`] / [`GLES_TEXFMT_RG8`], one and two bytes a texel,
+/// where the back end samples the class ([`backend::sampled_texfmts`]) and
+/// the texture has never been a render target (`render_wide`); `tf` (what
+/// [`sized_format`] answers, RGBA8 for these names) otherwise. Issue #29198:
+/// in RGBA8 the seven R8 glyph atlases of a CJK map style (up to 909x894)
+/// took four times their size and ran the AM62P's 64 MiB pool out.
+///
+/// The formats are colour-renderable (ES 3.0 table 3.13; GL_EXT_texture_rg
+/// for the unsized pair), and every colour path (attachment, PBE or TLB
+/// target, read-back, copy, blit) works on the RGBA8 store, so a texture that
+/// becomes a render target is widened into it ([`widen_for_render`]). That
+/// widening is a copy of every texel into the same layout at four bytes a
+/// texel, which holds only where the layout does not depend on the texel
+/// size: no level alignment (`mip_level_align`) and no row alignment
+/// (`linear_row_align`) in bytes. The PowerVR and the V3D have neither; a
+/// back end with either keeps these formats in RGBA8.
+fn narrow_rg_class(internalformat: GLenum, tf: u8, render_wide: bool) -> u8 {
+    if tf != GLES_TEXFMT_RGBA8 || render_wide || !narrow_rg_scales() {
+        return tf;
+    }
+    let narrow = match internalformat {
+        GL_R8 | GL_RED => GLES_TEXFMT_R8,
+        GL_RG8 | GL_RG => GLES_TEXFMT_RG8,
+        _ => return tf,
+    };
+    if backend::sampled_texfmts() & backend::gles_texfmt_bit(narrow) != 0 {
+        narrow
+    } else {
+        tf
+    }
+}
+
+/// Is a narrow layout the RGBA8 one at a quarter or half the bytes, every
+/// offset scaled by the texel size ([`narrow_rg_class`])?
+fn narrow_rg_scales() -> bool {
+    backend::mip_level_align() == 0 && backend::linear_row_align() == 0
+}
+
+/// Is `f` one of the narrow texel formats the GL core converts uploads into
+/// from RGBA8 ([`pack_narrow`]): L8, A8, LA8, R8 or RG8?
+fn is_narrow(f: u8) -> bool {
+    matches!(f, GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8 | GLES_TEXFMT_R8 | GLES_TEXFMT_RG8)
 }
 
 /// Pack `n` RGBA8 texels (what `convert_row` makes) into `dst` as the
 /// narrow format `f` stores them: L = R, A = A (GL's luminance is the red
 /// channel of an RGBA source, ES 2.0 3.7.2 and the copy rules of 3.7.2's
-/// table 3.9).
-fn pack_narrow_la(dst: &mut [u8], rgba: &[u8], n: usize, f: u8) {
+/// table 3.9); R8 keeps R and RG8 R and G (the channels the format has,
+/// ES 3.0 table 3.11).
+fn pack_narrow(dst: &mut [u8], rgba: &[u8], n: usize, f: u8) {
     for i in 0..n {
         let px = &rgba[i * 4..i * 4 + 4];
         match f {
-            GLES_TEXFMT_L8 => dst[i] = px[0],
+            GLES_TEXFMT_L8 | GLES_TEXFMT_R8 => dst[i] = px[0],
             GLES_TEXFMT_A8 => dst[i] = px[3],
+            GLES_TEXFMT_RG8 => {
+                dst[i * 2] = px[0];
+                dst[i * 2 + 1] = px[1];
+            }
             _ => {
                 dst[i * 2] = px[0];
                 dst[i * 2 + 1] = px[3];
@@ -6925,6 +7089,8 @@ pub unsafe extern "C" fn glTexStorage2D(
     }
     note_target_use(c, ti);
     let t = &mut c.objs().textures[ti];
+    /* GL_R8 / GL_RG8 narrow where it may be (`narrow_rg_class`) */
+    let texfmt = narrow_rg_class(internalformat, texfmt, t.render_wide);
     let layers = if target == GL_TEXTURE_CUBE_MAP { 6 } else { 1 };
     /* a one-level depth texture's storage waits for a reader (defers_storage);
      * a NPOT texture gets its whole chain where the backend holds one */
@@ -7013,6 +7179,7 @@ pub unsafe extern "C" fn glTexStorage3D(
     }
     note_target_use(c, ti);
     let t = &mut c.objs().textures[ti];
+    let texfmt = narrow_rg_class(internalformat, texfmt, t.render_wide);
     if target == GL_TEXTURE_3D {
         if texture_alloc_storage_3d(t, width as u32, height as u32, depth as u32, texfmt) != 0 {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
@@ -7261,9 +7428,21 @@ mod tests {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RED as GLint, 4, 1, 0, GL_RED, GL_UNSIGNED_BYTE, px.as_ptr().cast());
         }
         assert_eq!(gl.error(), GL_NO_ERROR);
-        let mem = gl.ctx().objs().textures[tex as usize].mem;
-        let store = gl.gpu_bytes(mem.gpu, 4 * 4);
-        assert_eq!(&store[..8], &[0x11, 0, 0, 255, 0x22, 0, 0, 255]);
+        let t = &gl.ctx().objs().textures[tex as usize];
+        let mem = t.mem;
+        if narrow_rg_here() {
+            /* one byte a texel, the swizzle supplies (0, 0, 1) */
+            assert_eq!(t.texfmt, GLES_TEXFMT_R8);
+            assert_eq!(gl.gpu_bytes(mem.gpu, 4), [0x11, 0x22, 0x33, 0x44]);
+        } else {
+            let store = gl.gpu_bytes(mem.gpu, 4 * 4);
+            assert_eq!(&store[..8], &[0x11, 0, 0, 255, 0x22, 0, 0, 255]);
+        }
+    }
+
+    /// Does this build store GL_R8 / GL_RG8 narrow (`narrow_rg_class`)?
+    fn narrow_rg_here() -> bool {
+        narrow_rg_class(GL_R8, GLES_TEXFMT_RGBA8, false) == GLES_TEXFMT_R8
     }
 
     #[test]
@@ -11777,6 +11956,9 @@ mod tests {
                 GL_R16F => (GLES_TEXFMT_R16F, 2),
                 GL_R32F => (GLES_TEXFMT_R32F, 4),
                 GL_SRGB8_ALPHA8 | GL_SRGB8 if !crate::REPORT_ES2 => (GLES_TEXFMT_SRGB8_A8, 4),
+                /* narrow where the back end samples the class */
+                GL_R8 if narrow_rg_here() => (GLES_TEXFMT_R8, 1),
+                GL_RG8 if narrow_rg_here() => (GLES_TEXFMT_RG8, 2),
                 _ => (GLES_TEXFMT_RGBA8, 4),
             };
             assert_eq!((t.texfmt, t.bpp), (texfmt, bpp), "0x{internal:x}");
@@ -11813,7 +11995,11 @@ mod tests {
         }
         tex_sub_image(0, 0, 0, 2, 1, GL_RED, &[7, 9]);
         assert_eq!(gl.error(), GL_NO_ERROR);
-        assert_eq!(storage(&gl, name)[..8], [7, 0, 0, 255, 9, 0, 0, 255]);
+        if narrow_rg_here() {
+            assert_eq!(storage(&gl, name)[..2], [7, 9]);
+        } else {
+            assert_eq!(storage(&gl, name)[..8], [7, 0, 0, 255, 9, 0, 0, 255]);
+        }
     }
 
     #[test]

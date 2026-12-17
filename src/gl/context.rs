@@ -540,6 +540,16 @@ pub struct GlTexture {
     /// them as an image of that class. GL enums of the compressed names fit
     /// 16 bits. Sits in what was padding.
     pub decoded_from: u16,
+    /// The texture has been a colour render target: attached to a
+    /// framebuffer or made the source of an EGLImage. A GL_R8 / GL_RG8
+    /// (GL_RED / GL_RG) image of it is held in the RGBA8 store from then on,
+    /// the one every colour path renders, blends, reads back and copies,
+    /// and storage that was narrow ([`crate::backend::GLES_TEXFMT_R8`],
+    /// [`crate::backend::GLES_TEXFMT_RG8`]) was widened into it with its
+    /// texels (`texture.rs` `widen_for_render`). A texture that is only
+    /// sampled (a glyph atlas) stays narrow. Never cleared while the object
+    /// lives. Sits in what was padding.
+    pub render_wide: bool,
 }
 
 impl GlTexture {

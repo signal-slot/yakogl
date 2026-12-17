@@ -47,10 +47,12 @@ fn old_build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
         levels = 1;
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(2);
         w[7] = TEX_PCK_INFO_COMPRESSED_UNORM; /* no pack conversion: the TPU hands back unorm */
-    } else if matches!(t.format, GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8) {
+    } else if matches!(t.format, GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8 | GLES_TEXFMT_R8 | GLES_TEXFMT_RG8) {
         iw0 = match t.format {
             GLES_TEXFMT_L8 => TEX_IMAGE_WORD0_L8,
             GLES_TEXFMT_A8 => TEX_IMAGE_WORD0_A8,
+            GLES_TEXFMT_R8 => TEX_IMAGE_WORD0_R8,
+            GLES_TEXFMT_RG8 => TEX_IMAGE_WORD0_RG8,
             _ => TEX_IMAGE_WORD0_LA8,
         };
         iw1 = TEX_IMAGE_WORD1_BASE | t.stride_texels.wrapping_sub(1) as u64;
@@ -460,6 +462,8 @@ fn csbgen_texture_descriptors_equal_the_hand_packed_ones() {
         GLES_TEXFMT_L8,
         GLES_TEXFMT_A8,
         GLES_TEXFMT_LA8,
+        GLES_TEXFMT_R8,
+        GLES_TEXFMT_RG8,
     ];
     let wraps = [GLES_WRAP_REPEAT, GLES_WRAP_CLAMP_TO_EDGE, GLES_WRAP_MIRRORED_REPEAT];
     let types = [GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_CUBE_TWIDDLED_PROBE];

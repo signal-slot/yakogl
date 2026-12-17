@@ -406,7 +406,7 @@ fn a_seamless_cube_samples_with_every_wrap_clamp_to_edge() {
 /// refusal (the compressed ones, texture71's).
 #[test]
 fn every_storage_class_has_its_mesa_row_or_a_named_refusal() {
-    let rows: [(u8, Result<&str, &str>); 40] = [
+    let rows: [(u8, Result<&str, &str>); 42] = [
         (GLES_TEXFMT_RGBA8, Ok("R8G8B8A8_UNORM")),
         (GLES_TEXFMT_ETC2_RGB, Err("ETC2_RGB8")),
         (GLES_TEXFMT_ETC2_RGBA, Err("ETC2_RGBA8")),
@@ -447,6 +447,8 @@ fn every_storage_class_has_its_mesa_row_or_a_named_refusal() {
         (GLES_TEXFMT_R16I, Ok("R16_SINT")),
         (GLES_TEXFMT_RG16UI, Ok("R16G16_UINT")),
         (GLES_TEXFMT_RG16I, Ok("R16G16_SINT")),
+        (GLES_TEXFMT_R8, Ok("R8_UNORM")),
+        (GLES_TEXFMT_RG8, Ok("R8G8_UNORM")),
     ];
     for (i, (f, want)) in rows.iter().enumerate() {
         assert_eq!(*f as usize, i, "the classes in order");
@@ -469,8 +471,8 @@ fn every_storage_class_has_its_mesa_row_or_a_named_refusal() {
         }
     }
     assert_eq!(
-        glue(&GlTexBind71::tex2d(40, 16, 16, 1, 0), &GlSampler71::filters(false, false, 0), 71, 10).unwrap_err(),
-        Refusal::UnknownTexfmt { texfmt: 40 }
+        glue(&GlTexBind71::tex2d(42, 16, 16, 1, 0), &GlSampler71::filters(false, false, 0), 71, 10).unwrap_err(),
+        Refusal::UnknownTexfmt { texfmt: 42 }
     );
 }
 
@@ -513,6 +515,9 @@ fn the_swizzle_composes_the_class_rule_gl_and_the_row() {
     assert_eq!(s([G, SAME, SAME, SAME], l8), [VR, VR, VR, V1]);
     assert_eq!(swz(GlTexBind71::tex2d(GLES_TEXFMT_A8, 4, 4, 1, 0x10000)), [V0, V0, V0, VR]);
     assert_eq!(swz(GlTexBind71::tex2d(GLES_TEXFMT_LA8, 4, 4, 1, 0x10000)), [VR, VR, VR, VG]);
+    // GL_R8 / GL_RG8 held narrow (issue #29198): R8_UNORM X001, R8G8_UNORM XY01
+    assert_eq!(swz(GlTexBind71::tex2d(GLES_TEXFMT_R8, 4, 4, 1, 0x10000)), [VR, V0, V0, V1]);
+    assert_eq!(swz(GlTexBind71::tex2d(GLES_TEXFMT_RG8, 4, 4, 1, 0x10000)), [VR, VG, V0, V1]);
     // the depth class: (d, 0, 0, 1) in ES 3.0, (d, d, d, 1) as ES 2.0 luminance
     let d = GlTexBind71::tex2d(GLES_TEXFMT_R32F, 4, 4, 1, 0x10000);
     assert_eq!(swz(d), [VR, V0, V0, V1]);

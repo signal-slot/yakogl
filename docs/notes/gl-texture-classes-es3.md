@@ -15,7 +15,8 @@ The design for three items of plan #186 (GC7000UL ES 3.0 host work):
 * **narrow-classes**: give GL_R8_SNORM, GL_RG8_SNORM, GL_R8I/UI, GL_RG8I/UI,
   GL_R16I/UI and GL_RG16I/UI their own classes, matching Mesa's `EXT_R8_SNORM`,
   `EXT_G8R8_SNORM`, `EXT_R8I`, `EXT_G8R8I`, `EXT_R16I` and `EXT_G16R16I` rows.
-  GL_R8 and GL_RG8 (unsigned normalised) stay in RGBA8 (section 3.3).
+  GL_R8 and GL_RG8 (unsigned normalised) came later, as classes 40 and 41,
+  with their own rule for render targets (section 3.3).
 
 The context is `docs/es3/gc-formats.md` section 4, items 4 and 5. Every
 `file:line` below is at commit `794c0216` (the integration tip this note was
@@ -155,8 +156,8 @@ sign extension and the integer surface a texture attachment maps to
 | 37 | `GLES_TEXFMT_R16I` | 2 | R as s16 | GL_R16I | `GLES_TEXFMT_RGBA16I` | narrow-classes |
 | 38 | `GLES_TEXFMT_RG16UI` | 4 | R, G as u16 | GL_RG16UI | `GLES_TEXFMT_RGBA16UI` | narrow-classes |
 | 39 | `GLES_TEXFMT_RG16I` | 4 | R, G as s16 | GL_RG16I | `GLES_TEXFMT_RGBA16I` | narrow-classes |
-| (40) | `GLES_TEXFMT_R8` | 1 | R as u8 | (GL_R8, GL_RED) | `GLES_TEXFMT_RGBA8` | not declared (3.3) |
-| (41) | `GLES_TEXFMT_RG8` | 2 | R, G as u8 | (GL_RG8, GL_RG) | `GLES_TEXFMT_RGBA8` | not declared (3.3) |
+| 40 | `GLES_TEXFMT_R8` | 1 | R as u8 | GL_R8, GL_RED | `GLES_TEXFMT_RGBA8` | issue #29198 (3.3) |
+| 41 | `GLES_TEXFMT_RG8` | 2 | R, G as u8 | GL_RG8, GL_RG | `GLES_TEXFMT_RGBA8` | issue #29198 (3.3) |
 
 Notes on the table:
 
@@ -392,7 +393,7 @@ section 4, item 5 ("R8, RG8 and the R/RG snorm and integer formats in their own
 narrow classes: memory only") and the masks at `src/core/backend.rs:211-222`, where
 `GC_SAMPLED_TEXFMTS` holds RGBA8_SNORM, RGBA8UI/I and RGBA16UI/I and no R or RG
 class. Items 3 (ETC2) and 4 (R32/RG32, RGBA32) of that list are other items.
-Of item 5, GL_R8 and GL_RG8 are **not declared** (3.3); the other ten classes
+Of item 5, GL_R8 and GL_RG8 were left out (they came later, 3.3); the other ten classes
 are the ones below. The RGB formats (GL_RGB8_SNORM, GL_RGB8UI .. GL_RGB16I) stay
 in the RGBA classes, because the TE has no 3-component format (2.1).
 
@@ -431,8 +432,8 @@ mask holds.
   RG8_SNORM` join the 2 arm (`:294`, today `R16F | RGB565 | LA8`); `R8UI | R8I |
   R8_SNORM` join the 1 arm (`:296`, today `L8 | A8`). `RG16UI | RG16I` fall to
   the default 4.
-* **Still widened:** the RGB and RGBA formats of the same families, and GL_R8 /
-  GL_RG8 (3.3).
+* **Still widened:** the RGB and RGBA formats of the same families (GL_R8 /
+  GL_RG8: 3.3).
 
 **(2) GL-core function changes.**
 
@@ -599,34 +600,59 @@ the visible change is this: a dEQP `fbo.completeness` case that attaches one
 moves from "refused at glTexStorage" to "incomplete attachment". It was a
 failure before and is still one, until the follow-up.
 
-### 3.3 Why GL_R8 and GL_RG8 stay in RGBA8
+### 3.3 GL_R8 and GL_RG8: narrow while sampled, RGBA8 once a render target
 
-Mesa samples R8_UNORM as `TEXTURE_FORMAT_L8` with green and blue swizzled to
-0 (`F:88`, `F:341-343`, `F:364-370`) and RG8 as `EXT_G8R8` (`F:118`). The
-descriptor words are known (2.5).
+Issue #29198: a CJK map style uploads up to seven GL_R8 glyph atlases of
+up to 909x894 with glTexStorage2D. Held in RGBA8 they took four times the
+memory and ran the AM62P's GPU pool out.
 
-The GL core, however, stores GL_R8/GL_RG8 (and GL_EXT_texture_rg's GL_RED/GL_RG)
-outside es3_formats, in `sized_format` (`src/gl/texture.rs:5705-5706`, `:5721`).
-They are **colour-renderable** and **mipmapped**, and every path that makes
-them so is keyed on `GLES_TEXFMT_RGBA8`:
+**Where the classes are used.** `narrow_rg_class` (src/gl/texture.rs)
+stores GL_R8 / GL_RED as `GLES_TEXFMT_R8` and GL_RG8 / GL_RG as
+`GLES_TEXFMT_RG8` when both hold:
 
-* `attachment_storage` (`src/gl/framebuffer.rs:479-490`)
-* `fb_target_format_n` (`:911-918`)
-* the CPU mip filter (`src/gl/texture.rs:4153-4157`)
-* `texture_copy_from_fb` (`src/gl/texture.rs:2461-`)
-* the blit's texture surface (`src/gl/blit.rs:175-181`)
+* the back end samples the class (`sampled_texfmts`): the PowerVR (TPU
+  `U8` / `U8U8` with the swizzles X001 / XY01, Mesa's R8_UNORM and
+  R8G8_UNORM rows) and the V3D (TMU `R8` / `RG8`, v3dx_format_table.c:83,
+  :85; 7.1 through `texglue71`'s GL_R8 / GL_RG8);
+* the storage layout is the RGBA8 one scaled by the texel size
+  (`mip_level_align() == 0 && linear_row_align() == 0`).
 
-A narrow R8 store would make every R8 texture an incomplete attachment, a
-regression in `fbo.*` cases that pass the upload today. It would also lose its
-generated mipmaps, and there is no `GLES_SURF_R8` / `GLES_SURF_RG8` to render
-into.
+The GC7000 fails the second condition (each mip level on 64 bytes), and so
+does the Mali (64-byte rows; it samples no narrow class either). Both keep
+RGBA8. The GC could sample the classes (Mesa: `TEXTURE_FORMAT_L8` with green
+and blue swizzled to 0, `F:88`, `F:364-370`; `EXT_G8R8`, `F:118`; the words
+are in section 4), but its widening would have to lay the levels out again;
+that is issue #29202.
 
-narrow-classes therefore leaves GL_R8/GL_RG8 in RGBA8 and does **not**
-declare classes 40/41. Taking them needs an R8 and an RG8 colour surface on
-every back end (Mesa's PE `R8` / `G8R8`, `F:88`, `F:118`) and is a new item,
-not part of this plan. The memory saved would be the only gain:
-`docs/es3/gc-formats.md` section 4 item 5 says the RGBA classes sample the same
-values.
+**Render targets.** ES 3.0 makes GL_R8 and GL_RG8 colour-renderable. Every
+colour path (`attachment_storage`, `fb_target_format_n`, the blit's texture
+surface, EGLImage sources) works on RGBA8 and no back end has an R8 or RG8
+colour surface. So a texture becomes RGBA8 the first time it is a render
+target: glFramebufferTexture2D or glFramebufferTextureLayer at a colour
+attachment point, or the source of an EGLImage (its siblings render into
+it). `widen_for_render` then
+
+* sets `GlTexture::render_wide`, which is never cleared: every later
+  GL_R8 / GL_RG8 image of that texture is RGBA8;
+* moves storage that is R8 / RG8 to a new RGBA8 allocation, texel by texel
+  as (r, 0, 0, 1) / (r, g, 0, 1). Since the layout scales, every level and
+  layer keeps its place: each `level_off` is multiplied by 4 / bpp.
+
+If the new allocation fails, the texture stays as it was (an incomplete
+attachment) and the call raises GL_OUT_OF_MEMORY.
+
+A texture that is only sampled (the glyph atlases) never becomes RGBA8. A
+texture rendered to pays the RGBA8 size, as before.
+
+**Other paths with a narrow store.** The CPU mip filter averages each of the
+one or two bytes of a texel (`is_narrow`); uploads pack the R or R, G bytes
+(`pack_narrow`); glCopyTexImage2D / glCopyTexSubImage2D into GL_RED / GL_RG
+keep only those channels, and into an RGBA8 store of those formats write 0,
+0, 1 to the others; transform-feedback capture decodes both classes.
+
+Tests: src/gl/narrow_rg_tests.rs (GL core, mock back end), the PowerVR
+descriptor tests in src/pvr/backend.rs and backend_csbgen_tests.rs, the V3D
+rows in src/v3d/texture.rs and backend_tests.rs, and tests/v3d71_texglue.rs.
 
 ## 4. GC7000UL descriptor words
 
