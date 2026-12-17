@@ -1,6 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# unclassified-builtin-matrix-compile: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
-# Cause: NOT YET KNOWN. 'Shader compilation failed' (glsBuiltinPrecisionTests.cpp:4967); the rows27 README says they are the mat4, mat4x2 and mat4x3 cases of matrixcompmult and outerproduct in all six precision/stage groups; the slices do not say why compilation fails.
-# issue: to be filed (proposed: 'GC7000UL: builtin_functions.precision matrixcompmult/outerproduct mat4 shaders fail to compile'); run: #24
-dEQP-GLES3.functional.shaders.builtin_functions.precision.*	Shader compilation failed

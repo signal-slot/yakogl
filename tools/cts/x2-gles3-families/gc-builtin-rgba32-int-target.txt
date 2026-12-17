@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-builtin-rgba32-int-target: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), builtin_functions cases of the 05769bf2 rows17-34 and 5b091df8 rows17-34 slices (measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
+# Cause: dEQP's shader executor (glsShaderExecUtil.cpp generateFragShaderOutputDecl, FragmentOutExecutor::execute) draws each output, and each matrix column, into a 32-bit integer renderbuffer of its own (useIntOutputs on ES: a float as its bits). An output of three or four components (vec3/vec4, ivec3/ivec4, bvec3/bvec4, cross, matrices of three or four rows: mat2x3, mat2x4, mat3, mat3x4) needs RGBA32UI or RGBA32I, which the GC7000UL pixel engine has no format for (GC_INT_RT_128BPP, src/core/gpu/vivante.rs:58, out of GC_INTEGER_RT_FORMATS :46-49). The GL core refuses the draw by name (src/gl/draw.rs:2840-2858 refuse_undrawable_targets, backend::rt_format_drawable), which gives 'Error in draw: GL_INVALID_OPERATION' (glsShaderExecUtil.cpp:684), the same cause as rc1-int-color-rt and gc-derivate-float-surface. Host: the HOST-ONLY GC7000UL list at c29a5ffe (docs/es3/host-gc-gles3-c29a5ffe/hgc2/builtin_functions.tsv) lists these cases with the same message; a host run at 16116ded9 did not finish its dEQP build and is not quoted. Main (16116ded9) refuses them the same way as 05769bf2 and 5b091df8 (the 128-bit plane path, src/gl/draw.rs wide128_*, is not reached while GC_INT_RT_128BPP is refused). The 05769bf2 rows17-34 slice has no message column; its cases are named by output type.
+# issue: #24
+dEQP-GLES3.functional.shaders.builtin_functions.common.*.*vec3_*
+dEQP-GLES3.functional.shaders.builtin_functions.common.*.*vec4_*
+dEQP-GLES3.functional.shaders.builtin_functions.precision.*.*.vec3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.*.*.vec4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.cross.*
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat2x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat2x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat3x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat2x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat2x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat3x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat2x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat2x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat3x4
