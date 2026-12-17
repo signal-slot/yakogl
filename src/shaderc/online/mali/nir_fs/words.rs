@@ -198,9 +198,27 @@ pub(super) fn move_loads(f: &Fs<'_>, events: &mut [(u8, u32, u8, u16)], scratch:
     Ok(())
 }
 
+/// The half a constant folded into the colour is: `f2f16` of the fp32
+/// value as NIR folds it, `_mesa_float_to_half` (select.rs [`f16_mesa`]:
+/// to nearest, a tie to even, a zero of the value's sign under fp16's
+/// least subnormal, an infinity past its greatest value). A `const highp`
+/// tree GLSL folds at fp32 meets the mediump colour so
+/// (deqp_colour_rtne_mul_mat4_fs, the FAU words `3a523f48 3c00211f`), and
+/// so does a constant the link moves out of the vertex shader
+/// (deqp_colour_rtne_sub_mat3_vs, its red -2^-25 the half 0x8000).
+pub(super) fn const_half(bits: u32) -> Result<u16, MaliError> {
+    super::super::select::f16_mesa(bits).ok_or(MaliError::Fp16Inexact)
+}
+
+/// The word of two constant lanes, the first the low half
+/// ([`const_half`]).
+pub(super) fn const_word(x: u32, y: u32) -> Result<u32, MaliError> {
+    Ok(u32::from(const_half(x)?) | u32::from(const_half(y)?) << 16)
+}
+
 /// The colour word of lanes `a` and `b` (a pair of the colour).
 pub(super) fn word_of(f: &Fs<'_>, a: Val, b: Val) -> Result<Word, MaliError> {
-    let half = |bits: u32| f16_exact(bits).ok_or(MaliError::Fp16Inexact);
+    let half = const_half;
     /* the fp16 look-up's words are the colour's; an fp32 texel is a lane
      * like any other ([`Fs::look_up`]) */
     let f16 = |v: Val| f.texel(v).is_some_and(|(j, _)| f.tex_f16(j));
@@ -218,7 +236,7 @@ pub(super) fn word_of(f: &Fs<'_>, a: Val, b: Val) -> Result<Word, MaliError> {
         };
     }
     Ok(match (a, b) {
-        (Val::Const(x), Val::Const(y)) => Word::Const(half(x)? as u32 | (half(y)? as u32) << 16),
+        (Val::Const(x), Val::Const(y)) => Word::Const(const_word(x, y)?),
         /* a mediump colour of masks ([`mask_colour`]): a constant, then a
          * select's half, `MKVEC.v2i16 u2.w1.h0, r0^.h0` with the constant
          * a FAU word (intbig_case72.expect.json, red the folded loop) */
