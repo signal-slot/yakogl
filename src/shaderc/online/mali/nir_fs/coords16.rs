@@ -601,10 +601,7 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
      * and a `pow` by a constant is the fp32 island [`lit_pow32`] made */
     let lit = lit_taps(f);
     let lit_kind = |k: Kind| {
-        matches!(
-            k,
-            Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg | Alu::Frsq | Alu::Fclamp(clamp::ZERO_INF))
-        )
+        matches!(k, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg | Alu::Frsq | Alu::Fclamp(clamp::ZERO_INF)))
     };
     let pow32 = |v: Val| {
         matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::Fpow), bits: 32, width: 1, src })
@@ -620,7 +617,10 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     };
     let lit_op = |nd: &NirNode| {
         let Kind::Alu(op) = nd.kind else { return false };
-        lit && nd.bits == 16 && nd.width == 1 && lit_kind(nd.kind) && nd.src[..op.arity()].iter().all(|&v| lit_operand(v))
+        lit && nd.bits == 16
+            && nd.width == 1
+            && lit_kind(nd.kind)
+            && nd.src[..op.arity()].iter().all(|&v| lit_operand(v))
     };
     for &id in &f.nir.order[..f.nir.len] {
         let nd = f.nir.nodes[id as usize];
@@ -651,7 +651,10 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             Kind::Alu(Alu::Fpow) if lit => {
                 pow32(Val::Lane(id, 0))
                     && f.nir.uses(id).all(|(u, _)| {
-                        matches!(f.nir.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, .. })
+                        matches!(
+                            f.nir.nodes[u as usize],
+                            NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, .. }
+                        )
                     })
             }
             /* a tilt-shift coordinate's vector: a step lane beside 0.0 */
