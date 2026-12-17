@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-color-buffer-float-absent: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices (Armadillo-X2, same SoC and GPU as the Verdin).
+# Cause: the GL reports no GL_EXT_color_buffer_float on the GC7000UL (src/gl/state.rs lists it only where the back end renders every float surface, backend::color_buffer_float_capable; the GC7000UL has no RGBA32F render surface, docs/es3/gc-formats.md, docs/notes/es3-float-targets.md section 7), so R32F, RG32F, RGBA32F and R11F_G11F_B10F are not colour-renderable (framebuffer.rs is_color_format, r32f_color_renderable) and dEQP ends every case that needs one as a render target NotSupported: 'Format not supported' (fbo.color.*, fbo.blit.conversion.* with one of the four on either side, fbo.invalidate.format), 'Format not supported, requires GL_EXT_color_buffer_float' (fbo.render.*) and 'Unsupported attachment format' (fragment_out array.float and basic.float, and the random cases that draw into one). The host library reports the same (HOST-ONLY run at 16648f458: fbo.color.clear.r32f, fbo.render.resize and fragment_out.array.float.r32f end NotSupported with these messages). The NotSupported is correct while the extension is absent (ES 3.0 table 3.13 makes these formats renderable only with it), so it is a missing optional extension, not a defect; claiming it needs two G32R32 planes for RGBA32F and a 32-bit float pixel-engine format the part lacks. 16F targets are not in this family (gc-16f-*).
+# issue: #24
+dEQP-GLES3.functional.fbo.blit.conversion.*	Format not supported
+dEQP-GLES3.functional.fbo.color.*	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.*	Format not supported
+dEQP-GLES3.functional.fbo.render.*	requires GL_EXT_color_buffer_float
+dEQP-GLES3.functional.fragment_out.array.float.*	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.*	Unsupported attachment format
