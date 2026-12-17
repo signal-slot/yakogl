@@ -519,9 +519,8 @@ mod tests {
     #[test]
     fn twelve_hundred_vertex_arrays_keep_their_own_state() {
         const N: usize = 1200;
-        /* the buffer pool (MAX_BUFFERS) is smaller than N: arrays share
-         * buffers, as a map's segments share a tile's buffers, and differ
-         * in the offsets, layout and divisor */
+        /* arrays share buffers, as a map's segments share a tile's
+         * buffers, and differ in the offsets, layout and divisor */
         const IBOS: usize = 400;
         const VBOS: usize = 100;
         let gl = TestGl::new(8, 8);

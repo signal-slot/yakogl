@@ -11,8 +11,9 @@
 use core::ffi::c_void;
 use core::fmt::Write as _;
 
+use super::buffer_table::{self, MAX_BUFFER_NAMES};
 use super::consts::*;
-use super::context::{self, gl_trace, heap_data, GlBuffer, GlContext, MAX_BUFFERS};
+use super::context::{self, gl_trace, heap_data, GlBuffer, GlContext};
 use super::names::{self, Kind};
 use super::types::*;
 use crate::backend;
@@ -38,20 +39,12 @@ struct BufferState {
 
 static STATE: Global<BufferState> = Global::zeroed();
 
-/// A buffer slot as memset(0) leaves it.
-const fn zeroed_buffer() -> GlBuffer {
-    GlBuffer {
-        used: false,
-        target: 0,
-        usage: 0,
-        mem: OsalGpuMem::ZERO,
-        size: 0,
-        last_use: 0,
-        mapped: core::ptr::null_mut(),
-        map_off: 0,
-        map_len: 0,
-        map_access: 0,
-    }
+/// The record of buffer slot `i`, which this call found live (a binding's
+/// lookup) or made (glGenBuffers, glBindBuffer). Such a slot always has a
+/// record (`buffer_table::record`), so a miss is a bug in this file and
+/// panics, as an index past the end of the old fixed table did.
+fn rec(c: &GlContext, i: usize) -> &'static mut GlBuffer {
+    buffer_table::record(c.group, i as GLuint).expect("a buffer slot found live in this call has a record")
 }
 
 /// Resolve a buffer *target* enum to the currently bound buffer handle.
@@ -177,16 +170,16 @@ fn unmap_buffer(b: &mut GlBuffer) {
 /// made (no memory, or no way to carry the contents over); the buffer then
 /// keeps its storage.
 fn detach_from_pending_kick(c: &mut GlContext, i: usize) -> bool {
-    let kick = c.objs().buffers[i].last_use;
+    let kick = rec(c, i).last_use;
     if !backend::kick_pending(kick) {
         return true;
     }
     let (group, h) = (c.group, i as GLuint);
-    let bytes = c.objs().buffers[i].size as usize;
+    let bytes = rec(c, i).size as usize;
 
-    if !c.objs().buffers[i].mem.cpu.is_null() {
+    if !rec(c, i).mem.cpu.is_null() {
         if let Some((next, dirty)) = take_retired(group, h, bytes) {
-            let b = &mut c.objs().buffers[i];
+            let b = rec(c, i);
             // SAFETY: both allocations are live, distinct, CPU mapped and
             // hold at least `bytes`; the dirty ranges lie inside the buffer.
             unsafe { carry_dirty(&b.mem, &next, &dirty, 0, 0) };
@@ -200,7 +193,7 @@ fn detach_from_pending_kick(c: &mut GlContext, i: usize) -> bool {
     if osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, &mut fresh) != 0 {
         return false;
     }
-    let b = &mut c.objs().buffers[i];
+    let b = rec(c, i);
     let bounce = osal::ops().and_then(|o| o.gpu_read.zip(o.gpu_write));
     let mut rc = 0;
     if !b.mem.cpu.is_null() && !fresh.cpu.is_null() {
@@ -292,29 +285,29 @@ pub unsafe extern "C" fn glGenBuffers(n: GLsizei, buffers: *mut GLuint) {
     }
     let n = n as usize;
     let mut made = 0usize;
-    for h in 1..MAX_BUFFERS {
-        if made >= n {
+    while made < n {
+        /* the lowest free slot; the name is reserved, the storage comes
+         * with the first glBufferData. A slot past GlObjects::buffers may
+         * need its heap chunk first (buffer_table::create). */
+        let Some(h) = buffer_table::lowest_free(c.group) else { break };
+        if buffer_table::create(c.group, h).is_none() {
             break;
         }
-        if !c.objs().buffers[h].used {
-            let b = &mut c.objs().buffers[h];
-            *b = zeroed_buffer();
-            b.used = true; /* name reserved; storage on first glBufferData */
-            // SAFETY: the application passes room for `n` names (n >= 0
-            // checked above); written unaligned (see name_at).
-            buffers.wrapping_add(made).write_unaligned(h as GLuint);
-            made += 1;
-        }
+        // SAFETY: the application passes room for `n` names (n >= 0
+        // checked above); written unaligned (see name_at).
+        buffers.wrapping_add(made).write_unaligned(h);
+        made += 1;
     }
-    /* Out of names: the rest are 0. A client binding name 0 then draws
-     * from client memory it does not have (Qt: indexed draws with buffer
-     * offsets), so say so once and report an error. */
+    /* Out of names, or no heap for the next chunk: the rest are 0. A
+     * client binding name 0 then draws from client memory it does not have
+     * (Qt: indexed draws with buffer offsets), so say so once and report
+     * an error. */
     if made < n {
         // SAFETY: single-threaded by contract; the only reference to STATE here.
         let st = STATE.get();
         if !st.warned && osal::ops().is_some_and(|o| o.log.is_some()) {
             st.warned = true;
-            glog!("glGenBuffers: out of buffer names (GL_MAX_BUFFERS {})", MAX_BUFFERS);
+            glog!("glGenBuffers: out of buffer names ({} names, or no heap for more)", MAX_BUFFER_NAMES);
         }
         c.set_error(GL_OUT_OF_MEMORY, "glGenBuffers");
     }
@@ -380,7 +373,9 @@ pub unsafe extern "C" fn glBindBuffer(target: GLenum, buffer: GLuint) {
     debug_bind_hist(if target == GL_ELEMENT_ARRAY_BUFFER { 1 } else { 4 }, buffer);
 
     /* the slot the name lives in; a name past the pool borrows one */
-    let Some(buffer) = names::bind_slot(c, Kind::Buffer, buffer, |s| !c.objs_ref().buffers[s].used) else {
+    let group = c.group;
+    let Some(buffer) = names::bind_slot(c, Kind::Buffer, buffer, |s| buffer_table::free_at_hand(group, s as GLuint))
+    else {
         c.set_error(GL_OUT_OF_MEMORY, "glBindBuffer");
         return;
     };
@@ -388,12 +383,18 @@ pub unsafe extern "C" fn glBindBuffer(target: GLenum, buffer: GLuint) {
         move_orphan(c, buffer);
     }
     if buffer != 0 {
-        let b = &mut c.objs().buffers[buffer as usize];
-        if !b.used {
-            /* first bind creates the name */
-            *b = zeroed_buffer();
-            b.used = true;
-        }
+        /* first bind creates the name; a slot past GlObjects::buffers may
+         * need its heap chunk first */
+        let b = match buffer_table::live(group, buffer) {
+            Some(b) => b,
+            None => match buffer_table::create(group, buffer) {
+                Some(b) => b,
+                None => {
+                    c.set_error(GL_OUT_OF_MEMORY, "glBindBuffer");
+                    return;
+                }
+            },
+        };
         b.target = target;
     }
     if let Some(bind) = binding_for_target(c, target) {
@@ -427,11 +428,11 @@ pub unsafe extern "C" fn glBufferData(target: GLenum, size: GLsizeiptr, data: *c
         c.set_error(GL_INVALID_OPERATION, "glBufferData"); /* no buffer bound */
         return;
     };
-    let b = &mut c.objs().buffers[i];
+    let b = rec(c, i);
     b.usage = usage; /* the usage is a hint; kept for the query */
     unmap_buffer(b); /* ES 3.0 2.10.2: the store goes, so does the mapping */
     release_retired(c.group, Some(i as GLuint)); /* and the old stores kept for maps */
-    let b = &mut c.objs().buffers[i];
+    let b = rec(c, i);
 
     /* (Re)allocate GPU storage if the existing allocation can't hold `size`,
      * or if a kick that has not completed may still read it (the frame being
@@ -485,13 +486,12 @@ pub unsafe extern "C" fn glBufferSubData(target: GLenum, offset: GLintptr, size:
     }
 
     /* ES 3.0 2.10.2: not on a mapped buffer */
-    let Some(i) = bound.filter(|&i| !c.objs().buffers[i].mem.impl_.is_null() && c.objs().buffers[i].mapped.is_null())
-    else {
+    let Some(i) = bound.filter(|&i| !rec(c, i).mem.impl_.is_null() && rec(c, i).mapped.is_null()) else {
         c.set_error(GL_INVALID_OPERATION, "glBufferSubData");
         return;
     };
     /* range check without the sum (offset + size can wrap) */
-    if offset > c.objs().buffers[i].size || size > c.objs().buffers[i].size - offset {
+    if offset > rec(c, i).size || size > rec(c, i).size - offset {
         c.set_error(GL_INVALID_VALUE, "glBufferSubData");
         return;
     }
@@ -503,7 +503,7 @@ pub unsafe extern "C" fn glBufferSubData(target: GLenum, offset: GLintptr, size:
     }
     note_write(c.group, i as GLuint, offset as usize, (offset + size) as usize);
     // SAFETY: the application passes `size` bytes at `data`; offset + size <= the buffer's size (checked above).
-    if upload(&mut c.objs().buffers[i].mem, offset as usize, data, size as usize) != 0 {
+    if upload(&mut rec(c, i).mem, offset as usize, data, size as usize) != 0 {
         c.set_error(GL_OUT_OF_MEMORY, "glBufferSubData");
     }
 }
@@ -529,7 +529,7 @@ pub(super) fn writable(c: &mut GlContext, i: usize, func: &str) -> bool {
 pub(super) fn write_at(c: &mut GlContext, i: usize, off: usize, src: &[u8]) -> bool {
     note_write(c.group, i as GLuint, off, off + src.len());
     // SAFETY: `src` is a live slice; the caller keeps off + len inside the buffer.
-    unsafe { upload(&mut c.objs().buffers[i].mem, off, src.as_ptr() as *const c_void, src.len()) == 0 }
+    unsafe { upload(&mut rec(c, i).mem, off, src.as_ptr() as *const c_void, src.len()) == 0 }
 }
 
 #[no_mangle]
@@ -548,8 +548,7 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
         let Some(h) = names::slot_of(c, Kind::Buffer, name_at(buffers, i)) else {
             continue;
         };
-        let b = &mut c.objs().buffers[h as usize];
-        if !b.used {
+        if c.buffer(h).is_none() {
             continue;
         }
         /* Unbind from every binding point (ES 3.0 2.9: deleting a buffer
@@ -590,7 +589,7 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
          * storage lives on until the object lets go (`tf::release_slot` ->
          * `free_orphan`). */
         if super::tf::on_buffer_delete(c, h) {
-            c.objs().buffers[h as usize].target = 0; /* glIsBuffer: false */
+            rec(c, h as usize).target = 0; /* glIsBuffer: false */
             continue;
         }
         free_buffer_storage(c, h);
@@ -600,11 +599,10 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
 /// Give a deleted buffer's storage back and free its slot.
 fn free_buffer_storage(c: &mut GlContext, h: GLuint) {
     release_retired(c.group, Some(h));
-    let b = &mut c.objs().buffers[h as usize];
-    if !b.mem.impl_.is_null() {
+    if let Some(b) = c.buffer_record(h).filter(|b| !b.mem.impl_.is_null()) {
         osal::gpu_free(&mut b.mem);
     }
-    c.objs().buffers[h as usize] = zeroed_buffer();
+    buffer_table::free(c.group, h);
 }
 
 /// The deleted name `h` is bound again while an object still holds its
@@ -616,14 +614,12 @@ fn free_buffer_storage(c: &mut GlContext, h: GLuint) {
 /// With no free slot the orphan is freed and the holders lose it, as
 /// glBindTexture does with a texture orphan.
 fn move_orphan(c: &mut GlContext, h: GLuint) {
-    /* a free slot no far name borrows (names.rs) */
-    let free = (1..MAX_BUFFERS as GLuint)
-        .rev()
-        .find(|&s| !c.objs_ref().buffers[s as usize].used && names::name_of(c, Kind::Buffer, s) == s);
+    /* a free slot no far name borrows (names.rs), whose record is at hand:
+     * an orphan takes no heap chunk of its own */
+    let free = buffer_table::highest_free_at_hand(c.group, |s| names::name_of(c, Kind::Buffer, s) == s);
     let to = match free {
         Some(to) => {
-            let objs = c.objs();
-            objs.buffers[to as usize] = core::mem::replace(&mut objs.buffers[h as usize], zeroed_buffer());
+            buffer_table::move_record(c.group, h, to);
             retired_moved(c.group, h, to);
             to
         }
@@ -639,7 +635,7 @@ fn move_orphan(c: &mut GlContext, h: GLuint) {
 
 /// The last transform feedback object holding a deleted buffer let go of it.
 pub(super) fn free_orphan(c: &mut GlContext, h: GLuint) {
-    if c.objs().buffers.get(h as usize).is_some_and(|b| b.used) {
+    if c.buffer(h).is_some() {
         free_buffer_storage(c, h);
     }
 }
@@ -685,7 +681,7 @@ pub(super) fn buffer_parameter(c: &mut GlContext, target: GLenum, pname: GLenum,
         c.set_error(GL_INVALID_OPERATION, func);
         return None;
     };
-    let b = &c.objs_ref().buffers[i];
+    let b = rec(c, i);
     Some(match pname {
         GL_BUFFER_SIZE => b.size as i64,
         GL_BUFFER_USAGE => (if b.usage != 0 { b.usage } else { GL_STATIC_DRAW }) as i64,
@@ -797,7 +793,7 @@ fn buffer_pointer(c: &mut GlContext, target: GLenum, pname: GLenum, params: *mut
         c.set_error(GL_INVALID_OPERATION, func);
         return;
     };
-    let mapped = c.objs().buffers[i].mapped;
+    let mapped = rec(c, i).mapped;
     // SAFETY: non-null (checked above), room for one pointer, any alignment.
     unsafe { params.write_unaligned(mapped) };
 }
@@ -822,15 +818,15 @@ pub unsafe extern "C" fn glCopyBufferSubData(
         c.set_error(GL_INVALID_OPERATION, "glCopyBufferSubData");
         return;
     };
-    if !c.objs().buffers[ri].mapped.is_null() || !c.objs().buffers[wi].mapped.is_null() {
+    if !rec(c, ri).mapped.is_null() || !rec(c, wi).mapped.is_null() {
         c.set_error(GL_INVALID_OPERATION, "glCopyBufferSubData");
         return;
     }
     if readOffset < 0
         || writeOffset < 0
         || size < 0
-        || readOffset.saturating_add(size) > c.objs().buffers[ri].size
-        || writeOffset.saturating_add(size) > c.objs().buffers[wi].size
+        || readOffset.saturating_add(size) > rec(c, ri).size
+        || writeOffset.saturating_add(size) > rec(c, wi).size
     {
         c.set_error(GL_INVALID_VALUE, "glCopyBufferSubData");
         return;
@@ -853,7 +849,7 @@ pub unsafe extern "C" fn glCopyBufferSubData(
         return;
     }
     note_write(c.group, wi as GLuint, writeOffset as usize, (writeOffset + size) as usize);
-    let (src, dst) = (c.objs().buffers[ri].mem.cpu, c.objs().buffers[wi].mem.cpu);
+    let (src, dst) = (rec(c, ri).mem.cpu, rec(c, wi).mem.cpu);
     if !src.is_null() && !dst.is_null() {
         // SAFETY: both ranges lie inside their allocation (checked above);
         // they are in different buffers unless they do not overlap.
@@ -875,12 +871,12 @@ pub unsafe extern "C" fn glCopyBufferSubData(
     while done < total {
         let n = (total - done).min(tmp.len());
         let (r, w) = (readOffset as usize + done, writeOffset as usize + done);
-        let mut src_mem = c.objs().buffers[ri].mem;
+        let mut src_mem = rec(c, ri).mem;
         // SAFETY: `tmp` holds `n` bytes; both ranges lie inside their
         // allocation (checked above).
         let ok = unsafe {
             gpu_read(&mut src_mem, r, tmp.as_mut_ptr() as *mut c_void, n) == 0
-                && gpu_write(&mut c.objs().buffers[wi].mem, w, tmp.as_ptr() as *const c_void, n) == 0
+                && gpu_write(&mut rec(c, wi).mem, w, tmp.as_ptr() as *const c_void, n) == 0
         };
         if !ok {
             c.set_error(GL_OUT_OF_MEMORY, "glCopyBufferSubData");
@@ -1152,14 +1148,14 @@ unsafe fn map_range(
         c.set_error(GL_INVALID_ENUM, func);
         return core::ptr::null_mut();
     };
-    let Some(i) = bound.filter(|&i| !c.objs().buffers[i].mem.impl_.is_null()) else {
+    let Some(i) = bound.filter(|&i| !rec(c, i).mem.impl_.is_null()) else {
         c.set_error(GL_INVALID_OPERATION, func);
         return core::ptr::null_mut();
     };
     /* ES 3.0 2.10.3. GL_INVALID_VALUE: a negative offset or length, a range
      * that leaves the buffer (checked without the sum, which can wrap),
      * access bits that are not defined. */
-    if offset < 0 || length < 0 || offset > c.objs().buffers[i].size || length > c.objs().buffers[i].size - offset {
+    if offset < 0 || length < 0 || offset > rec(c, i).size || length > rec(c, i).size - offset {
         c.set_error(GL_INVALID_VALUE, func);
         return core::ptr::null_mut();
     }
@@ -1180,18 +1176,18 @@ unsafe fn map_range(
         || (access & GL_MAP_READ_BIT != 0
             && access & (GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_UNSYNCHRONIZED_BIT) != 0)
         || (access & GL_MAP_FLUSH_EXPLICIT_BIT != 0 && access & GL_MAP_WRITE_BIT == 0);
-    if length == 0 || !c.objs().buffers[i].mapped.is_null() || bad_access {
+    if length == 0 || !rec(c, i).mapped.is_null() || bad_access {
         c.set_error(GL_INVALID_OPERATION, func);
         return core::ptr::null_mut();
     }
-    if c.objs().buffers[i].mem.cpu.is_null() {
+    if rec(c, i).mem.cpu.is_null() {
         /* no CPU view of GPU memory on this platform: nothing to hand out */
         c.set_error(GL_OUT_OF_MEMORY, func);
         return core::ptr::null_mut();
     }
-    if access & GL_MAP_WRITE_BIT != 0 && backend::kick_pending(c.objs().buffers[i].last_use) {
+    if access & GL_MAP_WRITE_BIT != 0 && backend::kick_pending(rec(c, i).last_use) {
         let (group, h) = (c.group, i as GLuint);
-        let bytes = c.objs().buffers[i].size as usize;
+        let bytes = rec(c, i).size as usize;
         /* new pages hold what the pool held before: whatever of them the
          * caller does not get carried over must not show (see
          * clear_storage). A retired storage holds this buffer's own bytes,
@@ -1210,7 +1206,7 @@ unsafe fn map_range(
             }
         };
         let from_pool = dirty.is_none();
-        let b = &mut c.objs().buffers[i];
+        let b = rec(c, i);
         if access & GL_MAP_INVALIDATE_BUFFER_BIT != 0 {
             /* the contents are undefined after INVALIDATE_BUFFER */
             if from_pool {
@@ -1250,13 +1246,13 @@ unsafe fn map_range(
         /* the caller may write anywhere in the mapping; INVALIDATE_BUFFER
          * leaves the rest of the store undefined too */
         let (lo, hi) = if access & GL_MAP_INVALIDATE_BUFFER_BIT != 0 {
-            (0, c.objs().buffers[i].size as usize)
+            (0, rec(c, i).size as usize)
         } else {
             (offset as usize, (offset + length) as usize)
         };
         note_write(c.group, i as GLuint, lo, hi);
     }
-    let b = &mut c.objs().buffers[i];
+    let b = rec(c, i);
     // SAFETY: offset + length <= the buffer's size (checked above), inside the CPU mapping.
     let mapped = (b.mem.cpu as *mut u8).add(offset as usize) as *mut c_void;
     if access & GL_MAP_READ_BIT != 0 {
@@ -1313,7 +1309,7 @@ pub unsafe extern "C" fn glMapBufferOES(target: GLenum, access: GLenum) -> *mut 
         return core::ptr::null_mut();
     }
     let size = match bound_buffer_for_target(c, target) {
-        Ok(Some(i)) => c.objs().buffers[i].size,
+        Ok(Some(i)) => rec(c, i).size,
         _ => 0, /* nothing bound: map_range sets GL_INVALID_OPERATION */
     };
     map_range(c, target, 0, size, GL_MAP_WRITE_BIT, FUNC)
@@ -1349,20 +1345,19 @@ pub unsafe extern "C" fn glFlushMappedBufferRange(target: GLenum, offset: GLintp
         c.set_error(GL_INVALID_ENUM, "glFlushMappedBufferRange");
         return;
     };
-    let Some(i) = bound.filter(|&i| {
-        !c.objs().buffers[i].mapped.is_null() && c.objs().buffers[i].map_access & GL_MAP_FLUSH_EXPLICIT_BIT != 0
-    }) else {
+    let Some(i) =
+        bound.filter(|&i| !rec(c, i).mapped.is_null() && rec(c, i).map_access & GL_MAP_FLUSH_EXPLICIT_BIT != 0)
+    else {
         c.set_error(GL_INVALID_OPERATION, "glFlushMappedBufferRange");
         return;
     };
-    if offset < 0 || length < 0 || offset > c.objs().buffers[i].map_len || length > c.objs().buffers[i].map_len - offset
-    {
+    if offset < 0 || length < 0 || offset > rec(c, i).map_len || length > rec(c, i).map_len - offset {
         c.set_error(GL_INVALID_VALUE, "glFlushMappedBufferRange");
         return;
     }
     if length != 0 {
         // SAFETY: offset + length <= the mapped length (checked above), inside the CPU mapping.
-        osal::cache_flush((c.objs().buffers[i].mapped as *mut u8).add(offset as usize) as *mut c_void, length as usize);
+        osal::cache_flush((rec(c, i).mapped as *mut u8).add(offset as usize) as *mut c_void, length as usize);
     }
 }
 
@@ -1379,11 +1374,11 @@ fn unmap_target(c: &mut GlContext, target: GLenum, func: &'static str) -> GLbool
         c.set_error(GL_INVALID_ENUM, func);
         return GL_FALSE_B;
     };
-    let Some(i) = bound.filter(|&i| !c.objs().buffers[i].mapped.is_null()) else {
+    let Some(i) = bound.filter(|&i| !rec(c, i).mapped.is_null()) else {
         c.set_error(GL_INVALID_OPERATION, func);
         return GL_FALSE_B;
     };
-    unmap_buffer(&mut c.objs().buffers[i]);
+    unmap_buffer(rec(c, i));
     GL_TRUE_B
 }
 
@@ -1404,6 +1399,7 @@ pub(crate) fn reset_for_tests() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gl::context::MAX_BUFFERS;
     use crate::testutil::{CacheOp, MemEvent, TestGl, HEAP_DATA};
     use std::string::String;
     use std::vec::Vec;
@@ -1441,13 +1437,13 @@ mod tests {
 
     /// The buffer's storage as the "GPU" sees it.
     fn contents(gl: &TestGl, h: GLuint) -> Vec<u8> {
-        let b = &gl.ctx().objs_ref().buffers[h as usize];
+        let b = gl.ctx().buffer_record(h).unwrap();
         gl.gpu_bytes(b.mem.gpu, b.size as usize)
     }
 
     /// Mark the buffer as read by kick `id`, still running.
     fn make_busy(gl: &TestGl, h: GLuint, id: u32) {
-        gl.ctx().objs().buffers[h as usize].last_use = id;
+        gl.ctx().buffer_record(h).unwrap().last_use = id;
         gl.set_kick_pending(id, true);
     }
 
@@ -1553,7 +1549,7 @@ mod tests {
             assert_eq!(gl.error(), GL_INVALID_ENUM, "not a pointer query");
             glUnmapBuffer(GL_ARRAY_BUFFER);
         }
-        assert_eq!(gl.ctx().objs().buffers[h as usize].mapped, core::ptr::null_mut());
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().mapped, core::ptr::null_mut());
     }
 
     #[cfg(not(feature = "report-es2"))]
@@ -1561,7 +1557,7 @@ mod tests {
     fn a_pixel_transfer_takes_its_pointer_as_an_offset_into_a_bound_buffer() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_PIXEL_UNPACK_BUFFER, &[0; 64]);
-        let base = gl.ctx().objs().buffers[h as usize].mem.cpu;
+        let base = gl.ctx().buffer_record(h).unwrap().mem.cpu;
         let c = gl.ctx();
         assert_eq!(
             pixel_buffer_resolve(c, false, 16 as *const c_void, 8, "test"),
@@ -1659,35 +1655,150 @@ mod tests {
         }
         assert_eq!(name, 77);
         assert_eq!(gl.error(), GL_NO_ERROR);
-        assert!(gl.ctx().objs().buffers.iter().all(|b| !b.used));
+        assert_eq!(buffer_table::live_slots(gl.ctx().group).count(), 0);
     }
 
+    /// Past the last name glGenBuffers writes 0 for each name it could not
+    /// make and raises GL_OUT_OF_MEMORY; the names it made are valid, the
+    /// lowest first, past `GlObjects::buffers` too.
     #[test]
     fn gen_runs_out_of_names_with_out_of_memory() {
         let gl = TestGl::new(8, 8);
-        let mut names = std::vec![0 as GLuint; MAX_BUFFERS + 1];
+        let mut names = std::vec![0 as GLuint; MAX_BUFFER_NAMES + 1];
         // SAFETY: room for every name asked for.
         unsafe { glGenBuffers(names.len() as GLsizei, names.as_mut_ptr()) };
         assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-        /* name 0 is never handed out, so the table yields MAX_BUFFERS - 1 names */
-        let (made, rest) = names.split_at(MAX_BUFFERS - 1);
-        assert!(made.iter().all(|&h| h != 0 && (h as usize) < MAX_BUFFERS));
+        /* name 0 is never handed out, so MAX_BUFFER_NAMES - 1 names exist */
+        let (made, rest) = names.split_at(MAX_BUFFER_NAMES - 1);
+        assert!(made.iter().enumerate().all(|(i, &h)| h == i as GLuint + 1), "lowest names first");
         assert_eq!(rest, [0, 0], "names that could not be made are 0");
 
-        /* deleting one makes exactly one name available again */
-        let victim = made[100];
-        let mut again = [0; 2];
-        // SAFETY: valid name arrays.
+        /* deleting one makes exactly that name available again, in the
+         * context's table and on the heap alike */
+        for victim in [made[100], made[9000]] {
+            let mut again = [0; 2];
+            // SAFETY: valid name arrays.
+            unsafe {
+                glDeleteBuffers(1, &victim);
+                glGenBuffers(1, again.as_mut_ptr());
+            }
+            assert_eq!(gl.error(), GL_NO_ERROR);
+            assert_eq!(again[0], victim);
+            // SAFETY: room for one name.
+            unsafe { glGenBuffers(1, &mut again[1]) };
+            assert_eq!(again[1], 0);
+            assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
+        }
+    }
+
+    /// A name past `GlObjects::buffers` that is deleted gives its storage
+    /// back and is the next one made, as a new buffer: no storage, no data,
+    /// not a buffer object until it is bound.
+    #[test]
+    fn a_deleted_heap_name_is_reused_as_a_new_buffer() {
+        let gl = TestGl::new(8, 8);
+        let mut names = std::vec![0 as GLuint; 2 * MAX_BUFFERS];
+        // SAFETY: room for every name.
+        unsafe { glGenBuffers(names.len() as GLsizei, names.as_mut_ptr()) };
+        let h = names[MAX_BUFFERS + 100];
+        assert!(h as usize > MAX_BUFFERS);
+        // SAFETY: plain GL calls; 8 bytes of data.
         unsafe {
-            glDeleteBuffers(1, &victim);
-            glGenBuffers(1, again.as_mut_ptr());
+            glBindBuffer(GL_ARRAY_BUFFER, h);
+            glBufferData(GL_ARRAY_BUFFER, 8, [5u8; 8].as_ptr().cast(), GL_STATIC_DRAW);
+        }
+        let gpu = gl.ctx().buffer(h).unwrap().mem.gpu;
+        gl.mem_events();
+        // SAFETY: one valid name.
+        unsafe { glDeleteBuffers(1, &h) };
+        assert_eq!(gl.mem_events(), [MemEvent::Free { gpu }]);
+        assert_eq!(gl.ctx().bound_array_buffer, 0);
+        // SAFETY: plain GL call.
+        unsafe { assert_eq!(glIsBuffer(h), GL_FALSE_B) };
+        assert_eq!(gen1(), h, "the lowest free name");
+        let b = gl.ctx().buffer(h).unwrap();
+        assert!(b.mem.impl_.is_null() && b.size == 0 && b.target == 0, "a new buffer");
+        // SAFETY: plain GL calls.
+        unsafe {
+            assert_eq!(glIsBuffer(h), GL_FALSE_B, "not a buffer object until bound");
+            glBindBuffer(GL_ARRAY_BUFFER, h);
+            assert_eq!(glIsBuffer(h), GL_TRUE_B);
         }
         assert_eq!(gl.error(), GL_NO_ERROR);
-        assert_eq!(again[0], victim);
-        // SAFETY: room for one name.
-        unsafe { glGenBuffers(1, &mut again[1]) };
-        assert_eq!(again[1], 0);
-        assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
+    }
+
+    /// Binding a name nobody generated creates the buffer (ES 2.0 2.9), a
+    /// name past `GlObjects::buffers` too: its heap chunk is taken then.
+    #[test]
+    fn binding_an_ungenerated_heap_name_creates_the_buffer() {
+        let gl = TestGl::new(8, 8);
+        let h = 3000;
+        assert_eq!(buffer_table::heap_chunks(gl.ctx().group), 0);
+        // SAFETY: plain GL calls.
+        unsafe {
+            assert_eq!(glIsBuffer(h), GL_FALSE_B);
+            glBindBuffer(GL_ARRAY_BUFFER, h);
+            assert_eq!(glIsBuffer(h), GL_TRUE_B);
+            glBufferData(GL_ARRAY_BUFFER, 4, [1u8, 2, 3, 4].as_ptr().cast(), GL_STATIC_DRAW);
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert_eq!(gl.ctx().bound_array_buffer, h, "the name is its own slot, not a far name");
+        assert_eq!(buffer_table::heap_chunks(gl.ctx().group), 1);
+        assert_eq!(contents(&gl, h), [1, 2, 3, 4]);
+        assert_eq!(gen1(), 1, "glGenBuffers still hands out the lowest name");
+    }
+
+    /// A deleted buffer past `GlObjects::buffers` that an unbound vertex
+    /// array still attaches keeps its storage (ES 3.0 D.1.2); its name bound
+    /// again is a new buffer, the orphan moves to a free slot whose record is
+    /// at hand, and deleting the array frees it.
+    #[test]
+    fn a_heap_buffer_lives_on_for_the_vertex_array_that_attaches_it() {
+        use crate::gl::vao::{glBindVertexArray, glDeleteVertexArrays, glGenVertexArrays};
+        use crate::gl::vertex::glVertexAttribPointer;
+        let gl = TestGl::new(8, 8);
+        let mut names = std::vec![0 as GLuint; MAX_BUFFERS + 64];
+        let mut v = 0;
+        // SAFETY: room for every name; plain GL calls; 16 bytes of data.
+        unsafe {
+            glGenBuffers(names.len() as GLsizei, names.as_mut_ptr());
+            glGenVertexArrays(1, &mut v);
+        }
+        let h = names[names.len() - 1];
+        assert!(h as usize > MAX_BUFFERS);
+        let chunks = buffer_table::heap_chunks(gl.ctx().group);
+        // SAFETY: as above.
+        unsafe {
+            glBindBuffer(GL_ARRAY_BUFFER, h);
+            glBufferData(GL_ARRAY_BUFFER, 16, [3u8; 16].as_ptr().cast(), GL_STATIC_DRAW);
+            glBindVertexArray(v);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, core::ptr::null());
+            glBindVertexArray(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+        }
+        let (gpu, allocs) = (gl.ctx().buffer(h).unwrap().mem.gpu, gl.live_allocs());
+        // SAFETY: plain GL calls.
+        unsafe {
+            glDeleteBuffers(1, &h);
+            assert_eq!(gl.live_allocs(), allocs, "kept for the array");
+            assert_eq!(glIsBuffer(h), GL_FALSE_B);
+            glBindBuffer(GL_ARRAY_BUFFER, h); /* a new buffer under the old name */
+        }
+        assert!(gl.ctx().buffer(h).unwrap().mem.impl_.is_null(), "the new buffer has no storage");
+        assert_eq!(buffer_table::heap_chunks(gl.ctx().group), chunks, "the orphan took no chunk");
+        // SAFETY: plain GL calls.
+        unsafe { glBindVertexArray(v) };
+        let moved = gl.ctx().attribs[0].buffer;
+        assert!(moved != h && moved != 0, "the array follows its orphan");
+        assert_eq!(gl.ctx().buffer_record(moved).unwrap().mem.gpu, gpu);
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindVertexArray(0);
+            glDeleteVertexArrays(1, &v);
+        }
+        assert_eq!(gl.live_allocs(), allocs - 1, "the last holder let go");
+        assert!(gl.ctx().buffer(moved).is_none());
+        assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
     #[test]
@@ -1714,6 +1825,7 @@ mod tests {
             assert_eq!(glIsBuffer(0), GL_FALSE_B);
             assert_eq!(glIsBuffer(h + 1), GL_FALSE_B);
             assert_eq!(glIsBuffer(MAX_BUFFERS as GLuint), GL_FALSE_B);
+            assert_eq!(glIsBuffer(MAX_BUFFER_NAMES as GLuint), GL_FALSE_B);
             assert_eq!(glIsBuffer(GLuint::MAX), GL_FALSE_B);
             glDeleteBuffers(1, &h);
             assert_eq!(glIsBuffer(h), GL_FALSE_B);
@@ -1733,7 +1845,7 @@ mod tests {
         let c = gl.ctx();
         assert_eq!((c.bound_array_buffer, c.bound_element_buffer), (a, e));
         assert_eq!(
-            (c.objs().buffers[a as usize].target, c.objs().buffers[e as usize].target),
+            (c.buffer_record(a).unwrap().target, c.buffer_record(e).unwrap().target),
             (GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER)
         );
         // SAFETY: plain GL calls.
@@ -1769,20 +1881,23 @@ mod tests {
     }
 
     #[test]
-    fn bind_name_beyond_the_table_is_a_far_name_in_its_own_slot() {
+    fn bind_name_beyond_the_names_is_a_far_name_in_its_own_slot() {
         /* ES 2.0 binds names nobody generated (gl/names.rs): the first name
-         * past the pool borrows the top free slot, not the generated one */
+         * past the names borrows the top free slot whose record is at hand
+         * (the top of GlObjects::buffers while no heap chunk is taken), not
+         * the generated one */
         let gl = TestGl::new(8, 8);
         let h = gen1();
         // SAFETY: plain GL calls.
         unsafe {
             glBindBuffer(GL_ARRAY_BUFFER, h);
-            glBindBuffer(GL_ARRAY_BUFFER, MAX_BUFFERS as GLuint);
+            glBindBuffer(GL_ARRAY_BUFFER, MAX_BUFFER_NAMES as GLuint);
             assert_eq!(gl.error(), GL_NO_ERROR);
-            assert_eq!(glIsBuffer(MAX_BUFFERS as GLuint), GL_TRUE_B);
+            assert_eq!(glIsBuffer(MAX_BUFFER_NAMES as GLuint), GL_TRUE_B);
         }
         assert_eq!(gl.ctx().bound_array_buffer, (MAX_BUFFERS - 1) as GLuint);
-        assert!(gl.ctx().objs().buffers[h as usize].used, "the generated buffer is untouched");
+        assert_eq!(buffer_table::heap_chunks(gl.ctx().group), 0, "a far name takes no heap chunk");
+        assert!(gl.ctx().buffer_record(h).unwrap().used, "the generated buffer is untouched");
     }
 
     #[test]
@@ -1791,7 +1906,7 @@ mod tests {
         let h = buffer_with(GL_ARRAY_BUFFER, &[1, 2, 3, 4]);
         // SAFETY: plain GL calls.
         unsafe { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, h) };
-        let gpu = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let gpu = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         let live = gl.live_allocs();
         gl.mem_events();
         // SAFETY: one valid name.
@@ -1800,7 +1915,7 @@ mod tests {
         assert_eq!(gl.live_allocs(), live - 1);
         let c = gl.ctx();
         assert_eq!((c.bound_array_buffer, c.bound_element_buffer), (0, 0), "bindings revert to 0");
-        assert!(!c.objs().buffers[h as usize].used);
+        assert!(!c.buffer_record(h).unwrap().used);
         assert_eq!(gl.error(), GL_NO_ERROR);
         assert_eq!(gen1(), h, "the name is free again");
     }
@@ -1821,9 +1936,9 @@ mod tests {
     fn delete_ignores_zero_unknown_and_repeated_names() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[9; 16]);
-        let names = [0, h, h, 300, MAX_BUFFERS as GLuint, GLuint::MAX];
+        let names = [0, h, h, 300, MAX_BUFFERS as GLuint, MAX_BUFFER_NAMES as GLuint, GLuint::MAX];
         gl.mem_events();
-        // SAFETY: `names` holds the six names passed.
+        // SAFETY: `names` holds the seven names passed.
         unsafe { glDeleteBuffers(names.len() as GLsizei, names.as_ptr()) };
         assert_eq!(gl.error(), GL_NO_ERROR);
         assert_eq!(gl.mem_events().len(), 1, "freed exactly once");
@@ -1840,7 +1955,7 @@ mod tests {
             glDeleteBuffers(1, core::ptr::null());
         }
         assert_eq!(gl.error(), GL_NO_ERROR);
-        assert!(gl.ctx().objs().buffers[h as usize].used);
+        assert!(gl.ctx().buffer_record(h).unwrap().used);
     }
 
     #[test]
@@ -1861,7 +1976,7 @@ mod tests {
         let data: Vec<u8> = (0..23).collect();
         gl.mem_events();
         let h = buffer_with(GL_ARRAY_BUFFER, &data);
-        let gpu = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let gpu = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_eq!(gl.mem_events(), [MemEvent::Alloc { heap: HEAP_DATA, size: 23, gpu }]);
         assert_eq!(gl.gpu_bytes(gpu, 23), data);
         assert_eq!(param(GL_ARRAY_BUFFER, GL_BUFFER_SIZE), 23);
@@ -1889,7 +2004,7 @@ mod tests {
             glBufferData(GL_ARRAY_BUFFER, 64, core::ptr::null(), GL_DYNAMIC_DRAW);
         }
         assert_eq!(gl.error(), GL_NO_ERROR);
-        let b = &gl.ctx().objs_ref().buffers[h as usize];
+        let b = gl.ctx().buffer_record(h).unwrap();
         assert_eq!((b.size, b.mem.size), (64, 64));
         assert_ne!(b.mem.gpu, 0);
         assert_eq!(param(GL_ARRAY_BUFFER, GL_BUFFER_SIZE), 64);
@@ -1920,7 +2035,7 @@ mod tests {
         assert_eq!(gl.error(), GL_NO_ERROR);
         assert!(gl.mem_events().is_empty());
         assert_eq!(param(GL_ARRAY_BUFFER, GL_BUFFER_SIZE), 0);
-        assert!(gl.ctx().objs().buffers[h as usize].mem.impl_.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mem.impl_.is_null());
     }
 
     #[test]
@@ -1986,12 +2101,12 @@ mod tests {
     fn buffer_data_smaller_reuses_the_allocation() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[1; 32]);
-        let gpu = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let gpu = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         gl.mem_events();
         // SAFETY: valid data pointer.
         unsafe { glBufferData(GL_ARRAY_BUFFER, 4, [2u8; 4].as_ptr() as *const c_void, GL_STATIC_DRAW) };
         assert!(gl.mem_events().is_empty());
-        assert_eq!(gl.ctx().objs().buffers[h as usize].mem.gpu, gpu);
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().mem.gpu, gpu);
         assert_eq!(param(GL_ARRAY_BUFFER, GL_BUFFER_SIZE), 4, "the GL size shrinks all the same");
         assert_eq!(contents(&gl, h), [2; 4]);
         /* and the GL size, not the allocation, bounds glBufferSubData */
@@ -2003,12 +2118,12 @@ mod tests {
     fn buffer_data_larger_frees_and_reallocates() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[1; 8]);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         gl.mem_events();
         let data: Vec<u8> = (100..150).collect();
         // SAFETY: `data` holds the 50 bytes named.
         unsafe { glBufferData(GL_ARRAY_BUFFER, 50, data.as_ptr() as *const c_void, GL_STATIC_DRAW) };
-        let new = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let new = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_eq!(
             gl.mem_events(),
             [MemEvent::Free { gpu: old }, MemEvent::Alloc { heap: HEAP_DATA, size: 50, gpu: new }]
@@ -2021,12 +2136,12 @@ mod tests {
     fn buffer_data_gets_fresh_pages_while_a_kick_still_reads_the_old_ones() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[1; 8]);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         make_busy(&gl, h, 7);
         gl.mem_events();
         // SAFETY: valid data pointer.
         unsafe { glBufferData(GL_ARRAY_BUFFER, 8, [2u8; 8].as_ptr() as *const c_void, GL_STATIC_DRAW) };
-        let new = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let new = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_ne!(new, old, "same size, but the in-flight frame keeps its bytes");
         assert_eq!(
             gl.mem_events(),
@@ -2060,7 +2175,7 @@ mod tests {
         }
         assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
         assert_eq!(param(GL_ARRAY_BUFFER, GL_BUFFER_SIZE), 0);
-        assert!(gl.ctx().objs().buffers[h as usize].mem.impl_.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mem.impl_.is_null());
         /* the buffer is still usable afterwards */
         // SAFETY: valid data pointer.
         unsafe { glBufferData(GL_ARRAY_BUFFER, 2, [3u8; 2].as_ptr() as *const c_void, GL_STATIC_DRAW) };
@@ -2078,7 +2193,7 @@ mod tests {
         unsafe { glBufferData(GL_ARRAY_BUFFER, 4096, core::ptr::null(), GL_STATIC_DRAW) };
         assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
         assert_eq!(gl.live_allocs(), live - 1);
-        let b = &gl.ctx().objs_ref().buffers[h as usize];
+        let b = gl.ctx().buffer_record(h).unwrap();
         assert_eq!((b.size, b.mem.gpu, b.mem.size), (0, 0, 0));
         sub_data(GL_ARRAY_BUFFER, 0, &[1]);
         assert_eq!(gl.error(), GL_INVALID_OPERATION);
@@ -2156,13 +2271,13 @@ mod tests {
         let gl = TestGl::new(8, 8);
         let data: Vec<u8> = (0..600).map(|i| (i % 251) as u8).collect();
         let h = buffer_with(GL_ARRAY_BUFFER, &data);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         make_busy(&gl, h, 3);
         gl.mem_events();
 
         sub_data(GL_ARRAY_BUFFER, 10, &[0xEE; 5]);
         assert_eq!(gl.error(), GL_NO_ERROR);
-        let new = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let new = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_ne!(new, old);
         /* the old storage is retired for the next busy write, not freed */
         assert_eq!(gl.mem_events(), [MemEvent::Alloc { heap: HEAP_DATA, size: 600, gpu: new }]);
@@ -2172,7 +2287,7 @@ mod tests {
          * see sub_data_copy_on_write_flushes_the_carried_bytes */
         assert_eq!(gl.cpu_view(new, 600), want, "the untouched bytes moved with the buffer");
         assert_eq!(gl.gpu_bytes(new + 10, 5), [0xEE; 5]);
-        assert_eq!(gl.ctx().objs().buffers[h as usize].last_use, 0, "the fresh pages are not in use");
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().last_use, 0, "the fresh pages are not in use");
 
         /* the next update goes in place */
         sub_data(GL_ARRAY_BUFFER, 0, &[1]);
@@ -2189,7 +2304,7 @@ mod tests {
         let mut want = data.clone();
         want[10..15].fill(0xEE);
         assert_eq!(contents(&gl, h), want, "what the GPU reads");
-        let new = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let new = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_eq!(gl.unflushed(new, 600), None);
     }
 
@@ -2197,12 +2312,12 @@ mod tests {
     fn sub_data_copy_on_write_allocation_failure_is_out_of_memory() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[4; 8]);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         make_busy(&gl, h, 3);
         gl.fail_alloc_in(1);
         sub_data(GL_ARRAY_BUFFER, 0, &[9; 8]);
         assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-        assert_eq!(gl.ctx().objs().buffers[h as usize].mem.gpu, old);
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().mem.gpu, old);
         assert_eq!(contents(&gl, h), [4; 8], "the frame in flight still sees its data");
     }
 
@@ -2213,7 +2328,7 @@ mod tests {
         let verts: [f32; 12] = [-1.0, -1.0, 0.0, 1.0, 1.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0];
         let bytes: Vec<u8> = verts.iter().flat_map(|f| f.to_ne_bytes()).collect();
         let h = buffer_with(GL_ARRAY_BUFFER, &bytes);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         // SAFETY: plain GL calls; the attribute reads the bound buffer.
         unsafe {
             use crate::gl::{draw::*, program::*, state::*, vertex::*};
@@ -2230,12 +2345,12 @@ mod tests {
         let draws = gl.draws();
         assert_eq!(draws.len(), 1);
         assert_eq!(draws[0].draw.attribs[0].buffer_gpu, old, "fetched in place");
-        assert_eq!(gl.ctx().objs().buffers[h as usize].last_use, 1);
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().last_use, 1);
 
         /* while that kick runs, an update must not touch the bytes it reads */
         gl.set_kick_pending(1, true);
         sub_data(GL_ARRAY_BUFFER, 0, &[0; 4]);
-        assert_ne!(gl.ctx().objs().buffers[h as usize].mem.gpu, old);
+        assert_ne!(gl.ctx().buffer_record(h).unwrap().mem.gpu, old);
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
@@ -2310,13 +2425,13 @@ mod tests {
         let access = GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT;
         // SAFETY: plain GL calls.
         let p = unsafe { glMapBufferRange(GL_ARRAY_BUFFER, 4, 12, access) };
-        let b = &gl.ctx().objs_ref().buffers[h as usize];
+        let b = gl.ctx().buffer_record(h).unwrap();
         assert_eq!(b.mapped, p);
         assert_eq!(p as usize, b.mem.cpu as usize + 4);
         assert_eq!((b.map_off, b.map_len, b.map_access), (4, 12, access));
         // SAFETY: plain GL calls.
         unsafe { glUnmapBuffer(GL_ARRAY_BUFFER) };
-        let b = &gl.ctx().objs_ref().buffers[h as usize];
+        let b = gl.ctx().buffer_record(h).unwrap();
         assert!(b.mapped.is_null());
         assert_eq!((b.map_off, b.map_len, b.map_access), (0, 0, 0));
     }
@@ -2331,7 +2446,7 @@ mod tests {
             assert!(p.is_null(), "offset {off} length {len}");
             assert_eq!(gl.error(), GL_INVALID_VALUE, "offset {off} length {len}");
         }
-        assert!(gl.ctx().objs().buffers[h as usize].mapped.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null());
     }
 
     #[test]
@@ -2374,7 +2489,7 @@ mod tests {
         // SAFETY: plain GL calls.
         unsafe { assert!(glMapBufferRange(GL_ARRAY_BUFFER, 0, 8, GL_MAP_UNSYNCHRONIZED_BIT).is_null()) };
         assert_ne!(gl.error(), GL_NO_ERROR);
-        assert!(gl.ctx().objs().buffers[h as usize].mapped.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null());
     }
 
     #[test]
@@ -2403,7 +2518,7 @@ mod tests {
     fn map_for_write_copies_on_write_while_a_kick_reads_the_buffer() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         make_busy(&gl, h, 5);
         gl.mem_events();
         // SAFETY: the mapping is valid for the 2 bytes asked for until glUnmapBuffer.
@@ -2413,12 +2528,12 @@ mod tests {
             *p = 0x77;
             glUnmapBuffer(GL_ARRAY_BUFFER);
         }
-        let new = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let new = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_ne!(new, old);
         /* the old storage is kept for a later map, not freed */
         assert_eq!(gl.mem_events(), [MemEvent::Alloc { heap: HEAP_DATA, size: 8, gpu: new }]);
         assert_eq!(contents(&gl, h), [1, 2, 3, 4, 5, 6, 0x77, 8]);
-        assert_eq!(gl.ctx().objs().buffers[h as usize].last_use, 0);
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().last_use, 0);
         assert_eq!(gl.error(), GL_NO_ERROR);
         // SAFETY: plain GL call.
         unsafe { glDeleteBuffers(1, &h) };
@@ -2433,14 +2548,14 @@ mod tests {
     fn map_with_invalidate_buffer_skips_the_copy() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[9; 8]);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         make_busy(&gl, h, 5);
         // SAFETY: plain GL calls.
         unsafe {
             assert!(!glMapBufferRange(GL_ARRAY_BUFFER, 0, 8, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT).is_null());
             glUnmapBuffer(GL_ARRAY_BUFFER);
         }
-        assert_ne!(gl.ctx().objs().buffers[h as usize].mem.gpu, old);
+        assert_ne!(gl.ctx().buffer_record(h).unwrap().mem.gpu, old);
         /* the contents are undefined: only that nothing was copied is checked */
         assert!(!gl.cache_ops().iter().any(|o| matches!(*o, CacheOp::Invd { gpu, .. } if gpu == old)));
         assert_ne!(contents(&gl, h), [9; 8], "old bytes not carried over");
@@ -2458,7 +2573,7 @@ mod tests {
             glUnmapBuffer(GL_ARRAY_BUFFER);
         }
         assert!(gl.mem_events().is_empty());
-        assert_eq!(gl.ctx().objs().buffers[h as usize].last_use, 5);
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().last_use, 5);
     }
 
     #[test]
@@ -2470,7 +2585,7 @@ mod tests {
         // SAFETY: plain GL calls.
         unsafe { assert!(glMapBufferRange(GL_ARRAY_BUFFER, 0, 8, GL_MAP_WRITE_BIT).is_null()) };
         assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-        assert!(gl.ctx().objs().buffers[h as usize].mapped.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null());
         assert_eq!(contents(&gl, h), [9; 8]);
     }
 
@@ -2541,7 +2656,7 @@ mod tests {
             glBufferData(GL_ARRAY_BUFFER, 4096, core::ptr::null(), GL_STATIC_DRAW);
         }
         assert_eq!(gl.error(), GL_NO_ERROR);
-        assert!(gl.ctx().objs().buffers[h as usize].mapped.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null());
         // SAFETY: plain GL calls.
         unsafe { assert!(!glMapBufferRange(GL_ARRAY_BUFFER, 0, 8, GL_MAP_WRITE_BIT).is_null()) };
         assert_eq!(gl.error(), GL_NO_ERROR);
@@ -2569,7 +2684,7 @@ mod tests {
             glDeleteBuffers(1, &h);
         }
         assert_eq!(gl.live_allocs(), live - 1);
-        assert!(gl.ctx().objs().buffers[h as usize].mapped.is_null(), "the slot is reset for the next owner");
+        assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null(), "the slot is reset for the next owner");
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
@@ -2649,7 +2764,7 @@ mod tests {
             glBufferData(GL_ARRAY_BUFFER, 16, core::ptr::null(), GL_STATIC_DRAW);
         }
         assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-        let b = &gl.ctx().objs_ref().buffers[h as usize];
+        let b = gl.ctx().buffer_record(h).unwrap();
         assert!(b.mem.impl_.is_null() && b.size == 0, "no store rather than one full of pool leftovers");
     }
 
@@ -2722,7 +2837,7 @@ mod tests {
     /* ---- cache maintenance: what the GPU reads is flushed, what the CPU reads is invalidated ---- */
 
     fn gpu_of(gl: &TestGl, h: GLuint) -> u64 {
-        gl.ctx().objs().buffers[h as usize].mem.gpu
+        gl.ctx().buffer_record(h).unwrap().mem.gpu
     }
 
     /// Map `[offset, offset + length)` of the buffer bound to GL_ARRAY_BUFFER.
@@ -2766,7 +2881,7 @@ mod tests {
             glBindBuffer(GL_ARRAY_BUFFER, h);
             glBufferData(GL_ARRAY_BUFFER, 16, core::ptr::null(), GL_STATIC_DRAW);
         }
-        let gpu = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let gpu = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_eq!(gl.cache_ops(), [CacheOp::Flush { gpu, off: 0, len: 16 }]);
         assert_eq!(contents(&gl, h), [0; 16], "no pool leftovers");
         assert_eq!(gl.unflushed(gpu, 16), None);
@@ -2917,7 +3032,7 @@ mod tests {
         assert_ne!(draws[0].draw.attribs[0].buffer_gpu, draws[1].draw.attribs[0].buffer_gpu);
         assert_eq!(gl.gpu_bytes(draws[1].draw.attribs[0].buffer_gpu, 4), 2.0f32.to_ne_bytes());
         assert_eq!(gl.gpu_bytes(draws[0].draw.attribs[0].buffer_gpu, 4), (-1.0f32).to_ne_bytes());
-        assert_eq!(gl.ctx().objs().buffers[h as usize].last_use, 1, "the second draw stamped the fresh pages");
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().last_use, 1, "the second draw stamped the fresh pages");
     }
 
     /* ---- platforms without a CPU view of GPU memory ---- */
@@ -2928,7 +3043,7 @@ mod tests {
         gl.set_cpu_mapping(false);
         let data: Vec<u8> = (10..40).collect();
         let h = buffer_with(GL_ARRAY_BUFFER, &data);
-        assert!(gl.ctx().objs().buffers[h as usize].mem.cpu.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mem.cpu.is_null());
         assert_eq!(contents(&gl, h), data);
         sub_data(GL_ARRAY_BUFFER, 28, &[1, 2]);
         assert_eq!(contents(&gl, h)[26..], [36, 37, 1, 2]);
@@ -2962,7 +3077,7 @@ mod tests {
         make_busy(&gl, h, 3);
         gl.set_cpu_mapping(false); /* the fresh pages are not */
         sub_data(GL_ARRAY_BUFFER, 0, &[0xEE]);
-        assert!(gl.ctx().objs().buffers[h as usize].mem.cpu.is_null());
+        assert!(gl.ctx().buffer_record(h).unwrap().mem.cpu.is_null());
         let mut want = data.clone();
         want[0] = 0xEE;
         assert_eq!(contents(&gl, h), want);
@@ -2977,7 +3092,7 @@ mod tests {
         unsafe {
             assert!(glMapBufferRange(GL_ARRAY_BUFFER, 0, 8, GL_MAP_READ_BIT).is_null());
             assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-            assert!(gl.ctx().objs().buffers[h as usize].mapped.is_null());
+            assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null());
             assert_eq!(glUnmapBuffer(GL_ARRAY_BUFFER), GL_FALSE_B);
         }
         assert_eq!(gl.error(), GL_INVALID_OPERATION);
@@ -3059,8 +3174,8 @@ mod tests {
         unsafe {
             let p = glMapBufferOES(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES) as *mut u8;
             assert!(!p.is_null());
-            assert_eq!(p as usize, gl.ctx().objs_ref().buffers[h as usize].mem.cpu as usize, "offset 0");
-            assert_eq!(gl.ctx().objs_ref().buffers[h as usize].map_len, 8, "the whole store");
+            assert_eq!(p as usize, gl.ctx().buffer_record(h).unwrap().mem.cpu as usize, "offset 0");
+            assert_eq!(gl.ctx().buffer_record(h).unwrap().map_len, 8, "the whole store");
             *p.add(1) = 0xA1;
             *p.add(6) = 0xA6;
             assert_eq!(glUnmapBufferOES(GL_ARRAY_BUFFER), GL_TRUE_B);
@@ -3108,7 +3223,7 @@ mod tests {
                 assert!(glMapBufferOES(target, GL_WRITE_ONLY_OES).is_null(), "target {target:#x}");
                 assert_eq!(gl.error(), GL_INVALID_ENUM, "target {target:#x}");
             }
-            assert!(gl.ctx().objs_ref().buffers[h as usize].mapped.is_null(), "no error maps");
+            assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null(), "no error maps");
             assert!(!glMapBufferOES(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES).is_null());
             assert!(glMapBufferOES(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES).is_null());
             assert_eq!(gl.error(), GL_INVALID_OPERATION, "mapped twice");
@@ -3191,7 +3306,7 @@ mod tests {
     fn oes_map_copies_on_write_while_a_kick_reads_the_buffer() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        let old = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let old = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         make_busy(&gl, h, 5);
         gl.mem_events();
         // SAFETY: the mapping covers the 8-byte store until glUnmapBufferOES.
@@ -3201,7 +3316,7 @@ mod tests {
             *p.add(2) = 0x33;
             glUnmapBufferOES(GL_ARRAY_BUFFER);
         }
-        let new = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let new = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         assert_ne!(new, old, "the kick still reads the old pages");
         /* the old storage is kept for a later map, not freed */
         assert_eq!(gl.mem_events(), [MemEvent::Alloc { heap: HEAP_DATA, size: 8, gpu: new }]);
@@ -3217,7 +3332,7 @@ mod tests {
     fn a_busy_map_takes_back_a_storage_whose_kick_is_done() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_ARRAY_BUFFER, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        let first = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let first = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         let oes_write = |at: usize, v: u8| {
             // SAFETY: the mapping covers the 8-byte store until glUnmapBufferOES.
             unsafe {
@@ -3229,13 +3344,13 @@ mod tests {
         };
         make_busy(&gl, h, 5);
         oes_write(0, 0x10);
-        let second = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let second = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         gl.set_kick_pending(5, false);
         make_busy(&gl, h, 6);
         gl.mem_events();
         oes_write(1, 0x20);
         assert!(gl.mem_events().is_empty(), "no allocation and no free");
-        assert_eq!(gl.ctx().objs().buffers[h as usize].mem.gpu, first, "kick 5 is done: its storage is back");
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().mem.gpu, first, "kick 5 is done: its storage is back");
         assert_eq!(contents(&gl, h), [0x10, 0x20, 3, 4, 5, 6, 7, 8]);
         assert_ne!(second, first);
         assert_eq!(gl.error(), GL_NO_ERROR);
@@ -3272,10 +3387,10 @@ mod tests {
     fn a_pack_buffer_write_is_carried_into_a_retired_storage() {
         let gl = TestGl::new(8, 8);
         let h = buffer_with(GL_PIXEL_PACK_BUFFER, &[1; 64]);
-        let first = gl.ctx().objs().buffers[h as usize].mem.gpu;
+        let first = gl.ctx().buffer_record(h).unwrap().mem.gpu;
         make_busy(&gl, h, 5);
         sub_data(GL_PIXEL_PACK_BUFFER, 0, &[2]);
-        assert_ne!(gl.ctx().objs().buffers[h as usize].mem.gpu, first, "moved off kick 5's storage");
+        assert_ne!(gl.ctx().buffer_record(h).unwrap().mem.gpu, first, "moved off kick 5's storage");
         gl.set_kick_pending(5, false);
         let p = pixel_buffer_resolve(gl.ctx(), true, 8 as *const c_void, 4, "test").unwrap() as *mut u8;
         // SAFETY: bytes 8..12 of the 64-byte store, as glReadPixels writes them.
@@ -3285,7 +3400,7 @@ mod tests {
         }
         make_busy(&gl, h, 6);
         sub_data(GL_PIXEL_PACK_BUFFER, 40, &[3]);
-        assert_eq!(gl.ctx().objs().buffers[h as usize].mem.gpu, first, "kick 5 is done: its storage is back");
+        assert_eq!(gl.ctx().buffer_record(h).unwrap().mem.gpu, first, "kick 5 is done: its storage is back");
         let mut want = [1u8; 64];
         want[0] = 2;
         want[8..12].fill(9);

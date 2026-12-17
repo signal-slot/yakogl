@@ -20,7 +20,9 @@
 //! Everything between the two keeps working on slots, as before.
 //!
 //! A far name borrows a free slot, searched from the top of the pool down,
-//! out of glGen*'s way (glGen* hands out the lowest free slot). At most
+//! out of glGen*'s way (glGen* hands out the lowest free slot). For buffers
+//! the caller accepts only a slot whose record exists
+//! (`buffer_table::free_at_hand`), so a far buffer name takes no heap chunk. At most
 //! [`FAR_NAMES`] far names of one type live at once; the next one is refused
 //! with GL_OUT_OF_MEMORY, as a full pool is today. A small name whose slot a
 //! far name holds cannot get its own object while the far name lives: it is
@@ -31,7 +33,8 @@
 //! the shared types, per context slot for framebuffers, which are not
 //! shared), so the `#[repr(C)]` structs that the C suite reads do not change.
 
-use super::context::{GlContext, MAX_BUFFERS, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS, MAX_TEXTURES};
+use super::buffer_table::MAX_BUFFER_NAMES;
+use super::context::{GlContext, MAX_CONTEXTS, MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS, MAX_TEXTURES};
 use super::types::GLuint;
 use crate::util::Global;
 
@@ -53,7 +56,7 @@ impl Kind {
     /// The first name that is not a slot of this type's pool.
     pub const fn pool(self) -> usize {
         match self {
-            Kind::Buffer => MAX_BUFFERS,
+            Kind::Buffer => MAX_BUFFER_NAMES,
             Kind::Texture => MAX_TEXTURES,
             Kind::Renderbuffer => MAX_RENDERBUFFERS,
             Kind::Framebuffer => MAX_FRAMEBUFFERS,

@@ -150,12 +150,7 @@ fn err() -> GLenum {
 
 fn storage(slot: GLuint) -> *const u8 {
     let c = yakogl::gl::context::current().expect("a context");
-    let b = &c.objs_ref().buffers[slot as usize];
-    if b.used {
-        b.mem.cpu as *const u8
-    } else {
-        core::ptr::null()
-    }
+    c.buffer_ref(slot).map_or(core::ptr::null(), |b| b.mem.cpu as *const u8)
 }
 
 fn bytes_at(p: *const u8, n: usize) -> Vec<u8> {

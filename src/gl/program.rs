@@ -826,8 +826,7 @@ pub unsafe extern "C" fn glUniformBlockBinding(
 /// holds no buffer.
 fn bound_range(c: &GlContext, binding: u8) -> Option<(usize, usize, usize)> {
     let bind = context::uniform_buffers(c)[usize::from(binding)];
-    let o = context::objects(c.group);
-    let buf = o.buffers.get(bind.buffer as usize).filter(|x| x.used && bind.buffer != 0)?;
+    let buf = super::buffer_table::live(c.group, bind.buffer)?;
     let whole = buf.size.max(0) as usize;
     let start = (bind.offset.max(0) as usize).min(whole);
     let len = if bind.size > 0 { (bind.size as usize).min(whole - start) } else { whole - start };
@@ -856,7 +855,7 @@ pub(super) fn fill_uniform_blocks(c: &mut GlContext, program: GLuint, fill: [boo
     let (fs_ptr, fs_cap) = (p.fs_uniforms, p.fs_uniform_cap as usize);
     for b in &bl.b[..usize::from(bl.count)] {
         let Some((bi, start, len)) = bound_range(c, b.binding) else { continue };
-        let buf = &o.buffers[bi];
+        let Some(buf) = super::buffer_table::live(c.group, bi as GLuint) else { continue };
         if buf.mem.cpu.is_null() {
             continue;
         }
@@ -918,7 +917,7 @@ pub(super) fn bind_uniform_blocks(c: &mut GlContext, program: GLuint, d: &mut Gl
     for b in &bl.b[..usize::from(bl.count)] {
         let Some((bi, start, len)) = bound_range(c, b.binding) else { continue };
         let group = c.group;
-        let buf = &mut context::objects(group).buffers[bi];
+        let Some(buf) = super::buffer_table::live(group, bi as GLuint) else { continue };
         let mut named = false;
         for (k, t, ubos, wanted) in [(b.vs, &vt, &mut d.vs_ubos, in_place[0]), (b.fs, &ft, &mut d.fs_ubos, in_place[1])]
         {

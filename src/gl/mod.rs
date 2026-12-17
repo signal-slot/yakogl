@@ -7,7 +7,7 @@
 //! Conventions shared by the modules below:
 //!  - an entry point takes the current context ONCE (`context::current()`)
 //!    and passes `&mut GlContext` down; helpers never fetch it again;
-//!  - object handles are 1-based indices into the context's fixed tables
+//!  - object handles are 1-based indices into the context's tables
 //!    (`GlContext::buffer(h)` etc. return `None` for 0 / out of range / free);
 //!  - errors are recorded with `c.set_error(GL_INVALID_..., "glEntryPoint")`.
 
@@ -19,6 +19,7 @@ pub mod context;
 
 pub mod blit;
 pub mod buffer;
+pub mod buffer_table;
 pub mod draw;
 pub mod draw_buffers_indexed;
 pub mod egl;

@@ -55,7 +55,11 @@ pub(crate) const fn env_usize(v: Option<&str>, def: usize) -> usize {
     assert!(n >= 1, "a YAKOGL_MAX_* setting must be at least 1");
     n
 }
-/// Qt Quick: a vertex + index buffer per batch, uniform buffers per material.
+/// Buffer records in each share group's `GlObjects::buffers` (the C view's
+/// `GL_MAX_BUFFERS`): Qt Quick's vertex + index buffer per batch and uniform
+/// buffers per material fit in them. Names past them, up to
+/// `buffer_table::MAX_BUFFER_NAMES`, have records on the heap
+/// (docs/notes/buffer-storage.md).
 pub const MAX_BUFFERS: usize = 512;
 /// A UI keeps a texture per text item plus FemtoVG gradient look-ups;
 /// Qt Quick 3D a few per material. Names an application can hold; the
@@ -824,6 +828,9 @@ pub struct GlVao {
 /// before sharing existed -- uses exactly the memory it used to.
 #[repr(C)]
 pub struct GlObjects {
+    /// The records of buffer slots `0 .. MAX_BUFFERS - 1`; slot 0 is never a
+    /// buffer. Reach a record through `buffer_table` (or
+    /// `GlContext::buffer`), which also has the slots past this table.
     pub buffers: [GlBuffer; MAX_BUFFERS],
     pub textures: [GlTexture; TEXTURE_SLOTS],
     pub shaders: [GlShader; MAX_SHADERS],
@@ -1041,10 +1048,12 @@ pub extern "C" fn yakogl_pool_owners() -> u64 {
     // SAFETY: single-threaded by contract (the report runs between frames).
     let (refs, used, pool) = unsafe { (GROUP_REFS.get(), POOL_USED.get(), POOL.get()) };
     for (g, _) in refs.iter().enumerate().filter(|(_, r)| **r != 0) {
-        let o = objects(g as u8);
-        for b in o.buffers.iter() {
-            bufs.add(&b.mem);
+        for h in super::buffer_table::live_slots(g as u8) {
+            if let Some(b) = super::buffer_table::record(g as u8, h) {
+                bufs.add(&b.mem);
+            }
         }
+        let o = objects(g as u8);
         for t in o.textures.iter().filter(|t| !t.external) {
             texs.add(&t.mem);
         }
@@ -1573,7 +1582,6 @@ macro_rules! lookup {
 }
 
 impl GlObjects {
-    lookup!(buffer, buffer_ref, buffers, GlBuffer, MAX_BUFFERS);
     lookup!(texture, texture_ref, textures, GlTexture, MAX_TEXTURES);
     /// The shader object a name refers to: `None` for a program name, a name
     /// nothing created, or a freed slot (the one name space above).
@@ -1652,12 +1660,20 @@ impl GlContext {
 
     /* The shared objects are looked up in the group (see [`GlObjects`]);
      * the names stay on the context, which is what every caller has. */
+    /// The buffer in slot `h`; `None` for 0, a slot past the names or a
+    /// free slot (`buffer_table::live`).
     pub fn buffer(&mut self, h: GLuint) -> Option<&mut GlBuffer> {
-        self.objs().buffer(h)
+        super::buffer_table::live(self.group, h)
     }
 
     pub fn buffer_ref(&self, h: GLuint) -> Option<&GlBuffer> {
-        self.objs_ref().buffer_ref(h)
+        super::buffer_table::live(self.group, h).map(|b| &*b)
+    }
+
+    /// The record of buffer slot `h`, used or free; `None` when the slot has
+    /// none (`buffer_table::record`).
+    pub fn buffer_record(&mut self, h: GLuint) -> Option<&mut GlBuffer> {
+        super::buffer_table::record(self.group, h)
     }
 
     pub fn texture(&mut self, h: GLuint) -> Option<&mut GlTexture> {
@@ -1817,6 +1833,7 @@ pub extern "C" fn gl_group_alloc(share: u8) -> u8 {
     // of GlObjects is valid when all-zero (the pool hands out a slot as its
     // last group left it).
     unsafe { core::ptr::write_bytes(&mut GROUPS.get()[g] as *mut GlObjects, 0, 1) };
+    super::buffer_table::reset_group(g as u8);
     super::names::reset_group(g);
     super::framebuffer::reset_target_marks(g as u8);
     refs[g] = 1;
@@ -1847,10 +1864,14 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
      * EGLImage owns is only unreferenced -- the image, or a sibling in
      * another group, may still use it. */
     super::buffer::release_retired(group, None);
-    let o = objects(group);
-    for b in o.buffers.iter_mut().filter(|b| b.used && !b.mem.impl_.is_null()) {
-        osal::gpu_free(&mut b.mem);
+    for h in super::buffer_table::live_slots(group) {
+        if let Some(b) = super::buffer_table::record(group, h).filter(|b| !b.mem.impl_.is_null()) {
+            osal::gpu_free(&mut b.mem);
+        }
     }
+    /* the records past GlObjects::buffers go back to the heap */
+    super::buffer_table::reset_group(group);
+    let o = objects(group);
     for t in o.textures.iter_mut().filter(|t| t.used) {
         backend::attachment_gone(ds_object_id(t.serial, true));
         release_storage_with(&mut t.mem, &mut t.external, release_external);
@@ -2328,8 +2349,12 @@ mod tests {
         /* upstream 7219228: a post-processing chain keeps a framebuffer per
          * render target of every pass, and 32 slots ran out (the demos with
          * effects presented nothing). The numbers are also in gl_context.h,
-         * and src/abi_layout.rs pins the table offsets they produce. */
+         * and src/abi_layout.rs pins the table offsets they produce.
+         * MAX_BUFFERS is the size of GlObjects::buffers, the C view's table;
+         * the buffer names go further, their records on the heap (issue
+         * #29184: Mapbox Streets holds 6457 buffers). */
         assert_eq!((MAX_BUFFERS, MAX_TEXTURES, MAX_SHADERS, MAX_PROGRAMS), (512, 512, 512, 512));
+        assert_eq!(super::super::buffer_table::MAX_BUFFER_NAMES, 16384);
         assert_eq!((MAX_FRAMEBUFFERS, MAX_RENDERBUFFERS), (256, 64));
     }
 
@@ -2372,6 +2397,77 @@ mod tests {
                 gl_context_set_current(self.restore);
             }
         }
+    }
+
+    /// `n` new buffers in the current context; the last one, past
+    /// `GlObjects::buffers`, bound to ARRAY_BUFFER with 16 bytes of storage.
+    fn heap_buffers(n: usize) -> (std::vec::Vec<GLuint>, GLuint) {
+        use crate::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
+        let mut names = std::vec![0; n];
+        // SAFETY: room for `n` names; 16 bytes of data.
+        unsafe {
+            glGenBuffers(n as GLsizei, names.as_mut_ptr());
+            let h = names[n - 1];
+            glBindBuffer(GL_ARRAY_BUFFER, h);
+            glBufferData(GL_ARRAY_BUFFER, 16, [7u8; 16].as_ptr().cast(), GL_STATIC_DRAW);
+        }
+        let h = names[n - 1];
+        assert!(h as usize >= MAX_BUFFERS);
+        (names, h)
+    }
+
+    /// Buffers past `GlObjects::buffers` are share-group objects like the
+    /// ones in it (ES 3.0 2.6.1): a context made in the group sees them, and
+    /// they outlive that context while the group has another holder.
+    #[test]
+    fn heap_buffers_are_seen_by_every_context_of_the_group() {
+        use crate::gl::buffer::glIsBuffer;
+        use crate::gl::buffer_table;
+        let gl = TestGl::new(8, 8);
+        let group = gl.ctx().group;
+        let (_, h) = heap_buffers(2 * MAX_BUFFERS);
+        let gpu = gl.ctx().buffer(h).unwrap().mem.gpu;
+        let mut s = caller_surface(8 * 8 * 4);
+        // SAFETY: a live surface; tests are serialised by the TestGl guard.
+        let other = unsafe { gl_context_create_for_surface(&mut s, 8, 8, GLES_SURF_RGBA8888, 0, group) };
+        assert!(!other.is_null());
+        // SAFETY: `other` is live until the destroy below; plain GL calls.
+        unsafe {
+            assert_eq!((*other).group, group);
+            assert_eq!(cur(), other, "the new context is current");
+            assert_eq!(glIsBuffer(h), GL_TRUE_B, "the other context sees the buffer");
+            assert_eq!((*other).buffer(h).map(|b| b.mem.gpu), Some(gpu));
+            gl_context_destroy(other);
+            gl_context_set_current(gl.ctx());
+        }
+        assert!(buffer_table::heap_chunks(group) > 0, "the group has a holder left");
+        assert_eq!(gl.ctx().buffer(h).map(|b| b.mem.gpu), Some(gpu));
+        osal::gpu_free(&mut s);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// The group's last holder takes its buffers with it: the storage of
+    /// every buffer, past `GlObjects::buffers` too, and the heap chunks of
+    /// their records. The next group in the slot starts without them.
+    #[test]
+    fn the_last_holder_frees_heap_buffers_and_their_chunks() {
+        use crate::gl::buffer_table;
+        let gl = TestGl::new(8, 8);
+        let allocs = gl.live_allocs();
+        let x = Extra::owned(&gl, 8, 8);
+        let group = x.get().group;
+        assert_ne!(group, gl.ctx().group);
+        let with_surface = gl.live_allocs();
+        let (_, h) = heap_buffers(3 * MAX_BUFFERS);
+        assert_eq!(gl.live_allocs(), with_surface + 1, "the heap buffer's storage");
+        let chunks = buffer_table::heap_chunks(group);
+        assert!(chunks > 0);
+        drop(x);
+        assert_eq!(buffer_table::heap_chunks(group), 0, "the chunks went with the group");
+        assert_eq!(gl.live_allocs(), allocs, "the storage and the surface went too");
+        let y = Extra::owned(&gl, 8, 8);
+        assert_eq!(y.get().group, group, "the slot is taken again");
+        assert!(y.get().buffer(h).is_none() && y.get().buffer_record(h).is_none());
     }
 
     /// The current-context pointer, by value.
@@ -3013,7 +3109,7 @@ mod tests {
         // SAFETY: plain GL / C-ABI calls.
         unsafe {
             crate::gl::buffer::glGenBuffers(1, &mut buf);
-            assert_eq!(gl_lookup_buffer(buf), &mut gl.ctx().objs().buffers[buf as usize] as *mut GlBuffer);
+            assert_eq!(gl_lookup_buffer(buf), gl.ctx().buffer(buf).unwrap() as *mut GlBuffer);
             assert!(gl_lookup_buffer(0).is_null());
             assert!(gl_lookup_buffer(buf + 1).is_null());
             assert!(gl_lookup_buffer(MAX_BUFFERS as GLuint).is_null());
