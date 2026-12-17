@@ -259,6 +259,10 @@ pub(super) fn op(
     rows: &mut u128,
 ) -> Result<(), MaliError> {
     let P::Op(a, srcs) = pr.nodes[x as usize] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    /* a row of an early-return chain that is not fp16 lanes */
+    if pr.wide32[x as usize] {
+        return wide_row(p, pr, x, lv, val, rows);
+    }
     /* the fp32 compare of two loads' words ([`Leaf::Word`]): one 32-bit
      * row, its mask read by the `b2f16` through its low half */
     if let (Alu::Fcmp(_), P::Leaf(Leaf::Word { .. }), P::Leaf(Leaf::Word { .. })) =

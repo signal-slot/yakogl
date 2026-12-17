@@ -97,10 +97,10 @@ No glmark2 scene changes: fea0 is the only glmark2 shader with an
 
 ## 5. ideas fs 1aca: a lone lane of a flattened early-return chain
 
-Design only (plan #508 study-lane-ideas); the lowering is fix-lane-ideas.
-glmark2's ideas scene (scene 20) has a lit-lamp fragment shader, fs 1aca. It
-is refused at FRAGCOLOR_LANE ("a gl_FragColor lane other than the varying's
-own lane or a constant"). Its INT_VALUE step is in docs/notes/mali-ideas.md
+The design is plan #508 study-lane-ideas; the lone lane's lowering landed
+with lane-ideas-land (5.5). glmark2's ideas scene (scene 20) has a lit-lamp
+fragment shader, fs 1aca. It was refused at FRAGCOLOR_LANE ("a gl_FragColor
+lane other than the varying's own lane or a constant"). Its INT_VALUE step is in docs/notes/mali-ideas.md
 section 4. Its whole text is `gm2_ideas_3`. The references for this step are
 the original reductions `tools/mali/testdata/gm2_ideaslane_1..7`: Mesa 26.2.1
 panfrost on drm-shim with `--uniform-values`, each with its `.nir.sha`. All
@@ -268,3 +268,41 @@ own commit.
   highp caller) have no reference here.
 - 1aca's struct array and loop add no form: once unrolled, they are 1aca's
   node for node in gm2_ideaslane_5.
+
+### 5.5 What landed (lane-ideas-land)
+
+`nir_fs/early_return.rs`; the test is `tests/mali_gm2_ideas_lane.rs`.
+
+- **The levels are found, not recorded.** `chain_lane` names the chain by
+  its shape in the walk's nodes (the 16-bit `bcsel` on the `iand` of `p.w ==
+  0.0` and `q.w == 0.0`, with exactly this function's sides; `p` a varying
+  vec4, `q` an fp16 uniform vec4). The walk records no width. Any other
+  three-deep select keeps its refusal.
+- **`lane_tree`'s `Iand` arm** takes that lane and hands it to `chain_node`,
+  which builds every chain of the shader at the first lane asked for, at
+  one place, in the order of Mesa's program: what the chains share once,
+  each chain's quotient and inner selects, the selects on `p.w == 0.0` lane
+  by lane over the chains (z, y, x), then each chain's `LSHIFT_AND`,
+  narrowings and `MUX`es. The rows that are not fp16 lanes (`F16_TO_F32`,
+  `S16_TO_S32`, the fp32 select, `FADD.f32 r.h0`) are pair nodes marked
+  `Pairs::wide32`, selected by `wide_row`.
+- **Drawn for one chain and for three of one `p`** (the second chain in the
+  IR's order stands first, as in gm2_ideaslane_7 and _5). Two chains, a
+  chain with a lane nothing selects, and chains of two `p`s have no
+  reference and keep FRAGCOLOR_LANE. gm2_cf_constloop_struct_fs still stops
+  there.
+- **Checked:** the chains' rows of gm2_ideaslane_7 are byte-equal to the
+  reference's; those of gm2_ideaslane_6 are the reference's but for the
+  register numbers (Mesa converts `p`'s (z, w) pair before its (x, y) pair
+  there; `conversion_order` has them in lane order).
+- **Not byte-equal as whole programs.** Past the chains, gm2_ideaslane_6
+  differs in the order of its last products and of `v_nrm`'s conversions,
+  and gm2_ideaslane_7 in `normalize` of the lone lanes (Mesa's `MKVEC.v2i16`
+  of x and y after the dot) and in the order of the sums. gm2_ideaslane_5
+  is refused at FS_OPERAND in its specular term. These are the readers'
+  forms, not the chain's.
+- **1aca (gm2_ideas_3)** is past the lane with its three chains built, and
+  stops at its specular term, not at the pair graph's node limit: the pair
+  of `pow(..) * spc.x` and `pow(..) * spc.y`, two products of one `fpow` by
+  different constants, comes back to itself through `lane_tree` and is
+  refused as `Defect(LaneCycle)` (`pair_node`), well before that limit.

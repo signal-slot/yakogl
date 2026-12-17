@@ -111,6 +111,10 @@ mod walk_loop;
 mod walk_nodes;
 mod words;
 
+/* a lone lane of a flattened early-return chain (glmark2 ideas fs 1aca) */
+mod early_return;
+use self::early_return::*;
+
 /* the fp16 swizzle forms of design-halfswap-rest's contracts C7 and C8 */
 mod halfswap_rest;
 
