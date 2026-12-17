@@ -35,6 +35,10 @@ const LOWERED: &[&str] = &[
      * `vec2(d, c) * b`, a lane-and-zero word times a varying's pair
      * (lanes.rs `varying_coord_rnd`); Mesa drops the cube look-up as dead */
     "rnd_148",
+    /* fix-tex-cube-lanes (plan #494): cube directions of scalar lanes, a
+     * uniform's `F16_TO_F32`, `float(int(v))`'s `FROUND.f32.rtz`, raw
+     * varying lanes and constants (lanes.rs `cube_scalar_lane`) */
+    "rnd_3", "rnd_39", "rnd_149",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -57,7 +61,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `textureCube(a, vec3(c, d, float(c)), b.g)` beside a dead `texture2D`: a lane tuple, bias a varying component (`shaders.random.texture.fragment.3`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_3() {
     mali_ref::assert_matches("deqp_tc5_rnd_3");
 }
@@ -71,7 +74,6 @@ fn rnd_20() {
 
 /// `textureCube(d, vec3(f, float(false), int(e)), e)`: lanes from a bool constant and int(float), the bias a varying (`shaders.random.texture.fragment.39`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_39() {
     mali_ref::assert_matches("deqp_tc5_rnd_39");
 }
@@ -121,7 +123,6 @@ fn rnd_148() {
 
 /// `textureCube(c, vec3(g, int(f), e), float(d) * float(-10))`: mixed lanes with int(float), bias a product with a constant (`shaders.random.texture.fragment.149`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_149() {
     mali_ref::assert_matches("deqp_tc5_rnd_149");
 }
