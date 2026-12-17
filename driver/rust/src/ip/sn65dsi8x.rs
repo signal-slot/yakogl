@@ -195,10 +195,17 @@ pub mod csr {
     pub const TEST_PATTERN: u8 = 0x3c;
     pub const CHA_TEST_PATTERN: u8 = 1 << 4;
 
+    /// 0xE0: IRQ_EN (bit 0), the global interrupt enable (Table 7-10).
+    /// Read for the status line only; this driver uses no interrupt.
+    pub const IRQ_GLOBAL: u8 = 0xe0;
+    /// 0xE1: the per-error interrupt enables, the bits of 0xE5 (Table 7-10).
+    /// Read for the status line only.
+    pub const IRQ_EN: u8 = 0xe1;
     /// 0xE5: the error status, RW1C (Table 7-10): CHA_SYNCH_ERR (7),
     /// CHA_CRC_ERR (6), CHA_UNC_ECC_ERR (5), CHA_COR_ECC_ERR (4), CHA_LLP_ERR
     /// (3), CHA_SOT_BIT_ERR (2), PLL_UNLOCK (0, set at reset).
     pub const IRQ_STAT: u8 = 0xe5;
+    pub const CHA_PLL_UNLOCK: u8 = 1 << 0;
     /// Init seq 10 writes this to clear every status bit.
     pub const IRQ_STAT_CLEAR_ALL: u8 = 0xff;
 }
@@ -621,6 +628,17 @@ impl<'a, E: Env> Bridge<'a, E> {
         self.read(csr::IRQ_STAT)
     }
 
+    /// 0x0A, 0xE0, 0xE1 and 0xE5 as they stand, writing nothing: the bridge
+    /// half of the status line of [`bring_up`].
+    pub fn status(&self) -> Result<Status, i32> {
+        Ok(Status {
+            clk_src: self.read(csr::CLK_SRC)?,
+            irq_global: self.read(csr::IRQ_GLOBAL)?,
+            irq_en: self.read(csr::IRQ_EN)?,
+            irq_stat: self.read(csr::IRQ_STAT)?,
+        })
+    }
+
     /// Read the part's state, writing nothing: a running bridge someone else
     /// configured can be asked too. Bits as [`health`]; a part that does not
     /// answer reports 0.
@@ -640,6 +658,183 @@ impl<'a, E: Env> Bridge<'a, E> {
             h |= health::SINGLE_LINK;
         }
         h
+    }
+}
+
+/// What [`Bridge::status`] reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Status {
+    /// 0x0A: PLL_EN_STAT (7), LVDS_CLK_RANGE, HS_CLK_SRC.
+    pub clk_src: u8,
+    /// 0xE0 and 0xE1: the interrupt enables.
+    pub irq_global: u8,
+    pub irq_en: u8,
+    /// 0xE5: the error bits latched since the last clear.
+    pub irq_stat: u8,
+}
+
+// ---- the chain around the bridge -----------------------------------------
+//
+// A bridge that starts itself (a `dsi-host` in its node) drives the whole
+// chain: video source -> DSI host -> bridge. [`bring_up`] holds the order,
+// and the tests pin it:
+//
+// 1. The video source's stream off. The DSI host must not see a stream
+//    while it is reset or set up: the Cadence DSI host "requires that it be
+//    turned on completely before the input DPI's source has begun
+//    streaming"; a window where it is off while the DPI signals still arrive
+//    "causes the input FIFO of cdns-dsi to get corrupted", and "the colors
+//    can either shift by one color component (R->G, G->B, B->R), or by two"
+//    (Linux commit "drm/bridge: cdns-dsi: Use pre_enable/post_disable to
+//    enable/disable", Aradhya Bhatia, 2025, which cites the J721E TRM's DSI
+//    "Start-up Procedure"; the AM62Px TRM's is SPRUJ83D 12.9.2.7.3). Facts
+//    only; no code from it.
+// 2. The DSI host reset and up: clock lane in HS, data lanes in LP-11, video
+//    mode on, waiting for the stream. SLLSEC1I 7.4.1 wants the clock lane in
+//    HS before EN rises; Table 7-2 Init seq 2 wants the data lanes in LP-11.
+// 3. The bridge: Table 7-2 Init seq 3-7 ([`Bridge::start`]).
+// 4. The source on (Init seq 8).
+// 5. Init seq 9-11 ([`Bridge::check_link`]), then one status line with the
+//    bridge's 0x0A/0xE0/0xE1/0xE5 and the DSI host's status words.
+// 6. An error other than PLL_UNLOCK left after the clear: the chain is taken
+//    down (source off, one frame, host down, bridge EN low) and brought up
+//    again, up to [`ATTEMPTS`] times. Linux's ti-sn65dsi83.c does the same on
+//    an error: it resets the whole pipe so that the DSI source "go back in
+//    LP11 mode and so allow the reconfiguration of SN65DSI83", and it ignores
+//    PLL_UNLOCK because the Toradex Verdin AM62 reports it "while working
+//    without visible problems".
+
+/// The DSI host's status after the video started, read only, for the status
+/// line. The words are the host's own (for the Cadence host: MCTL_MAIN_STS
+/// and VID_MODE_STS).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HostStatus {
+    pub main_sts: u32,
+    pub vid_mode_sts: u32,
+    /// The host was reset (powered off and on) by the last `host_up`.
+    pub reset: bool,
+}
+
+/// The rest of the chain, as the shim drives it.
+pub trait Chain {
+    /// Stop the video source's stream. Ok also when it was off.
+    fn source_off(&mut self) -> Result<(), i32>;
+    /// Reset the DSI host and bring its link up, video mode on (step 2).
+    fn host_up(&mut self) -> Result<(), i32>;
+    /// Stop the DSI host's video and link.
+    fn host_down(&mut self);
+    /// Start the video source's stream.
+    fn source_on(&mut self) -> Result<(), i32>;
+    /// The DSI host's status words (reads only).
+    fn host_status(&mut self) -> Result<HostStatus, i32>;
+}
+
+/// Bring-up attempts when the link reports errors (step 6). Ours: Linux
+/// retries without a bound, once per error it sees.
+pub const ATTEMPTS: u32 = 3;
+
+/// What [`bring_up`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BroughtUp {
+    pub started: Started,
+    /// IRQ_STAT after the last attempt's clear (0 is a clean link).
+    pub irq_stat: u8,
+    /// Attempts made, 1..=[`ATTEMPTS`].
+    pub attempts: u32,
+}
+
+/// One frame of `mode` in ms, rounded up: the time a source that was told
+/// to stop may still send (a display controller stops at the end of the
+/// frame it scans).
+pub fn frame_ms(mode: &Mode) -> u32 {
+    let h = u64::from(mode.hactive) + u64::from(mode.hfp) + u64::from(mode.hsync) + u64::from(mode.hbp);
+    let v = u64::from(mode.vactive) + u64::from(mode.vfp) + u64::from(mode.vsync) + u64::from(mode.vbp);
+    let clk = u64::from(mode.pixel_clock_hz.max(1));
+    (h * v * 1000).div_ceil(clk) as u32
+}
+
+/// Bring the chain up in the order of the comment above. An error of the
+/// source, the host or the bridge's start is returned; link errors are
+/// retried, and the last attempt's IRQ_STAT is returned in [`BroughtUp`]
+/// (the panel is lit either way, as before).
+pub fn bring_up<E: Env>(
+    env: &E,
+    chain: &mut impl Chain,
+    board: &Board,
+    mode: &Mode,
+    lane_rate_hz: u32,
+) -> Result<BroughtUp, i32> {
+    let bridge = Bridge::new(env);
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        chain.source_off()?;
+        chain.host_up()?;
+        let started = match bridge.start(board, mode, lane_rate_hz) {
+            Ok(s) => s,
+            Err(e) => {
+                chain.host_down();
+                return Err(e);
+            }
+        };
+        chain.source_on()?;
+        let irq_stat = bridge.check_link()?;
+        let st = bridge.status();
+        let hs = chain.host_status();
+        status_line(env, attempt, &st, &hs);
+        let errors = irq_stat & !csr::CHA_PLL_UNLOCK;
+        if errors == 0 || attempt >= ATTEMPTS {
+            if errors != 0 {
+                ylog!(env, Err, "sn65dsi8x: link errors {:#04x} after {} attempts", irq_stat, attempt);
+            }
+            return Ok(BroughtUp { started, irq_stat, attempts: attempt });
+        }
+        ylog!(
+            env,
+            Wrn,
+            "sn65dsi8x: link errors {:#04x}: chain restarted (attempt {} of {})",
+            irq_stat,
+            attempt + 1,
+            ATTEMPTS
+        );
+        chain.source_off()?;
+        env.sleep_ms(frame_ms(mode));
+        chain.host_down();
+        bridge.stop(board)?;
+    }
+}
+
+/// The one line a boot prints about the link, good or bad.
+fn status_line(env: &impl Env, attempt: u32, st: &Result<Status, i32>, hs: &Result<HostStatus, i32>) {
+    let (b0a, be0, be1, be5) = match st {
+        Ok(s) => (i32::from(s.clk_src), i32::from(s.irq_global), i32::from(s.irq_en), i32::from(s.irq_stat)),
+        Err(e) => (*e, *e, *e, *e),
+    };
+    match hs {
+        Ok(h) => ylog!(
+            env,
+            Wrn,
+            "display link: attempt {}, bridge 0a={:#04x} e0={:#04x} e1={:#04x} e5={:#04x}, DSI MCTL_MAIN_STS={:#010x} VID_MODE_STS={:#010x} reset={}",
+            attempt,
+            b0a,
+            be0,
+            be1,
+            be5,
+            h.main_sts,
+            h.vid_mode_sts,
+            if h.reset { "yes" } else { "no" }
+        ),
+        Err(e) => ylog!(
+            env,
+            Wrn,
+            "display link: attempt {}, bridge 0a={:#04x} e0={:#04x} e1={:#04x} e5={:#04x}, DSI status n/a ({})",
+            attempt,
+            b0a,
+            be0,
+            be1,
+            be5,
+            e
+        ),
     }
 }
 
@@ -925,6 +1120,153 @@ mod tests {
         Bridge::new(&m).stop(&IMX8MP.0).unwrap();
         assert_eq!(m.events(), vec![Ev::Gpio(LINE_EN, false), Ev::Sleep(10)]);
         assert_eq!(Bridge::new(&m).health(), 0);
+    }
+
+    /// A chain that records each step with the bridge events before it.
+    struct FakeChain<'a> {
+        m: &'a BridgeModel,
+        steps: Vec<(&'static str, usize)>,
+        /// IRQ_STAT error bits the source brings with it on each start
+        /// (one entry per attempt; none: a clean link).
+        errors: Vec<u8>,
+    }
+
+    impl<'a> FakeChain<'a> {
+        fn new(m: &'a BridgeModel) -> Self {
+            FakeChain { m, steps: Vec::new(), errors: Vec::new() }
+        }
+        fn mark(&mut self, s: &'static str) {
+            self.steps.push((s, self.m.events().len()));
+        }
+        fn names(&self) -> Vec<&'static str> {
+            self.steps.iter().map(|s| s.0).collect()
+        }
+    }
+
+    impl Chain for FakeChain<'_> {
+        fn source_off(&mut self) -> Result<(), i32> {
+            self.mark("source_off");
+            self.m.set_irq_source(0);
+            Ok(())
+        }
+        fn host_up(&mut self) -> Result<(), i32> {
+            self.mark("host_up");
+            Ok(())
+        }
+        fn host_down(&mut self) {
+            self.mark("host_down");
+        }
+        fn source_on(&mut self) -> Result<(), i32> {
+            self.mark("source_on");
+            let e = if self.errors.is_empty() { 0 } else { self.errors.remove(0) };
+            self.m.set_irq_source(e);
+            Ok(())
+        }
+        fn host_status(&mut self) -> Result<HostStatus, i32> {
+            self.mark("host_status");
+            Ok(HostStatus { main_sts: 0x3f, vid_mode_sts: 0x1, reset: true })
+        }
+    }
+
+    fn bring(m: &BridgeModel, chain: &mut FakeChain) -> Result<BroughtUp, i32> {
+        bring_up(m, chain, &AM62P.0, &AM62P.1, AM62P.2)
+    }
+
+    /// Issue #29211: source off, DSI host reset and up, then the bridge's
+    /// whole Table 7-2 sequence, then the source, then the check and the
+    /// status line.
+    #[test]
+    fn bring_up_orders_source_host_bridge_source() {
+        let m = BridgeModel::new();
+        let mut c = FakeChain::new(&m);
+        let up = bring(&m, &mut c).unwrap();
+        assert_eq!((up.irq_stat, up.attempts), (0, 1));
+        assert_eq!(c.names(), ["source_off", "host_up", "source_on", "host_status"]);
+        let ev = m.events();
+        // nothing reaches the bridge before the host is up
+        assert_eq!(c.steps[1].1, 0, "host_up before any bridge access");
+        // the soft reset (Init seq 7) before the source starts (Init seq 8),
+        // the IRQ_STAT clear (Init seq 10) after it
+        let soft_reset = ev.iter().position(|e| *e == Ev::Write(csr::RESET, csr::SOFT_RESET)).unwrap();
+        let clear = ev.iter().position(|e| *e == Ev::Write(csr::IRQ_STAT, 0xff)).unwrap();
+        let source_on = c.steps[2].1;
+        assert!(soft_reset < source_on && source_on <= clear, "reset {soft_reset} source {source_on} clear {clear}");
+        // the status line reads 0x0A, 0xE0, 0xE1, 0xE5 after the check
+        let reads: Vec<u8> =
+            ev[clear..].iter().filter_map(|e| if let Ev::Read(r, _) = e { Some(*r) } else { None }).collect();
+        assert_eq!(reads, [csr::IRQ_STAT, csr::CLK_SRC, csr::IRQ_GLOBAL, csr::IRQ_EN, csr::IRQ_STAT]);
+        let lines = m.lines();
+        let line = lines.iter().find(|l| l.starts_with("display link:")).expect("the status line");
+        assert!(line.contains("attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00"), "{line}");
+        assert!(line.contains("DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes"), "{line}");
+    }
+
+    /// An error after the clear restarts the whole chain, as Linux does; the
+    /// source is off for a frame before the host goes down.
+    #[test]
+    fn link_errors_restart_the_chain() {
+        let m = BridgeModel::new();
+        let mut c = FakeChain::new(&m);
+        c.errors = vec![0x84]; // CHA_SYNCH_ERR | CHA_SOT_BIT_ERR on the first start
+        let up = bring(&m, &mut c).unwrap();
+        assert_eq!((up.irq_stat, up.attempts), (0, 2));
+        assert_eq!(
+            c.names(),
+            [
+                "source_off",
+                "host_up",
+                "source_on",
+                "host_status",
+                "source_off",
+                "host_down",
+                "source_off",
+                "host_up",
+                "source_on",
+                "host_status"
+            ]
+        );
+        let ev = m.events();
+        // a frame between the source stopping and the host going down
+        let (off, down) = (c.steps[4].1, c.steps[5].1);
+        assert_eq!(&ev[off..down], &[Ev::Sleep(frame_ms(&AM62P.1))]);
+        // the bridge is reset (EN low) and set up again: two soft resets in all
+        assert_eq!(ev.iter().filter(|e| **e == Ev::Gpio(LINE_EN, false)).count(), 3);
+        assert_eq!(ev.iter().filter(|e| **e == Ev::Write(csr::RESET, csr::SOFT_RESET)).count(), 2);
+        assert_eq!(m.lines().iter().filter(|l| l.starts_with("display link:")).count(), 2);
+    }
+
+    /// PLL_UNLOCK alone is not a reason to restart (Linux ignores it on the
+    /// Verdin AM62); errors that stay are retried ATTEMPTS times, then kept.
+    #[test]
+    fn pll_unlock_alone_is_kept_and_retries_are_bounded() {
+        let m = BridgeModel::new();
+        let mut c = FakeChain::new(&m);
+        c.errors = vec![csr::CHA_PLL_UNLOCK];
+        let up = bring(&m, &mut c).unwrap();
+        assert_eq!((up.irq_stat, up.attempts), (csr::CHA_PLL_UNLOCK, 1));
+
+        let m = BridgeModel::new();
+        let mut c = FakeChain::new(&m);
+        c.errors = vec![0x40; 5];
+        let up = bring(&m, &mut c).unwrap();
+        assert_eq!((up.irq_stat, up.attempts), (0x40, ATTEMPTS));
+        assert!(m.lines().iter().any(|l| l.contains("link errors 0x40 after 3 attempts")));
+    }
+
+    /// A bridge that does not start takes the host down again and returns the
+    /// error; the source is never started.
+    #[test]
+    fn a_bridge_that_does_not_start_stops_the_host() {
+        let m = BridgeModel::with_faults(BridgeFaults { foreign_id: true, ..Default::default() });
+        let mut c = FakeChain::new(&m);
+        assert_eq!(bring(&m, &mut c).err(), Some(-ENODEV));
+        assert_eq!(c.names(), ["source_off", "host_up", "host_down"]);
+    }
+
+    #[test]
+    fn frame_time_of_the_am62p_panel() {
+        // 1349 x 645 at 51.2 MHz = 16.99 ms
+        assert_eq!(frame_ms(&AM62P.1), 17);
     }
 
     /// The golden comparison: the register image the driver leaves for the

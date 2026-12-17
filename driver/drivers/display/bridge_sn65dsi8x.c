@@ -6,7 +6,8 @@
  * the clock arithmetic are Rust (driver/rust/src/ip/sn65dsi8x.rs, written
  * from TI SLLSEC2H / SLLSEC1I); this file resolves the devicetree, owns the
  * GPIO configuration, serialises calls and, for a node that starts itself,
- * attaches the DSI host first.
+ * gives the Rust side the steps of the chain around it (the video source,
+ * the DSI host): yd_sn65dsi8x_bring_up() holds their order.
  *
  * Binding: dts/bindings/display/yakogl,sn65dsi8x.yaml. API:
  * include/yakogl_drv/sn65dsi8x.h.
@@ -24,6 +25,9 @@
 
 #include <yakogl_drivers.h>
 #include <yakogl_drv/sn65dsi8x.h>
+#ifdef CONFIG_YAKOGL_DRV_DSI_CDNS_J721E
+#include <yakogl_drv/cdns_dsi.h>
+#endif
 #include <yakogl_drv/yd_env.h>
 
 LOG_MODULE_REGISTER(sn65dsi8x, CONFIG_YAKOGL_DRV_SN65DSI8X_LOG_LEVEL);
@@ -45,6 +49,9 @@ struct sn_data {
 	struct yd_env env;
 	struct yd_env_devs devs;
 	struct k_mutex lock;
+#ifdef CONFIG_MIPI_DSI
+	struct mipi_dsi_device mdev; /* what the self-start attached */
+#endif
 };
 
 /* dev->api of every instance: how the API calls recognise one. */
@@ -152,46 +159,27 @@ const struct yd_sn65dsi8x_data *sn65dsi8x_data(const struct device *dev)
 	return is_sn(dev) ? &((struct sn_data *)dev->data)->yd : NULL;
 }
 
-/* A node with a dsi-host: attach the host (its clock lane goes to HS, which
- * the data sheet wants before EN rises), bring the bridge up (init seq 1-7),
- * start the video source (seq 8: its blanking off, the AM62P DSS's video
- * port), then check the link (seq 9-11). Without a video-source the stream
- * starts whenever the application turns the DSS output on, and the check
- * below sees no video. */
-static int sn_self_start(const struct device *dev)
-{
-	const struct sn_cfg *c = dev->config;
-	struct sn_data *d = dev->data;
-	const struct yd_sn65dsi8x_mode *m = &c->mode;
-	int rc;
-
 #ifdef CONFIG_MIPI_DSI
-	struct mipi_dsi_device mdev = {
-		.data_lanes = (uint8_t)c->yd.lanes,
-		.pixfmt = MIPI_DSI_PIXFMT_RGB888,
-		.mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST,
-		.timings = {
-			.hactive = m->hactive, .hfp = m->hfp, .hbp = m->hbp, .hsync = m->hsync,
-			.vactive = m->vactive, .vfp = m->vfp, .vbp = m->vbp, .vsync = m->vsync,
-		},
-	};
+/* The chain of a node with a dsi-host (ip::sn65dsi8x, "the chain around the
+ * bridge"): video source -> DSI host -> bridge. The Rust side holds the
+ * order: source off, host reset and up, the bridge's Init seq 3-7, source
+ * on, Init seq 9-11, the status line, and a restart on link errors. */
+static int chain_source_off(void *ctx)
+{
+	const struct sn_cfg *c = ((const struct device *)ctx)->config;
 
-	if (!device_is_ready(c->dsi)) {
-		LOG_ERR("DSI host %s not ready", c->dsi->name);
-		return -ENODEV;
+#ifdef CONFIG_DISPLAY
+	if (c->video != NULL && device_is_ready(c->video)) {
+		return display_blanking_on(c->video);
 	}
-	rc = mipi_dsi_attach(c->dsi, 0, &mdev);
-	if (rc) {
-		LOG_ERR("DSI attach failed (%d)", rc);
-		return rc;
-	}
-#else
-	return -ENOTSUP;
 #endif
-	rc = yd_sn65dsi8x_start(&c->yd, &d->yd, &d->env, m, 0);
-	if (rc) {
-		return rc;
-	}
+	return 0;
+}
+
+static int chain_source_on(void *ctx)
+{
+	const struct sn_cfg *c = ((const struct device *)ctx)->config;
+
 #ifdef CONFIG_DISPLAY
 	if (c->video != NULL) {
 		/* The panel's power-up (a valid LVDS stream before its backlight)
@@ -200,15 +188,96 @@ static int sn_self_start(const struct device *dev)
 		 * comes on. */
 		if (!device_is_ready(c->video)) {
 			LOG_ERR("video source %s not ready", c->video->name);
-		} else if (display_blanking_off(c->video) != 0) {
+			return -ENODEV;
+		}
+		if (display_blanking_off(c->video) != 0) {
 			LOG_ERR("video source %s did not start", c->video->name);
+			return -EIO;
 		}
 	}
 #endif
-	rc = yd_sn65dsi8x_check_link(&d->yd, &d->env);
+	return 0;
+}
+
+static int chain_host_up(void *ctx)
+{
+	const struct device *dev = ctx;
+	const struct sn_cfg *c = dev->config;
+	struct sn_data *d = dev->data;
+	int rc = mipi_dsi_attach(c->dsi, 0, &d->mdev);
+
+	if (rc) {
+		LOG_ERR("DSI attach failed (%d)", rc);
+	}
+	return rc;
+}
+
+static void chain_host_down(void *ctx)
+{
+	const struct device *dev = ctx;
+	const struct sn_cfg *c = dev->config;
+	struct sn_data *d = dev->data;
+
+	(void)mipi_dsi_detach(c->dsi, 0, &d->mdev);
+}
+
+static int chain_host_status(void *ctx, struct yd_dsi_host_status *out)
+{
+	const struct sn_cfg *c = ((const struct device *)ctx)->config;
+
+#ifdef CONFIG_YAKOGL_DRV_DSI_CDNS_J721E
+	return cdns_dsi_host_status(c->dsi, out);
+#else
+	ARG_UNUSED(c);
+	ARG_UNUSED(out);
+	return -ENOTSUP;
+#endif
+}
+#endif /* CONFIG_MIPI_DSI */
+
+/* A node with a dsi-host brings the whole chain up (above). Without a
+ * video-source the stream starts whenever the application turns the DSS
+ * output on, and the link check sees no video. */
+static int sn_self_start(const struct device *dev)
+{
+	const struct sn_cfg *c = dev->config;
+	struct sn_data *d = dev->data;
+	const struct yd_sn65dsi8x_mode *m = &c->mode;
+	int rc;
+
+#ifdef CONFIG_MIPI_DSI
+	const struct yd_sn65dsi8x_chain chain = {
+		.ctx = (void *)dev,
+		.source_off = chain_source_off,
+		.host_up = chain_host_up,
+		.host_down = chain_host_down,
+		.source_on = chain_source_on,
+		.host_status = chain_host_status,
+	};
+
+	d->mdev = (struct mipi_dsi_device){
+		.data_lanes = (uint8_t)c->yd.lanes,
+		.pixfmt = MIPI_DSI_PIXFMT_RGB888,
+		.mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST,
+		.timings = {
+			.hactive = m->hactive, .hfp = m->hfp, .hbp = m->hbp, .hsync = m->hsync,
+			.vactive = m->vactive, .vfp = m->vfp, .vbp = m->vbp, .vsync = m->vsync,
+		},
+	};
+	if (!device_is_ready(c->dsi)) {
+		LOG_ERR("DSI host %s not ready", c->dsi->name);
+		return -ENODEV;
+	}
+	rc = yd_sn65dsi8x_bring_up(&c->yd, &d->yd, &d->env, &chain, m, 0);
 	if (rc < 0) {
 		return rc;
 	}
+#else
+	ARG_UNUSED(d);
+	ARG_UNUSED(m);
+	ARG_UNUSED(rc);
+	return -ENOTSUP;
+#endif
 	LOG_WRN("bridge up, video %s, IRQ_STAT 0x%02x, at %lld ms",
 		c->video != NULL ? "on" : "off", d->yd.irq_stat, k_uptime_get());
 	if (c->backlight.port != NULL && !IS_ENABLED(CONFIG_YAKOGL_DRV_SN65DSI8X_BACKLIGHT_DEFERRED)) {
@@ -277,6 +346,19 @@ static int sn_init(const struct device *dev)
 	}
 	return sn_self_start(dev);
 }
+
+/* The self-start stops the video source before it resets the DSI host,
+ * which relies on both being initialised first (issue #29211). */
+#ifdef CONFIG_YAKOGL_DRV_DSS_AM62P
+BUILD_ASSERT(CONFIG_YAKOGL_DRV_DSS_AM62P_INIT_PRIORITY <
+		     CONFIG_YAKOGL_DRV_SN65DSI8X_SELF_START_INIT_PRIORITY,
+	     "the AM62P DSS initialises before a self-starting SN65DSI8x");
+#endif
+#ifdef CONFIG_YAKOGL_DRV_DSI_CDNS_J721E
+BUILD_ASSERT(CONFIG_YAKOGL_DRV_DSI_CDNS_J721E_INIT_PRIORITY <
+		     CONFIG_YAKOGL_DRV_SN65DSI8X_SELF_START_INIT_PRIORITY,
+	     "the Cadence DSI host initialises before a self-starting SN65DSI8x");
+#endif
 
 #define SN_FLAG(inst, prop, flag) (DT_INST_PROP(inst, prop) ? (flag) : 0u)
 
