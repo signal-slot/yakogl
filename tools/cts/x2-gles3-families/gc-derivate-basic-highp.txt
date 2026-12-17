@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-derivate-basic-highp: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 X2 campaign slices.
-# Cause: unexplained. shaders.derivate.{dfdx,dfdy,fwidth}.texture.basic.{float,vec2}_highp Fail with no message on the default surface; the causes table calls these 'unexplained-e29-unnamed' (not an RGBA32UI or multisample case). Needs a trace of the rendered values.
-# issue: new (see report): GC7000UL shaders.derivate texture.basic.{float,vec2}_highp Fail on the X2, unexplained
+# Cause: GL_RGBA32F held as halves. dEQP's highp texture.basic cases sample a GL_RGBA32F texture (lowp and mediump a GL_RGBA16F one), which the GL core stored as RGBA16F on the GC7000UL until 681b728b8, so the highp derivative steps were fp16-quantised; the e29 console of 2026-12-14-x2-gles3-05769bf2-rows30-30 fails all four highp types (float, vec2, vec3, vec4) of dfdx, dfdy and fwidth and passes every mediump one (its cases.tsv lists float and vec2). Found from the run records and a host test, not a trace.
+# Fixed: fixed by 681b728b8 on origin/main (GL_RGBA32F stored in the 128-bit class on the GC7000UL, sampled as two G32R32F planes since 8f019daec; before it dEQP's highp RGBA32F texture was held as halves, so the derivative steps of its highp gradient were fp16-quantised); the fails are from the X2 slice 2026-12-14-x2-gles3-05769bf2-rows30-30 (image 05769bf2, before 681b728b8), and the X2 slice 2026-12-14-imx8mp-gles3-x2-5b091df8-rows28-34 (image 5b091df8, after it) passes every texture.basic highp case; host test gc_derivate_highp
+# issue: #24
 dEQP-GLES3.functional.shaders.derivate.*.texture.basic.*_highp
