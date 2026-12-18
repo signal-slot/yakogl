@@ -166,14 +166,10 @@ pub(super) fn instr_alu_forms(
                  * of a constant matrix with a 0.0 element): Mesa's rules
                  * meet it again once the operation is scalar, fold the
                  * lane and reassociate the sums that read it (`fadd(a,
-                 * fadd(a, b))`, nir_opt_algebraic.py:275, then :246:
-                 * deqp_fclane_mat4_swz_sum's `FMA.f32 r1, r1^,
-                 * 0x44000000.h1, 0x0.neg` of four equal lanes,
-                 * deqp_arith_matrix_storeout_fs_highp's `FMA.f32 r2, r0,
-                 * 0x40000000, 0x3F800000`), which is not transcribed
-                 * for a fragment shader's sums */
-                if unfolded_zero_sum(f, m, a, &out) {
-                    return Err(MaliError::ArithConstant);
+                 * fadd(a, b))`, nir_opt_algebraic.py:275, then :246;
+                 * [`Fs::scalar_sums`]) */
+                if matrix_sums(m, a) {
+                    f.scalar_sums(&mut out, at)?;
                 }
             }
         }
@@ -311,8 +307,8 @@ pub(super) fn instr_alu_forms(
             } else {
                 out = f.alu32(m, a, &s, vals, at)?;
             }
-            if unfolded_zero_sum(f, m, a, &out) {
-                return Err(MaliError::ArithConstant);
+            if matrix_sums(m, a) {
+                f.scalar_sums(&mut out, at)?;
             }
         }
         /* fp16 arithmetic on the island's narrowed values ([`Fs::narrowed`];

@@ -45,6 +45,11 @@ const LOWERED: &[&str] = &[
     "op_common_mod_fs_mediump",
     "constexpr_fceil_vs_highp",
     "constexpr_fsign_vs_highp",
+    /* plan #494 fix-fs-ffma2: a constant matrix plus or minus a highp
+     * float, its columns summed: the zero lanes folded once the sums are
+     * scalar, `fadd(a, fadd(a, b))` as `ffma(a, 2.0, b)` and `a + a + a + a`
+     * as `fmul(a, 4.0)` (nir_fs/fold.rs `Fs::scalar_sums`) */
+    "matrix_storeout_fs_highp",
     /* plan #377 lower-vs-constfold-transc: the vertex walk folds a
      * constant `log2` / `exp2` with the front end's libm call
      * (`nir_fs::libm_call`), as the fragment walk does */
@@ -251,7 +256,6 @@ fn matrix_div_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn matrix_storeout_fs_highp() {
     mali_ref::assert_matches("deqp_arith_matrix_storeout_fs_highp");
 }

@@ -52,6 +52,11 @@ const LOWERED: &[&str] = &[
      * mat3's columns, and `coords = coords * 0.5` into a vec4 array */
     "idx_mat3_static_static",
     "idx_tmp_vec4_static_static",
+    /* G6, plan #494 fix-fs-ffma2: a constant matrix plus or minus a highp
+     * float, its columns summed: the zero lanes folded once the sums are
+     * scalar, `fadd(a, fadd(a, b))` as `ffma(a, 2.0, b)` and `a + a + a + a`
+     * as `fmul(a, 4.0)` (nir_fs/fold.rs `Fs::scalar_sums`) */
+    "mat_sub_const_mat3",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -63,7 +68,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_tmp_vec3_dyn_dyn", TEXT_CPROD),
     ("idx_varying_vec3_dyn_static", TEXT_CPROD),
     ("idx_vecsub_vec3_direct", TEXT_CPROD),
-    ("mat_sub_const_mat3", TEXT_CPROD),
     /* past the negated-literal chain (glsl.rs `Tree::neg_chain`), the
      * link's varying offsets */
     ("rnd_basic_fs75", TEXT_VARYING_OFFSETS),
@@ -152,7 +156,6 @@ fn inv_highp_loop2() {
 /// A constant mat3 minus a highp float
 /// (`matrix.sub.const_highp_mat3_float_fragment`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn mat_sub_const_mat3() {
     mali_ref::assert_matches("deqp_cfold3_mat_sub_const_mat3");
 }
