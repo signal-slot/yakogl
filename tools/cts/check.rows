@@ -80,3 +80,9 @@ run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test-ssh
 # split, resets) on slice excerpts; arms of different sha8 are refused.
 row: tools   am62p-wait-ab-verdict-selftest.sh (AM62P glmark2 wait arms: frame ms, re-posts, pictures, refusals)
 run: selftest_row tools/cts/am62p-wait-ab-verdict-selftest.sh
+
+# am62p-tq-verdict.py: the candidate-8 go/no-go verdict from a gl_test case 252
+# console log, on synthetic logs (go, no-go, the middle band, FAIL, too few
+# rounds, a skipped case, per-round median and IQR).
+row: tools   am62p-tq-verdict selftest (the TQ blit go/no-go verdict from a gl_test log)
+run: selftest_row tools/cts/am62p-tq-verdict-selftest.sh
