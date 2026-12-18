@@ -84,7 +84,9 @@ pub fn order_keys(m: &Module<'_>, keys: &mut [u32], substituted: bool) {
      * `ICMP_OR` and `CSEL` before the first lane's `U8_TO_F32`) */
     let ternaries = (0..n).filter_map(|i| match m.instrs[i] {
         ir::Op::Alu(AluOp::Bcsel, s)
-            if !matches!(m.def(s[0].val), Some(ir::Op::ConstBool(_))) && !super::ffwd_pow::ffwd_ir(m, &s) =>
+            if !matches!(m.def(s[0].val), Some(ir::Op::ConstBool(_)))
+                && !super::ffwd_pow::ffwd_ir(m, &s)
+                && !super::asincos::asin_colour::expansion_end(m, i) =>
         {
             let at = (i + 1..n)
                 .find(|&j| matches!(m.instrs[j], ir::Op::StoreLocal { src, .. } if src.val.0 as usize == i))?;

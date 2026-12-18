@@ -2048,6 +2048,10 @@ pub fn int_colour16(f: &Fs<'_>) -> bool {
     if f.prec.highp {
         return false;
     }
+    /* or of `asin` and `acos` lanes ([`asincos::asin_colour`]) */
+    if asincos::asin_colour::asin_colour16(f) {
+        return true;
+    }
     let Some(c) = f.colour else { return false };
     let reads16 = int_colour16_inputs(f);
     /* (or, beside fp16 products of varying lanes, a one-lane fp16

@@ -82,6 +82,10 @@ impl<'s> Fs<'s> {
         {
             return true;
         }
+        /* or `asin`'s last select over it ([`asincos::asin_colour`]) */
+        if asincos::asin_colour::hp_root(self, v, depth) {
+            return true;
+        }
         let nd = self.nir.nodes[n as usize];
         let Kind::Alu(op) = nd.kind else { return false };
         !self.prec.highp
