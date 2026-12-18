@@ -50,7 +50,8 @@ mod mali_ref;
 /// last two passes and the one past the end flattened by Mesa's count of
 /// vector operations (nir_fs.rs `Fs::uni_vec16`;
 /// docs/notes/mali-deqp-uniarray.md section 17).
-const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl", "vs_var_float_dl_s", "fs_uni_vec3"];
+const MATCHED: &[&str] =
+    &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl", "vs_var_float_dl_s", "fs_uni_vec3", "vs_tmp_vec2_dl_sl"];
 
 fn refusal(name: &str) -> Result<(), String> {
     let r = mali_ref::Reference::load(&format!("deqp_idxloc_{name}"));

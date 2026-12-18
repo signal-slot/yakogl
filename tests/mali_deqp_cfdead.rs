@@ -50,6 +50,8 @@ const MATCHED: &[&str] = &[
     "fs_colour_stored_again",
     // an ivec4 compare, the sides set locals only (CD-b)
     "fs_int_dead_local",
+    // byte-equal to Mesa at this tip, listed so the contract asserts it
+    "vs_dead_local",
     // `int c = d; if (d >= c)`, true (CD-a)
     "fs_self_compare",
     // a nested if writing `v_color`, stored again after it (CD-a, CD-b)
