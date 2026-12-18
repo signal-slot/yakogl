@@ -41,10 +41,10 @@
 //!
 //! The key is per draw ([`set_compile_rt_planes`], empty in every compile
 //! that does not ask): with an empty key, or one naming only outputs the
-//! shader does not write, the pass returns the module untouched. Nothing
-//! calls the pass yet (docs/notes/gc-128bit-rt-shader.md, "Sequence of
-//! reviewable items" item 1), so no shader the driver ships changes by a
-//! byte.
+//! shader does not write, the pass returns the module untouched. The GL
+//! core asks for it in a draw into an RGBA32I/UI attachment
+//! (docs/notes/gc-derivate-float-surface.md); the selector takes the
+//! companion outputs 4.. only in such a compile.
 
 use super::super::arena::{AVec, Arena};
 use super::super::ir::{

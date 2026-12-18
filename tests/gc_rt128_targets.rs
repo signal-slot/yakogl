@@ -12,9 +12,8 @@
 //! `vivante::shader::ps_target_words` the PS_OUTPUT_REG / PS_OUTPUT_REG2,
 //! PS_CONTROL (RT_COUNT) and PS_CONTROL_EXT words from it, and
 //! `hw_target_mask` / `hw_target_surface` each target's colour mask and bank
-//! words. All of it is inert: `GC_INT_RT_128BPP` is still refused by name
-//! (the GL core's `rt_format_drawable`, the back end's `draw_one`), so these
-//! tests hand the functions a `GlesDraw` directly and no draw reaches them.
+//! words. These tests hand the functions a `GlesDraw` directly; a real draw
+//! into an RGBA32UI attachment is tests/gc_derivate_float_surface.rs.
 //!
 //! What it cannot see: whether the GC7000UL's 8-RT bank takes RT4..RT7 and
 //! keeps 32 bits on a plane (the board probe, step 6 of the note).
@@ -83,13 +82,13 @@ const U: Option<u8> = Some(GLES_SURF_RGBA32UI);
 const I: Option<u8> = Some(GLES_SURF_RGBA32I);
 const P: Option<u8> = Some(GLES_SURF_RGBA8888);
 
-/// The precondition of everything here: the formats are still refused, so
-/// no shipped draw has a plane.
+/// The formats these lists are for are drawn on the GC: a draw into one
+/// has a plane (tests/gc_derivate_float_surface.rs drives one end to end).
 #[test]
-fn rgba32_targets_are_still_refused() {
+fn rgba32_targets_are_drawn() {
     let bits = GC_INT_RT_128BPP;
     assert_ne!(bits, 0);
-    assert_eq!(GC_INTEGER_RT_FORMATS & bits, 0, "RGBA32I/UI are not drawable on the GC");
+    assert_eq!(GC_INTEGER_RT_FORMATS & bits, bits, "RGBA32I/UI are drawable on the GC");
     assert_eq!(bits.count_ones(), 2);
     assert_eq!(GC_MAX_HW_TARGETS, 8);
 }

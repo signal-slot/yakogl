@@ -94,6 +94,11 @@ pub struct GcDraw<'a> {
     pub clear_color: bool,
     pub clear_depth: bool,
     pub clear_stencil: bool,
+    /// A colour clear with a 128-bit attachment is two passes, as Mesa
+    /// clears its planes apart (etnaviv_rs.c:399-419): 0 is every target,
+    /// 1 every target but the B,A planes, 2 the B,A planes alone
+    /// (`backend::emit_clear`).
+    pub clear_planes: u8,
 }
 
 impl<'a> GcDraw<'a> {
@@ -127,6 +132,7 @@ impl<'a> GcDraw<'a> {
             clear_color: false,
             clear_depth: false,
             clear_stencil: false,
+            clear_planes: 0,
         }
     }
 }

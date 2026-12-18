@@ -352,11 +352,10 @@ fn align_up(v: u32, a: u32) -> u32 {
 /// and no swap on read-back. The 32-bit-channel ones (R32, RG32) have no
 /// integer format; they take R32F and G32R32F, whose 32-bit channels the
 /// UIF32 output mode stores as the register's bits (`COLOR_OUTPUT_MODE_UIF32`,
-/// `hw/state_3d.xml.h:132`, "UI or F32"). RGBA32I/UI is not here: the enum
-/// has no 128-bit format at all (`hw/state_3d.xml.h:89-113`; etnaviv renders
-/// one as two planes, which takes half of its render targets,
-/// VIVANTE_NOTES.md "Draw buffers"), so it is not in
-/// [`GC_INTEGER_RT_FORMATS`] and never arrives (`draw_one` refuses it too).
+/// `hw/state_3d.xml.h:132`, "UI or F32"). RGBA32I/UI: the enum has no
+/// 128-bit format at all (`hw/state_3d.xml.h:89-113`), so each of its two
+/// planes is a `G32R32F` target, as etnaviv renders one
+/// ([`hw_target_list`], docs/notes/gc-128bit-render-targets.md).
 pub fn pe_color_format(surf_format: u8) -> (u32, bool) {
     match surf_format {
         GLES_SURF_RGB565 => (GC_PE_FORMAT_R5G6B5, false),
@@ -372,6 +371,7 @@ pub fn pe_color_format(surf_format: u8) -> (u32, bool) {
         GLES_SURF_RGBA16I | GLES_SURF_RGBA16UI => (GC_PE_FORMAT_A16B16G16R16I, true),
         GLES_SURF_R32I | GLES_SURF_R32UI => (GC_PE_FORMAT_R32F, true),
         GLES_SURF_RG32I | GLES_SURF_RG32UI => (GC_PE_FORMAT_G32R32F, true),
+        GLES_SURF_RGBA32I | GLES_SURF_RGBA32UI => (GC_PE_FORMAT_G32R32F, true),
         GLES_SURF_RGB10_A2UI => (GC_PE_FORMAT_A2B10G10R10UI, true),
         _ => (GC_PE_FORMAT_A8R8G8B8, false),
     }
@@ -669,8 +669,9 @@ pub fn mrt_targets(gl: &GlesDraw) -> usize {
 /// R,G plane in the attachment's own place, its B,A plane (`plane` 1)
 /// appended after every ordinary target, in the order the 128-bit
 /// attachments appear, so up to eight (docs/notes/gc-128bit-rt-shader.md
-/// sections 3 and 4). Inert: `draw_one` and the GL core refuse that format by
-/// name, and every draw that arrives has no plane and at most four targets.
+/// sections 3 and 4). Both planes render into the two-plane tiled shadow of
+/// the attachment ([`wide_targets_of`]); `draw_one` refuses a draw the
+/// shadows cannot serve.
 pub fn hw_target_list(gl: &GlesDraw) -> HwTargets {
     let mut l = HwTargets { t: [HwTarget::ZERO; GC_MAX_HW_TARGETS], n: 1 };
     for (slot, t) in gl.targets.iter().enumerate().take(mrt_targets(gl)).skip(1) {
@@ -773,8 +774,8 @@ pub fn hw_target_mask(gl: &GlesDraw, t: HwTarget, mask: u32) -> u32 {
 /// `wide_target.rs`: the B,A plane at `plane_offset` of the padded size,
 /// the stride of an 8-byte tiled row. The base is the attachment's address
 /// until the draw binds the image's shadow (docs/notes/gc-128bit-render-targets.md,
-/// "Implementation sequence" step 1, `bind_targets`); no draw reaches a plane
-/// while `GC_INT_RT_128BPP` is refused.
+/// "Implementation sequence" step 1, `bind_targets`); a draw binds it
+/// ([`hw_target_bound`]), and `draw_one` refuses one it cannot bind.
 pub fn hw_target_surface(gl: &GlesDraw, t: HwTarget) -> (u64, u32, u32) {
     let (gpu, w, h, format) = if t.slot == 0 {
         (gl.target_gpu, gl.target_w, gl.target_h, gl.target_format)
@@ -818,9 +819,11 @@ fn wide_target(gl: &GlesDraw) -> bool {
 }
 
 /// The colour targets of a draw with more than one hardware target, at
-/// least one of 64-bit pixels, when all of them render into tiled shadows of
-/// their own (`wide_target.rs`, [`wide_target::prepare_targets`]), in
-/// hardware order: `t[..n]`, `t[rt]` hardware target `rt`.
+/// least one of 64-bit or 128-bit pixels, when all of them render into tiled
+/// shadows of their own (`wide_target.rs`, [`wide_target::prepare_targets`]),
+/// one per attachment in hardware order: `t[..n]`, `t[rt]` hardware target
+/// `rt` for every target but a 128-bit attachment's B,A plane, which is
+/// listed after them and shares its attachment's entry ([`hw_target_bound`]).
 ///
 /// [`wide_target::prepare_targets`]: super::wide_target::prepare_targets
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -860,12 +863,15 @@ impl WideTargets {
 pub fn wide_targets_of(gl: &GlesDraw, view: impl Fn(u8) -> Option<(*mut u8, u32)>) -> Option<WideTargets> {
     use super::wide_target::{wanted_targets, Target, MAX_TARGETS};
     let hw = hw_target_list(gl);
-    if hw.n < 2 || hw.n > MAX_TARGETS || hw.list().iter().any(|t| t.plane != 0) {
+    /* one entry per attachment: the B,A planes, listed last, share their
+     * attachment's entry ([`hw_target_bound`]) */
+    let attachments = hw.list().iter().filter(|t| t.plane == 0).count();
+    if hw.n < 2 || attachments > MAX_TARGETS {
         return None;
     }
     let straight = !ms_via_scratch(gl) && !negative_stride(gl.flip_y);
-    let mut out = WideTargets { t: [super::wide_target::target_of(gl); MAX_TARGETS], n: hw.n };
-    for (rt, ht) in hw.list().iter().enumerate() {
+    let mut out = WideTargets { t: [super::wide_target::target_of(gl); MAX_TARGETS], n: attachments };
+    for (rt, ht) in hw.list()[..attachments].iter().enumerate() {
         let (gpu, w, h, format) = if ht.slot == 0 {
             (gl.target_gpu, gl.target_w, gl.target_h, gl.target_format)
         } else {
@@ -884,6 +890,25 @@ pub fn wide_targets_of(gl: &GlesDraw, view: impl Fn(u8) -> Option<(*mut u8, u32)
 /// keeps the one-target shadow ([`wide_target`]) or the linear path.
 fn wide_targets(gl: &GlesDraw) -> Option<WideTargets> {
     wide_targets_of(gl, |slot| attachment_view(gl, slot))
+}
+
+/// Hardware target `rt`'s shadow from what [`wide_target::bind_targets`]
+/// gave the draw's attachments (`bound`, one per [`WideTargets`] entry): its
+/// own entry, or for a 128-bit attachment's B,A plane its attachment's
+/// entry with the plane-1 address (`Bound::plane1`).
+///
+/// [`wide_target::bind_targets`]: super::wide_target::bind_targets
+pub fn hw_target_bound(
+    hw: &HwTargets,
+    bound: &[super::wide_target::Bound; super::wide_target::MAX_TARGETS],
+    rt: usize,
+) -> super::wide_target::Bound {
+    let t = hw.t[rt];
+    if t.plane == 0 {
+        return bound[rt];
+    }
+    let i = hw.list().iter().position(|o| o.plane == 0 && o.slot == t.slot).unwrap_or(0);
+    super::wide_target::Bound { gpu: bound[i].plane1, ..bound[i] }
 }
 
 /// Does this draw render into tiled shadows, of one 64-bit target
@@ -2462,8 +2487,18 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * answer would never differ. */
     let ms = ms_via_scratch(gl);
     let alpha_bits = if d.is_clear { 8 } else { u32::from(gl.target_alpha_bits) };
-    let rt0 =
-        pe_overwrite::pe_color(hw_target_mask(gl, HwTarget::ZERO, rt_mask(0)), blend, alpha_bits, PeTarget::Fbo, ms);
+    /* a 128-bit attachment's clear, pass by pass (`GcDraw::clear_planes`) */
+    let pass_mask = |t: HwTarget, m: u32| match (d.clear_planes, t.plane) {
+        (1, 1) | (2, 0) => 0,
+        _ => m,
+    };
+    let rt0 = pe_overwrite::pe_color(
+        pass_mask(HwTarget::ZERO, hw_target_mask(gl, HwTarget::ZERO, rt_mask(0))),
+        blend,
+        alpha_bits,
+        PeTarget::Fbo,
+        ms,
+    );
     let mut pe_color = if ext_format {
         pe_color_format_format_ext(format) | GC_PE_COLOR_FORMAT_FORMAT_MASK
     } else {
@@ -2520,12 +2555,15 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * skipped and the slots after it move down ([`hw_target_list`]); the
      * colour mask is still the GL slot's, since glClearBuffer names draw
      * buffers, and a 128-bit attachment's plane takes its half of it
-     * ([`hw_target_mask`]; no draw has a plane yet). */
+     * ([`hw_target_mask`]), its B,A plane in its attachment's shadow
+     * ([`hw_target_bound`]). A clear of a 128-bit attachment is two passes,
+     * one a plane ([`emit_clear`], `GcDraw::clear_planes`). */
     let hw = hw_target_list(gl);
     for (rt, &ht) in hw.list().iter().enumerate().skip(1) {
         let slot = ht.slot as usize;
         let format = attachment_format(gl, ht.slot);
-        let (gpu, rt_pitch, fmt) = hw_target_bank_surface(gl, ht, bound.as_ref().map(|b| &b[rt]));
+        let ht_bound = bound.as_ref().map(|b| hw_target_bound(&hw, b, rt));
+        let (gpu, rt_pitch, fmt) = hw_target_bank_surface(gl, ht, ht_bound.as_ref());
         /* an integer draw buffer is never blended (ES 3.0 4.1.8), whatever
          * the float or unorm ones beside it are */
         let rt_blend = blend && !gles_surf_is_integer(format);
@@ -2535,7 +2573,13 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         /* these targets keep 8 alpha bits (GlesDraw::target_alpha_bits) and
          * are drawn in place, never through the multisample scratch, which
          * stands in for RT0 alone: msaa false, as before */
-        let rt_color = pe_overwrite::pe_color(hw_target_mask(gl, ht, rt_mask(slot)), rt_blend, 8, PeTarget::Fbo, false);
+        let rt_color = pe_overwrite::pe_color(
+            pass_mask(ht, hw_target_mask(gl, ht, rt_mask(slot))),
+            rt_blend,
+            8,
+            PeTarget::Fbo,
+            false,
+        );
         c.state(
             pe_halti5_rt_colormask(rt as u32),
             pe_halti5_rt_colormask_components(rt_color.components)
@@ -3508,6 +3552,8 @@ fn emit_clear(f: &mut GcFrame, gl: &GlesDraw, code: (u64, u64), depth: (u32, u32
         quad[i * 4 + 3] = 1.0;
     }
     let color = gl.clear_rgba;
+    /* the second pass's value for a 128-bit attachment's B,A plane, below */
+    let ba = [color[2], color[3], color[2], color[3]];
 
     let mut d = GcDraw::new(gl, clear_vs(), clear_ps());
     d.vs_code_gpu = code.0;
@@ -3536,6 +3582,26 @@ fn emit_clear(f: &mut GcFrame, gl: &GlesDraw, code: (u64, u64), depth: (u32, u32
     d.clear_depth = gl.do_clear_depth;
     d.clear_stencil = gl.do_clear_stencil;
 
+    /* A 128-bit attachment's B,A plane takes the clear shader's one output,
+     * whose x,y are R,G: its value is cleared by a second pass of the quad
+     * with (B,A) in x,y, into the B,A planes alone (Mesa clears the two
+     * planes apart, `(g << 32) | r` then `(a << 32) | b`, etnaviv_rs.c:399-419;
+     * docs/notes/gc-derivate-float-surface.md). */
+    let planes =
+        gl.do_clear && hw_target_list(gl).list().iter().any(|t| t.plane == 1 && clear_takes(gl, t.slot as usize));
+    if !planes {
+        return emit_draw(f, &d, depth.0, depth.1);
+    }
+    d.clear_planes = 1;
+    let rc = emit_draw(f, &d, depth.0, depth.1);
+    if rc != 0 {
+        return rc;
+    }
+    // SAFETY: as `color` above.
+    d.fs_uniforms = unsafe { core::slice::from_raw_parts(ba.as_ptr() as *const u32, 4) };
+    d.clear_depth = false;
+    d.clear_stencil = false;
+    d.clear_planes = 2;
     emit_draw(f, &d, depth.0, depth.1)
 }
 
@@ -4119,11 +4185,12 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * possible; it is not done here.) */
     let hw = hw_target_list(gl);
     let n = hw.n;
-    /* An integer surface this back end does not draw: RGBA32I/UI, which the
-     * pixel engine has no format for (it would be drawn as RGBA8,
-     * [`GC_INTEGER_RT_FORMATS`]). The GL core refuses them by name before
-     * they get here (`backend::rt_format_drawable`); this is the back end's
-     * own word. A 64-bit integer target ([`GC_INT_RT_64BPP`]) beside another
+    /* An integer surface this back end does not draw
+     * ([`GC_INTEGER_RT_FORMATS`]); the GL core refuses it by name before it
+     * gets here (`backend::rt_format_drawable`), and this is the back end's
+     * own word. A 128-bit one (RGBA32I/UI) is two planes in a tiled shadow
+     * ([`wide_targets`]) and is refused when the shadows cannot serve it,
+     * as a 64-bit one beside others is. A 64-bit integer target ([`GC_INT_RT_64BPP`]) beside another
      * draw buffer, 64-bit or narrower (RG32I + R8I + RGB8), is drawn when
      * every target of the draw renders into a tiled shadow of its own
      * ([`wide_targets`]). What the shadows cannot serve stays refused: a
@@ -4144,7 +4211,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             return false;
         }
         let bit = 1u32 << (f - GLES_SURF_INT_FIRST);
-        GC_INTEGER_RT_FORMATS & bit == 0 || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
+        GC_INTEGER_RT_FORMATS & bit == 0
+            || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
+            || (!multi_wide && GC_INT_RT_128BPP & bit != 0)
     }) {
         return -crate::util::ENOTSUP;
     }

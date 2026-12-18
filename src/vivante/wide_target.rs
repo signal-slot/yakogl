@@ -73,11 +73,10 @@
 //! depth buffer shared with draws into 32-bit targets (logged once when a
 //! draw reaches it). ES 2.0 has no 64-bit colour format to render into.
 //!
-//! Prepared, not reached: a 128-bit target (RGBA32I/UI)
-//! as one shadow of two 8-byte planes (`split_planes` in, `join_planes` out),
-//! Mesa's two G32R32F render targets. `backend.rs` still refuses RGBA32I/UI;
-//! docs/notes/gc-128bit-render-targets.md,
-//! "Implementation sequence", step 1 says what it must call.
+//! A 128-bit target (RGBA32I/UI) is one shadow of two 8-byte planes
+//! (`split_planes` in, `join_planes` out), Mesa's two G32R32F render
+//! targets, through [`prepare_targets`] and [`bind_targets`]
+//! (docs/notes/gc-derivate-float-surface.md).
 
 use crate::backend::{gles_surf_bytes_per_pixel, GlesDraw};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
@@ -241,7 +240,7 @@ pub fn planes_bytes(tw: u32, h: u32) -> usize {
 /// plane, bytes 8-15 (B,A) into the second at [`plane_offset`]. Mesa's
 /// `etna_texture_tile_rgba32f` (etnaviv_tiling.c:137-158). `tw` is the tiled
 /// width, at least `w` and a multiple of 4; the padding stays as `dst` had
-/// it. Inert: nothing draws through it yet.
+/// it.
 pub fn split_planes(src: &[u8], pitch: usize, (w, h): (u32, u32), tw: u32, dst: &mut [u8]) {
     let second = plane_offset(tw, h.next_multiple_of(4));
     for y in 0..h {
@@ -271,9 +270,8 @@ pub fn join_planes(src: &[u8], tw: u32, (w, h): (u32, u32), pitch: usize, dst: &
 
 /// The two planes' colour write masks of a 128-bit target from the GL
 /// 4-bit RGBA mask (bit 0 R, 1 G, 2 B, 3 A): plane 0 holds (R,G) and takes
-/// the low two bits, plane 1 holds (B,A) and takes the high two. Inert:
-/// `backend.rs` does not call it yet (docs/notes/gc-128bit-render-targets.md,
-/// "Implementation sequence", step 4).
+/// the low two bits, plane 1 holds (B,A) and takes the high two
+/// (`backend::hw_target_mask`).
 pub const fn plane_masks(mask: u8) -> (u8, u8) {
     (mask & 3, (mask >> 2) & 3)
 }
@@ -281,7 +279,8 @@ pub const fn plane_masks(mask: u8) -> (u8, u8) {
 /// The two planes' 64-bit clear words of a 128-bit clear value, `rgba` the
 /// raw bits of R,G,B,A (an integer's two's complement, a float's IEEE bits):
 /// plane 0 is `g << 32 | r`, plane 1 is `a << 32 | b`, so the planes hold the
-/// pixel's own bytes. Inert (step 5 of the same sequence).
+/// pixel's own bytes. Not called: the back end clears the planes with two
+/// passes of the clear quad (`backend::emit_clear`).
 pub const fn plane_clears(rgba: [u32; 4]) -> (u64, u64) {
     ((rgba[1] as u64) << 32 | rgba[0] as u64, (rgba[3] as u64) << 32 | rgba[2] as u64)
 }

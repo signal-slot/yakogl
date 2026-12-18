@@ -13,19 +13,18 @@
 //! program variant cache as the sampler plane key (`ProgW128Variant::rt`),
 //! two slots, the least recently used one evicted.
 //!
-//! The key is inert: `rt_format_drawable` and `refuse_undrawable_targets`
-//! still refuse an RGBA32I/UI attachment before the draw asks for it (pinned
-//! here). The scenarios set the key through the host-test hook
+//! A real RGBA32I/UI attachment asks for the key and is drawn (the GC
+//! back end renders it as two planes, tests/gc_derivate_float_surface.rs).
+//! The other scenarios set the key through the host-test hook
 //! `set_rt_planes_test_targets` (the draw targets it names count as 128-bit
 //! for the key alone, the RGBA8 targets are drawn as RGBA8) and read it back
 //! with `rt_planes_draw_state`.
 //!
-//! What the compiler does with the key today: a keyed output the shader
-//! stores is refused until its second plane has a register (gc-rt128-codegen),
-//! so a keyed draw of a shader writing that output is refused by name; a key
-//! naming only outputs the shader does not write compiles (a distinct record,
-//! the module untouched) and is drawn. `note_draw_refused` logs its text for
-//! a process's first refusal only, so the scenarios that pin a text run alone
+//! What the compiler does with the key: a keyed output the shader stores is
+//! split, its B,A half stored to colour output 4 + k, and drawn; a key naming
+//! only outputs the shader does not write compiles (a distinct record, the
+//! module untouched) and is drawn. `note_draw_refused` logs its text for a
+//! process's first refusal only, so the scenarios that pin a text run alone
 //! in a child process (`YAKOGL_RT128_KEY_CHILD`).
 //!
 //! A fragment stage with a sampler plane key and a render-target key at once
@@ -278,6 +277,7 @@ const FS_1: &str =
     "#version 300 es\nprecision highp float;\nlayout(location = 1) out vec4 o;\nvoid main() { o = vec4(1.0); }\n";
 /// Writes an unsigned-integer output 0.
 const FS_UINT: &str = "#version 300 es\nprecision highp int;\nout uvec4 o;\nvoid main() { o = uvec4(1u); }\n";
+const FS_INT: &str = "#version 300 es\nprecision highp int;\nout ivec4 o;\nvoid main() { o = ivec4(-1); }\n";
 
 fn program(vs: &str, fs: &str) -> GLuint {
     // SAFETY: plain GL calls.
@@ -448,29 +448,22 @@ fn an_rgba8_draw_has_the_empty_key_and_no_slot() {
     });
 }
 
-/// Inert: a real RGBA32UI or RGBA32I attachment is still refused before the
-/// draw asks for the key (`refuse_undrawable_targets`, GL_INVALID_OPERATION).
+/// A real RGBA32UI or RGBA32I attachment at target 0 gives the fragment key
+/// { mask: 1 } without the hook, and its plane variant is drawn.
 #[test]
-fn a_real_rgba32_attachment_is_still_refused_before_the_key() {
+fn a_real_rgba32_attachment_gives_the_key_and_is_drawn() {
     on_gc(|| {
         for f in [GL_RGBA32UI, GL_RGBA32I] {
-            let p = program(VS, FS_UINT);
+            let p = program(VS, if f == GL_RGBA32UI { FS_UINT } else { FS_INT });
             assert!(framebuffer(&[f], &[GL_COLOR_ATTACHMENT0]), "0x{f:x}: complete");
-            let k0 = with_platform(|p| p.kicks.len());
-            // SAFETY: plain GL calls; QUAD is a static.
-            let e = unsafe {
-                glViewport(0, 0, 16, 16);
-                glUseProgram(p);
-                glEnableVertexAttribArray(0);
-                glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
-                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-                let e = glGetError();
-                glFinish();
-                e
-            };
-            assert_eq!(e, GL_INVALID_OPERATION, "0x{f:x}: refused as an undrawable target");
-            assert_eq!(with_platform(|p| p.kicks.len()), k0, "0x{f:x}: no kick");
-            assert_eq!(rt_planes_draw_state(p), None, "0x{f:x}: the key was never asked");
+            let d = draw(p);
+            drew(&format!("0x{f:x}"), &d);
+            let s = state(p);
+            assert_eq!(s.last, [RtPlanes::NONE, rt(1)], "0x{f:x}: the fragment stage's key");
+            let slots = used(&s);
+            assert_eq!(slots.len(), 1, "0x{f:x}");
+            assert!(!slots[0].missing, "0x{f:x}: compiled, linked and uploaded");
+            assert!(names_usc(&d, slots[0].fs_usc_gpu), "0x{f:x}: the variant is drawn");
             // SAFETY: plain GL call.
             unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
         }
@@ -478,29 +471,24 @@ fn a_real_rgba32_attachment_is_still_refused_before_the_key() {
 }
 
 /// Target 0 counted as 128-bit: the fragment key is { mask: 1 }, the vertex
-/// key empty; the shader stores output 0, which the compiler refuses until
-/// its second plane has a register, so the draw is refused by that name and
-/// the slot remembers it. A draw to RGBA8 then has the empty key and draws
-/// the program's own shader with the slot kept; the key again finds the slot
-/// (no compile) and is refused by the slot's name.
+/// key empty; the shader stores output 0, which the compiler splits (its B,A
+/// half to output 4), and the variant is drawn. A draw to RGBA8 then has the
+/// empty key and draws the program's own shader with the slot kept; the key
+/// again finds the slot (no compile) and draws it.
 #[test]
 fn a_keyed_target_gives_the_fragment_key_and_the_slot_is_reused() {
-    if !in_child("a_keyed_target_gives_the_fragment_key_and_the_slot_is_reused") {
-        return;
-    }
     on_gc(|| {
         let p = program(VS, FS_0);
         set_rt_planes_test_targets(1);
         let d = draw(p);
-        refused("output 0 keyed", &d);
-        assert_eq!(first_refusal_text(), "the fragment shader does not compile");
+        drew("output 0 keyed", &d);
         let s = state(p);
         assert_eq!(s.last, [RtPlanes::NONE, rt(1)], "the fragment stage alone");
         let slots = used(&s);
         assert_eq!(slots.len(), 1, "one slot");
         assert_eq!((slots[0].planes, slots[0].rt), ([Wide128Planes::NONE; 2], rt(1)));
-        assert!(slots[0].missing, "remembered: the compiler refused the key");
-        assert!(log_lines().iter().any(|l| l.contains("targets 0x1")), "the variant's log names the targets");
+        assert!(!slots[0].missing, "compiled: the split's B,A store is output 4");
+        assert!(names_usc(&d, slots[0].fs_usc_gpu), "the variant is drawn");
 
         set_rt_planes_test_targets(0);
         let d = draw(p);
@@ -512,7 +500,8 @@ fn a_keyed_target_gives_the_fragment_key_and_the_slot_is_reused() {
 
         set_rt_planes_test_targets(1);
         let d = draw(p);
-        refused("the key again", &d);
+        drew("the key again", &d);
+        assert!(names_usc(&d, slots[0].fs_usc_gpu), "the same upload");
         let s = state(p);
         assert_eq!((used(&s), s.evicted), (slots, 0), "the same slot, nothing compiled again");
     });

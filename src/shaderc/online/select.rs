@@ -560,7 +560,7 @@ struct Sel<'a> {
     ps_color_reg: Option<u8>,
     /// The register each colour output location was stored to (MRT): index
     /// is the location, 0 as `ps_color_reg`.
-    colour_regs: [Option<u8>; MAX_COLOUR_OUTPUTS as usize],
+    colour_regs: [Option<u8>; COLOUR_OUTPUT_SLOTS as usize],
     /// A `gl_FragDepth` store was selected: [`Selected::ps_depth_out_reg`].
     writes_depth: bool,
     /// The copy of `gl_FragCoord`'s register every `gl_FragCoord` read takes,
@@ -1747,6 +1747,14 @@ impl<'a> Sel<'a> {
              * output an instruction writes. Four outputs, as the GC7000 drives
              * four render targets (Mesa's max_render_targets for HALTI2+). */
             ir::IoSlot::FragColor(n) if n < MAX_COLOUR_OUTPUTS => Ok(self.fs_color_reg().saturating_add(n)),
+            /* A 128-bit target's B,A plane: the companion output 4 + k the
+             * render-target plane pass stores (`wide128_rt`), in a compile
+             * that carries its key only. */
+            ir::IoSlot::FragColor(n)
+                if n < COLOUR_OUTPUT_SLOTS && !super::vivante::wide128_rt::compile_rt_planes().is_empty() =>
+            {
+                Ok(self.fs_color_reg().saturating_add(n))
+            }
             ir::IoSlot::FragColor(_) => Err(SelectError::Unsupported("a colour output past the fourth draw buffer")),
             ir::IoSlot::Varying(loc) => {
                 /* A vertex output feeding the fragment stage. Its number is
@@ -5550,7 +5558,7 @@ fn select_pass<'a>(
          * have numbers by the time a lowering asks for scratch. */
         next_vreg: m.instrs.len() as u32 + m.locals.len() as u32,
         ps_color_reg: None,
-        colour_regs: [None; MAX_COLOUR_OUTPUTS as usize],
+        colour_regs: [None; COLOUR_OUTPUT_SLOTS as usize],
         writes_depth: false,
         fragcoord_copy: None,
         back_edges: AVec::new(),
@@ -5760,6 +5768,11 @@ fn select_pass<'a>(
 /// Colour outputs a fragment shader may write: the render targets the GC7000
 /// drives (Mesa etnaviv's max_render_targets, num_rts / 2 for HALTI2+).
 pub const MAX_COLOUR_OUTPUTS: u8 = 4;
+
+/// Colour outputs a fragment shader compiled with a render-target plane key
+/// stores: the four above and the B,A companion of each 128-bit one, outputs
+/// 4..8 (`wide128_rt`, Mesa's `next_output` from `max_render_targets`).
+pub const COLOUR_OUTPUT_SLOTS: u8 = MAX_COLOUR_OUTPUTS + super::vivante::wide128_rt::OUTPUTS;
 
 /// The name of the fragment input row `gl_PointCoord` arrives in
 /// ([`crate::shaderc::SHC_VIV_POINT_COORD`], which the link and the driver

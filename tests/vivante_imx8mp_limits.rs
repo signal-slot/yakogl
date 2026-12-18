@@ -434,15 +434,12 @@ fn the_vivante_table_and_flags_are_pinned() {
     assert!(b.ds_write.is_some() && b.stencil_resolve.is_some());
     /* the flags beside the table: NON_POWER_OF_TWO and DRAWS_WITHOUT_COLOUR
      * are const-asserted below the test */
-    // :340-357: every integer surface but the 128-bit pair is a PE format
+    // every integer surface is drawn; the 128-bit pair as two G32R32F planes
     assert_eq!(
         gc::GC_INT_RT_128BPP,
         (1 << (GLES_SURF_RGBA32I - GLES_SURF_INT_FIRST)) | (1 << (GLES_SURF_RGBA32UI - GLES_SURF_INT_FIRST))
     );
-    assert_eq!(
-        gc::GC_INTEGER_RT_FORMATS,
-        ((1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1) & !gc::GC_INT_RT_128BPP
-    );
+    assert_eq!(gc::GC_INTEGER_RT_FORMATS, (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1);
     /* the GL-core constants of this build (src/gl/context.rs, src/core/backend.rs) */
     assert_eq!(DRAW_TARGETS, 3);
     assert_eq!(GLES_VS_TEX_UNITS, 16);

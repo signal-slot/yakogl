@@ -3954,13 +3954,15 @@ mod wide128_tests {
         assert_ne!(ba.sha, bb.sha, "two masks, two record keys");
         assert_ne!(a.priv_, b.priv_, "two masks, two records");
         assert_eq!(run(RtPlanes::NONE.with(1)).priv_, a.priv_, "the same key finds its record");
-        // the output the shader stores: the code generator reads the key
+        // the output the shader stores: the code generator reads the key,
+        // and output 0's B,A half is the companion output 4, row slot 4 + 4
         let mut out = ShcShader::ZERO;
         let rc = rt_planes_variant(&sh, RtPlanes::NONE.with(0), LodKey::NONE, &mut out, &mut log);
         // SAFETY: the entry point ends the log it wrote with a NUL.
         let text = String::from_utf8_lossy(unsafe { cstr_bytes(log.as_ptr()) }).into_owned();
-        assert_eq!(rc, -ENOTSUP, "{text}");
-        assert!(text.contains("a colour output past the fourth draw buffer"), "{text}");
+        assert_eq!(rc, 0, "{text}");
+        let rows = &out.viv.out[..out.viv.num_out as usize];
+        assert!(rows.iter().any(|o| o.slot == 4 + 4), "the B,A plane's row: {rows:?}");
         assert_eq!(compile_rt_planes(), RtPlanes::NONE, "key put back");
     }
 }

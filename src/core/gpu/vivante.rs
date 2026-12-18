@@ -29,10 +29,7 @@ pub const GC_MAX_VERTEX_ELEMENTS: usize = profile::ACTIVE.streams as usize;
 pub const GC_MAX_SAMPLERS: usize = 16;
 
 /// The integer colour surfaces this back end renders into (bit `format -
-/// GLES_SURF_INT_FIRST`, `backend::INTEGER_RT_FORMATS`): seventeen of the
-/// nineteen, every one of 1, 2, 4 and 8 bytes a pixel. The GL core refuses a
-/// draw or clear into the other two by name: RGBA32I and RGBA32UI, which the
-/// pixel engine has no format for (`pe_color_format`), a hardware limit.
+/// GLES_SURF_INT_FIRST`, `backend::INTEGER_RT_FORMATS`): all nineteen.
 ///
 /// The 64-bit ones (`GC_INT_RT_64BPP`: RGBA16I/UI, RG32I/UI) are drawn as
 /// RGBA16F is: the PE misplaces 64-bit pixels in a LINEAR target (gl_test
@@ -43,18 +40,22 @@ pub const GC_MAX_SAMPLERS: usize = 16;
 /// target into a shadow of its own (`wide_targets_of` in the back end); when the shadows
 /// cannot serve it, it would keep the linear path (`wide_target.rs`, "Not
 /// covered"), so `draw_one` refuses it.
-pub const GC_INTEGER_RT_FORMATS: u32 = {
-    let all = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
-    all & !GC_INT_RT_128BPP
-};
+///
+/// The 128-bit ones ([`GC_INT_RT_128BPP`]: RGBA32I/UI), which the pixel
+/// engine has no format for, are drawn as Mesa's etnaviv draws them: two
+/// 64-bit `G32R32F` planes, two hardware targets, in the two-plane tiled
+/// shadow of `wide_target.rs` (docs/notes/gc-128bit-render-targets.md,
+/// docs/notes/gc-derivate-float-surface.md). A draw the shadows cannot
+/// serve is refused by `draw_one`.
+pub const GC_INTEGER_RT_FORMATS: u32 = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
 
 #[doc(hidden)]
 pub const fn int_rt_bit(format: u8) -> u32 {
     1 << (format - GLES_SURF_INT_FIRST)
 }
 
-/// The integer surfaces the PE has no format for (bits as
-/// [`GC_INTEGER_RT_FORMATS`]).
+/// The integer surfaces the PE has no format for, drawn as two 64-bit
+/// planes (bits as [`GC_INTEGER_RT_FORMATS`]).
 pub const GC_INT_RT_128BPP: u32 = int_rt_bit(GLES_SURF_RGBA32I) | int_rt_bit(GLES_SURF_RGBA32UI);
 
 /// The scratch surface for a 4x draw: twice the target on each axis, padded
