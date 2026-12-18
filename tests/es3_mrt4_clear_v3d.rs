@@ -1082,6 +1082,50 @@ fn scissored_clearbuffer_of_drawbuffer_3_is_a_quad_of_rt3_alone() {
     }
 }
 
+/// Every RT 1..3 of a clear quad over four attachments keeps its colour
+/// channels writable: the quad's COLOR_WRITE_MASKS must not hold a nibble of 0
+/// for an RT that has a colour buffer (`rt_colormask_own` false, or the RT's
+/// nibble at bits 4(k-1) is 0xf). A zero nibble made the quad skip that RT, so
+/// a scissored clear of draw buffer 3 never wrote slot 3 (the reTerminal's
+/// gl_test case 245, slice 2026-12-15-reterminal-gltest-7819eb3e-mrt4knob).
+fn assert_quad_writes_every_rt(what: &str, st: &V3dJobState) {
+    for k in 1..4u32 {
+        let nibble = (st.rt_colormask >> (4 * (k - 1))) & 0xf;
+        assert!(
+            !st.rt_colormask_own || nibble == 0xf,
+            "{what}: RT {k} write mask {nibble:#x} (own mask {:#x})",
+            st.rt_colormask
+        );
+    }
+}
+
+#[test]
+fn a_scissored_clear_of_each_drawbuffer_writes_every_rt_of_the_quad() {
+    let _g = rig();
+    let formats = [RGBA8; 4];
+    for k in 0..4usize {
+        let _fb = framebuffer(formats);
+        let m = mark();
+        // SAFETY: plain GL calls.
+        unsafe {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(BOX[0], BOX[1], BOX[2], BOX[3]);
+        }
+        clear_slot(k, RGBA8, fresh(RGBA8));
+        // SAFETY: plain GL calls.
+        unsafe {
+            glFinish();
+            glDisable(GL_SCISSOR_TEST);
+        }
+        assert_eq!(err(), GL_NO_ERROR, "draw buffer {k}: {:?}", logs());
+        let j = since(m);
+        assert_eq!((j.len(), j[0].draws, j[0].target.rts), (1, 1, 4), "draw buffer {k}: one quad over four targets");
+        assert_quad_writes_every_rt(&format!("draw buffer {k}"), &j[0].quads[0].0);
+        /* a quad leaves the stand-in's memory alone: the other slots keep their contents */
+        assert_slots(&format!("draw buffer {k}: no TLB clear"), formats, base(3, RGBA8));
+    }
+}
+
 /// A scissor box that holds the whole attachment is no scissor: the TLB clears.
 #[test]
 fn a_scissor_box_over_the_whole_attachment_is_the_tlbs_clear() {
