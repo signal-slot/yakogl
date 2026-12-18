@@ -72,7 +72,7 @@ impl WaitKnobs {
     /// first)? `switch` is the run-time `wait_rering`.
     pub const fn rering(&self, switch: bool, i: u32) -> bool {
         if self.rering_ms != 0 {
-            i != 0 && i % self.rering_ms == 0
+            i != 0 && i.is_multiple_of(self.rering_ms)
         } else {
             switch && (i & 0x7) == 0x7
         }

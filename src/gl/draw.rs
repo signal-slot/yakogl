@@ -11527,7 +11527,7 @@ mod tests {
         let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, &[9, 0, 0, 1, 0, 2, 0, 0]);
         let base = gl.ctx().buffer_record(ib).unwrap().mem.gpu;
         // SAFETY: plain GL call; the pointer is a buffer offset.
-        unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 1 as *const c_void) };
+        unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, std::ptr::dangling::<c_void>()) };
         assert_eq!(gl.error(), GL_NO_ERROR);
         let d = one(&gl);
         if INDEX_ADDR_ALIGN == 1 {
