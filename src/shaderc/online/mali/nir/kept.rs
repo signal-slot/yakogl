@@ -179,6 +179,40 @@ pub(super) fn vs_kept_begin(
             }
         }
     }
+    /* a mediump vec2 local the body reads and does not store, the product
+     * of an attribute's aligned pair of lanes and a constant vector, in a
+     * loop that carries a mediump float from a constant (`tmp = coords.xy
+     * * vec4(1.0, 0.5, 0.25, 0.125).xy` before `res += tmp[i]`,
+     * deqp_varylink2_loop_bcast): lower_precision's `f2fmp` of the pair and
+     * the product at 16 bits, the constants one word (`V2F32_TO_V2F16 r0,
+     * r0^, r1^`, `FMA.v2f16 r0, r0^, u6.w0, 0x0.neg`, u6.w0 = 0x38003C00),
+     * where the walk left 32-bit lanes (the lane times 1.0 the attribute's
+     * own). The body then reads fp16 lanes and the sum is the 16-bit phi
+     * below. Only the vec2 has a reference */
+    let sum16 = masks.iter().enumerate().any(|(l, &mask)| {
+        mask != 0
+            && m.locals.get(l).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32)
+            && m.local_prec_of(ir::LocalId(l as u32)) == Prec::Medium
+            && (0..4).any(|c| mask & (1 << c) != 0 && matches!(locals[l][c], Val::Const(_)))
+    });
+    if sum16 && !any_pair {
+        for (l, d) in m.locals.iter().enumerate().take(MAX_LOCALS) {
+            if masks[l] != 0
+                || d.ty.scalar != ir::ScalarType::F32
+                || d.ty.comps != 2
+                || m.local_prec_of(ir::LocalId(l as u32)) != Prec::Medium
+                || !reads_local(m, nodes, l)
+            {
+                continue;
+            }
+            let Some((n, k)) = vs_pair_product32(vs, locals[l][0], locals[l][1]) else { continue };
+            let u = Val::Undef;
+            let f = vs_node16w(vs, Alu::F2f16, [Val::Lane(n, 0), Val::Lane(n, 1), u], 2)?;
+            let p = vs_node16w(vs, Alu::Fmul, [Val::Lane(f, 0), k, u], 2)?;
+            locals[l][0] = Val::Lane(p, 0);
+            locals[l][1] = Val::Lane(p, 1);
+        }
+    }
     let header = vs.new_block(pre)?;
     vs.cur = header;
     let reg = registration_order(m);
@@ -325,4 +359,38 @@ pub(super) fn vs_kept_begin(
     let nd = NirNode { kind: Kind::Phi, src: [Val::Const(limit), Val::Undef, Val::Undef], bits: 32, width: 1 };
     s.cap_phi = vs.push_node(nd)?;
     Ok(())
+}
+
+/// The lanes `a`, `b` of a vec2 as a product of the first two lanes of one
+/// 32-bit attribute load and constants, at least one of them a 32-bit
+/// product (the other may be the attribute's lane itself, times 1.0): the
+/// load and the constants as a 16-bit two-lane product's source (one half
+/// for both lanes, or the two halves in lane order; [`half`] of each is
+/// exact and the high one is not 0, as [`vs_alu16`]'s pairs).
+fn vs_pair_product32(vs: &Nir<'_>, a: Val, b: Val) -> Option<(u16, Val)> {
+    let part = |v: Val| match v {
+        Val::Lane(n, c) => match vs.nodes[n as usize] {
+            NirNode { kind: Kind::Input { .. }, bits: 32, .. } => Some((n, c, F32_ONE, false)),
+            NirNode {
+                kind: Kind::Alu(Alu::Fmul),
+                src: [Val::Lane(x, c), Val::Const(k), _] | [Val::Const(k), Val::Lane(x, c), _],
+                bits: 32,
+                width: 1,
+            } if matches!(vs.nodes[x as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }) => {
+                Some((x, c, k, true))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let ((n, 0, ka, pa), (n2, 1, kb, pb)) = (part(a)?, part(b)?) else { return None };
+    if n != n2 || !(pa || pb) {
+        return None;
+    }
+    let (ha, hb) = (half(ka).ok()?, half(kb).ok()?);
+    match (ha == hb, hb) {
+        (true, _) => Some((n, Val::Const(ha))),
+        (false, 0) => None,
+        (false, _) => Some((n, Val::Const(ha | (hb << 16)))),
+    }
 }

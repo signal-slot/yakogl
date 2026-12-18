@@ -17,7 +17,11 @@
 //! #377's lower-equal-lanes: a mediump matrix varying's columns stored
 //! whole, each converted where it is read; `docs/notes/mali-deqp-varylink.md`).
 //! `prec_mixed`, `scalar_uniform`, `int_to_mat2` and `vec_uniform` compile with other words than Mesa's
-//! ([`DIFFERS`]). Every other reference's test is `#[ignore]`d. `contract`
+//! ([`DIFFERS`]). `loop_bcast` keeps a loop: its `vs.varying` is Mesa's
+//! words with the kept-loop cap's (the compiler's deliberate pass counter,
+//! `docs/notes/mali-loop-board-failures.md`), compared word for word by its
+//! test, and everything else is the reference's. Every other reference's
+//! test is `#[ignore]`d. `contract`
 //! checks every `deqp_varylink2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling and
 //! every other one compiles or is refused as a gap, never a back-end defect
@@ -34,6 +38,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+use yakogl::shaderc::online::mali::isa;
+
 /// The references that compile with other words than Mesa's:
 /// `prec_mixed`'s fragment sum `var.x + var.y + var.z + var.w` of the merged
 /// `z` and `w` is two `FADD.v2f16` of `z` where Mesa makes one `FMA.v2f16
@@ -46,7 +52,54 @@ mod mali_ref;
 /// `vec_uniform` links since plan #494 fix-halfswap-c1: its fragment
 /// program is Mesa's, its vertex shader's varying program loads and stores
 /// in another order than Mesa's.
-const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform"];
+/// `loop_bcast` differs by the kept-loop cap's words alone, which its test
+/// pins ([`LOOP_BCAST_CAP`]).
+const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform", "loop_bcast"];
+
+/// One change the kept-loop cap makes to Mesa's `vs.varying` (as
+/// `tests/mali_deqp_vsloopvary.rs`'s). Positions are of the result, the
+/// edits applied in order.
+#[derive(Clone, Copy, Debug)]
+enum Edit {
+    /// A word of the cap, inserted here: the counter's start, its step and
+    /// its test.
+    Add(usize, u64),
+    /// Mesa's word here, rewritten: the pre-header word whose `.reconverge`
+    /// the counter's start takes, the head test that takes the cap's test
+    /// as its third source, a register the counter moved, a branch offset
+    /// over the cap's words.
+    Fix(usize, u64),
+}
+use Edit::{Add, Fix};
+
+/// The cap's edits to `loop_bcast`'s `vs.varying`: the counter in r3, so
+/// the body's select mask one register on.
+const LOOP_BCAST_CAP: &[Edit] = &[
+    Fix(4, 0x0110c200000000c0),  // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: .reconverge)
+    Add(5, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+    Add(6, 0x0110c3ffffffff43),  // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+    Add(7, 0x00f8c40480c0c003),  // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+    Fix(8, 0x00f8c40280448b02),  // ICMP_OR.s32.ge.m1 r4, r2, u5.w1, r4^ (Mesa: r3, r2, u5.w1, 0x0)
+    Fix(9, 0x501fc02000000544),  // BRANCHZ.reconverge r4^.h0, offset:5 (Mesa: r3^.h0)
+    Fix(10, 0x00f8c4049cc0c402), // ICMP_OR.s32.lt.m1 r4, r2, 0x1000000.b3, 0x0 (Mesa: r3)
+    Fix(11, 0x00b9c40130440000), // MUX.v2i16 r4, r0.h11, r0.h00, r4^.h00 (Mesa: r3, .., r3^.h00)
+    Fix(12, 0x00a5c10000004441), // FADD.v2f16 r1, r1^.h00, r4^.h00 (Mesa: r3^.h00)
+    Fix(14, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: offset:-7)
+];
+
+fn text(w: u64) -> String {
+    let mut s = String::new();
+    isa::describe_word(w, &mut s).unwrap_or_else(|e| panic!("{w:016x}: {e:?}"));
+    s
+}
+
+/// The words of region `name` in an expect.json.
+fn words(json: &str, name: &str) -> Vec<u64> {
+    let r = &json[json.find(&format!("\"{name}\"")).unwrap_or_else(|| panic!("no region {name}"))..];
+    let r = &r[r.find("\"words\"").expect("the region has words")..];
+    let r = &r[r.find('[').unwrap() + 1..r.find(']').unwrap()];
+    r.split(',').map(|w| u64::from_str_radix(w.trim().trim_matches('"'), 16).expect("a hex word")).collect()
+}
 
 /// `out0 = in0.grg`: Mesa merges lane 2 into lane 0 at the link and stores
 /// two lanes (`VAR0.xy`); the fragment shader converts lanes 0 and 1 as a
@@ -127,11 +180,48 @@ fn int_to_mat2() {
 }
 
 /// `v_color = vec3(res)` of a run-time loop's sum: Mesa stores the one
-/// converted value three times (`VAR0.xyz`).
+/// converted value three times (`VAR0.xyz`), the lanes keyed by their
+/// component (nir/walk.rs; `VaryingDuplicate` VD3 of
+/// `docs/notes/mali-varydup-lowering.md`). `tmp = coords.xy * vec4(..).xy`
+/// enters the loop at fp16 and the sum is a 16-bit phi (nir/kept.rs):
+/// `V2F32_TO_V2F16`, `FMA.v2f16`, the body's `MUX.v2i16` and `FADD.v2f16`,
+/// then `F16_TO_F32`. `vs.position`, `fs.fragment` and every fact (work
+/// registers, preload, FAU, the varying program's offset) are the
+/// reference's; `vs.varying` is the reference's words with the cap's edits
+/// ([`LOOP_BCAST_CAP`]), word for word.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn loop_bcast() {
-    mali_ref::assert_matches("deqp_varylink2_loop_bcast");
+    let r = mali_ref::Reference::load("deqp_varylink2_loop_bcast");
+    let p = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("loop_bcast: the pair is refused: {e}"));
+    let mut want = words(&r.json, "vs.varying");
+    for &e in LOOP_BCAST_CAP {
+        match e {
+            Add(at, w) => {
+                let t = text(w);
+                let cap = (t.starts_with("IADD_IMM.i32.reconverge ") && t.ends_with(", 0x0, #0x1000"))
+                    || (t.starts_with("IADD_IMM.i32 ") && t.ends_with("^, #0xFFFFFFFF"))
+                    || (t.starts_with("ICMP_OR.s32.lt.m1 ") && t.ends_with(", 0x0, 0x0"));
+                assert!(cap, "{e:?}: `{t}` is not a word of the loop cap");
+                want.insert(at, w);
+            }
+            Fix(at, w) => {
+                assert_ne!(want[at], w, "{e:?}: the reference already has the word");
+                want[at] = w;
+            }
+        }
+    }
+    /* everything but the varying program's words is the reference's */
+    let d = mali_ref::differences(&r, &p);
+    let only = format!("vs.varying: {} words ours, ", want.len());
+    assert!(d.len() == 1 && d[0].starts_with(&only), "loop_bcast: expected only `{only}..`, got:\n{}", d.join("\n"));
+    let (off, ..) = p.vs.secondary.expect("a varying program");
+    let mut ours = p.vs.code[off as usize / 8..].to_vec();
+    while ours.last() == Some(&0) {
+        ours.pop();
+    }
+    if let Some(m) = mali_ref::word_diff("vs.varying (Mesa's with the loop cap)", &ours, &want) {
+        panic!("loop_bcast: {m}");
+    }
 }
 
 /// `v_color = vec4(i + h, g, f, b)` with `g` a uniform: Mesa stores `g` as a
