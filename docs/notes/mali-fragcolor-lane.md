@@ -326,3 +326,51 @@ own commit.
   gm2_cf_earlyret_fs compiles, not byte-equal, not looked at. That is
   fix-op-ideas's step, and the dots' order is 1aca's next one after the
   graph is wider.
+
+### 5.6 A loop instruction's constant, shrunk (ideas-1aca-mates)
+
+Plan #508 ideas-1aca-mates, cause 1 of next-ideas-1aca's forecast. Once the
+pair graph is wider than 255 nodes, 1aca stops at `Defect(LaneCycle)` on
+lamp 1's specular `pow * 0.5` and `pow * 1.0`, its z and w lanes.
+
+- **Mesa.** `nir_opt_shrink_vectors` (`opt_shrink_vectors_load_const`)
+  keeps each component of a `load_const` that is read once, in order of
+  first occurrence, and points the readers at it. Then `nir_opt_vectorize`
+  shares two sources only when `alu_srcs_equal` holds: `swizzle[0] &
+  ~(max_vec - 1)` is equal, which for two constants is the shrunk
+  component's aligned pair. Lamp 1's `(0.3, 0.3, 0.5, 1.0)` is `(0.3, 0.5,
+  1.0)`: z reads component 1 and w component 2, so they are two lanes,
+  `FMA.v2f16 .., 0x38000000.h11, ..` and `FMA.v2f16 .., 0x3C000000.h11, ..`,
+  then `MKVEC.v2i16`. Lamp 2's `(0.2, 0.2, 0.2, 1.0)` is `(0.2, 1.0)`, and its
+  z and w stay one pair.
+- **The rule (`nir_fs/mates.rs`, `loop_const_pair`).** In `mates`, two
+  different constants of two lanes of one vector instruction of one
+  unrolled loop's pass (`Fs::loop_lane`: the same instruction and pass)
+  share only when their places in the instruction's constant, shrunk as
+  above, fall in one aligned pair. The constant is gathered from every
+  node of that pass's instruction, a `loop_vec2` node's two lanes
+  included; a component no node holds (a lane the walk folded) is not
+  counted. Constants outside a loop keep sharing as before: their
+  instruction is not known once the nodes are CSE'd, and no reference
+  shows them apart.
+- **Not in `vector_mates`.** Mesa applies the same test there. A scratch
+  version that also applied it in `vector_mates`' `own` and `shares`
+  moved no reference, so it was left out.
+- **References.** `tools/mali/testdata/gm2_ideasmates_1..3` are Mesa 26.2.1
+  drm-shim with `--uniform-values`, each under 255 pair nodes, and are
+  checked by `tests/mali_gm2_ideas_mates.rs`. _1 is 1aca's specular sum
+  without the early-return chain, its lamps in 1aca's order. _2 adds
+  1aca's material product. _3 has the `(0.3, 0.3, 0.5, 1.0)` lamp last.
+  Before the rule all three were `Defect(LaneCycle)`. With it, each is
+  past the cycle and stops at the next cause: _1 and _3 at
+  `Defect(IrIndex)` (the lone z and w lanes read as a word of the colour,
+  the forecast's cause 2c) and _2 at FS_OPERAND (the forecast's cause 2a).
+  The test pins those and turns into a byte-equality check once a
+  reference compiles. Over every committed reference only these three
+  move; `tests/fixtures/mali_glmark2_verdicts.txt` does not (1aca still
+  stops at the 255 nodes).
+- **No reduction is byte-equal with this rule alone.** The other forms
+  tried (diffuse sums, `max` and `*=` accumulators) compile both before and
+  after the rule. Their lanes are paired by `vector_mates`, and they differ
+  from Mesa in other places: the order of the lamps' dot products, and
+  the late `ffma` fusion of the loop's sums.
