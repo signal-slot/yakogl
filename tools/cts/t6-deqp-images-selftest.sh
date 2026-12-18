@@ -171,7 +171,11 @@ dry=; [ "${1:-}" = --dry-run ] && { dry=1; shift; }
 tab=$1 out=$2; shift 2
 rows=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); getline f; print l " " f }' "$tab")
 if [ $# -gt 0 ]; then rows=$(for l in "$@"; do grep "^$l " <<<"$rows"; done); fi
-if [ -n "$dry" ]; then printf '%s\n' "$rows"; exit 0; fi
+# the image-wide switch shows in the dry run as the real builder shows it
+if [ -n "$dry" ]; then
+	if [ "${MALI_SHADER_NIR:-0}" = 1 ]; then sed 's/$/ [-DEXTRA_CONF_FILE=mali-shader-nir.conf]/' <<<"$rows"; else printf '%s\n' "$rows"; fi
+	exit 0
+fi
 [ -n "${FAKE_BUILDER_RC:-}" ] && { echo "fake builder: refused (rc $FAKE_BUILDER_RC)" >&2; exit "$FAKE_BUILDER_RC"; }
 printf 'call:%s\n' "$(cut -d' ' -f1 <<<"$rows" | tr '\n' ' ')" >> "$FAKE_CALLS"
 brc=0
@@ -186,6 +190,13 @@ import os, struct, sys
 room = int(sys.argv[2])
 blk = struct.pack("<24sIiI", b"yakogl-deqp-case-slot/1\0", room, -1, 0) + b"\0" * room
 open(sys.argv[1], "wb").write(os.urandom(3000) + blk + os.urandom(2000))' "$out/$l/zephyr/zephyr.bin" "${FAKE_ROOM:-4096}"
+	# the resolved Kconfig, as a real build leaves it: the shader NIR symbol
+	# set when MALI_SHADER_NIR=1 reached the build (FAKE_NIR_LOST=1: it did not)
+	if [ "${MALI_SHADER_NIR:-0}" = 1 ] && [ "${FAKE_NIR_LOST:-}" != 1 ]; then
+		echo 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' > "$out/$l/zephyr/.config"
+	else
+		echo '# CONFIG_YAKOGL_MALI_SHADER_NIR is not set' > "$out/$l/zephyr/.config"
+	fi
 	echo "$l rc=0 sha256=$(sha256sum "$out/$l/zephyr/zephyr.bin" | cut -d' ' -f1) build=fake-t6" > "$out/$l.built"
 done <<<"$rows"
 exit $brc
@@ -343,7 +354,78 @@ if grep -q "^ok   c: A1/zephyr/zephyr.bin exists, sha256 matches" <<<"$pf" &&
 	grep -q "^ok   c: build commit" <<<"$pf" && ! grep -q '^FAIL c:' <<<"$pf"; then
 	ok "preflight.sh accepts the layout, the SHA256SUMS and (a reachable) COMMIT of a build"
 else bad "preflight: $pf"; fi
+
+# The shader NIR switch (MALI_SHADER_NIR=1): the image gets
+# mali-shader-nir.conf, its .config must say so, a directory holds one kind of
+# image, and --run records which kind ran (image-variant.txt) for
+# t6-tree-slice.py (its own self-test reads that file into variant=snir).
+: > "$W/calls"
+out=$(MALI_SHADER_NIR=1 "$S" "$W/fake.txt" "$W/nir1" 2>"$W/err"); rc=$?
+if [ $rc = 0 ] && [ "$(cat "$W/calls")" = "call:base " ] &&
+	grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$W/nir1/base/zephyr/.config" &&
+	[ "$(slotfilter "$W/nir1/B2/zephyr/zephyr.bin")" = 'dEQP-GLES2.b.*,dEQP-GLES2.c.d' ] &&
+	grep -q 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' <<<"$out"; then
+	ok "MALI_SHADER_NIR=1: one image, the switch reaches its .config, the rows are written from it (a row's own cmake arguments are not invented)"
+else bad "MALI_SHADER_NIR=1 build: rc $rc: $out $(cat "$W/err")"; fi
+out=$(MALI_SHADER_NIR=1 "$S" --dry-run "$W/fake.txt" "$W/nir0" A1 2>&1); rc=$?
+[ $rc = 0 ] && [ "$out" = 'A1 dEQP-GLES2.a.* [-DEXTRA_CONF_FILE=mali-shader-nir.conf]' ] && [ ! -e "$W/nir0" ] &&
+	ok "MALI_SHADER_NIR=1 --dry-run: the builder's line with the conf, nothing written" || bad "nir dry run: rc $rc: $out"
+"$S" "$W/fake.txt" "$W/def1" A1 >/dev/null 2>&1
+sums=$(cat "$W/def1/SHA256SUMS")
+: > "$W/calls"
+out=$(MALI_SHADER_NIR=1 "$S" "$W/fake.txt" "$W/def1" B2 2>"$W/err"); rc=$?
+if [ $rc = 2 ] && grep -q "CONFIG_YAKOGL_MALI_SHADER_NIR=n, this call asks for y" "$W/err" && grep -q "fresh directory" "$W/err" &&
+	[ ! -s "$W/calls" ] && [ ! -e "$W/def1/B2" ] && [ "$(cat "$W/def1/SHA256SUMS")" = "$sums" ]; then
+	ok "MALI_SHADER_NIR=1 into a directory of the default image: exit 2, a fresh directory asked for, nothing built or rewritten"
+else bad "nir into default dir: rc $rc: $(cat "$W/err")"; fi
+out=$("$S" "$W/fake.txt" "$W/nir1" A1 2>"$W/err"); rc=$?
+[ $rc = 2 ] && grep -q "CONFIG_YAKOGL_MALI_SHADER_NIR=y, this call asks for n" "$W/err" &&
+	ok "the default switch into a directory of the shader NIR image: exit 2" || bad "default into nir dir: rc $rc: $(cat "$W/err")"
+out=$("$S" --plan "$W/fake.txt" "$W/nir1" A1 2>&1); rc=$?
+[ $rc = 0 ] && grep -q "^base: a build would be refused" <<<"$out" && ok "--plan says that refusal" || bad "plan kind mismatch: rc $rc: $out"
+out=$(FAKE_NIR_LOST=1 MALI_SHADER_NIR=1 "$S" "$W/fake.txt" "$W/nir2" 2>"$W/err"); rc=$?
+if [ $rc = 1 ] && grep -q "counted as not built" "$W/err" && grep -q "counted as not built" "$W/nir2/base.log" &&
+	grep -q '^A1 rc=no_base ' "$W/nir2/A1.built" && ! grep -q '  A1/' "$W/nir2/SHA256SUMS"; then
+	ok "MALI_SHADER_NIR=1 whose .config lacks the symbol: the image counts as not built, every row rc=no_base"
+else bad "nir lost: rc $rc: $(cat "$W/err")"; fi
+MALI_SHADER_NIR=2 "$S" "$W/fake.txt" "$W/nir3" >"$W/o" 2>"$W/err"; rc=$?
+[ $rc = 2 ] && grep -q "MALI_SHADER_NIR='2'" "$W/err" && [ ! -e "$W/nir3" ] && ok "MALI_SHADER_NIR=2: refused, nothing built" ||
+	bad "nir=2: rc $rc: $(cat "$W/err")"
+# --run records the kind that ran: a board.sh that runs nothing is enough
+printf '#!/bin/bash
+exit 0
+' > "$W/board0.sh"
+runrec() { env -u T6_CONSOLE_CMD -u T6_UART BOARD_HOST=selftest BOARD_UART=/dev/null KEXEC_ZEPHYR=x MMIO_RD=x \
+	T6_BOARD_SH="$W/board0.sh" "$S" --run "$W/fake.txt" "$@"; }
+runrec "$W/nir1" "$W/rec1" >"$W/o" 2>"$W/err"; rc=$?
+if [ $rc = 0 ] && grep -qx 'variant=snir' "$W/rec1/image-variant.txt" &&
+	grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$W/rec1/image-variant.txt"; then
+	ok "--run of the shader NIR images: image-variant.txt says variant=snir, CONFIG_YAKOGL_MALI_SHADER_NIR=y"
+else bad "--run nir record: rc $rc: $(cat "$W/o" "$W/err")"; fi
+runrec "$W/def1" "$W/rec0" >"$W/o" 2>"$W/err"; rc=$?
+[ $rc = 0 ] && grep -qx 'variant=' "$W/rec0/image-variant.txt" && grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=n' "$W/rec0/image-variant.txt" &&
+	ok "--run of the default images: variant= and =n" || bad "--run default record: rc $rc: $(cat "$W/err")"
+runrec "$W/def1" "$W/rec1" >"$W/o" 2>"$W/err"; rc=$?
+[ $rc = 2 ] && grep -q "use a fresh <out-dir>" "$W/err" && grep -qx 'variant=snir' "$W/rec1/image-variant.txt" &&
+	ok "--run of the default images into a record of the shader NIR ones: exit 2, the record kept" || bad "--run mixed record: rc $rc: $(cat "$W/err")"
 unset T6_DEQP_BUILDER
+# the real builder's side of the switch: its dry run carries the conf on a
+# Mali board and refuses it on another; the conf turns on a symbol Kconfig defines
+DQ=$HERE/deqp-tree-images.sh
+out=$(MALI_SHADER_NIR=1 env -u ZEPHYR_WS -u DEQP_WORK "$DQ" nanopc_t6 --dry-run "$W/fake.txt" "$W/nir4" A1 2>&1); rc=$?
+[ $rc = 0 ] && [ "$out" = 'A1 dEQP-GLES2.a.* [-DEXTRA_CONF_FILE=mali-shader-nir.conf]' ] &&
+	ok "deqp-tree-images.sh nanopc_t6 with MALI_SHADER_NIR=1: -DEXTRA_CONF_FILE=mali-shader-nir.conf" || bad "builder nir dry run: rc $rc: $out"
+MALI_SHADER_NIR=1 "$DQ" rpi_4b --dry-run "$W/fake.txt" "$W/nir4" >"$W/o" 2>"$W/err"; rc=$?
+[ $rc = 2 ] && grep -q "for the Mali boards" "$W/err" && ok "deqp-tree-images.sh: MALI_SHADER_NIR=1 on a V3D board is refused" ||
+	bad "builder nir on rpi_4b: rc $rc: $(cat "$W/err")"
+NC=$HERE/../../driver/samples/zephyr/deqp/mali-shader-nir.conf
+if grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$NC" && grep -qx 'config YAKOGL_MALI_SHADER_NIR' "$HERE/../../zephyr/Kconfig" &&
+	! grep -rq 'MALI_SHADER_NIR' "$CONF" "$HERE/../../driver/samples/zephyr/deqp/prj.conf"; then
+	ok "mali-shader-nir.conf sets the Kconfig symbol; neither prj.conf nor nanopc_t6.conf does (opt-in)"
+else bad "mali-shader-nir.conf / defaults"; fi
+out=$(MALI_SHADER_NIR=1 "$S" --plan "$T" "$W/nir5" "$first" 2>"$W/err"); rc=$?
+[ $rc = 0 ] && grep -q "cmake .*-B $W/nir5/base .*-DEXTRA_CONF_FILE=mali-shader-nir.conf" <<<"$out" && [ ! -e "$W/nir5" ] &&
+	ok "--plan with MALI_SHADER_NIR=1: the image's cmake line carries mali-shader-nir.conf" || bad "nir plan: rc $rc: $out $(cat "$W/err")"
 
 [ $fail = 0 ] && echo "t6-deqp-images-selftest: all ok"
 exit $fail
