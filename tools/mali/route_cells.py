@@ -8,8 +8,9 @@
 MAIN.tsv and TIP.tsv are `tools/mali/route.sh measure` of one directory from
 two trees: one row per program pair, `name verdict digest detail`, the verdict
 EQUAL (both stages are the drm-shim reference's), DIFFER (compiled, not the
-reference's), REFUSED (refused by name) or NOREF (compiled, no reference), the
-digest that of the compiled words and facts (`-` when refused).
+reference's), REFUSED (refused by name), NOREF (compiled, no reference) or
+hang (no answer within route.sh's time limit, killed), the digest that of
+the compiled words and facts (`-` when refused).
 
 It prints the cells (main's verdict -> the tip's, "same words" when both
 compiled the same program), the rules and the count of programs compiled with
@@ -19,6 +20,9 @@ words that are not Mesa's on each side:
           tip (EQUAL -> DIFFER, REFUSED, or NOREF);
   rule 2: a program main refuses compiles on the tip with words that are not
           Mesa's (REFUSED -> DIFFER);
+  hang: a program that hangs on the tip (any verdict -> hang) is a defect of
+          its own, listed apart from the two rules; a hang on main only is
+          counted in its cell and is not a broken rule;
   needs a reference: a program that moved and has no reference on the tip
           (-> NOREF with other words), so neither rule can be read;
   compiled, not Mesa's: the DIFFER rows of each side.
@@ -30,7 +34,7 @@ moved program lacks a reference; 1 otherwise; 2 on a malformed file.
 import collections
 import sys
 
-VERDICTS = ("EQUAL", "DIFFER", "REFUSED", "NOREF")
+VERDICTS = ("EQUAL", "DIFFER", "REFUSED", "NOREF", "hang")
 
 
 def load(path):
@@ -53,6 +57,8 @@ def load(path):
 def cell(a, b):
     """The cell of one program: main's verdict -> the tip's."""
     (va, da, _), (vb, db, _) = a, b
+    if va == "hang" or vb == "hang":
+        return "%s -> %s" % (va, vb)
     if va == "REFUSED" and vb == "REFUSED":
         return "REFUSED -> REFUSED"
     if da == db:
@@ -63,6 +69,8 @@ def cell(a, b):
 def broken(a, b):
     """The rule program (main a, tip b) breaks, or None."""
     (va, da, _), (vb, db, _) = a, b
+    if vb == "hang":
+        return "hang"
     if va == "EQUAL" and vb != "EQUAL":
         return "rule 1"
     if va == "REFUSED" and vb == "DIFFER":
@@ -94,10 +102,10 @@ def main(argv):
     for k in sorted(cells):
         print("%-36s %6d" % (k, cells[k]))
     differ = lambda rows: sum(1 for v in rows.values() if v[0] == "DIFFER")
-    for r in ("rule 1", "rule 2", "needs a reference", "in one file only"):
+    for r in ("rule 1", "rule 2", "hang", "needs a reference", "in one file only"):
         print("%s: %d" % (r, len(rules[r])))
     print("compiled, not Mesa's: main %d, tip %d" % (differ(m), differ(t)))
-    for r in ("rule 1", "rule 2", "needs a reference", "in one file only"):
+    for r in ("rule 1", "rule 2", "hang", "needs a reference", "in one file only"):
         for row in rules[r]:
             print("%s\t%s" % (r, row))
     return 1 if any(rules.values()) else 0

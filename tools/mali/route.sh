@@ -22,8 +22,8 @@
 #       and its log). N test processes at once (default 8). A program that
 #       does not answer within S seconds (default 60, or
 #       YAKOGL_MALI_ROUTE_TIMEOUT) is killed and recorded as a `hang` row
-#       (digest `-`); its share goes on with the next program. (compare does
-#       not read `hang` rows: route_cells.py knows four verdicts.)
+#       (digest `-`); its share goes on with the next program. (compare reads
+#       `hang` rows: a hang on the tip is a defect, exit 1.)
 #   tools/mali/route.sh compare <main>.tsv <tip>.tsv
 #       the two landing rules, main -> tip (tools/mali/route_cells.py):
 #       exit 1 when one is broken or a moved program has no reference.
