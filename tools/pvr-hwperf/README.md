@@ -53,12 +53,23 @@ decoder finds the text anywhere in a line and drops colour codes and `\r`.
 - Kick, after the lanes (`pvr-hwperf-k2s:` source line first), only when the
   drain was given a join (`yd_pvr_hwperf_drain_join`), at most 80 a drain
   (`KICK_LINES`): `pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none>
-  k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none> start_ns=<ns> end_ns=<ns>`
-  (`KickLine`, `hwperf.rs`). `post_ns` is the kick's CPU post time on the
-  packets' clock (through the clock pair), `none` when the post ring has no
-  time for it. `start_ns` and `end_ns` (newer logs) are the task's start and
-  finish from the drain's first packet, on the firmware's clock. A kick line
-  without `post_ns` (an older log) is ignored.
+  k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none> start_ns=<ns> end_ns=<ns>
+  [ufo_fail=<n>]` (`KickLine`, `hwperf.rs`). `post_ns` is the kick's CPU post
+  time on the packets' clock (through the clock pair), `none` when the post
+  ring has no time for it. `start_ns` and `end_ns` (newer logs) are the task's
+  start and finish from the drain's first packet, on the firmware's clock.
+  `ufo_fail` (newer logs) is how many times the firmware checked this kick's
+  fences, found them unmet and retried, before the task started (`Task::ufo_fail`:
+  the UFO `CHECK_FAIL` and `PRCHECK_FAIL` packets of the kick's
+  `ui32ExtJobRef` on the lane's data master); it is left out when the drain
+  read no UFO packet at all, so `ufo_fail=0` means checked and met. A kick
+  line without `post_ns` (an older log) is ignored.
+
+- glmark2 frame markers, from the glmark2 sample built with its HWPerf knob
+  (`driver/samples/zephyr/glmark2`, `GM_HWPERF`), one pair a frame (frame 0
+  is the scene's first): `glmark2-hwperf: <scene> frame <n>: reposts +<r>
+  (total <t>): drain begin` and `glmark2-hwperf: <scene> frame <n>: drain end
+  (widx <w>)`. `reposts +r` is how many 20 ms re-posts that frame made.
 
 `k2s` (kick to start) runs from the firmware's last `FW_BGSTART` before the
 task's start to that start (`Task::kick_to_start_ticks`, `hwperf.rs:555`).
@@ -116,6 +127,37 @@ also its sum). The post is on the CPU's clock and the starts are on the
 firmware's packet stamp; `docs/notes/pvr-hwperf.md` ("The post time on the
 kick lines") says what that means for the two intervals that mix them.
 
+## The gaps per kick
+
+Then, for the same kick lines in log order, one row a line: `seq`, `lane`,
+`src`, and
+
+- `post_to_start_us`: as above (`src=ref` only).
+- `start_minus_prev_end_us`: S(N) - E(N-1), the line's `start_ns` less the
+  `end_ns` of the line before it on the same lane in the drain (kick lines
+  come in finish order, and a lane runs one task at a time). `-` for the
+  lane's first line in the drain, or when a line has no `start_ns`/`end_ns`.
+  Negative values keep their sign. Small next to a large post-to-start, the
+  lane was busy with the kick before; large, the lane stood idle while the
+  kick waited.
+- `ufo_fail`: the line's `ufo_fail`, `-` when the line has none.
+
+A summary line per lane, `start-minus-prev-end <lane>: N of M kicks, mean,
+min, max`, and one for the drain, `ufo_fail: X failed checks over M kick
+lines, K with at least one` (or `ufo_fail: not on the kick lines` when no
+line carries the field).
+
+## The glmark2 frames
+
+A drain between a pair of `glmark2-hwperf:` markers ends with one line
+`glmark2 frame: <scene> frame <n>, reposts +<r> (total <t>), <k> kick lines,
+post-to-start max X us, start-minus-prev-end max Y us, ufo_fail Z` (`-` where
+no kick line had the value). After the last drain, a list `glmark2 frames
+(between glmark2-hwperf: markers):` has one row a frame (scene, frame,
+re-posts, the drain number, kick lines, the same maxima and the `ufo_fail`
+sum) and a last line `F frames, R with a re-post, P re-posts`. A frame whose
+end marker is missing is a `warning:`. The drain's own label is as before.
+
 ## What the log does not hold
 
 `drain_log` calls `drain(k, from, &mut [])`, so it keeps no per-task records
@@ -139,9 +181,13 @@ drops, a reader error, unpaired tasks and `*_ns` at 720 MHz, a coloured `off`
 line, a stray lane line, a drain of kick lines with `post_ns` (one line a kick,
 with `none` and `src=fb` among them), a drain whose kicks have a `ta` and
 a `3d` line each, and a drain with the `busy_` fields and `start_ns`/`end_ns`
-(a TA inside the previous kick's 3D, and a 3D still running at the drain). The self-test also cuts the log down to the lines of the
-older format, and checks one kick line without `post_ns`: neither prints a
-kick table. `decode_selftest.sh` compares the decoder's
+(a TA inside the previous kick's 3D, and a 3D still running at the drain),
+and two glmark2 frames between their markers whose kick lines carry
+`ufo_fail` (one frame with a re-post). The self-test also cuts the log down to
+the lines of the older format, and checks one kick line without `post_ns`:
+neither prints a kick table. It checks a negative start-minus-prev-end, a
+`ufo_fail` that is not a number and a frame with no end marker on a short
+log of its own. `decode_selftest.sh` compares the decoder's
 output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
 aside), reads the log from stdin as well, checks `--core-mhz 720`, the busy
 line and the `busy_cut` warning, and checks the exit status of a log with no
