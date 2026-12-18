@@ -97,8 +97,45 @@
 # byte for byte (images-selftest.sh 7f compares it), so it prints no news of
 # what a build "would" write. T6_DEQP_BUILDER replaces the builder script;
 # the self-test uses that seam.
+#
+# The shader NIR path (opt-in, never the default): MALI_SHADER_NIR=1 in the
+# environment of the build (and of --plan and --dry-run) builds the one image
+# with driver/samples/zephyr/deqp/mali-shader-nir.conf, i.e.
+# CONFIG_YAKOGL_MALI_SHADER_NIR=y (the crate's mali-shader-nir feature): the
+# builder adds it to -DEXTRA_CONF_FILE. Unset or 0: the default image; any
+# other value: exit 2. The image's resolved .config decides what it is, not
+# the switch: after the build base/zephyr/.config must say
+# CONFIG_YAKOGL_MALI_SHADER_NIR=y exactly when the switch is 1, else the image
+# counts as not built (base.log and stderr say so, every row rc=no_base). A
+# directory whose base/ was built the other way is refused, exit 2 ("use a
+# fresh directory"): the images of one directory are all of one kind.
+# --run reads base/zephyr/.config of <img-dir> and writes
+# <out-dir>/image-variant.txt: variant=snir and
+# CONFIG_YAKOGL_MALI_SHADER_NIR=y for such an image, variant= and =n for the
+# default one (=unknown, variant=, when <img-dir> has no base/zephyr/.config).
+# A resume into an <out-dir> whose image-variant.txt says another variant is
+# refused, exit 2. tools/cts/t6-tree-slice.py reads that file and gives the
+# slice variant=snir (README of tools/cts/log: a variant is never mixed into
+# the default state); name such a slice ...-<sha8>-snir.
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUILDER=${T6_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
+case "${MALI_SHADER_NIR:-0}" in
+0 | 1) ;;
+*) echo "t6-deqp-images: MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 (the image with mali-shader-nir.conf) or 0/unset (the default image)" >&2; exit 2 ;;
+esac
+# t6_nir_of IMGDIR: y, n or unknown: CONFIG_YAKOGL_MALI_SHADER_NIR of the
+# image IMGDIR/base was built with (its resolved .config)
+t6_nir_of() {
+	local c=$1/base/zephyr/.config
+	[ -f "$c" ] || { echo unknown; return; }
+	grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$c" && echo y || echo n
+}
+# t6_nir_want: y when the switch asks for the shader NIR image, else n
+t6_nir_want() { [ "${MALI_SHADER_NIR:-0}" = 1 ] && echo y || echo n; }
+# t6_variant_lines STATE: image-variant.txt's key lines for a t6_nir_of state
+t6_variant_lines() {
+	printf 'variant=%s\nCONFIG_YAKOGL_MALI_SHADER_NIR=%s\n' "$([ "$1" = y ] && echo snir)" "$1"
+}
 # --run: T6_HAND's value in an unattended run (what each row's record.txt says is
 # at the power switch)
 T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come back is recorded incomplete, t6-deqp-images.sh INCOMPLETE.txt)"
@@ -192,7 +229,8 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 # has its INDEX.txt): to run it again, move its run directory out of
 # <out-dir> first. A tree that ends with no incomplete row removes
 # INCOMPLETE.txt and prints "the tree is complete". Every board.sh output
-# line is also kept in <out-dir>/run-<date>.log. T6_BOARD_SH replaces
+# line is also kept in <out-dir>/run-<date>.log. <out-dir>/image-variant.txt
+# says which image ran (the shader NIR switch, above). T6_BOARD_SH replaces
 # tools/board.sh (the self-tests, tools/cts/t6-deqp-run-selftest.sh and
 # t6-console-row-selftest.sh, use that seam with a fake console).
 #
@@ -351,6 +389,17 @@ t6_run() {
 		return $?
 	fi
 	mkdir -p "$out" || rdie "cannot create $out"
+	# which image ran (base/zephyr/.config of <img-dir>): the record the slice reads
+	local nir
+	nir=$(t6_nir_of "$img")
+	if [ -f "$out/image-variant.txt" ] && [ "$(grep -v '^#' "$out/image-variant.txt")" != "$(t6_variant_lines "$nir")" ]; then
+		rdie "$out/image-variant.txt records $(grep '^variant=' "$out/image-variant.txt"), the images of $img are $(t6_variant_lines "$nir" | head -1): runs of two kinds of image never share a record directory; use a fresh <out-dir>"
+	fi
+	{
+		echo "# t6-deqp-images.sh --run: the image that ran, from $img/base/zephyr/.config"
+		t6_variant_lines "$nir"
+	} > "$out/image-variant.txt" || rdie "cannot write $out/image-variant.txt"
+	echo "t6-deqp-images: --run: image: CONFIG_YAKOGL_MALI_SHADER_NIR=$nir ($out/image-variant.txt)"
 	log=$out/run-$(date +%Y%m%d-%H%M%S).log
 	: > "$log" || rdie "cannot write $log"
 	echo "t6-deqp-images: --run: tree of $table, images $img, record $out (board.sh's lines also in $log), row timeout $tmo s"
@@ -610,7 +659,9 @@ fi
 t6_rows() {
 	local table=$1 out=$2 rows l bad
 	shift 2
-	rows=$(env -u DEQP_MODULE "$BUILDER" nanopc_t6 --dry-run "$table" "$out" "$@") ||
+	# without the image-wide switches: their cmake arguments are the image's,
+	# not a row's own
+	rows=$(env -u DEQP_MODULE -u MALI_SHADER_NIR "$BUILDER" nanopc_t6 --dry-run "$table" "$out" "$@") ||
 		t6_die "the rows of $table did not resolve (the builder's message is above)"
 	for l in "$@"; do
 		grep -qxF -- "$l" <<<"$(cut -d' ' -f1 <<<"$rows")" || t6_die "unknown row $l in $table"
@@ -663,7 +714,13 @@ if [ "${1:-}" != --plan ]; then
 	# checkout's, checked above) is reused, so a later selective call only
 	# writes its rows' slots.
 	read -r _ brc bsha bbuild _ 2>/dev/null < "$OUT/base.built"
+	NIRWANT=$(t6_nir_want)
 	if [ "${brc:-}" = rc=0 ] && [ -s "$BASE" ] && [ "${bsha#sha256=}" = "$(sha256sum "$BASE" | cut -d' ' -f1)" ]; then
+		# the image of this directory was built with or without the shader
+		# NIR switch: only the same kind is reused
+		NIRHAVE=$(t6_nir_of "$OUT")
+		[ "$NIRHAVE" = "$NIRWANT" ] ||
+			t6_die "$B was built with CONFIG_YAKOGL_MALI_SHADER_NIR=$NIRHAVE, this call asks for $NIRWANT (MALI_SHADER_NIR): use a fresh directory, the images of one directory are all of one kind"
 		echo "t6-deqp-images: the image of this commit is built: $BASE (${bsha:7:8}), reused"
 		brc=0
 	else
@@ -678,6 +735,13 @@ if [ "${1:-}" != --plan ]; then
 		# nothing is written
 		case $brc in 0 | 1) ;; *) exit $brc ;; esac
 		read -r _ _ bsha bbuild _ 2>/dev/null < "$OUT/base.built"
+		# the switch reached the image's Kconfig, or the image is not the one asked for
+		NIRHAVE=$(t6_nir_of "$OUT")
+		if [ "$brc" = 0 ] && [ "$NIRHAVE" != "$NIRWANT" ]; then
+			echo "t6-deqp-images: $B/zephyr/.config has CONFIG_YAKOGL_MALI_SHADER_NIR=$NIRHAVE, MALI_SHADER_NIR asked for $NIRWANT: the image is not the one asked for, counted as not built" | tee -a "$OUT/base.log" >&2
+			brc=1
+		fi
+		[ "$NIRWANT" = n ] || echo "t6-deqp-images: the image has CONFIG_YAKOGL_MALI_SHADER_NIR=y (MALI_SHADER_NIR=1, mali-shader-nir.conf)"
 	fi
 	# one slot payload per row: a copy of the image whose case slot holds the
 	# row's filter (tools/cts/mp2-deqp-slot.py writes and reads it back), at
@@ -788,6 +852,8 @@ t6_fits "$ROWS"
 REPO=$(cd "$HERE/../.." && pwd)
 MODARGS=
 [ "$DEQP_MODULE" = gles3 ] && MODARGS=" -DDEQP_MODULE=gles3 -DCONFIG_DEQP_REPORT_ES2=n -DCONFIG_YAKOGL_REPORT_ES2=n"
+NIRWANT=$(t6_nir_want)
+[ "$NIRWANT" = n ] || MODARGS="$MODARGS -DEXTRA_CONF_FILE=mali-shader-nir.conf"
 SIZE=$(t6_slot_size)
 LONG=$(while read -r _ f; do echo "${#f}"; done <<<"$ROWS" | sort -n | tail -1)
 echo "t6-deqp-images: --plan: nothing is built. Rows of $TABLE, images under $OUT."
@@ -795,9 +861,14 @@ echo "t6-deqp-images: --plan: environment set: ZEPHYR_WS ZEPHYR_SDK_INSTALL_DIR 
 echo "t6-deqp-images: --plan: one image for every row, its case slot $((SIZE - 1)) bytes (CONFIG_DEQP_CASE_SLOT_SIZE, boards/nanopc_t6.conf); the longest selected filter is $LONG bytes"
 read -r _ brc bsha _ 2>/dev/null < "$OUT/base.built"
 if [ "${brc:-}" = rc=0 ] && [ -s "$OUT/base/zephyr/zephyr.bin" ] && [ "${bsha#sha256=}" = "$(sha256sum "$OUT/base/zephyr/zephyr.bin" | cut -d' ' -f1)" ]; then
-	echo "base: the image of this directory is built and is reused (base.built rc=0, sha256 ${bsha:7:8})"
+	if [ "$(t6_nir_of "$OUT")" = "$NIRWANT" ]; then
+		echo "base: the image of this directory is built and is reused (base.built rc=0, sha256 ${bsha:7:8})"
+	else
+		echo "base: a build would be refused (exit 2): the image of this directory has CONFIG_YAKOGL_MALI_SHADER_NIR=$(t6_nir_of "$OUT"), MALI_SHADER_NIR asks for $NIRWANT; use a fresh directory"
+	fi
 else
 	echo "base: the image, filter $(t6_base_filter) when its slot is not written"
+	[ "$NIRWANT" = n ] || echo "  the shader NIR image (MALI_SHADER_NIR=1): mali-shader-nir.conf, its .config must say CONFIG_YAKOGL_MALI_SHADER_NIR=y; --run records variant=snir"
 	echo "  cmake -GNinja -S $REPO/driver/samples/zephyr/deqp -B $OUT/base -DBOARD=nanopc_t6 -DYAKOGL_WERROR=ON -DWEST_PYTHON=<the python west runs with> -DZEPHYR_MODULES=\"\$($HERE/zephyr-modules.sh \"\$ZEPHYR_WS\")\" -DDEQP_SRC=\$DEQP_WORK/cts -DDEQP_BUILD=\$DEQP_WORK/build$MODARGS \"-DCONFIG_DEQP_CASE=\\\"$(t6_base_filter)\\\"\""
 	echo "  ninja -C $OUT/base"
 	echo "  image: $OUT/base/zephyr/zephyr.bin  .built: $OUT/base.built  log: $OUT/base.log"

@@ -56,6 +56,13 @@
 #            nothing changes. A table for it: tools/cts/msaa-gles3-tree.txt.
 #            (i.MX8MP images run on the Armadillo-X2 while the Verdin i.MX8MP is
 #            away: imx8mp-deqp-build.sh, not this script.)
+# MALI_SHADER_NIR=1 (environment, Mali boards only: nanopc_t6,
+#            verdin_imx95/mimx9596/a55, ok3572_c): every image also gets
+#            mali-shader-nir.conf (CONFIG_YAKOGL_MALI_SHADER_NIR=y, the crate's
+#            mali-shader-nir feature, a measurement image), in the same
+#            -DEXTRA_CONF_FILE list. Unset or 0: nothing changes; another
+#            value, or another board: refused (exit 2). t6-deqp-images.sh
+#            passes it to its one image and records it for the slice.
 # --dry-run  print "<LABEL> <filter>" per selected image, followed by
 #            " [<the cmake arguments this image gets beyond the common ones>]"
 #            when there are any (texture-2048.conf's, DEQP_MODULE=gles3's), and
@@ -185,6 +192,7 @@ row_args() {
 	local confs=
 	[ "$1" = - ] || confs=$1
 	[ "${MSAA_FBO:-}" != 1 ] || confs=${confs:+$confs;}msaa-fbo.conf
+	[ "${MALI_SHADER_NIR:-0}" != 1 ] || confs=${confs:+$confs;}mali-shader-nir.conf
 	[ -z "$confs" ] || EXTRA+=("-DEXTRA_CONF_FILE=$confs")
 	[ "${2:--}" = - ] && [ "${V3D_DEQP_MRT4:-0}" != 1 ] || EXTRA+=(-DCONFIG_V3D_DEQP_MRT4=y)
 	return 0
@@ -194,6 +202,15 @@ if [ "$ZBOARD" != rpi_4b ]; then
 	[ "${V3D_DEQP_MRT4:-0}" != 1 ] || die "V3D_DEQP_MRT4=1 is for rpi_4b, not $ZBOARD"
 	! grep -q 'CONFIG_V3D_DEQP_MRT4' "$TREE" || die "$TREE names CONFIG_V3D_DEQP_MRT4, a knob of rpi_4b, not $ZBOARD"
 fi
+# the shader NIR switch is the Mali back end's (Kconfig: depends on YAKOGL_GPU_MALI)
+case "${MALI_SHADER_NIR:-0}" in
+0 | 1) ;;
+*) die "MALI_SHADER_NIR='$MALI_SHADER_NIR': 1 (mali-shader-nir.conf) or 0/unset" ;;
+esac
+case "$ZBOARD" in
+nanopc_t6 | verdin_imx95/mimx9596/a55 | ok3572_c) ;;
+*) [ "${MALI_SHADER_NIR:-0}" != 1 ] || die "MALI_SHADER_NIR=1 is for the Mali boards, not $ZBOARD" ;;
+esac
 
 if [ "$DRY" = 1 ]; then
 	images > /dev/null || exit 2

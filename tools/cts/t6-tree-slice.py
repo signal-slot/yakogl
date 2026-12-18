@@ -16,9 +16,17 @@ redacted (console-redact.py, then the patterns of mali-slice-redact.py for
 node@addr, SerialNumber values and UUIDs, then mali-slice-redact.py checks the slice), as
 SLICEDIR/<label>.console.txt with three '#' lines in front.
 
-SLICEDIR must be tools/cts/log/<date>-t6-gles2-<part>-<sha8>. It gets
-slice.txt (board=t6, set=gles2, commit, date, result=cases, scope=rows ...)
-and cases.tsv (`slices.py cases`), then `slices.py check` runs on it.
+SLICEDIR must be tools/cts/log/<date>-t6-gles2-<part>-<sha8>[-snir]. It gets
+slice.txt (board=t6, set=gles2, commit, date, result=cases, [variant=snir,]
+scope=rows ...) and cases.tsv (`slices.py cases`), then `slices.py check`
+runs on it.
+
+Which image ran: each RECORDS_DIR's image-variant.txt (written by
+`t6-deqp-images.sh --run` from the image's .config): variant=snir is the image
+built with MALI_SHADER_NIR=1 (CONFIG_YAKOGL_MALI_SHADER_NIR=y); the slice
+then gets variant=snir and its scope says so. A directory without the file
+(records from before the switch) or with variant= is the default image. Records
+of two variants given together: exit 2 (no slice mixes them).
 
 --rows names the rows the part must cover (default: the rows found in the
 records). A row with no usable capture (none, noboot, or a best capture with no
@@ -122,6 +130,20 @@ def redact_rest(text):
     return "\n".join(out)
 
 
+def image_variant(d):
+    """variant= of d/image-variant.txt ('' for the default image or no file)"""
+    try:
+        lines = open(os.path.join(d, "image-variant.txt"), encoding="utf-8").read().splitlines()
+    except FileNotFoundError:
+        return ""
+    except OSError as e:
+        die("%s/image-variant.txt: %s" % (d, e.strerror))
+    vs = [l[len("variant="):].strip() for l in lines if l.startswith("variant=")]
+    if len(vs) != 1 or (vs[0] and not re.fullmatch(r"[A-Za-z0-9]+", vs[0])):
+        die("%s/image-variant.txt: want one line variant=<word or nothing>" % d)
+    return vs[0]
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--part", required=True)
@@ -137,6 +159,12 @@ def main(argv):
         die("--date needs YYYY-MM-DD")
     if not re.fullmatch(r"[A-Za-z0-9]+", a.part):
         die("--part is one word")
+
+    variants = {d: image_variant(d) for d in a.records}
+    if len(set(variants.values())) > 1:
+        die("the records are of different images (image-variant.txt): %s; one slice holds one variant"
+            % ", ".join("%s variant=%s" % (d, v) for d, v in variants.items()))
+    variant = next(iter(variants.values()))
 
     row_mod = load("t6_console_row", "t6-console-row.py")
     caps = best_captures(row_mod, a.records)
@@ -171,8 +199,12 @@ def main(argv):
     with open(os.path.join(a.out, "slice.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(LICENCE + [
             "# %s: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" % name,
-            "board=t6", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases",
-            "scope=rows %s of the T6 gles2 tree, Zephyr images (kexec)" % " ".join(taken)]) + "\n")
+            "board=t6", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases"]
+            + (["variant=" + variant] if variant else []) + [
+            "scope=rows %s of the T6 gles2 tree, Zephyr images (kexec)%s" % (
+                " ".join(taken), ", CONFIG_YAKOGL_MALI_SHADER_NIR=y" if variant == "snir" else "")]) + "\n")
+    if variant and not name.endswith("-" + variant):
+        print("t6-tree-slice: note: variant=%s; such a slice is named ...-<sha8>-%s" % (variant, variant), file=sys.stderr)
 
     slices = os.path.join(HERE, "slices.py")
     rc = subprocess.run([sys.executable, "-I", slices, "cases", a.out]).returncode
