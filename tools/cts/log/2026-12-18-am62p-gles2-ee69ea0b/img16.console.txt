@@ -1,0 +1,3275 @@
+12:57:55 [   71.800096] watchdog: watchdog0: watchdog did not stop!
+12:57:55 [   72.059035] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+12:57:55 [   72.068487] watchdog: watchdog0: watchdog did not stop!
+12:57:55 [   72.195998] failed to disconnect on suspend
+12:57:55 [   72.202280] reboot: Restarting system
+12:57:56 �
+12:57:56 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+12:57:56 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+12:57:56 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+12:57:56 SPL initial stack usage: 17088 bytes
+12:57:56 Trying to boot from MMC1
+12:57:56 Authentication passed
+12:57:56 Authentication passed
+12:57:56 Authentication passed
+12:57:56 Loading Environment from nowhere... OK
+12:57:56 init_env from device 9 not supported!
+12:57:56 Authentication passed
+12:57:56 Authentication passed
+12:57:56 Starting ATF on ARM64 core...
+12:57:56 
+12:57:56 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+12:57:56 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+12:57:56 
+12:57:56 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+12:57:56 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+12:57:56 SPL initial stack usage: 1920 bytes
+12:57:56 HW CFG: 0x00
+12:57:56 Trying to boot from MMC1
+12:57:56 Authentication passed
+12:57:56 Authentication passed
+12:57:58 
+12:57:58 
+12:57:58 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+12:57:58 
+12:57:58 SoC:   AM62PX SR1.0 HS-FS
+12:57:58 DRAM:  2 GiB
+12:57:58 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+12:57:58 Core:  161 devices, 34 uclasses, devicetree: separate
+12:57:58 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+12:57:58 Loading Environment from MMC... OK
+12:57:58 In:    serial@2800000
+12:57:58 Out:   serial@2800000
+12:57:58 Err:   serial@2800000
+12:57:58 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+12:57:58 Serial#: 08641335
+12:57:58 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+12:57:58 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+12:57:58 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+12:57:58 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+12:57:58 
+12:57:58 Hit any key to stop autoboot:  0 
+12:57:58 yakogl-netboot: once=img16-ee69ea0b-1eb3e5a3a5a348ae-1797598642
+12:57:58 Saving Environment to MMC... Writing to MMC(0)... OK
+12:57:58 yakogl-netboot: cleared
+12:57:58 11694840 bytes read in 86 ms (129.7 MiB/s)
+12:57:58 yakogl-netboot: go 0x82000000
+12:57:58 ## Starting application at 0x82000000 ...
+12:57:58 H0sample: build tree=ee69ea0bf table=6c5b8a70
+12:57:58 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 600 s
+12:57:58 board: watchdog armed
+12:57:58 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+12:57:58 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+12:57:58 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+12:57:58 I: DSS rev 0x64040901
+12:57:58 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x8495c700
+12:57:58 I: TISCI: power domain 237 on
+12:57:58 I: TISCI: power domain 242 on
+12:57:58 I: TISCI: GPU clock 237/3 = 800000000 Hz
+12:57:58 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+12:57:58 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+12:57:58 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+12:57:58 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+12:57:58 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+12:57:58 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+12:57:58 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+12:57:58 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+12:57:58 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+12:57:58 I: runtime cfg: ActivePMLatency 5 ms
+12:57:58 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+12:57:58 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+12:57:58 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+12:57:58 I: FW boot: firmware_started=0x1 after ~1 ms
+12:57:58 I: GPU bring-up milestone 4 complete (firmware booted)
+12:57:58 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+12:57:58 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+12:57:58 I: DSI host reset: TISCI devices 231 and 238 off and on
+12:57:58 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+12:57:58 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+12:57:58 I: D-PHY: 307812500 bit/s per lane, band 5
+12:57:58 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+12:57:58 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+12:57:59 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+12:57:59 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+12:57:59 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+12:57:59 W: bridge up, video on, IRQ_STAT 0x00, at 294 ms
+12:57:59 W: backlight on at 298 ms
+12:57:59 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+12:57:59 *** Booting Zephyr OS build af17c0c8aa2a ***
+12:57:59 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+12:57:59 Secondary CPU core 1 (MPID:0x1) is up
+12:57:59 Secondary CPU core 2 (MPID:0x2) is up
+12:57:59 Secondary CPU core 3 (MPID:0x3) is up
+12:57:59 deqp: case filter 'dEQP-GLES2.functional.state_query.*,dEQP-GLES2.functional.negative_api.*,dEQP-GLES2.functional.draw.*'
+12:57:59 deqp: pvr_native_cube=1 (CONFIG_DEQP_PVR_NATIVE_CUBE=-1: the library's default)
+12:57:59 deqp: pvr_native_array=1 (CONFIG_DEQP_PVR_NATIVE_ARRAY=-1: the library's default)
+12:57:59 deqp: pvr_native_3d=1 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)
+12:57:59 Writing test log into deqp.qpa
+12:57:59 dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+12:57:59   target implementation = 'YakoGL-Zephyr'
+12:57:59 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+12:57:59 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+12:57:59 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+12:57:59 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+12:57:59 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+12:57:59 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+12:57:59 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+12:57:59 I: osal(zephyr): ready (regs=0xfd80000)
+12:57:59 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+12:57:59 
+12:57:59 Test case 'dEQP-GLES2.functional.draw.draw_arrays.first.first_0'..
+12:57:59 I: GL error 0x500 in glGetIntegerv
+12:57:59 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+12:57:59 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+12:57:59 I: render: hrt[24]: 00000000 00000000 0530d000 00000080 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05309000 00000080 0531f000 00000080
+12:57:59 I: render: hrt[40]: 0530f000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+12:57:59 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+12:57:59 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+12:57:59 I: render: hrt[24]: 00000000 00000000 05324000 00000080 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05320000 00000080 05336000 00000080
+12:57:59 I: render: hrt[40]: 05326000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+12:57:59 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+12:57:59 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.first.first_0
+12:57:59   Pass (Pass)
+12:57:59 
+12:57:59 Test case 'dEQP-GLES2.functional.draw.draw_arrays.first.first_1'..
+12:57:59 I: GL error 0x500 in glGetIntegerv
+12:57:59 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.first.first_1
+12:57:59   Pass (Pass)
+12:57:59 
+12:57:59 Test case 'dEQP-GLES2.functional.draw.draw_arrays.first.first_17'..
+12:57:59 I: GL error 0x500 in glGetIntegerv
+12:57:59 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.first.first_17
+12:57:59   Pass (Pass)
+12:57:59 
+12:57:59 Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_loop.default_attribute'..
+12:57:59 I: GL error 0x500 in glGetIntegerv
+12:57:59 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_loop.default_attribute
+12:57:59   Pass (Pass)
+12:57:59 
+12:57:59 Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_loop.multiple_attributes'..
+12:57:59 I: GL error 0x500 in glGetIntegerv
+12:57:59 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_loop.multiple_attributes
+12:57:59   Pass (Pass)
+12:57:59 
+12:57:59 Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_loop.single_attribute'..
+12:57:59 I: GL error 0x500 in glGetIntegerv
+12:57:59 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_loop.single_attribute
+12:57:59   Pass (Pass)
+12:57:59 
+12:57:59 Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_strip.default_attribute'..
+12:57:59 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_strip.default_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_strip.multiple_attributes'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_strip.multiple_attributes
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_strip.single_attribute'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_strip.single_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.lines.default_attribute'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.lines.default_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.lines.multiple_attributes'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.lines.multiple_attributes
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.lines.single_attribute'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.lines.single_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.points.default_attribute'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.points.default_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.points.multiple_attributes'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.points.multiple_attributes
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.points.single_attribute'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.points.single_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.default_attribute'..
+12:58:00 I: GL error 0x500 in glGetIntegerv
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.default_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.multiple_attributes'..
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.multiple_attributes
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.single_attribute'..
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.single_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.default_attribute'..
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.default_attribute
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.multiple_attributes'..
+12:58:00 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.multiple_attributes
+12:58:00   Pass (Pass)
+12:58:00 
+12:58:00 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.single_attribute'..
+12:58:01 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.single_attribute
+12:58:01   Pass (Pass)
+12:58:01 
+12:58:01 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangles.default_attribute'..
+12:58:01 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangles.default_attribute
+12:58:01   Pass (Pass)
+12:58:01 
+12:58:01 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangles.multiple_attributes'..
+12:58:01 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangles.multiple_attributes
+12:58:01   Pass (Pass)
+12:58:01 
+12:58:01 Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangles.single_attribute'..
+12:58:01 deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangles.single_attribute
+12:58:01   Pass (Pass)
+12:58:01 
+12:58:01 Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_byte'..
+12:58:01 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_byte
+12:58:01   Pass (Pass)
+12:58:01 
+12:58:01 Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_short'..
+12:58:01 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_short
+12:58:01   Pass (Pass)
+12:58:01 
+12:58:01 Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.unaligned_user_ptr.index_short'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.unaligned_user_ptr.index_short
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_byte'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_byte
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_short'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_short
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.line_loop.default_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_loop.default_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.line_loop.multiple_attributes'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_loop.multiple_attributes
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.line_loop.single_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_loop.single_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.line_strip.default_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_strip.default_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.line_strip.multiple_attributes'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_strip.multiple_attributes
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.line_strip.single_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_strip.single_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.lines.default_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.lines.default_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.lines.multiple_attributes'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.lines.multiple_attributes
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.lines.single_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.lines.single_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.points.default_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.default_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.points.multiple_attributes'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.multiple_attributes
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.points.single_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.single_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_fan.default_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.default_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_fan.multiple_attributes'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.multiple_attributes
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_fan.single_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.single_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_strip.default_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.default_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_strip.multiple_attributes'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.multiple_attributes
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_strip.single_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.single_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangles.default_attribute'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.default_attribute
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:02 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangles.multiple_attributes'..
+12:58:02 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.multiple_attributes
+12:58:02   Pass (Pass)
+12:58:02 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.draw_elements.triangles.single_attribute'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.single_attribute
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.0'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.0
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.1'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.1
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.10'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.10
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.12'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.12
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.14'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.14
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.16'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.16
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.17'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.17
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.18'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.18
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.2'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.2
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.20'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.20
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.21'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.21
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.25'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.25
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.26'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.26
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.28'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.28
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.3'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.3
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.30'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.30
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.31'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.31
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.32'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.32
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.33'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.33
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.34'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.34
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.36'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.36
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.37'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.37
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.38'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.38
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.39'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.39
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.40'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.40
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.41'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.41
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.42'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.42
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.43'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.43
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.44'..
+12:58:03 deqp: Pass dEQP-GLES2.functional.draw.random.44
+12:58:03   Pass (Pass)
+12:58:03 
+12:58:03 Test case 'dEQP-GLES2.functional.draw.random.45'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.45
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.46'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.46
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.47'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.47
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.48'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.48
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.49'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.49
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.50'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.50
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.51'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.51
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.52'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.52
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.56'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.56
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.58'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.58
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.59'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.59
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.6'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.6
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.61'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.61
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.62'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.62
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.63'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.63
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.65'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.65
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.67'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.67
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.69'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.69
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.70'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.70
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.71'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.71
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.8'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.8
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.draw.random.9'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.draw.random.9
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.bind_buffer'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.bind_buffer
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.bind_framebuffer'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.bind_framebuffer
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.bind_renderbuffer'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.bind_renderbuffer
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.buffer_data'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.buffer_data
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.buffer_sub_data'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.buffer_sub_data
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.buffer_sub_data_size_offset'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.buffer_sub_data_size_offset
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.check_framebuffer_status'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.check_framebuffer_status
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.clear'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.clear
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.delete_buffers'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.delete_buffers
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.delete_framebuffers'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.delete_framebuffers
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.delete_renderbuffers'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.delete_renderbuffers
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.framebuffer_renderbuffer'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.framebuffer_renderbuffer
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.framebuffer_texture2d'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.framebuffer_texture2d
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.gen_buffers'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.gen_buffers
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.gen_framebuffers'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.gen_framebuffers
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.gen_renderbuffers'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.gen_renderbuffers
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.read_pixels'..
+12:58:04 I: gl_fb_target: framebuffer 1 incomplete (status 0x8cd7)
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.read_pixels
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.read_pixels_format_mismatch'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.read_pixels_format_mismatch
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.buffer.renderbuffer_storage'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.buffer.renderbuffer_storage
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.fragment.blend_equation'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.blend_equation
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.fragment.blend_equation_separate'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.blend_equation_separate
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.fragment.blend_func'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.blend_func
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.fragment.blend_func_separate'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.blend_func_separate
+12:58:04   Pass (Pass)
+12:58:04 
+12:58:04 Test case 'dEQP-GLES2.functional.negative_api.fragment.cull_face'..
+12:58:04 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.cull_face
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.depth_func'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.depth_func
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.front_face'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.front_face
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.line_width'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.line_width
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.scissor'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.scissor
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.stencil_func'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.stencil_func
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.stencil_func_separate'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.stencil_func_separate
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.stencil_mask_separate'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.stencil_mask_separate
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.stencil_op'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.stencil_op
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.stencil_op_separate'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.stencil_op_separate
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.fragment.viewport'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.fragment.viewport
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.attach_shader'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.attach_shader
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.bind_attrib_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.bind_attrib_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.compile_shader'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.compile_shader
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.create_shader'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.create_shader
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.delete_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.delete_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.delete_shader'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.delete_shader
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.detach_shader'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.detach_shader
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.get_active_attrib'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.get_active_attrib
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.get_active_uniform'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.get_active_uniform
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.get_attrib_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.get_attrib_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.get_uniform_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.get_uniform_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.link_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.link_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.release_shader_compiler'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.release_shader_compiler
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.shader_binary'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.shader_binary
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.shader_source'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.shader_source
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_incompatible_type'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_incompatible_type
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_count'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_count
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_transpose'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniform_matrixfv_invalid_transpose
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformf_incompatible_type'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformf_incompatible_type
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformf_invalid_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformf_invalid_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformf_invalid_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformf_invalid_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformfv_incompatible_type'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformfv_incompatible_type
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformfv_invalid_count'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformfv_invalid_count
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformfv_invalid_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformfv_invalid_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformfv_invalid_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformfv_invalid_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformi_incompatible_type'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformi_incompatible_type
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformi_invalid_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformi_invalid_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformi_invalid_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformi_invalid_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformiv_incompatible_type'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformiv_incompatible_type
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformiv_invalid_count'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformiv_invalid_count
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformiv_invalid_location'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformiv_invalid_location
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.uniformiv_invalid_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.uniformiv_invalid_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.use_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.use_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.shader.validate_program'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.shader.validate_program
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.disable'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.disable
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.enable'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.enable
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_attached_shaders'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_attached_shaders
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_booleanv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_booleanv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_buffer_parameteriv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_buffer_parameteriv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_floatv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_floatv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_framebuffer_attachment_parameteriv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_framebuffer_attachment_parameteriv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_integerv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_integerv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_is_enabled'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_is_enabled
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_program_info_log'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_program_info_log
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_programiv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_programiv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_renderbuffer_parameteriv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_renderbuffer_parameteriv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_shader_info_log'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_shader_info_log
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_shader_precision_format'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_shader_precision_format
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_shader_source'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_shader_source
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_shaderiv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_shaderiv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_string'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_string
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_tex_parameterfv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_tex_parameterfv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_tex_parameteriv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_tex_parameteriv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:05 Test case 'dEQP-GLES2.functional.negative_api.state.get_uniformfv'..
+12:58:05 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_uniformfv
+12:58:05   Pass (Pass)
+12:58:05 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.get_uniformiv'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_uniformiv
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.get_vertex_attrib_pointerv'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_vertex_attrib_pointerv
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.get_vertex_attribfv'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_vertex_attribfv
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.get_vertex_attribiv'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.get_vertex_attribiv
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.hint'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.hint
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.is_buffer'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.is_buffer
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.is_framebuffer'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.is_framebuffer
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.is_program'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.is_program
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.is_renderbuffer'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.is_renderbuffer
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.is_shader'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.is_shader
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.state.is_texture'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.state.is_texture
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.activetexture_invalid_texture'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.activetexture_invalid_texture
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.bindtexture_invalid_target'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.bindtexture_invalid_target
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.bindtexture_type_mismatch'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.bindtexture_type_mismatch
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_neg_x'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_neg_x
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_neg_y'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_neg_y
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_neg_z'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_neg_z
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_pos_x'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_pos_x
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_pos_y'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_pos_y
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_pos_z'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_border_cube_pos_z
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_size'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_invalid_size
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_level_max_cube_pos'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_level_max_cube_pos
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_level_max_tex2d'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_level_max_tex2d
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_level_cube'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_level_cube
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_level_tex2d'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_level_tex2d
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_neg_x'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_neg_x
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_neg_y'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_neg_y
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_neg_z'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_neg_z
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_pos_x'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_pos_x
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_pos_y'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_pos_y
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_pos_z'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_cube_pos_z
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_tex2d'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_neg_width_height_tex2d
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_neg_x'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_neg_x
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_neg_y'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_neg_y
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_neg_z'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_neg_z
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_pos_x'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_pos_x
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_pos_y'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_pos_y
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_pos_z'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_cube_pos_z
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_tex2d'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage2d_width_height_max_tex2d
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage_2d_invalid_format_cube'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage_2d_invalid_format_cube
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage_2d_invalid_format_tex2d'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage_2d_invalid_format_tex2d
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedteximage_2d_invalid_target'..
+12:58:06 deqp: Pass dEQP-GLES2.functional.negative_api.texture.compressedteximage_2d_invalid_target
+12:58:06   Pass (Pass)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_invalid_size'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_invalid_size
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_invalid_target'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_invalid_target
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_level_max_cube'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_level_max_cube
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_level_max_tex2d'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_level_max_tex2d
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_level_cube'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_level_cube
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_level_tex2d'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_level_tex2d
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_offset'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_offset
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:06 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_wdt_hgt'..
+12:58:06 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_wdt_hgt
+12:58:06   NotSupported (No suitable compressed formats found)
+12:58:06 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_offset_allowed'..
+12:58:07 deqp: NotSupported dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_offset_allowed
+12:58:07   NotSupported (No suitable compressed formats found)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_incomplete_framebuffer'..
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_incomplete_framebuffer
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_inequal_width_height_cube'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_inequal_width_height_cube
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_neg_x'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_neg_x
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_neg_y'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_neg_y
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_neg_z'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_neg_z
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_pos_x'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_pos_x
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_pos_y'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_pos_y
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_pos_z'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_cube_pos_z
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_border_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_format_cube'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_format_cube
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_format_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_format_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_target'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_target
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_neg_x'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_neg_x
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_neg_y'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_neg_y
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_neg_z'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_neg_z
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_pos_x'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_pos_x
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_pos_y'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_pos_y
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_pos_z'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_pos_z
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_level_max_cube'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_level_max_cube
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_level_max_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_level_max_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_neg_level_cube'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_neg_level_cube
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_neg_level_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_neg_level_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_neg_x'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_neg_x
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_neg_y'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_neg_y
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_neg_z'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_neg_z
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_pos_x'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_pos_x
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_pos_y'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_pos_y
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_pos_z'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_pos_z
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_incomplete_framebuffer'..
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_incomplete_framebuffer
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_invalid_target'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_invalid_target
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_level_max_cube_pos'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_level_max_cube_pos
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_level_max_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_level_max_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_level_cube'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_level_cube
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_level_tex2d'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_level_tex2d
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_offset'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_offset
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_wdt_hgt'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_wdt_hgt
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_offset_allowed'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_offset_allowed
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.deletetextures_invalid_number'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.deletetextures_invalid_number
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.deletetextures_invalid_number_bind'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.deletetextures_invalid_number_bind
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.generatemipmap_incomplete_cube'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.generatemipmap_incomplete_cube
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.generatemipmap_invalid_target'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.generatemipmap_invalid_target
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.generatemipmap_npot_wdt_hgt'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.generatemipmap_npot_wdt_hgt
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.generatemipmap_zero_level_array_compressed'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.generatemipmap_zero_level_array_compressed
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.gentextures_invalid_size'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.gentextures_invalid_size
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.pixelstorei_invalid_param'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.pixelstorei_invalid_param
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.pixelstorei_invalid_pname'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.pixelstorei_invalid_pname
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_format_mismatch'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_format_mismatch
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_inequal_width_height_cube'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_inequal_width_height_cube
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_border'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_border
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_format'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_format
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_internalformat'..
+12:58:07 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_internalformat
+12:58:07   Pass (Pass)
+12:58:07 
+12:58:07 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_target'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_target
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_type'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_invalid_type
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_level_max_cube'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_level_max_cube
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_level_max_tex2d'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_level_max_tex2d
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_level_cube'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_level_cube
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_level_tex2d'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_level_tex2d
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_neg_x'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_neg_x
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_neg_y'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_neg_y
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_neg_z'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_neg_z
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_pos_x'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_pos_x
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_pos_y'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_pos_y
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_pos_z'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_pos_z
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_tex2d'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_tex2d
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_type_format_mismatch'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_type_format_mismatch
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_neg_x'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_neg_x
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_neg_y'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_neg_y
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_neg_z'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_neg_z
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_x'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_x
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_y'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_y
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_z'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_z
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_tex2d'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_tex2d
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterf'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterf
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterf_bind'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterf_bind
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterfv'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterfv
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameterfv_bind'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameterfv_bind
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteri'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteri
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteri_bind'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteri_bind
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteriv'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteriv
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texparameteriv_bind'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texparameteriv_bind
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_format'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_format
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_target'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_target
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_type'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_invalid_type
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_cube'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_cube
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_tex2d'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_level_max_tex2d
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_cube'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_cube
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_tex2d'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_level_tex2d
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_offset'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_offset
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_wdt_hgt'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_neg_wdt_hgt
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_offset_allowed'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_offset_allowed
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.texture.texsubimage2d_type_format_mismatch'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.texture.texsubimage2d_type_format_mismatch
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.disable_vertex_attrib_array'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.disable_vertex_attrib_array
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays'..
+12:58:08 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_incomplete_primitive'..
+12:58:08 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_incomplete_primitive
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_invalid_program'..
+12:58:08 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_arrays_invalid_program
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_elements'..
+12:58:08 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_elements
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_incomplete_primitive'..
+12:58:08 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_incomplete_primitive
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_invalid_program'..
+12:58:08 I: gl_fb_target: framebuffer 2 incomplete (status 0x8cd7)
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.draw_elements_invalid_program
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.enable_vertex_attrib_array'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.enable_vertex_attrib_array
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:08 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib'..
+12:58:08 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib
+12:58:08   Pass (Pass)
+12:58:08 
+12:58:09 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib_pointer'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib_pointer
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.negative_api.vertex_array.vertex_attribv'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.negative_api.vertex_array.vertex_attribv
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.blend_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.blend_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.blend_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.blend_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.blend_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.blend_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.blend_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.blend_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.color_writemask_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.color_writemask_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.color_writemask_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.color_writemask_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.color_writemask_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.color_writemask_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.cull_face_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.cull_face_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.cull_face_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.cull_face_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.cull_face_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.cull_face_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.cull_face_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.cull_face_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.depth_test_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.depth_test_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.depth_test_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.depth_test_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.depth_test_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.depth_test_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.depth_test_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.depth_test_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.depth_writemask_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.depth_writemask_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.depth_writemask_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.depth_writemask_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.depth_writemask_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.depth_writemask_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.dither_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.dither_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.dither_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.dither_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.dither_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.dither_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.dither_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.dither_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.polygon_offset_fill_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_alpha_to_coverage_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_coverage_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_coverage_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_coverage_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_coverage_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_coverage_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_coverage_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_coverage_invert_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_coverage_invert_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_coverage_invert_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_coverage_invert_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_coverage_invert_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_coverage_invert_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.sample_coverage_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.sample_coverage_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.scissor_test_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.scissor_test_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.scissor_test_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.scissor_test_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.scissor_test_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.scissor_test_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.scissor_test_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.scissor_test_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.shader_compiler_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.shader_compiler_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.shader_compiler_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.shader_compiler_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.shader_compiler_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.shader_compiler_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.stencil_test_getboolean'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.stencil_test_getboolean
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.stencil_test_getfloat'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.stencil_test_getfloat
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.stencil_test_getinteger'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.stencil_test_getinteger
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.boolean.stencil_test_isenabled'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.boolean.stencil_test_isenabled
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.buffer_object.buffer_size_getbufferparameteri'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.buffer_object.buffer_size_getbufferparameteri
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.buffer_object.buffer_usage_getbufferparameteri'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.buffer_object.buffer_usage_getbufferparameteri
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.fbo.framebuffer_attachment_object'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.fbo.framebuffer_attachment_object
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.fbo.framebuffer_attachment_texture_cube_map_face'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.fbo.framebuffer_attachment_texture_cube_map_face
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.fbo.framebuffer_attachment_texture_level'..
+12:58:09 deqp: Pass dEQP-GLES2.functional.state_query.fbo.framebuffer_attachment_texture_level
+12:58:09   Pass (Pass)
+12:58:09 
+12:58:09 Test case 'dEQP-GLES2.functional.state_query.floats.aliased_line_width_range_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.aliased_line_width_range_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.aliased_line_width_range_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.aliased_line_width_range_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.aliased_line_width_range_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.aliased_line_width_range_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.aliased_point_size_range_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.aliased_point_size_range_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.aliased_point_size_range_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.aliased_point_size_range_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.aliased_point_size_range_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.aliased_point_size_range_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.color_clear_value_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.color_clear_value_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.color_clear_value_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.color_clear_value_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.color_clear_value_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.color_clear_value_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.depth_clear_value_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.depth_clear_value_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.depth_clear_value_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.depth_clear_value_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.depth_clear_value_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.depth_clear_value_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.depth_range_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.depth_range_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.depth_range_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.depth_range_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.depth_range_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.depth_range_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.line_width_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.line_width_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.line_width_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.line_width_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.line_width_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.line_width_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.polygon_offset_factor_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.polygon_offset_factor_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.polygon_offset_factor_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.polygon_offset_factor_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.polygon_offset_factor_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.polygon_offset_factor_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.polygon_offset_units_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.polygon_offset_units_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.polygon_offset_units_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.polygon_offset_units_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.polygon_offset_units_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.polygon_offset_units_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.sample_coverage_value_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.sample_coverage_value_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.sample_coverage_value_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.sample_coverage_value_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.floats.sample_coverage_value_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.floats.sample_coverage_value_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.active_texture_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.active_texture_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.active_texture_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.active_texture_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.active_texture_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.active_texture_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.array_buffer_binding_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.array_buffer_binding_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.array_buffer_binding_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.array_buffer_binding_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.array_buffer_binding_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.array_buffer_binding_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_separate_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_separate_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_separate_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_separate_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_separate_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_alpha_separate_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_separate_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_separate_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_separate_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_separate_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_separate_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_dst_rgb_separate_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_separate_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_separate_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_separate_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_separate_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_separate_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_alpha_separate_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_separate_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_separate_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_separate_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_separate_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_separate_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_equation_rgb_separate_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_alpha_getboolean'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_alpha_getboolean
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_alpha_getfloat'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_alpha_getfloat
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_alpha_getinteger'..
+12:58:10 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_alpha_getinteger
+12:58:10   Pass (Pass)
+12:58:10 
+12:58:10 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_alpha_separate_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_alpha_separate_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_alpha_separate_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_alpha_separate_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_alpha_separate_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_alpha_separate_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_rgb_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_rgb_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_rgb_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_rgb_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_rgb_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_rgb_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_rgb_separate_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_rgb_separate_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_rgb_separate_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_rgb_separate_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.blend_src_rgb_separate_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.blend_src_rgb_separate_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.buffer_component_size_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.buffer_component_size_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.buffer_component_size_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.buffer_component_size_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.buffer_component_size_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.buffer_component_size_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.compressed_texture_formats_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.compressed_texture_formats_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.compressed_texture_formats_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.compressed_texture_formats_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.compressed_texture_formats_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.compressed_texture_formats_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.cull_face_mode_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.cull_face_mode_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.cull_face_mode_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.cull_face_mode_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.cull_face_mode_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.cull_face_mode_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.current_program_binding_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.current_program_binding_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.current_program_binding_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.current_program_binding_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.current_program_binding_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.current_program_binding_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.depth_func_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.depth_func_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.depth_func_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.depth_func_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.depth_func_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.depth_func_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.element_array_buffer_binding_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.element_array_buffer_binding_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.element_array_buffer_binding_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.element_array_buffer_binding_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.element_array_buffer_binding_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.element_array_buffer_binding_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.framebuffer_binding_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.framebuffer_binding_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.framebuffer_binding_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.framebuffer_binding_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.framebuffer_binding_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.framebuffer_binding_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.front_face_mode_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.front_face_mode_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.front_face_mode_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.front_face_mode_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.front_face_mode_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.front_face_mode_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.generate_mipmap_hint_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.generate_mipmap_hint_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.generate_mipmap_hint_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.generate_mipmap_hint_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.generate_mipmap_hint_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.generate_mipmap_hint_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.implementation_color_read_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.implementation_color_read_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.implementation_color_read_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.implementation_color_read_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.implementation_color_read_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.implementation_color_read_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_combined_texture_image_units_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_combined_texture_image_units_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_combined_texture_image_units_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_combined_texture_image_units_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_cube_map_texture_size_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_cube_map_texture_size_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_cube_map_texture_size_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_cube_map_texture_size_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_fragment_uniform_vectors_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_fragment_uniform_vectors_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_fragment_uniform_vectors_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_fragment_uniform_vectors_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_renderbuffer_size_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_renderbuffer_size_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_renderbuffer_size_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_renderbuffer_size_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_texture_image_units_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_texture_image_units_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_texture_image_units_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_texture_image_units_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_texture_size_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_texture_size_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_texture_size_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_texture_size_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_varying_vectors_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_varying_vectors_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_varying_vectors_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_varying_vectors_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_vertex_attribs_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_vertex_attribs_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_vertex_attribs_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_vertex_attribs_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_vertex_texture_image_units_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_vertex_texture_image_units_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_vertex_texture_image_units_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_vertex_texture_image_units_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_vertex_uniform_vectors_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_vertex_uniform_vectors_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_vertex_uniform_vectors_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_vertex_uniform_vectors_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_viewport_dims_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_viewport_dims_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_viewport_dims_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_viewport_dims_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.max_viewport_dims_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.max_viewport_dims_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.pack_alignment_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.pack_alignment_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.pack_alignment_getfloat'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.pack_alignment_getfloat
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.pack_alignment_getinteger'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.pack_alignment_getinteger
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:11 Test case 'dEQP-GLES2.functional.state_query.integers.renderbuffer_binding_getboolean'..
+12:58:11 deqp: Pass dEQP-GLES2.functional.state_query.integers.renderbuffer_binding_getboolean
+12:58:11   Pass (Pass)
+12:58:11 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.renderbuffer_binding_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.renderbuffer_binding_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.renderbuffer_binding_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.renderbuffer_binding_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.sample_buffers_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.sample_buffers_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.sample_buffers_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.sample_buffers_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.samples_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.samples_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.samples_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.samples_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.samples_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.samples_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.scissor_box_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.scissor_box_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.scissor_box_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.scissor_box_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.scissor_box_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.scissor_box_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.shader_binary_formats_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.shader_binary_formats_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.shader_binary_formats_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.shader_binary_formats_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.shader_binary_formats_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.shader_binary_formats_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_both_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_both_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_both_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_both_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_both_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_both_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_fail_separate_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_getinteger'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_getinteger
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_both_getboolean'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_both_getboolean
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_both_getfloat'..
+12:58:12 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_both_getfloat
+12:58:12   Pass (Pass)
+12:58:12 
+12:58:12 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_depth_pass_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_fail_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_func_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_ref_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_value_mask_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_back_writemask_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_clear_value_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_clear_value_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_clear_value_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_clear_value_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_clear_value_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_clear_value_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_fail_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_depth_pass_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_both_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_both_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_both_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_both_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_both_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_both_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_getfloat'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_getfloat
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_getinteger'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_fail_separate_getinteger
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_getboolean'..
+12:58:13 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_getboolean
+12:58:13   Pass (Pass)
+12:58:13 
+12:58:13 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_separate_both_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_separate_both_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_separate_both_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_separate_both_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_separate_both_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_separate_both_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_separate_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_separate_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_separate_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_separate_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_func_separate_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_func_separate_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_both_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_both_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_both_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_both_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_both_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_both_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_ref_separate_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_both_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_both_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_both_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_both_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_both_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_both_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_value_mask_separate_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_both_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_both_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_both_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_both_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_both_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_both_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.stencil_writemask_separate_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.subpixel_bits_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.subpixel_bits_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.subpixel_bits_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.subpixel_bits_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.texture_binding_2d_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.texture_binding_2d_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.texture_binding_2d_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.texture_binding_2d_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.texture_binding_2d_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.texture_binding_2d_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.texture_binding_cube_map_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.texture_binding_cube_map_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.texture_binding_cube_map_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.texture_binding_cube_map_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.texture_binding_cube_map_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.texture_binding_cube_map_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.unpack_alignment_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.unpack_alignment_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.unpack_alignment_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.unpack_alignment_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.unpack_alignment_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.unpack_alignment_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.viewport_getboolean'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.viewport_getboolean
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.viewport_getfloat'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.viewport_getfloat
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.integers.viewport_getinteger'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.integers.viewport_getinteger
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.rbo.renderbuffer_component_size_color'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.rbo.renderbuffer_component_size_color
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.rbo.renderbuffer_component_size_depth'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.rbo.renderbuffer_component_size_depth
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.rbo.renderbuffer_internal_format'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.rbo.renderbuffer_internal_format
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.rbo.renderbuffer_size'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.rbo.renderbuffer_size
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.active_attributes'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.active_attributes
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.current_vertex_attrib_float'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.current_vertex_attrib_float
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.current_vertex_attrib_float_to_int'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.current_vertex_attrib_float_to_int
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.current_vertex_attrib_initial'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.current_vertex_attrib_initial
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.delete_status'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.delete_status
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.precision_fragment_highp_float'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_fragment_highp_float
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.precision_fragment_highp_int'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_fragment_highp_int
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.precision_fragment_lowp_float'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_fragment_lowp_float
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:14 Test case 'dEQP-GLES2.functional.state_query.shader.precision_fragment_lowp_int'..
+12:58:14 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_fragment_lowp_int
+12:58:14   Pass (Pass)
+12:58:14 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_fragment_mediump_float'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_fragment_mediump_float
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_fragment_mediump_int'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_fragment_mediump_int
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_vertex_highp_float'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_vertex_highp_float
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_vertex_highp_int'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_vertex_highp_int
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_vertex_lowp_float'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_vertex_lowp_float
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_vertex_lowp_int'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_vertex_lowp_int
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_vertex_mediump_float'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_vertex_mediump_float
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.precision_vertex_mediump_int'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.precision_vertex_mediump_int
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.program_active_uniform_name'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.program_active_uniform_name
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.program_active_uniform_types'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.program_active_uniform_types
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.program_attached_shaders'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.program_attached_shaders
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.program_info_log_length'..
+12:58:15 I: yakogl-refusal: form=1
+12:58:15 I: glCompileShader(3): 0:1: 'broken' : expected a type [vertex stage, 34 bytes]
+12:58:15 I: glCompileShader(5): 0:1: 'broken' : expected a type [fragment stage, 34 bytes]
+12:58:15 I: glLinkProgram(2): link error: vertex and fragment shaders must be attached and compiled
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.program_info_log_length
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.program_validate_status'..
+12:58:15 I: glCompileShader(5): 0:1: 'broken' : expected a type [fragment stage, 34 bytes]
+12:58:15 I: glLinkProgram(2): link error: vertex and fragment shaders must be attached and compiled
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.program_validate_status
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.shader_compile_status'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.shader_compile_status
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.shader_info_log_length'..
+12:58:15 I: glCompileShader(3): 0:1: 'broken' : expected a type [vertex stage, 34 bytes]
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.shader_info_log_length
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.shader_source_length'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.shader_source_length
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.shader_type'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.shader_type
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.uniform_value_array'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.uniform_value_array
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.uniform_value_boolean'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.uniform_value_boolean
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.uniform_value_float'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.uniform_value_float
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.uniform_value_int'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.uniform_value_int
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.uniform_value_matrix'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.uniform_value_matrix
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.uniform_value_sampler'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.uniform_value_sampler
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.vertex_attrib_array_buffer_binding'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.vertex_attrib_array_buffer_binding
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.vertex_attrib_array_enabled'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.vertex_attrib_array_enabled
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.vertex_attrib_normalized'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.vertex_attrib_normalized
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.vertex_attrib_pointerv'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.vertex_attrib_pointerv
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.vertex_attrib_size'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.vertex_attrib_size
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.vertex_attrib_stride'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.vertex_attrib_stride
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.shader.vertex_attrib_type'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.shader.vertex_attrib_type
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.string.extensions'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.string.extensions
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.string.renderer'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.string.renderer
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.string.shading_language_version'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.string.shading_language_version
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.string.vendor'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.string.vendor
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.string.version'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.string.version
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_mag_filter_gettexparameterf'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_mag_filter_gettexparameterf
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_mag_filter_gettexparameteri'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_mag_filter_gettexparameteri
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameterf'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameterf
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameteri'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_min_filter_gettexparameteri
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameterf'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameterf
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameteri'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_s_gettexparameteri
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameterf'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameterf
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameteri'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_2d_texture_wrap_t_gettexparameteri
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameterf'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameterf
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameteri'..
+12:58:15 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_mag_filter_gettexparameteri
+12:58:15   Pass (Pass)
+12:58:15 
+12:58:15 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameterf'..
+12:58:16 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameterf
+12:58:16   Pass (Pass)
+12:58:16 
+12:58:16 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameteri'..
+12:58:16 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_min_filter_gettexparameteri
+12:58:16   Pass (Pass)
+12:58:16 
+12:58:16 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameterf'..
+12:58:16 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameterf
+12:58:16   Pass (Pass)
+12:58:16 
+12:58:16 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameteri'..
+12:58:16 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_s_gettexparameteri
+12:58:16   Pass (Pass)
+12:58:16 
+12:58:16 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameterf'..
+12:58:16 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameterf
+12:58:16   Pass (Pass)
+12:58:16 
+12:58:16 Test case 'dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameteri'..
+12:58:16 deqp: Pass dEQP-GLES2.functional.state_query.texture.texture_cube_map_texture_wrap_t_gettexparameteri
+12:58:16   Pass (Pass)
+12:58:16 
+12:58:16 DONE!
+12:58:16 
+12:58:16 Test run totals:
+12:58:16   Passed:        734/743 (98.8%)
+12:58:16   Failed:        0/743 (0.0%)
+12:58:16   Not supported: 9/743 (1.2%)
+12:58:16   Warnings:      0/743 (0.0%)
+12:58:16   Waived:        0/743 (0.0%)
+12:58:16 deqp: done: 734 passed, 0 failed, 9 not supported, 0 warnings, complete=1
+12:58:16 deqp: summary: 743 cases begun, 743 with a result, 0 without
+12:58:16 I: dss stats before hold t=17202 ms: vsyncs 996 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+12:58:36 I: dss stats after hold t=37213 ms: vsyncs 2173 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+12:58:36 I: sample done (0): resetting the SoC
+12:58:36 �
+12:58:36 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+12:58:36 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+12:58:36 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+12:58:36 SPL initial stack usage: 17088 bytes
+12:58:36 Trying to boot from MMC1
+12:58:36 Authentication passed
+12:58:36 Authentication passed
+12:58:36 Authentication passed
+12:58:36 Loading Environment from nowhere... OK
+12:58:36 init_env from device 9 not supported!
+12:58:36 Authentication passed
+12:58:36 Authentication passed
+12:58:36 Starting ATF on ARM64 core...
+12:58:36 
+12:58:36 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+12:58:36 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+12:58:36 
+12:58:36 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+12:58:36 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+12:58:36 SPL initial stack usage: 1920 bytes
+12:58:36 HW CFG: 0x00
+12:58:36 Trying to boot from MMC1
+12:58:36 Authentication passed
+12:58:36 Authentication passed
+12:58:38 
+12:58:38 
+12:58:38 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+12:58:38 
+12:58:38 SoC:   AM62PX SR1.0 HS-FS
+12:58:38 DRAM:  2 GiB
+12:58:38 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+12:58:38 Core:  161 devices, 34 uclasses, devicetree: separate
+12:58:38 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+12:58:38 Loading Environment from MMC... OK
+12:58:38 In:    serial@2800000
+12:58:38 Out:   serial@2800000
+12:58:38 Err:   serial@2800000
+12:58:38 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+12:58:38 Serial#: 08641335
+12:58:38 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+12:58:38 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+12:58:38 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+12:58:38 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+12:58:38 
+12:58:38 Hit any key to stop autoboot:  0 
+12:58:38 6188160 bytes read in 55 ms (107.3 MiB/s)
+12:58:38 288 bytes read in 20 ms (13.7 KiB/s)
+12:58:39 Failed to load '/safeui/zephyr_a53.bin'
+12:58:39 SafeUI images not found, booting Linux
+12:58:39 7[r[999;999H[6n8MMC: no card present
+12:58:39 No EFI system partition
+12:58:39 No EFI system partition
+12:58:39 Failed to persist EFI variables
+12:58:39 No EFI system partition
+12:58:39 Failed to persist EFI variables
+12:58:39 No EFI system partition
+12:58:39 Failed to persist EFI variables
+12:58:39 ** Booting bootflow '<NULL>' with efi_mgr
+12:58:39 Loading Boot0000 'mmc 0' failed
+12:58:39 EFI boot manager: Cannot load any image
+12:58:39 Boot failed (err=-14)
+12:58:39 MMC: no card present
+12:58:39 MMC: no card present
+12:58:39 MMC: no card present
+12:58:39 MMC: no card present
+12:58:39 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+12:58:39 6956 bytes read in 21 ms (323.2 KiB/s)
+12:58:39 75135 bytes read in 21 ms (3.4 MiB/s)
+12:58:39 65 bytes read in 21 ms (2.9 KiB/s)
+12:58:39 Working FDT set to 90200000
+12:58:39 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+12:58:39 4693 bytes read in 22 ms (208 KiB/s)
+12:58:39 11272338 bytes read in 83 ms (129.5 MiB/s)
+12:58:39 13381763 bytes read in 95 ms (134.3 MiB/s)
+12:58:39    Uncompressing Kernel Image to 0
+12:58:39 ## Flattened Device Tree blob at 90200000
+12:58:39    Booting using the fdt blob at 0x90200000
+12:58:39 Working FDT set to 90200000
+12:58:40    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+12:58:40    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+12:58:40 Working FDT set to fc19d000
+12:58:40 
+12:58:40 Starting kernel ...
+12:58:40 
+12:58:41 [    1.073874] debugfs: File ':bus@f0000:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+12:58:41 [    1.074205] debugfs: File ':bus@f0000:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+12:58:41 [    1.693021] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+12:58:41 [    1.765655] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+12:58:41 [    1.775424] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@1
+12:58:41 [    1.784525] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@0
+12:58:42 [    1.797862] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+12:58:42 Starting systemd-udevd version 255.21^
+12:58:43 sysroot.readonly configuration value: 0 (fs writable: 1)
+12:58:43 Using legacy ostree bind mount for /
+12:58:47 [    7.574225] omap-mailbox 29000000.mailbox: no available mbox devices found
+12:58:47 [    7.598764] omap-mailbox 29020000.mailbox: no available mbox devices found
+12:58:47 [    7.611185] omap-mailbox 29030000.mailbox: no available mbox devices found
+12:58:48 [    7.980721] vdec 30210000.video-codec: OPP table not found in device tree
+12:58:48 [    8.222301] remoteproc remoteproc0: request_firmware failed: -2
+12:58:48 [    8.316930] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+12:58:48 [    8.316948] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+12:58:48 [    8.316956] k3_r5_rproc bus@f0000:bus@b00000:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+12:59:29 
+12:59:29 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+12:59:29 
+12:59:40 <board-host> login: 

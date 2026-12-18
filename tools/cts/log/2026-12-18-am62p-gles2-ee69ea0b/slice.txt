@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-18-am62p-gles2-ee69ea0b: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles2
+commit=ee69ea0bff7b0fece160c18b8500ff6c5ab74964
+date=2026-12-18
+result=cases
+listed=all
+scope=the 17 1x images of tools/cts/am62p-full-tree.txt (board-stage.sh am62p deqp); the MS4 image of tools/cts/am62p-ms4-tree.txt did not run in this slice, so the multisample.* cases of image 17 read NotSupported
