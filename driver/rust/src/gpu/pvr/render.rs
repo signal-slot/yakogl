@@ -33,6 +33,7 @@
 
 use super::ccb::{fwccb_service_with, kccb_doorbell, kccb_post, kccb_probe_slot, put32, KccbCmd};
 use super::fwif::*;
+use super::irq_wait;
 use super::kick_times::{self, PostRing, YdPvrKickTimes};
 use super::km::{km, YdPvrKm, FL_MAX};
 use super::mem::{bo_alloc, bo_alloc_pm, heap_alloc, round_up, PvrGpuBo, L0_FLAGS_DATA};
@@ -2260,6 +2261,30 @@ const REPOST_EARLY_MS: Option<u32> = Some(WAIT_REPOST_MS);
 #[cfg(not(feature = "pvr-repost-early"))]
 const REPOST_EARLY_MS: Option<u32> = None;
 
+/// The fence wait sleeps on the GPU interrupt for the rest of each
+/// millisecond instead of the [`WAIT_POLL_US`] spin (feature `pvr-irq-wait`,
+/// `CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT`, off by default; [`irq_wait`]).
+pub const IRQ_WAIT: bool = cfg!(feature = "pvr-irq-wait");
+
+/// One fence of one wait, as [`irq_wait::rest_of_ms`] reads it.
+struct FenceWait<'a> {
+    k: &'a YdPvrKm,
+    r: &'a mut YdPvrRender,
+    fence: u32,
+}
+
+impl irq_wait::MsWait for FenceWait<'_> {
+    fn reached(&mut self) -> bool {
+        fence_reached(self.k, self.r, self.fence)
+    }
+    fn busy_wait_us(&mut self, us: u32) {
+        self.k.busy_wait_us(us);
+    }
+    fn wait_irq_us(&mut self, us: u32) -> i32 {
+        self.k.wait_irq_us(us)
+    }
+}
+
 /// Has the firmware written fence `fence` (or a later one) to the fragment
 /// UFO? (With `pvr-kick-times`, every kick in flight is stamped first.)
 fn fence_reached(k: &YdPvrKm, r: &mut YdPvrRender, fence: u32) -> bool {
@@ -2533,6 +2558,19 @@ fn fwccb_service_r_inner(k: &mut YdPvrKm, r: &mut YdPvrRender, snap: &mut Option
 /// and pvr_render.c asserts the window is at least twice it.
 pub const STOP_WAIT_MS: u32 = 10_000;
 
+/// A wait that saw its fence in its millisecond `i`: the verbose dump, and
+/// with `irq` the hook's "a kick completed", which turns the interrupt on
+/// the first time ([`super::km::YdPvrKmOps::wait_irq_us`]). 0.
+fn wait_done(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, i: u32, irq: bool) -> i32 {
+    if r.cfg.verbose != 0 {
+        render_debug_after(k, r, fence, i);
+    }
+    if irq {
+        k.wait_irq_us(0);
+    }
+    0
+}
+
 /// A wait on a stopped render service ([`super::freelist::stop`]): the
 /// fence is not waited for. The first one is said and its fence kept for
 /// the record. -ESHUTDOWN.
@@ -2568,11 +2606,15 @@ pub fn wait_for(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms: u3
 /// as ` site=<site> last_posted=<newest posted fence>`; only the log
 /// differs from `wait_for`.
 pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms: u32, who: &str, site: &str) -> i32 {
-    wait_for_knobs(k, r, fence, timeout_ms, who, site, &WAIT_KNOBS)
+    wait_for_knobs(k, r, fence, timeout_ms, who, site, &WAIT_KNOBS, IRQ_WAIT)
 }
 
-/// [`wait_for_at`] under the fence-wait knobs `knobs` (the build's,
-/// [`WAIT_KNOBS`], for every caller but the tests).
+/// [`wait_for_at`] under the fence-wait knobs `knobs` and, with `irq`, the
+/// interrupt sleep (the build's, [`WAIT_KNOBS`] and [`IRQ_WAIT`], for every
+/// caller but the tests). Each pass of the loop is one millisecond of
+/// waiting ([`irq_wait::rest_of_ms`]), so `i` is the elapsed milliseconds
+/// with or without `irq`.
+#[allow(clippy::too_many_arguments)]
 fn wait_for_knobs(
     k: &mut YdPvrKm,
     r: &mut YdPvrRender,
@@ -2581,6 +2623,7 @@ fn wait_for_knobs(
     who: &str,
     site: &str,
     knobs: &WaitKnobs,
+    irq: bool,
 ) -> i32 {
     if r.inited == 0 {
         return -errno::EINVAL;
@@ -2589,10 +2632,7 @@ fn wait_for_knobs(
     kick_times::wait_begins(r, fence);
     for i in 0..timeout_ms {
         if fence_reached(k, r, fence) {
-            if r.cfg.verbose != 0 {
-                render_debug_after(k, r, fence, i);
-            }
-            return 0;
+            return wait_done(k, r, fence, i, irq);
         }
         // A fence that has not moved for STOP_WAIT_MS stops the render
         // service, before the board's watchdog ends the run without a record.
@@ -2709,23 +2749,14 @@ fn wait_for_knobs(
             dump_last_frag_cmd(k, r, fence);
             return -errno::EIO;
         }
-        // The rest of this millisecond, in WAIT_POLL_US steps with a read
-        // after each but the last (the next iteration's read is that one).
-        // With the 1000 us step this is one busy_wait_us(1000), the call
-        // sequence of before the knob. (A counted loop: with the 1000 us step
-        // the range 1..1 is empty, which clippy refuses as a literal range.)
-        let mut step = 1;
-        while step < 1000 / WAIT_POLL_US {
-            k.busy_wait_us(WAIT_POLL_US);
-            if fence_reached(k, r, fence) {
-                if r.cfg.verbose != 0 {
-                    render_debug_after(k, r, fence, i);
-                }
-                return 0;
-            }
-            step += 1;
+        // The rest of this millisecond: WAIT_POLL_US steps with a read
+        // after each but the last (the next iteration's read is that one),
+        // or with `irq` sleeps on the GPU interrupt that add up to the
+        // millisecond. With the 1000 us step this is one busy_wait_us(1000),
+        // the call sequence of before the knob.
+        if irq_wait::rest_of_ms(&mut FenceWait { k, r, fence }, irq, WAIT_POLL_US) {
+            return wait_done(k, r, fence, i, irq);
         }
-        k.busy_wait_us(WAIT_POLL_US);
     }
     km_log!(k, Err, "render: fence {} timeout (ufo={}) waiting on the {}", fence, hrd(k, r.fufo_off, 0), who);
     dump_last_frag_cmd(k, r, fence);
@@ -3223,6 +3254,7 @@ mod owner_tests {
             fence: nop_fence,
             busy_wait_us: nop_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: all-zero is the documented state before the first call.
         let (mut k, mut r): (Box<YdPvrKm>, Box<YdPvrRender>) =
@@ -3272,6 +3304,7 @@ mod owner_tests {
             fence: nop_fence,
             busy_wait_us: nop_wait,
             log,
+            wait_irq_us: None,
         })
     }
 
@@ -3392,6 +3425,14 @@ mod wait_tests {
         /// Write the fence to the fragment UFO when a line is said: the kick
         /// completes while the console prints (115200 baud on the AM62P).
         complete_on_log: Cell<bool>,
+        /// The fake interrupt of `wait_irq_us` ([`Rig::irq`]): None, the
+        /// hook answers -EAGAIN (not on yet); Some(p), an interrupt every
+        /// p us of the sleep (stale ones, or another kick's) besides the
+        /// one at the completion; Some(0), every sleep answers 0 at once.
+        irq_every_us: Cell<Option<u32>>,
+        /// The `us` of each `wait_irq_us` call, and the microseconds each
+        /// sleep said it slept.
+        irq_calls: RefCell<Vec<(u32, i32)>>,
     }
 
     unsafe extern "C" fn nop_range(_: *mut c_void, _: *const c_void, _: usize) {}
@@ -3400,6 +3441,34 @@ mod wait_tests {
         // SAFETY: ctx is the test's Sim.
         let s = unsafe { &*(ctx as *const Sim) };
         s.steps.borrow_mut().push(us);
+        advance(s, us);
+    }
+    /// The fake `wait_irq_us`: a sleep that ends at the completion, at the
+    /// next of the periodic interrupts, or after `us`.
+    unsafe extern "C" fn wait_irq(ctx: *mut c_void, us: u32) -> i32 {
+        // SAFETY: ctx is the test's Sim.
+        let s = unsafe { &*(ctx as *const Sim) };
+        let rc = match (us, s.irq_every_us.get()) {
+            (0, _) => 0,
+            (_, None) => -errno::EAGAIN,
+            (_, Some(0)) => 0,
+            (_, Some(p)) => {
+                let now = s.now_us.get();
+                let mut end = now + u64::from(us);
+                end = end.min((now / u64::from(p) + 1) * u64::from(p));
+                if let Some(t) = s.done_at_us.filter(|&t| t > now) {
+                    end = end.min(t);
+                }
+                let slept = (end - now) as u32;
+                advance(s, slept);
+                slept as i32
+            }
+        };
+        s.irq_calls.borrow_mut().push((us, rc));
+        rc
+    }
+    /// `us` of simulated time: the "GPU" writes what is due by then.
+    fn advance(s: &Sim, us: u32) {
         s.now_us.set(s.now_us.get() + u64::from(us));
         // The kick-times clock reads the same simulated time, from T0 (a
         // stamp of 0 means "not yet").
@@ -3471,6 +3540,8 @@ mod wait_tests {
             rings: RefCell::new(Vec::new()),
             lines: RefCell::new(Vec::new()),
             complete_on_log: Cell::new(false),
+            irq_every_us: Cell::new(None),
+            irq_calls: RefCell::new(Vec::new()),
         });
         let bus = Box::new(super::super::rgxlayer::YdPvrBus {
             ctx: &*sim as *const Sim as *mut c_void,
@@ -3485,6 +3556,7 @@ mod wait_tests {
             fence: nop,
             busy_wait_us: busy_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: both are repr(C) structs of integers, raw pointers and
         // arrays of them; all-zero is a valid value of each.
@@ -3513,6 +3585,17 @@ mod wait_tests {
         fn wait(&mut self, timeout_ms: u32) -> i32 {
             let fence = self.sim.fence;
             wait_for(&mut self.k, &mut self.r, fence, timeout_ms, "test")
+        }
+        /// A wait with the interrupt sleep on (`pvr-irq-wait`, whatever the
+        /// build's), the fake interrupt `every_us` ([`Sim::irq_every_us`])
+        /// behind the ops hook, and the build's knobs.
+        fn wait_irq(&mut self, timeout_ms: u32, every_us: Option<u32>) -> i32 {
+            self.sim.irq_every_us.set(every_us);
+            let mut ops = Box::new(YdPvrKmOps { wait_irq_us: Some(wait_irq), ..*self._ops });
+            core::mem::swap(&mut self._ops, &mut ops);
+            self.k.ops = &*self._ops;
+            let fence = self.sim.fence;
+            wait_for_knobs(&mut self.k, &mut self.r, fence, timeout_ms, "test", "test", &WAIT_KNOBS, true)
         }
         fn waited_us(&self) -> u64 {
             self.sim.now_us.get()
@@ -3665,7 +3748,7 @@ mod wait_tests {
         (t.r.cfg.wait_rering, t.r.cfg.wait_repost) = (rering, repost);
         t.r.last_kick_n = 1;
         let fence = t.sim.fence;
-        let rc = wait_for_knobs(&mut t.k, &mut t.r, fence, 100, "test", "test", &knobs);
+        let rc = wait_for_knobs(&mut t.k, &mut t.r, fence, 100, "test", "test", &knobs, false);
         assert_eq!(rc, 0, "log:\n{}", t.log());
         assert_eq!(t.waited_us(), done_ms * 1000);
         let rings = t.sim.rings.borrow().clone();
@@ -3765,6 +3848,73 @@ mod wait_tests {
         assert_eq!(t.sim.steps.borrow().len(), 3000 / WAIT_POLL_US as usize);
         let log = t.log();
         assert!(log.contains("render: fence 7 timeout (ufo=6) waiting on the test"), "log:\n{log}");
+    }
+
+    /// With the interrupt sleep (`pvr-irq-wait`) a wake ends the wait at
+    /// the completion, not on a poll step, and the first completed wait
+    /// says "a kick completed" (`wait_irq_us(0)`) once.
+    #[test]
+    fn an_irq_wait_ends_at_the_completion_and_then_turns_the_interrupt_on() {
+        let mut t = rig(7, 6, Some(1130));
+        assert_eq!(t.wait_irq(100, Some(1000)), 0, "log:\n{}", t.log());
+        assert_eq!(t.waited_us(), 1130);
+        assert!(t.sim.steps.borrow().is_empty(), "no spin: {:?}", t.sim.steps.borrow());
+        // A sleep of the first millisecond, one of what is left of the
+        // second (ended by the completion), then the "completed" call.
+        assert_eq!(*t.sim.irq_calls.borrow(), [(1000, 1000), (1000, 130), (0, 0)]);
+        assert!(t.log().is_empty(), "log:\n{}", t.log());
+        // A fence already written: no sleep, the "completed" call only.
+        let mut t = rig(7, 9, None);
+        assert_eq!(t.wait_irq(100, Some(1000)), 0);
+        assert_eq!(*t.sim.irq_calls.borrow(), [(0, 0)]);
+    }
+
+    /// Interrupts that end every sleep early (every 100 us, or a hook that
+    /// answers 0 at once) do not bring the re-post or the timeout early:
+    /// the wait counts elapsed time, not passes of its loop. The re-post is
+    /// at WAIT_KNOBS' millisecond and the timeout after exactly 30 ms, as
+    /// with the poll.
+    #[test]
+    fn early_irq_wakes_keep_the_repost_and_the_timeout_at_their_elapsed_times() {
+        for every in [Some(100), Some(7), Some(0)] {
+            let mut t = rig(7, 6, None);
+            t.record_rings();
+            t.r.cfg.wait_repost = 1;
+            t.r.last_kick_n = 1;
+            assert_eq!(t.wait_irq(30, every), -errno::ETIMEDOUT, "every {every:?}");
+            let calls = t.sim.irq_calls.borrow().clone();
+            if every == Some(0) {
+                // No time passes in the sleeps: each counts 1 us, a
+                // millisecond is 1000 wakes and the clock stands still.
+                assert_eq!(calls.len(), 30 * 1000, "every {every:?}");
+                assert_eq!(t.waited_us(), 0);
+            } else {
+                assert_eq!(t.waited_us(), 30_000, "every {every:?}");
+                assert!(calls.iter().all(|&(us, slept)| slept > 0 && slept as u32 <= us), "{calls:?}");
+            }
+            assert!(t.sim.steps.borrow().is_empty(), "no spin: every {every:?}");
+            assert_eq!(t.r.reposts, 1, "every {every:?}");
+            let posts: Vec<u64> = t.sim.rings.borrow().clone();
+            if every != Some(0) && WAIT_KNOBS.rering_ms == 0 {
+                assert_eq!(posts, [u64::from(WAIT_KNOBS.repost_ms) * 1000], "every {every:?}");
+            }
+            let log = t.log();
+            assert!(log.contains(&format!("not moved at {} ms", WAIT_KNOBS.repost_ms)), "log:\n{log}");
+            assert!(log.contains("render: fence 7 timeout (ufo=6) waiting on the test"), "log:\n{log}");
+        }
+    }
+
+    /// Before the interrupt is on (the hook answers -EAGAIN) a wait polls
+    /// the millisecond as without the knob.
+    #[test]
+    fn an_irq_wait_before_the_interrupt_is_on_polls() {
+        let mut t = rig(7, 6, Some(1130));
+        assert_eq!(t.wait_irq(100, None), 0, "log:\n{}", t.log());
+        assert!(t.sim.steps.borrow().iter().all(|&s| s == WAIT_POLL_US), "steps {:?}", t.sim.steps.borrow());
+        assert_eq!(t.waited_us(), 1130u64.div_ceil(u64::from(WAIT_POLL_US)) * u64::from(WAIT_POLL_US));
+        let calls = t.sim.irq_calls.borrow().clone();
+        assert_eq!(calls.first(), Some(&(1000, -errno::EAGAIN)));
+        assert_eq!(calls.last(), Some(&(0, 0)));
     }
 
     /// The knob-on stall dump carries the pr_diag section, the knob-off one
@@ -4484,6 +4634,7 @@ mod submit_tests {
             fence: nop,
             busy_wait_us: busy_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: both are repr(C) structs of integers, raw pointers and
         // arrays of them; all-zero is a valid value of each.

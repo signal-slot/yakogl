@@ -44,6 +44,7 @@ fn ops() -> Box<YdPvrKmOps> {
         fence: nop_fence,
         busy_wait_us: nop_wait,
         log,
+        wait_irq_us: None,
     })
 }
 

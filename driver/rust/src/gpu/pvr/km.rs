@@ -37,6 +37,14 @@ pub struct YdPvrKmOps {
     /// One log line in the GPU driver's log module (Zephyr levels, 1 ERR ..
     /// 4 DBG); `buf` is not NUL-terminated.
     pub log: unsafe extern "C" fn(ctx: *mut c_void, level: u32, buf: *const u8, len: usize),
+    /// The fence wait's sleep on the GPU interrupt (feature `pvr-irq-wait`;
+    /// called only with it, [`super::irq_wait`]). `us > 0`: sleep until the
+    /// interrupt or `us` microseconds; the microseconds slept, or a negative
+    /// errno while the interrupt is not on (the wait polls instead).
+    /// `us == 0`: a kick has completed; the first such call turns the
+    /// interrupt on (pvr_bringup.c). Returns 0. NULL (a table that names
+    /// no hook, as tools/pvr/km/km_check.c's) is `-ENOTSUP`.
+    pub wait_irq_us: Option<unsafe extern "C" fn(ctx: *mut c_void, us: u32) -> i32>,
 }
 
 /// A placed span (`gpu_bo_place`'s overlap registry).
@@ -235,12 +243,13 @@ pub struct YdPvrFl {
 }
 
 const _: () = {
-    assert!(size_of::<YdPvrKmOps>() == 48);
+    assert!(size_of::<YdPvrKmOps>() == 56);
     assert!(offset_of!(YdPvrKmOps, flush) == 8);
     assert!(offset_of!(YdPvrKmOps, invd) == 16);
     assert!(offset_of!(YdPvrKmOps, fence) == 24);
     assert!(offset_of!(YdPvrKmOps, busy_wait_us) == 32);
     assert!(offset_of!(YdPvrKmOps, log) == 40);
+    assert!(offset_of!(YdPvrKmOps, wait_irq_us) == 48);
     assert!(size_of::<YdPvrSpan>() == 16);
     assert!(offset_of!(YdPvrKm, phys) == 8);
     assert!(offset_of!(YdPvrKm, size) == 16);
@@ -351,6 +360,17 @@ impl YdPvrKm {
         let o = self.ops();
         // SAFETY: as above.
         unsafe { (o.busy_wait_us)(o.ctx, us) }
+    }
+
+    /// The ops hook `wait_irq_us` ([`YdPvrKmOps::wait_irq_us`]); without
+    /// one, `-ENOTSUP`.
+    pub fn wait_irq_us(&self, us: u32) -> i32 {
+        let o = self.ops();
+        match o.wait_irq_us {
+            // SAFETY: as above.
+            Some(f) => unsafe { f(o.ctx, us) },
+            None => -crate::errno::ENOTSUP,
+        }
     }
 
     /// Format one line (cut at [`KM_LINE_MAX`]) and log it.

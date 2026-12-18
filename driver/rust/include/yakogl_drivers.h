@@ -1935,6 +1935,14 @@ struct yd_pvr_km_ops {
 	void (*busy_wait_us)(void *ctx, uint32_t us);
 	/* one line for the GPU driver's log (1 ERR .. 4 DBG), not NUL-terminated */
 	void (*log)(void *ctx, uint32_t level, const uint8_t *buf, size_t len);
+	/* The fence wait's sleep on the GPU interrupt (yakogl-drivers feature
+	 * pvr-irq-wait, CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT; called only with
+	 * it). us > 0: sleep until the interrupt or us microseconds, whichever
+	 * comes first; the microseconds slept, or a negative errno when the
+	 * interrupt is not on (the caller polls instead). us == 0: a kick has
+	 * completed; the first such call turns the interrupt on. Returns 0.
+	 * NULL is -ENOTSUP. */
+	int32_t (*wait_irq_us)(void *ctx, uint32_t us);
 };
 
 struct yd_pvr_span {
@@ -3177,12 +3185,13 @@ _Static_assert(offsetof(struct yd_pvr_layer, core_clock_hz) == 48, "yd_pvr_layer
 _Static_assert(offsetof(struct yd_pvr_layer, poll_timeout_us) == 52, "yd_pvr_layer.poll_timeout_us");
 _Static_assert(offsetof(struct yd_pvr_layer, poll_step_us) == 56, "yd_pvr_layer.poll_step_us");
 _Static_assert(offsetof(struct yd_pvr_layer, powered) == 60, "yd_pvr_layer.powered");
-_Static_assert(sizeof(struct yd_pvr_km_ops) == 48, "struct yd_pvr_km_ops");
+_Static_assert(sizeof(struct yd_pvr_km_ops) == 56, "struct yd_pvr_km_ops");
 _Static_assert(offsetof(struct yd_pvr_km_ops, flush) == 8, "yd_pvr_km_ops.flush");
 _Static_assert(offsetof(struct yd_pvr_km_ops, invd) == 16, "yd_pvr_km_ops.invd");
 _Static_assert(offsetof(struct yd_pvr_km_ops, fence) == 24, "yd_pvr_km_ops.fence");
 _Static_assert(offsetof(struct yd_pvr_km_ops, busy_wait_us) == 32, "yd_pvr_km_ops.busy_wait_us");
 _Static_assert(offsetof(struct yd_pvr_km_ops, log) == 40, "yd_pvr_km_ops.log");
+_Static_assert(offsetof(struct yd_pvr_km_ops, wait_irq_us) == 48, "yd_pvr_km_ops.wait_irq_us");
 _Static_assert(sizeof(struct yd_pvr_span) == 16, "struct yd_pvr_span");
 _Static_assert(offsetof(struct yd_pvr_km, phys) == 8, "yd_pvr_km.phys");
 _Static_assert(offsetof(struct yd_pvr_km, size) == 16, "yd_pvr_km.size");

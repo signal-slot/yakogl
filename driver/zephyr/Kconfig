@@ -300,6 +300,25 @@ config YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS
 	  YAKOGL_DRV_GPU_PVR_REPOST_EARLY's help says of it: not shown to be
 	  safe, off until a board run has shown it.
 
+config YAKOGL_DRV_GPU_PVR_IRQ_WAIT
+	bool "Sleep on the GPU interrupt in a fence wait instead of the poll (experiment)"
+	default n
+	help
+	  The render service's fence wait spins between two reads of the
+	  fragment UFO (k_busy_wait, 20 us steps with
+	  YAKOGL_DRV_GPU_PVR_FINE_WAIT). With this option the driver connects
+	  the GPU's OS0 interrupt (the node's interrupts property, GIC SPI
+	  241, level), turns it on after the first completed kick, and the
+	  wait sleeps on it for the rest of each millisecond instead
+	  (k_sem_take, the yakogl-drivers feature pvr-irq-wait). The wait still
+	  counts whole milliseconds of elapsed time, so the FWCCB service, the
+	  re-ring, the re-post, the stop and the timeout keep their times; a
+	  missed interrupt costs the rest of that millisecond. Candidate 7 of
+	  docs/notes/am62p-slow-terrain.md, designed in
+	  docs/notes/pvr-irq-wait.md; off until a board run has shown that the
+	  firmware raises the interrupt for a completed kick. The default is
+	  tests/pvr_irq_wait.rs's contract.
+
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
 	help
