@@ -52,11 +52,10 @@
 //! # Not selected: the gradient hand-on
 //!
 //! `textureProjGrad` (no offset) is the divide and then a gradient look-up.
-//! The gradient family ([`Sel::tex_grad`]) does not select yet and takes the
-//! whole `Op::Tex`, reading its coordinate as an IR value; so this form is
-//! refused by name ([`PROJ_HAND_ON_NOT_SELECTED`]) rather than handed on
-//! undivided. Handing it on needs an entry in that family that takes the
-//! coordinate as a selected operand, as the offset family has.
+//! It is refused by name ([`PROJ_HAND_ON_NOT_SELECTED`]) rather than handed
+//! on undivided. The gradient family's entry that takes the coordinate as a
+//! selected operand is [`Sel::tex_grad_at`] (2D and 2D array); handing the
+//! quotient to it is not wired yet.
 
 use super::super::ir;
 use super::super::vivante::alloc::{OpType, SelDst, SelInstr, SelSrc, Tex, VReg};
