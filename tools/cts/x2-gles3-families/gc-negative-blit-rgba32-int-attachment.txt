@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-negative-blit-rgba32-int-attachment: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
+# Cause: negative_api.buffer.blit_framebuffer attaches RGBA32UI / RGBA32I textures to the read and draw framebuffers (sections 'read buffer format is incompatible with draw buffer format', 'filter is GL_LINEAR and the read buffer contains integer data', and the depth/stencil mismatch section, which still has the RGBA32UI draw attachment). The GC7000UL's pixel engine has no 128-bit render format (GC_INT_RT_128BPP, docs/es3/gc-formats.md), so those framebuffers are not complete and glBlitFramebuffer, which checks completeness first (src/gl/blit.rs blit_framebuffer, the order of ES 3.0.6 4.3.3), sets GL_INVALID_FRAMEBUFFER_OPERATION where dEQP expects GL_INVALID_OPERATION. Host-reproduced (GPU=vivante: four sections log 'expected GL_INVALID_OPERATION'); the GPU=v3d host run passes the case, where RGBA32I/UI attach and complete. The blit's error order is correct; no src/gl change is indicated.
+# issue: #24
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer	Got invalid error
