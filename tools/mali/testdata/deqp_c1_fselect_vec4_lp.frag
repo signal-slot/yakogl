@@ -1,0 +1,18 @@
+varying mediump vec4 v_in0;
+varying lowp vec4 v_in1;
+varying lowp vec4 v_in2;
+
+void main()
+{
+	bool in0 = (v_in0.z > 0.0);
+	lowp vec4 in1 = v_in1.wzyx;
+	lowp vec4 in2 = v_in2.xwzy;
+	lowp vec4 res = vec4(0.0);
+
+	res = in0 ? in1 : in2;
+
+	mediump vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
+	color.xyzw = res;
+	color = color * 0.50 + 0.50;
+    gl_FragColor = color;
+}

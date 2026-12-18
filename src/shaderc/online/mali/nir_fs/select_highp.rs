@@ -161,7 +161,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     /* and on a colour of integers' floats ([`int_colour16`]), whose `vec2`s
      * are copies the pass moves; twice, the link's run then the compile's
      * (nir.rs [`nir::move_compares`]) */
-    let ints = int_colour16(f);
+    let ints = int_colour16(f) || super::fselect::fselect_ints(f);
     if (ladder && f.nir.live_ifs().next().is_none()) || masks || ints {
         if !linked {
             nir::move_compares(&mut f.nir, scratch, ints)?;
@@ -358,7 +358,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * the block backwards, so a user that moved has moved already: the
      * compare that `b2i32` reads follows it to the new place
      * (reslib_mixed_fs's `FCMP_OR.v2f16.ne` after the `ICMP_AND`) */
-    let copies = inputs16(f) || int_colour16(f);
+    let copies = inputs16(f) || int_colour16(f) || super::fselect::fselect_ints(f);
     fn moved_key(f: &Fs<'_>, id: usize, copies: bool, depth: u8) -> u32 {
         let own = f.keys[f.origin[id] as usize];
         let movable = match f.nir.nodes[id].kind {
