@@ -786,6 +786,36 @@ each found on the host:
    and `tests/es3_builtin_prec_v3d.rs` is the host test of the compiler side
    of those programs.
 
-The board verdict at 4 — gl_test case 245 `mrt4` and the four-target dEQP
-rows on the reTerminal (§4) — is still to come, and the flip's change adds it
+### 6.1 The scissored clear of draw buffer 3 (case 245)
+
+The first four-target board run, gl_test case 245 `mrt4` on the reTerminal,
+failed the scissored `glClearBufferfv` of draw buffer 3. The cause is a mask,
+and it is not four-target only. `clear_quad_draw` (`src/v3d/state.rs`) builds
+the clear quad from `GlesDraw::ZERO` and copied no target list; `rt_masks`
+(same file) takes every RT k >= 1 whose `targets[k].gpu` is 0 for absent and
+clears that RT's nibble of `COLOR_WRITE_MASKS` (`rt_colormask`), so the quad
+wrote RT 0 alone. The quad that clears RT k must leave RT k's nibble open
+(`0xf`); `clear_quad_draw` now copies `d.targets`, so each RT with a colour
+buffer keeps its nibble and a `GL_NONE` one stays absent (commit `a1ac89ecf`,
+`tests/es3_mrt4_clear_v3d.rs`). The earlier clear tests never looked at
+`rt_colormask`, which is why the host stayed green; any scissored or masked
+clear quad over two or more attachments skipped RT 1..3 since `9cccb4ae6`,
+three targets on the Pi 4 included. Open: the quad's mask is still only
+`clear_color_mask`, with no per-target mask, so a masked clear over targets
+with different channel counts is unchecked.
+
+### 6.2 The reTerminal four-target verdict
+
+Measured on the reTerminal (CM4, BCM2711 / V3D 4.2), not on the Pi 4. The one
+four-target slice in the tree,
+`tools/cts/log/2026-12-15-reterminal-gltest-7819eb3e-mrt4knob/` (gl_test case
+245 with the V3D knob, at `7819eb3e`, before the fix of §6.1), records
+`gl_test.245.mrt4` as Fail. It is not a pass, and it ends at the
+attachment-slot refusal as well. At the time of writing the tree holds no
+four-target dEQP-GLES3 slice
+(`tools/cts/log/*-reterminal-gles3-*-mrt4knob-a` / `-b`) and no case 245 slice
+at a commit that contains `a1ac89ecf`, so `tools/cts/mrt4-verdict.py` has
+nothing to judge: **the reTerminal does not yet back V3D answering 4 draw
+targets.** The flip waits for those slices; the reason is missing evidence,
+not a defect found on the board. The slices, once merged, are to be named
 here.
