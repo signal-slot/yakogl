@@ -244,7 +244,10 @@ config V3D_DEQP_PHOTO_S
 	help
 	  At V3D_DEQP_LIFETIME_S minus this, a run that has not finished prints
 	  the record it has so far, marked INCOMPLETE, and the screen stops
-	  scrolling, so there is always a record to photograph.
+	  scrolling, so there is always a record to photograph. The record is
+	  taken at the end of the next line printed (at most 5 s later), so it
+	  cuts no line on the UART; the run goes on, and its result and case
+	  lines still go to the UART for the tally (src/v3d_board.c, tap()).
 config V3D_DEQP_QPA_UART
 	bool "Copy dEQP's whole test log (QPA) to the UART"
 	default n
