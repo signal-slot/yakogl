@@ -46,7 +46,7 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
      * (`alu_srcs_equal`'s `swizzle[0] & ~1`; deqp_opform_clamp_vec3_float's
      * `max(v_in0.zxy, v_in1.x)`: y and z, the varying's x and y, are one
      * `FMAX.v2f16 r1, r1^, r0.h00`, x is alone) */
-    let shared = |a: Val, b: Val, minmax: bool| match (a, b) {
+    let shared_src = |a: Val, b: Val, minmax: bool| match (a, b) {
         (Val::Const(_), Val::Const(_)) => true,
         _ if a == b => true,
         /* an fp16 uniform's two components of one word of the block, in
@@ -86,6 +86,16 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             _ => false,
         },
     };
+    /* two constants of lanes `u` and `v` of one loop pass's vector
+     * instruction share only in one aligned pair of the constant as
+     * `nir_opt_shrink_vectors` leaves it ([`loop_const_pair`]) */
+    let shared = |u: u16, v: u16, s: usize, minmax: bool| {
+        let (a, b) = (f.nir.nodes[u as usize].src[s], f.nir.nodes[v as usize].src[s]);
+        match (a, b) {
+            (Val::Const(_), Val::Const(_)) if a != b => loop_const_pair(f, u, v, s) != Some(false),
+            _ => shared_src(a, b, minmax),
+        }
+    };
     let mut order = [0u16; MAX_NODES];
     let mut n = 0;
     for k in (0..f.nir.n).filter(|&k| candidate(k)) {
@@ -101,7 +111,7 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             let nu = f.nir.nodes[u as usize];
             mate[u as usize].is_none()
                 && nu.kind == nv.kind
-                && (0..op.arity()).all(|s| shared(nu.src[s], nv.src[s], matches!(op, Alu::Fmin | Alu::Fmax)))
+                && (0..op.arity()).all(|s| shared(u, v as u16, s, matches!(op, Alu::Fmin | Alu::Fmax)))
                 && (0..op.arity()).any(|s| nu.src[s] != nv.src[s])
                 /* two `min`s or `max`es on lanes of different conversions
                  * stay one lane each ([`split_minmax`]) */
@@ -112,6 +122,57 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             mate[v] = Some((u, v as u16));
         }
     }
+}
+
+/// Nodes `u` and `v` are lanes of one vector instruction of one unrolled
+/// loop's pass ([`Fs::loop_lane`]) whose source `s` is a constant in each:
+/// Some(their components of that constant fall in one aligned pair once it
+/// is shrunk). `nir_opt_shrink_vectors` (`opt_shrink_vectors_load_const`)
+/// keeps each component the instruction reads once, in order of first
+/// occurrence, and points the readers at it; `nir_opt_vectorize`'s
+/// `alu_srcs_equal` then shares two sources only when `swizzle[0] & ~1`
+/// is equal. gm2_ideas_3's lamp 1 `(0.3, 0.3, 0.5, 1.0)` is `(0.3, 0.5,
+/// 1.0)`, z component 1 and w component 2: the z and w products are one
+/// lane each (two `FMA.v2f16`, then `MKVEC.v2i16`). Lamp 2's `(0.2, 0.2,
+/// 0.2, 1.0)` is `(0.2, 1.0)` and its z and w are one pair. None when the
+/// two are not such lanes; a component no node of the pass holds (a lane
+/// the walk folded) is not counted.
+pub(super) fn loop_const_pair(f: &Fs<'_>, u: u16, v: u16, s: usize) -> Option<bool> {
+    let (at, mu) = *f.loop_lane.get(u as usize)?;
+    let (bt, mv) = *f.loop_lane.get(v as usize)?;
+    let pass = f.pass[u as usize];
+    if at == u16::MAX || at != bt || pass != f.pass[v as usize] || mu == 0 || mv == 0 {
+        return None;
+    }
+    /* the constant's components, from every lane of the instruction */
+    let mut comps = [None::<u32>; 4];
+    for k in 0..f.nir.n {
+        let (a, m) = f.loop_lane[k];
+        if a != at || f.pass[k] != pass || f.nir.nodes[k].kind != f.nir.nodes[u as usize].kind {
+            continue;
+        }
+        if let Val::Const(c) = f.nir.nodes[k].src[s] {
+            for (j, x) in comps.iter_mut().enumerate() {
+                if m >> j & 1 != 0 {
+                    *x = Some(c);
+                }
+            }
+        }
+    }
+    /* `reswizzle`: each read component's place in the shrunk constant */
+    let mut kept = [0u32; 4];
+    let mut n = 0;
+    let mut place = [None::<usize>; 4];
+    for (j, c) in comps.iter().enumerate() {
+        let Some(c) = *c else { continue };
+        place[j] = Some(kept[..n].iter().position(|&k| k == c).unwrap_or_else(|| {
+            kept[n] = c;
+            n += 1;
+            n - 1
+        }));
+    }
+    let at_of = |m: u8| place.get(m.trailing_zeros() as usize).copied().flatten();
+    Some(at_of(mu)? / 2 == at_of(mv)? / 2)
 }
 
 /// [`mates`] for the lanes of one vector `fadd`, `fmul`, `ffma`, `fmin` or
