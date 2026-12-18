@@ -99,6 +99,10 @@ pub(super) fn kept_whole(
     if vector_fne || vector_hp {
         return Ok(true);
     }
+    /* read by `asin` and `acos` expansions alone ([`asincos::asin_colour`]) */
+    if let Some(whole) = asincos::asin_colour::kept_lanes(f, m, node) {
+        return Ok(whole);
+    }
     /* a highp shader (fsload_highp), a highp varying (fsload_hp_var2), an
      * integer one (intbool_89_flatlast's v_idx): no `f2fmp`, the lanes
      * read */
