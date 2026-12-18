@@ -1992,7 +1992,15 @@ pub unsafe extern "C" fn eglCreateContext(
         e.ctx[i] = EglContext { used: true, gl: core::ptr::null_mut(), config_id: config_id(config), group };
         return e.context_handle(i);
     }
-    e.error = EGL_BAD_ALLOC; /* MAX_CONTEXTS contexts exist already */
+    /* MAX_CONTEXTS contexts exist already. EGL_BAD_ALLOC alone reads as
+     * "out of memory", so the log names the limit and the build option that
+     * sets it. A refused create is rare and the application decides what to
+     * do next, so each refusal says it. */
+    glog!(
+        "eglCreateContext: all {} contexts are in use (the limit is the build option YAKOGL_MAX_CONTEXTS): EGL_BAD_ALLOC",
+        MAX_CONTEXTS
+    );
+    e.error = EGL_BAD_ALLOC;
     NO_CONTEXT
 }
 
@@ -4294,6 +4302,24 @@ mod tests {
         assert!(egl.context(CONFIG_1X).is_null());
         assert_eq!(egl_error(), EGL_NOT_INITIALIZED);
         assert_eq!(n, -1);
+    }
+
+    #[test]
+    fn a_context_past_the_limit_says_which_limit() {
+        let gl = TestGl::new(8, 8);
+        let egl = Egl::new(&gl);
+        let c: Vec<EGLContext> = (0..MAX_CONTEXTS).map(|_| egl.context(CONFIG_1X)).collect();
+        assert!(c.iter().all(|c| !c.is_null()));
+        assert!(gl.logs().iter().all(|l| !l.contains("YAKOGL_MAX_CONTEXTS")), "no line while there is room");
+        assert!(egl.context(CONFIG_1X).is_null());
+        assert_eq!(egl_error(), EGL_BAD_ALLOC);
+        let want = format!("all {} contexts are in use", MAX_CONTEXTS);
+        let logs = gl.logs();
+        assert_eq!(
+            logs.iter().filter(|l| l.contains(&want) && l.contains("YAKOGL_MAX_CONTEXTS")).count(),
+            1,
+            "{logs:?}"
+        );
     }
 
     #[test]
