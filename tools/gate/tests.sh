@@ -110,6 +110,7 @@ TEST_TREE_PATHS=(
   driver/src/v3d src/osal third_party/mesa-26.2.1 # tests/v3d_glmark2_mem.rs compiles C with cc
   tools/mali                                     # src/mali/genxml/mesa_tests.rs: gen_pack_rs.py, pack_ref.c
   src/gl/state.rs                                # tests/v3d71_limits.rs reads the GL core's limits
+  tests/pvr_vertex_pds_zero.c                    # tests/pvr_vertex_pds_zero.rs builds it with cc
   # tests/v3d71_verify_corpus.rs runs glsl2v3d.py when V3D_SHC is set; the
   # script imports the two Vivante modules and reads gen_gl_test_shaders.py
   tools/v3d/glsl2v3d.py tools/vivante/glsl2vivante.py tools/vivante/es100.py
