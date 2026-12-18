@@ -264,7 +264,7 @@ format, `fui(1.0f)` otherwise). The float and normalised arrays keep their
 types and the 1.0f scale. 32-bit integer arrays are unchanged: they are
 `GLES_ATTRIBF_FLOAT32` dwords moved as they lie.
 
-- **Host test:** `tests/gc_int_byte_short_attrib.rs`
+- **Host test:** `tests/es3_int_attrib_gc.rs`
   (`host-test,gpu-vivante,shaderc-online`). For each of the four types it
   draws an `ivec4` and a `uvec4` input from buffer arrays at case 72's offset
   5 (shorts at offset 6), reads the emitted vertex-element words, checks that
