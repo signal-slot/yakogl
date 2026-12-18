@@ -704,6 +704,40 @@ fn the_variant_is_compiled_once_per_layout() {
     }
 }
 
+/// A draw works its vertex-input key out once: glDrawElements asks for it
+/// before it reads the indices and hands it to the draw's build, and
+/// glDrawArrays, which reads no indices, works it out in the build.
+#[test]
+fn a_draw_works_its_vertex_input_key_out_once() {
+    let _g = context();
+    ELEMENTS.store(4, Ordering::Relaxed);
+    let arr = Array { index: 0, size: 2, ty: GL_SHORT, normalized: true, integer: false, stride: 0, offset: 0 };
+    let p = program(VS_FLOAT, FS_FLOAT, &["a"]);
+    let b = buffer(GL_ARRAY_BUFFER, &fill(&arr, 4, 0));
+    let indices: Vec<u8> = [0u16, 1, 2, 3].iter().flat_map(|i| i.to_le_bytes()).collect();
+    let ib = buffer(GL_ELEMENT_ARRAY_BUFFER, &indices);
+    arr.set();
+    // SAFETY: plain GL calls.
+    unsafe { glUseProgram(p) };
+    let elements = || unsafe { glDrawElements(GL_POINTS, 4, GL_UNSIGNED_SHORT, core::ptr::null()) };
+    let arrays = || unsafe { glDrawArrays(GL_POINTS, 0, 4) };
+    on(&RAW, elements); /* the variant is compiled */
+    for (what, draw) in [("glDrawElements", &elements as &dyn Fn()), ("glDrawArrays", &arrays)] {
+        let keys = vertex_keys_computed();
+        let drawn = on(&RAW, draw);
+        assert_eq!(vertex_keys_computed().wrapping_sub(keys), 1, "{what}: one key a draw");
+        assert_eq!(drawn.attribs[0].format, GLES_ATTRIBF_RAW, "{what}: and the array is read in place");
+        assert_eq!(drawn.vtx_key.at(0), arr.format(), "{what}");
+    }
+    // SAFETY: plain GL calls.
+    unsafe {
+        glDeleteBuffers(1, &b);
+        glDeleteBuffers(1, &ib);
+        glUseProgram(0);
+        glDeleteProgram(p);
+    }
+}
+
 /// In one draw: a client array and a disabled attribute keep their CPU
 /// paths (converted rows, the current value), a four-component float array
 /// is fetched as it lies, and a short array beside them is read raw. Only

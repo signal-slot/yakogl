@@ -316,7 +316,7 @@ struct ProgLodVariant {
 #[path = "draw_vtx.rs"]
 mod vtx;
 #[cfg(all(feature = "gpu-powervr", feature = "host-test"))]
-pub use vtx::live_variant_blocks;
+pub use vtx::{live_variant_blocks, vertex_keys_computed};
 
 /// Uniform-value variants (issue #29236): the PowerVR's vertex shader
 /// compiled for the values of the uniform words its branches read.
@@ -4670,10 +4670,13 @@ fn build_common(
     program: GLuint,
     vtx_first: u32,
     vtx_count: u32,
+    vtx_known: Option<shaderc::VtxKey>,
 ) -> Result<(), DrawError> {
     const FUNC: &str = "build_common";
 
     *d = GlesDraw::ZERO;
+    #[cfg(not(feature = "gpu-powervr"))]
+    let _ = vtx_known;
     /* each section below is a step of draw_steps.rs */
     let mut clock = draw_steps::Timer::start();
 
@@ -4739,7 +4742,7 @@ fn build_common(
      * arrays are converted below as before. A uniform-value variant
      * (`uvar`) is compiled for the same keys and takes its place. */
     #[cfg(feature = "gpu-powervr")]
-    let vtx_key = match vtx::for_draw(c, pg, p, program, lod_key[0]) {
+    let vtx_key = match vtx::for_draw(c, pg, p, program, lod_key[0], vtx_known) {
         Some((k, vs, usc_gpu)) => {
             d.vs = vs;
             d.vs_usc_gpu = usc_gpu;
@@ -5861,7 +5864,7 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
         dup: &mut st.dup_scratch,
         dup_kick: &mut st.dup_kick,
     };
-    if let Err((e, func)) = build_common(c, pgs, staging, d, handle, first as u32, count as u32) {
+    if let Err((e, func)) = build_common(c, pgs, staging, d, handle, first as u32, count as u32, None) {
         /* GL_NO_ERROR: refused and counted (backend::draws_refused), no GL error */
         if e != GL_NO_ERROR {
             c.set_error(e, func);
@@ -6065,7 +6068,8 @@ fn draw_elements(
      * wide as their inputs, and the arrays the draw's vertex shader decodes
      * from raw words (`draw_vtx_key`), when its variant can be had
      * (build_common applies the same tests and finds the same variant). */
-    {
+    /* the key goes on to build_common, which would work out the same */
+    let vtx_key = {
         let p = &c.objs_ref().programs[obj_index(handle)];
         #[cfg(feature = "gpu-powervr")]
         let vtx_key = vtx::ready(c, &mut st.pg[c.group as usize][obj_index(handle)], p, handle);
@@ -6084,7 +6088,8 @@ fn draw_elements(
                 need_range = true;
             }
         }
-    }
+        vtx_key
+    };
 
     if c.bound_element_buffer != 0 {
         /* `indices` is an offset into the buffer; a "negative" one (a
@@ -6305,7 +6310,7 @@ fn draw_elements(
         dup: &mut st.dup_scratch,
         dup_kick: &mut st.dup_kick,
     };
-    if let Err((e, func)) = build_common(c, pgs, staging, d, handle, 0, max_index + 1) {
+    if let Err((e, func)) = build_common(c, pgs, staging, d, handle, 0, max_index + 1, Some(vtx_key)) {
         /* GL_NO_ERROR: refused and counted (backend::draws_refused), no GL error */
         if e != GL_NO_ERROR {
             c.set_error(e, func);
