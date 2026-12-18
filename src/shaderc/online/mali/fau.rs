@@ -660,8 +660,15 @@ fn resolve(s: &Src, info: bir::SrcInfo, value: u32) -> Result<u32, MaliError> {
     })
 }
 
-/// The distinct immediates outside the table one program's histogram holds.
-pub const MAX_CONSTANTS: usize = 64;
+/// The distinct immediates outside the table one program's histogram holds:
+/// the entries of [`HASH_SIZES`]' last row. Mesa's table grows without a
+/// bound; this one is sized from measurement. A program whose uniforms do
+/// not fit the FAU loads the rest from uniform buffer 0 at one constant
+/// byte offset per load ([`keep_loads`]), each a distinct immediate:
+/// Mesa 26.2.1's varying program of `uniform_api.random.3`
+/// (`deqp_ivtex_rand3`) has 86 such loads and 295 distinct `IADD_IMM.i32`
+/// immediates in all, `random.79`'s 66.
+pub const MAX_CONSTANTS: usize = 512;
 
 /// Mesa's `hash_table_u64` on a 64-bit host (util/hash_table.c, 26.2.1),
 /// as the constant histogram uses it: the key a pointer-sized value hashed
@@ -670,19 +677,28 @@ pub const MAX_CONSTANTS: usize = 64;
 /// the next size checked at every insert, an existing key's entry replaced
 /// in place, and no deletion. Only its slot order is read: the order
 /// `hash_table_u64_foreach` walks.
+///
+/// The histogram is the only holder of the counts (`va_count_constants`
+/// keeps no other list either), so a slot is all it stores: the key and
+/// its count, a count of 0 an empty slot (every entry's count is at least
+/// 1). The hash Mesa keeps beside the key is `_mesa_hash_pointer` of it,
+/// worked out again where it is read.
 struct U64Table {
-    /// (present, hash, key, data) per slot.
-    slots: [(bool, u32, u32, u32); TABLE_SLOTS],
+    /// (key, count) per slot; count 0: empty.
+    slots: [(u32, u32); TABLE_SLOTS],
     size_index: usize,
     entries: usize,
 }
 
-/// `hash_sizes` (util/hash_table.c:91-...): (max_entries, size, rehash),
-/// from the first enabled row; the histogram holds at most
-/// [`MAX_CONSTANTS`] keys, which the third size holds and a fourth would
-/// grow past.
-const HASH_SIZES: [(usize, usize, u32); 4] = [(16, 19, 17), (32, 43, 41), (64, 73, 71), (128, 151, 149)];
-const TABLE_SLOTS: usize = 151;
+/// `hash_sizes` (util/hash_table.c:94-...): (max_entries, size, rehash),
+/// from the first enabled row (16 entries, :86-93) up to the row of
+/// [`MAX_CONSTANTS`] entries; a key past those is refused
+/// ([`MaliError::TooManyConstants`]).
+const HASH_SIZES: [(usize, usize, u32); 6] =
+    [(16, 19, 17), (32, 43, 41), (64, 73, 71), (128, 151, 149), (256, 283, 281), (512, 571, 569)];
+const TABLE_SLOTS: usize = HASH_SIZES[HASH_SIZES.len() - 1].1;
+/// The slots a rehash copies out: every size but the last.
+const REHASH_SLOTS: usize = HASH_SIZES[HASH_SIZES.len() - 2].1;
 
 /// `_mesa_hash_pointer` (util/hash_table.c:735-739).
 fn hash_pointer(key: u32) -> u32 {
@@ -692,7 +708,7 @@ fn hash_pointer(key: u32) -> u32 {
 
 impl U64Table {
     const fn new() -> U64Table {
-        U64Table { slots: [(false, 0, 0, 0); TABLE_SLOTS], size_index: 0, entries: 0 }
+        U64Table { slots: [(0, 0); TABLE_SLOTS], size_index: 0, entries: 0 }
     }
 
     fn size(&self) -> usize {
@@ -707,12 +723,12 @@ impl U64Table {
         let step = 1 + (hash % rehash) as usize;
         let mut at = start;
         loop {
-            let e = self.slots[at];
-            if !e.0 {
+            let (k, count) = self.slots[at];
+            if count == 0 {
                 return 0;
             }
-            if e.1 == hash && e.2 == key {
-                return e.3;
+            if k == key {
+                return count;
             }
             at += step;
             if at >= size {
@@ -725,34 +741,36 @@ impl U64Table {
     }
 
     /// `hash_table_insert_rehash` into the current size.
-    fn place(&mut self, hash: u32, key: u32, data: u32) {
+    fn place(&mut self, key: u32, count: u32) {
+        let hash = hash_pointer(key);
         let (size, rehash) = (self.size(), HASH_SIZES[self.size_index].2);
         let step = 1 + (hash % rehash) as usize;
         let mut at = hash as usize % size;
-        while self.slots[at].0 {
+        while self.slots[at].1 != 0 {
             at += step;
             if at >= size {
                 at -= size;
             }
         }
-        self.slots[at] = (true, hash, key, data);
+        self.slots[at] = (key, count);
     }
 
     /// `_mesa_hash_table_insert` (`hash_table_get_entry`, :475-533): the
     /// rehash first when the table is full, then the key's own slot or the
-    /// first free one.
-    fn insert(&mut self, key: u32, data: u32) -> Result<(), MaliError> {
+    /// first free one. `count` is at least 1.
+    fn insert(&mut self, key: u32, count: u32) -> Result<(), MaliError> {
         if self.entries >= HASH_SIZES[self.size_index].0 {
             if self.size_index + 1 >= HASH_SIZES.len() {
                 return Err(MaliError::TooManyConstants);
             }
             /* `_mesa_hash_table_rehash`: the old slots in order */
-            let old = self.slots;
             let old_size = self.size();
-            self.slots = [(false, 0, 0, 0); TABLE_SLOTS];
+            let mut old = [(0u32, 0u32); REHASH_SLOTS];
+            old[..old_size].copy_from_slice(&self.slots[..old_size]);
+            self.slots[..old_size].fill((0, 0));
             self.size_index += 1;
-            for e in old[..old_size].iter().filter(|e| e.0) {
-                self.place(e.1, e.2, e.3);
+            for &(k, c) in old[..old_size].iter().filter(|e| e.1 != 0) {
+                self.place(k, c);
             }
         }
         let hash = hash_pointer(key);
@@ -762,13 +780,13 @@ impl U64Table {
         let mut at = start;
         loop {
             let e = &mut self.slots[at];
-            if !e.0 {
-                *e = (true, hash, key, data);
+            if e.1 == 0 {
+                *e = (key, count);
                 self.entries += 1;
                 return Ok(());
             }
-            if e.1 == hash && e.2 == key {
-                e.3 = data;
+            if e.0 == key {
+                e.1 = count;
                 return Ok(());
             }
             at += step;
@@ -781,30 +799,18 @@ impl U64Table {
         }
     }
 
-    /// The counts in `hash_table_u64_foreach`'s order (slot order).
-    fn counts(&self, out: &mut [u32; MAX_CONSTANTS]) -> usize {
-        let mut n = 0;
-        for e in self.slots[..self.size()].iter().filter(|e| e.0) {
-            if n < out.len() {
-                out[n] = e.3;
-                n += 1;
-            }
-        }
-        n
+    /// The count of the `k`-th entry in `hash_table_u64_foreach`'s order
+    /// (slot order).
+    fn count_at(&self, k: usize) -> Option<u32> {
+        self.slots[..self.size()].iter().filter(|e| e.1 != 0).nth(k).map(|e| e.1)
     }
 }
 
-/// The constant sources and how often each value that needs FAU or a move
-/// occurs (`va_count_constants`, va_lower_constants.c:293-319): the values
-/// in first-use order with their counts, and Mesa's hash table of them,
-/// filled one occurrence at a time as `va_count_constants` does (a search,
-/// then an insert of the count plus one).
-fn histogram(
-    p: &Prog<'_>,
-    values: &mut [(u32, u32); MAX_CONSTANTS],
-    n: &mut usize,
-    table: &mut U64Table,
-) -> Result<(), MaliError> {
+/// How often each constant source's value that needs FAU or a move occurs
+/// (`va_count_constants`, va_lower_constants.c:293-319): Mesa's hash table
+/// of them, filled one occurrence at a time as `va_count_constants` does (a
+/// search, then an insert of the count plus one).
+fn histogram(p: &Prog<'_>, table: &mut U64Table) -> Result<(), MaliError> {
     /* "Phis become single moves so shouldn't be affected" (:4486-4491) */
     for i in p.as_slice().iter().filter(|i| i.op != Op::Phi) {
         for (s, src) in i.srcs().iter().enumerate() {
@@ -819,16 +825,6 @@ fn histogram(
             }
             let count = table.search(v);
             table.insert(v, count + 1)?;
-            match values[..*n].iter_mut().find(|(x, _)| *x == v) {
-                Some(e) => e.1 += 1,
-                None => {
-                    if *n >= values.len() {
-                        return Err(MaliError::TooManyConstants);
-                    }
-                    values[*n] = (v, 1);
-                    *n += 1;
-                }
-            }
         }
     }
     Ok(())
@@ -845,26 +841,25 @@ fn histogram(
 /// to `uint32_t` and subtracts them: it orders by address, which is the
 /// order the array is already in, so glibc's qsort_r (2.44, the host
 /// pan_shc runs on) moves nothing (measured over 3200 arrays of 1 to 64
-/// counts, tools/mali/qsort_pointer_order.c). The threshold is the count of
-/// the `max_amount`-th entry in slot order ([`U64Table`]); a constant whose
-/// count reaches it is promoted while the FAU has room.
+/// counts, tools/mali/qsort_pointer_order.c; over 25600 arrays of 1 to 512
+/// counts on glibc 2.43 with the same program's bound raised). The
+/// threshold is the count of the `max_amount`-th entry in slot order
+/// ([`U64Table`]); a constant whose count reaches it is promoted while the
+/// FAU has room.
 ///
 /// Returns the histogram's distinct values (its use of [`MAX_CONSTANTS`]).
 pub fn lower_constants(p: &mut Prog<'_>, fau: &mut Layout, promote: bool) -> Result<usize, MaliError> {
-    let mut hist = [(0u32, 0u32); MAX_CONSTANTS];
-    let mut n = 0usize;
     let mut table = U64Table::new();
-    histogram(p, &mut hist, &mut n, &mut table)?;
-    let mut sorted = [0u32; MAX_CONSTANTS];
-    let listed = table.counts(&mut sorted);
-    if listed != n {
-        return Err(MaliError::Defect(super::Defect::FauOverflow));
-    }
+    histogram(p, &mut table)?;
+    let n = table.entries;
     /* `inputs.fau.promote_immediates` is set by the gallium driver
      * (pan_shader.c:207), so `max_amount` is not 0 while the FAU has room;
      * Mesa's internal shaders are compiled without it (the preload) */
     let max_amount = if promote { n.min(fau.available()) } else { 0 };
-    let min_count = if max_amount > 0 { sorted[max_amount - 1] } else { u32::MAX };
+    let min_count = match max_amount {
+        0 => u32::MAX,
+        k => table.count_at(k - 1).ok_or(MaliError::Defect(super::Defect::FauOverflow))?,
+    };
     let mut i = 0;
     while i < p.n {
         /* a phi keeps its constant: the out-of-SSA pass makes it a move
@@ -882,7 +877,7 @@ pub fn lower_constants(p: &mut Prog<'_>, fau: &mut Layout, promote: bool) -> Res
             let staging = s < bir::nr_staging_srcs(op);
             let info = bir::src_info(op, s);
             let value = resolve(&src, info, c)?;
-            let count = hist[..n].iter().find(|(v, _)| *v == value).map_or(0, |e| e.1);
+            let count = table.search(value);
             let mut cons = None;
             if !staging {
                 if let Lookup::Found(l) = lookup(value, info, bir::is_signed(op)) {
