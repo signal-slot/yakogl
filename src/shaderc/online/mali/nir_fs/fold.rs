@@ -80,23 +80,84 @@ pub(super) fn folded_neg_zero(m: &Module<'_>) -> bool {
     !m.instrs.iter().any(|op| matches!(op, ir::Op::Alu(AluOp::Fneg, s) if zero(s[0].val)))
 }
 
-/// `out`, the lanes of the fp32 sum `a` just built, holds a sum with 0.0
-/// the vector rule left ([`walk_nodes`]'s highp arm), in a shader with a
-/// matrix local (a local a column, one name: the measured shapes are a
-/// constant matrix plus a scalar; any other shader keeps the refusal or
-/// the words it had).
-pub(super) fn unfolded_zero_sum(f: &Fs<'_>, m: &Module<'_>, a: AluOp, out: &[Val; 4]) -> bool {
-    let matrix = m
-        .locals
-        .iter()
-        .enumerate()
-        .any(|(l, d)| !d.name.is_empty() && m.locals.iter().enumerate().any(|(k, e)| k != l && e.name == d.name));
+/// 4.0, the factor of `fmul(a, 2.0) + fmul(a, 2.0)` ([`Fs::scalar_sums`]).
+const F32_FOUR: u32 = 0x4080_0000;
+
+/// The fp32 sums `a` of a shader with a matrix local (a local a column,
+/// one name: the measured shapes are a constant matrix plus or minus a
+/// scalar, `matrix.{add,sub}.const_highp_mat{3,4}_float_fragment`), as
+/// Mesa's rules leave them once `nir_lower_alu_width` made them scalar
+/// ([`Fs::scalar_sums`]). Any other shader keeps the words it had.
+pub(super) fn matrix_sums(m: &Module<'_>, a: AluOp) -> bool {
     a == AluOp::Fadd
-        && matrix
-        && out.iter().any(|&v| {
-            matches!(f.alu_of(v), Some((Alu::Fadd, [x, y, _]))
-                if f.is_const(x, &[0, F32_NEG_ZERO]) || f.is_const(y, &[0, F32_NEG_ZERO]))
-        })
+        && m.locals
+            .iter()
+            .enumerate()
+            .any(|(l, d)| !d.name.is_empty() && m.locals.iter().enumerate().any(|(k, e)| k != l && e.name == d.name))
+}
+
+impl Fs<'_> {
+    /// The lanes `out` of an fp32 sum of [`matrix_sums`], rebuilt as
+    /// Mesa's scalar rules leave them. The vector rule kept a sum with
+    /// 0.0 where the constant vector is not all zero (`in0 + v_coords` of
+    /// a constant matrix with a 0.0 element, [`Nir::nonuniform_const`]);
+    /// the lane alone is the other operand (`~fadd(a, 0.0)`). Then
+    /// `fadd(a, fadd(a, b))` is `fadd(b, fmul(a, 2.0))`
+    /// (nir_opt_algebraic.py:275), which the late fusion makes `ffma(a,
+    /// 2.0, b)`: deqp_arith_matrix_storeout_fs_highp's
+    /// `FMA.f32 r2, r0, 0x40000000, 0x3F800000`, the sub's `r0.neg`
+    /// (deqp_cfold3_mat_sub_const_mat3). Where `b` is itself `a + a`, the
+    /// distributive law (:246) makes `fmul(a, 4.0)`
+    /// (deqp_fclane_mat4_swz_sum's `FMA.f32 r1, r1^, 0x44000000.h1,
+    /// 0x0.neg` of four equal lanes). A sum `a + a` (the graph keeps it a
+    /// sum; NIR's :274 makes it `fmul(a, 2.0)` before the outer sum is
+    /// visited) is not matched as the inner sum. The use count of the inner sum (`is_used_once`) is not
+    /// checked: the measured shapes read each such sum once after CSE.
+    pub(super) fn scalar_sums(&mut self, out: &mut [Val; 4], at: usize) -> Result<(), MaliError> {
+        let u = Val::Undef;
+        let zero = |f: &Self, v: Val| f.is_const(v, &[0, F32_NEG_ZERO]);
+        for o in out.iter_mut() {
+            let Some((Alu::Fadd, [x, y, _])) = self.alu_of(*o) else { continue };
+            if zero(self, x) && !zero(self, y) {
+                *o = y;
+                continue;
+            }
+            if zero(self, y) && !zero(self, x) {
+                *o = x;
+                continue;
+            }
+            /* the `b` of `x + s` when `s` is `x + b` or `b + x`, `b` not `x` */
+            let other = |f: &Self, x: Val, s: Val| match f.alu_of(s) {
+                Some((Alu::Fadd, [p, q, _])) if p != q && p == x => Some(q),
+                Some((Alu::Fadd, [p, q, _])) if p != q && q == x => Some(p),
+                _ => None,
+            };
+            let Some((a, b)) = other(self, x, y).map(|b| (x, b)).or_else(|| other(self, y, x).map(|b| (y, b))) else {
+                continue;
+            };
+            let two = Val::Const(F32_TWO);
+            let twice = |f: &Self| match f.alu_of(b) {
+                Some((Alu::Fadd, [p, q, _])) => p == a && q == a,
+                Some((Alu::Fmul, [p, q, _])) => (p, q) == (a, two) || (p, q) == (two, a),
+                _ => false,
+            };
+            match *o {
+                /* `fmul(a, 4.0)` in the sum's own place (nir_search
+                 * replaces the instruction where it stands): before the
+                 * other lanes' sums, which were built after it */
+                Val::Lane(n, 0) if twice(self) => {
+                    let nd = &mut self.nir.nodes[n as usize];
+                    nd.kind = Kind::Alu(Alu::Fmul);
+                    nd.src = [a, Val::Const(F32_FOUR), u];
+                }
+                _ => {
+                    let t = self.op32(Alu::Fmul, [a, two, u], at)?;
+                    *o = self.op32(Alu::Fadd, [b, t, u], at)?;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// `op` is float arithmetic whose fp32 result lower_precision narrows where

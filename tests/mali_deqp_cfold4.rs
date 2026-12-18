@@ -34,6 +34,11 @@ const LOWERED: &[&str] = &[
      * times a product with a constant folded, the folded one first
      * (nir/chain16.rs `vs_vchain16`) */
     "idx_tmp_vec4_dyn_staticloop",
+    /* plan #494 fix-fs-ffma2: a constant matrix plus or minus a highp
+     * float, its columns summed: the zero lanes folded once the sums are
+     * scalar, `fadd(a, fadd(a, b))` as `ffma(a, 2.0, b)` and `a + a + a + a`
+     * as `fmul(a, 4.0)` (nir_fs/fold.rs `Fs::scalar_sums`) */
+    "mat_add_const_mat4",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -51,6 +56,13 @@ const DIFFERS: &[&str] = &[
 #[test]
 fn idx_tmp_vec4_dyn_staticloop() {
     mali_ref::assert_matches("deqp_cfold4_idx_tmp_vec4_dyn_staticloop");
+}
+
+/// A constant mat4 plus a highp float, four swizzled columns summed
+/// (`matrix.add.const_highp_mat4_float_fragment`).
+#[test]
+fn mat_add_const_mat4() {
+    mali_ref::assert_matches("deqp_cfold4_mat_add_const_mat4");
 }
 
 /// Every `deqp_cfold4_*` reference keeps its outcome's side of the contract.

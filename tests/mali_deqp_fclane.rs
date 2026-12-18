@@ -51,6 +51,11 @@ const LOWERED: &[&str] = &[
     /* Plan #387 mali-train-5d, step F2C-7: the integer constant expression
      * `5-1 + 2*3 - 9/3` folded (nir_fs.rs `Fs::idiv` of two constants). */
     "bcast_const",
+    /* plan #494 fix-fs-ffma2: a constant matrix plus or minus a highp
+     * float, its columns summed: the zero lanes folded once the sums are
+     * scalar, `fadd(a, fadd(a, b))` as `ffma(a, 2.0, b)` and `a + a + a + a`
+     * as `fmul(a, 4.0)` (nir_fs/fold.rs `Fs::scalar_sums`) */
+    "mat4_swz_sum",
     "mat_cols_sum",
     "mat_elem_pairs",
     "mat_vec_lanes",
@@ -92,7 +97,6 @@ fn bcast_const() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mat4_swz_sum() {
     mali_ref::assert_matches("deqp_fclane_mat4_swz_sum");
 }
