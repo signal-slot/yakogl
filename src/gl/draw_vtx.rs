@@ -205,6 +205,7 @@ fn raw_attrib_format(c: &GlContext, ga: &GlVertexAttrib, input: u8) -> Option<sh
 /// end without `GLES_ATTRIBF_RAW` or a shader back end without
 /// `vertex_variant`.
 fn draw_vtx_key(c: &GlContext, p: &GlProgram) -> shaderc::VtxKey {
+    VTX_KEYS.fetch_add(1, Ordering::Relaxed);
     let mut key = shaderc::VtxKey::NONE;
     if backend::native_attrib_formats() & gles_attribf_bit(GLES_ATTRIBF_RAW) == 0
         || shaderc::backend().and_then(|b| b.vertex_variant).is_none()
@@ -225,6 +226,16 @@ fn draw_vtx_key(c: &GlContext, p: &GlProgram) -> shaderc::VtxKey {
         }
     }
     key
+}
+
+/// How many times [`draw_vtx_key`] ran, for the host tests: once a draw
+/// (tests/pvr_raw_attribs.rs).
+static VTX_KEYS: AtomicU32 = AtomicU32::new(0);
+
+/// [`VTX_KEYS`].
+#[cfg(feature = "host-test")]
+pub fn vertex_keys_computed() -> u32 {
+    VTX_KEYS.load(Ordering::Relaxed)
 }
 
 /// Logged once: a vertex-input variant a draw asked for could not be had.
@@ -326,14 +337,18 @@ fn variant_for(b: &mut Block, rvs: &ShcShader, lod: shaderc::LodKey, vtx: shader
 /// word and its variant can be had, compiled for the arrays' key too;
 /// otherwise the vertex-input variant. `None`: neither, and the draw takes
 /// the program's shader (converting its keyed arrays).
+/// `known`: the vertex-input key already worked out for this draw
+/// ([`ready`], and `draw_elements` after it), so it is not worked out
+/// again; `None` works it out.
 pub(super) fn for_draw(
     c: &GlContext,
     pg: &mut ProgGpu,
     p: &GlProgram,
     program: GLuint,
     lod: shaderc::LodKey,
+    known: Option<shaderc::VtxKey>,
 ) -> Option<(shaderc::VtxKey, *const ShcShader, u64)> {
-    let key = draw_vtx_key(c, p);
+    let key = known.unwrap_or_else(|| draw_vtx_key(c, p));
     #[cfg(feature = "shaderc-online")]
     if let Some((vs, usc)) = super::uvar::for_draw(c, pg, p, program, lod, key) {
         return Some((key, vs, usc));
@@ -360,7 +375,7 @@ pub(super) fn ready(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, program: GLu
         return key;
     }
     let lod = vertex_lod_key(c, pg, p);
-    match for_draw(c, pg, p, program, lod) {
+    match for_draw(c, pg, p, program, lod, Some(key)) {
         Some(_) => key,
         None => shaderc::VtxKey::NONE,
     }
