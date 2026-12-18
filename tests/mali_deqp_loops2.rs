@@ -176,6 +176,14 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_uni_nested_tricky_dataflow_2", true),
     ("fs_wh_dyn_nested_tricky_dataflow_2", true),
     ("fs_wh_uni_nested_tricky_dataflow_2", true),
+    /* plan #494 fix-lp3-dowhile (LP3 G4, G5): do-while kept loops in
+     * sequence, at the top level or nested in a kept do-while, compared
+     * with `CapEdit` in src/shaderc/online/mali/cflow2_tests.rs (with
+     * deqp_cflow2_kept_dw_seq) */
+    ("fs_do_dyn_nested_sequence", true),
+    ("fs_do_dyn_sequence", true),
+    ("fs_do_uni_nested_sequence", true),
+    ("fs_do_uni_sequence", true),
     ("vs_do_con_101_iterations", true),
     ("vs_do_dyn_basic_highp_float", false),
     ("vs_do_dyn_sequence", true),
@@ -400,8 +408,6 @@ const OPEN_STEPS: &[(&str, &str)] = &[
     ("fs_wh_dyn_infinite_with_conditional_break", "LP2"),
     ("fs_wh_uni_infinite_with_conditional_break", "LP2"),
     ("fs_do_dyn_mixed_break_continue", "LP2"),
-    ("fs_do_uni_sequence", "LP3"),
-    ("fs_do_uni_nested_sequence", "LP3"),
     ("fs_do_uni_nested_tricky_dataflow_2", "LP3"),
     ("fs_do_dyn_nested_tricky_dataflow_2", "LP3"),
     ("vs_wh_uni_nested_sequence", "LP7"),
