@@ -208,6 +208,9 @@ pub fn clear_quad_draw(
     (q.target_gpu, q.target_w, q.target_h) = (d.target_gpu, d.target_w, d.target_h);
     (q.target_format, q.target_alpha_bits) = (d.target_format, d.target_alpha_bits);
     (q.samples, q.num_targets, q.flip_y) = (d.samples, d.num_targets, d.flip_y);
+    /* RT 1..3 have a colour buffer: without the list `rt_masks` took them for
+     * absent and zeroed their write masks, so the quad skipped them (case 245). */
+    q.targets = d.targets;
     q.prim = GLES_PRIM_TRIANGLES;
     q.index_count = 6;
     q.fs = p.fs;
