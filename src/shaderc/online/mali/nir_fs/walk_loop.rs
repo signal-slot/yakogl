@@ -167,6 +167,17 @@ pub(super) fn walk_loop(
     if unroll_cost(f, first) > LOOP_UNROLL_LIMIT * MAX_UNROLL_ITERATIONS {
         return Err(MaliError::LoopForm);
     }
+    /* a loop of one pass in a shader with a highp local's island
+     * ([`Fs::hp_local`]; terrain fs 4d26's light loop, gm2_terrtex_5): its
+     * nodes keep their instructions' places, as straight-line code's.
+     * Mesa's order of the pass is GLSL's, the temporaries read once
+     * grafted into the statements that read them ([`order_keys`]), which
+     * a loop-free copy of the shader has too; several passes in that
+     * order have no reference */
+    let one_pass = (first..f.nir.n).all(|id| f.pass[id] <= 1);
+    if f.hp_locals() && f.loops == 0 && one_pass {
+        return Ok(());
+    }
     for id in first..f.nir.n {
         f.origin[id] = last as u16;
     }

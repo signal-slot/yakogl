@@ -316,18 +316,20 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let Kind::Alu(op) = x.kind else { return false };
         x.kind == y.kind
             && b2f(f, a) == b2f(f, b)
-            && ((0..op.arity())
-                .all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || int_pair16(f, x.src[s], y.src[s]))
-                || (phi_store(f, a)
-                    && phi_store(f, b)
-                    && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
-                    && matches!(
-                        (
-                            f.nir.order[..f.nir.len].iter().position(|&o| Val::Lane(o, 0) == y.src[0]),
-                            f.nir.order[..f.nir.len].iter().position(|&o| o as usize == a),
-                        ),
-                        (Some(p), Some(q)) if p < q
-                    )))
+            && ((0..op.arity()).all(|s| {
+                lane_key(f, x.src[s]) == lane_key(f, y.src[s])
+                    || int_pair16(f, x.src[s], y.src[s])
+                    || frame16(f, x.src[s], y.src[s])
+            }) || (phi_store(f, a)
+                && phi_store(f, b)
+                && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
+                && matches!(
+                    (
+                        f.nir.order[..f.nir.len].iter().position(|&o| Val::Lane(o, 0) == y.src[0]),
+                        f.nir.order[..f.nir.len].iter().position(|&o| o as usize == a),
+                    ),
+                    (Some(p), Some(q)) if p < q
+                )))
             && !fused(f, a, b)
             && !wide_varying(f, a)
     };
@@ -397,6 +399,30 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                         }
                     };
                     Val::Pair(id, swz(lo, hi))
+                }
+                /* a varying's x and y of two conversions ([`frame16`]):
+                 * their `vec2`, one for every pair that reads it, right
+                 * before the first */
+                (p, q) if frame16(f, p, q) => {
+                    let v = NirNode { kind: Kind::Alu(Alu::Vec2), src: [p, q, Val::Undef], bits: 16, width: 2 };
+                    let pos = f.nir.order[..f.nir.len]
+                        .iter()
+                        .position(|&o| o as usize == a)
+                        .ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let made = f.nir.order[..pos].iter().copied().find(|&i| f.nir.nodes[i as usize] == v);
+                    let id = match made {
+                        Some(i) => i,
+                        None => {
+                            let id = f.nir.insert_before(pos, v)?;
+                            f.origin[id as usize] = f.origin[a];
+                            f.pass[id as usize] = f.pass[a];
+                            if pos < k {
+                                k += 1;
+                            }
+                            id
+                        }
+                    };
+                    Val::Pair(id, Swz::H01)
                 }
                 /* the masks of a [`phi_store`] pair, or two narrowed
                  * integers' floats ([`int_pair16`]): their `vec2`, right
@@ -1840,6 +1866,19 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
          * r0^, r1^`) */
         let partner = |c: usize| -> Option<usize> {
             if merged == 0 {
+                /* a vec3's y and z once its x went beside the lane before
+                 * it in the slot: the link packed the varying across two
+                 * slots' pairs, and Mesa converts the loaded vector's
+                 * aligned pairs (gm2_terrtex_4: `v_b` at lanes 1..3 of the
+                 * second slot, `V2F32_TO_V2F16 r3, r8^, r9^` of `(v_t.z,
+                 * v_b.x)`, then `V2F32_TO_V2F16 r4, r10^, r11^`) */
+                if c == 1 && elsewhere & 1 != 0 && lanes & 6 == 6 {
+                    if let (Some((s, l)), Some(hi)) = (of[1], of[2]) {
+                        if l % 2 == 0 && hi == (s, l + 1) {
+                            return Some(2);
+                        }
+                    }
+                }
                 return (c.is_multiple_of(2) && lanes & 3 << c == 3 << c).then_some(c + 1);
             }
             let (slot, l) = of[c]?;

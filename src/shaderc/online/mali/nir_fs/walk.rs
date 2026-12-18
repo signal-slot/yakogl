@@ -306,6 +306,38 @@ pub(in super::super) fn local_table<'s>(scratch: &Arena<'s>) -> Result<&'s mut [
     t.try_into().map_err(|_| MaliError::OutOfScratch)
 }
 
+/// The place of each widening of a mediump local an island of a highp
+/// local read ([`Fs::hp_reads`]): before the statement that read it, the
+/// first store whose expression holds the reading operation, wherever
+/// that statement's value was grafted afterwards. Its own frame, entered
+/// for such a shader alone ([`walk`]'s is on every compile's deepest path).
+#[inline(never)]
+fn hp_read_keys(f: &mut Fs<'_>, m: &Module<'_>) {
+    let n = m.instrs.len().min(MAX_VALUES);
+    for k in 0..usize::from(f.n_hp_reads) {
+        let (ld, o) = f.hp_reads[k];
+        let mut holds = [0u64; MAX_VALUES / 64];
+        let held = |h: &[u64; MAX_VALUES / 64], v: u32| h.get(v as usize / 64).is_some_and(|w| w >> (v % 64) & 1 != 0);
+        holds[o as usize / 64] |= 1 << (o % 64);
+        let mut stmt = None;
+        for j in o as usize + 1..n {
+            match m.instrs[j] {
+                ir::Op::Alu(a, s) if s.iter().take(a.arity()).any(|x| held(&holds, x.val.0)) => {
+                    holds[j / 64] |= 1 << (j % 64);
+                }
+                ir::Op::StoreLocal { src, .. } | ir::Op::StoreOutput { src, .. } if held(&holds, src.val.0) => {
+                    stmt = Some(j);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        if let Some(j) = stmt {
+            f.keys[ld as usize] = (j as u32) << 16;
+        }
+    }
+}
+
 pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Result<Fs<'s>, MaliError> {
     if m.instrs.len() > MAX_VALUES {
         return Err(MaliError::TooManyValues);
@@ -372,6 +404,10 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         unfused: [Val::Undef; 8],
         nunfused: 0,
         int_hi: [0; MAX_NODES / 64],
+        hp_local: [0; 6],
+        n_hp_local: 0,
+        hp_reads: [(0, 0); 4],
+        n_hp_reads: 0,
         vsel: [Val::Undef; 8],
         nvsel: 0,
         pcoord_key: u32::MAX,
@@ -432,7 +468,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         ptop: MAX_BREAKS,
         reg: nir::registration_order(m),
         grafted: {
-            let g = grafted_locals(m, m.instrs.len().min(MAX_VALUES));
+            let g = grafted_locals(m, m.instrs.len().min(MAX_VALUES), false);
             let t = scratch.alloc_filled(MAX_LOCALS, None).map_err(oom)?;
             t.copy_from_slice(&g);
             t
@@ -456,8 +492,11 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
      * fp32 compare of varyings' lanes ([`varying_cmp_b2f`]), a select of
      * constants with no precision (deqp_intval3_opfs_step_vec3_highp's
      * `highp vec3 res = step(in0, in1)`) */
-    let copies =
-        highp_locals_copy(m, &prec, vals, f.ir_live, &|v| f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v))?;
+    let copies = highp_locals_copy(m, &prec, vals, f.ir_live, &|v| {
+        /* or an fp16 sum the store widened ([`Fs::hp_local`]) */
+        let widened = f.hp_locals() && f.is_f16(v) && matches!(f.alu_of(v), Some((Alu::Fadd, _)));
+        f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v) || widened
+    })?;
     f.mixed |= !copies || (f.fc_copy && f.frag16.is_some());
     /* a global highp `const` whose highp operations GLSL folds whole */
     f.mixed |= prec.highp_consts && !highp_consts_fold(m);
@@ -497,7 +536,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
             f.mixed = true;
         }
     }
-    order_keys(m, f.keys);
+    order_keys(m, f.keys, f.hp_locals());
     /* a 32-bit operation CSE'd with one of a later IR instruction whose
      * place comes first ([`swapped_compares`]): `nir_opt_cse` keeps the
      * first in program order, so it stands at its first reader's place
@@ -519,6 +558,11 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         if let Some(o) = first.filter(|&o| f.keys[o as usize] < f.keys[f.origin[c] as usize]) {
             f.origin[c] = o;
         }
+    }
+    /* a mediump local's widening for a highp local's island stands before
+     * the statement that read it ([`Fs::hp_reads`]) */
+    if f.n_hp_reads > 0 {
+        hp_read_keys(&mut f, m);
     }
     /* a store makes no vector: an unrolled loop's nodes take the loop's
      * last instruction for their origin ([`walk_loop`]), often the

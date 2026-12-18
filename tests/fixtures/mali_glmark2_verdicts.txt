@@ -54,10 +54,12 @@
 21 jellyfish fs 8ee5: ok
 21 jellyfish vs 08a2: ok
 21 jellyfish vs 14ac: ok
+22 terrain fs 4d26: ok
 22 terrain fs 895a: ok
 22 terrain fs 8c86: ok
 22 terrain fs bbba: ok
 22 terrain fs bdfd: ok
+22 terrain fs c549: ok
 22 terrain fs d697: ok
 22 terrain fs e043: ok
 22 terrain vs 18bc: ok

@@ -17,9 +17,18 @@ use super::*;
 /// so an instruction's place is its statement (the first store, to a local
 /// or an output, whose source tree holds it through arithmetic), then its
 /// IR index.
-pub fn order_keys(m: &Module<'_>, keys: &mut [u32]) {
+///
+/// `substituted`: the shader holds a highp local's island
+/// ([`Fs::hp_local`]). There Mesa's first NIR has a built-in's argument
+/// expression once for each read of the parameter (`normalize(l + eye)` is
+/// `(l + eye) * inversesqrt(dot(l + eye, l + eye))`, three `fadd`s that
+/// `nir_opt_cse` makes one where the first stands), so the argument is no
+/// statement of its own and moves with the statement its call was grafted
+/// into (gm2_terrtex_5: the `fadd`s of `h` after the products of `spe`'s
+/// statement, `%158`-`%160` of the drm-shim's NIR).
+pub fn order_keys(m: &Module<'_>, keys: &mut [u32], substituted: bool) {
     let n = m.instrs.len().min(MAX_VALUES).min(keys.len());
-    let grafted = grafted_locals(m, n);
+    let grafted = grafted_locals(m, n, substituted);
     /* an `if`'s condition tree is placed by the condition's own
      * instruction (the `if` stands right after it) */
     let conds = m.nodes.iter().filter_map(|nd| match *nd {
@@ -46,7 +55,7 @@ pub fn order_keys(m: &Module<'_>, keys: &mut [u32]) {
         ir::Op::Alu(a, s) => {
             let k = ir_arity(a);
             let twice = (0..k).any(|p| (p + 1..k).any(|q| s[p].val == s[q].val));
-            let expr = twice && matches!(m.instrs.get(s[0].val.0 as usize), Some(ir::Op::Alu(..)));
+            let expr = twice && !substituted && matches!(m.instrs.get(s[0].val.0 as usize), Some(ir::Op::Alu(..)));
             expr.then_some((s[0].val.0 as usize, s[0].val))
         }
         _ => None,
@@ -443,6 +452,45 @@ pub(super) fn swapped_compares(
     }
 }
 
+/// Instructions `st` and `ld` of `m` stand in one straight run of a node
+/// list: the same list, no `if` and no loop between them.
+fn one_run(m: &Module<'_>, st: usize, ld: usize) -> bool {
+    let mut lists = [m.body; 64];
+    let mut nl = 1;
+    while nl > 0 {
+        nl -= 1;
+        /* the run `st` opened in this list, until a branch closes it */
+        let mut open = false;
+        for nd in m.nodes_of(lists[nl]) {
+            match *nd {
+                Node::Instr(i) if i.0 as usize == st => open = true,
+                Node::Instr(i) if i.0 as usize == ld => return open,
+                Node::Instr(_) => {}
+                Node::If { then_, else_, .. } => {
+                    if open || nl + 2 > lists.len() {
+                        return false;
+                    }
+                    lists[nl] = then_;
+                    lists[nl + 1] = else_;
+                    nl += 2;
+                }
+                Node::Loop { body, .. } => {
+                    if open || nl + 1 > lists.len() {
+                        return false;
+                    }
+                    lists[nl] = body;
+                    nl += 1;
+                }
+                _ => {}
+            }
+        }
+        if open {
+            return false;
+        }
+    }
+    false
+}
+
 /// GLSL IR's `opt_tree_grafting` (glsl/opt_tree_grafting.cpp): a local
 /// assigned once and read once has its assignment's tree grafted into the
 /// read, so the tree is computed where the read stands, not where it was
@@ -452,9 +500,17 @@ pub(super) fn swapped_compares(
 /// read stands for, by local; only in a body without control flow, and
 /// not past a store to a local the tree reads (`can_graft`'s check of the
 /// instructions between, :210-240).
-pub(super) fn grafted_locals(m: &Module<'_>, n: usize) -> [Option<ir::ValueId>; MAX_LOCALS] {
+///
+/// `in_runs`: in a body with control flow too, a local whose assignment
+/// and read stand in one straight run of a node list (the grafting works a
+/// basic block at a time): terrain fs 4d26's `pointHalfVector`,
+/// `pointDotNormalHalf` and `pointSpecularWeight` in its light loop
+/// (gm2_terrtex_5, [`order_keys`]'s `substituted`); a local read in a loop
+/// and assigned before it keeps its statement (`shine`'s look-up).
+pub(super) fn grafted_locals(m: &Module<'_>, n: usize, in_runs: bool) -> [Option<ir::ValueId>; MAX_LOCALS] {
     let mut out = [None; MAX_LOCALS];
-    if m.nodes.iter().any(|nd| matches!(nd, Node::If { .. } | Node::Loop { .. })) {
+    let branches = m.nodes.iter().any(|nd| matches!(nd, Node::If { .. } | Node::Loop { .. }));
+    if branches && !in_runs {
         return out;
     }
     /* a value no store reads through any chain is no rvalue of GLSL's IR:
@@ -509,6 +565,9 @@ pub(super) fn grafted_locals(m: &Module<'_>, n: usize) -> [Option<ir::ValueId>; 
         };
         let ir::Op::StoreLocal { src, index: None, write_mask, .. } = m.instrs[st] else { continue };
         if st > ld || !matches!(m.instrs[ld], ir::Op::LoadLocal { index: None, .. }) {
+            continue;
+        }
+        if branches && !one_run(m, st, ld) {
             continue;
         }
         /* a whole assignment, read with the identity swizzle; or one lane

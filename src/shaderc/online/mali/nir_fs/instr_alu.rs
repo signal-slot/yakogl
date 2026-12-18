@@ -229,10 +229,57 @@ pub(super) fn instr_alu_forms(
                 && (0..ir_arity(a)).all(|k| {
                     (0..4).all(|i| {
                         let v = lane(vals, s[k], i);
-                        v == Val::Undef || matches!(v, Val::Const(_)) || f.hp32(v, 0)
+                        /* a highp local's island reads fp16 values beside
+                         * it, widened where it does ([`Fs::hp_local`],
+                         * [`Fs::op32`]) */
+                        v == Val::Undef || matches!(v, Val::Const(_)) || f.hp32(v, 0) || (f.hp_locals() && f.is_f16(v))
                     })
                 }) =>
         {
+            /* the divisor of a highp quotient by an fp16 uniform's lane is
+             * that lane widened: the front end's `x * (1.0 / u)` is Mesa's
+             * `fdiv` of the island, `FRCP.f32` of `F16_TO_F32 r5,
+             * u14.w1.h0` (gm2_terrtex_5's `length(l) / u_lrange[k]`) */
+            /* a mediump local read beside the island: its lanes widened in
+             * lane order, in a statement of their own ([`Fs::hp_reads`];
+             * gm2_terrtex_5: `eye`'s three `F16_TO_F32` where `h`'s
+             * statement stood, `n`'s before `dot(n, l)`) */
+            if f.hp_locals() {
+                for x in s.iter().take(ir_arity(a)) {
+                    let Some(ir::Op::LoadLocal { index: None, .. }) = m.def(x.val) else { continue };
+                    let ld = x.val.0 as usize;
+                    let lanes = vals.get(ld).copied().unwrap_or([Val::Undef; 4]);
+                    if !lanes.iter().any(|&v| f.is_f16(v)) {
+                        continue;
+                    }
+                    for v in lanes {
+                        if f.is_f16(v) {
+                            f.widen(v, ld)?;
+                        }
+                    }
+                    let nr = usize::from(f.n_hp_reads);
+                    if !f.hp_reads[..nr].iter().any(|r| r.0 as usize == ld) {
+                        *f.hp_reads.get_mut(nr).ok_or(MaliError::MixedPrecision)? = (ld as u16, at as u16);
+                        f.n_hp_reads += 1;
+                    }
+                }
+            }
+            if a == AluOp::Fmul && f.hp_locals() {
+                for k in 0..2 {
+                    for i in 0..4 {
+                        let v = lane(vals, s[k], i);
+                        let Some((Alu::Frcp, [x, ..])) = f.alu_of(v) else { continue };
+                        if !f.is_f16(v) {
+                            continue;
+                        }
+                        let x32 = f.widen_any(x, at)?;
+                        let r = f.op32(Alu::Frcp, [x32, Val::Undef, Val::Undef], at)?;
+                        if let Some(l) = vals.get_mut(s[k].val.0 as usize) {
+                            l[s[k].swizzle[i] as usize & 3] = r;
+                        }
+                    }
+                }
+            }
             /* `degrees`: Mesa's factor is the literal 57.29578
              * (builtin_functions.cpp `_degrees`, 0x42652EE1; the
              * reference's FAU word), the front end's `180.0 / PI` in
@@ -323,8 +370,12 @@ pub(super) fn instr_alu_forms(
          * r1, r1^, 0x34000000.h11, 0x0.neg`) */
         /* and on fp16 results of one lane of those (glmark2's `d =
          * fract(3.0 * d)` steps after the narrowed head, [`Fs::island16`]) */
+        /* (a highp local's island narrowed where a mediump variable takes
+         * it is an fp16 lane like any other, [`Fs::hp_local`]: the arms
+         * below) */
         ir::Op::Alu(a, s)
             if !prec.highp
+                && !f.hp_locals()
                 && (0..ir_arity(a)).any(|k| {
                     (0..4).any(|i| {
                         let v = lane(vals, s[k], i);

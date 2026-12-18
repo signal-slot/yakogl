@@ -269,6 +269,22 @@ pub(super) fn instr_io(
                         f.hp_root |= 1u128 << (4 * u32::from(loc) + u32::from(c & 3));
                     }
                 }
+                /* an fp16 sum stored to it is widened at the assignment,
+                 * lane by lane (lower_precision's `f162f`; terrain fs
+                 * 4d26's `lVector`, gm2_terrtex_5: `F16_TO_F32 r7, r7^.h0`,
+                 * `F16_TO_F32 r11, r9.h1`, `F16_TO_F32 r9, r9^.h0`), and
+                 * what reads the local is its island ([`Fs::hp_local`]) */
+                for (i, t) in lanes.iter_mut().enumerate() {
+                    if write_mask & (1 << i) == 0 || !f.is_f16(*t) || !matches!(f.alu_of(*t), Some((Alu::Fadd, _))) {
+                        continue;
+                    }
+                    *t = f.widen_store(*t, at)?;
+                    if let Val::Lane(n, _) = *t {
+                        let k = usize::from(f.n_hp_local);
+                        *f.hp_local.get_mut(k).ok_or(MaliError::MixedPrecision)? = n;
+                        f.n_hp_local += 1;
+                    }
+                }
             }
             /* a local declared highp keeps the fp32 lanes (glmark2's
              * `highp vec2 FragCoord`, [`highp_copy`]) */

@@ -77,7 +77,9 @@ impl<'s> Fs<'s> {
             return true;
         }
         let Val::Lane(n, _) = v else { return false };
-        if self.int_hi[n as usize / 64] >> (n % 64) & 1 != 0 {
+        if self.int_hi[n as usize / 64] >> (n % 64) & 1 != 0
+            || self.hp_local[..usize::from(self.n_hp_local)].contains(&n)
+        {
             return true;
         }
         let nd = self.nir.nodes[n as usize];
@@ -87,6 +89,13 @@ impl<'s> Fs<'s> {
             && depth < 24
             && float32_op(op)
             && nd.src[..op.arity()].iter().any(|&s| self.hp32(s, depth + 1))
+    }
+
+    /// A local the mediump shader declares highp took an fp16 value
+    /// ([`Fs::hp_local`]): its island's operations read fp16 values beside
+    /// it.
+    pub(super) fn hp_locals(&self) -> bool {
+        self.n_hp_local != 0
     }
 
     /// `v` is float arithmetic of the highp varying's island

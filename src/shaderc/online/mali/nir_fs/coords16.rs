@@ -48,6 +48,15 @@ pub fn multi16(f: &Fs<'_>) -> bool {
         && f.discards == 0
 }
 
+/// A highp local's island ([`Fs::hp_local`]) is drawn beside several
+/// look-ups alone (gm2_terrtex_5, whose forms [`multi_forms`] checks): on
+/// any other route than [`multi16`]'s the shader `f` is mixed, as it was
+/// before the island was walked. Asked once the layout knows the
+/// look-ups' coordinates.
+pub fn island_route(f: &mut Fs<'_>) {
+    f.mixed |= f.hp_locals() && !multi16(f);
+}
+
 /// The pair of fp16 lanes `(a, b)` as one source of a two-lane node: two
 /// constants one word of halves, the two lanes of an aligned pair of one
 /// value that value's word, two one-lane operations alike a new operation
@@ -94,6 +103,13 @@ pub(super) fn coord_pair(
                 _ => None,
             });
         }
+        /* two fp16 uniform lanes that are the halves of one word of the
+         * uniform block (terrain fs 4d26's `uRepeatOverlay` and `uOffset`,
+         * gm2_terrtex_3: `FMA.v2f16 r2, u2.w0, r2^, u2.w1`) */
+        (Val::Lane(n, 0), Val::Lane(m, 0)) if uniform_word(f, a, b) => {
+            let _ = m;
+            return Ok(Some(Val::Pair(n, Swz::H01)));
+        }
         _ => {}
     }
     let (Val::Lane(n, 0), Val::Lane(m, 0)) = (a, b) else { return Ok(None) };
@@ -116,6 +132,18 @@ pub(super) fn coord_pair(
     f.origin[id as usize] = origin;
     *at += 1;
     Ok(Some(Val::Pair(id, Swz::H01)))
+}
+
+/// The fp16 uniform lanes `a` and `b` are the low and the high half of one
+/// word of the uniform block.
+pub(super) fn uniform_word(f: &Fs<'_>, a: Val, b: Val) -> bool {
+    let uniform = |v: Val| matches!(v, Val::Lane(n, 0) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
+    uniform(a)
+        && uniform(b)
+        && lane_key(f, a).is_some()
+        && lane_key(f, a) == lane_key(f, b)
+        && lane_half(f, a) == Some(0)
+        && lane_half(f, b) == Some(1)
 }
 
 /// An fp16 one-lane operation of `f` at `v`: its node.
@@ -436,6 +464,21 @@ pub(super) fn pair_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
             k += 1;
             continue;
         }
+        /* a varying no look-up reads as loaded is converted where the
+         * expression that names it stands, which is where its load does:
+         * a constructor's operands are converted there, one after the
+         * other, before the first operation on the vector built (terrain
+         * fs 4d26's `mat3(vTangent, vBinormal, vNormal)`, gm2_terrtex_4:
+         * the five `V2F32_TO_V2F16` and the `FADD.f32 r8.h0` of the three
+         * varyings, then the products) */
+        let arity = usize::from(nd.width).min(2);
+        let raw = nd.src[..arity].iter().any(|&v| {
+            f.input_lane(v).is_some_and(|(loc, _)| f.live_look_ups().any(|(_, t)| t.coord == TexCoord::Varying(loc)))
+        });
+        if !raw {
+            k += 1;
+            continue;
+        }
         let first = f.nir.uses(id).filter_map(|(u, _)| f.nir.order[..f.nir.len].iter().position(|&o| o == u)).min();
         match first {
             Some(to) if to > k + 1 => {
@@ -446,6 +489,12 @@ pub(super) fn pair_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
             _ => k += 1,
         }
     }
+    /* the coordinates made: one value that several look-ups read is one
+     * operation of two lanes for them all (`nir_opt_cse`; terrain fs 4d26's
+     * `uvOverlay`, gm2_terrtex_3: one `FMA.v2f16`, one widening, each
+     * look-up's staging words copies) */
+    let mut made = [(Val::Undef, Val::Undef, 0u16); MAX_LOOK_UPS];
+    let mut nmade = 0;
     for j in 0..f.nlook {
         let t = f.look_ups[j];
         if !t.live() || t.coord != TexCoord::Computed {
@@ -479,12 +528,44 @@ pub(super) fn pair_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
             })
             .max()
             .unwrap_or(f.origin[t.node as usize]);
-        let Some(Val::Pair(id, _)) = coord_pair(f, nd.src[0], nd.src[1], &mut at, origin, 0)? else {
-            return Err(MaliError::TexCount);
+        let shared = made[..nmade].iter().find(|m| (m.0, m.1) == (nd.src[0], nd.src[1])).map(|m| m.2);
+        let id = match shared {
+            Some(id) => id,
+            None => {
+                let Some(Val::Pair(id, _)) = coord_pair(f, nd.src[0], nd.src[1], &mut at, origin, 0)? else {
+                    return Err(MaliError::TexCount);
+                };
+                if uniform_coord(f, id) {
+                    made[nmade] = (nd.src[0], nd.src[1], id);
+                    nmade += 1;
+                }
+                id
+            }
         };
         f.nir.nodes[t.node as usize].src[..2].copy_from_slice(&[Val::Lane(id, 0), Val::Lane(id, 1)]);
     }
     Ok(())
+}
+
+/// The two-lane node `id` is terrain fs 4d26's coordinate
+/// (gm2_terrtex_3): `fadd(fmul(u, v), w)` of the converted varying pair
+/// `v` and two words of the uniform block.
+pub(super) fn uniform_coord(f: &Fs<'_>, id: u16) -> bool {
+    let word = |v: Val| matches!(v, Val::Pair(n, Swz::H01) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
+    let conv = |v: Val| {
+        matches!(v, Val::Pair(n, Swz::H01) if matches!(f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 2, src, .. }
+                if matches!(src[0], Val::Lane(i, _) if matches!(f.nir.nodes[i as usize].kind, Kind::Input { .. }))))
+    };
+    let NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 2, src: [Val::Pair(p, Swz::H01), w, _] } =
+        f.nir.nodes[id as usize]
+    else {
+        return false;
+    };
+    let NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, width: 2, src: [u, v, _] } = f.nir.nodes[p as usize] else {
+        return false;
+    };
+    word(u) && conv(v) && word(w)
 }
 
 /// A TEX_DEPENDENT coordinate's operand `v` ([`multi_forms`]): a constant
@@ -538,11 +619,34 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
         matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 2, src, .. })
             if matches!(node(src[0]), Some(NirNode { kind: Kind::Input { .. }, .. })))
     };
+    let under = under_coords(f);
+    let built = |src: [Val; 3]| src[..2].iter().all(|&v| alu16(f, v).is_some());
+    /* the lit colour of terrain fs 4d26 (gm2_terrtex_4, _5; [`lit_colour`]):
+     * its varyings' conversions, its narrowings and its selects are colour
+     * operands, and its fp32 island's nodes stand among the colour's */
+    let lit = lit_colour(f, &under);
+    let narrowing = |v: Val| {
+        matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src, .. })
+            if matches!(node(src[0]), Some(NirNode { kind: Kind::Alu(_), bits: 32, width: 1, .. })))
+    };
+    let frame = |v: Val| matches!(v, Val::Lane(n, _) if !under[n as usize] && frame_lane(f, v));
     /* a colour operand: a constant, a texel, or a colour operation */
     let colour1 = |v: Val| match node(v) {
         None => matches!(v, Val::Const(_)),
         Some(NirNode { kind: Kind::Tex, .. }) => true,
-        Some(NirNode { kind: Kind::Alu(Alu::Fadd | Alu::Fmul), bits: 16, src, .. }) => !conv(src[0]),
+        _ if lit && (frame(v) || narrowing(v)) => true,
+        Some(NirNode { kind: Kind::Alu(Alu::Fclamp(_) | Alu::Bcsel), bits: 16, width: 1, .. }) => lit,
+        Some(NirNode { kind: Kind::Alu(Alu::Fadd | Alu::Fmul), bits: 16, src, .. }) => {
+            !conv(src[0]) || (lit && frame(src[0]))
+        }
+        /* terrain's colours (gm2_terrtex_2, _3): a multiply-add, a
+         * normalize's `frsq`, a uniform's lane */
+        Some(NirNode { kind: Kind::Alu(Alu::Ffma | Alu::Frsq), bits: 16, width: 1, src }) => {
+            !conv(src[0]) || (lit && frame(src[0]))
+        }
+        Some(NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }) => true,
+        /* the `vec2` of two of its scalars ([`pair_built`]) */
+        Some(NirNode { kind: Kind::Alu(Alu::Vec2), bits: 16, width: 2, src }) => built(src),
         _ => false,
     };
     /* or the negation of a texel, a kernel's `-1.0` (effect2d's sharpen and
@@ -559,7 +663,7 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     for k in (0..f.nir.len).rev() {
         let id = f.nir.order[k];
         let nd = f.nir.nodes[id as usize];
-        let vec = matches!(nd, NirNode { kind: Kind::Alu(Alu::Vec2), bits: 16, width: 2, .. });
+        let vec = matches!(nd, NirNode { kind: Kind::Alu(Alu::Vec2), bits: 16, width: 2, .. }) && !built(nd.src);
         if !vec && !step[id as usize] {
             continue;
         }
@@ -589,13 +693,27 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     if !dependent {
         dep = [false; MAX_NODES];
     }
+    /* a uniform's fp16 lanes: read by a step's reciprocal only (terrain fs
+     * c549's `resolution`, gm2_terrtex_1) */
+    let coord_product = |id: u16| f.nir.uses(id).next().is_some() && f.nir.uses(id).all(|(u, _)| uniform_coord(f, u));
+    let uniform_ok = |id: u16| {
+        let rcp = |u: u16| step[u as usize] && uniform_rcp(f, f.nir.nodes[u as usize]);
+        let word = |u: u16| uniform_coord(f, u) || coord_product(u);
+        f.nir.uses(id).all(|(u, _)| rcp(u))
+            || f.nir.uses(id).all(|(u, _)| word(u))
+            || !f.nir.uses(id).any(|(u, _)| step[u as usize] || under[u as usize])
+    };
     for &id in &f.nir.order[..f.nir.len] {
         let nd = f.nir.nodes[id as usize];
         let read_by_tex = f.nir.uses(id).any(|(u, _)| f.nir.nodes[u as usize].kind == Kind::Tex);
         if step[id as usize] && !dep[id as usize] {
             let only =
                 f.nir.uses(id).all(|(u, _)| step[u as usize] || f.nir.nodes[u as usize].kind == Kind::Alu(Alu::Vec2));
-            let op_ok = matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Fabs | Alu::Fneg));
+            /* or the reciprocal of a uniform's lane (terrain fs c549's
+             * `1.0 / resolution.x`, gm2_terrtex_1: `FRCP.f16 r3,
+             * u2.w1.h00`) */
+            let op_ok =
+                matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Fabs | Alu::Fneg)) || uniform_rcp(f, nd);
             if !(only && op_ok && nd.bits == 16 && nd.width == 1) {
                 return Err(MaliError::TexCount);
             }
@@ -604,8 +722,53 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
         let ok = match nd.kind {
             _ if dep[id as usize] => true,
             Kind::Input { .. } | Kind::Store { .. } | Kind::Tex => true,
+            Kind::Uniform { .. } => nd.bits == 16 && uniform_ok(id),
+            Kind::Alu(Alu::F2f16) if lit && (frame(Val::Lane(id, 0)) || narrowing(Val::Lane(id, 0))) => true,
             Kind::Alu(Alu::F2f16) => conv(Val::Lane(id, 0)),
+            /* the island of a local declared highp ([`Fs::hp_local`]) and
+             * `pow` ([`pow16`]): fp32 operations of one lane on each other,
+             * on constants and on widened fp16 lanes */
+            Kind::Alu(Alu::F2f32) if lit => {
+                nd.bits == 32
+                    && nd.width == 1
+                    && (colour(nd.src[0])
+                        || matches!(node(nd.src[0]), Some(NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, .. })))
+            }
+            Kind::Alu(
+                Alu::Fadd
+                | Alu::Fmul
+                | Alu::Ffma
+                | Alu::Fneg
+                | Alu::Frsq
+                | Alu::Frcp
+                | Alu::Fmin
+                | Alu::Fclamp(_)
+                | Alu::Fpow,
+            ) if lit && nd.bits == 32 => {
+                let Kind::Alu(op) = nd.kind else { return Err(MaliError::TexCount) };
+                nd.width == 1
+                    && nd.src[..op.arity()].iter().all(|&v| {
+                        matches!(v, Val::Const(_))
+                            || matches!(node(v), Some(NirNode { kind: Kind::Alu(_), bits: 32, width: 1, .. }))
+                    })
+            }
+            /* the light's range test and the select on it, the clamp of a
+             * dot product (`max(d, 0.0)`) */
+            Kind::Alu(Alu::Fcmp(_)) if lit => {
+                nd.bits == 16
+                    && nd.width == 1
+                    && nd.src[..2].iter().all(|&v| colour(v))
+                    && f.nir.uses(id).all(|(u, _)| f.nir.nodes[u as usize].kind == Kind::Alu(Alu::Bcsel))
+            }
+            Kind::Alu(Alu::Bcsel) if lit => {
+                nd.bits == 16
+                    && nd.width == 1
+                    && matches!(node(nd.src[0]), Some(NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, .. }))
+                    && nd.src[1..].iter().all(|&v| colour(v))
+            }
+            Kind::Alu(Alu::Fclamp(_)) if lit => nd.bits == 16 && nd.width == 1 && colour(nd.src[0]),
             /* a tilt-shift coordinate's vector: a step lane beside 0.0 */
+            Kind::Alu(Alu::Vec2) if built(nd.src) => nd.bits == 16 && nd.width == 2 && !read_by_tex,
             Kind::Alu(Alu::Vec2) => {
                 nd.bits == 16
                     && nd.width == 2
@@ -626,6 +789,10 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
                     && conv(nd.src[2])
                     && matches!(nd.src[2], Val::Pair(_, Swz::H01))
             }
+            /* terrain fs 4d26's coordinate and its product
+             * ([`uniform_coord`], gm2_terrtex_3) */
+            Kind::Alu(Alu::Fadd) if read_by_tex && uniform_coord(f, id) => true,
+            Kind::Alu(Alu::Fmul) if coord_product(id) => true,
             /* a highp coordinate's lane: `FADD_IMM.f32` of a highp
              * varying's lane and a constant (gm2_hpmulti_1, _2) */
             Kind::Alu(Alu::Fadd) if read_by_tex && nd.bits == 32 => {
@@ -655,6 +822,8 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             }
             Kind::Alu(Alu::Fadd | Alu::Fmul) => nd.bits == 16 && nd.src[..2].iter().all(|&v| colour(v)),
             Kind::Alu(Alu::Fneg) => neg_texel(Val::Lane(id, 0)),
+            Kind::Alu(Alu::Ffma) => nd.bits == 16 && nd.width == 1 && nd.src.iter().all(|&v| colour(v)),
+            Kind::Alu(Alu::Frsq) => nd.bits == 16 && nd.width == 1 && colour(nd.src[0]),
             _ => false,
         };
         if !ok {
@@ -662,6 +831,36 @@ pub(super) fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
         }
     }
     Ok(())
+}
+
+/// Lane `v` is a lane of the conversion of a varying ([`convert_inputs16`]).
+pub(super) fn frame_lane(f: &Fs<'_>, v: Val) -> bool {
+    matches!(v, Val::Lane(n, _) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, src, .. }
+        if f.input_lane(src[0]).is_some()))
+}
+
+/// The colour of the TEX_MULTI shader `f` reads varyings beside its
+/// look-ups as terrain fs 4d26's lit colour does (gm2_terrtex_4, _5): each
+/// varying it reads, through a conversion no coordinate reads (`under`,
+/// [`under_coords`]), is a `vec3` whose three lanes it reads (the tangent
+/// frame's columns, the eye vector). A lane or two of a varying beside the
+/// look-ups has no reference.
+pub(super) fn lit_colour(f: &Fs<'_>, under: &[bool; MAX_NODES]) -> bool {
+    let mut read = [0u8; MAX_VARYINGS];
+    for &id in &f.nir.order[..f.nir.len] {
+        let nd = f.nir.nodes[id as usize];
+        if nd.kind != Kind::Alu(Alu::F2f16) || nd.bits != 16 || under[id as usize] {
+            continue;
+        }
+        for &v in &nd.src[..usize::from(nd.width).min(2)] {
+            if let Some((loc, c)) = f.input_lane(v) {
+                if let Some(r) = read.get_mut(loc as usize) {
+                    *r |= 1 << (c & 3);
+                }
+            }
+        }
+    }
+    read.iter().any(|&r| r != 0) && read.iter().all(|&r| r == 0 || r == 7)
 }
 
 /// The forms [`kept16`]'s route transcribes (cflow_148_texbranch): fp16
