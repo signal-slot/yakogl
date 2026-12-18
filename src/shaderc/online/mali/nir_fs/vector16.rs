@@ -265,7 +265,10 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
      * r4.h00` and the next three, then the outer level too, whose sides
      * are those lanes (deqp_loops2_fs_idx_tmp_vec4_sd). A `vec2` local's
      * pairs (deqp_gaps_loops_fs_kept_for_index's `MUX.v2i16 r0, r0^, r1^,
-     * r2^.h00`) */
+     * r2^.h00`). So does a select no unrolled pass made, the ladder of a
+     * read at a run-time index outside a loop (deqp_idx_read16_tmp_vec4's
+     * `MUX.v2i16 r10, r2, r0, r9.h00` and `MUX.v2i16 r9, r3, r1,
+     * r9^.h00` of a `vec4` element next to the varying) */
     let converted = |f: &Fs<'_>, v: Val| match v {
         Val::Lane(n, c) => match f.nir.nodes[n as usize] {
             NirNode { kind: Kind::Alu(Alu::F2f16), src, width, .. } => {
@@ -280,7 +283,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, ..], bits: 16, .. } = f.nir.nodes[id] else {
             return false;
         };
-        if !read16(f) || !f.nir.nodes[id].src[1..].iter().any(|&v| converted(f, v).is_some()) {
+        if !read16(f) || f.pass[id] == 0 || !f.nir.nodes[id].src[1..].iter().any(|&v| converted(f, v).is_some()) {
             return false;
         }
         let mut pairs = [None::<(u8, u8)>; 2];

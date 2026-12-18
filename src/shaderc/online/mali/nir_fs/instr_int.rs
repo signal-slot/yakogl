@@ -4,6 +4,18 @@
 
 use super::*;
 
+/// `c` is the 32-bit mask of an integer compare (the index ladder's `ilt`
+/// of `nir_lower_indirect_derefs`), no folded boolean and no bool uniform.
+fn index_mask(f: &Fs<'_>, c: Val) -> bool {
+    !f.prec.highp && f.mask_lane(c) && matches!(f.alu_of(c), Some((Alu::Icmp(_), _)))
+}
+
+/// `v` is a lane of a mediump varying as loaded, no operation on it: the
+/// element of a local the shader set to the varying (`arr[0] = coords`).
+fn lane16(f: &Fs<'_>, v: Val) -> bool {
+    f.alu_of(v).is_none() && !f.hp_lane(v) && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
+}
+
 /// The arms of [`walk_instr`] for boolean reductions, integer operations
 /// and selects of masks, in their order: `None` when none takes the
 /// instruction.
@@ -135,6 +147,31 @@ pub(super) fn instr_int(
                      * mask of the index's compare (`MUX.v2i16` on the
                      * masks' `MKVEC.v2i16`) */
                     (_, y, z) if f.kept.is_some() && f.mask_lane(c) && f.is_f16(y) && f.is_f16(z) => {
+                        f.node(Alu::Bcsel, [c, y, z], at)?
+                    }
+                    /* a read at a run-time index of a mediump local array,
+                     * matrix or vector (`res += arr[ui_one]`): the ladder
+                     * of selects `nir_lower_indirect_derefs` builds on the
+                     * index's 32-bit compares (`idx < 1`, `idx < 3`, `idx <
+                     * 2`), each an fp16 select whose side is an fp16 lane
+                     * or a mediump varying's lane as loaded
+                     * (deqp_idx_read16_tmp_vec4: `ICMP_OR.s32.lt.m1 r9,
+                     * u2.w0, 0x1000000.b3, r8`, `MUX.v2i16 r10, r2, r0,
+                     * r9.h00`). Outside a kept loop the program is the one
+                     * of a loop unrolled by the array it reads
+                     * ([`read16`]): its selects pair on the one mask. In a
+                     * kept loop the index is the counter and the select
+                     * stands in the body (deqp_idx_read16_vec2_dynloop).
+                     * Two lanes as loaded are an element of a varying
+                     * array on either side, which Mesa selects at 32 bits
+                     * (`CSEL.u32` of the fp32 lanes, then a narrowing):
+                     * not this select, refused below */
+                    (_, y, z)
+                        if index_mask(f, c)
+                            && [y, z].iter().all(|&v| f.is_f16(v) || lane16(f, v))
+                            && (f.is_f16(y) || f.is_f16(z)) =>
+                    {
+                        f.read16 |= f.kept.is_none();
                         f.node(Alu::Bcsel, [c, y, z], at)?
                     }
                     _ => match super::ffwd_pow::ffwd_select(f, c, y, z, at)? {
