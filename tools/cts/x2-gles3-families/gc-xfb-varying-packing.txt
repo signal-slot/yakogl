@@ -3,6 +3,7 @@
 # gc-xfb-varying-packing: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: Vivante vertex shader refused at compile: Abi(LoadBalancingTempsUnmeasured) for 14-15 outputs, temps 17 over temps_max 16 (src/shaderc/online/abi.rs vs_load_balancing), host fails the same way (cause id gc-xfb-varying-packing of tools/cts/imx8mp-gles3-causes.tsv; measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
 # issue: none yet
+# Fixed: fixed by 965d678b9 on origin/main (an output takes its dying source's register, so both programs fit in 16 temporaries instead of 17; host test gc_xfb_varying_packing); awaits an X2 rerun
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3
 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8
