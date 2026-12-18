@@ -82,6 +82,20 @@ class RouteCells(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("in one file only: 1", out)
 
+    def test_a_hang_is_a_defect_not_a_malformed_file(self):
+        rc, out = self.run_tool(rows(("a", "EQUAL", "1", "-")), rows(("a", "hang", "-", "no answer in 60 s: killed")))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("EQUAL -> hang", out)
+        self.assertIn("hang\ta: EQUAL -> hang: no answer in 60 s: killed", out)
+        self.assertNotIn("not a route row", out)
+        rc, out = self.run_tool(rows(("a", "hang", "-", "x")), rows(("a", "hang", "-", "x")))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("hang -> hang", out)
+        # a hang on main that the tip fixes is not a defect of the tip
+        rc, out = self.run_tool(rows(("a", "hang", "-", "x")), rows(("a", "REFUSED", "-", "fs (-95): q")))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("hang -> REFUSED", out)
+
     def test_a_malformed_row_is_exit_2(self):
         rc, out = self.run_tool("a\tSAME\t1\t-\n", rows(("a", "EQUAL", "1", "-")))
         self.assertEqual(rc, 2, out)
