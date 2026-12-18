@@ -53,9 +53,9 @@
 //! through `builtins::tex_instr`, as `Sel::tex` would emit it; a fetch in
 //! `txf`. A gradient ends in `texldd` with the derivatives as Mesa hands them
 //! to the instruction (`legalize_txd_derivatives`, lines 322-348: the moved
-//! coordinate plus each derivative). That last step is the gradient family's
-//! instruction, emitted here because [`Sel::tex_grad`] takes an `ir::Op`,
-//! whose coordinate this family cannot replace; see [`Sel::grad_lookup`].
+//! coordinate plus each derivative), emitted here ([`Sel::grad_lookup`]); the
+//! gradient family's own forms without an offset take an explicit level
+//! instead (`tex_grad.rs`).
 
 use super::super::abi::ConstSlot;
 use super::super::ir;
@@ -159,7 +159,7 @@ impl Sel<'_> {
     /// a native instruction as [`Sel::alu`] emits it (a scalar one once per
     /// lane), else its lowering ([`Sel::lower_one`]). The sources must carry
     /// no modifier the operation would not apply (`plain`).
-    fn calc(&mut self, op: ir::AluOp, mask: u8, srcs: &[SelSrc]) -> Result<SelSrc, SelectError> {
+    pub(super) fn calc(&mut self, op: ir::AluOp, mask: u8, srcs: &[SelSrc]) -> Result<SelSrc, SelectError> {
         let ty = op_type(op).ok_or(SelectError::Unsupported("an operation with no settled type"))?;
         let v = VReg(self.next_vreg);
         self.next_vreg += 1;
@@ -194,7 +194,7 @@ impl Sel<'_> {
 
     /// The sampler's base-level size, width, height and depth (an array's
     /// layers), as integers: `Sel::tex_size`'s driver register.
-    fn base_size(&mut self, sampler: u8) -> Result<SelSrc, SelectError> {
+    pub(super) fn base_size(&mut self, sampler: u8) -> Result<SelSrc, SelectError> {
         let kinds = [
             crate::shaderc::SHC_VIV_CONST_TEXTURE_WIDTH,
             crate::shaderc::SHC_VIV_CONST_TEXTURE_HEIGHT,
@@ -337,10 +337,9 @@ impl Sel<'_> {
     /// 322-348; etnaviv_compiler_nir_emit.c `etna_emit_tex`, `nir_texop_txd`
     /// -> TEXLDD with the two in SRC1 and SRC2).
     ///
-    /// This is the gradient family's instruction (`tex_grad.rs`). Its entry
-    /// takes the whole `ir::Op` and reads the coordinate from the IR, so it
-    /// cannot sample a moved one; once it has an entry that takes the
-    /// coordinate as selected, this should call that instead.
+    /// The gradient family (`tex_grad.rs`, [`Sel::tex_grad_at`]) lowers a
+    /// gradient without an offset to an explicit level and `texldl` instead;
+    /// this form keeps `texldd`.
     fn grad_lookup(
         &mut self,
         dst: SelDst,
@@ -358,7 +357,7 @@ impl Sel<'_> {
     }
 
     /// One sampling instruction through `builtins::tex_instr`.
-    fn lookup(
+    pub(super) fn lookup(
         &mut self,
         op: TexOp,
         sampler: u8,

@@ -19,11 +19,10 @@
 //! - two keyed bindings in one shader, and one keyed beside one that is not;
 //! - `textureSize` alone, which does not make the binding sensitive.
 //!
-//! Finding pinned as today's behaviour: `textureGrad` on a `sampler2D` is
-//! refused by the plain compile (the code generator does not select it
-//! yet), so no shader exists to key; the refusal text is pinned, and when
-//! the selector learns it the case moves to the split check.
-//! `textureOffset` and `texelFetchOffset` compile (select/tex_offset.rs);
+//! Finding pinned as today's behaviour: `textureGrad` on a `sampler2D`
+//! compiles (select/tex_grad.rs), and keyed, the join refuses it by its own
+//! name (`split_planes`: a gradient look-up on a 128-bit sampler is not
+//! split). `textureOffset` and `texelFetchOffset` compile (select/tex_offset.rs);
 //! keyed, the join refuses them by its own name (`split_planes`: an offset
 //! look-up on a 128-bit sampler is not split).
 //!
@@ -191,23 +190,27 @@ fn the_vertex_stage_splits_every_form() {
     }
 }
 
-/// The form the plain compile refuses today, so no shader exists to key.
-/// Pinned as it is (a finding: a gradient on a binding that may be a 128-bit
-/// texture is not compilable on the GC7000UL at all, with or without the
-/// key).
+/// `textureGrad` compiles plain (select/tex_grad.rs), and the binding is
+/// sensitive; keyed, the join refuses it by name rather than splitting one
+/// plane's gradient look-up into two (`split_planes`).
 #[test]
-fn gradient_form_is_refused_by_the_plain_compile() {
+fn gradient_form_compiles_and_the_keyed_variant_refuses_it() {
     let _g = serial();
-    let refusal = "online shaderc: the code generator refused this fragment shader: \
-                   Select(Unsupported(\"a GC7000 gradient look-up (textureGrad) is not selected yet\"))";
-    let src = fs("uniform highp sampler2D s;", "vec4", "o = textureGrad(s, uv, dFdx(uv), dFdy(uv));");
-    match try_compile(SHC_STAGE_FRAGMENT, &src) {
-        Ok(sh) => {
+    let sh = compile(
+        SHC_STAGE_FRAGMENT,
+        &fs("uniform highp sampler2D s;", "vec4", "o = textureGrad(s, uv, dFdx(uv), dFdy(uv));"),
+    );
+    let sense = wide128_sensitivity(&sh);
+    assert_eq!(sense, 1, "textureGrad: the look-up makes binding 0 sensitive");
+    match variant(&sh, wide128_planes(sense, &[Some(5)])) {
+        Ok(v) => {
+            release_shader(&v);
             release_shader(&sh);
-            panic!("textureGrad compiles now: move it to the split check");
+            panic!("textureGrad: the keyed variant compiles now: move it to the split check");
         }
-        Err(log) => assert_eq!(log, refusal, "textureGrad"),
+        Err(log) => assert!(log.contains("a gradient look-up on a 128-bit sampler is not split"), "textureGrad: {log}"),
     }
+    release_shader(&sh);
 }
 
 /// The offset forms compile plain (select/tex_offset.rs), and the binding is
