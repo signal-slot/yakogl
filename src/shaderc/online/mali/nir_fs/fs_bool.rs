@@ -284,13 +284,14 @@ impl<'s> Fs<'s> {
 
     /// Whether the lanes of the struct-member link operand `x`
     /// ([`Fs::narrowed_link`]) are checked against 0.0, each the bare
-    /// `fabs(f2f16(W))`. None: some are and some are not (a matrix with a
-    /// 0.0 among other constants), a tree no reference measured.
+    /// `fabs(f2f16(W))`; false where some are and some are not (a matrix
+    /// with a 0.0 among other constants: the lane beside it keeps its
+    /// `fadd`, deqp_newtext_ftl_struct_in_array_both).
     pub(super) fn link_bare(&self, x: Val) -> Option<bool> {
         match self.alu_of(x)? {
             (Alu::Fmax, [p, q, _]) => {
                 let (a, b) = (self.link_bare(p)?, self.link_bare(q)?);
-                (a == b).then_some(a)
+                Some(a && b)
             }
             (Alu::Fabs, [y, ..]) => Some(!matches!(self.alu_of(y), Some((Alu::Fadd, _)))),
             _ => None,
