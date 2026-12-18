@@ -489,6 +489,116 @@ impl CoeffOnce {
                 .all(|(a, b)| a.components == b.components && a.interp == b.interp && a.vtxout_off == b.vtxout_off)
     }
 }
+
+/// A vertex-fetch PDS program kept by its layout (docs/notes/pvr-draw-pds.md):
+/// everything `pvr_pds_render_vertex_program_ids_base` reads but the stream
+/// addresses. It is generated once, with the first draw's addresses; a later
+/// draw of the layout copies its data words and patches only the addresses
+/// in ([`patch_vertex_addresses`]), as Mesa's driver does with
+/// stream_patch_offsets. The words depend on the key alone, so an entry holds
+/// across frames. Its code goes into each frame's PDS arena once
+/// (`code_off`, `code_end` as `end` in [`KickOnce`]; forgotten with the
+/// arena's bytes, [`pds_once_forget`]).
+#[derive(Clone, Copy)]
+struct VtxLayout {
+    used: bool,
+    /// The generator's scalar inputs ([`vtx_layout_head`]).
+    head: [u32; 6],
+    /// Each stream but its address ([`stream_layout`]).
+    streams: [[u32; 5]; PVR_PDS_VERTEX_MAX_STREAMS as usize],
+    /// The stream addresses `data` was generated with.
+    addrs: [u64; PVR_PDS_VERTEX_MAX_STREAMS as usize],
+    info: PvrPdsRenderVertexInfo,
+    data: [u32; VDATA_DWORDS],
+    code: [u32; VCODE_DWORDS],
+    /// The code's PDS heap offset in the open frame and the arena offset its
+    /// words end at; `code_end` 0: not put in this frame.
+    code_off: u32,
+    code_end: u32,
+}
+
+/// The slots of [`Backend::vtx_layouts`]: the (vertex program, layout)
+/// pairs a frame draws with, kept across frames; when full, the oldest is
+/// replaced.
+const VTX_LAYOUT_SLOTS: usize = 16;
+
+/// The scalar inputs of the vertex-fetch generator ([`VtxLayout::head`]):
+/// the vertex program's USC heap offset and temps, the gl_VertexID and
+/// gl_InstanceID registers (the latter with its base-to-streams flag), the
+/// base instance and the stream count.
+fn vtx_layout_head(usc_off: u32, temps: u32, vid_reg: u32, iid_reg: u32, base: u32, nstreams: usize) -> [u32; 6] {
+    [usc_off, temps, vid_reg, iid_reg, base, nstreams as u32]
+}
+
+/// A stream's inputs to the generator but its address.
+fn stream_layout(st: &PvrPdsVertexStream) -> [u32; 5] {
+    [st.stride, st.dma_size, st.dst_reg, st.per_instance, st.divisor]
+}
+
+impl VtxLayout {
+    const ZERO: VtxLayout = VtxLayout {
+        used: false,
+        head: [0; 6],
+        streams: [[0; 5]; PVR_PDS_VERTEX_MAX_STREAMS as usize],
+        addrs: [0; PVR_PDS_VERTEX_MAX_STREAMS as usize],
+        info: PvrPdsRenderVertexInfo {
+            data_size_dw: 0,
+            code_size_dw: 0,
+            temps_used: 0,
+            vdm_pds_data_size_units: 0,
+            vdm_pds_temp_size_units: 0,
+            vdm_usc_unified_size_units: 0,
+            stream_addr_count: 0,
+            stream_addr_dw: [0; PVR_PDS_VERTEX_MAX_STREAMS as usize],
+        },
+        data: [0; VDATA_DWORDS],
+        code: [0; VCODE_DWORDS],
+        code_off: 0,
+        code_end: 0,
+    };
+
+    /// Whether this entry is the program of `head` ([`vtx_layout_head`])
+    /// and the layout of `streams`.
+    fn holds(&self, head: &[u32; 6], streams: &[PvrPdsVertexStream]) -> bool {
+        self.used
+            && self.head == *head
+            && self.streams[..streams.len()].iter().zip(streams).all(|(l, st)| *l == stream_layout(st))
+    }
+}
+
+/// Whether a program the generator wrote (`info`, for `nstreams` streams)
+/// can be kept and patched: it named each stream's address word inside the
+/// data segment, and its words fit [`VtxLayout`].
+fn vertex_program_patchable(info: &PvrPdsRenderVertexInfo, nstreams: usize) -> bool {
+    let data = info.data_size_dw as usize;
+    info.stream_addr_count as usize == nstreams
+        && data <= VDATA_DWORDS
+        && info.code_size_dw as usize <= VCODE_DWORDS
+        && info.stream_addr_dw[..nstreams].iter().all(|&dw| usize::from(dw) + 1 < data)
+}
+
+/// Move the stream addresses of a vertex-fetch data segment from `from` to
+/// `to`. Each address word is the address with the SLC mode bits ORed in
+/// above it (pvr_pds.c, pvr_pds_write_dma_address), so the bits that differ
+/// are the addresses' own: the word becomes `word ^ (from ^ to)`.
+/// `info` is [`vertex_program_patchable`].
+fn patch_vertex_addresses(data: &mut [u32], info: &PvrPdsRenderVertexInfo, from: &[u64], to: &[u64]) {
+    #[cfg(test)]
+    VTX_PATCHES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    for ((&dw, &a), &b) in info.stream_addr_dw.iter().zip(from).zip(to) {
+        let delta = a ^ b;
+        if let Some(w) = data.get_mut(usize::from(dw)..usize::from(dw) + 2) {
+            w[0] ^= delta as u32;
+            w[1] ^= (delta >> 32) as u32;
+        }
+    }
+}
+
+/// How many data segments [`patch_vertex_addresses`] patched, for the unit
+/// tests.
+#[cfg(test)]
+static VTX_PATCHES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
 /* worst case one draw records: vertex/kick/coeff/DMA/VS-uniform PDS programs
  * (each PDS_ALIGN-padded), PPP block + terminate + descriptors + index copy,
  * and the VDM blocks (PDS state 3 + PPP 2 + VDM 5 + 2 index lists 6 + 3) */
@@ -1749,6 +1859,10 @@ struct Backend {
     /// The slot each table replaces next (oldest first).
     kick_once_next: u8,
     coeff_once_next: u8,
+    /// The vertex-fetch programs by layout ([`VtxLayout`]), kept across
+    /// frames; the slot replaced next.
+    vtx_layouts: [VtxLayout; VTX_LAYOUT_SLOTS],
+    vtx_layout_next: u8,
     gen: Arena,
     vdm: OsalGpuMem,
     /// u16 0..N-1.
@@ -3366,11 +3480,16 @@ fn pds_put(b: &mut Backend, words: &[u32], heap_off: &mut u32) -> i32 {
 }
 
 /// Forget the kick-USC and coefficient programs ([`Backend::kick_once`],
-/// [`Backend::coeff_once`]) whose words reach past arena offset `bump`: all
+/// [`Backend::coeff_once`]) and the vertex-fetch code put in the frame
+/// ([`VtxLayout::code_end`]) whose words reach past arena offset `bump`: all
 /// of them when a frame resets its PDS arena (`bump` 0), those a failed
 /// draw put when its transaction gives the bytes back. Bytes below the bump
 /// are not written again in the frame, so an entry below it stays true.
+/// A [`VtxLayout`]'s own words stay: they do not depend on the arena.
 fn pds_once_forget(b: &mut Backend, bump: u32) {
+    for v in b.vtx_layouts.iter_mut().filter(|v| v.code_end > bump) {
+        v.code_end = 0;
+    }
     if bump == 0 {
         b.kick_once = [KickOnce::ZERO; PDS_ONCE_SLOTS];
         b.coeff_once = [CoeffOnce::ZERO; PDS_ONCE_SLOTS];
@@ -3390,9 +3509,10 @@ fn pds_end_of(b: &Backend, off: u32, dwords: usize) -> u32 {
     off.wrapping_sub(heap_off_of(b.pds.mem.gpu)).wrapping_add(dwords as u32 * 4)
 }
 
-/// Draws generate their kick-USC and coefficient PDS programs once per
-/// frame and inputs (`true`, the default) or at every draw (`false`): the
-/// switch the host tests compare the two with (tests/pvr_pds_once.rs).
+/// Draws generate their kick-USC, coefficient and vertex-fetch PDS programs
+/// once per frame and inputs (`true`, the default) or at every draw
+/// (`false`): the switch the host tests compare the two with
+/// (tests/pvr_pds_once.rs).
 pub fn pvr_backend_set_pds_once(on: bool) {
     PDS_ONCE_OFF.store(!on, core::sync::atomic::Ordering::Relaxed);
 }
@@ -10190,31 +10310,85 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
      * starts at the draw's base instance (GlesDraw::instance_id: the
      * instance the GL core draws on its own, or the first of a chunk), which
      * the PDS adds to IR1 (docs/notes/instanceid-per-draw.md, fix P1). */
-    // SAFETY: vdata/vcode have the sizes the generator documents for up to
-    // PVR_PDS_VERTEX_MAX_STREAMS streams plus the id DOUTWs and the base;
-    // nstreams <= num_attribs <= that.
-    if unsafe {
-        pvr_pds_render_vertex_program_ids_base(
-            heap_off_of(d.vs_usc_gpu) as u64,
-            vs.temps as u32,
-            s.streams.as_ptr(),
-            nstreams as u32,
-            0,
-            id_reg_of(vs.vs_vertex_id_reg1),
-            id_reg_of(vs.vs_instance_id_reg1) | base_to_streams(&s.streams[..nstreams]),
-            d.instance_id,
-            s.vdata.as_mut_ptr(),
-            s.vcode.as_mut_ptr(),
-            &mut vinfo,
-        )
-    } != 0
-    {
-        glog_once!(
-            "yakogl/pvr: draw refused: the vertex fetch program was refused ({} streams, {} temps)",
-            nstreams,
-            vs.temps
-        );
-        return -EINVAL;
+    /* The kick-USC and coefficient programs are generated once per frame
+     * and inputs, and later draws point at them; the vertex-fetch program
+     * once per layout, and a later draw patches its stream addresses in
+     * (docs/notes/pvr-draw-pds.md). The bring-up dump generates every
+     * draw's, to print its words. */
+    let once = !(PDS_ONCE_OFF.load(core::sync::atomic::Ordering::Relaxed)
+        || (b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0));
+    let vhead = vtx_layout_head(
+        heap_off_of(d.vs_usc_gpu),
+        vs.temps as u32,
+        id_reg_of(vs.vs_vertex_id_reg1),
+        id_reg_of(vs.vs_instance_id_reg1) | base_to_streams(&s.streams[..nstreams]),
+        d.instance_id,
+        nstreams,
+    );
+    let mut vaddrs = [0u64; PVR_PDS_VERTEX_MAX_STREAMS as usize];
+    for (a, st) in vaddrs.iter_mut().zip(&s.streams[..nstreams]) {
+        *a = st.address;
+    }
+    let vaddrs = &vaddrs[..nstreams];
+    let mut vlayout =
+        if once { b.vtx_layouts.iter().position(|v| v.holds(&vhead, &s.streams[..nstreams])) } else { None };
+    if vlayout.is_none() {
+        // SAFETY: vdata/vcode have the sizes the generator documents for up
+        // to PVR_PDS_VERTEX_MAX_STREAMS streams plus the id DOUTWs and the
+        // base; nstreams <= num_attribs <= that.
+        if unsafe {
+            pvr_pds_render_vertex_program_ids_base(
+                u64::from(vhead[0]),
+                vhead[1],
+                s.streams.as_ptr(),
+                nstreams as u32,
+                0,
+                vhead[2],
+                vhead[3],
+                vhead[4],
+                s.vdata.as_mut_ptr(),
+                s.vcode.as_mut_ptr(),
+                &mut vinfo,
+            )
+        } != 0
+        {
+            glog_once!(
+                "yakogl/pvr: draw refused: the vertex fetch program was refused ({} streams, {} temps)",
+                nstreams,
+                vs.temps
+            );
+            return -EINVAL;
+        }
+        if once && vertex_program_patchable(&vinfo, nstreams) {
+            let slot = usize::from(b.vtx_layout_next) % VTX_LAYOUT_SLOTS;
+            let v = &mut b.vtx_layouts[slot];
+            *v = VtxLayout { used: true, head: vhead, info: vinfo, ..VtxLayout::ZERO };
+            for (l, st) in v.streams.iter_mut().zip(&s.streams[..nstreams]) {
+                *l = stream_layout(st);
+            }
+            v.addrs[..nstreams].copy_from_slice(vaddrs);
+            let (nd, nc) = (vinfo.data_size_dw as usize, vinfo.code_size_dw as usize);
+            v.data[..nd].copy_from_slice(&s.vdata[..nd]);
+            v.code[..nc].copy_from_slice(&s.vcode[..nc]);
+            b.vtx_layout_next = ((slot + 1) % VTX_LAYOUT_SLOTS) as u8;
+            vlayout = Some(slot);
+        }
+    }
+    /* a kept program: its data words with this draw's addresses, and its
+     * code unless the frame has it already */
+    let mut put_vcode = true;
+    if let Some(i) = vlayout {
+        let v = &b.vtx_layouts[i];
+        vinfo = v.info;
+        let (nd, nc) = (vinfo.data_size_dw as usize, vinfo.code_size_dw as usize);
+        s.vdata[..nd].copy_from_slice(&v.data[..nd]);
+        patch_vertex_addresses(&mut s.vdata[..nd], &vinfo, &v.addrs[..nstreams], vaddrs);
+        if v.code_end != 0 {
+            v_pds_code = v.code_off;
+            put_vcode = false;
+        } else {
+            s.vcode[..nc].copy_from_slice(&v.code[..nc]);
+        }
     }
     let vdata = &s.vdata[..(vinfo.data_size_dw as usize).min(VDATA_DWORDS)];
     let vcode = &s.vcode[..(vinfo.code_size_dw as usize).min(VCODE_DWORDS)];
@@ -10386,20 +10560,21 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         }
     }
     rc = pds_put(b, vdata, &mut v_pds_data);
-    if rc == 0 {
+    if rc == 0 && put_vcode {
         rc = pds_put(b, vcode, &mut v_pds_code);
     }
     if rc != 0 {
         return rc;
     }
+    if let (Some(i), true) = (vlayout, put_vcode) {
+        let end = pds_end_of(b, v_pds_code, vcode.len());
+        let v = &mut b.vtx_layouts[i];
+        (v.code_off, v.code_end) = (v_pds_code, end);
+    }
     clock.lap(Step::BackVertex);
 
     /* The kick-USC and coefficient programs depend on the fragment program
-     * and the sample rate, not on the draw: a frame generates each once and
-     * its later draws point at it (docs/notes/pvr-draw-pds.md). The bring-up
-     * dump generates every draw's, to print its words. */
-    let once = !(PDS_ONCE_OFF.load(core::sync::atomic::Ordering::Relaxed)
-        || (b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0));
+     * and the sample rate, not on the draw (`once` above). */
 
     /* ---- fragment kick-USC PDS: [data(8) | code(1)] contiguous ---- */
     let mut k_prog = [0u32; 9];

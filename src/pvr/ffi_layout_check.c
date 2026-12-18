@@ -157,13 +157,15 @@ _Static_assert(offsetof(struct pvr_vdm_field_refusal, max) == 16, "pvr_vdm_field
 _Static_assert(offsetof(struct pvr_vdm_field_refusal, unit_bytes) == 20, "pvr_vdm_field_refusal.unit_bytes");
 _Static_assert(PVR_VDM_FIELD_REFUSED == -1, "PVR_VDM_FIELD_REFUSED");
 
-_Static_assert(sizeof(struct pvr_pds_render_vertex_info) == 24, "struct pvr_pds_render_vertex_info");
+_Static_assert(sizeof(struct pvr_pds_render_vertex_info) == 60, "struct pvr_pds_render_vertex_info");
 _Static_assert(offsetof(struct pvr_pds_render_vertex_info, data_size_dw) == 0, "pvr_pds_render_vertex_info.data_size_dw");
 _Static_assert(offsetof(struct pvr_pds_render_vertex_info, code_size_dw) == 4, "pvr_pds_render_vertex_info.code_size_dw");
 _Static_assert(offsetof(struct pvr_pds_render_vertex_info, temps_used) == 8, "pvr_pds_render_vertex_info.temps_used");
 _Static_assert(offsetof(struct pvr_pds_render_vertex_info, vdm_pds_data_size_units) == 12, "pvr_pds_render_vertex_info.vdm_pds_data_size_units");
 _Static_assert(offsetof(struct pvr_pds_render_vertex_info, vdm_pds_temp_size_units) == 16, "pvr_pds_render_vertex_info.vdm_pds_temp_size_units");
 _Static_assert(offsetof(struct pvr_pds_render_vertex_info, vdm_usc_unified_size_units) == 20, "pvr_pds_render_vertex_info.vdm_usc_unified_size_units");
+_Static_assert(offsetof(struct pvr_pds_render_vertex_info, stream_addr_count) == 24, "pvr_pds_render_vertex_info.stream_addr_count");
+_Static_assert(offsetof(struct pvr_pds_render_vertex_info, stream_addr_dw) == 28, "pvr_pds_render_vertex_info.stream_addr_dw");
 
 _Static_assert(sizeof(struct pvr_pds_render_kick_usc_info) == 12, "struct pvr_pds_render_kick_usc_info");
 _Static_assert(offsetof(struct pvr_pds_render_kick_usc_info, data_size_dw) == 0, "pvr_pds_render_kick_usc_info.data_size_dw");

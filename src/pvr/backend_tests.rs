@@ -58,6 +58,9 @@ struct GenLog {
     /// vertex program built last before it (a draw that failed after
     /// building its program, and was retried, left one more there).
     list_streams: Vec<usize>,
+    /// Each VDM state block's vertex-fetch program (data, code) offsets:
+    /// what a draw points at.
+    vtx_pds: Vec<(u32, u32)>,
     /// Per common-store DMA program: (source address, dwords, dest_offset).
     dma_kicks: Vec<Vec<(u64, u32, u32)>>,
     /// Per common-store DMA program, per kick: the dwords at its source
@@ -88,6 +91,11 @@ struct GenLog {
     /// The ISP scissor word builder refuses (a coordinate past 16 bits)
     /// while this is set.
     refuse_scissor: bool,
+    /// The fake vertex-fetch generator names each stream's address word
+    /// (`PvrPdsRenderVertexInfo::stream_addr_dw`) while this is set, so the
+    /// back end keeps its programs by layout; without it a draw generates
+    /// its own, and `streams` holds each draw's streams.
+    patchable_vertex: bool,
 }
 
 static GEN: Mutex<Option<GenLog>> = Mutex::new(None);
@@ -242,6 +250,7 @@ unsafe extern "C" fn pvr_vdm_emit_vdm_state(
         return PVR_VDM_FIELD_REFUSED;
     }
     let v = unsafe { *vs };
+    with_gen(|g| g.vtx_pds.push((v.vs_pds_data_offset, v.vs_pds_code_offset)));
     let w = [W_VDM_STATE, v.vs_pds_data_offset, v.vs_pds_code_offset, v.vs_output_size_bytes, v.vs_input_size_bytes];
     unsafe { core::ptr::copy_nonoverlapping(w.as_ptr(), dw, 5) };
     5
@@ -377,8 +386,12 @@ unsafe extern "C" fn pvr_pds_render_vertex_program_ids_base(
             let w = [s.address as u32, (s.address >> 32) as u32, s.stride, s.dma_size, s.dst_reg, s.per_instance, 0, 0];
             core::ptr::copy_nonoverlapping(w.as_ptr(), data_out.add(8 * i), 8);
         }
+        /* a test of kept programs tells the layouts' code apart by the
+         * first stream's stride (the others' words stay as recorded) */
+        let patchable = with_gen(|g| g.patchable_vertex);
+        let stride0 = if patchable { st.first().map_or(0, |s| s.stride) } else { 0 };
         for i in 0..n + 2 {
-            *code_out.add(i) = 0x7C00_0000 | i as u32;
+            *code_out.add(i) = 0x7C00_0000 | stride0 << 8 | i as u32;
         }
         *info = PvrPdsRenderVertexInfo {
             data_size_dw: 8 * n as u32,
@@ -386,6 +399,14 @@ unsafe extern "C" fn pvr_pds_render_vertex_program_ids_base(
             temps_used: 1,
             ..Default::default()
         };
+        /* each stream's address is its first two words: patchable, when a
+         * test asks (the others count one program a draw) */
+        if patchable {
+            (*info).stream_addr_count = n as u32;
+            for i in 0..n {
+                (*info).stream_addr_dw[i] = 8 * i as u16;
+            }
+        }
     }
     with_gen(|g| {
         g.streams.push(st);
@@ -6023,6 +6044,201 @@ fn a_failed_draws_kick_program_is_not_reused() {
     let usc = |x: &GlesDraw| heap_off_of(x.fs_usc_gpu);
     assert_eq!(kick_words_at(&rig, offs[1]).0, usc(&third));
     assert_eq!(kick_words_at(&rig, offs[2]).0, usc(&other), "the failed draw's program, generated again");
+    assert!(rig.kicks().is_empty(), "one frame");
+}
+
+/// `n` dwords of the PDS heap at offset `off`.
+fn pds_words_at(rig: &Rig, off: u32, n: usize) -> Vec<u32> {
+    (0..n).map(|k| rig.gpu_u32(HEAP_PDS_BASE + u64::from(off) + 4 * k as u64)).collect()
+}
+
+/// The words the fake generator gives for `streams` (data, code): what a
+/// draw of them generating its own program would put.
+fn fresh_vertex_program(streams: &[PvrPdsVertexStream]) -> (Vec<u32>, Vec<u32>) {
+    let (mut data, mut code) = ([0u32; 256], [0u32; 64]);
+    let mut info = PvrPdsRenderVertexInfo::default();
+    // SAFETY: the fake writes 8 data and one code dword a stream, + 2.
+    let rc = unsafe {
+        pvr_pds_render_vertex_program_ids_base(
+            0,
+            0,
+            streams.as_ptr(),
+            streams.len() as u32,
+            0,
+            PVR_PDS_NO_ID_REG,
+            PVR_PDS_NO_ID_REG,
+            0,
+            data.as_mut_ptr(),
+            code.as_mut_ptr(),
+            &mut info,
+        )
+    };
+    assert_eq!(rc, 0);
+    with_gen(|g| {
+        g.streams.pop();
+        g.vbases.pop();
+    });
+    (data[..info.data_size_dw as usize].to_vec(), code[..info.code_size_dw as usize].to_vec())
+}
+
+fn vertex_patches() -> u32 {
+    VTX_PATCHES.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// A vertex-fetch program is generated once per layout (the vertex program
+/// and every stream but its address) and kept: 12 draws of one layout from
+/// 12 buffers generate it once, put its code once a frame, and patch the
+/// data segment 12 times; each draw's data words are those a program
+/// generated for its own buffer would have. The next frame puts the code
+/// again without generating. Another stride is another layout.
+///
+/// Revert check: generate the program at every draw and the first count is
+/// 12, not 1.
+#[test]
+fn a_vertex_fetch_program_is_generated_once_a_layout_and_patched_per_draw() {
+    let rig = Rig::new();
+    with_gen(|g| g.patchable_vertex = true);
+    let d = rig.draw(3);
+    let more = GlesDraw { do_clear: false, ..d };
+    let draws: Vec<GlesDraw> = (0..12u64)
+        .map(|i| {
+            let mut x = if i == 0 { d } else { more };
+            x.attribs[0].buffer_gpu += 0x1_0000 * i;
+            x
+        })
+        .collect();
+    let p0 = vertex_patches();
+    for x in &draws {
+        assert_eq!(draw(x), 0);
+    }
+    assert!(rig.kicks().is_empty(), "one frame");
+    let generated = rig.streams();
+    assert_eq!(generated.len(), 1, "generated once");
+    assert_eq!(vertex_patches() - p0, 12, "patched at every draw");
+    let vtx = with_gen(|g| g.vtx_pds.clone());
+    assert_eq!(vtx.len(), 12);
+    let layout = generated[0][0];
+    for (i, (x, &(data, code))) in draws.iter().zip(&vtx).enumerate() {
+        let st = PvrPdsVertexStream { address: x.attribs[0].buffer_gpu + u64::from(x.attribs[0].offset), ..layout };
+        let (want_data, want_code) = fresh_vertex_program(&[st]);
+        assert_eq!(pds_words_at(&rig, data, want_data.len()), want_data, "draw {i}: the data of its own buffer");
+        assert_eq!(pds_words_at(&rig, code, want_code.len()), want_code, "draw {i}");
+        assert_eq!(code, vtx[0].1, "draw {i}: the frame's one copy of the code");
+    }
+
+    /* the next frame: the code is put again, nothing is generated */
+    assert_eq!(pvr_backend_flush(), 0);
+    let next = GlesDraw { do_clear: true, ..draws[5] };
+    assert_eq!(draw(&next), 0);
+    assert_eq!(rig.streams().len(), 1, "kept across frames");
+    let (_, code) = *with_gen(|g| g.vtx_pds.clone()).last().unwrap();
+    let st = PvrPdsVertexStream { address: next.attribs[0].buffer_gpu + u64::from(next.attribs[0].offset), ..layout };
+    let want_code = fresh_vertex_program(&[st]).1;
+    assert_eq!(pds_words_at(&rig, code, want_code.len()), want_code);
+
+    /* another stride: another layout */
+    let mut other = GlesDraw { do_clear: false, ..next };
+    other.attribs[0].stride += 4;
+    assert_eq!(draw(&other), 0);
+    assert_eq!(rig.streams().len(), 2);
+}
+
+/// The real generator's words (tests/pvr_vertex_pds_patch.c, built here
+/// with the driver's C and Mesa's PDS generator): for 544 programs of the
+/// sweep, the data of a program generated for one set of stream addresses,
+/// patched by [`patch_vertex_addresses`] to another set, equals the data
+/// generated for that set, and the code and info do not depend on the
+/// addresses. Every program names its streams' address words.
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn a_patched_vertex_program_equals_a_fresh_one() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root.to_str().unwrap();
+    let mesa = "third_party/mesa-26.2.1";
+    let img = format!("{mesa}/src/imagination");
+    let dirs = [
+        "driver/src".to_string(),
+        "driver/compat".to_string(),
+        "driver/src/pvr/generated".to_string(),
+        format!("{mesa}/include"),
+        format!("{mesa}/src"),
+        img.clone(),
+        format!("{img}/include"),
+        format!("{img}/common"),
+        format!("{img}/vulkan"),
+        format!("{img}/vulkan/pds"),
+        format!("{img}/vulkan/pds/pvr_pds_programs"),
+    ];
+    let dir = std::env::temp_dir().join(format!("yakogl-vtxpatch-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("vtx_patch");
+    let cc = std::process::Command::new("cc")
+        .args(["-std=c11", "-O1"])
+        .args(dirs.iter().map(|d| format!("-I{root}/{d}")))
+        .arg(format!("{root}/tests/pvr_vertex_pds_patch.c"))
+        .arg(format!("{root}/driver/src/pvr_pds_render_gen.c"))
+        .arg(format!("{root}/driver/compat/pvr_mesa_pds.c"))
+        .arg("-o")
+        .arg(&exe)
+        .output()
+        .expect("cc");
+    assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
+    let out = std::process::Command::new(&exe).output().expect("vtx_patch");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut programs = 0;
+    for line in text.lines() {
+        let field =
+            |k: &str| line.split(' ').find_map(|f| f.strip_prefix(k)).unwrap_or_else(|| panic!("{k} in {line}"));
+        let hex = |k: &str| -> Vec<u64> {
+            field(k).split(',').filter(|v| !v.is_empty()).map(|v| u64::from_str_radix(v, 16).unwrap()).collect()
+        };
+        let n: usize = field("n=").parse().unwrap();
+        assert_eq!(field("count=").parse::<usize>().unwrap(), n, "every stream named: {line}");
+        assert_eq!(field("same="), "1", "the addresses are in the data only: {line}");
+        let mut info = PvrPdsRenderVertexInfo { stream_addr_count: n as u32, ..Default::default() };
+        for (d, v) in info.stream_addr_dw.iter_mut().zip(hex("dw=")) {
+            *d = v as u16;
+        }
+        let mut data: Vec<u32> = hex("tmpl=").into_iter().map(|w| w as u32).collect();
+        info.data_size_dw = data.len() as u32;
+        assert!(vertex_program_patchable(&info, n), "{line}");
+        patch_vertex_addresses(&mut data, &info, &hex("a="), &hex("b="));
+        let fresh: Vec<u32> = hex("fresh=").into_iter().map(|w| w as u32).collect();
+        assert_eq!(data, fresh, "{line}");
+        programs += 1;
+    }
+    assert_eq!(programs, 544, "{text}");
+}
+
+/// A draw that fails after putting a kept program's code gives the bytes
+/// back, and the frame forgets the code with them: the next draw of that
+/// layout puts its code again instead of pointing at what another program
+/// put there. The kept words themselves stay (nothing is generated again).
+#[test]
+fn a_failed_draws_vertex_fetch_code_is_put_again() {
+    let rig = Rig::new();
+    with_gen(|g| g.patchable_vertex = true);
+    let d = rig.draw(3);
+    let more = GlesDraw { do_clear: false, ..d };
+    let mut other = more;
+    other.attribs[0].stride += 4;
+    let mut third = more;
+    third.attribs[0].stride += 8;
+    assert_eq!(draw(&d), 0);
+    with_gen(|g| g.refuse_ppp_block = true);
+    assert_eq!(draw(&other), -E2BIG);
+    with_gen(|g| g.refuse_ppp_block = false);
+    assert_eq!(draw(&third), 0);
+    assert_eq!(draw(&other), 0);
+    assert_eq!(rig.streams().len(), 3, "each layout generated once");
+    let vtx = with_gen(|g| g.vtx_pds.clone());
+    assert_eq!(vtx.len(), 3);
+    let streams = rig.streams();
+    let code_of = |i: usize| fresh_vertex_program(&streams[i]).1;
+    assert_eq!(pds_words_at(&rig, vtx[1].1, code_of(2).len()), code_of(2));
+    assert_eq!(pds_words_at(&rig, vtx[2].1, code_of(1).len()), code_of(1), "the failed draw's code, put again");
     assert!(rig.kicks().is_empty(), "one frame");
 }
 
