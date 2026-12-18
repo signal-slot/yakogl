@@ -112,6 +112,20 @@ static void km_busy_wait_us(void *ctx, uint32_t us)
 	k_busy_wait(us);
 }
 
+/* gpu::pvr::km::YdPvrKm::wait_irq_us: the interrupt wait of pvr_bringup.c
+ * with CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT; without it the crate never calls
+ * this (its feature pvr-irq-wait is off) and it answers -ENOTSUP. */
+static int32_t km_wait_irq_us(void *ctx, uint32_t us)
+{
+	ARG_UNUSED(ctx);
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT
+	return pvr_irq_wait_us(us);
+#else
+	ARG_UNUSED(us);
+	return -ENOTSUP;
+#endif
+}
+
 /* A line from the Rust side, into this driver's log module. Lines are at most
  * 400 bytes (gpu::pvr::km::KM_LINE_MAX); the logger may defer formatting, so
  * the text goes in as a "%s" of a terminated copy. */
@@ -148,6 +162,7 @@ static const struct yd_pvr_km_ops g_km_ops = {
 	.fence = km_fence,
 	.busy_wait_us = km_busy_wait_us,
 	.log = km_log,
+	.wait_irq_us = km_wait_irq_us,
 };
 
 /* Grows of grow_pages each that every growable freelist can serve before it
