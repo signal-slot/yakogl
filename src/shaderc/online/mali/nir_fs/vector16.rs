@@ -468,7 +468,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                 return Err(MaliError::LoopMediump);
             };
             f.origin[id as usize] = f.origin[a];
-            if pos + 1 <= k {
+            if pos < k {
                 k += 1;
             }
             for nd in f.nir.nodes[..f.nir.n].iter_mut().filter(|nd| lone(nd)) {
