@@ -5,6 +5,9 @@
 
 use super::*;
 
+#[path = "cmp_int.rs"]
+mod cmp_int;
+
 /// The arms of [`walk_instr`] for float compares, fneg, fabs, rounding,
 /// derivatives, ffma, frcp, fmax and fmin, in their order: `None` when none
 /// takes the instruction.
@@ -25,6 +28,9 @@ pub(super) fn instr_float(
     match *op {
         ir::Op::Alu(a @ (AluOp::Flt | AluOp::Fle | AluOp::Feq), s) => {
             let w = width_of(m, ir::ValueId(id.0));
+            if let Some(o) = cmp_int::false_lane(f, m, id, a, &s, vals) {
+                return Ok(Some(o));
+            }
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 /* a compare of a highp varying's lanes ([`Fs::hp_lane`]),
                  * every other operand a constant: lower_precision leaves
