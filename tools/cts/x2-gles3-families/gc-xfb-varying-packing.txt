@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-xfb-varying-packing: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: Vivante vertex shader refused at compile: Abi(LoadBalancingTempsUnmeasured) for 14-15 outputs, temps 17 over temps_max 16 (src/shaderc/online/abi.rs vs_load_balancing), host fails the same way (cause id gc-xfb-varying-packing of tools/cts/imx8mp-gles3-causes.tsv; measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
+# Fixed: fixed by "shaderc gc7000: vertex shaders with 10-16 outputs are no longer refused by the load-balancing temps ceiling" (the 15-output shaders compile and link on the host; host test es3_vs_outputs_gc, docs/notes/gc-vs-load-balancing.md); awaits an X2 rerun
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3

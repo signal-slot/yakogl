@@ -242,6 +242,16 @@ fn vs_load_balancing(stage: u32, num_out: u8, temps: u16) -> Result<u32, AbiErro
         4 | 5 => 16,
         6 | 7 => 16,
         9 => 18,
+        /* 10..16 outputs: no blob measured these bands, and a flat 16 is
+         * fewer registers than such a shader needs to hold its outputs and
+         * position (15 outputs: 17), so it refused every dEQP-GLES3
+         * transform_feedback shader with 15 outputs, whatever it did. They
+         * take the ceiling of band 9, the nearest band a blob measured: 18
+         * holds 16 outputs, position and a working register, and stays
+         * under the lowest count ever seen to hang (27, band 2|3). Unprobed
+         * in these bands, like 4..9; the X2 rerun of the transform_feedback
+         * images probes it (docs/notes/gc-vs-load-balancing.md). */
+        10..=16 => 18,
         /* No blob measured this band, so there is no ceiling for it. Take the
          * most conservative one that was measured rather than let a band the
          * formula newly enables through unguarded. */

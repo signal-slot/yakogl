@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-vs-outputs-14: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: GC7000UL vertex shaders with 14 or more outputs (10 or more for triangles) give wrong results; the host compiles, links and captures them, so the Fail is in the GPU draw, suspected abi.rs vs_load_balancing / VS output map (src/shaderc/online/abi.rs, docs/notes/imx8mp-draw-state.md) (cause id gc-vs-outputs-14 of tools/cts/imx8mp-gles3-causes.tsv; measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
+# Fixed: fixed by "shaderc gc7000: vertex shaders with 10-16 outputs are no longer refused by the load-balancing temps ceiling" (compile side only: 15 and 16 outputs are no longer refused at compile; the wrong draws of the shaders that already compiled (14 outputs, 10 or more for triangles) are not addressed by it; host test es3_vs_outputs_gc, docs/notes/gc-vs-load-balancing.md); awaits an X2 rerun
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.transform_feedback.array.interleaved.points.highp_mat4
