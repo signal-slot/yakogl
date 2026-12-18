@@ -34,6 +34,7 @@ fn record(stage: u32, varyings: &[VaryingSlot]) -> MaliShader<'_> {
         can_discard: false,
         ubo: &[],
         undef_inputs: false,
+        forms_at_link: false,
         program: 0,
         awaits_program: None,
     }

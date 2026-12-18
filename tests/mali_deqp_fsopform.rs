@@ -16,6 +16,11 @@
 //! `.nir.sha` by `tools/mali/nir_refs.sh`. The G310's words are the G610's
 //! (`docs/notes/mali-g310-vs-g610.md`).
 //!
+//! Plan #494 (item fix-fsopform-admit, step FO1) adds `mb_cond4`,
+//! `mb_cond4_combined` and `ob_cond40_combined`: programs of the set
+//! `tools/cts/deqp-es2-programs.sh` extracted at da11eb6, drawn the same
+//! way.
+//!
 //! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
 //! `deqp_fsopform_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
@@ -49,7 +54,46 @@ const LOWERED: &[&str] = &[
      * matrices folded at fp16, each product and sum rounded (nir_fs.rs
      * `walk_nodes`' `Ffma` arm of three constants). */
     "ob_matmul_const_mat4",
+    /* Plan #494 fix-fsopform-admit, step FO1: admission only
+     * (nir_fs/admitted.rs `drawn_forms`). The gate takes the operand forms
+     * whose pair graph the walk already draws with Mesa's words: a lane
+     * beside a constant first in a sum that is a colour word (`Mk@AddA`),
+     * second in such a product (`Mk@MulB`, the reciprocals' `vec2` of
+     * `float / vecN` too), under the fneg of a fused product's first
+     * factor (`Mk@NegSrc`), and a lane alone first in a sum with a swapped
+     * pair (`Splat@AddA`). */
+    "ma_inter_25",
+    "ma_rnd_expr3",
+    "mb_cond4",
+    "mb_div_float_vec3",
+    "mb_div_float_vec4",
+    "ns_rnd_expr64",
+    "sa_add_float_vec4",
+    /* The same step: the gate's refusal of a shader alone waits for the
+     * link, where the gate reads the graph the vertex shader's constant
+     * lanes are folded into (mod.rs `compile_fs_for_vs`). */
+    "ob_cond40_combined",
 ];
+
+/// The references measured to differ from Mesa with the gate open, which
+/// step FO1 must leave refused with the operand-form text: the steps after
+/// it own them (FO2 and later, docs/notes/mali-fsopform-lowering.md). A
+/// step that lowers one moves it to [`LOWERED`].
+const STAYS_REFUSED: &[&str] = &[
+    "ma_inter_95",
+    "ma_rnd_swz0",
+    "mafma_rnd_exp9",
+    "maob_rnd_cond40",
+    "maob_rnd_expr1",
+    "mb_cond4_combined",
+    "mbf_mix_vec3",
+    "mbf_rnd_expr51",
+    "nf_rnd_expr40",
+    "ob_rnd_expr0",
+];
+
+/// What every `MaliError::FsOperandForm` refusal says.
+const OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws";
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &["two_rnd_tex112"];
@@ -72,6 +116,8 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("mafma_rnd_exp9", 14),
     ("maob_rnd_cond40", 11),
     ("maob_rnd_expr1", 14),
+    ("mb_cond4", 12),
+    ("mb_cond4_combined", 9),
     ("mb_div_float_vec3", 19),
     ("mb_div_float_vec4", 21),
     ("mb_inter_45", 9),
@@ -84,6 +130,7 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("ns_matsub_const_mat3", 14),
     ("ns_rnd_expr64", 15),
     ("ob_matadd_highp_mat3", 24),
+    ("ob_cond40_combined", 7),
     ("ob_matmul_const_mat4", 7),
     ("ob_rnd_expr0", 9),
     ("sa_add_float_vec4", 15),
@@ -184,10 +231,10 @@ fn if_inter_21() {
 }
 
 /// `fragment_ops.interaction.basic_shader.25`: production `Mk@AddA`: a
-/// `vec2` of halves of two words first in a sum; byte-equal with the gate
-/// off. Shape MA, step FO1 (`nir_fs.rs:15454`).
+/// `vec2` of halves of two words first in a sum, the sum a colour word and
+/// its other operand a uniform's pair: admitted by step FO1
+/// (`drawn_forms`). Shape MA.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ma_inter_25() {
     assert_matches("ma_inter_25");
 }
@@ -201,10 +248,10 @@ fn ma_inter_95() {
     assert_matches("ma_inter_95");
 }
 
-/// `shaders.random.basic_expression.fragment.3`: production `Mk@AddA`; byte-
-/// equal with the gate off. Shape MA, step FO1 (`nir_fs.rs:15454`).
+/// `shaders.random.basic_expression.fragment.3`: production `Mk@AddA`, the
+/// sum a colour word and its other operand a negated varying pair: admitted
+/// by step FO1 (`drawn_forms`). Shape MA.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ma_rnd_expr3() {
     assert_matches("ma_rnd_expr3");
 }
@@ -245,21 +292,41 @@ fn maob_rnd_expr1() {
     assert_matches("maob_rnd_expr1");
 }
 
-/// `shaders.operator.binary_operator.div.mediump_float_vec3_fragment`:
-/// `float / vec3`: production `Mk@MulB` (the reciprocals' `vec2` second in
-/// the product); byte-equal with the gate off. Shape MB, step FO1
-/// (`nir_fs.rs:15454`).
+/// `shaders.random.conditionals.fragment.4`: `a * vec4(e, -1, d + c, b -
+/// 4.5)`: production `Mk@MulB`, the varying lane `e` then the constant -1.0
+/// second in the product of a colour word, the first factor the varying
+/// `a`'s pair in order (`MKVEC.v2i16 r0, r0^.h0, u2.w0.h0`, `FMA.v2f16 r0,
+/// r1^, r0^, 0x0.neg`): admitted by step FO1 (`drawn_forms`). Shape MB.
+#[test]
+fn mb_cond4() {
+    assert_matches("mb_cond4");
+}
+
+/// `shaders.random.conditionals.combined.4`: [`mb_cond4`]'s fragment source
+/// beside a vertex shader that stores `e = float(l) * -0.25` of a false
+/// `l`, a constant the link folds in. Mesa's is 0.0 (`MOV`-free: the pair
+/// `(0.0, -1.0)` is FAU word `bc000000`), ours -0.0 (`bc008000`). The
+/// shader's own graph is one step FO1 admits, so the link refuses the
+/// negative zero the fold made ([`a_negative_zero_folded_at_the_link_is_refused`]).
 #[test]
 #[ignore = "refused as a gap; checked by contract"]
+fn mb_cond4_combined() {
+    assert_matches("mb_cond4_combined");
+}
+
+/// `shaders.operator.binary_operator.div.mediump_float_vec3_fragment`:
+/// `float / vec3`: production `Mk@MulB` (the reciprocals' `vec2` second in
+/// the product with the lane alone): admitted by step FO1 (`drawn_forms`).
+/// Shape MB.
+#[test]
 fn mb_div_float_vec3() {
     assert_matches("mb_div_float_vec3");
 }
 
 /// `shaders.operator.binary_operator.div.mediump_float_vec4_fragment`:
-/// `float / vec4`: production `Mk@MulB`; byte-equal with the gate off. Shape
-/// MB, step FO1 (`nir_fs.rs:15454`).
+/// `float / vec4`: production `Mk@MulB`, admitted by step FO1
+/// (`drawn_forms`). Shape MB.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mb_div_float_vec4() {
     assert_matches("mb_div_float_vec4");
 }
@@ -336,10 +403,10 @@ fn ns_matsub_const_mat3() {
     assert_matches("ns_matsub_const_mat3");
 }
 
-/// `shaders.random.basic_expression.fragment.64`: production `Mk@NegSrc`;
-/// byte-equal with the gate off. Shape NS, step FO1 (`nir_fs.rs:15454`).
+/// `shaders.random.basic_expression.fragment.64`: production `Mk@NegSrc`,
+/// the fneg the first factor of a colour word's fused product: admitted by
+/// step FO1 (`drawn_forms`). Shape NS.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ns_rnd_expr64() {
     assert_matches("ns_rnd_expr64");
 }
@@ -351,6 +418,18 @@ fn ns_rnd_expr64() {
 #[ignore = "refused as a gap; checked by contract"]
 fn ob_matadd_highp_mat3() {
     assert_matches("ob_matadd_highp_mat3");
+}
+
+/// `shaders.random.conditionals.combined.40`: the fragment source of
+/// [`maob_rnd_cond40`] (`fragment.40`: `Mk@AddA`, `Op@AddB`, refused)
+/// beside a vertex shader that stores both varyings as constants. The link
+/// folds the colour to a constant (`MOV.i32.discard r0, 0x38000000`,
+/// `MOV.i32.wait r1, u2.w0`), which the gate admits: the shader's own
+/// refusal waited for the link ([`a_refused_form_waits_for_the_link`]).
+/// Shape OB.
+#[test]
+fn ob_cond40_combined() {
+    assert_matches("ob_cond40_combined");
 }
 
 /// `shaders.matrix.mul.const_mediump_mat4_mat4_fragment`: the product of two
@@ -373,10 +452,10 @@ fn ob_rnd_expr0() {
 }
 
 /// `shaders.operator.binary_operator.add.mediump_float_vec4_fragment`:
-/// `float + vec4`: production `Splat@AddA`; byte-equal with the gate off.
-/// Shape SA, step FO1 (`nir_fs.rs:15454`).
+/// `float + vec4`: production `Splat@AddA`, the other operand the varying's
+/// swapped pair in both colour words: admitted by step FO1 (`drawn_forms`).
+/// Shape SA.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn sa_add_float_vec4() {
     assert_matches("sa_add_float_vec4");
 }
@@ -459,4 +538,62 @@ fn references_parse() {
 #[test]
 fn contract() {
     mali_ref::assert_contract("deqp_fsopform_", LOWERED, DIFFERS);
+}
+
+/// The route of a reference's pair through glCompileShader and
+/// glLinkProgram.
+fn route_of(name: &str) -> mali_ref::Route {
+    let r = mali_ref::Reference::load(&format!("deqp_fsopform_{name}"));
+    mali_ref::route(&r.vs, &r.fs)
+}
+
+/// Step FO1 admits no program measured to differ: each of [`STAYS_REFUSED`]
+/// is refused with the operand-form text.
+#[test]
+fn differing_programs_stay_refused() {
+    let mut bad = Vec::new();
+    for name in STAYS_REFUSED {
+        match route_of(name).program {
+            Ok(_) => bad.push(format!("{name}: compiles")),
+            Err(r) if !r.log.contains(OPERAND_FORM) => bad.push(format!("{name}: refused otherwise: {}", r.log)),
+            Err(_) => {}
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The gate's refusal of a fragment shader alone waits for the link.
+/// `fragment.40` and `combined.40` share one fragment source, whose own
+/// graph the gate refuses: glCompileShader takes it in both, the link
+/// refuses `fragment.40` with the gate's text (its vertex shader stores no
+/// constant, so the graph is the shader's own), and `combined.40` links
+/// ([`ob_cond40_combined`]).
+#[test]
+fn a_refused_form_waits_for_the_link() {
+    let (alone, linked) = (
+        mali_ref::Reference::load("deqp_fsopform_maob_rnd_cond40"),
+        mali_ref::Reference::load("deqp_fsopform_ob_cond40_combined"),
+    );
+    assert_eq!(alone.fs, linked.fs, "the twins share the fragment source");
+    let r = route_of("maob_rnd_cond40");
+    assert!(r.fs.is_ok(), "glCompileShader of the fragment shader: {:?}", r.fs);
+    let e = r.program.err().expect("fragment.40 is refused");
+    assert_eq!(e.step, mali_ref::Step::VsLinked, "{}", e.log);
+    assert!(e.log.contains(OPERAND_FORM), "{}", e.log);
+    let r = route_of("ob_cond40_combined");
+    assert!(r.fs.is_ok(), "glCompileShader of the fragment shader: {:?}", r.fs);
+    assert!(r.program.is_ok(), "combined.40 links");
+}
+
+/// A program step FO1 lets through is refused at the link when the fold of
+/// the vertex shader's constant lanes leaves a negative zero in the colour:
+/// `combined.4` shares [`mb_cond4`]'s fragment source, which compiles
+/// alone, and its constant differs from Mesa's in the zero's sign.
+#[test]
+fn a_negative_zero_folded_at_the_link_is_refused() {
+    let r = route_of("mb_cond4_combined");
+    assert!(r.fs.is_ok(), "glCompileShader of the fragment shader: {:?}", r.fs);
+    let e = r.program.err().expect("combined.4 is refused");
+    assert_eq!(e.step, mali_ref::Step::VsLinked, "{}", e.log);
+    assert!(e.log.contains(OPERAND_FORM), "{}", e.log);
 }

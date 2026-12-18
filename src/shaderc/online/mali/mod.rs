@@ -234,6 +234,16 @@ pub struct MaliShader<'k> {
     /// this record is refused ([`program_reads`],
     /// [`MaliError::ControlFlowAtLink`]).
     pub undef_inputs: bool,
+    /// Fragment: the shader alone, refused at the operand-form gate
+    /// ([`MaliError::FsOperandForm`]), compiled with that gate open
+    /// ([`FsGate::Open`], [`compile_linked_blocks`]). The
+    /// record only answers glCompileShader. Mesa compiles a fragment shader
+    /// for its program alone, where the link has folded the vertex shader's
+    /// constant lanes into it, and the gate reads that graph: the link
+    /// compiles the program's fragment shader again with the lanes
+    /// ([`compile_fs_for_vs`]), and a link that would keep this record is
+    /// refused with the gate's own refusal ([`program_reads`]).
+    pub forms_at_link: bool,
     /// The program both stages were compiled for by the shader NIR path
     /// (snir/product.rs, feature `mali-shader-nir`): the same non-zero key
     /// in the program's two records, whose varying layout is in their
@@ -703,6 +713,34 @@ pub struct FsPrecision {
     /// at the tip too), so one it refuses is compiled under the rule before
     /// it ([`FsPrecision::of_explicit`]) and keeps that refusal.
     pub implicit_highp: bool,
+    /// How the operand-form gate reads this compile.
+    pub gate: FsGate,
+}
+
+/// How the operand-form gate of the fragment selection (nir_fs/selection.rs
+/// `select`, [`MaliError::FsOperandForm`]) reads a compile. The gate admits
+/// the forms the references draw (`ADMITTED` and the rules beside it) and
+/// the forms fsopform step FO1 found drawn with Mesa's words already
+/// (nir_fs/admitted.rs `drawn_forms`, docs/notes/mali-fsopform-lowering.md
+/// section 7).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum FsGate {
+    /// It refuses what it does not admit: every compile but the three
+    /// below.
+    #[default]
+    Closed,
+    /// It refuses nothing: the compile of a shader alone that the gate
+    /// refused, whose record only answers glCompileShader
+    /// ([`MaliShader::forms_at_link`]). Never a program's fragment shader.
+    Open,
+    /// The first compile of a program's fragment shader with its vertex
+    /// shader's constant lanes ([`compile_fs_for_vs`]): as `Closed`, and a
+    /// colour constant with a negative zero half is refused too.
+    Linked,
+    /// The shader alone without step FO1's forms: what
+    /// [`compile_fs_for_vs`] asks when `Linked` refused. The code is not
+    /// kept.
+    Own,
 }
 
 impl FsPrecision {
@@ -1192,6 +1230,7 @@ fn compile_stage<'s>(
         can_discard: false,
         ubo: &[],
         undef_inputs: false,
+        forms_at_link: false,
         program: 0,
         awaits_program: None,
     };
@@ -1993,6 +2032,22 @@ fn lower_source<'a>(
 /// Every other refusal stands, as does this one when the undefs do not
 /// lift it.
 ///
+/// A fragment shader alone refused at the operand-form gate
+/// ([`MaliError::FsOperandForm`], nir_fs/selection.rs) waits for the link
+/// in the same way: the gate reads the colour's graph, and the program's
+/// graph is the one the link has folded the vertex shader's constant lanes
+/// into (dEQP's shaders.random `combined` cases share their fragment source
+/// with a `fragment` twin whose vertex shader stores no constant: the
+/// twin's graph holds a form the gate refuses, the `combined` program's is
+/// drawn with Mesa's words, docs/notes/mali-fsopform-lowering.md section
+/// 7). Compiled again with the gate open, the record answers
+/// glCompileShader and is marked [`MaliShader::forms_at_link`]; the link
+/// compiles the program's fragment shader again under the gate
+/// ([`compile_fs_for_vs`], or this function with a zero list or a varying
+/// order), or refuses with the gate's refusal when the record would be the
+/// program's ([`program_reads`]). When the open gate does not lift the
+/// refusal, it stands.
+///
 /// With `mali-shader-nir`, a shader object's compile (no zero list, no
 /// variant key) the old path refuses is kept for the link when the shader
 /// NIR path may own the stage ([`awaiting_record`]).
@@ -2108,8 +2163,25 @@ pub fn compile_linked_blocks_old<'s>(
         (_, Some(o)) if stage == SHC_STAGE_FRAGMENT => Some(o),
         _ => return Err(refused(MaliError::BlendVariantNotLowered)),
     };
-    let compiled = compile_lowered(stage, glsl, l, order, link::FsConsts::NONE, false, scratch, keep);
+    let mark = scratch.used();
+    let compiled = compile_lowered(stage, glsl, l, order, link::FsConsts::NONE, false, FsGate::Closed, scratch, keep);
     match compiled {
+        /* the gate's refusal of a fragment shader alone waits for the link
+         * ([`compile_linked_blocks`]); another refusal with the gate open
+         * leaves the gate's standing */
+        Err(e)
+            if stage == SHC_STAGE_FRAGMENT
+                && order.is_none()
+                && zero.is_empty()
+                && e == refused(MaliError::FsOperandForm) =>
+        {
+            // SAFETY: nothing the refused compile made is referred to any
+            // more: the refusal is a value.
+            unsafe { scratch.reset_to(mark) };
+            let l = lower_source(stage, glsl, zero, scratch)?;
+            compile_lowered(stage, glsl, l, None, link::FsConsts::NONE, false, FsGate::Open, scratch, keep)
+                .map_err(|_| e)
+        }
         Err(e) if stage == SHC_STAGE_FRAGMENT && order.is_none() && e == refused(MaliError::ControlFlow) => {
             /* which refusal stands when the compile with undefs is refused
              * too ([`compile_linked_blocks`]):
@@ -2124,7 +2196,8 @@ pub fn compile_linked_blocks_old<'s>(
              *   `ControlFlow` stands */
             match fs_undef_inputs(glsl, zero, scratch) {
                 Ok(Some((l, consts))) => {
-                    let r = compile_lowered(stage, glsl, l, None, consts, zero.is_empty(), scratch, keep);
+                    let r =
+                        compile_lowered(stage, glsl, l, None, consts, zero.is_empty(), FsGate::Closed, scratch, keep);
                     r.map_err(|retry| if zero.is_empty() { e } else { retry })
                 }
                 _ => Err(e),
@@ -2161,7 +2234,8 @@ fn fs_undef_inputs<'s>(
 
 /// [`compile_linked_blocks`] past the front end: `consts` are the vertex
 /// shader's constant lanes a fragment shader takes ([`compile_fs_for_vs`]);
-/// `undef_inputs` marks the record ([`MaliShader::undef_inputs`]).
+/// `undef_inputs` marks the record ([`MaliShader::undef_inputs`]), as does
+/// an open `gate` ([`MaliShader::forms_at_link`]).
 #[allow(clippy::too_many_arguments)]
 fn compile_lowered<'s>(
     stage: u32,
@@ -2170,6 +2244,7 @@ fn compile_lowered<'s>(
     order: Option<link::VaryingOrder>,
     consts: link::FsConsts,
     undef_inputs: bool,
+    gate: FsGate,
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
@@ -2183,15 +2258,36 @@ fn compile_lowered<'s>(
     let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
     let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
     let decls = super::reflect::interface(scratch, st, src).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
+    let sc = stage_code(stage, src, &l.module, decls.uniforms, order, consts, gate, scratch).map_err(refused)?;
+    let info = MaliShader { undef_inputs, forms_at_link: gate == FsGate::Open, ..sc.info };
+    let sc = StageCode { info, ..sc };
+    let (sh, names) = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
+    let blocks = Blocks::of(&l.reflection).named(names);
+    Ok((sh, blocks))
+}
+
+/// The code of module `m` of source `src` ([`compile_lowered`]), with no
+/// record made.
+#[allow(clippy::too_many_arguments)]
+fn stage_code<'s>(
+    stage: u32,
+    src: &str,
+    m: &ir_mod::Module<'_>,
+    uniforms: &[super::reflect::UniformDecl<'_>],
+    order: Option<link::VaryingOrder>,
+    consts: link::FsConsts,
+    gate: FsGate,
+    scratch: &Arena<'s>,
+) -> Result<StageCode<'s>, MaliError> {
     let fs = if stage == SHC_STAGE_FRAGMENT {
-        FsPrecision { consts, ..FsPrecision::of(&l.module, src, scratch).map_err(refused)? }
+        FsPrecision { consts, gate, ..FsPrecision::of(m, src, scratch)? }
     } else {
         FsPrecision::default()
     };
-    let sc = match compile_module_on(&l.module, decls.uniforms, fs, None, &[], order, scratch) {
+    match compile_module_on(m, uniforms, fs, None, &[], order, scratch) {
         Err(_) if fs.implicit_highp => {
-            let fs = FsPrecision { consts, ..FsPrecision::of_explicit(&l.module, src, scratch).map_err(refused)? };
-            compile_module_on(&l.module, decls.uniforms, fs, None, &[], order, scratch)
+            let fs = FsPrecision { consts, gate, ..FsPrecision::of_explicit(m, src, scratch)? };
+            compile_module_on(m, uniforms, fs, None, &[], order, scratch)
         }
         /* a vertex shader refused for an `if` that only a varying's store
          * keeps (cfdead.rs): Mesa compiles a vertex shader for its program
@@ -2211,15 +2307,23 @@ fn compile_lowered<'s>(
          * first compile stops there before it reaches the rest
          * (tests.rs `a_refused_vertex_retry_reports_its_own_refusal`) */
         Err(MaliError::ControlFlow) if stage == SHC_STAGE_VERTEX => {
-            compile_module_on(&l.module, decls.uniforms, fs, Some(&[]), &[], order, scratch)
+            compile_module_on(m, uniforms, fs, Some(&[]), &[], order, scratch)
         }
         r => r,
     }
-    .map_err(refused)?;
-    let sc = StageCode { info: MaliShader { undef_inputs, ..sc.info }, ..sc };
-    let (sh, names) = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
-    let blocks = Blocks::of(&l.reflection).named(names);
-    Ok((sh, blocks))
+}
+
+/// Whether the operand-form gate refuses fragment shader `glsl` alone when
+/// step FO1's forms are left out ([`FsGate::Own`]): the shader is one that
+/// step lets through, at glCompileShader or by the wait for the link. No
+/// for a source the front end does not take here.
+fn own_forms_refused(glsl: &[u8], scratch: &Arena<'_>) -> bool {
+    let Ok(l) = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch) else { return false };
+    let Some(src) = core::str::from_utf8(glsl).ok().and_then(|src| scratch.alloc_str(src).ok()) else { return false };
+    let Ok(decls) = super::reflect::interface(scratch, super::sema::Stage::Fragment, src) else { return false };
+    let none = link::FsConsts::NONE;
+    let sc = stage_code(SHC_STAGE_FRAGMENT, src, &l.module, decls.uniforms, None, none, FsGate::Own, scratch);
+    matches!(sc, Err(MaliError::FsOperandForm))
 }
 
 /// A vertex shader whose active attributes take more locations than there
@@ -2374,14 +2478,44 @@ pub fn fs_constants(
 /// after Mesa's link, and the varyings it reads are laid out without them
 /// (the record's reads, compacted, are what [`compile_vs_for_reads`]
 /// builds the program's vertex shader for).
+///
+/// The operand-form gate reads the folded graph here, so this is where a
+/// shader whose own graph it refused ([`MaliShader::forms_at_link`]) is
+/// compiled or refused for good. One thing more is refused for a shader
+/// fsopform step FO1 lets through (at glCompileShader or by that wait): a
+/// colour constant with a negative zero half. The sign of a zero the fold
+/// makes of the link's lanes is not Mesa's in every case, in both
+/// directions (dEQP shaders.random conditionals.combined.4: the vertex
+/// shader's `float(false) * -0.25` is our -0.0 and Mesa's 0.0;
+/// scalar_conversion.combined.70: `0.0 * -1.0` is our 0.0 and Mesa's -0.0;
+/// docs/notes/mali-fsopform-lowering.md section 7), and before step FO1
+/// those programs never reached the link. A shader the gate admitted
+/// before FO1 keeps the program it had.
 pub fn compile_fs_for_vs<'s>(
     glsl: &[u8],
     consts: link::FsConsts,
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    let mark = scratch.used();
     let l = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch)?;
-    compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, false, scratch, keep)
+    let linked = compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, false, FsGate::Linked, scratch, keep);
+    if !matches!(&linked, Err(e) if *e == refused(MaliError::FsOperandForm)) {
+        return linked;
+    }
+    /* the gate refused the folded graph, or a negative zero in it
+     * ([`FsGate::Linked`]). The second stands only for a shader step FO1
+     * lets through: one the gate admitted before it keeps the program it
+     * had, negative zeros and all */
+    // SAFETY: nothing a refused compile made is referred to any more: the
+    // refusal is a value (here and below).
+    unsafe { scratch.reset_to(mark) };
+    if own_forms_refused(glsl, scratch) {
+        return linked;
+    }
+    unsafe { scratch.reset_to(mark) };
+    let l = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch)?;
+    compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, false, FsGate::Closed, scratch, keep)
 }
 
 /// A vertex shader for a program whose fragment shader reads `reads` (its
@@ -2461,9 +2595,17 @@ pub fn fragment_reads(r: &MaliShader<'_>) -> Result<ProgramReads, MaliError> {
 /// the vertex shader stores no lane the link folds into it, so it writes a
 /// varying the record took for an undef, and the fragment shader's own
 /// refusal stands.
+///
+/// A record compiled with the operand-form gate open
+/// ([`MaliShader::forms_at_link`]) is refused with the gate's refusal
+/// ([`MaliError::FsOperandForm`]) for the same reason: no lane of the
+/// vertex shader changes the graph the gate refused.
 pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) -> Result<ProgramReads, CompileError> {
     if r.undef_inputs {
         return Err(refused(MaliError::ControlFlowAtLink));
+    }
+    if r.forms_at_link {
+        return Err(refused(MaliError::FsOperandForm));
     }
     let mut out = fragment_reads(r).map_err(refused)?;
     let f = lower_source(SHC_STAGE_FRAGMENT, fs_glsl, &[], scratch)?;

@@ -537,6 +537,7 @@ pub(in crate::shaderc::online::mali) fn stage_code<'s>(stage: u32, code: &'s [u6
             can_discard: false,
             ubo: &[],
             undef_inputs: false,
+            forms_at_link: false,
             program: 0,
             awaits_program: None,
         },
