@@ -698,7 +698,7 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
      * floats after the application's uniforms, named as the struct's members
      * so a member access lowers like any uniform struct's. The GL core fills
      * them from glDepthRangef before each draw (`gl::draw`,
-     * fill_depth_range_uniforms). */
+     * write_depth_range_rows). */
     if mentions(ast, DEPTH_RANGE) {
         let fty = TypeSpec { base: BaseType::Float, precision: Precision::High, array_len: None, implicit_size: false };
         for m in DEPTH_RANGE_MEMBERS {
