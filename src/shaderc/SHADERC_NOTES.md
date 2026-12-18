@@ -361,10 +361,11 @@ What is still not covered, and why:
 - The limit is the promise, not the proof that each GPU can carry it:
   the GC7000 link (`link::by_register`) still gives every varying its own
   register, so it refuses more floats than its registers hold even when they
-  pack into fewer rows, and its code generator refuses a vertex shader with 16
-  outputs before any link (`Abi(LoadBalancingTempsUnmeasured)`, pinned by
-  `a_vertex_shader_with_sixteen_outputs_is_refused_by_the_gc7000_code_generator`,
-  so the grid-filling varying link tests run on the other GPUs only); and the
+  pack into fewer rows (its code generator takes 16 outputs, which the link
+  then refuses by the budget: `abi.rs` `vs_load_balancing`, bands 10..16,
+  `docs/notes/gc-vs-load-balancing.md`, pinned by
+  `a_vertex_shader_with_sixteen_outputs_compiles_on_the_gc7000_code_generator`;
+  the grid-filling varying link tests run on every GPU); and the
   PowerVR online vertex shader has room for a fixed number of output-write
   groups (`online/powervr/assemble.rs` `build_output_writes`), so eight vec4
   varyings each written from constants are refused at compile ("more
