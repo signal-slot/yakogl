@@ -616,9 +616,10 @@ CONSOLE_LINE = re.compile(r'^(?:(?:\d{2}:\d{2}:\d{2}|\d+(?:\.\d+)?)\s+)?deqp: (\
 
 def read_statuses(d):
     """{case: Status} of a slice directory: cases.tsv, then its consoles (the last line for a case wins).
-    A cases.tsv in the slice format (its header `case<TAB>status<TAB>value<TAB>detail`) is not a source:
-    tools/cts/slices.py cases wrote it from this record (the count table and these consoles), so reading it
-    back would count the same names twice."""
+    A cases.tsv in the slice format (its header `case<TAB>status<TAB>value<TAB>detail`) is the fallback: a
+    slice whose consoles are not in the tree (the 5b091df8 X2 slices keep only cases.tsv, meta and the tally)
+    has its per-case statuses nowhere else. The map is by case name, so a console line for the same case
+    (read after it) wins and nothing is counted twice."""
     out = {}
     tsv = os.path.join(d, 'cases.tsv')
     lines = open(tsv, errors='replace').read().splitlines() if os.path.isfile(tsv) else []
@@ -627,6 +628,10 @@ def read_statuses(d):
             f = l.rstrip('\n').split('\t')
             if len(f) >= 2 and f[1] in STATUSES and f[0].startswith('dEQP-'):
                 out[f[0]] = f[1]
+    else:
+        got = read_slice_cases(d)
+        if got is not None:
+            out.update(got[1])
     files = [os.path.join(d, n) for n in sorted(os.listdir(d)) if n.endswith('console.txt')]
     for n in sorted(os.listdir(d)):
         c = os.path.join(d, n, 'console.txt')

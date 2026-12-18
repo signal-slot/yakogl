@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# cases-only-slice: no console file in the slice, a slice-format cases.tsv (listed=all) with one NotSupported and one Fail
+case	status	value	detail
+dEQP-GLES3.a.0	Pass	-	
+dEQP-GLES3.a.1	NotSupported	-	
+dEQP-GLES3.a.2	Pass	-	
+dEQP-GLES3.a.3	Fail	-	
