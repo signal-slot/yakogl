@@ -96,7 +96,14 @@ static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
    if (num_streams > PVR_PDS_VERTEX_MAX_STREAMS || vs_temps > PVR_PDS_DOUTU_MAX_TEMPS)
       return -1;
 
-   memset(&program, 0, sizeof(program));
+   /* Zero the fields before the streams and the streams the draw uses, not
+    * the whole struct: Mesa's generator reads streams[0, num_streams) only
+    * (pvr_pds.c, pvr_pds_vertex_shader). The struct has 32 stream slots,
+    * about 14 KB, which this zeroed at every draw, with the 2 KB staging
+    * below: half the A53's data cache (issue #29264). */
+   memset(&program, 0,
+          offsetof(struct pvr_pds_vertex_shader_program, streams) +
+             num_streams * sizeof(program.streams[0]));
    pvr_pds_setup_doutu(&program.usc_task_control, vs_usc_exec_offset, vs_temps,
                        ROGUE_PDSINST_DOUTU_SAMPLE_RATE_INSTANCE, false);
    program.num_streams = num_streams;
@@ -166,7 +173,8 @@ static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
    if (program.data_size > PVR_PDS_VERTEX_MAX_DATA_DW ||
        program.code_size > PVR_PDS_VERTEX_MAX_CODE_DW + PVR_PDS_VERTEX_DIVIDE_CODE_DW * divided)
       return -1;
-   memset(staging, 0, sizeof(staging));
+   /* the words the two segments take (sized above), not all 2 KB */
+   memset(staging, 0, (program.data_size + program.code_size) * sizeof(uint32_t));
    pvr_pds_vertex_shader(&program, staging, PDS_GENERATE_DATA_SEGMENT, dev_info);
    pvr_pds_vertex_shader(&program, &staging[program.data_size], PDS_GENERATE_CODE_SEGMENT,
                          dev_info);
