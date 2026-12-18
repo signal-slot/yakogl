@@ -1,0 +1,3 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-FileCopyrightText: 2010-2011 Linaro Limited
+glmark2 data/shaders/bump-height.* (glmark2 22c527cb, the shader pair of bump:bump-render=height; glmark2 is GPL-3.0 or any later version, https://github.com/glmark2/glmark2). The fragment file is glmark2's source with the text glmark2's ShaderSource::str() puts before it (HIGHP_OR_DEFAULT as highp, which Mesa's fragment shader precision high reports, precision mediump float, and the constants scene-bump.cpp setup_model_height adds: LightSourcePosition, LightSourceHalfVector, TextureStepX/Y = 1/1024). The vertex file is verbatim. Plan #435 item bump-refs.
