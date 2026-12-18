@@ -1373,8 +1373,12 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         /* the intloop references no lowering takes yet, each at its own
          * gap (docs/notes/mali-loop-break.md, Part 2 status; the vertex
          * intloop_loop_nested_vs compiles since plan #494
-         * fix-vsloop-tricky, tests/mali_vsloop_tricky.rs) */
-        (FS, include_str!("../../../../tools/mali/testdata/intloop_loop_nested.frag"), MaliError::LoopMediump),
+         * fix-vsloop-tricky, tests/mali_vsloop_tricky.rs;
+         * intloop_loop_nested.frag since its fix-lp3-tricky2, so
+         * LoopMediump's case is a local array read by the kept loop's
+         * counter, which Mesa keeps in scratch memory:
+         * deqp_cflow2_kept_idx_tmparr's form) */
+        (FS, "precision mediump float; uniform int n; void main(){ float a[40]; a[0] = 0.125; a[1] = 0.25; float r = 0.0; for (int i = 0; i < n; i++) r += a[i]; gl_FragColor = vec4(r, 0.0, 0.0, 1.0); }", MaliError::LoopMediump),
         (FS, include_str!("../../../../tools/mali/testdata/intloop_contloops.frag"), MaliError::GuardMediump),
         /* an integer product compiles since plan #377's lower-intval-2
          * (the vertex stage's `IMUL.i32`); the stage's IntValue is left to

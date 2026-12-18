@@ -225,19 +225,20 @@ pub(super) fn kept_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[
         return false;
     }
     let Some(head) = nodes.iter().find(|n| !matches!(n, Node::Instr(_))) else { return false };
-    /* a mediump `do .. while` whose body opens with its one inner loop,
-     * instructions alone around it, the tail test `if (c) {} else break;`
-     * on a run-time value: kept, the inner loop nested in it
-     * (deqp_cflow2_dw_tricky1: two kept do-whiles, the outer tail test
-     * `BRANCHZ +1` then `BRANCHZ -16`; [`walk_kept_loop`]'s `nested`) */
+    /* a mediump `do .. while` whose body opens with an inner loop, one or
+     * several at the body's level with instructions alone around them, the
+     * tail test `if (c) {} else break;` on a run-time value: kept, the
+     * inner loops nested in it (deqp_cflow2_dw_tricky1: two kept
+     * do-whiles, the outer tail test `BRANCHZ +1` then `BRANCHZ -16`;
+     * deqp_loops2_fs_do_uni_nested_sequence: two inner do-whiles in
+     * sequence, three kept loops; [`walk_kept_loop`]'s `nested`) */
     if let (false, Node::Loop { .. }, Some(&Node::If { cond: tc, then_: tt, else_: te })) =
         (f.prec.highp, *head, nodes.iter().rev().find(|n| !matches!(n, Node::Instr(_))))
     {
         if tt.len == 0 && m.nodes_of(te) == [Node::Break] {
             let k = nodes.len() - 1 - nodes.iter().rev().position(|n| !matches!(n, Node::Instr(_))).unwrap_or(0);
-            let one_loop = nodes[..k].iter().filter(|n| matches!(n, Node::Loop { .. })).count() == 1;
             let plain = nodes[..k].iter().all(|n| matches!(n, Node::Instr(_) | Node::Loop { .. }));
-            return one_loop && plain && !ir_folds(m, tc.val, locals, 0);
+            return plain && !ir_folds(m, tc.val, locals, 0);
         }
     }
     let Node::If { cond, then_, else_ } = *head else { return false };
@@ -836,10 +837,13 @@ pub(super) fn walk_kept_loop(
      * deqp_loops2_fs_*_nested_sequence: the outer header's phis around the
      * inner loops, each inner counter's start in the outer body, the
      * `MOV.i32` copies of the pair in and out; docs/notes/mali-cflow2-lowering.md,
-     * step H; docs/notes/mali-loops2-lowering.md, LP3). Loops nested
-     * deeper (step S6 of docs/notes/mali-deqp-loops.md section 9.5),
-     * do-whiles in sequence (Mesa's out-of-SSA copies between them differ:
-     * deqp_loops2_fs_do_uni_sequence, deqp_cflow2_kept_dw_seq) and an outer
+     * step H; docs/notes/mali-loops2-lowering.md, LP3). Do-whiles in
+     * sequence are the same composition, the later loop's header taking
+     * the earlier one's pair through the same two `MOV.i32`
+     * (deqp_loops2_fs_do_{uni,dyn}_sequence, _nested_sequence,
+     * deqp_cflow2_kept_dw_seq: the outer latch's copies `MOV.i32 r0, r1^`
+     * and `MOV.i32 r1, r4^` before its back edge). Loops nested
+     * deeper (step S6 of docs/notes/mali-deqp-loops.md section 9.5) and an outer
      * body storing a float beside its inner loop (the `tricky_dataflow`
      * forms, [`stores_float`]) are not lowered, but for whole `vec4`s
      * stored before the only inner loop (`res = coords`:
@@ -852,14 +856,13 @@ pub(super) fn walk_kept_loop(
      * guards on the bound, [`guessed_trips`];
      * deqp_loops2_fs_idx_tmp_float_dldl) */
     let loops_in = |nodes: &[Node]| nodes.iter().filter(|n| matches!(n, Node::Loop { .. })).count();
-    let do_while = |b: ir::Range| m.nodes.contains(&Node::Loop { body: b, do_while: true });
     let nested = match f.kept {
         /* the outer loop, or a loop after a finished one: its inner loops,
          * at the body's level, hold none */
         None => {
             let inner = || {
                 nodes.iter().filter_map(|n| match *n {
-                    Node::Loop { body, do_while } => Some((body, do_while)),
+                    Node::Loop { body, .. } => Some(body),
                     _ => None,
                 })
             };
@@ -884,10 +887,9 @@ pub(super) fn walk_kept_loop(
                 }
                 stores_float(m, if opens { &nodes[k..] } else { nodes })
             };
-            (f.nir.nloops > 0 && do_while(body))
-                || loops_under_ifs(m, nodes)
+            loops_under_ifs(m, nodes)
                 || (inner().next().is_some() && stores())
-                || inner().any(|(b, dw)| (seq && dw) || holds_loop(m, m.nodes_of(b)) || !floats_whole(m, m.nodes_of(b)))
+                || inner().any(|b| holds_loop(m, m.nodes_of(b)) || !floats_whole(m, m.nodes_of(b)))
         }
         /* an inner loop: at the outer body's level, and holding none */
         Some(_) => f.loops > 0 || loops_in(nodes) > 0,
