@@ -61,6 +61,9 @@ const MATCHED: &[&str] = &[
      * a uniform's half, the second factor's `MKVEC` made first */
     "mul_mk_bexpr80",
     "mul_lane_sconv76",
+    /* fix-c1-ffu1-nested: the chain of member checks in Mesa's join tree
+     * (nir_fs/struct_uniform.rs `member_checks`) */
+    "initial_multi_nested_fs",
 ];
 
 /// The contract of every `deqp_fsunif7_*` reference (`mali_ref::assert_contract`).
@@ -92,7 +95,6 @@ fn add_const_sconv34() {
 /// `deqp_fsunif2_multi_nested`); stands for `value.initial.{get_uniform,
 /// render}.multiple_nested_structs_arrays.{fragment,both}` (4 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn initial_multi_nested_fs() {
     mali_ref::assert_matches("deqp_fsunif7_initial_multi_nested_fs");
 }
