@@ -9,3 +9,8 @@
 7	dEQP-GLES2.functional.shaders.random.*	1900	1900	0	0	0	-	-
 8	dEQP-GLES2.functional.shaders.operator.binary_operator.*	1318	1318	0	0	0	-	-
 9	dEQP-GLES2.functional.shaders.operator.unary_operator.*,dEQP-GLES2.functional.shaders.operator.common_functions.*,dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.*,dEQP-GLES2.functional.shaders.operator.geometric.*,dEQP-GLES2.functional.shaders.operator.exponential.*,dEQP-GLES2.functional.shaders.operator.float_compare.*,dEQP-GLES2.functional.shaders.operator.int_compare.*,dEQP-GLES2.functional.shaders.operator.selection.*,dEQP-GLES2.functional.shaders.operator.sequence.*,dEQP-GLES2.functional.shaders.operator.bool_compare.*	1631	1631	0	0	0	-	-
+20	dEQP-GLES2.functional.fragment_ops.depth.*,dEQP-GLES2.functional.fragment_ops.stencil.*,dEQP-GLES2.functional.fragment_ops.depth_stencil.*,dEQP-GLES2.functional.fragment_ops.random.*,dEQP-GLES2.functional.fragment_ops.interaction.*,dEQP-GLES2.functional.fragment_ops.scissor.*	863	863	0	0	0	-	-
+21	dEQP-GLES2.functional.fbo.*	711	711	0	0	0	-	-
+22	dEQP-GLES2.functional.negative_api.*	246	237	0	9	0	-	-
+23	dEQP-GLES2.functional.state_query.*	396	396	0	0	0	-	-
+24	dEQP-GLES2.functional.uniform_api.*	1267	1267	0	0	0	-	-
