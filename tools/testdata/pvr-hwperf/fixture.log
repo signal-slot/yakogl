@@ -57,3 +57,27 @@ gl_test:   mipchains: 41.60 ms a frame
 [00:00:09.000,150] <inf> gpu_pvr: pvr-hwperf kick seq=21 lane=ta src=ref k2s_ns=132000 gpu_ns=64000 post_ns=10048000 start_ns=192000 end_ns=256000
 [00:00:09.000,160] <inf> gpu_pvr: pvr-hwperf kick seq=20 lane=3d src=ref k2s_ns=116000 gpu_ns=192000 post_ns=10000000 start_ns=128000 end_ns=320000
 [00:00:09.000,170] <inf> gpu_pvr: pvr-hwperf kick seq=21 lane=3d src=ref k2s_ns=260000 gpu_ns=128000 post_ns=10048000 start_ns=320000 end_ns=448000
+# The glmark2 sample's per-frame drains (GM_HWPERF), one pair of glmark2-hwperf: markers a frame; the
+# drains read UFO packets, so the kick lines end with ufo_fail. Frame 0 has no re-post; in frame 1 kick 32
+# waited for the 20 ms re-post and its TA fence check failed 5 times first.
+glmark2-hwperf: terrain: drain mark set; 2 frames drained, one drain a frame
+glmark2-hwperf: terrain frame 0: reposts +0 (total 125): drain begin
+[00:00:10.000,100] <inf> gpu_pvr: pvr-hwperf: from=3600 widx=5000 wrap=0 size=1048576 fw_drops=0 packets=24 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=2100 span_ns=672000 busy_ticks=1200 busy_ns=384000 busy_open_ns=0 busy_cut=0 err=None
+[00:00:10.000,110] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=2 gpu_ticks=400 gpu_ns=128000 k2s_n=2 k2s_ticks=5812 k2s_ns=1859840 k2s_ref_n=2 k2s_fb_n=0
+[00:00:10.000,120] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=2 gpu_ticks=800 gpu_ns=256000 k2s_n=2 k2s_ticks=6562 k2s_ns=2099840 k2s_ref_n=2 k2s_fb_n=0
+[00:00:10.000,130] <inf> gpu_pvr: pvr-hwperf-k2s: source=own-kick ref_n=4 fb_n=0 neg_n=0 k2s_ns=3959680 clock_cpu_hz=200000000 clock_core_hz=800000000
+[00:00:10.000,140] <inf> gpu_pvr: pvr-hwperf kick seq=30 lane=ta src=ref k2s_ns=900000 gpu_ns=64000 post_ns=20000000 start_ns=32000 end_ns=96000 ufo_fail=0
+[00:00:10.000,150] <inf> gpu_pvr: pvr-hwperf kick seq=30 lane=3d src=ref k2s_ns=1000000 gpu_ns=128000 post_ns=20000000 start_ns=132000 end_ns=260000 ufo_fail=0
+[00:00:10.000,160] <inf> gpu_pvr: pvr-hwperf kick seq=31 lane=ta src=ref k2s_ns=960000 gpu_ns=64000 post_ns=20300000 start_ns=392000 end_ns=456000 ufo_fail=2
+[00:00:10.000,170] <inf> gpu_pvr: pvr-hwperf kick seq=31 lane=3d src=ref k2s_ns=1100000 gpu_ns=128000 post_ns=20300000 start_ns=532000 end_ns=660000 ufo_fail=0
+glmark2-hwperf: terrain frame 0: drain end (widx 5000)
+glmark2-hwperf: terrain frame 1: reposts +1 (total 126): drain begin
+[00:00:10.100,100] <inf> gpu_pvr: pvr-hwperf: from=5000 widx=6400 wrap=0 size=1048576 fw_drops=0 packets=24 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=2900 span_ns=928000 busy_ticks=1200 busy_ns=384000 busy_open_ns=0 busy_cut=0 err=None
+[00:00:10.100,110] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=2 gpu_ticks=400 gpu_ns=128000 k2s_n=2 k2s_ticks=67187 k2s_ns=21499840 k2s_ref_n=2 k2s_fb_n=0
+[00:00:10.100,120] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=2 gpu_ticks=800 gpu_ns=256000 k2s_n=2 k2s_ticks=67968 k2s_ns=21749760 k2s_ref_n=2 k2s_fb_n=0
+[00:00:10.100,130] <inf> gpu_pvr: pvr-hwperf-k2s: source=own-kick ref_n=4 fb_n=0 neg_n=0 k2s_ns=43249600 clock_cpu_hz=200000000 clock_core_hz=800000000
+[00:00:10.100,140] <inf> gpu_pvr: pvr-hwperf kick seq=32 lane=ta src=ref k2s_ns=20500000 gpu_ns=64000 post_ns=40000000 start_ns=32000 end_ns=96000 ufo_fail=5
+[00:00:10.100,150] <inf> gpu_pvr: pvr-hwperf kick seq=32 lane=3d src=ref k2s_ns=20600000 gpu_ns=128000 post_ns=40000000 start_ns=132000 end_ns=260000 ufo_fail=0
+[00:00:10.100,160] <inf> gpu_pvr: pvr-hwperf kick seq=33 lane=ta src=ref k2s_ns=1000000 gpu_ns=64000 post_ns=60100000 start_ns=632000 end_ns=696000 ufo_fail=0
+[00:00:10.100,170] <inf> gpu_pvr: pvr-hwperf kick seq=33 lane=3d src=ref k2s_ns=1150000 gpu_ns=128000 post_ns=60100000 start_ns=782000 end_ns=910000 ufo_fail=0
+glmark2-hwperf: terrain frame 1: drain end (widx 6400)

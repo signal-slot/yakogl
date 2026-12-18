@@ -893,3 +893,62 @@ pvr-hwperf kick ... post_ns=<ns|none> start_ns=<ns> end_ns=<ns>
 The drain's output is only log text: no structure of it is shared with C
 (`yd_pvr_hwperf_drain` and `yd_pvr_hwperf_drain_join` return the write
 index), so the C header does not change.
+
+## Failed fence checks and gaps per kick (item hwperf-gap-report, plan #518)
+
+The study of the post-to-start gap (`am62p-slow-terrain.md`, "Open") reads
+three things per kick that the drain did not print or `decode.py` did not
+work out: whether the firmware's fence check for the kick failed before it
+ran, how long the lane stood between the previous task's finish and this
+task's start, and which glmark2 frame the kick belongs to with its re-post
+count. The kick line now ends with one more field when the drain read UFO
+packets:
+
+```
+pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none> k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none> start_ns=<ns> end_ns=<ns> ufo_fail=<n>
+```
+
+- **`ufo_fail`** (`Task::ufo_fail`): the UFO packets of type `CHECK_FAIL` or
+  `PRCHECK_FAIL` (`RGX_HWPERF_UFO_EV`, `rgx_hwperf_common.h:929-938`) whose
+  `ui32ExtJobRef` is the task's `seq` and whose `eDM` is the lane's data
+  master (`Lane::dm`: `TA` for the TA lane; `3D` for the 3D, partial-render
+  3D and 3D-transfer lanes; `CDM`, `2D`, `TDM` for the others), seen in the
+  same drained stretch before the task's start. A packet counts once,
+  whatever its element count: one packet is one check the firmware made and
+  found unmet; it checks again later (H2 of "(e)").
+- **Left out without UFO packets.** The field is printed only when the drain
+  read at least one UFO packet (`Summary::ufo`), so `ufo_fail=0` means the
+  kick was checked and met, and a firmware or filter that sends no UFO
+  packets leaves the line as it was. It is the last field, so a reader of the
+  older format still reads the line.
+- **What is not counted on a kick.** The reader keeps the failed checks of at
+  most `UFO_PENDING` (8) kicks waiting to start, one entry per data master
+  and `seq`; past that the oldest is dropped. A kick whose start falls in the
+  next drain loses its count (the drain keeps no state between calls, as
+  for the busy time). Every failed check is in `Summary::ufo_fail` either
+  way; the totals line is unchanged and does not print it.
+
+`decode.py` prints, after the per-kick table, the **gaps per kick**: one row
+a kick line, in log order, with `post_to_start_us` (`src=ref` only),
+`start_minus_prev_end_us` and `ufo_fail`, then a summary line per lane and
+one for `ufo_fail`.
+
+| column | from | clocks |
+|---|---|---|
+| post to start | the line's `k2s_ns`, `src=ref` | CPU post, firmware start |
+| start minus previous end, S(N) - E(N-1) | the line's `start_ns` less the `end_ns` of the line before it on the same lane in the drain | firmware only |
+| ufo_fail | the line's `ufo_fail` | count |
+
+S(N) - E(N-1) splits a long post-to-start: small, the lane was still busy
+with the task before and the kick waited for it (H3); large with failed
+checks, it waited for a fence (H2); large without them, the firmware took the
+time on its own. Kick lines come in finish order and a lane runs one task at
+a time, so the line before on the lane is the task before. The first line of
+a lane in each drain has none (`-`), as has a line without `start_ns`.
+
+For the glmark2 sample's per-frame drains (`glmark2-hwperf: <scene> frame
+<n>: reposts +<r> (total <t>): drain begin` .. `drain end`), each framed
+drain ends with a `glmark2 frame:` line (the re-post count, kick lines, the
+largest post-to-start and S(N) - E(N-1), the `ufo_fail` sum), and the output
+ends with a list of the frames, one row each, and how many had a re-post.
+`tools/pvr-hwperf/README.md` gives the exact lines.
