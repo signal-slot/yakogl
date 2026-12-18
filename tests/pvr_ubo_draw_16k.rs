@@ -1012,6 +1012,37 @@ fn a_default_only_program_dmas_its_whole_array_and_no_pair() {
     assert_eq!(&vs_dma[0].shared[..12], &[0; 12], "u[0..3] as the core holds them (unset: zero)");
 }
 
+/// Each draw's uniform arrays reach the program from the host arrays: the
+/// back end snapshots them into the frame's arena, so the GL core copies
+/// nothing into the program's GPU buffer (on the AM62P a write to memory
+/// mapped non-cacheable and a cache flush, every draw; issue #29264). Two
+/// draws with other values each DMA their own.
+#[test]
+fn a_draws_uniforms_go_from_the_host_array_to_the_snapshot_only() {
+    let _g = context();
+    let vs = "#version 300 es\nin vec4 p;\nuniform vec4 u[3];\nvoid main() { gl_Position = p + u[0] + u[2]; }\n";
+    let prog = link(vs, FS_PLAIN);
+    // SAFETY: plain GL call.
+    let loc = unsafe { glGetUniformLocation(prog, c"u".as_ptr()) };
+    for (k, base) in [1.0f32, 100.0].into_iter().enumerate() {
+        let v: Vec<f32> = (0..12).map(|i| base + i as f32).collect();
+        // SAFETY: plain GL calls; `v` holds three vec4s.
+        unsafe {
+            glUseProgram(prog);
+            glUniform4fv(loc, 3, v.as_ptr());
+        }
+        let uploads = uniform_uploads();
+        let sh = draw_triangle(prog);
+        assert_eq!(uniform_uploads().wrapping_sub(uploads), 0, "draw {k}: no copy into the program's GPU buffer");
+        let n = sh.uniform_dwords as u32;
+        let dmas = with_platform(|p| p.dmas.clone());
+        let vs_dma: Vec<&Dma> = dmas.iter().filter(|d| d.kicks.iter().any(|k| k.1 == n && k.2 == 0)).collect();
+        assert_eq!(vs_dma.len(), k + 1, "one DMA of the array a draw");
+        let want: Vec<u32> = v.iter().map(|x| x.to_bits()).collect();
+        assert_eq!(&vs_dma[k].shared[..12], &want[..], "draw {k}: u[0..3] as set");
+    }
+}
+
 /* ---- issue #29062: the block is read where it is ------------------------------ */
 
 /// Mapbox's line program has a 16384-byte block (`vec4 properties[1024]`).

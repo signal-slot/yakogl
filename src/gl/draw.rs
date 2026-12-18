@@ -1047,6 +1047,19 @@ fn dword_bytes<T: Copy>(s: &[T]) -> &[u8] {
     unsafe { core::slice::from_raw_parts(s.as_ptr() as *const u8, core::mem::size_of_val(s)) }
 }
 
+/// Draws whose uniform arrays the GL core copied into the program's GPU
+/// buffer (`build_common`), for the host tests: none on a back end that
+/// reads the host arrays ([`backend::uniforms_host_only`]), but for a
+/// variant whose block is larger than the program's array.
+#[cfg(feature = "host-test")]
+static UNIFORM_UPLOADS: AtomicU32 = AtomicU32::new(0);
+
+/// [`UNIFORM_UPLOADS`].
+#[cfg(feature = "host-test")]
+pub fn uniform_uploads() -> u32 {
+    UNIFORM_UPLOADS.load(Ordering::Relaxed)
+}
+
 /// Upload host bytes into a GPU allocation, flushing so the GPU sees them.
 /// (The C file's put_scratch() is this with off = 0.)
 fn put(mem: &mut OsalGpuMem, off: usize, src: &[u8]) -> i32 {
@@ -4827,6 +4840,10 @@ fn build_common(
         }
         /* a failing upload leaves the previous draw's values: the draw is refused */
         let mut rc = 0;
+        #[cfg(feature = "host-test")]
+        if (vs_dw != 0 || fs_dw != 0) && (!host_only || fs_dw > p.fs_uniform_alloc) {
+            UNIFORM_UPLOADS.fetch_add(1, Ordering::Relaxed);
+        }
         if vs_dw != 0 {
             /* the block holds min(uniform_dwords, room) = vs_dw dwords */
             let blk = p.vs_block();
