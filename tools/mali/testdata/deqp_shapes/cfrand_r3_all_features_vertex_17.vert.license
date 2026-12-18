@@ -1,0 +1,9 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2.functional.shaders.random.all_features.vertex.17 as dEQP-GLES2 writes it: taken verbatim from the .qpa of tools/mali/deqp-host-measure.sh at VK-GL-CTS 93bca01 (plan #435 item cfrand-refs, group glsl.rs; the program the host compile refuses at the).
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The mixed shader of reassociation as dEQP-GLES2 writes it: taken verbatim from the .qpa of tools/mali/deqp-host-measure.sh at VK-GL-CTS 93bca01 (plan #435 item cfrand-refs, group (line; the program the host compile refuses at 1897)).
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The R3 shader of  as dEQP-GLES2 writes it: taken verbatim from the .qpa of tools/mali/deqp-host-measure.sh at VK-GL-CTS 93bca01 (plan #435 item cfrand-refs, group ; the program the host compile refuses at ).
