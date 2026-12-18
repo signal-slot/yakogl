@@ -1019,6 +1019,75 @@ fn a_pvr_draw_reports_each_of_its_parts_under_its_step() {
     assert!(with_platform(|p| core::mem::take(&mut p.draw_stats)).is_empty(), "a flush outside a draw is not timed");
 }
 
+fn varying(name: &str, vtxout_off: u8) -> crate::shaderc::ShcVarying {
+    let mut v = crate::shaderc::ShcVarying { components: 4, vtxout_off, ..crate::shaderc::ShcVarying::ZERO };
+    for (d, s) in v.name.iter_mut().zip(name.bytes()) {
+        *d = s as c_char;
+    }
+    v
+}
+
+fn varying_checks() -> u32 {
+    VARYING_CHECKS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The varyings of a draw's two stages are compared by name once per stage
+/// pair and frame, not at every draw: 64 draws of one pair check once, a
+/// second pair once more, and the next frame checks again. An unlinked
+/// pair (the fragment shader iterates an offset the vertex shader does not
+/// write the varying at) is still reported.
+///
+/// Revert check: call `check_varyings` from `record_draw` at every draw and
+/// the first count is 64.
+#[test]
+fn the_varyings_of_a_stage_pair_are_checked_once_a_frame() {
+    let mut rig = Rig::new();
+    rig.fvs.varyings[0] = varying("v_color", 4);
+    rig.fvs.num_varyings = 1;
+    rig.ffs.varyings[0] = varying("v_color", 4);
+    rig.ffs.num_varyings = 1;
+    /* the first draw clears, which opens the frame; the rest load it */
+    let mut d = rig.draw(3);
+    let n0 = varying_checks();
+    assert_eq!(draw(&d), 0);
+    d.do_clear = false;
+    for _ in 1..64 {
+        assert_eq!(draw(&d), 0);
+    }
+    assert_eq!(varying_checks() - n0, 1, "one pair, one frame: one check");
+
+    let other_fs = Box::new(*rig.ffs);
+    let mut d2 = d;
+    d2.fs = &*other_fs;
+    for _ in 0..8 {
+        assert_eq!(draw(&d2), 0);
+        assert_eq!(draw(&d), 0);
+    }
+    assert_eq!(varying_checks() - n0, 2, "a second pair: one more check");
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(rig.kicks().len(), 1, "all of them in one frame");
+
+    /* cleared again, so no frame load quad (a pair of its own) is drawn */
+    d.do_clear = true;
+    assert_eq!(draw(&d), 0);
+    assert_eq!(varying_checks() - n0, 3, "the next frame checks again");
+    assert!(!rig.logs().iter().any(|l| l.contains("unlinked shader")), "{:?}", rig.logs());
+
+    /* the fragment shader iterates v_color from 8, the vertex shader writes it at 4 */
+    let mut unlinked = Box::new(*rig.ffs);
+    unlinked.varyings[0].vtxout_off = 8;
+    let mut d3 = d;
+    d3.fs = &*unlinked;
+    assert_eq!(draw(&d3), 0);
+    let lines = rig.logs();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("varying 'v_color' iterated from vtxout 8, but the vertex shader writes it at 4")),
+        "{lines:?}"
+    );
+}
+
 #[test]
 fn a_draw_and_a_flush_submit_one_terminated_kick() {
     let rig = Rig::new();

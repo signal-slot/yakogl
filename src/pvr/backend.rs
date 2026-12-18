@@ -2069,6 +2069,10 @@ struct Backend {
     /// frame here instead of reusing another draw's entry, so there is
     /// nothing to warn about.)
     warned_varying: bool,
+    /// The stage pairs whose varyings the open frame checked
+    /// ([`check_varyings_once`]); the slot replaced next.
+    varying_pairs: [(usize, usize); VARYING_PAIR_SLOTS],
+    varying_pairs_next: u8,
     /// Sampler image addresses outside the heaps reported so far.
     warned_tex_addr: u32,
     /// A colour attachment past the pixel's output registers was reported.
@@ -7278,6 +7282,8 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     b.pds.bump = 0;
     b.pds_seen = [PdsSeen::ZERO; PDS_SEEN_SLOTS];
     pds_once_forget(b, 0);
+    b.varying_pairs = [(0, 0); VARYING_PAIR_SLOTS];
+    b.varying_pairs_next = 0;
     b.gen.bump = 0;
     b.vdm_dw = 0;
     b.term_gpu = 0;
@@ -9890,6 +9896,65 @@ fn build_desc_block(
     0
 }
 
+/// Each stage pair the open frame's draws use: `(vertex record, fragment
+/// record)` addresses, for [`check_varyings_once`]. Cleared at the frame's
+/// start; when full, the oldest entry is replaced.
+const VARYING_PAIR_SLOTS: usize = 16;
+
+/// How many times [`check_varyings`] ran, for the unit tests.
+#[cfg(test)]
+static VARYING_CHECKS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// [`check_varyings`] once per stage pair and frame. The check compares the
+/// varyings by name, which cost more than the rest of the coefficient step
+/// when it ran at every draw. A pair's records do not change within a frame
+/// unless the program is linked again, and a pair linked again in the middle
+/// of a frame is checked from the next frame on: the check only reports.
+fn check_varyings_once(b: &mut Backend, vs: &ShcShader, fs: &ShcShader) {
+    if b.warned_varying {
+        return;
+    }
+    let pair = (vs as *const ShcShader as usize, fs as *const ShcShader as usize);
+    if b.varying_pairs.contains(&pair) {
+        return;
+    }
+    let slot = usize::from(b.varying_pairs_next) % VARYING_PAIR_SLOTS;
+    b.varying_pairs[slot] = pair;
+    b.varying_pairs_next = ((slot + 1) % VARYING_PAIR_SLOTS) as u8;
+    check_varyings(b, vs, fs);
+}
+
+/// The fragment shader's varyings must be iterated from the offsets the
+/// VERTEX shader writes them at, which is what the link step patches them
+/// to. A path that skips linking (a fragment-shader variant used to) leaves
+/// the fragment shader's own packing, and the draw then iterates the wrong
+/// vertex outputs without a word. Reported once.
+#[cold]
+#[inline(never)]
+fn check_varyings(b: &mut Backend, vs: &ShcShader, fs: &ShcShader) {
+    #[cfg(test)]
+    VARYING_CHECKS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    let nv = usize::from(fs.num_varyings).min(fs.varyings.len());
+    for (vi, var) in fs.varyings[..nv].iter().enumerate() {
+        /* whole names (`shaderc::varying_name`), never the fields */
+        let fname = crate::shaderc::varying_name(fs, vi);
+        let vv = (0..vs.num_varyings as usize)
+            .find(|&j| !fname.is_empty() && crate::shaderc::varying_name(vs, j) == fname)
+            .map(|j| &vs.varyings[j]);
+
+        if let Some(vv) = vv.filter(|vv| vv.vtxout_off != var.vtxout_off) {
+            b.warned_varying = true;
+            glog!(
+                "pvr_backend: varying '{}' iterated from vtxout {}, but the vertex shader writes it at {} (unlinked shader)",
+                Bytes(fname),
+                var.vtxout_off,
+                vv.vtxout_off
+            );
+            return;
+        }
+    }
+}
+
 /// [`record_draw`] as a transaction: a draw that fails leaves the frame as it
 /// was (arena bumps, depth-bias / scissor tables, the terminate block), so a
 /// failed draw neither wastes the frame's room nor changes what later draws
@@ -10397,7 +10462,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         if nv > PVR_PDS_COEFF_MAX_VARYINGS {
             return -EINVAL;
         }
-        for (vi, (cv, var)) in s.cv.iter_mut().zip(&fs.varyings[..nv as usize]).enumerate() {
+        for (cv, var) in s.cv.iter_mut().zip(&fs.varyings[..nv as usize]) {
             cv.components = var.components as u32;
             cv.interp = match var.interp {
                 2 => PVR_PDS_COEFF_FLAT,
@@ -10414,29 +10479,8 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
                 cv.interp = PVR_PDS_COEFF_NPC;
             }
             cv.vtxout_off = var.vtxout_off as u32;
-            /* These offsets have to be the VERTEX shader's, which is what the
-             * link step patches them to. A path that skips linking (a
-             * fragment-shader variant used to) leaves the fragment shader's
-             * own packing here, and the draw then iterates the wrong vertex
-             * outputs without a word. */
-            if !b.warned_varying {
-                /* whole names (`shaderc::varying_name`), never the fields */
-                let fname = crate::shaderc::varying_name(fs, vi);
-                let vv = (0..vs.num_varyings as usize)
-                    .find(|&j| !fname.is_empty() && crate::shaderc::varying_name(vs, j) == fname)
-                    .map(|j| &vs.varyings[j]);
-
-                if let Some(vv) = vv.filter(|vv| vv.vtxout_off != var.vtxout_off) {
-                    b.warned_varying = true;
-                    glog!(
-                        "pvr_backend: varying '{}' iterated from vtxout {}, but the vertex shader writes it at {} (unlinked shader)",
-                        Bytes(fname),
-                        var.vtxout_off,
-                        vv.vtxout_off
-                    );
-                }
-            }
         }
+        check_varyings_once(b, vs, fs);
         let flags = fs.uses_w as u32 | ((fs.uses_z != 0) as u32) << 16 | ((fs.uses_pntc != 0) as u32) << 17;
         let cv = &s.cv[..nv as usize];
         let hit = if once { b.coeff_once.iter().find(|c| c.holds(flags, cv)) } else { None };
