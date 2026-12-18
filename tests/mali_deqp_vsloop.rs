@@ -173,7 +173,7 @@ const G310_SHAPES: &[(&str, &str, Tip)] = &[
     ("do_uni_nested_sequence", "V5", Tip::Compiled { ours: 48, mesa: 39 }),
     ("wh_uni_nested_tricky_dataflow_1", "V5", Tip::Compiled { ours: 42, mesa: 36 }),
     ("for_dyn_nested_tricky_dataflow_1", "V5", Tip::Compiled { ours: 48, mesa: 42 }),
-    ("do_dyn_nested_tricky_dataflow_2", "V5", Tip::Refused(VS_LOOP)),
+    ("do_dyn_nested_tricky_dataflow_2", "V5", Tip::Compiled { ours: 43, mesa: 37 }),
 ];
 
 /// New references whose Mesa words (all three programs) are an earlier

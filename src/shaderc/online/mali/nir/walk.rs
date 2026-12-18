@@ -644,10 +644,10 @@ pub(super) fn walk<'s>(
                     }
                     VsLoop::Kept => {
                         let mut s = kept_loop.take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                        /* a loop of a nested pair whose `i + 1` the split
-                         * would make a phi of its own (`while (i++ < n)`):
-                         * Mesa keeps the step in the header there, no
-                         * reference of ours yet (deqp_loops2_vs_wh_uni_nested) */
+                        /* a loop of a nested pair stepping `i` in its
+                         * header (`while (i++ < n)`): with a latch of no
+                         * work Mesa keeps the step there (deqp_loops2_vs_wh_uni_nested),
+                         * one of work is refused ([`vs_whnest_split_refused`]) */
                         /* a bottom-tested loop in a `do .. while` nest
                          * ([`vs_dw_nest_kept`]): its step and test are the
                          * last of its header, its latch holds no work, so
