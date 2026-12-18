@@ -19,7 +19,8 @@
  *    (the lines between two verdict lines belong to the second case). At the
  *    end (pvr_sample_finish, which the deqp main calls), at the photo
  *    deadline if the run is still going, or on a fatal error, the screen is
- *    cleared and the record printed once, then frozen until the watchdog.
+ *    cleared and the record printed once, then frozen until the watchdog
+ *    (a run past the deadline goes on; its lines still go to the UART).
  *    dEQP's own stdout and stderr go to the UART only; of them the record
  *    keeps the "FATAL ERROR: ..." line of a run that dEQP gave up on, and
  *    the reason dEQP prints for each case, "  <Status> (<reason>)", which
@@ -656,15 +657,29 @@ static void take_line(void)
 	}
 }
 
+/* Set by the photo deadline: the next line's end takes the record. */
+static atomic_t deadline_due;
+static void deadline_record(void);
+
 /* Every printk character: to the UART, to the screen, and a line at a time
- * to the tally. */
+ * to the tally.
+ *
+ * After the record the screen is frozen, but the tally goes on: dEQP still
+ * runs the rest of the list, and its result lines and our "v3d_deqp: case #"
+ * lines still go to the UART, which the tally tools read
+ * (tools/cts/deqp-uart-tally.py counts a result line whose name no case line
+ * carries as damaged, and leaves it out). An image whose list ran past the
+ * photo deadline used to stop its case lines here, and the cases after the
+ * record had no result in the slice (S1 of
+ * tools/cts/log/2026-12-15-reterminal-gles2-59697b9e and
+ * 2026-12-16-reterminal-gles2-2bdda075). */
 static int tap(int c)
 {
 	if (uart_out)
 		uart_out(c);
 	switch (mode) {
 	case TAP_FROZEN:
-		return c;
+		break; /* the tally, not the screen */
 	case TAP_RECORD:
 		/* fbcon's rule (driver/zephyr/lib/board/rpi4/fbcon.c out()): 8-pixel glyphs, as ROWS */
 		if (c == '\n' || (c != '\r' && rec_col >= FB_W / 8)) {
@@ -683,7 +698,16 @@ static int tap(int c)
 	}
 	if (c != '\n' && c != '\r')
 		line[line_len++] = (char)c;
-	return fbcon_out(c);
+	if (mode == TAP_FROZEN)
+		return c;
+	int ret = fbcon_out(c);
+
+	/* At a line's end, in the thread that printed it: the record then
+	 * never cuts a line of the run (a result line or its case line). Not
+	 * in an interrupt: the late work item takes it then. */
+	if (c == '\n' && atomic_get(&deadline_due) && !k_is_in_isr())
+		deadline_record();
+	return ret;
 }
 
 /* dEQP's stdout and stderr: to the UART, and its fatal line to the record. */
@@ -1096,10 +1120,35 @@ static void take_record(const char *ending)
 	mode = TAP_FROZEN;
 }
 
+static void deadline_record(void)
+{
+	take_record("INCOMPLETE (the photo deadline came first)");
+}
+
+/* A run that printed no line end this long after the deadline (a hung job,
+ * a case that takes long): the work queue takes the record. Five seconds of
+ * the PHOTO_S on screen; verdict to verdict, a case of the 2bdda075 slice
+ * took at most 0.47 s in S1 and 2.1 s in any image but FF, whose one long
+ * case (44 s) gets its record from here. */
+#define DEADLINE_LINE_WAIT_MS 5000
+
+static void photo_deadline_late(struct k_work *w)
+{
+	ARG_UNUSED(w);
+	deadline_record();
+}
+
+static K_WORK_DELAYABLE_DEFINE(deadline_late_work, photo_deadline_late);
+
+/* The deadline itself: the record is taken at the end of the next line
+ * (tap()), by the thread that prints it, not from the work queue in the
+ * middle of a line. From here the record cut the case line of case #2874
+ * in the 2bdda075 slice's S1 ("... r0 dv3d_deqp INCOMPLETE ..."). */
 static void photo_deadline(struct k_work *w)
 {
 	ARG_UNUSED(w);
-	take_record("INCOMPLETE (the photo deadline came first)");
+	atomic_set(&deadline_due, 1);
+	k_work_schedule(&deadline_late_work, K_MSEC(DEADLINE_LINE_WAIT_MS));
 }
 
 static K_WORK_DELAYABLE_DEFINE(deadline_work, photo_deadline);

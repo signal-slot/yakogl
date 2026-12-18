@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The V3D deqp image's board side on the host.
+
+# The printk tap and the record of src/v3d_board.c (the Pi 4's, the
+# reTerminal's and, included, the Pi 5's), included unchanged against a UART
+# and a screen that are buffers (v3d_board_tap_mock.c, Zephyr stubs in
+# stub/): every result line keeps its "v3d_deqp: case #N" line before, across
+# and after the photo deadline's record, the record cuts no line, and the
+# screen keeps it. tools/cts/deqp-uart-tally.py leaves out a result line no
+# case line names.
+row: run     deqp v3d_board_tap_mock (case lines go on past the record)
+run: tools/host_c_check.sh build/deqp-check/v3d_board_tap_mock
+  cc -std=gnu11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined
+  -Idriver/samples/zephyr/deqp/test/stub -Iinclude -Isrc/osal -Idriver/zephyr/lib/board/rpi4
+  -Idriver/zephyr/lib/board/common driver/samples/zephyr/deqp/test/v3d_board_tap_mock.c
