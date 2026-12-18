@@ -1691,6 +1691,8 @@ pub fn fb_target_pitched_n(c: &GlContext, n: u8) -> Option<(OsalGpuMem, u32, u32
 /// it never touched writes attachment 0 alone (ES 3.0 4.2.1), so this is
 /// `None` for every `n` until glDrawBuffers names attachment `n`.
 pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
+    #[cfg(test)]
+    super::draw::call_count::bump(|k| k.fb_target_n += 1);
     /* a slot past what the back end draws is never handed to it (no point
      * past it can be attached either: `is_color_point`) */
     if n == 0 || n as usize >= context::max_draw_buffers() || c.bound_framebuffer == 0 {
