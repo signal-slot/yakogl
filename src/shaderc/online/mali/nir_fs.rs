@@ -119,6 +119,10 @@ mod words;
 mod early_return;
 use self::early_return::*;
 
+/* an `ffma` of the `vec2` of two lanes second, split into its lanes (plan
+ * #494 fix-c1-fofmab, c1 F-FO-FMAB) */
+mod fo_fmab;
+
 /* the fp16 swizzle forms of design-halfswap-rest's contracts C7 and C8 */
 mod halfswap_rest;
 
