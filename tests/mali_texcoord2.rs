@@ -13,6 +13,18 @@
 //!   since plan #367 lower-train-4 (vec-div), their `FMA.v2f16 r0, r0^,
 //!   r1^.h00, 0x0.neg` coordinate of the reciprocal's splat.
 //!
+//! And a cube direction that is a `vec3` varying less a mediump `vec3`
+//! uniform, lane for lane (plan #543 texcoord), against
+//! `tools/mali/testdata/deqp_texcoord2_cube_sub_uni` (Mesa 26.2.1 drm-shim,
+//! dEQP-GLES2 `shaders.random.texture.fragment.111`'s pair):
+//!
+//! - `textureCube(a, c - b)`: x and y of the `.v3` load narrowed as one
+//!   pair (`V2F32_TO_V2F16`), z alone (`FADD.f32 r1.h0, r2^, 0x0.neg`),
+//!   the uniform's x and y subtracted as one pair (`FADD.v2f16 r0, r0^,
+//!   u2.w0.neg`), its z alone (`FADD.v2f16 r1, r1^.h00, u2.w1.neg.h00`),
+//!   then each lane widened into the cube rows (`cube_uniform_difference`,
+//!   `src/shaderc/online/mali/nir_fs/instr_tex.rs`).
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_texcoord2
 //! ```
@@ -66,5 +78,40 @@ fn unmeasured_varying_coordinates_stay_refused() {
              void main() {{ gl_FragColor = {body}; }}"
         );
         mali_ref::assert_gap_or_compiles(VS, &fs, tc);
+    }
+}
+
+/// `textureCube(a, c - b)` of a `vec3` varying and a mediump `vec3`
+/// uniform (dEQP-GLES2 shaders.random.texture.fragment.111).
+#[test]
+fn deqp_texcoord2_cube_sub_uni_matches_its_reference() {
+    mali_ref::assert_matches("deqp_texcoord2_cube_sub_uni");
+}
+
+/// The neighbours of the varying-less-uniform direction that no reference
+/// draws keep a gap: the uniform first (`b - c`), a sum (`c + b`), a
+/// bias, a second varying beside the direction's, the uniform's lanes
+/// swizzled, and three float uniforms in a row in its place. Each is
+/// refused as a gap or compiles, never a defect.
+#[test]
+fn unmeasured_cube_uniform_directions_stay_gaps() {
+    let tc = "a texture coordinate other than a vec2 varying read whole or two constants";
+    for (decl, body) in [
+        ("varying vec3 c;", "textureCube(a, b - c)"),
+        ("varying vec3 c;", "textureCube(a, c + b)"),
+        ("varying vec3 c; varying float w;", "textureCube(a, c - b, w)"),
+        ("varying vec3 c; varying float w;", "textureCube(a, c - b) * w"),
+        ("varying vec3 c;", "textureCube(a, c - b.zxy)"),
+        ("varying vec3 c; uniform float f, g, h;", "textureCube(a, c - vec3(f, g, h))"),
+    ] {
+        let vs = format!(
+            "attribute vec4 p; {decl} void main() {{ gl_Position = p; c = p.xyz;{} }}",
+            if decl.contains(" w;") { " w = p.w;" } else { "" }
+        );
+        let fs = format!(
+            "precision mediump float; uniform samplerCube a; uniform mediump vec3 b; {decl} \
+             void main() {{ gl_FragColor = {body}; }}"
+        );
+        mali_ref::assert_gap_or_compiles(&vs, &fs, tc);
     }
 }
