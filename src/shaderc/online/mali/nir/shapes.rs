@@ -453,6 +453,49 @@ pub(super) fn vs_two_terms(vs: &Nir<'_>, acc: Val) -> Option<[Val; 4]> {
     (users(acc) == 0 && users(f) == 1).then_some([c0, x, c1, y])
 }
 
+/// How a matrix product's term (`ffma(col, scale, acc)`, [`is_mat_term`])
+/// whose earlier terms folded away is built in Mesa's order.
+/// lower_mat_op_to_vec sums `c0 * x + c1 * y + c2 * z + c3 * w` from column
+/// 0, `nir_opt_algebraic` folds an (inexact) zero term (`fmul(a, 0.0)`, then
+/// `fadd(a, 0.0)`, nir_opt_algebraic.py:277 and :236) before the late fusion
+/// makes the first of two bare products the `ffma` and the second its
+/// addend. The front end
+/// built the terms already fused, the head `fmul` column 1's
+/// ([`ir::MatOrder::MesaGlsl`]); when that head or column 0's term is zero,
+/// the sum's first two products are others: `u_mat * vec4(p.x, 0.0, p.zw)`
+/// is `ffma(c3, w, ffma(c0, x, fmul(c2, z)))` (foldvs_invzero, Mesa's
+/// `FMA.f32 r1, u5.w0, r2, 0x0.neg` first), not the front end's `ffma(c2,
+/// z, ffma(c0, x, 0.0))`. The terms are inexact even in an invariant tree
+/// ([`is_mat_product_term`]), so the fold needs no `exact_build` guard.
+pub(super) enum MatRefold {
+    /// Every earlier term folded to zero: the term is the bare product.
+    Bare,
+    /// One earlier term is left, the bare product `[col, scale]`, which no
+    /// other node reads: it is the `ffma` and this term's product its addend.
+    Swap([Val; 2]),
+}
+
+/// The [`MatRefold`] of term `[col, scale, acc]` of matrix column `column`;
+/// None where the front end's term is Mesa's (a zero scale folds the term
+/// to `acc`, [`Nir::alu`]'s `ffma(0.0, a, b)`).
+pub(super) fn vs_mat_refold(vs: &Nir<'_>, column: Option<u16>, t: [Val; 3]) -> Option<MatRefold> {
+    let [col, scale, acc] = t;
+    if col == Val::Undef || matches!(col, Val::Const(_)) || is_zero(scale) {
+        return None;
+    }
+    if is_zero(acc) {
+        return Some(MatRefold::Bare);
+    }
+    /* column 0's term fuses the head itself; past it, an addend that is a
+     * bare product is the one term left of the earlier ones */
+    if column? < 2 {
+        return None;
+    }
+    let (Alu::Fmul, [p, q, _]) = vs_alu_of(vs, acc)? else { return None };
+    let Val::Lane(n, 0) = acc else { return None };
+    (vs.uses(n).count() == 0).then_some(MatRefold::Swap([p, q]))
+}
+
 /// A dot product of `n` lanes of two constants, as Mesa's GLSL front end
 /// folds the built-in call on constant expressions (ast_function.cpp:657-664,
 /// `dot_f`, ir_constant_expression.cpp:45-54): `result += a[c] * b[c]` from

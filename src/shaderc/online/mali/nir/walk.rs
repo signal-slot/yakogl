@@ -1542,9 +1542,31 @@ pub(super) fn walk<'s>(
                         /* a mat3's or mat2's column has no lane past its rows
                          * (the front end's term is four lanes wide) */
                         AluOp::Ffma if is_mat_term(m, &s) && (x(0) == Val::Undef || x(2) == Val::Undef) => Val::Undef,
+                        /* earlier terms folded away: Mesa's order of the
+                         * sum's first two products ([`vs_mat_refold`]),
+                         * every lane's head first, at lane 0 (`held`) */
                         AluOp::Ffma if is_mat_term(m, &s) => {
                             vs.note(Prod::MatProduct);
-                            vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                            let column = mat_column(m, &s);
+                            let t = |i: usize| [xs[0][i], xs[1][i], xs[2][i]];
+                            /* a mat3's or mat2's lane past its rows is undef */
+                            let rows = |i: &usize| xs[0][*i] != Val::Undef && xs[2][*i] != Val::Undef;
+                            if l == 0 && (0..width).filter(rows).all(|i| vs_mat_refold(&vs, column, t(i)).is_some()) {
+                                let mut head = [Val::Undef; 4];
+                                for (i, h) in head.iter_mut().enumerate().take(width).filter(|(i, _)| rows(i)) {
+                                    *h = vs.alu(Alu::Fmul, xs[0][i], xs[1][i], Val::Undef)?;
+                                }
+                                for (i, h) in held.iter_mut().enumerate().take(width).filter(|(i, _)| rows(i)) {
+                                    *h = match vs_mat_refold(&vs, column, t(i)) {
+                                        Some(MatRefold::Swap([p, q])) => vs.alu(Alu::Ffma, p, q, head[i])?,
+                                        _ => head[i],
+                                    };
+                                }
+                            }
+                            match held[l] {
+                                Val::Undef => vs.alu(Alu::Ffma, x(0), x(1), x(2))?,
+                                h => h,
+                            }
                         }
                         /* the front end's `mod(x, y)`: `FMA.f32 r0,
                          * y.neg, floor, x` (gl_test case 221, gm2_fma_6) */
