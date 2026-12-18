@@ -629,6 +629,7 @@ pub const GC_PE_FORMAT_A8B8G8R8I: u32 = 0x19;
 pub const GC_PE_FORMAT_R16I: u32 = 0x1a;
 pub const GC_PE_FORMAT_G16R16I: u32 = 0x1b;
 pub const GC_PE_FORMAT_A16B16G16R16I: u32 = 0x1c;
+pub const GC_PE_FORMAT_A2B10G10R10: u32 = 0x16;
 pub const GC_PE_FORMAT_A2B10G10R10UI: u32 = 0x1e;
 
 // depth formats (PE_DEPTH_CONFIG_DEPTH_FORMAT): D24S8 is the only one with

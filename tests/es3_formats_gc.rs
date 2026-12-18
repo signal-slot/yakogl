@@ -156,7 +156,7 @@ const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 42] = [
         "`F:187`; `S:419-421`; `X:91`",
     ),
     ("GLES_TEXFMT_RGB9E5", "TEXTURE_FORMAT_E5B9G9R9", "RGBA", "-", "no", "yes", "`F:186`; `S:419-421`; `X:64`"),
-    ("GLES_TEXFMT_RGB10A2", "TEXTURE_FORMAT_EXT_A2B10G10R10", "RGBA", "-", "no", "no", "`F:167`; `S:409-410`; `X:78`"),
+    ("GLES_TEXFMT_RGB10A2", "TEXTURE_FORMAT_EXT_A2B10G10R10", "RGBA", "-", "no", "yes", "`F:167`; `S:409-410`; `X:78`"),
     (
         "GLES_TEXFMT_RGB10A2UI",
         "TEXTURE_FORMAT_EXT_A2B10G10R10UI",
