@@ -195,5 +195,101 @@ pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), 
         vs.order[k] = y;
     }
     dce(vs, None);
+    abs_pairs_together(vs);
     Ok(())
+}
+
+/// The rebuilt pairs of one member load's lanes ([`vs_member_lane16`]'s
+/// `vec2`s) that only `fabs`es read, the member's lanes checked against
+/// 0.0 (`compare_vec4(u.m, vec4(0.0))`), stand together in lane order,
+/// each with its `fabs`es, where the first stood: Mesa's `fabs` of each
+/// lane is the inlined function body's, before the product whose `fmax`
+/// joins them (deqp_c1_ffu1_initial_multi_nested_both's vertex shader:
+/// `MKVEC.v2i16` of `x, y` and of `z, w`, then the `FMAX.v2f16`s; the
+/// walk makes a lane's `fabs` at its join).
+fn abs_pairs_together(vs: &mut Nir<'_>) {
+    /* (the load, its lane) a narrowed lane reads */
+    let lane = |vs: &Nir<'_>, v: Val| -> Option<(u16, u8)> {
+        let Val::Lane(a, l) = v else { return None };
+        let NirNode { kind: Kind::Alu(Alu::F2f16), src, bits: 16, width, .. } = vs.nodes[a as usize] else {
+            return None;
+        };
+        if l >= width {
+            return None;
+        }
+        match src[usize::from(l)] {
+            Val::Lane(u, c) if matches!(vs.nodes[u as usize].kind, Kind::Uniform { .. }) => Some((u, c)),
+            _ => None,
+        }
+    };
+    let pos = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&o| o == id);
+    /* a pair of lanes `c, c + 1` of one load that only `fabs`es read */
+    let group = |vs: &Nir<'_>, id: u16| -> Option<(u16, u8)> {
+        let NirNode { kind: Kind::Alu(Alu::Vec2), src: [p, q, Val::Undef], bits: 16, width: 2 } = vs.nodes[id as usize]
+        else {
+            return None;
+        };
+        let ((u, c), (w, d)) = (lane(vs, p)?, lane(vs, q)?);
+        let abs =
+            |o: u16| matches!(vs.nodes[o as usize], NirNode { kind: Kind::Alu(Alu::Fabs), bits: 16, width: 1, .. });
+        let mut readers = vs.uses(id).map(|(r, _)| r).filter(|&r| pos(vs, r).is_some()).peekable();
+        (u == w && d == c + 1 && readers.peek().is_some() && readers.all(abs)).then_some((u, c))
+    };
+    let mut k = 0;
+    while k < vs.len {
+        let first = vs.order[k];
+        k += 1;
+        let Some((u, _)) = group(vs, first) else { continue };
+        /* the load's pairs, in lane order, each with its `fabs`es */
+        let mut pairs = [(0u8, 0u16); 4];
+        let mut np = 0;
+        for &o in &vs.order[k - 1..vs.len] {
+            if let Some((_, c)) = group(vs, o).filter(|g| g.0 == u) {
+                if np < pairs.len() {
+                    pairs[np] = (c, o);
+                    np += 1;
+                }
+            }
+        }
+        if np < 2 {
+            continue;
+        }
+        pairs[..np].sort_unstable();
+        let mut seq = [0u16; 16];
+        let mut ns = 0;
+        for &(_, v) in &pairs[..np] {
+            if ns < seq.len() {
+                seq[ns] = v;
+                ns += 1;
+            }
+            for &o in &vs.order[..vs.len] {
+                let nd = vs.nodes[o as usize];
+                let reads = matches!(nd.src[0], Val::Lane(m, _) if m == v);
+                if reads && nd.kind == Kind::Alu(Alu::Fabs) && ns < seq.len() {
+                    seq[ns] = o;
+                    ns += 1;
+                }
+            }
+        }
+        let seq = &seq[..ns];
+        /* where the first stood; every value they read stands before */
+        let at = k - 1;
+        let moved = |o: u16| seq.contains(&o);
+        let ok = seq.iter().all(|&o| {
+            vs.nodes[o as usize].src.iter().all(|v| match *v {
+                Val::Lane(m, _) | Val::Pair(m, _) if !moved(m) => pos(vs, m).is_none_or(|p| p < at),
+                _ => true,
+            })
+        });
+        if !ok {
+            continue;
+        }
+        /* each up to its place, the others keeping their order */
+        for (i, &o) in seq.iter().enumerate() {
+            if let Some(p) = vs.order[at + i..vs.len].iter().position(|&x| x == o) {
+                vs.order[at + i..=at + i + p].rotate_right(1);
+            }
+        }
+        k = at + ns;
+    }
 }

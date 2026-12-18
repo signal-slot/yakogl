@@ -18,10 +18,12 @@
 //! - The six `shaders.linkage.uniform_struct*` programs are byte-equal,
 //!   their FAU words compared with the members' values.
 //! - The four `uniform_api.*.multiple_nested_structs_arrays.{fragment,both}`
-//!   programs stay refused as `FsUniform`: their chain of checks reads
-//!   member words the walk does not pair, and Mesa's program for them
-//!   narrows the float words in joined pairs re-paired with `MKVEC.v2i16`,
-//!   in a block laid out floats first. No lowering draws that yet.
+//!   programs are byte-equal (item fix-c1-ffu1-nested): their chain of
+//!   float, int and bool member checks takes Mesa's join tree and order
+//!   (`nir_fs/struct_uniform.rs` `member_checks`), its float words narrowed
+//!   in Mesa's joined pairs and re-paired with `MKVEC.v2i16`; the `both`
+//!   programs' vertex shaders too (`nir/narrowings.rs`
+//!   `abs_pairs_together`: a member's lanes checked against 0.0).
 //! - `uniform_api.random.23` no longer stops at the 64-uniform limit of
 //!   `FsPrecision::fp32_uniforms`; its next refusal is the node table's
 //!   (`MaliError::TooManyValues`).
@@ -40,8 +42,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::FsUniform`'s text.
-const FS_UNIFORM: &str = "a mediump fragment shader uniform other than";
 /// `MaliError::TooManyValues`'s text.
 const TOO_MANY_VALUES: &str = "a shader of more than";
 
@@ -92,29 +92,29 @@ fn lk_struct_vec4_vec3() {
     assert_matches_members("deqp_c1_ffu1_lk_struct_vec4_vec3");
 }
 
-/// `uniform_api.info_query.multiple_nested_structs_arrays.both`: still
-/// refused (the module text's second bullet).
+/// `uniform_api.info_query.multiple_nested_structs_arrays.both`.
 #[test]
-fn info_multi_nested_both_is_refused() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_c1_ffu1_info_multi_nested_both", FS_UNIFORM);
+fn info_multi_nested_both() {
+    assert_matches_members("deqp_c1_ffu1_info_multi_nested_both");
 }
 
 /// `uniform_api.info_query.multiple_nested_structs_arrays.fragment`.
 #[test]
-fn info_multi_nested_fs_is_refused() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_fsunif2_multi_nested", FS_UNIFORM);
+fn info_multi_nested_fs() {
+    assert_matches_members("deqp_fsunif2_multi_nested");
 }
 
-/// `uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.both`.
+/// `uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.both`:
+/// every member checked against 0 or `false`.
 #[test]
-fn initial_multi_nested_both_is_refused() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_c1_ffu1_initial_multi_nested_both", FS_UNIFORM);
+fn initial_multi_nested_both() {
+    assert_matches_members("deqp_c1_ffu1_initial_multi_nested_both");
 }
 
 /// `uniform_api.value.initial.get_uniform.multiple_nested_structs_arrays.fragment`.
 #[test]
-fn initial_multi_nested_fs_is_refused() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_fsunif7_initial_multi_nested_fs", FS_UNIFORM);
+fn initial_multi_nested_fs() {
+    assert_matches_members("deqp_fsunif7_initial_multi_nested_fs");
 }
 
 /// `uniform_api.random.23`: past the fp32 uniform mask, refused by the

@@ -38,7 +38,12 @@ mod mali_ref;
 /// The references the compiler makes byte-equal: `multi_basic_array` since
 /// plan #387 mali-train-5d, step F2C-5 (the product of three float
 /// compares and six int and bool masks, nir_fs.rs `Fs::mix_product`).
-const MATCHED: &[&str] = &["multi_basic_array"];
+const MATCHED: &[&str] = &[
+    "multi_basic_array",
+    /* fix-c1-ffu1-nested: the chain of float, int and bool member checks
+     * in Mesa's join tree (nir_fs/struct_uniform.rs `member_checks`) */
+    "multi_nested",
+];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -73,7 +78,6 @@ fn multi_basic_array() {
 
 /// Three nested structs of float and vec4 arrays.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn multi_nested() {
     assert_matches_members("deqp_fsunif2_multi_nested");
 }
