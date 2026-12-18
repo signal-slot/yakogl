@@ -91,6 +91,7 @@ mod ir_dead;
 mod kept;
 mod kept_end;
 mod kept_head;
+mod kept_whnest;
 mod kernel16;
 mod kj;
 mod ladder;

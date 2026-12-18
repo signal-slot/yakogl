@@ -291,19 +291,12 @@ const CAPPED: &[(&str, &[CapEdit])] = &[
 /// shape's ([`DO_UNI_TRICKY_1`], [`DO_DYN_TRICKY_1`]) Mesa's.
 const DIFFERS: &[(&str, usize, usize)] = &[];
 
-/// The references still refused, with their refusal. The
-/// `nested_tricky_dataflow_2` shape's inner loop is a `while (j++ < N)`,
-/// whose step Mesa keeps in a nested loop's header (nir/liveness.rs
-/// `vs_split_alu_of_phi`'s nested refusal, the while nests of
-/// deqp_loops2_vs_wh_uni_nested), and its outer body stores the carried
-/// vector back (`coords = res;`): later items (LoopVertex U8c and the while
-/// nests).
-const REFUSED: &[(&str, &str)] = &[
-    ("deqp_vsloop_do_dyn_nested_tricky_dataflow_2", VS_LOOP),
-    ("deqp_loopvs_do_uni_nested_tricky_dataflow_2", VS_LOOP),
-];
-
-const VS_LOOP: &str = "Valhall: a loop in a vertex shader is not lowered yet";
+/// The references still refused, with their refusal. None since plan
+/// #494 `fix-vsloop-whnest` compiles the `nested_tricky_dataflow_2` shape
+/// (a `while (j++ < N)` inner loop keeping its step in the header, its
+/// outer body storing the carried vector back): its words are pinned in
+/// tests/mali_s3b_vsloop_whnest.rs.
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn capped() {

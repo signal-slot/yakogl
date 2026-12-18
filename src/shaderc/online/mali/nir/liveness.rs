@@ -43,21 +43,6 @@ pub(super) fn vs_split_alu_of_phi(
     locals: &mut [[Val; 4]; MAX_LOCALS],
     nested: bool,
 ) -> Result<(), MaliError> {
-    /* a loop of a nested kept pair ([`walk`]'s `outer_kept`) stepping its
-     * counter in the header (`while (i++ < n)`): Mesa's step and copies
-     * there are of another form (deqp_loops2_vs_wh_uni_nested: `ICMP_OR
-     * .s32.ge.m1 r3, r2, u5.w1` then `IADD_IMM.i32 r2, r2^, #0x1` before
-     * the `BRANCHZ`, the other pair copied around the inner loop in
-     * deqp_loops2_vs_wh_dyn_nested), no reference of ours yet */
-    if nested
-        && (s.first..vs.n).any(|j| {
-            vs.block[j] == s.header
-                && matches!(vs.nodes[j], NirNode { kind: Kind::Alu(Alu::Iadd), src: [Val::Lane(p, 0), Val::Const(_), _], .. }
-                    if s.phis[..s.nphi].iter().any(|q| q.0 == p && q.2 & VS_PAIR == 0))
-        })
-    {
-        return Err(MaliError::LoopVertex);
-    }
     let work = (s.first..vs.n).any(|j| {
         vs.block[j] == latch
             && !matches!(vs.nodes[j].kind, Kind::Phi | Kind::Alu(Alu::Vec2))
@@ -66,6 +51,7 @@ pub(super) fn vs_split_alu_of_phi(
     if !work {
         return Ok(());
     }
+    kept_whnest::vs_whnest_split_refused(vs, s, nested)?;
     let phi_of = |vs: &Nir<'_>, v: Val| -> Option<u16> {
         let Val::Lane(n, 0) = v else { return None };
         s.phis[..s.nphi]
