@@ -16,8 +16,9 @@
 //! `mediump_vec4_abba`, `mediump_vec3_xyyx` and `float_to_mat4` (plan
 //! #377's lower-equal-lanes: a mediump matrix varying's columns stored
 //! whole, each converted where it is read; `docs/notes/mali-deqp-varylink.md`).
-//! `prec_mixed`, `scalar_uniform`, `int_to_mat2` and `vec_uniform` compile with other words than Mesa's
-//! ([`DIFFERS`]). Every other reference's test is `#[ignore]`d. `contract`
+//! `prec_mixed`, `scalar_uniform`, `int_to_mat2`, `vec_uniform` and `loop_bcast` compile with other words than Mesa's
+//! ([`DIFFERS`]; `loop_bcast`'s own test checks that it compiles with Mesa's
+//! fragment program). Every other reference's test is `#[ignore]`d. `contract`
 //! checks every `deqp_varylink2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling and
 //! every other one compiles or is refused as a gap, never a back-end defect
@@ -46,7 +47,9 @@ mod mali_ref;
 /// `vec_uniform` links since plan #494 fix-halfswap-c1: its fragment
 /// program is Mesa's, its vertex shader's varying program loads and stores
 /// in another order than Mesa's.
-const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform"];
+/// `loop_bcast` compiles since plan #494 fix-varydup-loopphi: its vertex
+/// shader's kept loop is fp32 with the loop cap, Mesa's fp16.
+const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform", "loop_bcast"];
 
 /// `out0 = in0.grg`: Mesa merges lane 2 into lane 0 at the link and stores
 /// two lanes (`VAR0.xy`); the fragment shader converts lanes 0 and 1 as a
@@ -127,11 +130,22 @@ fn int_to_mat2() {
 }
 
 /// `v_color = vec3(res)` of a run-time loop's sum: Mesa stores the one
-/// converted value three times (`VAR0.xyz`).
+/// converted value three times (`VAR0.xyz`), and so does the vertex shader
+/// here since plan #494's fix-varydup-loopphi (nir/walk.rs: a mediump value
+/// a kept loop carries is keyed by its component). The fragment program is
+/// Mesa's. The vertex programs are not ([`DIFFERS`]): the loop carries the
+/// sum at fp32 where Mesa's is fp16 (`FMA.v2f16`, `MUX.v2i16`,
+/// `FADD.v2f16`, then `F16_TO_F32`), and has the kept-loop cap's words.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn loop_bcast() {
-    mali_ref::assert_matches("deqp_varylink2_loop_bcast");
+    let r = mali_ref::Reference::load("deqp_varylink2_loop_bcast");
+    let p = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("loop_bcast: the pair is refused: {e}"));
+    let d = mali_ref::differences(&r, &p);
+    assert!(
+        d.iter().all(|l| l.starts_with("vs.")),
+        "loop_bcast: the fragment program is not Mesa's:\n{}",
+        d.join("\n")
+    );
 }
 
 /// `v_color = vec4(i + h, g, f, b)` with `g` a uniform: Mesa stores `g` as a

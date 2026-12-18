@@ -2480,6 +2480,18 @@ pub(super) fn walk<'s>(
                                 Val::Lane(n, _) if !vs.reads_attribute(n) => false,
                                 Val::Lane(n, _) => match vs.nodes[n as usize] {
                                     NirNode { kind: Kind::Alu(Alu::F2f32), src: [x, ..], .. } => vs_is_f16(&vs, x),
+                                    /* a mediump value a kept loop carries,
+                                     * its header phi 32 bits wide here and
+                                     * fp16 in Mesa's NIR: the same `f2f32`
+                                     * of the vector, one store per lane
+                                     * (deqp_varylink2_loop_bcast's `res +=
+                                     * tmp[i]`, `F16_TO_F32` once and
+                                     * `VAR0.xyz`). A phi of an `if`'s join
+                                     * is none (fsload_dup_phi) */
+                                    NirNode { kind: Kind::Phi, bits: 32, .. } => {
+                                        vs.loops[..vs.nloops].iter().any(|r| r.header == vs.block[n as usize])
+                                            && matches!(medium_src(&vs, m, src), Ok(true))
+                                    }
                                     _ => vs_is_f16(&vs, v),
                                 },
                                 _ => false,
