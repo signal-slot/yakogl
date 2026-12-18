@@ -4082,42 +4082,149 @@ fn attrib_bytes(fmt: u8) -> u8 {
     }
 }
 
-/// One vertex stream per attribute. The hardware can fetch several attributes
-/// out of one stream, which is what the NONCONSECUTIVE bit is for; giving each
-/// its own stream costs a base address and keeps the offsets trivial.
+/// The widest vertex a shared stream may have: the stream's stride, an
+/// element's START and a run's END are 8-bit fields (regs.rs
+/// `vertex_stream_stride`, `attrib_start`, `attrib_end`; Mesa 26.2.1
+/// etnaviv_state.c:742 asserts `end_offset - start_offset < 256`).
+const GC_SHARED_STRIDE_MAX: u32 = 255;
+
+/// One vertex stream of a draw.
+#[derive(Clone, Copy)]
+enum StreamPlan {
+    /// Staged arrays of `rows` packed rows each, of one divisor, interleaved
+    /// into one per-draw copy in the order they joined; `stride` is the sum
+    /// of their element sizes.
+    Staged { rows: u32, stride: u32, divisor: u32 },
+    /// Attribute `attrib` alone, fetched where it is: an array of a buffer
+    /// object, or a disabled array's constant (stride 0).
+    Alone { attrib: usize },
+}
+
+/// The vertex streams of a draw. The staged arrays (`GlesAttrib::cpu`: the
+/// GL core's packed float copies of client arrays and of converted buffer
+/// arrays) of one divisor and one row count share one stream, interleaved
+/// again into one per-draw copy, each element at its offset in the vertex;
+/// every other attribute has a stream of its own.
+///
+/// The GL core stages each client array in a scratch of its own (gl/draw.rs),
+/// so the application's interleaving is gone by the time the arrays reach
+/// here. Mesa's GL front end merges interleaved client arrays that share a
+/// stride and a divisor into one binding (Mesa 26.2.1
+/// src/mesa/main/arrayobj.c:673-740), and etnaviv programs one stream per
+/// binding, START the element's offset, END measured from the start of its
+/// run of consecutive elements and NONCONSECUTIVE on the last element of each
+/// run (etnaviv_state.c:724-772). The interleaved copy gives the stream and
+/// element words Mesa gives for dEQP's interleaved client arrays. Until
+/// 2026-12 every staged array had a stream of its own, and a GC7000UL
+/// triangle draw of ten of them hung the GPU (gc-vs-outputs-14,
+/// docs/notes/imx8mp-draw-state.md "Vertex streams").
 fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
     let n = (gl.num_attribs as usize).min(GC_MAX_VERTEX_ELEMENTS);
+    let mut plans = [StreamPlan::Alone { attrib: 0 }; GC_MAX_VERTEX_ELEMENTS];
+    let mut ns = 0usize;
+    /* per attribute: its stream, and its byte offset in the stream's vertex */
+    let mut at = [(0usize, 0u32); GC_MAX_VERTEX_ELEMENTS];
+    let elem_size = |a: &GlesAttrib| u32::from(a.components) * u32::from(attrib_bytes(a.format));
+    /* the array's divisor (GlesAttrib: 0 means 1), 0 per vertex */
+    let divisor_of = |a: &GlesAttrib| if a.per_instance != 0 { u32::from(a.divisor.max(1)) } else { 0 };
 
-    for i in 0..n {
-        let a = &gl.attribs[i];
-        let size = a.components * attrib_bytes(a.format);
-        let mut base = a.buffer_gpu;
-        let mut off = a.offset;
+    for (i, a) in gl.attribs[..n].iter().enumerate() {
+        let size = elem_size(a);
+        let divisor = divisor_of(a);
+        /* a packed copy, one element a row; a constant (stride 0) is not */
+        let packed = !a.cpu.is_null() && size != 0 && a.stride == size && a.cpu_bytes % size == 0;
+        let rows = if packed { a.cpu_bytes / size } else { 0 };
+        let joined = (rows != 0)
+            .then(|| {
+                plans[..ns].iter_mut().enumerate().find_map(|(s, p)| match p {
+                    StreamPlan::Staged { rows: r, stride, divisor: dv }
+                        if *r == rows && *dv == divisor && *stride + size <= GC_SHARED_STRIDE_MAX =>
+                    {
+                        let off = *stride;
+                        *stride += size;
+                        Some((s, off))
+                    }
+                    _ => None,
+                })
+            })
+            .flatten();
+        at[i] = joined.unwrap_or_else(|| {
+            plans[ns] = if rows != 0 && size <= GC_SHARED_STRIDE_MAX {
+                StreamPlan::Staged { rows, stride: size, divisor }
+            } else {
+                StreamPlan::Alone { attrib: i }
+            };
+            ns += 1;
+            (ns - 1, 0)
+        });
+    }
 
-        if !a.cpu.is_null() && a.cpu_bytes != 0 {
-            // SAFETY: the GL core's staging holds `cpu_bytes` bytes at `cpu`.
-            base = unsafe { f.snapshot(a.cpu, a.cpu_bytes) };
-            off = 0;
-            if base == 0 {
-                return -1;
+    for (s, p) in plans[..ns].iter().enumerate() {
+        d.streams[s] = match *p {
+            StreamPlan::Alone { attrib } => {
+                let a = &gl.attribs[attrib];
+                let gpu = if a.cpu.is_null() || a.cpu_bytes == 0 {
+                    a.buffer_gpu + u64::from(a.offset)
+                } else {
+                    // SAFETY: the GL core's staging holds `cpu_bytes` bytes at `cpu`.
+                    match unsafe { f.snapshot(a.cpu, a.cpu_bytes) } {
+                        0 => return -1,
+                        base => base,
+                    }
+                };
+                GcStream { gpu, stride: a.stride, divisor: divisor_of(a) }
             }
-        }
-        /* the array's divisor (GlesAttrib: 0 means 1), 0 per vertex */
-        let divisor = if a.per_instance != 0 { u32::from(a.divisor.max(1)) } else { 0 };
-        d.streams[i] = GcStream { gpu: base + off as u64, stride: a.stride, divisor };
+            StreamPlan::Staged { rows, stride, divisor } => {
+                let (rows, row) = (rows as usize, stride as usize);
+                let Some((dst, gpu)) = f.arena_alloc(rows * row, 64) else {
+                    return -1;
+                };
+                for (a, &(_, off)) in gl.attribs[..n].iter().zip(&at[..n]).filter(|(_, &(st, _))| st == s) {
+                    let size = a.stride as usize;
+                    for r in 0..rows {
+                        // SAFETY: the staging holds `rows * size` bytes at
+                        // `cpu` (rows is cpu_bytes / size); the arena block
+                        // holds `rows * row`, and `off + size <= row`.
+                        unsafe {
+                            core::ptr::copy_nonoverlapping(
+                                (a.cpu as *const u8).add(r * size),
+                                dst.add(r * row + off as usize),
+                                size,
+                            )
+                        };
+                    }
+                }
+                GcStream { gpu, stride, divisor }
+            }
+        };
+    }
+
+    /* START is the element's offset in the vertex; END is measured from the
+     * start of the run of consecutive elements it is in, and NONCONSECUTIVE
+     * marks a run's last element (etnaviv_state.c:736-772). A stream of one
+     * attribute is START 0, END its size, NONCONSECUTIVE. */
+    let mut run_start = None;
+    for (i, a) in gl.attribs[..n].iter().enumerate() {
+        let (s, start) = at[i];
+        let first = *run_start.get_or_insert(start);
+        let end = start + elem_size(a);
+        let follows = i + 1 < n && at[i + 1] == (s, end) && matches!(plans[s], StreamPlan::Staged { .. });
         d.elems[i] = GcElem {
-            stream: i as u8,
+            stream: s as u8,
             type_: attrib_data_type(a.format),
             components: a.components,
             normalize: attrib_normalize_of(a),
-            start: 0,
-            end: size,
-            nonconsecutive: true,
+            start: start as u8,
+            end: (end - first) as u8,
+            nonconsecutive: !follows,
             vs_reg: a.vi_reg,
         };
+        if !follows {
+            run_start = None;
+        }
     }
     d.num_elems = n as u8;
-    d.num_streams = n as u8;
+    d.num_streams = ns as u8;
     0
 }
 
