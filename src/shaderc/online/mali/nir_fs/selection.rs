@@ -553,7 +553,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     if f.prods & !admitted != 0 {
                         return Err(MaliError::FsOperandForm);
                     }
-                    let z = if difference {
+                    /* a varying less a uniform ([`cube_uniform_difference`]):
+                     * z a lane alone as well */
+                    let z = if difference || cube_uniform_difference_lanes(f, nd.src) {
                         CubeLane::Node(lane_tree(f, &mut pr, nd.src[2], 0, ubo)?, Swz::H00)
                     } else {
                         cube_lane(f, &mut pr, nd.src[2], ubo)?

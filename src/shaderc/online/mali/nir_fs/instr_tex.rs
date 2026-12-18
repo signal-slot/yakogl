@@ -564,7 +564,7 @@ pub(super) fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir:
         && (matches!(dir[2], Val::Const(_)) || uniform(dir[2]));
     /* the difference of two vec3 varyings ([`cube_difference`]), at the
      * implicit level */
-    let difference = implicit && cube_difference(f, m, dir);
+    let difference = implicit && (cube_difference(f, m, dir) || cube_uniform_difference(f, m, coord, dir));
     /* dEQP's cube faces ([`cube_face`]) */
     let face = cube_face(f, dir).is_some();
     /* three constants. Mesa folds nothing of the cube rows; they take the
@@ -627,6 +627,50 @@ pub(super) fn cube_difference_lanes(f: &Fs<'_>, dir: [Val; 3]) -> bool {
         }
         let ((a, ca), (b, cb)) = (f.input_lane(s[0])?, f.input_lane(t[0])?);
         (ca as usize == i && cb as usize == i && a != b && (a.max(b) as usize) < MAX_VARYINGS).then_some((a, b))
+    };
+    match (lane(0), lane(1), lane(2)) {
+        (Some(x), Some(y), Some(z)) => x == y && y == z,
+        _ => false,
+    }
+}
+
+/// A mediump cube direction that is `a - b` of a `vec3` varying, the
+/// shader's only varying, and a mediump `vec3` uniform, lane for lane
+/// (`shaders.random.texture.fragment.111`'s `textureCube(a, c - b)`,
+/// deqp_texcoord2_cube_sub_uni). Mesa 26.2.1 narrows x and y of the load
+/// as one pair and z alone, subtracts the uniform's x and y as one pair
+/// (`FADD.v2f16 r0, r0^, u2.w0.neg`) and z alone (`FADD.v2f16 r1,
+/// r1^.h00, u2.w1.neg.h00`), then widens each lane: the pair and the lane
+/// of [`cube_difference`]. The direction is one vector operation of the
+/// source, `fadd(c, fneg(b))` of the uniform read whole, not lanes of
+/// several uniforms that stand next to each other.
+pub(super) fn cube_uniform_difference(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3]) -> bool {
+    let mut vary = m.inputs.iter().filter(|d| d.kind == IoKind::Varying);
+    let one = vary.next().is_some_and(|d| d.components == 3 && is_float_varying(d.gl_type)) && vary.next().is_none();
+    let whole = |s: &ir::Src| s.swizzle[..3] == [0, 1, 2];
+    let vector = match m.def(coord.val) {
+        Some(ir::Op::Alu(ir::AluOp::Fadd, [a, n, _])) if whole(&coord) && whole(a) && whole(n) => match m.def(n.val) {
+            Some(ir::Op::Alu(ir::AluOp::Fneg, [b, ..])) if whole(b) => {
+                matches!(m.def(a.val), Some(ir::Op::LoadInput { .. }))
+                    && matches!(m.def(b.val), Some(ir::Op::LoadUniform { comps: 3, .. }))
+            }
+            _ => false,
+        },
+        _ => false,
+    };
+    one && vector && cube_uniform_difference_lanes(f, dir)
+}
+
+/// The lanes of [`cube_uniform_difference`]: lane `i` is `a.i - b.i` of a
+/// varying `a` and a uniform `b`, the same two in the three lanes.
+pub(super) fn cube_uniform_difference_lanes(f: &Fs<'_>, dir: [Val; 3]) -> bool {
+    let lane = |i: usize| {
+        let (Alu::Fadd, s) = f.alu_of(dir[i])? else { return None };
+        let (Alu::Fneg, t) = f.alu_of(s[1])? else { return None };
+        let (a, ca) = f.input_lane(s[0])?;
+        /* a uniform's lanes are one node of one lane per dword */
+        let d = f.uniform_dword(t[0])?.checked_sub(i as u16)?;
+        (ca as usize == i && matches!(t[0], Val::Lane(_, 0)) && (a as usize) < MAX_VARYINGS).then_some((a, d))
     };
     match (lane(0), lane(1), lane(2)) {
         (Some(x), Some(y), Some(z)) => x == y && y == z,
