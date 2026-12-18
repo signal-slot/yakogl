@@ -18,7 +18,7 @@
 //! tests/gc_current_attrib_stage.rs).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_nonsquare_attrib
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_nonsquare_attrib_gc
 //! ```
 //! gate: test host-test,gpu-vivante,shaderc-online
 
