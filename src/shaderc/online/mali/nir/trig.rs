@@ -168,6 +168,23 @@ pub(in super::super) fn refract_eta2(m: &Module<'_>, s: &[ir::Src; 3]) -> Option
     (e == f && d == d_ && konst(m, one, F32_ONE)).then(|| through(s[0], e))
 }
 
+/// `refract(I, N, eta)` of floats: the front end's `ffma(fneg(eta * d +
+/// sqrt(k)), N, eta * I)` (builtin_call.rs `refract`), whose steps record
+/// one lane, not the 0 of a vector's splat steps (`scalar_step`), so the
+/// fragment walk's `refract_ffma` does not take it. Built as
+/// [`vs_refract`] builds a vector's lanes (deqp_fmavs_refract_highp_float_float:
+/// `FMA.f32 r0, r1^, r0^, 0x0.neg` of `t * N`, then `FMA.f32 r0, r7^, r4^,
+/// r0^.neg`).
+pub(in super::super) fn refract_ffma_float(m: &Module<'_>, s: &[ir::Src; 3]) -> bool {
+    let one = |v: ir::ValueId| m.lanes.get(v.0 as usize) == Some(&1);
+    let Some((AluOp::Fneg, [t, ..])) = alu(m, s[0]) else { return false };
+    let Some((AluOp::Fadd, [ed, sk, _])) = alu(m, t) else { return false };
+    let Some((AluOp::Fmul, [eta, _, _])) = alu(m, s[2]) else { return false };
+    matches!(alu(m, ed), Some((AluOp::Fmul, [e, ..])) if e.val == eta.val)
+        && matches!(alu(m, sk), Some((AluOp::Fsqrt, _)))
+        && [s[0].val, t.val, s[2].val].iter().all(|&v| one(v))
+}
+
 /// Node value `v` is `refract`'s last step, `bcsel(flt(k, 0.0), 0.0, val)`
 /// (builtin_call.rs `refract`), `val` its sum ([`vs_refract`]).
 pub(in super::super) fn vs_is_refract_select(vs: &Nir<'_>, v: Val) -> bool {

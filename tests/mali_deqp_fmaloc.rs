@@ -43,9 +43,8 @@ fn fmaloc_fma_constmat_vec() {
     mali_ref::assert_matches("deqp_fmaloc_fma_constmat_vec");
 }
 
-/// `attribute mat3 * attribute vec3`.
+/// `attribute mat3 * attribute vec3` (byte-equal since K6b highp, plan #543 fma).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_attrmat_vec() {
     mali_ref::assert_matches("deqp_fmaloc_fma_attrmat_vec");
 }
