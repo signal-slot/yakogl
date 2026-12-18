@@ -118,12 +118,16 @@ selected() {
 }
 
 # build_args LABEL ARG OUT: the west command's words, one per line
-# (RING=1, the ssh verb: the RAM ring's three lines too)
+# (RING=1, the ssh verb: the RAM ring's three lines too). ARG's `;` go in
+# escaped as `\;`: CMake reads a `;` in a -D value as a list separator and
+# drops it, so an effect2d scene's kernel would reach the image broken
+# (docs/notes/pi4-glmark2-pictures-by-eye.md, scenes 13-14).
 build_args() {
+    local esc=${2//;/\\\;}
     printf '%s\n' build -p always -b rpi_4b -d "$3/$1" "$SRC/driver/samples/zephyr/glmark2" -- \
         "-DZEPHYR_MODULES=${MODS:-<zephyr-modules>}" "-DYAKOGL_DIR=$SRC" \
         "-DGLMARK2_SRC=${GLMARK2_SRC:-<GLMARK2_SRC>}" \
-        -DCONFIG_GLMARK2_FRAME_DUMP=y "-DCONFIG_GLMARK2_ARGS=\"$2\""
+        -DCONFIG_GLMARK2_FRAME_DUMP=y "-DCONFIG_GLMARK2_ARGS=\"$esc\""
     if [ "$RING" = 1 ]; then
         printf '%s\n' -DCONFIG_YAKOGL_RAMLOG=y "-DCONFIG_YAKOGL_RAMLOG_ADDR=$RAMLOG_ADDR" \
             "-DCONFIG_YAKOGL_RAMLOG_SIZE=$RAMLOG_SIZE"
@@ -444,6 +448,12 @@ self_test() {
     *"-DCONFIG_GLMARK2_FRAME_DUMP=y"*'-DCONFIG_GLMARK2_ARGS="-b texture:texture-filter=mipmap"'*) ;;
     *) echo "self-test: build line: $out" >&2; return 1 ;;
     esac
+    # an effect2d kernel's `;` stays in the build argument, escaped: CMake
+    # drops an unescaped one (docs/notes/pi4-glmark2-pictures-by-eye.md)
+    out=$(DRY=1 cmd_build /nonexistent-dir 13)
+    echo "self-test: scene 13 build: $out"
+    grep -qF -- '-DCONFIG_GLMARK2_ARGS="-b effect2d:kernel=0,1,0\;1,-4,1\;0,1,0\;"' <<< "$out" ||
+        { echo "self-test: scene 13 build argument lost its escaped ;: $out" >&2; return 1; }
     python3 "$HERE/glmark2-fb.py" --self-test > /dev/null || return 1
     replay_test || return 1
     echo "pi4-glmark2-dumps self-test: ok"

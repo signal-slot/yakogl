@@ -62,3 +62,10 @@ run: python3 -I tools/cts/testdata/mali-refusal-family/selftest.py
 # lease-route transcripts (T6_CONSOLE=lease): rows.tsv, the stop rule, resume.
 row: tools   t6-uboot-rows-selftest.sh (the T6 dEQP row runner, local and lease route)
 run: selftest_row tools/cts/t6-uboot-rows-selftest.sh
+
+# pi4-glmark2-dumps.sh --self-test: the scene selection, the frame-dump
+# decode and the build argument's `;` escaped as `\;` (CMake drops an
+# unescaped one from a -D value; docs/notes/pi4-glmark2-pictures-by-eye.md,
+# the effect2d scenes). Host only: no board, no build.
+row: tools   pi4-glmark2-dumps.sh --self-test (an effect2d kernel's ; stays escaped in the build argument)
+run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test
