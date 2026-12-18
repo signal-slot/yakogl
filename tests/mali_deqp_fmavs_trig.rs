@@ -65,6 +65,9 @@ const LOWERED: &[&str] = &[
     "refract_highp_vec2_float",
     "refract_highp_vec3_float",
     "refract_highp_vec4_float",
+    /* plan #543 fma (nir/fma16.rs `vs_refract16`): `refract` of mediump
+     * floats, the chain at 16 bits */
+    "refract_mediump_float_float",
 ];
 
 /// Every `deqp_fmavs2_trig_*` reference compiles byte-equal (the
@@ -208,4 +211,9 @@ fn refract_highp_vec3_float() {
 #[test]
 fn refract_highp_vec4_float() {
     mali_ref::assert_matches("deqp_fmavs2_trig_refract_highp_vec4_float");
+}
+
+#[test]
+fn refract_mediump_float_float() {
+    mali_ref::assert_matches("deqp_fmavs2_trig_refract_mediump_float_float");
 }

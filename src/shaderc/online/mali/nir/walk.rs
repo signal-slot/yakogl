@@ -1582,6 +1582,20 @@ pub(super) fn walk<'s>(
                             }
                             vs.alu(Alu::Ffma, held[0], x(1), x(2))?
                         }
+                        /* `reflect(I, N)` of mediump floats: Mesa's
+                         * `ffma(-(N + N), I * N, I)` at 16 bits, each
+                         * attribute lane narrowed alone, I first
+                         * (deqp_fmares_k7_reflect_mediump_float: `FADD.f32
+                         * r0.h0` of I and of N, `FADD.v2f16 r2, r1.h00,
+                         * r1.h00`, `FMA.v2f16 r1, r0.h00, r1^.h00, 0x0.neg`,
+                         * `FMA.v2f16 r0, r2^.neg.h00, r1^.h00, r0^.h00`);
+                         * made once at lane 0 (`held`) */
+                        AluOp::Ffma if medium && is_reflect1(m, &s) && vs_reflect16_ok(&vs, x(1), x(2)) => {
+                            if l == 0 {
+                                held[0] = vs_reflect16(&mut vs, x(1), x(2))?;
+                            }
+                            held[0]
+                        }
                         /* `reflect(I, N)` of floats, fp32: `ffma(-(N + N),
                          * I * N, I)` ([`is_reflect1`]), the front end's
                          * product `fmul(N, I)` left to [`dce`]; made once
@@ -1652,6 +1666,27 @@ pub(super) fn walk<'s>(
                             vs.note(Prod::MatProduct);
                             vs.alu(Alu::Ffma, x(0), x(1), x(2))?
                         }
+                        /* K6b, highp: an attribute matrix's column times a
+                         * splat lane of an attribute vector
+                         * ([`is_attr_vec_mat_term`]): each lane's `FMA.f32`
+                         * over the earlier terms, as K6c
+                         * (deqp_fmaloc_fma_attrmat_vec: `FMA.f32 r0, r8^,
+                         * r4, r0^` of column 0 over column 1's product) */
+                        AluOp::Ffma
+                            if !medium
+                                && is_attr_vec_mat_term(m, a, &s)
+                                && (x(0) == Val::Undef || x(2) == Val::Undef) =>
+                        {
+                            Val::Undef
+                        }
+                        AluOp::Ffma
+                            if !medium
+                                && is_attr_vec_mat_term(m, a, &s)
+                                && (0..3).all(|i| matches!(x(i), Val::Lane(..))) =>
+                        {
+                            vs.note(Prod::MatProduct);
+                            vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                        }
                         /* of three constants, the fold of a built-in on
                          * constants ([`Nir::alu`]'s unfused `a * b + c`):
                          * the front end's `atan` polynomial of a constant
@@ -1667,9 +1702,22 @@ pub(super) fn walk<'s>(
                             let p = vs.alu(Alu::Fmul, xl, Val::Const(SIXTH), Val::Undef)?;
                             vs.alu(Alu::Ffma, p, xl, Val::Const(F32_ONE))?
                         }
+                        /* `refract` of mediump floats: Mesa's whole chain
+                         * at 16 bits, its select included
+                         * ([`vs_refract16`]); the walk's select of it
+                         * reads that select */
+                        AluOp::Ffma
+                            if medium && refract_ffma_float(m, &s) && vs_refract16_ok(&vs, m, w, &s, l).is_some() =>
+                        {
+                            let [i, n, eta] =
+                                vs_refract16_ok(&vs, m, w, &s, l).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                            vs_refract16(&mut vs, i, n, eta)?
+                        }
                         /* `refract`'s `eta * I - t * N` (the fragment walk's
-                         * `refract_ffma`) */
-                        AluOp::Ffma if !medium && super::super::nir_fs::refract_ffma(m, &s) => {
+                         * `refract_ffma`; of floats, [`refract_ffma_float`]) */
+                        AluOp::Ffma
+                            if !medium && (super::super::nir_fs::refract_ffma(m, &s) || refract_ffma_float(m, &s)) =>
+                        {
                             if held[l] == Val::Undef {
                                 vs_refract(&mut vs, &xs, lanes, &mut held)?;
                             }
@@ -1801,6 +1849,9 @@ pub(super) fn walk<'s>(
                          * the compares' `ICMP_OR` (opt.rs `fuse_cmp`) */
                         AluOp::Ieq => vs.alu(Alu::Icmp(Cmpf::Eq), x(0), x(1), Val::Undef)?,
                         AluOp::Ior => vs.alu(Alu::Ior, x(0), x(1), Val::Undef)?,
+                        /* `refract`'s select, made whole at 16 bits
+                         * with its chain ([`vs_refract16`]) */
+                        AluOp::Bcsel if vs_is_refract16(&vs, x(2)) => vs_refract16_select(&vs, x(2)),
                         /* `bcsel(a, b, b)` is `b` and `bcsel(a, 1.0, 0.0)`
                          * is `b2f32(a)` (nir_opt_algebraic.py), the
                          * `CSEL.u32.eq c, 0, 0, 1.0` of va_lower_isel */

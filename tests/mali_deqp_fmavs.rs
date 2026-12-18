@@ -52,6 +52,9 @@ const LOWERED: &[&str] = &[
     "acos_highp_float",
     "asin_highp_vec4",
     "random_allfeat51",
+    /* plan #543 fma (nir/trig.rs `refract_ffma_float`): `refract` of highp
+     * floats, whose steps record one lane */
+    "refract_highp_float_float",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -61,8 +64,7 @@ const LOWERED: &[&str] = &[
 const DIFFERS: &[&str] = &["atan2_highp_float"];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] =
-    &[("atan_mediump_float", TEXT_ARITH), ("inv_hp_sub_lowp", TEXT_FMA), ("refract_highp_float_float", TEXT_FMA)];
+const REFUSED: &[(&str, &str)] = &[("atan_mediump_float", TEXT_ARITH), ("inv_hp_sub_lowp", TEXT_FMA)];
 
 const TEXT_ARITH: &str =
     "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
@@ -155,7 +157,6 @@ fn reflect_highp_float() {
 /// `refract(in0, in1, in2)` of highp floats
 /// (`operator.geometric.refract.highp_float_float_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn refract_highp_float_float() {
     mali_ref::assert_matches("deqp_fmavs_refract_highp_float_float");
 }
