@@ -44,6 +44,9 @@ const KEPT: &[(&str, usize, usize)] = &[
     ("kept_while_nested", 36, 30),
     /* K: a do-while opening with its inner do-while */
     ("dw_tricky1", 37, 31),
+    /* J: two inner do-whiles in sequence in the outer do-while, three
+     * kept loops (plan #494 fix-lp3-dowhile) */
+    ("kept_dw_seq", 48, 39),
 ];
 
 /// The walk's `if` refusal (`MaliError::ControlFlow`).
@@ -80,8 +83,6 @@ const REFUSALS: &[(&str, &str)] = &[
      * 32-bit entry value narrowed before the loop), so the first refusal
      * is the body's `if` */
     ("kept_idx_struct", CONTROL_FLOW),
-    /* J: two inner loops in sequence in the outer do-while (step 5) */
-    ("kept_dw_seq", LOOP_MEDIUMP),
     /* L: Mesa keeps the array in scratch memory, which neither the
      * compiler nor the frame builder has (blocked) */
     ("kept_idx_tmparr", LOOP_MEDIUMP),
@@ -120,10 +121,10 @@ fn refusals_pinned() {
 }
 
 /// The byte compares that become the gate once a lowering lifts a refusal
-/// (`--ignored`): C to F with no loop compare here as they are; G, J and L
+/// (`--ignored`): C to F with no loop compare here as they are; G and L
 /// keep a loop, so need `CapEdit` in `cflow2_tests.rs`.
 #[test]
-#[ignore = "refused: steps C-G, J and L of docs/notes/mali-cflow2-lowering.md"]
+#[ignore = "refused: steps C-G and L of docs/notes/mali-cflow2-lowering.md"]
 fn compares() {
     for (name, _) in REFUSALS {
         mali_ref::assert_matches(&format!("deqp_cflow2_{name}"));
