@@ -57,3 +57,9 @@ run: selftest_row tools/cts/selftest_am62p_ramlog_reserve.sh
 # link refusal, a result line split by the watchdog line).
 row: tools   mali-refusal-family selftest (refusal family per case, probes apart)
 run: python3 -I tools/cts/testdata/mali-refusal-family/selftest.py
+
+# am62p-tq-verdict.py: the candidate-8 go/no-go verdict from a gl_test case 252
+# console log, on synthetic logs (go, no-go, the middle band, FAIL, too few
+# rounds, a skipped case, per-round median and IQR).
+row: tools   am62p-tq-verdict selftest (the TQ blit go/no-go verdict from a gl_test log)
+run: selftest_row tools/cts/am62p-tq-verdict-selftest.sh

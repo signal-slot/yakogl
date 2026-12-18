@@ -1,0 +1,2 @@
+gl_test: tqprobe: checksum render 0x1 tq 0x1, channels differ 0, max |d| 0
+tq-probe: render_us=400 tq_us=none n=50 verdict=FAIL

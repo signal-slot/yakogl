@@ -1,0 +1,7 @@
+gl: other case
+tq-round: render_us=400 tq_us=170
+tq-round: render_us=400 tq_us=180
+tq-round: render_us=400 tq_us=190
+tq-round: render_us=400 tq_us=200
+tq-round: render_us=400 tq_us=210
+tq-probe: render_us=400 tq_us=190 n=50 verdict=PASS
