@@ -239,6 +239,11 @@ struct ProgGpu {
     /// taken), for the host tests.
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     w128_evicted: u32,
+    /// The dwords of `gl_DepthRange`'s rows in each stage's block ([vertex,
+    /// fragment], each [near, far, diff]; [`SHC_UNIFORM_NO_BLOCK`] for a row
+    /// the stage lacks), found once after the link ([`depth_range_rows`]).
+    depth_rows: [[u16; 3]; 2],
+    depth_rows_known: bool,
 }
 
 /// 128-bit plane-join variants a program keeps (GC7000): one covers a
@@ -4142,34 +4147,66 @@ fn fill_stage_layer_uniforms(
 /// and they are filled here from glDepthRangef before the blocks are
 /// uploaded, in both stages. A shader without the rows (every offline table
 /// entry) is untouched.
+///
+/// The rows are found by name ([`stage_depth_range_rows`]) and filled by
+/// [`write_depth_range_rows`]. This finds them on each call, for the
+/// transform-feedback capture (`tf_capture.rs`); a draw finds them once
+/// after the link ([`depth_range_rows`]), since the name lookup over every
+/// row cost more than the rest of the draw's uniform step.
+#[cfg(all(feature = "shaderc-online", any(test, feature = "host-test", not(feature = "report-es2"))))]
 pub(super) fn fill_depth_range_uniforms(p: &mut GlProgram, range: [GLclampf; 2]) {
-    let values = [range[0], range[1], range[1] - range[0]];
-    let (vs_ptr, vs_cap) = (p.vs_uniforms, p.vs_uniform_cap as usize);
-    let (fs_ptr, fs_cap) = (p.fs_uniforms, p.fs_uniform_cap as usize);
-    let p: &GlProgram = p;
-    for (sh, ptr, cap) in [(&p.rfs, fs_ptr, fs_cap), (&p.rvs, vs_ptr, vs_cap)] {
-        if ptr.is_null() {
-            continue;
-        }
-        // SAFETY: as in `fill_sampler_layer_uniforms`: the stage's block is
-        // `cap` dwords the program owns, distinct from the other stage's.
-        let block = unsafe { core::slice::from_raw_parts_mut(ptr, cap) };
-        fill_stage_depth_range(sh, block, values);
-    }
+    let rows = [stage_depth_range_rows(&p.rvs), stage_depth_range_rows(&p.rfs)];
+    write_depth_range_rows(p, &rows, range);
 }
 
-/// One stage of [`fill_depth_range_uniforms`].
-fn fill_stage_depth_range(sh: &ShcShader, block: &mut [f32], values: [f32; 3]) {
+/// The program's `gl_DepthRange` rows ([`ProgGpu::depth_rows`]), found the
+/// first time a draw asks after the link. The link (and glDeleteProgram)
+/// zeroes the `ProgGpu` (`invalidate_program_in`), so a relinked program
+/// is looked at again.
+fn depth_range_rows(pg: &mut ProgGpu, p: &GlProgram) -> [[u16; 3]; 2] {
+    if !pg.depth_rows_known {
+        pg.depth_rows = [stage_depth_range_rows(&p.rvs), stage_depth_range_rows(&p.rfs)];
+        pg.depth_rows_known = true;
+    }
+    pg.depth_rows
+}
+
+/// Where a stage's block holds `gl_DepthRange.near`, `.far` and `.diff`
+/// ([`SHC_DEPTH_RANGE_ROWS`]): their dwords, [`SHC_UNIFORM_NO_BLOCK`] for a
+/// row the stage does not have.
+fn stage_depth_range_rows(sh: &ShcShader) -> [u16; 3] {
+    #[cfg(test)]
+    DEPTH_ROW_SCANS.fetch_add(1, Ordering::Relaxed);
+    let mut rows = [SHC_UNIFORM_NO_BLOCK; 3];
     for (k, u) in sh.uniform_table().iter().enumerate() {
         if u.dword_off == SHC_UNIFORM_NO_BLOCK {
             continue;
         }
         let name = crate::shaderc::uniform_row_name(sh, k);
-        let Some(k) = SHC_DEPTH_RANGE_ROWS.iter().position(|m| m.as_bytes() == name) else {
-            continue;
-        };
-        if let Some(slot) = block.get_mut(u.dword_off as usize) {
-            *slot = values[k];
+        if let Some(m) = SHC_DEPTH_RANGE_ROWS.iter().position(|m| m.as_bytes() == name) {
+            rows[m] = u.dword_off;
+        }
+    }
+    rows
+}
+
+/// How many times a stage's rows were looked up by name, for the tests.
+#[cfg(test)]
+static DEPTH_ROW_SCANS: AtomicU32 = AtomicU32::new(0);
+
+/// glDepthRangef's near, far and far - near into the rows `rows` names
+/// ([vertex, fragment]) of the program's two blocks.
+fn write_depth_range_rows(p: &mut GlProgram, rows: &[[u16; 3]; 2], range: [GLclampf; 2]) {
+    if *rows == [[SHC_UNIFORM_NO_BLOCK; 3]; 2] {
+        return;
+    }
+    let values = [range[0], range[1], range[1] - range[0]];
+    let (vs, fs) = p.blocks_mut();
+    for (block, rows) in [(vs, &rows[0]), (fs, &rows[1])] {
+        for (&row, &v) in rows.iter().zip(&values) {
+            if let Some(slot) = block.get_mut(usize::from(row)) {
+                *slot = v;
+            }
         }
     }
 }
@@ -4782,7 +4819,8 @@ fn build_common(
             &c.bound_texture_2d_array,
             &c.bound_texture_3d,
         );
-        fill_depth_range_uniforms(&mut o.programs[obj_index(program)], c.depth_range);
+        let rows = depth_range_rows(pg, &o.programs[obj_index(program)]);
+        write_depth_range_rows(&mut o.programs[obj_index(program)], &rows, c.depth_range);
     }
     /* A stage whose code reads its uniform blocks in place
      * (docs/notes/pvr-ubo-memory-load.md §9) gets the ranges bound to them,
@@ -14611,10 +14649,11 @@ mod tests {
         assert_eq!(d.textures[0].type_, GLES_TEXTYPE_3D, "a native-cube flag binds no volume copy");
     }
 
-    /// `gl_DepthRange`'s rows get glDepthRangef's near, far and far - near,
-    /// wherever they sit, and nothing else in the block is written.
+    /// `gl_DepthRange`'s rows are found wherever they sit, and they get
+    /// glDepthRangef's near, far and far - near; nothing else in the block
+    /// is written.
     ///
-    /// Revert check: make `fill_stage_depth_range` return at once and the
+    /// Revert check: make `stage_depth_range_rows` find nothing and the
     /// three dwords stay at their sentinel.
     #[test]
     fn the_depth_range_rows_are_filled_from_gl_depth_range() {
@@ -14628,9 +14667,81 @@ mod tests {
         let rows =
             [row("k", 0), row("gl_DepthRange.far", 2), row("gl_DepthRange.near", 1), row("gl_DepthRange.diff", 3)];
         let sh = ShcShader { uniforms: rows.as_ptr(), num_uniforms: rows.len() as u16, ..ShcShader::ZERO };
-        let mut block = [-9.0f32; 5];
-        fill_stage_depth_range(&sh, &mut block, [0.25, 0.75, 0.5]);
-        assert_eq!(block, [-9.0, 0.25, 0.75, 0.5, -9.0]);
+        assert_eq!(stage_depth_range_rows(&sh), [1, 2, 3]);
+        assert_eq!(stage_depth_range_rows(&ShcShader::ZERO), [SHC_UNIFORM_NO_BLOCK; 3]);
+
+        let gl = Gl::new(4, 4);
+        let prog = basic(&gl);
+        let p = &mut gl.ctx().objs().programs[obj_index(prog)];
+        // SAFETY: the program owns its blocks (C heap); the old one is freed
+        // and replaced by one the same allocator made.
+        unsafe {
+            util::free(p.vs_uniforms as *mut c_void);
+            p.vs_uniforms = util::calloc(5, 4) as *mut f32;
+        }
+        p.vs_uniform_cap = 5;
+        let (vs, fs) = p.blocks_mut();
+        vs.fill(-9.0);
+        fs.fill(-9.0);
+        let none = [SHC_UNIFORM_NO_BLOCK; 3];
+        write_depth_range_rows(p, &[[1, 2, 3], none], [0.25, 0.75]);
+        assert_eq!(p.vs_block(), [-9.0, 0.25, 0.75, 0.5, -9.0]);
+        assert!(p.fs_block().iter().all(|&v| v == -9.0), "nothing else");
+    }
+
+    /// A draw finds the program's `gl_DepthRange` rows by name once after
+    /// the link, not at every draw, and still fills them with the range of
+    /// the draw: glDepthRangef between two draws reaches the second one
+    /// without another lookup, and a link looks again.
+    ///
+    /// Revert check: look the rows up at every draw (call
+    /// `fill_depth_range_uniforms` in `build_common`) and the lookups are
+    /// two a draw.
+    #[cfg(all(feature = "shaderc-online", not(feature = "gpu-v3d")))]
+    #[test]
+    fn a_program_looks_its_depth_range_rows_up_once_a_link() {
+        const VS: &str = "attribute vec4 p; varying float d; \
+                          void main(){ d = gl_DepthRange.diff; gl_Position = p; }";
+        const FS: &str = "precision mediump float; varying float d; \
+                          void main(){ gl_FragColor = vec4(gl_DepthRange.near, gl_DepthRange.far, d, 1.0); }";
+        let gl = Gl::new(16, 16);
+        let _be = OnlineBackEnd::install();
+        let prog = online_program(VS, FS);
+        let rows = |sh: &ShcShader| stage_depth_range_rows(sh);
+        let (vs_rows, fs_rows) = {
+            let p = &gl.ctx().objs_ref().programs[obj_index(prog)];
+            (rows(&p.rvs), rows(&p.rfs))
+        };
+        assert_ne!(vs_rows[2], SHC_UNIFORM_NO_BLOCK, "the vertex shader reads gl_DepthRange.diff: {vs_rows:?}");
+        assert_ne!(fs_rows[0], SHC_UNIFORM_NO_BLOCK, "the fragment shader reads gl_DepthRange.near: {fs_rows:?}");
+        let value = |u: &[u32], row: u16| f32::from_bits(u[usize::from(row)]);
+
+        let scans = || DEPTH_ROW_SCANS.load(Ordering::Relaxed);
+        let n0 = scans();
+        // SAFETY: plain GL call.
+        unsafe { crate::gl::state::glDepthRangef(0.25, 0.75) };
+        for _ in 0..8 {
+            let d = draw_tri(&gl);
+            assert_eq!(value(&d.vs_uniforms, vs_rows[2]), 0.5);
+            assert_eq!((value(&d.fs_uniforms, fs_rows[0]), value(&d.fs_uniforms, fs_rows[1])), (0.25, 0.75));
+        }
+        assert_eq!(scans() - n0, 2, "one lookup a stage for eight draws");
+
+        // SAFETY: plain GL call.
+        unsafe { crate::gl::state::glDepthRangef(0.0, 0.5) };
+        let d = draw_tri(&gl);
+        assert_eq!(value(&d.vs_uniforms, vs_rows[2]), 0.5);
+        assert_eq!((value(&d.fs_uniforms, fs_rows[0]), value(&d.fs_uniforms, fs_rows[1])), (0.0, 0.5));
+        assert_eq!(scans() - n0, 2, "a new range needs no lookup");
+
+        // SAFETY: plain GL calls on the program this test made.
+        unsafe {
+            glLinkProgram(prog);
+            glUseProgram(prog);
+        }
+        let d = draw_tri(&gl);
+        assert_eq!(value(&d.fs_uniforms, fs_rows[1]), 0.5);
+        assert_eq!(scans() - n0, 4, "a link looks again");
     }
 
     #[test]
