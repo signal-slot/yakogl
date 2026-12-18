@@ -4,7 +4,8 @@
 # Self-test of tools/cts/t6-tree-slice.py on synthetic run directories
 # (tools/cts/testdata/t6-tree-slice/): a clean row, a reset row, a console-lost
 # row whose rerun is a second directory, a row whose console carries board
-# addresses, a serial number, a UUID and a node@addr (written into a copy here, never into the tree), and a noboot row.
+# addresses, a serial number, a UUID and a node@addr (written into a copy here, never into the tree), and a noboot row;
+# the image variant the runner records (image-variant.txt) and its refusal when records of two variants mix.
 # Host only; no board, no pinned count.
 # gate-row: row: tools   t6-tree-slice-selftest.sh (t6-tree-slice.py writes a checked t6-gles2 slice from the tree's console records)
 # gate-row: run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
@@ -55,5 +56,23 @@ run "$t/fx/records" "$t/fx/rerun" >/dev/null 2>&1 && ok "exit 0 when every row i
 # --rows naming a row with no capture
 rm -rf "$out"
 run --rows T6S1R01,T6S1R09 "$t/fx/records" >/dev/null 2>"$t/e"; [ $? = 1 ] && grep -q 'T6S1R09: no usable capture' "$t/e" && ok "--rows names a missing row" || bad "--rows"
+# which image ran (t6-deqp-images.sh --run's image-variant.txt): the default
+# one gives no variant=; the shader NIR image gives variant=snir; records of
+# two kinds are refused
+rm -rf "$out"
+run "$t/fx/records" "$t/fx/rerun" >/dev/null 2>&1
+! grep -q '^variant=' "$out/slice.txt" && ok "records without image-variant.txt: no variant= (the default image)" || bad "default variant"
+printf '# selftest\nvariant=snir\nCONFIG_YAKOGL_MALI_SHADER_NIR=y\n' > "$t/fx/records/image-variant.txt"
+cp "$t/fx/records/image-variant.txt" "$t/fx/rerun/"
+nout="$out-snir"
+python3 -I "$tool" --part S1x --commit "$C" --date 2026-12-10 --out "$nout" "$t/fx/records" "$t/fx/rerun" >/dev/null 2>"$t/e"; rc=$?
+[ "$rc" = 0 ] && grep -qx 'variant=snir' "$nout/slice.txt" && grep -q 'CONFIG_YAKOGL_MALI_SHADER_NIR=y$' "$nout/slice.txt" \
+	&& python3 -I "$here/slices.py" check "$nout" >/dev/null && ok "the shader NIR image's records: variant=snir, the scope says so, slices.py check passes" \
+	|| bad "snir variant: rc $rc: $(cat "$t/e")"
+printf '# selftest\nvariant=\nCONFIG_YAKOGL_MALI_SHADER_NIR=n\n' > "$t/fx/rerun/image-variant.txt"
+rm -rf "$nout"
+python3 -I "$tool" --part S1x --commit "$C" --date 2026-12-10 --out "$nout" "$t/fx/records" "$t/fx/rerun" >/dev/null 2>"$t/e"; rc=$?
+[ "$rc" = 2 ] && grep -q 'different images' "$t/e" && [ ! -e "$nout" ] && ok "records of two image variants: exit 2, no slice" \
+	|| bad "mixed variants: rc $rc: $(cat "$t/e")"
 [ "$fail" = 0 ] && echo ok || echo "t6-tree-slice-selftest: FAILED"
 exit "$fail"
