@@ -1844,11 +1844,6 @@ fn varyings_that_fill_max_varying_vectors_link() {
     assert_eq!(rc, 0, "{log}");
 }
 
-/// The GC7000 code generator refuses a vertex shader with 16 outputs
-/// before any link (`Abi(LoadBalancingTempsUnmeasured)`, pinned by
-/// `a_vertex_shader_with_sixteen_outputs_is_refused_by_the_gc7000_code_generator`),
-/// so the four grid-filling link tests run on the other GPUs only.
-#[cfg(not(feature = "gpu-vivante"))]
 #[test]
 fn one_varying_over_max_varying_vectors_fails_the_link() {
     let _serial = test_lock();
@@ -1861,7 +1856,6 @@ fn one_varying_over_max_varying_vectors_fails_the_link() {
 /// so a float array of ROWS % 2 + 1 rows more fails -- where ROWS / 2
 /// vec2[2], the same components, would leave half of every row. (16
 /// outputs again: PowerVR/V3D only, see the GC7000 pin below.)
-#[cfg(not(feature = "gpu-vivante"))]
 #[test]
 fn mat2_varyings_take_full_rows() {
     let _serial = test_lock();
@@ -1874,7 +1868,6 @@ fn mat2_varyings_take_full_rows() {
 /// Appendix A: "Elements of an array must be in different rows": a
 /// float[ROWS + 1] fits no column, although its ROWS + 1 components are
 /// far fewer than the grid's 4 * ROWS.
-#[cfg(not(feature = "gpu-vivante"))]
 #[test]
 fn a_float_array_longer_than_the_grid_fails() {
     let _serial = test_lock();
@@ -1899,7 +1892,6 @@ fn a_referenced_fragment_builtin_counts_as_a_varying() {
 /// "Only varyings statically used in both shaders are counted": one
 /// varying past the grid that the fragment shader declares and never
 /// reads is not.
-#[cfg(not(feature = "gpu-vivante"))]
 #[test]
 #[cfg_attr(
     feature = "gpu-mali",
@@ -1912,29 +1904,19 @@ fn a_varying_the_fragment_shader_never_uses_is_not_counted() {
     assert_eq!(rc, 0, "{log}");
 }
 
-/// The GC7000 code generator's limit comes before the Appendix A check:
-/// a vertex shader with ROWS + 1 = 16 vec4 outputs is refused at compile
-/// as a code-generator gap (-ENOTSUP), not as a malformed shader. Until
-/// the generator takes 16 outputs, the four grid-filling link tests above
-/// are PowerVR/V3D only.
+/// The GC7000 code generator takes 16 vertex outputs (abi.rs
+/// `vs_load_balancing`, bands 10..16, docs/notes/gc-vs-load-balancing.md):
+/// ROWS + 1 = 16 vec4 outputs compile, and the Appendix A check at the
+/// link is what refuses them (`one_varying_over_max_varying_vectors_fails_the_link`).
+/// They were refused at compile as `Abi(LoadBalancingTempsUnmeasured)`.
 #[cfg(feature = "gpu-vivante")]
 #[test]
-fn a_vertex_shader_with_sixteen_outputs_is_refused_by_the_gc7000_code_generator() {
+fn a_vertex_shader_with_sixteen_outputs_compiles_on_the_gc7000_code_generator() {
     let _serial = test_lock();
     let (vs, _fs) = varying_pair(&vec4s(ROWS + 1), |_| true, "");
-    let mut src = Vec::from(vs.as_bytes());
-    src.push(0);
-    let mut log = [0 as c_char; 256];
-    let mut out = ShcShader::ZERO;
-    // SAFETY: a NUL-terminated source, a real output, and a log of the
-    // announced size.
-    let rc = unsafe {
-        online_compile(SHC_STAGE_VERTEX, src.as_ptr() as *const c_char, &mut out, log.as_mut_ptr(), log.len())
-    };
-    // SAFETY: the writer NUL-terminated the log.
-    let text = String::from_utf8_lossy(unsafe { cstr_bytes(log.as_ptr()) }).into_owned();
-    assert_eq!(rc, -crate::util::ENOTSUP, "{text}");
-    assert!(text.contains("LoadBalancingTempsUnmeasured"), "{text}");
+    let sh = compile_out(SHC_STAGE_VERTEX, &vs);
+    assert!(sh.viv.num_out as usize > ROWS, "{} outputs", sh.viv.num_out);
+    release(&sh);
 }
 
 /// gl_test 149's vertex shader (vsunits) with 9..16 samplers, as the
