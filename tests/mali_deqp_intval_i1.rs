@@ -43,6 +43,11 @@
 //! words, `rand3` and `rand79` at an integer or boolean value
 //! ([`REFUSED`]; [`node_table_not_met`]).
 //!
+//! Plan #435 intval-i2-nir: that integer or boolean value was the chain's
+//! 33rd factor (nir/mask_chain.rs held 32). With the bound lifted, `rand3`
+//! and `rand79` walk on to the node table again, now at their 47th and
+//! 38th statement (tests/mali_deqp_intval_i2.rs).
+//!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
 //! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
 //! a gap's refusal or a compile, and prints either move; the lowering that lifts one
@@ -63,7 +68,6 @@ const TOO_LARGE: &str =
     "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
 const UBO_FALLBACK: &str =
     "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
-const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 const CUBE_ELEMENT: &str =
     "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
 
@@ -83,10 +87,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_ivtex_rand24", CUBE_ELEMENT),
     ("deqp_ivtex_rand25", FRAG_LANE),
     ("deqp_ivtex_rand29", FRAG_LANE),
-    ("deqp_ivtex_rand3", INT_VALUE),
+    ("deqp_ivtex_rand3", TOO_LARGE),
     ("deqp_ivtex_rand37", FRAG_LANE),
     ("deqp_ivtex_rand72", FRAG_LANE),
-    ("deqp_ivtex_rand79", INT_VALUE),
+    ("deqp_ivtex_rand79", TOO_LARGE),
     ("deqp_ivtex_rand82", CUBE_ELEMENT),
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
@@ -177,13 +181,15 @@ fn rand94_vertex_matches() {
     vertex_matches(94);
 }
 
-/// The vertex shaders of `uniform_api.random.21`, `.3` and `.79` are not
-/// refused at the vertex NIR's node table (plan #494 fix-vs-nodetable: a
-/// statement's replaced tree leaves it); each is refused at a gap behind
-/// it ([`REFUSED`]) or compiles.
+/// The vertex shader of `uniform_api.random.21` is not refused at the
+/// vertex NIR's node table (plan #494 fix-vs-nodetable: a statement's
+/// replaced tree leaves it); it is refused at a gap behind it
+/// ([`REFUSED`]) or compiles. `.3` and `.79` met the table again once
+/// their chains of more than 32 factors were taken (plan #435
+/// intval-i2-nir, tests/mali_deqp_intval_i2.rs).
 #[test]
 fn node_table_not_met() {
-    for n in [21, 3, 79] {
+    for n in [21] {
         let r = mali_ref::Reference::load(&format!("deqp_ivtex_rand{n}"));
         if let Err(e) = mali_ref::compile_pair(&r.vs, PLAIN_FS) {
             assert_ne!(e, TOO_LARGE, "random.{n}'s vertex shader meets the node table");
