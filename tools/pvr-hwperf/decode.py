@@ -29,12 +29,26 @@ hwperf::ticks_to_ns). The log's own *_ns fields are checked against that clock.
 A drain given a join also prints one line a task (at most 80 a drain):
 
   pvr-hwperf kick seq=.. lane=.. src=ref|fb|none k2s_ns=.. gpu_ns=..
-      post_ns=..|none [start_ns=.. end_ns=..]         (post_ns: newer logs)
+      post_ns=..|none [start_ns=.. end_ns=..] [ufo_fail=..]
+                                     (post_ns, start_ns, ufo_fail: newer logs)
 
-and the kick lines that carry post_ns give two more tables: one row a line,
-and one row a kick (seq) with post-to-post, post-to-geometry-start and
-geometry-end-to-fragment-start, each with a summary line. Kick lines without
+and the kick lines that carry post_ns give three more tables: one row a line,
+one row a kick (seq) with post-to-post, post-to-geometry-start and
+geometry-end-to-fragment-start, each with a summary line, and the gaps per
+kick: one row a line with post-to-start, start-minus-prev-end (the task's
+start less the finish of the task before it on the same lane in that drain,
+S(N) - E(N-1)) and ufo_fail (the firmware's failed fence checks for that
+kick), with a summary line per lane and one for ufo_fail. Kick lines without
 post_ns (an older log) are skipped.
+
+The glmark2 sample's per-frame drains (driver/samples/zephyr/glmark2,
+GM_HWPERF) are framed by
+
+  glmark2-hwperf: SCENE frame N: reposts +R (total T): drain begin
+  glmark2-hwperf: SCENE frame N: drain end (widx W)
+
+A drain between them prints a "glmark2 frame:" summary line with the frame's
+re-post count, and the end of the output lists every such frame, one row each.
 
 The busy fields (newer logs) give the GPU's busy time: the union of every
 task's start..finish over all lanes, so two tasks at once count once. It
@@ -58,6 +72,8 @@ OFF = re.compile(r"pvr-hwperf: off\b(.*)$")
 LANE = re.compile(r"pvr-hwperf (lane=\S.*)$")
 KICK = re.compile(r"pvr-hwperf kick (seq=\S.*)$")
 MARK = re.compile(r"pvr-hwperf-([A-Za-z0-9_.]+): (begin|end)\b")
+GM_BEGIN = re.compile(r"glmark2-hwperf: (\S+) frame (\d+): reposts \+(\d+) \(total (\d+)\): drain begin")
+GM_END = re.compile(r"glmark2-hwperf: (\S+) frame (\d+): drain end\b")
 # hwperf::Lane::name, in Lane::ALL's order, and what each lane runs
 LANES = ("ta", "3d", "3dspm", "3dtq", "cdm", "tla", "tdm")
 LANE_WHAT = {
@@ -133,13 +149,35 @@ def mhz(hz):
     return f"{khz // 1000}.{khz % 1000:03d}"
 
 
-def read(lines):
-    """Drains in log order, and warnings (line numbers are 1-based)."""
+def read(lines, frames=None):
+    """Drains in log order, and warnings (line numbers are 1-based).
+
+    frames, when a list, gets one entry per glmark2 frame marker pair.
+    """
     drains, warns = [], []
     block, block_n = None, 0
     cur = None
+    gm = None
+    if frames is None:
+        frames = []
     for no, raw in enumerate(lines, 1):
         line = ANSI.sub("", raw).rstrip("\r\n")
+        m = GM_BEGIN.search(line)
+        if m:
+            if gm is not None:
+                warns.append(f"line {no}: glmark2 frame {gm['frame']} has no drain end marker")
+            gm = {"line": no, "scene": m.group(1), "frame": int(m.group(2)),
+                  "reposts": int(m.group(3)), "total": int(m.group(4)), "drains": []}
+            frames.append(gm)
+            cur = None
+            continue
+        m = GM_END.search(line)
+        if m:
+            if gm is None or (gm["scene"], gm["frame"]) != (m.group(1), int(m.group(2))):
+                warns.append(f"line {no}: glmark2 frame {m.group(2)} drain end that did not begin")
+            gm = None
+            cur = None
+            continue
         m = MARK.search(line)
         if m:
             name, what = m.groups()
@@ -163,12 +201,18 @@ def read(lines):
             cur = {"line": no, "block": block, "nth": block_n, "off": False,
                    "tot": tot, "lanes": {}}
             drains.append(cur)
+            if gm is not None:
+                cur["gm"] = gm
+                gm["drains"].append(cur)
             continue
         m = OFF.search(line)
         if m:
             block_n += 1 if block else 0
             drains.append({"line": no, "block": block, "nth": block_n,
                            "off": True, "why": m.group(1).strip(), "lanes": {}})
+            if gm is not None:
+                drains[-1]["gm"] = gm
+                gm["drains"].append(drains[-1])
             cur = None
             continue
         m = KICK.search(line)
@@ -191,12 +235,17 @@ def read(lines):
             if any(v is not None and not v.isdigit() for v in span):
                 warns.append(f"line {no}: kick line not read (start_ns or end_ns is not a number)")
                 continue
+            ufo = f.get("ufo_fail")
+            if ufo is not None and not ufo.isdigit():
+                warns.append(f"line {no}: kick line not read (ufo_fail={ufo!r} is not a number)")
+                continue
             cur.setdefault("kicks", []).append(
                 {"seq": f["seq"], "lane": f.get("lane", "?"), "src": f.get("src", "?"),
                  "k2s_ns": f["k2s_ns"], "gpu_ns": f["gpu_ns"],
                  "post_ns": None if post == "none" else int(post),
                  "start_ns": None if span[0] is None else int(span[0]),
-                 "end_ns": None if span[1] is None else int(span[1])})
+                 "end_ns": None if span[1] is None else int(span[1]),
+                 "ufo_fail": None if ufo is None else int(ufo)})
             continue
         m = LANE.search(line)
         if m:
@@ -216,6 +265,8 @@ def read(lines):
             cur["lanes"][name] = f
     if block is not None:
         warns.append(f"end of log: block {block} has no end marker")
+    if gm is not None:
+        warns.append(f"end of log: glmark2 frame {gm['frame']} has no drain end marker")
     return drains, warns
 
 
@@ -229,6 +280,11 @@ def label(d):
 
 def ns_us(ns):
     return f"{ns // 1000}.{ns % 1000:03d}"
+
+
+def sns_us(ns):
+    """ns_us with a sign: a negative value prints with a leading '-'."""
+    return ("-" if ns < 0 else "") + ns_us(abs(ns))
 
 
 def show_kicks(d, w):
@@ -264,6 +320,94 @@ def show_kicks(d, w):
     if t > len(kicks):
         w(f"  note: the drain has {t} tasks, {len(kicks)} kick lines: the sum covers only those\n")
     show_per_kick(kicks, w)
+    show_gaps(kicks, w)
+
+
+def post_to_start(k):
+    """A kick line's post-to-start in ns: its k2s with src=ref, else None."""
+    return k["k2s_ns"] if k["src"] == "ref" and k["post_ns"] is not None else None
+
+
+def gaps(kicks):
+    """Each kick line with its start-minus-prev-end: start_ns less the end_ns
+    of the line before it on the same lane in the drain (kick lines are in
+    finish order, one task a lane at a time), None without one."""
+    prev, out = {}, []
+    for k in kicks:
+        p = prev.get(k["lane"])
+        g = k["start_ns"] - p if k["start_ns"] is not None and p is not None else None
+        out.append((k, g))
+        if k["end_ns"] is not None:
+            prev[k["lane"]] = k["end_ns"]
+        else:
+            prev.pop(k["lane"], None)
+    return out
+
+
+def show_gaps(kicks, w):
+    """One row a kick line: post-to-start, S(N) - E(N-1) on its lane, ufo_fail."""
+    rows = gaps(kicks)
+    w("  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task"
+      " before it in this drain):\n")
+    w(f"  {'seq':>6} {'lane':<6} {'src':<5} {'post_to_start_us':>17} {'start_minus_prev_end_us':>24}"
+      f" {'ufo_fail':>8}\n")
+    for k, g in rows:
+        p2s = post_to_start(k)
+        w(f"  {k['seq']:>6} {k['lane']:<6} {k['src']:<5} {'-' if p2s is None else ns_us(p2s):>17}"
+          f" {'-' if g is None else sns_us(g):>24}"
+          f" {'-' if k['ufo_fail'] is None else k['ufo_fail']:>8}\n")
+    lanes = [n for n in LANES if any(k["lane"] == n for k in kicks)]
+    lanes += sorted({k["lane"] for k in kicks} - set(LANES))
+    for n in lanes:
+        of = [g for k, g in rows if k["lane"] == n]
+        vals = [g for g in of if g is not None]
+        if vals:
+            w(f"  start-minus-prev-end {n}: {len(vals)} of {len(of)} kicks,"
+              f" mean {sns_us(round(Fraction(sum(vals), len(vals))))} us,"
+              f" min {sns_us(min(vals))} us, max {sns_us(max(vals))} us\n")
+        else:
+            w(f"  start-minus-prev-end {n}: 0 of {len(of)} kicks\n")
+    ufo = [k["ufo_fail"] for k in kicks if k["ufo_fail"] is not None]
+    if ufo:
+        w(f"  ufo_fail: {sum(ufo)} failed checks over {len(ufo)} kick lines,"
+          f" {sum(1 for u in ufo if u)} with at least one\n")
+    else:
+        w("  ufo_fail: not on the kick lines (no UFO packets in the drain, or an older log)\n")
+
+
+def frame_stats(f):
+    """Over a glmark2 frame's drains: kick lines, the max post-to-start, the
+    max start-minus-prev-end and the ufo_fail sum (None where no line had it)."""
+    kicks = [k for d in f["drains"] for k in d.get("kicks", [])]
+    p2s = [v for v in map(post_to_start, kicks) if v is not None]
+    sme = [g for d in f["drains"] for _, g in gaps(d.get("kicks", [])) if g is not None]
+    ufo = [k["ufo_fail"] for k in kicks if k["ufo_fail"] is not None]
+    return (len(kicks), max(p2s) if p2s else None, max(sme) if sme else None,
+            sum(ufo) if ufo else None)
+
+
+def frame_line(f):
+    n, p2s, sme, ufo = frame_stats(f)
+    return (f"glmark2 frame: {f['scene']} frame {f['frame']}, reposts +{f['reposts']} (total {f['total']}),"
+            f" {n} kick lines, post-to-start max {'-' if p2s is None else ns_us(p2s)} us,"
+            f" start-minus-prev-end max {'-' if sme is None else sns_us(sme)} us,"
+            f" ufo_fail {'-' if ufo is None else ufo}")
+
+
+def show_frames(frames, drains, w):
+    """One row per glmark2 frame marker pair, in log order."""
+    w("\nglmark2 frames (between glmark2-hwperf: markers):\n")
+    w(f"  {'scene':<12} {'frame':>5} {'reposts':>7} {'drain':>5} {'kicks':>5} {'p2s_max_us':>11}"
+      f" {'s_minus_e_max_us':>16} {'ufo_fail':>8}\n")
+    index = {id(d): i for i, d in enumerate(drains, 1)}
+    for f in frames:
+        n, p2s, sme, ufo = frame_stats(f)
+        dr = ",".join(str(index[id(d)]) for d in f["drains"]) or "-"
+        w(f"  {f['scene']:<12} {f['frame']:>5} {'+' + str(f['reposts']):>7} {dr:>5} {n:>5}"
+          f" {'-' if p2s is None else ns_us(p2s):>11} {'-' if sme is None else sns_us(sme):>16}"
+          f" {'-' if ufo is None else ufo:>8}\n")
+    w(f"  {len(frames)} frames, {sum(1 for f in frames if f['reposts'])} with a re-post,"
+      f" {sum(f['reposts'] for f in frames)} re-posts\n")
 
 
 def mean_us(vals):
@@ -335,13 +479,15 @@ def show_per_kick(kicks, w):
         w(f"  note: {twice} kick lines repeat a seq and lane already seen; the first is used\n")
 
 
-def show(drains, warns, hz, out):
+def show(drains, warns, hz, out, frames=()):
     w = out.write
     w(f"core clock {mhz(hz)} MHz (--core-mhz); 1 tick = {CLOCKS_PER_TICK} clocks\n")
     for i, d in enumerate(drains, 1):
         w(f"\ndrain {i} (line {d['line']}): {label(d)}\n")
         if d["off"]:
             w(f"  HWPerf off {d['why']}\n".rstrip() + "\n")
+            if d.get("gm"):
+                w(f"  {frame_line(d['gm'])}\n")
             continue
         t = d["tot"]
         w("  " + " ".join(f"{k}={t[k]}" for k in TOTAL_KEYS[:12]) + f" err={t['err']}\n")
@@ -398,8 +544,12 @@ def show(drains, warns, hz, out):
         w("  job refs: none in the log (drain_log prints lane totals, not tasks)\n")
         if d.get("kicks"):
             show_kicks(d, w)
+        if d.get("gm"):
+            w(f"  {frame_line(d['gm'])}\n")
     if not drains:
         w("\nno pvr-hwperf drain lines in the log\n")
+    if frames:
+        show_frames(frames, drains, w)
     for m in warns:
         w(f"warning: {m}\n")
 
@@ -418,8 +568,9 @@ def main(argv=None):
     else:
         with open(a.log, encoding="utf-8", errors="replace") as fh:
             lines = fh.read().splitlines()
-    drains, warns = read(lines)
-    show(drains, warns, hz, sys.stdout)
+    frames = []
+    drains, warns = read(lines, frames)
+    show(drains, warns, hz, sys.stdout, frames)
     return 0 if drains else 1
 
 

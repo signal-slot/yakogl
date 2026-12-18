@@ -4,8 +4,9 @@
 # Self-test of tools/pvr-hwperf/decode.py: decode the hand-written
 # tools/testdata/pvr-hwperf/fixture.log and compare with expected.txt there
 # (its "# SPDX-" header lines aside); read the same log from stdin; check that --core-mhz changes the
-# microseconds; check the busy line and the busy_cut warning; and check that a
-# log with no drain exits 1.
+# microseconds; check the busy line and the busy_cut warning; check the gaps
+# per kick (post-to-start, start-minus-prev-end, ufo_fail) and the glmark2
+# frame lines; and check that a log with no drain exits 1.
 # usage: sh tools/pvr-hwperf/decode_selftest.sh (the gate runs it as a
 # tools row, tools/check_selftests.py)
 set -eu
@@ -79,19 +80,67 @@ else
 	fail=1
 fi
 
-# The busy time (newer logs): one busy line, on the drain that has the fields;
-# the time on two lanes at once is the lane sum less the finished tasks'
-# union. The kick table shows start and end only where the lines carry them.
-if [ "$(grep -c '^  busy [0-9]' "$tmp/got")" = 1 ] &&
+# The busy time (newer logs): a busy line only on the drains that have the
+# fields; the time on two lanes at once is the lane sum less the finished
+# tasks' union. The kick table shows start and end only where the lines carry
+# them. Both are counted against the fixture, not a fixed number.
+busy_drains=$(grep -c 'pvr-hwperf: from=.* busy_ticks=' "$data/fixture.log")
+span_drains=$(awk '/pvr-hwperf: from=/ { d++ } /pvr-hwperf kick .*post_ns=.* start_ns=/ { s[d] = 1 }
+	END { n = 0; for (k in s) n++; print n }' "$data/fixture.log")
+if [ "$(grep -c '^  busy [0-9]' "$tmp/got")" = "$busy_drains" ] &&
 	grep -q '^  busy 480.000 us (union of the tasks over all lanes), lane sum 448.000 us: 64.000 us on more than one lane at once$' "$tmp/got" &&
 	grep -q '^  busy includes 96.000 us of tasks still running at the drain' "$tmp/got" &&
 	grep -q '^      21 ta     ref       10048.000           132.000     64.000    192.000    256.000$' "$tmp/got" &&
-	[ "$(grep -c ' end_us$' "$tmp/got")" = 1 ]; then
+	[ "$(grep -c ' end_us$' "$tmp/got")" = "$span_drains" ]; then
 	echo "ok   busy line, and start/end columns only for kick lines that carry them"
 else
 	echo "FAIL busy line or start/end columns"
 	fail=1
 fi
+# The gaps per kick: post-to-start, start less the lane's previous finish
+# (S(N) - E(N-1)) and ufo_fail; "-" where a line lacks the field.
+if grep -q '^      31 ta     ref             960.000                  296.000        2$' "$tmp/got" &&
+	grep -q '^      21 3d     ref             260.000                    0.000        -$' "$tmp/got" &&
+	grep -q '^  start-minus-prev-end ta: 1 of 2 kicks, mean 536.000 us, min 536.000 us, max 536.000 us$' "$tmp/got" &&
+	grep -q '^  ufo_fail: 5 failed checks over 4 kick lines, 1 with at least one$' "$tmp/got" &&
+	grep -q '^  ufo_fail: not on the kick lines' "$tmp/got"; then
+	echo "ok   gaps per kick: post-to-start, start-minus-prev-end and ufo_fail"
+else
+	echo "FAIL gaps per kick"
+	fail=1
+fi
+
+# The glmark2 frames: a summary line in each framed drain, and the list at
+# the end with the re-post counts.
+if grep -q '^  glmark2 frame: terrain frame 1, reposts +1 (total 126), 4 kick lines, post-to-start max 20600.000 us, start-minus-prev-end max 536.000 us, ufo_fail 5$' "$tmp/got" &&
+	grep -q '^  terrain          0      +0     8     4    1100.000          296.000        2$' "$tmp/got" &&
+	grep -q '^  2 frames, 1 with a re-post, 1 re-posts$' "$tmp/got" &&
+	! grep -q 'glmark2' "$tmp/old"; then
+	echo "ok   glmark2 frame summary lines and the frame list"
+else
+	echo "FAIL glmark2 frame lines"
+	fail=1
+fi
+
+# A start before the lane's previous finish prints with its sign; a frame
+# whose end marker is missing is a warning; ufo_fail not a number is refused.
+printf '%s\n' 'glmark2-hwperf: shadow frame 0: reposts +2 (total 2): drain begin' \
+	'[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=4 dropped=0 other=0 tasks=2 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 err=None' \
+	'pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=10000 gpu_ns=50000 post_ns=0 start_ns=0 end_ns=50000 ufo_fail=0' \
+	'pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=10000 gpu_ns=50000 post_ns=0 start_ns=40000 end_ns=90000 ufo_fail=x' \
+	'pvr-hwperf kick seq=3 lane=ta src=fb k2s_ns=10000 gpu_ns=50000 post_ns=none start_ns=48000 end_ns=98000 ufo_fail=1' >"$tmp/gm.log"
+"$py" -I "$here/decode.py" "$tmp/gm.log" >"$tmp/gm"
+if grep -q '^       3 ta     fb                    -                   -2.000        1$' "$tmp/gm" &&
+	grep -q "kick line not read (ufo_fail='x' is not a number)" "$tmp/gm" &&
+	grep -q '^warning: end of log: glmark2 frame 0 has no drain end marker$' "$tmp/gm" &&
+	grep -q '^  shadow           0      +2     1     2      10.000           -2.000        1$' "$tmp/gm"; then
+	echo "ok   negative start-minus-prev-end, bad ufo_fail and an unended frame"
+else
+	echo "FAIL negative gap, bad ufo_fail or unended frame"
+	cat "$tmp/gm"
+	fail=1
+fi
+
 printf '%s\n' '[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=4 dropped=0 other=0 tasks=2 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 busy_ticks=10 busy_ns=3200 busy_open_ns=0 busy_cut=2 err=None' \
 	'pvr-hwperf lane=ta tasks=2 gpu_ticks=10 gpu_ns=3200 k2s_n=0 k2s_ticks=0 k2s_ns=0' >"$tmp/cut.log"
 "$py" -I "$here/decode.py" "$tmp/cut.log" >"$tmp/cut"

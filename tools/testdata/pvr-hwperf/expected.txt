@@ -57,6 +57,14 @@ drain 5 (line 27): unmarked
   post-to-post: 1 of 4 kicks, mean 510.000 us, sum 510.000 us, min 510.000 us, max 510.000 us
   post-to-geom-start: 2 of 4 kicks, mean 285.000 us, min 40.000 us, max 530.000 us
   geom-end-to-frag-start: 0 of 4 kicks
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+       1 ta     ref              40.000                        -        -
+       2 ta     ref             530.000                        -        -
+       3 ta     fb                    -                        -        -
+       4 ta     fb                    -                        -        -
+  start-minus-prev-end ta: 0 of 4 kicks
+  ufo_fail: not on the kick lines (no UFO packets in the drain, or an older log)
 
 drain 6 (line 37): unmarked
   from=900 widx=2700 wrap=0 size=1048576 fw_drops=0 packets=40 dropped=0 other=0 tasks=8 unmatched=0 open=0 overflow=0 err=None
@@ -85,6 +93,19 @@ drain 6 (line 37): unmarked
   post-to-post: 2 of 4 kicks, mean 750.000 us, sum 1500.000 us, min 600.000 us, max 900.000 us
   post-to-geom-start: 4 of 4 kicks, mean 400.000 us, min 130.000 us, max 700.000 us
   geom-end-to-frag-start: 3 of 4 kicks, mean 436.667 us, min 155.000 us, max 1000.000 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      10 ta     ref             130.000                        -        -
+      11 ta     ref             400.000                        -        -
+      10 3d     ref             375.000                        -        -
+      12 ta     ref             700.000                        -        -
+      11 3d     ref            1460.000                        -        -
+      12 3d     ref             935.000                        -        -
+      14 ta     ref             370.000                        -        -
+      14 3d     fb                    -                        -        -
+  start-minus-prev-end ta: 0 of 4 kicks
+  start-minus-prev-end 3d: 0 of 4 kicks
+  ufo_fail: not on the kick lines (no UFO packets in the drain, or an older log)
 
 drain 7 (line 52): unmarked
   from=2700 widx=3600 wrap=0 size=1048576 fw_drops=0 packets=14 dropped=0 other=0 tasks=4 unmatched=0 open=1 overflow=0 err=None
@@ -110,4 +131,85 @@ drain 7 (line 52): unmarked
   post-to-post: 1 of 2 kicks, mean 48.000 us, sum 48.000 us, min 48.000 us, max 48.000 us
   post-to-geom-start: 2 of 2 kicks, mean 76.000 us, min 20.000 us, max 132.000 us
   geom-end-to-frag-start: 2 of 2 kicks, mean 48.000 us, min 32.000 us, max 64.000 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      20 ta     ref              20.000                        -        -
+      21 ta     ref             132.000                   96.000        -
+      20 3d     ref             116.000                        -        -
+      21 3d     ref             260.000                    0.000        -
+  start-minus-prev-end ta: 1 of 2 kicks, mean 96.000 us, min 96.000 us, max 96.000 us
+  start-minus-prev-end 3d: 1 of 2 kicks, mean 0.000 us, min 0.000 us, max 0.000 us
+  ufo_fail: not on the kick lines (no UFO packets in the drain, or an older log)
+
+drain 8 (line 65): unmarked
+  from=3600 widx=5000 wrap=0 size=1048576 fw_drops=0 packets=24 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 err=None
+  span 672.000 us
+  busy 384.000 us (union of the tasks over all lanes), lane sum 384.000 us: 0.000 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2       128.000       64.000          -      2      1859.840      929.920
+  3d     fragment            2       256.000      128.000          -      2      2099.840     1049.920
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (4 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      30 ta     ref       20000.000           900.000     64.000     32.000     96.000
+      30 3d     ref       20000.000          1000.000    128.000    132.000    260.000
+      31 ta     ref       20300.000           960.000     64.000    392.000    456.000
+      31 3d     ref       20300.000          1100.000    128.000    532.000    660.000
+  post-to-start: 4 of 4 kicks, mean 990.000 us a kick, sum 3960.000 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      30     20000.000               -         900.000     64.000          36.000    128.000
+      31     20300.000         300.000         960.000     64.000          76.000    128.000
+  post-to-post: 1 of 2 kicks, mean 300.000 us, sum 300.000 us, min 300.000 us, max 300.000 us
+  post-to-geom-start: 2 of 2 kicks, mean 930.000 us, min 900.000 us, max 960.000 us
+  geom-end-to-frag-start: 2 of 2 kicks, mean 56.000 us, min 36.000 us, max 76.000 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      30 ta     ref             900.000                        -        0
+      30 3d     ref            1000.000                        -        0
+      31 ta     ref             960.000                  296.000        2
+      31 3d     ref            1100.000                  272.000        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 296.000 us, min 296.000 us, max 296.000 us
+  start-minus-prev-end 3d: 1 of 2 kicks, mean 272.000 us, min 272.000 us, max 272.000 us
+  ufo_fail: 2 failed checks over 4 kick lines, 1 with at least one
+  glmark2 frame: terrain frame 0, reposts +0 (total 125), 4 kick lines, post-to-start max 1100.000 us, start-minus-prev-end max 296.000 us, ufo_fail 2
+
+drain 9 (line 75): unmarked
+  from=5000 widx=6400 wrap=0 size=1048576 fw_drops=0 packets=24 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 err=None
+  span 928.000 us
+  busy 384.000 us (union of the tasks over all lanes), lane sum 384.000 us: 0.000 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2       128.000       64.000          -      2     21499.840    10749.920
+  3d     fragment            2       256.000      128.000          -      2     21749.760    10874.880
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (4 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      32 ta     ref       40000.000         20500.000     64.000     32.000     96.000
+      32 3d     ref       40000.000         20600.000    128.000    132.000    260.000
+      33 ta     ref       60100.000          1000.000     64.000    632.000    696.000
+      33 3d     ref       60100.000          1150.000    128.000    782.000    910.000
+  post-to-start: 4 of 4 kicks, mean 10812.500 us a kick, sum 43250.000 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      32     40000.000               -       20500.000     64.000          36.000    128.000
+      33     60100.000       20100.000        1000.000     64.000          86.000    128.000
+  post-to-post: 1 of 2 kicks, mean 20100.000 us, sum 20100.000 us, min 20100.000 us, max 20100.000 us
+  post-to-geom-start: 2 of 2 kicks, mean 10750.000 us, min 1000.000 us, max 20500.000 us
+  geom-end-to-frag-start: 2 of 2 kicks, mean 61.000 us, min 36.000 us, max 86.000 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      32 ta     ref           20500.000                        -        5
+      32 3d     ref           20600.000                        -        0
+      33 ta     ref            1000.000                  536.000        0
+      33 3d     ref            1150.000                  522.000        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 536.000 us, min 536.000 us, max 536.000 us
+  start-minus-prev-end 3d: 1 of 2 kicks, mean 522.000 us, min 522.000 us, max 522.000 us
+  ufo_fail: 5 failed checks over 4 kick lines, 1 with at least one
+  glmark2 frame: terrain frame 1, reposts +1 (total 126), 4 kick lines, post-to-start max 20600.000 us, start-minus-prev-end max 536.000 us, ufo_fail 5
+
+glmark2 frames (between glmark2-hwperf: markers):
+  scene        frame reposts drain kicks  p2s_max_us s_minus_e_max_us ufo_fail
+  terrain          0      +0     8     4    1100.000          296.000        2
+  terrain          1      +1     9     4   20600.000          536.000        5
+  2 frames, 1 with a re-post, 1 re-posts
 warning: line 24: lane line with no totals line before it

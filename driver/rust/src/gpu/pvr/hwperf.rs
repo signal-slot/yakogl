@@ -516,6 +516,19 @@ impl Lane {
     pub const ALL: [Lane; LANES] =
         [Lane::Ta, Lane::ThreeD, Lane::ThreeDSpm, Lane::ThreeDTq, Lane::Cdm, Lane::Tla, Lane::Tdm];
 
+    /// The data master a UFO packet names for this lane's fence checks
+    /// (`RGX_HWPERF_DM`, [`dm`]): the 3D, partial-render 3D and 3D transfer
+    /// lanes all check on the 3D data master.
+    pub fn dm(self) -> u32 {
+        match self {
+            Lane::Ta => dm::TA,
+            Lane::ThreeD | Lane::ThreeDSpm | Lane::ThreeDTq => dm::DM_3D,
+            Lane::Cdm => dm::CDM,
+            Lane::Tla => dm::DM_2D,
+            Lane::Tdm => dm::TDM,
+        }
+    }
+
     /// The lane's name in the drain's record line ([`drain`]).
     pub fn name(self) -> &'static str {
         match self {
@@ -551,6 +564,13 @@ pub struct Task {
     pub post: Option<u64>,
     /// The stamp of the previous task's finish on the same lane, if any.
     pub prev_finish: Option<u64>,
+    /// The firmware's failed fence checks for this kick before it started:
+    /// the UFO packets of type [`ufo_ev::CHECK_FAIL`] or
+    /// [`ufo_ev::PRCHECK_FAIL`] whose `ui32ExtJobRef` and `eDM` match the
+    /// task's ref and lane ([`Lane::dm`]), seen in the same stretch before
+    /// its start. Each is one check the firmware made, found unmet and made
+    /// again later; a packet counts once whatever its element count.
+    pub ufo_fail: u32,
 }
 
 const EMPTY_TASK: Task = Task {
@@ -563,6 +583,7 @@ const EMPTY_TASK: Task = Task {
     bg: None,
     post: None,
     prev_finish: None,
+    ufo_fail: 0,
 };
 
 /// Where a task's kick-to-start came from.
@@ -683,6 +704,13 @@ pub struct Summary {
     /// Tasks whose joined post time lay after their start (the clock pair
     /// is wrong or the ref is stale); they are in `k2s_fb_n`.
     pub k2s_neg_n: u32,
+    /// UFO packets read (every [`ufo_ev`] type), and of them the failed
+    /// checks ([`ufo_ev::CHECK_FAIL`], [`ufo_ev::PRCHECK_FAIL`]). A failed
+    /// check is in a task's [`Task::ufo_fail`] when its kick started later in
+    /// the same stretch; the rest (a kick that started in the next stretch,
+    /// or more kicks waiting at once than [`UFO_PENDING`]) are only here.
+    pub ufo: u32,
+    pub ufo_fail: u32,
     /// Ticks from the first to the last packet's stamp.
     pub span_ticks: u64,
     /// The first packet's stamp: the zero of the kick lines' `start_ns` and
@@ -822,6 +850,51 @@ struct Open {
     ts: u64,
     bg: Option<u64>,
     post: Option<u64>,
+    ufo_fail: u32,
+}
+
+/// Kicks [`summarize_with`] holds failed fence checks for until they start:
+/// one entry per data master and `ui32ExtJobRef` (a kick retried many times
+/// stays one entry). When all are taken, the oldest is dropped; its checks
+/// stay in [`Summary::ufo_fail`] only.
+pub const UFO_PENDING: usize = 8;
+
+/// Failed checks waiting for their kick's start: (`eDM`, `ui32ExtJobRef`,
+/// count), oldest first.
+struct UfoPending {
+    e: [(u32, u32, u32); UFO_PENDING],
+    n: usize,
+}
+
+impl UfoPending {
+    const fn new() -> Self {
+        UfoPending { e: [(0, 0, 0); UFO_PENDING], n: 0 }
+    }
+
+    fn fail(&mut self, dm: u32, ext: u32) {
+        if let Some(e) = self.e[..self.n].iter_mut().find(|e| e.0 == dm && e.1 == ext) {
+            e.2 += 1;
+            return;
+        }
+        if self.n == UFO_PENDING {
+            self.e.copy_within(1.., 0);
+            self.n -= 1;
+        }
+        self.e[self.n] = (dm, ext, 1);
+        self.n += 1;
+    }
+
+    /// The count for a kick of `ext` starting on `lane`, removed.
+    fn take(&mut self, lane: Lane, ext: u32) -> u32 {
+        let dm = lane.dm();
+        let Some(i) = self.e[..self.n].iter().position(|e| e.0 == dm && e.1 == ext) else {
+            return 0;
+        };
+        let c = self.e[i].2;
+        self.e.copy_within(i + 1..self.n, i);
+        self.n -= 1;
+        c
+    }
 }
 
 /// Read every packet of `buf`, pair each lane's start with its finish, write
@@ -846,6 +919,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
     let mut first_ts: Option<u64> = None;
     let mut last_ts = 0u64;
     let mut busy = Busy::new();
+    let mut ufo = UfoPending::new();
     let mut n = 0usize;
 
     for r in Reader::new(buf) {
@@ -882,6 +956,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                                 ts: p.hdr.ts,
                                 bg: last_bg,
                                 post: join.and_then(|j| j.post_cr(h.ext_job_ref)),
+                                ufo_fail: ufo.take(lane, h.ext_job_ref),
                             })
                         }
                         None => s.open_overflow += 1,
@@ -905,6 +980,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                         bg: o.bg,
                         post: o.post,
                         prev_finish: prev_finish[lane.idx()],
+                        ufo_fail: o.ufo_fail,
                     };
                     prev_finish[lane.idx()] = Some(p.hdr.ts);
                     busy.add(t.start, t.finish);
@@ -937,6 +1013,13 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                         }
                         None => s.tasks_lost += 1,
                     }
+                }
+            }
+            Event::Ufo(u) => {
+                s.ufo += 1;
+                if matches!(u.ev, ufo_ev::CHECK_FAIL | ufo_ev::PRCHECK_FAIL) {
+                    s.ufo_fail += 1;
+                    ufo.fail(u.dm, u.ext_job_ref);
                 }
             }
             Event::Other => s.other += 1,
@@ -1010,6 +1093,8 @@ fn add(a: &mut Summary, b: &Summary) {
         a.lane_k2s_fb_n[i] += b.lane_k2s_fb_n[i];
     }
     a.k2s_neg_n += b.k2s_neg_n;
+    a.ufo += b.ufo;
+    a.ufo_fail += b.ufo_fail;
     a.kick_to_start_ticks += b.kick_to_start_ticks;
     a.kick_to_start_n += b.kick_to_start_n;
     a.span_ticks += b.span_ticks;
@@ -1140,11 +1225,15 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
 /// [`Task::post`]), or `none` when the ring has no post time for it.
 /// `start_ns` and `end_ns` are the task's start and finish stamps less the
 /// window's first stamp `base` ([`Summary::first_ts`]), in ns: the firmware's
-/// clock only. New fields go at the end, so older readers keep working.
+/// clock only. `ufo_fail=N` ([`Task::ufo_fail`]) follows when the drain read
+/// at least one UFO packet (`ufo`), and is left out when the firmware sent
+/// none, so a count of 0 means checked and never failed. New fields go at
+/// the end, so older readers keep working.
 struct KickLine<'a> {
     t: &'a Task,
     hz: u64,
     base: u64,
+    ufo: bool,
 }
 
 impl core::fmt::Display for KickLine<'_> {
@@ -1173,7 +1262,11 @@ impl core::fmt::Display for KickLine<'_> {
             " start_ns={} end_ns={}",
             ticks_to_ns(t.start.saturating_sub(self.base), self.hz),
             ticks_to_ns(t.finish.saturating_sub(self.base), self.hz)
-        )
+        )?;
+        if self.ufo {
+            write!(f, " ufo_fail={}", t.ufo_fail)?;
+        }
+        Ok(())
     }
 }
 
@@ -1269,7 +1362,7 @@ pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>)
         );
         let base = s.first_ts.unwrap_or(0);
         for t in tasks.iter().take(s.tasks.min(KICK_LINES as u32) as usize) {
-            crate::km_log!(k, Inf, "{}", KickLine { t, hz, base });
+            crate::km_log!(k, Inf, "{}", KickLine { t, hz, base, ufo: s.ufo > 0 });
         }
     }
     d.widx.min(i32::MAX as u32) as i32
@@ -1430,6 +1523,7 @@ mod tests {
             bg: None,
             post: None,
             prev_finish: None,
+            ufo_fail: 0,
         }; 8];
         let (s, n) = summarize(&b.0, &mut tasks);
         assert_eq!(n, 4);
@@ -1489,7 +1583,8 @@ mod tests {
                 finish: 0,
                 bg: None,
                 post: None,
-                prev_finish: None
+                prev_finish: None,
+                ufo_fail: 0
             };
             16
         ];
@@ -1508,7 +1603,7 @@ mod tests {
         let hz = CLK.core_hz.into();
         // The window starts at the first packet, kick 1's BGSTART at 1000.
         assert_eq!(s.first_ts, Some(1000));
-        let line = |i: usize| KickLine { t: &t[i], hz, base: 1000 }.to_string();
+        let line = |i: usize| KickLine { t: &t[i], hz, base: 1000, ufo: false }.to_string();
         assert_eq!(t.len(), 6);
         assert_eq!(
             line(0),
@@ -1523,6 +1618,96 @@ mod tests {
         let l = line(4);
         assert!(l.starts_with("pvr-hwperf kick seq=3 lane=ta src=fb "), "{l}");
         assert!(l.contains(" post_ns=none start_ns=2030000 end_ns=2080000"), "{l}");
+    }
+
+    // ---- failed fence checks per kick (UFO CHECK_FAIL) -----------------------
+
+    /// A UFO packet of `ufo_ev` on `dm` for the kick `ext`, one check-fail
+    /// element {addr, value, required}.
+    fn ufo_fail(b: &mut Buf, ts: u64, ufo_ev: u32, dm: u32, ext: u32) {
+        let d = [ufo_ev, 0, 0, ext, ext + 100, 0x1000, 1 << 16 | UFO_DATA_SIZE as u32, dm, 0x7000, 0, 1];
+        b.pkt(ev::UFO, ts, &d);
+    }
+
+    #[test]
+    fn ufo_check_fails_count_on_their_own_kick() {
+        use std::string::ToString;
+        let mut b = Buf::new();
+        kick(&mut b, 1000, 1);
+        // Kick 2's TA fence failed twice and its 3D's partial-render check
+        // once before they ran; kick 9 failed and never started here; a
+        // CHECK_SUCCESS and an UPDATE are not failures.
+        ufo_fail(&mut b, 1900, ufo_ev::CHECK_FAIL, dm::TA, 2);
+        ufo_fail(&mut b, 1950, ufo_ev::CHECK_FAIL, dm::TA, 2);
+        ufo_fail(&mut b, 1960, ufo_ev::PRCHECK_FAIL, dm::DM_3D, 2);
+        ufo_fail(&mut b, 1970, ufo_ev::CHECK_FAIL, dm::TA, 9);
+        kick(&mut b, 2000, 2);
+        let pkts: Vec<_> = Reader::new(&b.0).collect::<Result<_, _>>().unwrap();
+        let Event::Ufo(u) = pkts[9].event else { panic!("{:?}", pkts[9]) };
+        assert_eq!(
+            (u.ev, u.dm, u.ext_job_ref, u.count, u.addr, u.value),
+            (ufo_ev::CHECK_FAIL, dm::TA, 2, 1, 0x7000, 0)
+        );
+
+        let mut out = [EMPTY_TASK; 4];
+        let (s, n) = summarize(&b.0, &mut out);
+        assert_eq!(n, 4);
+        let got: Vec<_> = out.iter().map(|t| (t.ext_job_ref, t.lane, t.ufo_fail)).collect();
+        assert_eq!(got, [(1, Lane::Ta, 0), (1, Lane::ThreeD, 0), (2, Lane::Ta, 2), (2, Lane::ThreeD, 1)]);
+        // 3 UFO packets a kick, and the four failures.
+        assert_eq!((s.ufo, s.ufo_fail, s.other), (2 * 3 + 4, 4, 0));
+
+        let line = KickLine { t: &out[2], hz: 800_000_000, base: 1000, ufo: s.ufo > 0 }.to_string();
+        assert!(line.ends_with(" post_ns=none start_ns=329600 end_ns=345600 ufo_fail=2"), "{line}");
+        let line = KickLine { t: &out[0], hz: 800_000_000, base: 1000, ufo: true }.to_string();
+        assert!(line.ends_with(" ufo_fail=0"), "{line}");
+
+        // Added over two ranges (a wrap), the counts sum.
+        let mut sum = Summary::default();
+        add(&mut sum, &s);
+        add(&mut sum, &s);
+        assert_eq!((sum.ufo, sum.ufo_fail), (2 * s.ufo, 2 * s.ufo_fail));
+    }
+
+    #[test]
+    fn ufo_field_stays_out_without_ufo_packets() {
+        use std::string::ToString;
+        let b = timeline(&[(TA.0, TA.1, 100, 300)], None);
+        let mut out = [EMPTY_TASK; 1];
+        let (s, n) = summarize(&b.0, &mut out);
+        assert_eq!((n, s.ufo, s.ufo_fail, out[0].ufo_fail), (1, 0, 0, 0));
+        let line = KickLine { t: &out[0], hz: 800_000_000, base: 100, ufo: s.ufo > 0 }.to_string();
+        assert!(line.ends_with(" start_ns=0 end_ns=64000"), "{line}");
+        assert!(!line.contains("ufo_fail"), "{line}");
+    }
+
+    #[test]
+    fn ufo_pending_drops_the_oldest_kick_when_full() {
+        let mut b = Buf::new();
+        let n = UFO_PENDING as u32 + 1;
+        for ext in 1..=n {
+            ufo_fail(&mut b, u64::from(ext), ufo_ev::CHECK_FAIL, dm::TA, ext);
+        }
+        for ext in 1..=n {
+            b.hw(ev::HW_TAKICK, 100 * u64::from(ext), ext, 0xA000);
+            b.hw(ev::HW_TAFINISHED, 100 * u64::from(ext) + 50, ext, 0xA000);
+        }
+        let mut out = std::vec![EMPTY_TASK; n as usize];
+        let (s, m) = summarize(&b.0, &mut out);
+        assert_eq!((m as u32, s.ufo_fail), (n, n));
+        // Kick 1's failure was dropped to make room; every later kick has its own.
+        assert_eq!(out[0].ufo_fail, 0);
+        assert!(out[1..].iter().all(|t| t.ufo_fail == 1));
+        // A failure on the 3D data master is not the TA's.
+        let mut c = Buf::new();
+        ufo_fail(&mut c, 1, ufo_ev::CHECK_FAIL, dm::DM_3D, 5);
+        c.hw(ev::HW_TAKICK, 10, 5, 0);
+        c.hw(ev::HW_TAFINISHED, 20, 5, 0);
+        c.hw(ev::HW_3DKICK, 30, 5, 0);
+        c.hw(ev::HW_3DFINISHED, 40, 5, 0);
+        let mut out = [EMPTY_TASK; 2];
+        let _ = summarize(&c.0, &mut out);
+        assert_eq!((out[0].lane, out[0].ufo_fail, out[1].lane, out[1].ufo_fail), (Lane::Ta, 0, Lane::ThreeD, 1));
     }
 
     // ---- the busy time: the union of the tasks over every lane ---------------
@@ -1578,7 +1763,7 @@ mod tests {
         let mut out = [EMPTY_TASK; 2];
         let (s, n) = summarize(&b.0, &mut out);
         assert_eq!((n, s.first_ts), (2, Some(100)));
-        let l = KickLine { t: &out[1], hz: 800_000_000, base: 100 }.to_string();
+        let l = KickLine { t: &out[1], hz: 800_000_000, base: 100, ufo: false }.to_string();
         assert!(l.ends_with(" gpu_ns=96000 post_ns=none start_ns=32000 end_ns=128000"), "{l}");
     }
 
