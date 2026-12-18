@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-18-t6-gles2-78864907-base: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=gles2
+commit=78864907a6180bc748f556927baf3242c49828c0
+date=2026-12-18
+result=cases
+scope=rows 1-76 of tools/cts/mali-gles2-tree.txt (the whole tree), 17165 cases, the board's own Armbian over panthor; measured on the second NanoPC-T6 (resource nanopc-t6)
