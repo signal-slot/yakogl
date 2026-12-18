@@ -31,8 +31,37 @@ pub(super) enum Mask {
     Pos(Val),
 }
 
-/// The most factors of one product [`MaskChain`] holds.
-pub(super) const MAX_MASK_CHAIN: usize = 32;
+/// The most factors of one product [`MaskChain`] holds: Mesa has no bound
+/// (a statement chain is one `fmul` a statement), and dEQP's uniform_api
+/// vertex shaders reach 144 (`uniform_api.random.3`, `.random.79` 69).
+pub(super) const MAX_MASK_CHAIN: usize = 3 * 64;
+
+/// A bit per factor of a [`MaskChain`] ([`MAX_MASK_CHAIN`] of them).
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(super) struct Bits([u64; MAX_MASK_CHAIN / 64]);
+
+impl Bits {
+    pub(super) const NONE: Bits = Bits([0; MAX_MASK_CHAIN / 64]);
+
+    pub(super) fn get(&self, k: usize) -> bool {
+        k < MAX_MASK_CHAIN && self.0[k / 64] & (1 << (k % 64)) != 0
+    }
+
+    pub(super) fn set(&mut self, k: usize, b: bool) {
+        if b {
+            self.0[k / 64] |= 1 << (k % 64);
+        }
+    }
+
+    /// Bits 0..n are all set.
+    pub(super) fn all(&self, n: usize) -> bool {
+        (0..n).all(|k| self.get(k))
+    }
+
+    pub(super) fn any(&self) -> bool {
+        self.0.iter().any(|&w| w != 0)
+    }
+}
 
 /// The products the walk holds at once ([`vs_chain_step`]): a statement
 /// chain, `compare_mat4`'s product and the `compare_vec4` product under
@@ -54,10 +83,10 @@ pub(super) struct MaskChain {
     pub(super) leaf: [Mask; MAX_MASK_CHAIN],
     /// Bit k: factor k is a compare's own select (`a == b ? 1.0 : 0.0`),
     /// a `b2f` when Mesa's first nir_opt_algebraic run visits the product.
-    pub(super) simple: u32,
+    pub(super) simple: Bits,
     /// Bit k: factor k is itself a product (another chain's value), which
     /// is a `b2f` only some runs later.
-    pub(super) nested: u32,
+    pub(super) nested: Bits,
     /// A factor [`vs_mask_tree`]'s models do not hold: a scalar `bool ==
     /// false`, or a factor of neither kind.
     pub(super) odd: bool,
@@ -67,7 +96,7 @@ pub(super) struct MaskChain {
     /// A factor is a vector's `==`.
     pub(super) vector: bool,
     /// Bit k: factor k is a vector's `==`.
-    pub(super) vecs: u32,
+    pub(super) vecs: Bits,
     /// How many nodes [`vs_model_mixed`] made for the chain's last value
     /// ([`Nir::chain_emit`] holds them, by the chain's place).
     pub(super) nemit: usize,
@@ -89,9 +118,10 @@ pub(super) struct MaskChain {
     pub(super) anchor: [u16; MAX_MASK_CHAIN],
 }
 
-/// The nodes [`vs_model_mixed`] makes for one chain: the joins and the
-/// `inot`s of 32 factors.
-pub(super) const MAX_BOOL_NODES: usize = 128;
+/// The nodes [`vs_model_mixed`] makes for one chain: the joins, compares
+/// and `inot`s of [`MAX_MASK_CHAIN`] factors, a `compare_mat4` (sixteen
+/// fp16 compares, fifteen `fmax`) among them.
+pub(super) const MAX_BOOL_NODES: usize = 1024;
 
 /// The nodes [`MaskChain::prov`] holds: the three of a value and the joins
 /// of four factors (two `fabs` and an `fmax` each).
@@ -106,12 +136,12 @@ impl MaskChain {
         root: Val::Undef,
         n: 0,
         leaf: [Mask::Pos(Val::Undef); MAX_MASK_CHAIN],
-        simple: 0,
-        nested: 0,
+        simple: Bits::NONE,
+        nested: Bits::NONE,
         odd: false,
         odd_other: false,
         vector: false,
-        vecs: 0,
+        vecs: Bits::NONE,
         nemit: 0,
         pairwise: false,
         prov: [0; MAX_CHAIN_NODES],
@@ -126,12 +156,12 @@ impl MaskChain {
         }
         self.leaf[self.n] = k;
         self.anchor[self.n] = if vs.len == 0 { u16::MAX } else { vs.order[vs.len - 1] };
-        self.simple |= u32::from(f.simple) << self.n;
-        self.nested |= u32::from(f.nested) << self.n;
+        self.simple.set(self.n, f.simple);
+        self.nested.set(self.n, f.nested);
         self.odd |= f.odd;
         self.odd_other |= f.odd && !f.neg_word;
         self.vector |= f.vector;
-        self.vecs |= u32::from(f.vector) << self.n;
+        self.vecs.set(self.n, f.vector);
         self.n += 1;
         Ok(())
     }

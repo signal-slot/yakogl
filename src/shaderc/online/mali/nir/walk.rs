@@ -142,7 +142,13 @@ pub(super) fn walk<'s>(
      * shapes) */
     let mut nest_stores = false;
     /* the product of compare results the walk is in ([`vs_chain_step`]) */
-    let mut mask_chains = [MaskChain::NONE; MAX_MASK_CHAINS];
+    /* in the scratch arena: a chain holds a factor's condition for each of
+     * up to MAX_MASK_CHAIN (192) statements, too large for the stack */
+    let mask_chains: &mut [MaskChain; MAX_MASK_CHAINS] = scratch
+        .alloc_filled(MAX_MASK_CHAINS, MaskChain::NONE)
+        .map_err(|_| MaliError::OutOfScratch)?
+        .try_into()
+        .map_err(|_| MaliError::Defect(Defect::IrIndex))?;
     /* a guarded unroll ([`VsLadder`]), and each node's IR instruction and
      * pass in it (the front end's count of vector operations,
      * [`vs_ladder_flatten`]) */
@@ -1402,7 +1408,7 @@ pub(super) fn walk<'s>(
                     }
                     /* a statement of a product of compare results */
                     if a == AluOp::Fmul && l == 0 && width <= 1 {
-                        if let Some(v) = vs_chain_step(&mut vs, m, &mut mask_chains, id.0, &s, x(0), x(1))? {
+                        if let Some(v) = vs_chain_step(&mut vs, m, mask_chains, id.0, &s, x(0), x(1))? {
                             *o = v;
                             continue;
                         }

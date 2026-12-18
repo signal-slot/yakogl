@@ -136,10 +136,17 @@ pub(super) fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, V
             }
         };
         /* a pair made at an earlier join of the product stands after the
-         * narrowings the walk made since */
+         * narrowings the walk made since, unless a node between reads it
+         * (an earlier statement's join of the same pair, which a statement
+         * chain's model makes again at each statement: `uniform_api.random.3`
+         * at its 32nd, nir/model_mixed.rs `vs_model_mixed`) */
         if let (Some(pv), Some(pf)) = (at(vs, v), at(vs, f)) {
             let k = k.min(vs.len);
-            if pf == pv + 1 && pf + 1 < k {
+            let reads_f = |o: u16| {
+                vs.nodes[o as usize].src.iter().any(|s| matches!(*s, Val::Lane(x, _) | Val::Pair(x, _) if x == f))
+            };
+            let read = vs.order[(pf + 1).min(k)..k].iter().any(|&o| reads_f(o));
+            if pf == pv + 1 && pf + 1 < k && !read {
                 vs.order[pv..k].rotate_left(2);
             }
         }
