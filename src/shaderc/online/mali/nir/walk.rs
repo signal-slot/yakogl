@@ -155,7 +155,7 @@ pub(super) fn walk<'s>(
     let steps = vs_steps(m, scratch)?;
     vs_ir_dead(m, steps, scratch, vs.ir_dead)?;
     let exact_values = invariant_values(m, scratch)?;
-    vs.medium_build = (0..m.instrs.len()).any(|i| m.prec_of(ValueId(i as u32)) == Prec::Medium);
+    vs.medium_build = alu_sized::vs_medium_tree(m);
     vs.chain16 = vs_chain16_ok(m);
     let live = vs_ir_live(m, scratch)?;
     let mut k = 0;
