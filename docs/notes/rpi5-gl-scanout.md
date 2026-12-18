@@ -24,8 +24,9 @@ unless the slice says so; the slice answers the open points on the byte order
 GPU VA window (section 4). What is open on the board is a textured frame in
 the plane. It was out of G2-G4 because textures waited for P10; the texture
 path is on main now and the probe carries a textured draw with its expected
-bytes, host-checked only, so it still needs its own board session (section
-10). The probe's own README has the run procedure. It is the row `rpi5_gl_scanout (after the GL probes)`
+bytes. It has no textured board slice: the board session did not leave a
+verdict, so the textured board verdict waits for a session with the console
+leased (section 10). The probe's own README has the run procedure. It is the row `rpi5_gl_scanout (after the GL probes)`
 in the probe table of `docs/notes/rpi5-display.md:153`, part of P11 Display
 (U3) of `docs/notes/pre-study-rpi5.md:617`. P9 is done on the board and the
 texture path is on main (textured frames: see Status). The display
