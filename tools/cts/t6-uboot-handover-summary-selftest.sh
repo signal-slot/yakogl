@@ -371,6 +371,81 @@ run --handover-from "$W/nowhere" "$R" "$RCold"; rc_is "prior unreadable: exit 4"
 run --handover-from; rc_is "handover-from without a value: exit 2" 2
 run --handover-from "$RC2" "$R"; rc_is "handover-from with no go record: exit 2" 2
 
+# 8c. section 4 and 6 reads: every one is a value or an UNREAD line
+RF="$W/full-reads"; reads 00000000 off "$RF"
+{
+	echo "## bdinfo"; echo "relocaddr   = 0x00000000efec1000"; echo "fdt_blob    = 0x00000000edbd07e0"
+	echo "sp start   = 0x00000000edbd07d0"
+	echo "## printenv"; echo "bootcmd=bootflow scan -lb"; echo "bootdelay=1"
+	echo "boot_targets=mmc1 nvme mmc0"; echo "kernel_addr_r=0x02000000"; echo "fdt_addr_r=0x12000000"
+	echo "scriptaddr=0x00c00000"; echo "loadaddr=0xc00800"; echo "ethaddr=aa:bb:cc:dd:ee:ff"
+	echo "## mmc list"; echo "mmc@fe2e0000: 0 (eMMC)"
+	echo "## mmc part"; echo " 1 0x00008000 0x0073ffff 00 ext4"
+	echo "## ext4ls mmc 0:1 /boot"; echo "<DIR> 4096 dtb"; echo "      1000 boot.scr"
+	echo "## dm tree"; echo " spi 0 [ + ] spi_rockchip |-- spi@feb20000"; echo " pmic 0 [ + ] rk806_spi |   -- pmic@0"
+	echo "## help"; echo "md      - memory display"; echo "go      - start application at address 'addr'"
+	echo "reset   - Perform RESET of the CPU"
+	echo "## wdt list"; echo "Unknown command 'wdt list' - try 'help'"
+} >>"$RF/answers.txt"
+run "$RF" "$RC1"
+rc_is "full reads: exit 0" 0
+has "full reads: CLKGATE_CON(15) value" "CLKGATE_CON(15)        0xfd7c083c: 0x00000000"
+has "full reads: WDT0 gates open" "-> open"
+has "full reads: GLB_RST_ST value" "0xfd7c0c04: 0x00000003"
+has "full reads: GLB_RST_CON value" "0xfd7c0c10: 0x0000000c"
+has "full reads: WDT_CR value" "WDT0 WDT_CR 0x00000008"
+has "full reads: COMP_TYPE value" "COMP_TYPE 0x44570120"
+has "full reads: no md.l unread" "md.l reads UNREAD: none"
+has "full reads: version" "U-Boot 2026.07-armbian"
+has "full reads: bootcmd" "printenv bootcmd       bootflow scan -lb"
+has "full reads: relocaddr" "bdinfo relocaddr 0x00000000efec1000"
+has "full reads: yakogl absent" "yakogl directory absent"
+has "full reads: RK806 probed" "RK806 probed"
+has "full reads: no watchdog device" "watchdog device none"
+has "full reads: help lacks wdt" "lacks setexpr, dcache, icache, clk, wdt, pmic, ext4write, ext4size, ext4load, crc32"
+has "full reads: wdt list unknown" "wdt list       Unknown command"
+has "full reads: clk dump unread" "clk dump       UNREAD"
+hasnt "full reads: the MAC is not echoed" "aa:bb:cc"
+# a WDT0 gate read missing: an explicit UNREAD line, and WDT0 is not read
+RG0="$W/nogate-reads"; reads 00000000 off "$RG0"
+python3 -I - "$RG0/answers.txt" <<'PYEOF'
+import sys
+t = open(sys.argv[1]).read().split("## ")
+t = [x for x in t if not x.startswith("md.l 0xfd7c083c") and not x.startswith("md.l 0xfd7c0c10")]
+open(sys.argv[1], "w").write("## ".join(t))
+PYEOF
+run "$RG0" "$RC1"
+rc_is "gate reads missing: exit 0" 0
+has "gate missing: CLKGATE_CON(15) UNREAD" "CLKGATE_CON(15)        0xfd7c083c: not read UNREAD"
+has "gate missing: GLB_RST_CON UNREAD" "GLB_RST_CON            0xfd7c0c10: not read UNREAD"
+has "gate missing: gates line UNREAD" "WDT0 gates (PCLK_WDT0 bit 0, TCLK_WDT0 bit 1): not read UNREAD"
+has "gate missing: summary names them" "md.l reads UNREAD: CLKGATE_CON(15), GLB_RST_CON"
+has "gate missing: GLB_RST_ST still a value" "0xfd7c0c04: 0x00000003"
+# gates open but WDT0's own words missing
+RG1="$W/nowdt-reads"; reads 00000000 off "$RG1"
+python3 -I - "$RG1/answers.txt" <<'PYEOF'
+import sys
+t = open(sys.argv[1]).read().split("## ")
+t = [x for x in t if not x.startswith("md.l 0xfeaf0000")]
+open(sys.argv[1], "w").write("## ".join(t))
+PYEOF
+run "$RG1" "$RC1"
+has "WDT0 words missing with open gates: UNREAD" "WDT_CR / WDT_TORR: not read UNREAD"
+has "WDT0 words missing: summary names them" "WDT0 WDT_CR / WDT_TORR"
+# the same reads together with --handover-from
+run --handover-from "$RC2" "$RG0" "$RCold"
+rc_is "handover-from with a gate read missing: exit 0" 0
+has "handover-from + missing gate: UNREAD stays" "md.l reads UNREAD: CLKGATE_CON(15), GLB_RST_CON"
+has "handover-from + missing gate: sourced clock line" "both words read back [from 20261125-1020-t6_gpu-move-0123abcd]"
+run --handover-from "$RC2" "$RF" "$RCold"
+has "handover-from + full reads: no md.l unread" "md.l reads UNREAD: none"
+has "handover-from + full reads: version" "U-Boot 2026.07-armbian"
+# a record with no non-md.l answers: each fact UNREAD
+run "$R" "$RC1"
+has "no facts: bdinfo UNREAD" "bdinfo         UNREAD"
+has "no facts: help UNREAD" "help           UNREAD"
+has "no facts: bootcmd UNREAD" "printenv bootcmd       UNREAD"
+
 # 9. usage and unreadable
 run; rc_is "no arguments: exit 2" 2
 run "$W/nowhere" "$RC1"; rc_is "no answers.txt: exit 4" 4

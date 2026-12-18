@@ -192,11 +192,15 @@ def hx(w):
 
 def reads_block(ans, notes):
     L = []
+    unread = []
 
     def word(name, addr, decode=None):
         r = read(ans, addr)
         w = None if r is None else r[0]
         s = "  %-22s %s: %s" % (name, "0x%08x" % addr, hx(w))
+        if w is None:
+            s += " UNREAD (no md.l answer in the record)"
+            unread.append(name)
         if w is not None and decode:
             s += "  " + decode(w)
         L.append(s)
@@ -227,11 +231,14 @@ def reads_block(ans, notes):
     for n, a in (("CPLL PLL_CON(0..6)", 0xFD7C01A0), ("GPLL PLL_CON(0..6)", 0xFD7C01C0)):
         w = read(ans, a, 7)
         L.append("  %-22s 0x%08x: %s" % (n, a, NR if w is None else " ".join("%08x" % x for x in w)))
+        if w is None:
+            L[-1] += " UNREAD (no md.l answer in the record)"
+            unread.append(n)
 
     g = word("CLKGATE_CON(15)", CLKGATE_CON15)
     if g is None:
         gates = NR
-        L.append("  WDT0 gates (PCLK_WDT0 bit 0, TCLK_WDT0 bit 1): %s" % NR)
+        L.append("  WDT0 gates (PCLK_WDT0 bit 0, TCLK_WDT0 bit 1): %s UNREAD (CLKGATE_CON(15) missing)" % NR)
     else:
         gates = "open" if g & 3 == 0 else "closed"
         L.append("  WDT0 gates (PCLK_WDT0 bit 0, TCLK_WDT0 bit 1): PCLK %s, TCLK %s -> %s" % (
@@ -243,18 +250,86 @@ def reads_block(ans, notes):
     if gates != "open":
         L.append("  WDT0 WDT_CR / WDT_TORR: %s (gates %s: WDT0 is not read)" % (NR, gates if g is not None else NR))
     elif w is None:
-        L.append("  WDT0 WDT_CR / WDT_TORR: %s" % NR)
+        L.append("  WDT0 WDT_CR / WDT_TORR: %s UNREAD (gates open, but no md.l answer)" % NR)
+        unread.append("WDT0 WDT_CR / WDT_TORR")
     else:
         L.append("  WDT0 WDT_CR 0x%08x (WDT_EN %d, RMOD %d, RPL %d), WDT_TORR 0x%08x (TOP %d)" % (
             w[0], w[0] & 1, w[0] >> 1 & 1, w[0] >> 2 & 7, w[1], w[1] & 0xF))
     i = read(ans, WDT0 + 0xF4, 3) if gates == "open" else None
     if i is None:
-        L.append("  WDT0 COMP_PARAM_1 / COMP_VERSION / COMP_TYPE: %s" % NR)
+        L.append("  WDT0 COMP_PARAM_1 / COMP_VERSION / COMP_TYPE: %s%s" % (
+            NR, " UNREAD (gates open, but no md.l answer)" if gates == "open" else " (gates %s: not read)" % gates))
+        if gates == "open":
+            unread.append("WDT0 COMP_PARAM_1 / COMP_VERSION / COMP_TYPE")
     else:
         L.append("  WDT0 COMP_PARAM_1 0x%08x, COMP_VERSION 0x%08x, COMP_TYPE 0x%08x" % tuple(i))
     for n in notes:
         if n.startswith("WDT0") or n.startswith("PD_GPU"):
             L.append("  prompt-reads: " + n)
+    L.append("  md.l reads UNREAD: %s" % (", ".join(unread) if unread else "none"))
+    L += facts_block(ans)
+    return L
+
+
+# ---- section 4 (c) facts that are not md.l words ---------------------------
+
+ENV_VARS = ("bootcmd", "bootdelay", "boot_targets", "kernel_addr_r", "fdt_addr_r", "scriptaddr", "loadaddr")
+BDINFO_KEYS = ("relocaddr", "fdt_blob", "sp start")
+HELP_CMDS = ("setexpr", "dcache", "icache", "clk", "wdt", "pmic", "ext4write", "ext4size", "ext4load",
+             "md", "crc32", "go", "reset")
+
+
+def facts_block(ans):
+    """The non-md.l reads of section 4 (c), each as its value or UNREAD. Only
+    named variables of printenv are echoed (it carries the board's MAC and IP)."""
+    L = ["  U-Boot facts (section 4 (c)):"]
+
+    def have(cmd):
+        if cmd not in ans:
+            L.append("    %-14s UNREAD (no '%s' in the record)" % (cmd, cmd))
+            return None
+        return ans[cmd]
+
+    a = have("version")
+    if a is not None:
+        m = re.search(r"^(U-Boot [^\n]*)$", a, re.M)
+        L.append("    version        %s" % (m.group(1).strip() if m else "no 'U-Boot' line in the answer"))
+    env = ans.get("printenv", "")
+    for v in ENV_VARS:
+        m = re.search(r"^%s=(.*)$" % v, env, re.M) or re.search(r"^%s=(.*)$" % v, ans.get("printenv " + v, ""), re.M)
+        L.append("    printenv %-13s %s" % (v, m.group(1).strip() if m else
+                                           "UNREAD (not in a printenv answer of the record)"))
+    a = have("bdinfo")
+    if a is not None:
+        for k in BDINFO_KEYS:
+            m = re.search(r"^%s\s*=\s*(\S+)" % re.escape(k), a, re.M)
+            L.append("    bdinfo %-8s %s" % (k, m.group(1) if m else "UNREAD (no such line in the answer)"))
+    for cmd in ("mmc list", "mmc part", "ext4ls mmc 0:1 /boot"):
+        a = have(cmd)
+        if a is not None:
+            lines = [x.strip() for x in a.splitlines() if x.strip()]
+            if cmd == "ext4ls mmc 0:1 /boot":
+                L.append("    %s: %d line(s), yakogl directory %s" % (
+                    cmd, len(lines), "present" if re.search(r"\byakogl\b", a) else "absent"))
+            else:
+                L.append("    %s: %s" % (cmd, "; ".join(lines[:4]) if lines else "empty answer"))
+    a = have("dm tree")
+    if a is not None:
+        L.append("    dm tree: RK806 %s; watchdog device %s" % (
+            "probed" if re.search(r"rk80\d|pmic", a, re.I) else "not seen",
+            "present" if re.search(r"wdt|watchdog", a, re.I) else "none"))
+    a = have("help")
+    if a is not None:
+        names = set(re.findall(r"^(\S+)\s+-", a, re.M))
+        L.append("    help: has %s; lacks %s" % (", ".join(c for c in HELP_CMDS if c in names) or "none",
+                                                  ", ".join(c for c in HELP_CMDS if c not in names) or "none"))
+    for cmd in ("clk dump", "wdt list", "pmic list"):
+        a = ans.get(cmd)
+        if a is None:
+            L.append("    %-14s UNREAD (no '%s' in the record)" % (cmd, cmd))
+        else:
+            L.append("    %-14s %s" % (cmd, "Unknown command" if "Unknown command" in a else
+                                        "answered (%d line(s))" % len([x for x in a.splitlines() if x.strip()])))
     return L
 
 
