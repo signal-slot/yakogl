@@ -12,7 +12,7 @@
 #   tools/cts/pi4-glmark2-dumps.sh [--dry-run] build <img-dir> [SCENE...]
 #   tools/cts/pi4-glmark2-dumps.sh [--dry-run] run <img-dir> <records-dir> [SCENE...]
 #   tools/cts/pi4-glmark2-dumps.sh [--dry-run] [--src DIR] ssh <img-dir> <records-dir> [SCENE...]
-#   tools/cts/pi4-glmark2-dumps.sh --self-test
+#   tools/cts/pi4-glmark2-dumps.sh --self-test | --self-test-ssh
 #
 # SCENE      a scene's number (1-33, as `scenes` lists them), its label
 #            (gm01-build, ...) or its glmark2 -b argument without the "-b "
@@ -323,7 +323,9 @@ cmd_ssh() {
     # shellcheck disable=SC2064
     trap "rm -rf '$t'" EXIT
     local i=0
-    while IFS=$'\t' read -r l arg; do
+    # fd 3, not stdin: board.sh and ssh read stdin, and on the here-string
+    # they ate the rest of the scene list (only the first scene ran)
+    while IFS=$'\t' read -r l arg <&3; do
         i=$((i + 1))
         left=${labels[*]:$i}
         built=$(cat "$img/$l.commit" 2> /dev/null || echo unknown)
@@ -337,7 +339,7 @@ cmd_ssh() {
         # 3. the run: board.sh unchanged, an empty console file
         : > "$t/console.$l"
         brc=0
-        BOARD_UART="file:$t/console.$l" "$BOARD_SH" pi4 run "$img/$l/zephyr/zephyr.bin" "$rec" "$l" > "$t/board.$l" 2>&1 || brc=$?
+        BOARD_UART="file:$t/console.$l" "$BOARD_SH" pi4 run "$img/$l/zephyr/zephyr.bin" "$rec" "$l" < /dev/null > "$t/board.$l" 2>&1 || brc=$?
         r=$(ls -d "$rec"/*-"$l"-* 2> /dev/null | tail -1)
         line="pi4-glmark2-dumps ssh $l board_rc=$brc built_from=$built stale=$stale"
         case "$brc" in
@@ -386,7 +388,9 @@ cmd_ssh() {
         echo "$line" | tee -a "$rec/dumps-ssh.txt"
         echo "pi4-glmark2-dumps: record $r"
         [ "$v" = png ] || rc=1
-    done <<< "$sel"
+    done 3<<< "$sel"
+    # a requested scene that was not attempted is a failure, not an exit 0
+    [ "$i" = "${#labels[@]}" ] || { echo "pi4-glmark2-dumps: only $i of ${#labels[@]} requested scenes were run" >&2; return 3; }
     return $rc
 }
 
@@ -431,6 +435,34 @@ PY
     return $rc
 }
 
+# ssh_all_test: ssh mode attempts every scene it is given, with a board.sh and
+# an ssh that read stdin (as the real ones may); no board
+ssh_all_test() {
+    local d bin lbl n rc=0
+    d=$(mktemp -d "${TMPDIR:-/tmp}/pi4-dumps-ssh.XXXXXX") || return 1
+    mkdir "$d/bin" "$d/tmp"
+    printf '%s\n' '#!/bin/bash' 'cat > /dev/null' 'echo "$5" >> "$STUB_LOG"' \
+        'mkdir -p "$4/20260101-$5-x"' > "$d/bin/board.sh"
+    printf '%s\n' '#!/bin/bash' 'cat > /dev/null' 'case "$*" in' \
+        '*" clear "*) echo "was=00000000 now=00000000" ;;' \
+        '*" read "*) head -c 32 /dev/zero ;;' 'esac' > "$d/bin/ssh"
+    chmod +x "$d/bin/board.sh" "$d/bin/ssh"
+    local -a sc=()
+    while read -r lbl _; do sc+=("$lbl"); done < <(cmd_scenes | head -3)
+    for lbl in "${sc[@]}"; do
+        mkdir -p "$d/img/$lbl/zephyr"
+        printf '%s\n' CONFIG_YAKOGL_RAMLOG=y CONFIG_YAKOGL_RAMLOG_ADDR=0x30000000 CONFIG_YAKOGL_RAMLOG_SIZE=32 > "$d/img/$lbl/zephyr/.config"
+        echo x > "$d/img/$lbl/zephyr/zephyr.bin"
+    done
+    STUB_LOG=$d/log PI4_DUMPS_SSH="$d/bin/ssh" PI4_DUMPS_BOARD_SH="$d/bin/board.sh" \
+        PI4_RAMLOG_SIZE=32 BOARD_HOST=stub@stub TMPDIR=$d/tmp \
+        "$HERE/pi4-glmark2-dumps.sh" ssh "$d/img" "$d/rec" "${sc[@]}" > "$d/out" 2>&1 < /dev/null || true
+    n=$(wc -l < "$d/log" 2> /dev/null || echo 0)
+    [ "$n" = "${#sc[@]}" ] || { echo "self-test: ssh mode attempted $n of ${#sc[@]} scenes" >&2; cat "$d/out" >&2; rc=1; }
+    rm -rf "$d"
+    return $rc
+}
+
 self_test() {
     local n out all
     n=$(scene_rows | wc -l)
@@ -469,6 +501,7 @@ while [ $# -gt 0 ]; do
     --src) [ -d "${2:-}/driver/samples/zephyr/glmark2" ] || die "--src: '${2:-}' is not a yakogl checkout"
         SRC=$(cd "$2" && pwd); shift 2 ;;
     --self-test) self_test; exit $? ;;
+    --self-test-ssh) ssh_all_test; exit $? ;;
     *) break ;;
     esac
 done
