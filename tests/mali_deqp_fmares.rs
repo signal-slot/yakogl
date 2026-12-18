@@ -50,6 +50,9 @@ const LOWERED: &[&str] = &[
     "k6_const_lowp_mat3_vec3",
     "k6_const_lowp_mat4_vec4",
     "k6_const_mediump_mat2_vec2",
+    /* K7 at 16 bits: `reflect` of mediump floats, each attribute lane
+     * narrowed alone (plan #543 fma, nir/fma16.rs `vs_reflect16`) */
+    "k7_reflect_mediump_float",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -156,9 +159,8 @@ fn k7_inv_mediump_mediump() {
     mali_ref::assert_matches("deqp_fmares_k7_inv_mediump_mediump");
 }
 
-/// `reflect(float, float)` of mediump attribute lanes (K7: the scalar `reflect`; Mesa: fp16).
+/// `reflect(float, float)` of mediump attribute lanes (K7: the scalar `reflect`; Mesa: fp16; plan #543 fma, nir/fma16.rs).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k7_reflect_mediump_float() {
     mali_ref::assert_matches("deqp_fmares_k7_reflect_mediump_float");
 }
