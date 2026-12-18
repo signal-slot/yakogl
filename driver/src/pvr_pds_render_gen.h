@@ -66,6 +66,9 @@
  * 1. Vertex (VDM) PDS program for the clear rect.
  * ------------------------------------------------------------------------- */
 
+/* The most vertex streams (attributes) a vertex-fetch program fetches. */
+#define PVR_PDS_VERTEX_MAX_STREAMS 16u
+
 /* Info needed to program the VDMCTRL VDM_STATE words (vdm.xml). */
 struct pvr_pds_render_vertex_info {
    uint32_t data_size_dw;  /* PDS data segment size, in dwords. */
@@ -87,6 +90,19 @@ struct pvr_pds_render_vertex_info {
    uint32_t vdm_pds_data_size_units;   /* DIV_ROUND_UP(data_size_dw*4, 16). */
    uint32_t vdm_pds_temp_size_units;   /* DIV_ROUND_UP(temps_used*4, 16).    */
    uint32_t vdm_usc_unified_size_units;/* DIV_ROUND_UP(vtxin_bytes, 16).     */
+
+   /* Where each stream's DMA address sits in the data segment (Mesa's
+    * stream_patch_offsets), for a caller that keeps a program and only
+    * changes the addresses for a later draw: the dword of the low half of
+    * stream k's address word is stream_addr_dw[k], the high half follows.
+    * The word is the address with the SLC mode bits ORed in, above the
+    * address bits (pvr_pds.c, pvr_pds_write_dma_address), so a new address
+    * goes in as (word ^ (old ^ new)). Filled for streams [0,
+    * stream_addr_count); stream_addr_count is the program's stream count,
+    * or 0 when some stream's address was not found once (then the program
+    * cannot be patched). */
+   uint32_t stream_addr_count;
+   uint16_t stream_addr_dw[PVR_PDS_VERTEX_MAX_STREAMS];
 };
 
 /*
@@ -237,8 +253,6 @@ struct pvr_pds_render_stream {
     * Ignored without per_instance. */
    uint32_t divisor;
 };
-
-#define PVR_PDS_VERTEX_MAX_STREAMS 16u
 
 /*
  * data_out : >= 8 * num_streams dwords.

@@ -119,6 +119,16 @@ TEST_TREE_PATHS=(
   # remakes it when V3D_SHC is set
   tools/v3d/es100_counts_71.tsv tools/v3d/es100_ref71.sh
   tools/pco_shc/usc_blobs.txt                    # tests/pvr_ld_encode.rs: the programs' words
+  # the PowerVR tests that build the driver's PDS and render C with cc
+  # (src/pvr/backend_tests.rs a_patched_vertex_program_equals_a_fresh_one,
+  # tests/es3_pvr_*_pds.rs, es3_pvr_flatshade.rs, pvr_render_rt4.rs): their
+  # C files and what they include (cc -MM), Mesa's being keyed above
+  driver/compat/pvr_mesa.h driver/compat/pvr_mesa_pds.c driver/src/pvr/generated
+  driver/src/pvr_pds_pixel_event_gen.c driver/src/pvr_pds_pixel_event_gen.h
+  driver/src/pvr_pds_render_gen.c driver/src/pvr_pds_render_gen.h driver/src/pvr_render.h
+  driver/src/pvr_render_regs.c driver/src/pvr_render_regs.h driver/src/pvr_types.h driver/src/pvr_usc_eot_blob.h
+  tests/es3_pvr_divisor_pds.c tests/es3_pvr_divisor_pds_many.c tests/es3_pvr_flatshade_pds.c
+  tests/es3_pvr_instanceid_pds.c tests/pvr_render_rt4.c tests/pvr_vertex_pds_patch.c
   # the V3D 7.1 tests (tests/v3d71_*.rs) compare with the Pi 5's dumps and
   # the shader lists, and read the documents and sources they cite
   tools/v3d/pi5 tools/v3d/gltest-shaders71

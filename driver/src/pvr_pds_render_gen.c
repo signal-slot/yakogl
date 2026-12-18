@@ -75,6 +75,33 @@ static uint32_t vertex_temps(const struct pvr_pds_vertex_shader_program *program
    return next;
 }
 
+/* info->stream_addr_*: Mesa's patch entries 1 .. n_patches - 1 are
+ * (stream << 16) | (64-bit constant index) of each stream's address; each
+ * stream has one element, so one entry. Any stream without exactly one entry
+ * inside the data segment leaves the program unpatchable (count 0). */
+static void vertex_address_patches(struct pvr_pds_render_vertex_info *info,
+                                   const uint32_t *patches, uint32_t n_patches,
+                                   uint32_t num_streams, uint32_t data_size)
+{
+   uint32_t found = 0;
+
+   info->stream_addr_count = 0;
+   for (uint32_t s = 0; s < PVR_PDS_VERTEX_MAX_STREAMS; s++)
+      info->stream_addr_dw[s] = UINT16_MAX;
+   if (n_patches != 1u + num_streams)
+      return;
+   for (uint32_t i = 1; i < n_patches; i++) {
+      const uint32_t s = patches[i] >> 16, dw = (patches[i] & 0xffffu) * 2u;
+
+      if (s >= num_streams || info->stream_addr_dw[s] != UINT16_MAX || dw + 1u >= data_size)
+         return;
+      info->stream_addr_dw[s] = (uint16_t)dw;
+      found++;
+   }
+   if (found == num_streams)
+      info->stream_addr_count = num_streams;
+}
+
 static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
                           const struct pvr_pds_render_stream *streams, uint32_t num_streams,
                           int has_slc_mcu_cache_controls, uint32_t vertex_id_reg,
@@ -90,6 +117,8 @@ static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
    const bool base_to_streams = (instance_id_reg & PVR_PDS_ID_BASE_TO_STREAMS) != 0;
    _Alignas(16) uint32_t staging[PDS_STAGING_DW];
    struct pvr_pds_vertex_shader_program program;
+   /* Mesa's patch list: one entry a stream (one element each), and entry 0 */
+   uint32_t patches[1u + PVR_PDS_VERTEX_MAX_STREAMS];
 
    instance_id_reg &= ~PVR_PDS_ID_BASE_TO_STREAMS;
 
@@ -107,6 +136,10 @@ static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
    pvr_pds_setup_doutu(&program.usc_task_control, vs_usc_exec_offset, vs_temps,
                        ROGUE_PDSINST_DOUTU_SAMPLE_RATE_INSTANCE, false);
    program.num_streams = num_streams;
+   /* Mesa notes each stream's address constant in the data pass, from entry
+    * 1 on; it writes entry 0 (the USC task control) after the streams. */
+   program.stream_patch_offsets = patches;
+   program.num_stream_patches = 1;
    for (uint32_t s = 0; s < num_streams; s++) {
       const struct pvr_pds_render_stream *st = &streams[s];
       uint32_t dma_dw = (st->dma_size + 3u) / 4u;
@@ -194,6 +227,8 @@ static int vertex_program(uint64_t vs_usc_exec_offset, uint32_t vs_temps,
          DIV_ROUND_UP(program.temps_used * 4u, ROGUE_VDMCTRL_VDM_STATE5_VS_PDS_TEMP_SIZE_UNIT_SIZE);
       info->vdm_usc_unified_size_units =
          DIV_ROUND_UP((fixed_vtxin_dw ? fixed_vtxin_dw : vtxin_dw) * 4u, ROGUE_VDMCTRL_VDM_STATE5_VS_USC_UNIFIED_SIZE_UNIT_SIZE);
+      vertex_address_patches(info, patches, program.num_stream_patches, num_streams,
+                             program.data_size);
    }
    return 0;
 }

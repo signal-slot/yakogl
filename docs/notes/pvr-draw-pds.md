@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# PowerVR: the kick-USC and coefficient PDS programs once per frame and program
+# PowerVR: the kick-USC and coefficient PDS programs once per frame and program, the vertex-fetch program once per layout
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e951696`, `5f2a40938`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -62,6 +62,44 @@ offset its words end at.
 `pvr_backend_set_pds_once(false)` (Rust only) turns the tables off: the
 switch the tests compare the two paths with.
 
+## The vertex-fetch program: kept by layout, addresses patched
+
+The vertex-fetch program (`pvr_pds_render_vertex_program_ids_base`) carries
+the draw's stream addresses in its data segment, so a table keyed by all of
+its inputs would hit only on a later draw from the same buffers. On the
+AM62P it was the largest step of a Mapbox Streets draw (BackVertex, about
+12,900 instructions, issue #29264): Mesa's generator runs three times
+(sizes, data, code) after zeroing its program struct.
+
+Mesa's own driver generates it once per pipeline and patches the addresses
+into the data segment at each bind (`stream_patch_offsets` in
+`struct pvr_pds_vertex_shader_program`). The back end now does the same:
+
+* `vertex_program` (driver/src/pvr_pds_render_gen.c) asks Mesa for the
+  patch list during the data pass and reports where each stream's address
+  word sits: `pvr_pds_render_vertex_info.stream_addr_dw[k]`, the dword of
+  the low half, the high half after it. `stream_addr_count` is the stream
+  count, or 0 when a stream was not found exactly once (then the program
+  cannot be patched and every draw generates its own).
+* `Backend::vtx_layouts` (16 entries, the oldest replaced) keeps a program
+  by its layout: the vertex program's USC heap offset and temps, the
+  gl_VertexID and gl_InstanceID registers (with the base-to-streams flag),
+  the base instance, and each stream but its address (stride, size,
+  register, per-instance, divisor). An entry holds the data and code words
+  as generated, the addresses they were generated with, and the info.
+* A draw of a kept layout copies the data words and patches each stream's
+  address word: the word is the address with the SLC mode bits ORed in
+  above the address bits (pvr_pds.c, `pvr_pds_write_dma_address`), so the
+  new word is `word ^ (old address ^ new address)`
+  (`patch_vertex_addresses`). The data then goes through `pds_put` as
+  before.
+* The words depend on the key alone, so an entry holds across frames. Its
+  code goes into a frame's PDS arena once (`code_off`, `code_end`):
+  forgotten at the frame's start and, past the restored offset, when a draw
+  fails (`pds_once_forget`), as the other tables' entries are.
+* The bring-up dump and `pvr_backend_set_pds_once(false)` generate at every
+  draw.
+
 ## Tests
 
 * `tests/pvr_pds_once.rs`: glDrawElements through the GL core into the
@@ -71,6 +109,16 @@ switch the tests compare the two paths with.
   One program x 64 draws, two programs alternating over three frames, and
   both sample rates in one 4x frame (blend on and off). With the tables off
   the per-frame generation counts are the draw counts, so the test fails.
+* `src/pvr/backend_tests.rs`, the vertex-fetch program: 12 draws of one
+  layout from 12 buffers generate it once and patch its data 12 times, each
+  draw's data equal to a program generated for its own buffer, its code put
+  once a frame; the next frame puts the code again without generating; a
+  draw that fails after putting a kept program's code has the code put
+  again. `a_patched_vertex_program_equals_a_fresh_one` builds the real
+  generator (tests/pvr_vertex_pds_patch.c) and checks, over 544 programs
+  (0..16 streams, divisors, id registers, base instance, both SLC
+  settings), that a patched data segment equals a fresh one and that the
+  code and info do not depend on the addresses.
 * `src/pvr/backend_tests.rs`: one fragment program at both sample rates in
   one 4x frame (one generation per rate, each draw at its rate's words), and
   a draw that fails after its kick program was put (the next program lands
@@ -120,7 +168,7 @@ to stay where they are.
 
 ## What this does not cover
 
-* The vertex-fetch program (per draw by design) and the common-store DMA
-  program, whose data segment carries per-draw addresses.
+* The common-store DMA program, whose data segment carries per-draw
+  addresses.
 * More than 16 (program, variant, rate) combinations in one frame: the
   oldest is generated again, which is correct and only slower.
