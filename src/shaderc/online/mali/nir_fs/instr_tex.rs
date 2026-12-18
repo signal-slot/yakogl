@@ -315,7 +315,9 @@ pub(super) fn instr_tex(
          * lower_precision.cpp:785-790), so the divide is fp32 on the
          * load's words: `FRCP.f32` of the divisor, `FMA.f32` of s and t by
          * it, the look-up at `COMPUTED` or `COMPUTED_BIAS` ([`select`]).
-         * Another coordinate: no reference */
+         * A computed coordinate's lanes are each in their own form, fp16
+         * trees widened at the look-up and constants folded into the
+         * divide (proj.rs, [`proj_lanes`]; deqp_texproj_*) */
         ir::Op::Tex {
             dim: ir::TexDim::D2,
             shadow: false,
@@ -327,7 +329,9 @@ pub(super) fn instr_tex(
             offset: None,
         } if !prec.highp => {
             let src = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 3)];
-            if !src.iter().all(|&v| bias_lane(f, v).is_some()) {
+            /* a lane computed, a constant or a uniform's is the selection's
+             * to take ([`proj_lanes`]) */
+            if !src.iter().all(|&v| proj_lane_taken(f, v)) {
                 return Err(MaliError::TexCoord);
             }
             let bias = match lod {
@@ -655,17 +659,20 @@ pub(super) fn computed_2d(f: &Fs<'_>, m: &Module<'_>, s: Val, t: Val) -> Option<
 
 /// `(s, t)` of a projection the front end divided before a biased 2D
 /// look-up: `s * rcp(q)` and `t * rcp(q)` of one reciprocal, s, t and q
-/// raw varying lanes ([`bias_lane`]). Some([s, t, q]), the projection
+/// raw varying lanes ([`bias_lane`]), or a constant s or t the walk's
+/// rules folded ([`proj_divide_folded`]). Some([s, t, q]), the projection
 /// look-up's sources ([`TexLookup::proj`]).
 pub(super) fn proj_divide(f: &Fs<'_>, s: Val, t: Val) -> Option<[Val; 3]> {
-    let (Alu::Fmul, a) = f.alu_of(s)? else { return None };
-    let (Alu::Fmul, b) = f.alu_of(t)? else { return None };
-    if a[1] != b[1] {
-        return None;
-    }
-    let (Alu::Frcp, q) = f.alu_of(a[1])? else { return None };
-    let src = [a[0], b[0], q[0]];
-    src.iter().all(|&v| bias_lane(f, v).is_some()).then_some(src)
+    proj_divide_folded(f, s, t).or_else(|| {
+        let (Alu::Fmul, a) = f.alu_of(s)? else { return None };
+        let (Alu::Fmul, b) = f.alu_of(t)? else { return None };
+        if a[1] != b[1] {
+            return None;
+        }
+        let (Alu::Frcp, q) = f.alu_of(a[1])? else { return None };
+        let src = [a[0], b[0], q[0]];
+        src.iter().all(|&v| bias_lane(f, v).is_some()).then_some(src)
+    })
 }
 
 /// A look-up's bias that is a float varying's lane, the varying read by

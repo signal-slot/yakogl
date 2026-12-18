@@ -132,6 +132,10 @@ pub use self::struct_uniform::*;
 /* a float `!=` lane the walk's `Fne` arm refused (plan #494 fix-fs-reduce) */
 mod fs_reduce;
 
+/* texture2DProj of a computed coordinate (design-tex-proj) */
+mod proj;
+use self::proj::*;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,

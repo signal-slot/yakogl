@@ -98,8 +98,9 @@ fn texmisc_tk_rnd_proj_swizzle() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_swizzle");
 }
 
+/// Byte-equal since fix-tex-proj-computed (nir_fs/proj.rs: the fp16 pair
+/// and the divisor's lane widened at the look-up, then the fp32 divide).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tk_rnd_proj_sum() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_sum");
 }
@@ -190,6 +191,9 @@ const MATCHED: &[&str] = &[
     "deqp_texmisc_tv_cube_compare",
     /* fix-tex-bias: a raw pair's fp32 bias (instr_tex.rs `bias_pair`) */
     "deqp_texmisc_tk_rnd_cube_bias",
+    /* fix-tex-proj-computed: a projection of fp16 lanes (nir_fs/proj.rs
+     * `proj_lanes`) */
+    "deqp_texmisc_tk_rnd_proj_sum",
 ];
 
 /// The references whose vertex shader a lowering step made byte-equal while

@@ -48,6 +48,12 @@ const LOWERED: &[&str] = &[
      * with a bias that folds to zero, the plain look-up */
     "tk_rnd_bias_sum_dead_cubes",
     "tk_rnd_bias_zero_dead_cube",
+    /* fix-tex-proj-computed: a projection's lanes each in its form
+     * (nir_fs/proj.rs `proj_lanes`): fp16 trees widened at the look-up,
+     * constants folded into the divide (`proj_rows`) */
+    "tk_allf_proj_fma",
+    "tk_rnd_bias_dead_proj",
+    "tk_rnd_proj_const_lane",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -166,7 +172,6 @@ fn fcm_rnd_cube_bias_neg() {
 
 /// `shaders.random.all_features.fragment.60`: `texture2DProj(k, n + m * l.yxz)`, the coordinate as two `FMA.v2f16` (step 3, computed coordinate).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_allf_proj_fma() {
     mali_ref::assert_matches("deqp_texmiscres_tk_allf_proj_fma");
 }
@@ -185,7 +190,6 @@ fn tk_proj_vec4_bias() {
 
 /// `shaders.random.texture.fragment.99`: a dead bias look-up before a live projection of `c + vec3(true, b, -5)` (step 4 dead look-up, then step 3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_dead_proj() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_dead_proj");
 }
@@ -232,7 +236,6 @@ fn tk_rnd_proj_bias_whole() {
 
 /// `shaders.random.texture.fragment.123`: `texture2DProj(a, vec3(c, true, b))`, a constant lane in the coordinate (step 3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_proj_const_lane() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_const_lane");
 }
@@ -498,6 +501,106 @@ fn tex2dc_rnd_prod_bias_lane_fragment() {
 #[test]
 fn tex2dc_contract() {
     mali_ref::assert_contract("deqp_tex2dc_", TEX2DC_LOWERED, TEX2DC_DIFFERS);
+}
+
+/* ---- fix-tex-proj-computed: the references `tools/mali/testdata/deqp_texproj_*` ---- */
+
+/// The `deqp_texproj_*` references (plan #494 fix-tex-proj-computed, drawn
+/// with `tools/mali/deqp_ref.sh --instrument shim`; each is a
+/// `shaders.random.texture.fragment` case its `.license` names) that
+/// compile byte-equal, without the prefix: `texture2DProj` of a computed
+/// coordinate (nir_fs/proj.rs).
+const TEXPROJ_LOWERED: &[&str] = &[
+    "rnd_cdiv_raw",
+    "rnd_cdiv_int_const",
+    "rnd_cdiv_prod",
+    "rnd_const_t",
+    "rnd_diff_const",
+    "rnd_prod_dead",
+    "rnd_bias_zero_lane",
+    "rnd_bias_ones",
+    "rnd_diff_dead_bias",
+    "rnd_prod_const",
+    "rnd_prod_dead_cube",
+    "rnd_sum_dead_cube",
+];
+
+/// `shaders.random.texture.fragment.94`: `texture2DProj(a, vec3(c, b, -2.5))`, a constant divisor beside two raw lanes: no `FRCP`, each lane one `FMA.f32` by the folded reciprocal's FAU word.
+#[test]
+fn texproj_rnd_cdiv_raw() {
+    mali_ref::assert_matches("deqp_texproj_rnd_cdiv_raw");
+}
+
+/// `shaders.random.texture.fragment.69`: `texture2DProj(a, vec3(int(c), b, 0.75))`, s 1.0 and a constant divisor: s is the folded reciprocal's FAU word itself, t the raw lane by it.
+#[test]
+fn texproj_rnd_cdiv_int_const() {
+    mali_ref::assert_matches("deqp_texproj_rnd_cdiv_int_const");
+}
+
+/// `shaders.random.texture.fragment.136`: `texture2DProj(a, vec3(b, e, d) * vec3(c, b, 0.5))`, the divisor folds to a constant, s and t fp16 products widened at the look-up.
+#[test]
+fn texproj_rnd_cdiv_prod() {
+    mali_ref::assert_matches("deqp_texproj_rnd_cdiv_prod");
+}
+
+/// `shaders.random.texture.fragment.61`: `texture2DProj(a, vec3(c, true, b))`, a raw s and divisor, t the reciprocal itself (`1.0 * rcp`).
+#[test]
+fn texproj_rnd_const_t() {
+    mali_ref::assert_matches("deqp_texproj_rnd_const_t");
+}
+
+/// `shaders.random.texture.fragment.97`: `texture2DProj(a, vec3(d, c, 5) - b)`, the difference of a lane-and-constant word and a varying's pair (`MKVEC.v2i16`, the pair negated), each lane widened.
+#[test]
+fn texproj_rnd_diff_const() {
+    mali_ref::assert_matches("deqp_texproj_rnd_diff_const");
+}
+
+/// `shaders.random.texture.fragment.34`: `texture2DProj(c, vec3(f, f, e) * d)`, a lane-and-constant word times a varying's lanes, after a dead projection and a dead cube look-up.
+#[test]
+fn texproj_rnd_prod_dead() {
+    mali_ref::assert_matches("deqp_texproj_rnd_prod_dead");
+}
+
+/// `shaders.random.texture.fragment.70`: `texture2DProj(a, vec3(float(d), false, c), float(bool(b)))`, a bias that folds to zero and a zero t (`MOV.i32` of `0x0`) beside raw lanes.
+#[test]
+fn texproj_rnd_bias_zero_lane() {
+    mali_ref::assert_matches("deqp_texproj_rnd_bias_zero_lane");
+}
+
+/// `shaders.random.texture.fragment.143`: `texture2DProj(b, vec3(true, e, d).tsp, c)`, s and t both 1.0, the reciprocal itself in both staging words, and a varying's bias.
+#[test]
+fn texproj_rnd_bias_ones() {
+    mali_ref::assert_matches("deqp_texproj_rnd_bias_ones");
+}
+
+/// `shaders.random.texture.fragment.78`: `texture2DProj(a, vec3(d, c, true) - b)`, the difference form after a dead projection with a bias.
+#[test]
+fn texproj_rnd_diff_dead_bias() {
+    mali_ref::assert_matches("deqp_texproj_rnd_diff_dead_bias");
+}
+
+/// `shaders.random.texture.fragment.80`: `texture2DProj(a, c * vec3(-10, b, 0.5))`, a varying's lanes times a constant-and-lane word.
+#[test]
+fn texproj_rnd_prod_const() {
+    mali_ref::assert_matches("deqp_texproj_rnd_prod_const");
+}
+
+/// `shaders.random.texture.fragment.115`: `texture2DProj(p, vec3(h, n, n) * vec3(n, n, -0.25))`, a product of two lane words, before a dead cube look-up with a bias.
+#[test]
+fn texproj_rnd_prod_dead_cube() {
+    mali_ref::assert_matches("deqp_texproj_rnd_prod_dead_cube");
+}
+
+/// `shaders.random.texture.fragment.102`: `texture2DProj(a, vec3(-13, d, c) + b)`, a constant-and-lane word plus a varying's lanes, after a dead cube look-up.
+#[test]
+fn texproj_rnd_sum_dead_cube() {
+    mali_ref::assert_matches("deqp_texproj_rnd_sum_dead_cube");
+}
+
+/// The contract of every `deqp_texproj_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn texproj_contract() {
+    mali_ref::assert_contract("deqp_texproj_", TEXPROJ_LOWERED, &[]);
 }
 
 /// A bias that folds to the constant 0.0 is Mesa's plain look-up, `.computed`

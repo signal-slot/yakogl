@@ -579,6 +579,12 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
         _ => None,
     };
+    /* a projection's lanes (s, t, the divisor), each in its form
+     * ([`proj_lanes`]) */
+    let proj_l = match lone {
+        Some(t) if t.proj => Some(proj_lanes(f, &mut pr, f.nir.nodes[t.node as usize].src, t.bias, ubo)?),
+        _ => None,
+    };
     /* the discards' compares: one 16-bit lane each, its operands leaves
      * of one lane (a uniform's half, a constant, [`cmp_leaf`]), in
      * program order */
@@ -774,14 +780,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* and a bias's lanes read from a varying ([`bias_raw_lanes`]) */
     let raw_bias = lone.map_or([None; 2], |t| bias_raw_lanes(f, t.bias));
     /* a projection's raw lanes (s, t, the divisor; [`TexLookup::proj`]) */
-    let proj = match lone {
-        Some(t) if t.proj => {
-            let nd = f.nir.nodes[t.node as usize];
-            let l = |v: Val| bias_lane(f, v).ok_or(MaliError::Defect(Defect::IrIndex));
-            Some([l(nd.src[0])?, l(nd.src[1])?, l(nd.src[2])?])
-        }
-        _ => None,
-    };
+    let proj = proj_raw(proj_l);
     if lone.is_none() && f.live_look_ups().any(|(_, t)| t.proj) {
         return Err(MaliError::TexCount);
     }
@@ -853,6 +852,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         .chain(bias16.and_then(CubeLane::node));
     let cmp_nodes = discards[..nd].iter().flat_map(|d| d.2.map(|x| x.0));
     for r in roots.into_iter().chain(coord.map(|c| c.0)).chain(cube_nodes).chain(cmp_nodes) {
+        mark(&pr, r, &mut live);
+    }
+    for r in proj_nodes(proj_l).into_iter().flatten() {
         mark(&pr, r, &mut live);
     }
     /* events: (key, pair, what, its index): a load, the look-up, the
@@ -935,9 +937,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
          * (deqp_texmiscres_tk_rnd_proj_bias_whole: `FADD.f32 r0, r1^, r0^`,
          * then `LD_VAR_BUF_IMM ... index:0x10` and `FRCP.f32`) */
         Some(t) if t.proj && (bias_pair(f, t.bias).is_some() || bias_fp16(f, t.bias)) => {
-            let (loc, c) = proj.map(|l| l[2]).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let (loc, c) = proj[2].ok_or(MaliError::TexCoord)?;
             let (k, _) = index(f, loc, c)?;
-            let other = raw_bias.into_iter().flatten().chain(proj.into_iter().flatten().take(2));
+            let other = raw_bias.into_iter().flatten().chain(proj.into_iter().take(2).flatten());
             let shared = other.map(|(loc, c)| index(f, loc, c)).any(|j| j.is_ok_and(|(j, _)| j == k));
             (!shared
                 && conv_order.at_load[k as usize][0] == NO_LANE
@@ -1203,7 +1205,19 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         mark(&pr, b, &mut bias_tree);
     }
     let mut coord_wide = None::<[Src; 2]>;
+    /* a projection's trees, and its variables' conversions in the order
+     * the coordinate reads them ([`proj_reads`]), made before its first row */
+    let mut proj_tree = [false; MAX_PAIRS];
+    for r in proj_nodes(proj_l).into_iter().flatten() {
+        mark(&pr, r, &mut proj_tree);
+    }
+    let mut proj_order = lone.filter(|t| t.proj).map(|t| proj_reads(f, f.nir.nodes[t.node as usize].src));
     for &(_, _, what, x) in events.iter() {
+        if what == NODE && proj_tree[x as usize] {
+            for m in proj_order.take().iter().flatten() {
+                flush(p, &mut lv, &mut rows, &|k, c| m[k as usize] >> c & 1 != 0)?;
+            }
+        }
         if let (NODE, Some((r, true)), None) = (what, coord, coord_wide) {
             if bias_tree[x as usize] && !bias_tree[r as usize] && val[r as usize].is_some() {
                 let w = operand(&pr, r, &lv, &val)?;
@@ -1489,22 +1503,29 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                      * _whole's `FADD.f32 r0, r1^, r0^`), the divisor's
                      * reciprocal, s and t by it, then the bias's word
                      * ([`TexLookup::proj`]) */
-                    (None, None) if proj.is_some() => {
+                    (None, None) if proj_l.is_some() => {
                         let defect = MaliError::Defect(Defect::IrIndex);
                         let widened = widen(p, &mut rows)?;
                         let bias = bias_src(p, f, x, &lv, &mut rows, ubo, widened)?;
                         if let Some(k) = late_load {
                             load(p, f, k as usize, &mut lv)?;
                         }
+                        /* each lane's fp32 source, the fp16 ones widened
+                         * in the coordinate's order, then the divide
+                         * ([`proj_rows`]) */
                         let mut w = [Src::NULL; 3];
-                        for (s, &(loc, c)) in w.iter_mut().zip(proj.iter().flatten()) {
-                            let (k, l) = index(f, loc, c)?;
-                            *s = Src::ssa(lv.raw[k as usize][l as usize & 3].ok_or(defect)?);
+                        for (s, l) in w.iter_mut().zip(proj_l.into_iter().flatten()) {
+                            *s = match l {
+                                ProjLane::F32(c) => Src::of(Idx::Const(c)),
+                                ProjLane::Input(loc, c) => {
+                                    let (k, l) = index(f, loc, c)?;
+                                    Src::ssa(lv.raw[k as usize][l as usize & 3].ok_or(defect)?)
+                                }
+                                ProjLane::Node(n, swz) => f2f32(p, &mut rows, operand(&pr, n, &lv, &val)?.swz(swz))?,
+                            };
                         }
-                        let r32 = |op: Alu| Row { op, bits: 32, width: 1 };
-                        let rcp = Src::ssa(row(p, &mut rows, r32(Alu::Frcp), &[w[2]])?);
-                        staging[0] = Src::ssa(row(p, &mut rows, r32(Alu::Fmul), &[w[0], rcp])?);
-                        staging[1] = Src::ssa(row(p, &mut rows, r32(Alu::Fmul), &[w[1], rcp])?);
+                        let [s, t] = proj_rows(p, &mut rows, w)?;
+                        (staging[0], staging[1]) = (s, t);
                         match bias {
                             Some(b) => {
                                 staging[2] = bias_word(p, &mut rows, b)?;
