@@ -1429,6 +1429,8 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
         NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f | Alu::F2f32 | Alu::Ftrunc), bits: 32, .. } => {
             cmp_operand(k) || narrowed_int(k) || trunc_operand(k)
         }
+        /* dEQP's `ivecN(floor(a + 0.5)) == b` ([`swz_ivec`]) */
+        NirNode { kind: Kind::Alu(Alu::Ffloor), bits: 16, src, .. } => swz_ivec::floor16(f, k, src),
         NirNode { kind: Kind::Alu(op), bits: 32, .. } => {
             op.is_int()
                 || matches!(op, Alu::B2f | Alu::Bcsel)
