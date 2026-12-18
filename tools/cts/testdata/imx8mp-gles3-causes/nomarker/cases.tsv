@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+case	status	value	detail
+dEQP-GLES3.functional.fragment_ops.depth.a	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_x	Timeout	-	
+dEQP-GLES3.functional.other.q	Crash	-	

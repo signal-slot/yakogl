@@ -1,0 +1,6 @@
+deqp: selector 1
+deqp: Pass dEQP-GLES3.functional.shaders.a.x
+GC7000 stall dump: fence timeout
+recover: GPU reset and re-initialised (reset 1); fences through 9 report a lost context
+deqp: InternalError dEQP-GLES3.functional.shaders.a.y
+deqp: summary: 2 cases begun, 2 with a result, 0 without
