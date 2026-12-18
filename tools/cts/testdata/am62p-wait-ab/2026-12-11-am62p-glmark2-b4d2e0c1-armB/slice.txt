@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+board=am62p
+set=glmark2
+commit=b4d2e0c1b4d2e0c1b4d2e0c1b4d2e0c1b4d2e0c1
+date=2026-12-11
+result=cases
+value=ms

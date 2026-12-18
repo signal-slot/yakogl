@@ -75,3 +75,8 @@ run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test
 # only, no board).
 row: tools   pi4-glmark2-dumps.sh ssh attempts every requested scene (stubbed board.sh and ssh read stdin)
 run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test-ssh
+
+# The AM62P glmark2 wait-arm A/B verdict (frame ms, re-posts a frame, picture
+# split, resets) on slice excerpts; arms of different sha8 are refused.
+row: tools   am62p-wait-ab-verdict-selftest.sh (AM62P glmark2 wait arms: frame ms, re-posts, pictures, refusals)
+run: selftest_row tools/cts/am62p-wait-ab-verdict-selftest.sh
