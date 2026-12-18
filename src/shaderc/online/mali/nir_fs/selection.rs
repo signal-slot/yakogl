@@ -312,7 +312,22 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     let admitted = admitted | zero_kept_products(f, &pr);
     let admitted = admitted | mod_floor::floor_products(&pr);
-    if f.prods & !admitted != 0 {
+    /* fsopform FO1: the operand forms this graph already draws with Mesa's
+     * words ([`drawn_forms`]); the graph is the shader's own, or the one the
+     * link folded the vertex shader's constant lanes into ([`FsGate`]) */
+    let admitted = match f.prec.gate {
+        FsGate::Own => admitted,
+        FsGate::Closed | FsGate::Open | FsGate::Linked => admitted | drawn_forms(&pr, roots),
+    };
+    /* open, the gate only answers glCompileShader; the link's first compile
+     * also refuses a negative zero the fold made (mod.rs
+     * `compile_fs_for_vs`) */
+    let refuses = match f.prec.gate {
+        FsGate::Open => false,
+        FsGate::Linked => f.prods & !admitted != 0 || negative_zero(&pr),
+        FsGate::Closed | FsGate::Own => f.prods & !admitted != 0,
+    };
+    if refuses {
         return Err(MaliError::FsOperandForm);
     }
     /* a look-up's word swapped is an output word: an operation reading it
