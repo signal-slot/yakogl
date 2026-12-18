@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# fixture: excerpt of 2026-12-11-am62p-glmark2-a3fc1fae
+case	status	value	detail
+glmark2 [refract] <default>	Pass	34.918	
+glmark2 [shadow] <default>	Pass	10.583	
+glmark2 [terrain] <default>	Pass	79.949	
