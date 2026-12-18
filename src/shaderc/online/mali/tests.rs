@@ -4638,7 +4638,7 @@ fn the_tables_high_water_marks_are_measured() {
             ("BIR instructions", 183, 1536),
             ("BIR values", 102, 1536),
             ("FAU words", 64, 128),
-            ("immediates", 17, 64),
+            ("immediates", 17, 512),
             ("uniform rows", 70, 256),
             ("fragment pair nodes", 126, 255),
         ],
@@ -4745,10 +4745,11 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
      * table (1536) before the block reaches the scheduler; 93 are refused
      * there, 95 by the front end's IR values (2048) */
     let values = chain(94);
-    /* 64 distinct fused addends, four a statement */
+    /* 516 distinct fused addends, four a statement: past the constant
+     * histogram's 512 (fau.rs MAX_CONSTANTS) */
     let mut body = String::new();
     let mut prev = "a".to_string();
-    for s in 0..16 {
+    for s in 0..129 {
         let cs: Vec<String> = (0..4).map(|i| format!("{}.3", 4 * s + i + 3)).collect();
         body += &format!("vec4 t{s} = {prev} * u + vec4({}); ", cs.join(", "));
         prev = format!("t{s}");
