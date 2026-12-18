@@ -86,6 +86,26 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             _ => false,
         },
     };
+    /* the operands of the compares inside an `&&` ([`and_cmps`]) share
+     * two lanes of one varying only in one aligned pair as well, as
+     * `alu_srcs_equal` does for every operation: each compare is built of
+     * single lanes (gm2_celop_2's `Normal.x * Normal.y` stays apart from
+     * the dot's `Normal.z * Normal.z`, `FMA.v2f16 r0, r0^.h00, r0^.h11,
+     * 0x0.neg`). The rule for every other operation would move four dEQP
+     * references from refused to words that are not Mesa's
+     * (docs/notes/mali-fs-operand.md) */
+    let mut in_and = [false; MAX_NODES];
+    for k in 0..f.nir.n.min(MAX_NODES) {
+        let Some((a, b)) = and_cmps(f, Val::Lane(k as u16, 0)) else { continue };
+        for c in [a, b] {
+            let Some((_, s)) = f.alu_of(c) else { continue };
+            for x in &s[..2] {
+                if let Val::Lane(m, _) = *x {
+                    in_and[m as usize] = true;
+                }
+            }
+        }
+    }
     let mut order = [0u16; MAX_NODES];
     let mut n = 0;
     for k in (0..f.nir.n).filter(|&k| candidate(k)) {
@@ -101,7 +121,7 @@ pub(super) fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             let nu = f.nir.nodes[u as usize];
             mate[u as usize].is_none()
                 && nu.kind == nv.kind
-                && (0..op.arity()).all(|s| shared(nu.src[s], nv.src[s], matches!(op, Alu::Fmin | Alu::Fmax)))
+                && (0..op.arity()).all(|s| shared(nu.src[s], nv.src[s], matches!(op, Alu::Fmin | Alu::Fmax) || in_and[u as usize] || in_and[v]))
                 && (0..op.arity()).any(|s| nu.src[s] != nv.src[s])
                 /* two `min`s or `max`es on lanes of different conversions
                  * stay one lane each ([`split_minmax`]) */

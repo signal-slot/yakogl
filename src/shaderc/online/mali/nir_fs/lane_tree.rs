@@ -863,11 +863,24 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
          * is `bcsel(a, b, 0.0)`, nir_opt_algebraic.py:1695: the shader
          * object's `v_vtxOut * compare_float(..)`, before the link folds
          * the varying): `MUX.v2i16 0, b, mask.h00` */
-        (Some((Alu::Bcsel, [m, t, e])), ..) if f.mask16(m) && matches!(f.alu_of(m), Some((Alu::Fcmp(_), _))) => {
-            let Some((c, s)) = f.alu_of(m) else { return Err(MaliError::Defect(Defect::IrIndex)) };
-            let x = lane_tree(f, pr, s[0], pair, ubo)?;
-            let y = lane_tree(f, pr, s[1], pair, ubo)?;
-            let mask = lone_node(pr, P::Op(c, [x, y, 0]), place)?;
+        /* (also on the `&&` of two plain compares, [`mask_node`]'s:
+         * gm2_celop_3's z lane, `MUX.v2i16 r2, r3^.h00, r2^.h00, r0.h00` of
+         * the blend on the `LSHIFT_AND`'s mask; two constant sides are the
+         * arm below, and an `&&` of a uniform's compare, gm2_ideaslane_6's
+         * `p.w == 0.0 && q.w == 0.0`, keeps its refusal) */
+        (Some((Alu::Bcsel, [m, t, e])), ..)
+            if f.mask16(m)
+                && (matches!(f.alu_of(m), Some((Alu::Fcmp(_), _)))
+                    || (plain_cmp(f, m) && !matches!((t, e), (Val::Const(_), Val::Const(_))))) =>
+        {
+            let mask = match f.alu_of(m) {
+                Some((c @ Alu::Fcmp(_), s)) => {
+                    let x = lane_tree(f, pr, s[0], pair, ubo)?;
+                    let y = lane_tree(f, pr, s[1], pair, ubo)?;
+                    lone_node(pr, P::Op(c, [x, y, 0]), place)?
+                }
+                _ => mask_node(f, pr, m, place, ubo)?,
+            };
             let t = lane_tree(f, pr, t, pair, ubo)?;
             let e = lane_tree(f, pr, e, pair, ubo)?;
             P::Op(Alu::Bcsel, [mask, t, e])
