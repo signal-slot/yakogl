@@ -91,6 +91,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             None => vectorise(f, &mut pr, a, b, k as u8, ubo)?,
         };
     }
+    fo_fmab::lanes_apart(f, &mut pr)?;
     f.npairs = pr.n;
     /* the column sums of two varyings ([`vector_mates`]): their loads and
      * the vertex stage are not Mesa's yet, the operand text as before */

@@ -78,6 +78,11 @@ const LOWERED: &[&str] = &[
      * varying a constant of the vertex shader, so the link folds the
      * colour. */
     "ip_sconv_comb19",
+    /* Plan #494 fix-c1-fofmab (c1 F-FO-FMAB): the two-lane `ffma` whose
+     * second source is the `vec2` of two lanes, its other sources lanes of
+     * one load in two words, split into one `ffma` per lane and their
+     * `vec2` (nir_fs/fo_fmab.rs `lanes_apart`). */
+    "mbf_mix_vec3",
 ];
 
 /// The references measured to differ from Mesa with the gate open, which
@@ -91,7 +96,6 @@ const STAYS_REFUSED: &[&str] = &[
     "maob_rnd_cond40",
     "maob_rnd_expr1",
     "mb_cond4_combined",
-    "mbf_mix_vec3",
     "mbf_rnd_expr51",
     "nf_rnd_expr40",
     "ob_rnd_expr0",
@@ -357,9 +361,9 @@ fn mbf_matdiv_mat3() {
 
 /// `shaders.operator.common_functions.mix.mediump_vec3_fragment`: `mix(vec3,
 /// vec3, vec3)`: production `Mk@FmaB`; with the gate off 27 words against
-/// Mesa's 26. Shape MF, step FO2 (`nir_fs.rs:15454`).
+/// Mesa's 26. Shape MF, step FO2 (`nir_fs.rs:15454`); byte-equal since
+/// fix-c1-fofmab (nir_fs/fo_fmab.rs).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mbf_mix_vec3() {
     assert_matches("mbf_mix_vec3");
 }
