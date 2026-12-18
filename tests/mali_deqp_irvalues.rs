@@ -38,11 +38,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal random.79 stopped at once past the front end's tables, and
-/// no longer meets: the vertex NIR's node table (`MaliError::TooManyValues`,
-/// the text of the front end's own value table too).
-const TEXT_NODES: &str =
-    "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
 /// The locals table's own refusal, which random.79 no longer meets.
 const TEXT_LOCALS: &str = "a shader with more than 256 local variables";
 
@@ -60,9 +55,13 @@ fn vs(n: usize) -> String {
     format!("attribute vec4 p; void main() {{ {} gl_Position = p; }}", dead(n))
 }
 
-/// `uniform_api.random.79`: past `MAX_VALUES` and `MAX_LOCALS` and past the
-/// vertex NIR's node table, it never meets either table again; its next
-/// refusal is a gap (printed), or it compiles (printed).
+/// `uniform_api.random.79`: past `MAX_VALUES` and `MAX_LOCALS`, it never
+/// meets either table again; its next refusal is a gap (printed), or it
+/// compiles (printed). It was past the vertex NIR's node table too while
+/// its chain stopped at the 33rd compare factor; with chains of more than
+/// 32 factors taken (plan #435 intval-i2-nir) its vertex shader walks on
+/// and meets that table at its 38th statement (tests/mali_deqp_intval_i2.rs),
+/// which is a gap.
 #[test]
 fn random79_is_past_the_tables() {
     let r = mali_ref::Reference::load("deqp_newtext_values_random79");
@@ -71,7 +70,6 @@ fn random79_is_past_the_tables() {
         Err(e) => {
             assert!(!e.contains(TEXT_LOCALS), "random.79 still meets the locals table: {e}");
             assert!(mali_ref::is_gap(&e), "random.79: refused with no gap's message: {e}");
-            assert_ne!(e, TEXT_NODES, "random.79 still meets the node table");
             println!("random.79: refused behind the tables: {e}");
         }
     }

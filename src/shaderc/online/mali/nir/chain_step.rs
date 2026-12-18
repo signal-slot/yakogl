@@ -129,7 +129,7 @@ pub(super) fn vs_chain_step(
         let left = expr_at(chains, s[0].val, x0);
         /* a product on the right is one factor beside the whole left
          * side, unless the left side is a chain of products */
-        let extend = left.filter(|&c| !f1.nested || chains[c].nested == chain_all(chains[c].n));
+        let extend = left.filter(|&c| !f1.nested || chains[c].nested.all(chains[c].n));
         match extend {
             Some(c) => c,
             None => {
@@ -170,13 +170,12 @@ pub(super) fn vs_chain_step(
         c.key = id;
     }
     let n = c.n;
-    let all = chain_all(n);
-    let (simple, nested) = (c.simple == all, c.nested == all);
-    let second_nested = n == 2 && c.nested & 2 != 0;
+    let (simple, nested) = (c.simple.all(n), c.nested.all(n));
+    let second_nested = n == 2 && c.nested.get(1);
     /* a statement chain of fp16 compares with a product among its factors
      * (`v *= compare_mat4(..)`, `v *= compare_mat2(..)`): the worklist
      * model's tree ([`vs_model_tree`]), which takes the products apart */
-    let modelled = c.stmt && !c.odd_other && !c.pairwise && c.nested != 0 && vs_model_ok(vs, &c.leaf[..n]);
+    let modelled = c.stmt && !c.odd_other && !c.pairwise && c.nested.any() && vs_model_ok(vs, &c.leaf[..n]);
     let model = match (c.odd, c.stmt) {
         _ if modelled => Some(true),
         (true, _) => None,
@@ -199,13 +198,13 @@ pub(super) fn vs_chain_step(
         && !c.pairwise
         && (0..n).all(|k| match c.leaf[k] {
             Mask::Cmp16(..) => vs_model_ok(vs, &c.leaf[k..k + 1]),
-            Mask::Zero(_) => c.simple & (1 << k) != 0,
+            Mask::Zero(_) => c.simple.get(k),
             /* a boolean the model does not look into: a bool uniform's
              * word, an integer compare, or a vector's `==` of such (a
              * 32-bit float compare would merge with its like by `fmax` in
              * Mesa, which this model has only at 16 bits) */
             Mask::Pos(v) | Mask::Neg(v) => {
-                c.simple & (1 << k) != 0
+                c.simple.get(k)
                     && (word(vs, v)
                         || matches!(vs_alu_of(vs, v), Some((Alu::Icmp(_) | Alu::Iand | Alu::Ior | Alu::Inot, _)))
                             && vs_bool_tree(vs, v, 0))
@@ -228,7 +227,7 @@ pub(super) fn vs_chain_step(
     let (leaf, anchor) = (c.leaf, c.anchor);
     let n0 = vs.n;
     let t = if boolean {
-        vs_model_mixed(vs, &leaf[..n], c.vecs, at, &mut c.nemit)?
+        vs_model_mixed(vs, &leaf[..n], &c.vecs, at, &mut c.nemit)?
     } else if modelled {
         vs_model_tree(vs, &leaf[..n])?
     } else {
@@ -261,13 +260,6 @@ pub(super) fn vs_chain_step(
     c.root = v;
     chains[at] = c;
     Ok(Some(v))
-}
-
-/// The bits of a [`MaskChain`]'s `n` factors, all set: up to
-/// [`MAX_MASK_CHAIN`] (32) of them, which a chain of texel compares reaches
-/// (`(1 << 32) - 1` does not fit a shift of a `u32`).
-pub(super) fn chain_all(n: usize) -> u32 {
-    ((1u64 << n) - 1) as u32
 }
 
 /// Records expression product `t` of factors `leaf` ([`Nir::exprs`]) when

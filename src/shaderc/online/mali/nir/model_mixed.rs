@@ -14,6 +14,11 @@
 
 use super::*;
 
+/// The fp16 compares one [`vs_model_mixed`] tree holds: four of each of
+/// [`MAX_MASK_CHAIN`] factors (`compare_vec4`), more where a factor is a
+/// `compare_mat3` or `compare_mat4`.
+pub(super) const MAX_MIXED_LEAVES: usize = 4 * MAX_MASK_CHAIN;
+
 /// What a value of [`vs_model_mixed`]'s program is while its tree is
 /// built (kept in the model's per-instruction word, [`Ev::pack`]).
 #[derive(Clone, Copy)]
@@ -91,7 +96,7 @@ impl Ev {
 pub(super) fn vs_model_mixed(
     vs: &mut Nir<'_>,
     leaf: &[Mask],
-    vecs: u32,
+    vecs: &Bits,
     slot: usize,
     nemit: &mut usize,
 ) -> Result<Mask, MaliError> {
@@ -138,12 +143,12 @@ pub(super) fn vs_model_mixed(
         Mask::Cmp16(_, _, c) => Some(c),
         _ => None,
     });
-    let mut leaves = [Mask::Pos(Val::Undef); MAX_MODEL_LEAVES];
+    let mut leaves = [Mask::Pos(Val::Undef); MAX_MIXED_LEAVES];
     let mut nl = 0usize;
     vs.model.clear();
     let mut v = vs.model.one();
     for (k, &m) in leaf.iter().enumerate() {
-        let vector = vecs & (1 << k) != 0;
+        let vector = vecs.get(k);
         let e = match m {
             Mask::Cmp16(_, _, d) if Some(d) == c => fp16(vs, m, &mut leaves, &mut nl)?,
             Mask::Cmp16(..) => return Err(MaliError::IntValue),
@@ -168,7 +173,7 @@ pub(super) fn vs_model_mixed(
         let t = match ins.op {
             Op::BoolLeaf => {
                 let j = usize::from(ins.src[0]);
-                u32::from(vecs & (1 << j) != 0 && matches!(leaf.get(j), Some(Mask::Neg(_))))
+                u32::from(vecs.get(j) && matches!(leaf.get(j), Some(Mask::Neg(_))))
             }
             Op::Inot => u32::from(!neg(vs, ins.src[0])),
             Op::Iand | Op::Ior => {
@@ -250,7 +255,7 @@ pub(super) fn vs_model_mixed(
             }
             Op::BoolLeaf => {
                 let j = usize::from(src[0]);
-                let vector = vecs & (1 << j) != 0;
+                let vector = vecs.get(j);
                 let (e, v) = match leaf.get(j) {
                     Some(&Mask::Pos(v)) => (Ev::Bool(v, false), v),
                     Some(&Mask::Neg(v)) => (Ev::Bool(v, vector), v),
