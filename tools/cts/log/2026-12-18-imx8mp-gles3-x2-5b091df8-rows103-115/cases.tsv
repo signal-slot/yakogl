@@ -1,0 +1,1877 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-18-imx8mp-gles3-x2-5b091df8-rows103-115: one line per case, from each entry's console (deqp: <Status> <case>) checked against its record, NoResult for a mustpass case without a result line; measured on the Armadillo-X2
+case	status	value	detail
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.pbo_bounds_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r11f_g11f_b10f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r16ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r32ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8_snorm_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.r8ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg16ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg32ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8_snorm_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rg8ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb10_a2ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb16ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb32ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb565_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb5_a1_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_alignment_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_offset_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_row_length_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_pixels_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_skip_rows_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8_snorm_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb8ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgb9_e5_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba16ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32f_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba32ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba4_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8_snorm_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8i_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.rgba8ui_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_2d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_alpha8_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_pbo.srgb8_cube	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex1	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex2	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex3	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.r8_complex4	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_alignment	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_row_length	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_pixels	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgb8_skip_rows	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba32f_complex	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex1	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex2	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex3	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage2d_unpack_params.rgba8_complex4	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth24_stencil8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth32f_stencil8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component16_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component24_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_depth.depth_component32f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r11f_g11f_b10f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r16ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r32ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8_snorm_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.r8ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg16ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg32ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8_snorm_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rg8ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb10_a2ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb16ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb32ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb565_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb5_a1_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_image_height_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_offset_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_row_length_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_images_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_pixels_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_skip_rows_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8_snorm_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb8ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgb9_e5_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba16ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32f_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba32ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba4_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8_snorm_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8i_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.rgba8ui_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_2d_array	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_pbo.srgb8_alpha8_3d	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex1	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex2	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex3	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.r8_complex4	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_image_height	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_row_length	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_images	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_pixels	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgb8_skip_rows	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba32f_complex	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex1	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex2	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex3	Pass	-	
+dEQP-GLES3.functional.texture.specification.texsubimage3d_unpack_params.rgba8_complex4	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_abgr	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_all_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_all_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_all_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_all_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_all_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_all_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_bgra	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.alpha_one_one_red_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_abgr	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_all_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_all_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_all_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_all_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_all_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_all_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_abgr	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_all_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_all_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_all_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_all_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_all_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_all_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_bgra	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_alpha_one_one_red_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_bgra	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.luminance_one_one_red_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_abgr	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_all_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_all_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_all_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_all_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_all_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_all_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_bgra	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.red_one_one_red_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_abgr	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_all_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_all_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_all_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_all_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_all_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_all_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_bgra	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rg_one_one_red_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_abgr	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_all_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_all_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_all_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_all_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_all_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_all_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_bgra	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgb_one_one_red_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_abgr	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_all_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_all_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_all_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_all_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_all_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_all_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_bgra	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.multi_channel.rgba_one_one_red_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.a_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.a_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.a_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.a_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.a_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.b_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.b_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.b_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.b_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.b_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.g_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.g_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.g_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.g_red	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.g_zero	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.r_alpha	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.r_blue	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.r_green	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.r_one	Pass	-	
+dEQP-GLES3.functional.texture.swizzle.single_channel.r_zero	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.0	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.2	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.3	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.4	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.5	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.6	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.7	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.8	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.0	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.1	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.2	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.3	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.4	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.5	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.6	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.7	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.8	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_2d_array.9	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.0	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.1	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.2	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.3	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.4	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.5	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.6	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.7	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.8	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.7	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.4_units.mixed.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_2d_array.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.0	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.4	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.5	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.6	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.7	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.8	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_cube.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.7	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.mixed.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_2d_array.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.0	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_cube.2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.only_cube.3	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.only_cube.4	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.only_cube.5	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.only_cube.6	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.only_cube.7	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.only_cube.8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.8_units.only_cube.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.3	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.all_units.mixed.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.7	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.all_units.mixed.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_2d_array.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.4	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.8	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_cube.0	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.all_units.only_cube.1	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.all_units.only_cube.2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.all_units.only_cube.3	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.units.all_units.only_cube.4	ResourceError	-	Set cube map image data: glGetError() returned GL_OUT_OF_MEMORY at es3fTextureUnitTests.cpp:1054
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_nearest_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_nearest_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.filtering.nearest_nearest_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.clamp_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.clamp_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.clamp_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.mirror_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.mirror_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.mirror_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.repeat_clamp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.repeat_mirror	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d.wrap.repeat_repeat	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.filtering.nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.2d_array.wrap.repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_nearest_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_nearest_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.filtering.nearest_nearest_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.vertex.cube.wrap.repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.mirror_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_clamp_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_mirror_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_linear_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_linear_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_nearest_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_nearest_not_divisible	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_nearest_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_linear_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_linear_pot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_nearest_npot	Pass	-	
+dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_nearest_pot	Pass	-	
