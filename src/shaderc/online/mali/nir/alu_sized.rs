@@ -596,3 +596,19 @@ impl<'s> Nir<'s> {
         }
     }
 }
+
+/// The vertex shader has a tree Mesa computes at 16 bits
+/// ([`Nir::medium_build`]): a value of `Prec::Medium` other than a store
+/// of an output. A mediump varying's store is not such a tree: the value
+/// stored is of its own precision, and Mesa's vertex shader computes a
+/// highp tree it stores into a mediump varying at fp32 and stores the
+/// 32 bits (`STORE.i32.estream`), so the constant products in it fold as
+/// in a shader with no mediump at all (deqp_cfoldr1_*: dEQP's
+/// shaders.random vertex cases, `v_color = d * c * vec4(-0.25, b, a, a)`
+/// with `d` a constant, `FMA.f32 r0, u5.w1, r0^, 0x0.neg`). A mediump
+/// uniform's load is such a value: a highp tree that reads one is not
+/// Mesa's fp32 words (deqp_cfoldr1_expr_vs78).
+pub(super) fn vs_medium_tree(m: &Module<'_>) -> bool {
+    (0..m.instrs.len())
+        .any(|i| m.prec_of(ValueId(i as u32)) == Prec::Medium && !matches!(m.instrs[i], IrOp::StoreOutput { .. }))
+}
