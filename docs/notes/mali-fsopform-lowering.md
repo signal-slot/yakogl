@@ -7,6 +7,10 @@
 Plan #387, item `fsopform-refs`. This note is **HOST-ONLY**: a design and
 Mesa references. It changes no compiler code, and nothing ran on a board.
 
+**Step FO1 is done** (plan #494, item `fix-fsopform-admit`): section 7 says
+what the gate admits now and how its refusal waits for the link. Sections
+0 to 6 are the design as it was written and are not updated.
+
 Host-measure-5 (`mali-deqp-families.md` section 22, at `34e59c8df`, after
 train 4) found that `FsOperandForm` was the first refusal of **231**
 must-pass dEQP-GLES2 cases, and that no train step named them. At the
@@ -459,3 +463,173 @@ is a forecast, not a proof:
   the fragment shader at compile time.
 - The references are drawn on the G610. Their G310 check is
   `g310-equiv-5`'s.
+
+## 7. FO1 is done: what the gate admits
+
+Plan #494, item `fix-fsopform-admit` (issue #28537). **HOST-ONLY**: the
+compare is `tests/mali_ref`'s against Mesa 26.2.1's words on the drm-shim,
+and nothing ran on a board. Step FO1 is an admission rule with no new
+emission. It has three parts.
+
+### 7.1 The forms
+
+`drawn_forms` (`nir_fs/admitted.rs`) adds productions to the gate's
+`admitted` set in `select` (`nir_fs/selection.rs`). It reads the pair
+graph of the colour. A production is taken only when **every** node of
+that form in that place has an admitted shape, so one other shape keeps
+the refusal for the whole colour. Each shape is one that a dEQP-GLES2
+program draws byte-equal to Mesa, and no shape admits a program measured
+to differ.
+
+- **`Mk@AddA`** (shape MA), first in a sum that is a colour word no other
+  operation reads. The first operand is one of:
+  - a varying's lane beside a constant (`Leaf::Mk`);
+  - a `vec2` of one one-lane operation and a varying's lane (`Leaf::Pack`);
+  - a one-lane operation beside a constant (`Leaf::Lane`), with a constant
+    pair as the other operand and a constant pair as the colour's other
+    word.
+
+  The other operand is a varying's or a uniform's pair in order, its
+  negation, or a constant pair. A constant pair has two different halves,
+  neither a zero. It stands in the first word, or in both words with four
+  different halves.
+- **`Mk@MulB`** (shape MB), second in a product. The admitted products
+  are:
+  - a colour word whose first factor is a varying's or a uniform's pair in
+    order;
+  - both colour words with a constant pair first, the four constant halves
+    different;
+  - the reciprocals' `vec2` second in a colour word's product with a lane
+    alone (`float / vecN`);
+  - a constant pair of one value other than zero first, the product read
+    once, by a colour word's product with a uniform's pair;
+  - a constant pair first and a one-lane operation beside a constant
+    second, in a colour word, with a constant pair as the colour's other
+    word.
+- **`Mk@NegSrc`** (shape NS): the lane beside a constant under an `fneg`
+  whose only reader is a fused product. The `fneg` is its first factor, the
+  second is a constant pair of two different halves, and the addend is a
+  constant or a pair in order.
+- **`Splat@AddA`** (shape SA): a lane alone first in a sum with a
+  varying's pair read swapped, or with its negation, in both colour words
+  (`float + vec4`, `float - vec4`).
+
+`Mk@FmaB`, `Neg@FmaC`, `Const@NegSrc` and `Op@AddB` have no shape of their
+own. The programs of section 2 that hold them and are byte-equal are
+`combined` programs: the link folds those forms away (7.2).
+
+### 7.2 The refusal waits for the link
+
+Section 2's note on twins is the reason. A `combined` case and its
+`fragment` twin share one fragment source, and glCompileShader compiles
+the fragment shader alone, so a gate at glCompileShader reads the same
+graph for both. Mesa compiles a fragment shader only for its program,
+after the link has folded the vertex shader's constant lanes into it.
+
+So the gate's refusal of a shader alone waits for the link
+(`compile_linked_blocks`, `mod.rs`), as `ControlFlow` already does
+(`MaliShader::undef_inputs`):
+
+1. The shader alone is compiled again with the gate open (`FsGate::Open`).
+   Its record answers glCompileShader and is marked
+   `MaliShader::forms_at_link`. When the open gate does not lift the
+   refusal (another site raises the text, or another refusal follows), the
+   refusal stands at glCompileShader as before.
+2. At the link, a vertex shader that stores constant lanes has the
+   program's fragment shader compiled again with them
+   (`compile_fs_for_vs`). The gate reads that folded graph and admits or
+   refuses it.
+3. A link that would keep the marked record (the vertex shader stores no
+   constant lane that the fragment shader reads) is refused with the
+   gate's own text (`program_reads`). The graph is the shader's own, and
+   the gate refused it.
+
+The only gate that waits is the productions gate of `select`. The other
+raises of the text are not changed.
+
+### 7.3 A negative zero folded at the link
+
+With the wait, some `combined` programs reach the link for the first
+time, and three of them differ from Mesa in a way the forms do not show.
+Their folded graph holds only forms the gate admitted before FO1. The
+difference is the sign of a zero that the fold makes of the link's
+constant lanes, in both directions:
+
+- `shaders.random.conditionals.combined.4`: the vertex shader stores
+  `float(l) * -0.25` of a false `l`. Ours is -0.0, Mesa's is 0.0.
+- `shaders.random.scalar_conversion.combined.70`: the folded `0.0 * -1.0`
+  is our 0.0 and Mesa's -0.0.
+- `shaders.random.scalar_conversion.combined.74`: one -0.0 of ours is
+  Mesa's 0.0, and Mesa also reassociates the constants (FO2a).
+
+The cause is in the constant fold, not in the gate
+(`mali-deqp-negzero.md` has the family). Until it is fixed, the link's
+compile refuses a colour constant with a negative zero half for a shader
+that FO1 lets through (`FsGate::Linked`, `negative_zero`). The rule must
+not reach a program that compiled before FO1: such programs hold negative
+zeros too, and they keep the code they had. So when the link's first
+compile refuses, `compile_fs_for_vs` asks whether the gate without FO1's
+forms refuses the shader alone (`FsGate::Own`). If it does, the refusal
+stands. If it does not, the program is compiled as before FO1
+(`FsGate::Closed`).
+
+Remove the negative-zero rule when the fold gives Mesa's signs:
+`tests/mali_deqp_fsopform.rs` pins `mb_cond4_combined` as refused, and its
+reference has Mesa's words.
+
+### 7.4 The pins
+
+`tests/mali_deqp_fsopform.rs`:
+
+- `LOWERED` holds the references that FO1 makes byte-equal: `ma_rnd_expr3`,
+  `ma_inter_25`, `mb_div_float_vec3`, `mb_div_float_vec4`, `ns_rnd_expr64`,
+  `sa_add_float_vec4`, and the new `mb_cond4`
+  (`shaders.random.conditionals.fragment.4`) and `ob_cond40_combined`
+  (`shaders.random.conditionals.combined.40`, the twin of
+  `maob_rnd_cond40`).
+- `STAYS_REFUSED` holds references that differ with the gate open and must
+  keep the text, among them `maob_rnd_cond40` and the new
+  `mb_cond4_combined` (`shaders.random.conditionals.combined.4`).
+- `a_refused_form_waits_for_the_link` and
+  `a_negative_zero_folded_at_the_link_is_refused` check the route:
+  glCompileShader takes the fragment shader, and the link refuses or links.
+
+The three new references are programs of the set that
+`tools/cts/deqp-es2-programs.sh` extracts, drawn with
+`tools/mali/deqp_ref.sh --instrument shim` like the others.
+
+### 7.5 What stays refused
+
+- **A shape whose words differ.** These keep the text until their own
+  step: a sum that another operation reads (FO2a's constant chains), a
+  constant pair with a zero half in a sum (Mesa drops `x + 0.0`), a second
+  `vec2` as the other operand (FO2b), more than one one-lane tree in the
+  colour (FO2b, FO2c), the lane of a load whose pair is read swapped, and
+  a `vec2` of two slots under `fneg` (FO2d).
+- **One constant vector with a repeated component.** Mesa's
+  `nir_opt_shrink_vectors` drops the repeated component of a `load_const`.
+  The second word's pair is then no aligned pair of it, and Mesa draws
+  that word's operation per lane. So a constant pair is admitted only
+  where the rule sees every half it depends on (7.1).
+- **The matrix cases of section 2 that are byte-equal with the gate
+  open** (`shaders.matrix.div` and `div_assign` of `mat3`,
+  `post_increment` and `post_decrement` of `mat4`). Their shapes are not
+  in 7.1. They belong to the matrix step.
+- **A `fragment` twin** (7.2) and **a negative zero at the link** (7.3).
+
+### 7.6 How to measure a later step
+
+1. Take the programs from the set of `tools/cts/deqp-es2-programs.sh`, or
+   from a `tools/mali/deqp-host-measure.sh` run (`programs/`).
+2. Run `tests/mali_corpus_diff.rs` over all of them at main and keep the
+   programs refused with this text.
+3. Draw their Mesa references with
+   `python3 -I tools/mali/corpus_diff.py <out> --pairs <dir> --stage ref`.
+4. Print at the gate, under `cfg(feature = "host-test")`: the gate mode
+   (`f.prec.gate`), whether the compile is the link's
+   (`!f.prec.consts.is_empty()`), `f.prods & !admitted` decoded as
+   `form * PLACES + place`, and `pr.nodes[..pr.n]`. Add a switch that
+   opens the gate in every compile. Neither is committed.
+5. Compare three runs of the corpus test: main, the gate open, and the new
+   rule. The rule is right when every program it newly compiles is
+   byte-equal, and no verdict moves for a program outside the list.

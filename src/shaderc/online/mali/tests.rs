@@ -129,6 +129,7 @@ pub(super) struct Info {
     pub can_discard: bool,
     pub ubo: Vec<super::UboRow>,
     pub undef_inputs: bool,
+    pub forms_at_link: bool,
     pub program: u64,
     pub awaits_program: Option<MaliError>,
 }
@@ -156,6 +157,7 @@ impl Info {
             can_discard: r.can_discard,
             ubo: r.ubo.to_vec(),
             undef_inputs: r.undef_inputs,
+            forms_at_link: r.forms_at_link,
             program: r.program,
             awaits_program: r.awaits_program,
         }
@@ -185,6 +187,7 @@ impl Info {
             can_discard: self.can_discard,
             ubo: &self.ubo,
             undef_inputs: self.undef_inputs,
+            forms_at_link: self.forms_at_link,
             program: self.program,
             awaits_program: self.awaits_program,
         }
@@ -1768,6 +1771,43 @@ fn an_undef_control_flow_fragment_shader_links_with_an_unwritten_varying() {
     assert_eq!(undef, Some(false), "the program's fragment shader is compiled again with the undef");
 }
 
+/// A fragment shader whose own graph the operand-form gate refuses: a lane
+/// alone first in a sum with a varying's pair in order (`Splat@AddA`).
+const FORM_AT_LINK_FS: &str =
+    "precision mediump float; varying float f; varying vec4 v; void main(){ gl_FragColor = f + v; }";
+
+/// The gate's refusal of [`FORM_AT_LINK_FS`] waits for the link: the shader
+/// compiles alone, its record marked (`MaliShader::forms_at_link`), and the
+/// link refuses it with the gate's own refusal beside a vertex shader that
+/// stores no constant lane, where the program's graph is the shader's own.
+#[test]
+fn an_operand_form_refusal_waits_for_the_link() {
+    let alone = compile_alone(SHC_STAGE_FRAGMENT, FORM_AT_LINK_FS).expect("compiles alone");
+    assert!(alone.info.forms_at_link);
+    let plain = "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v; }";
+    let plain = compile_alone(SHC_STAGE_FRAGMENT, plain).expect("compiles alone");
+    assert!(!plain.info.forms_at_link, "a shader the gate admits keeps its code");
+    let writes = "attribute highp vec4 p; attribute float a; varying mediump float f; varying mediump vec4 v; \
+        void main(){ gl_Position = p; f = a; v = p; }";
+    let r = linked(writes, FORM_AT_LINK_FS).err().expect("the link is refused");
+    assert_eq!(r.step, RouteStep::VsLinked, "{}", r.log);
+    assert!(r.is(MaliError::FsOperandForm), "{}", r.log);
+}
+
+/// Beside a vertex shader that stores `f` as a constant, the link folds the
+/// lane into [`FORM_AT_LINK_FS`]: the sum's first operand is a constant
+/// pair, a form the gate admits, and the program's fragment shader is
+/// compiled again under the gate, its record not marked.
+#[test]
+fn an_operand_form_the_link_folds_away_links() {
+    let folds = "attribute highp vec4 p; varying mediump float f; varying mediump vec4 v; \
+        void main(){ gl_Position = p; f = 0.5; v = p; }";
+    let l = linked(folds, FORM_AT_LINK_FS).unwrap_or_else(|r| panic!("{}", r.log));
+    let waits = MaliShader::of(&l.records[1]).map(|r| r.forms_at_link);
+    drop(l);
+    assert_eq!(waits, Some(false), "the program's fragment shader is compiled again with the lane");
+}
+
 /// A shader through the cache (`SHC_ONLINE.compile`, the GL core's path):
 /// the cache's record, its only holder.
 fn compile_cached(stage: u32, src: &str) -> crate::shaderc::ShcShader {
@@ -1831,6 +1871,7 @@ fn a_freed_record_gives_no_mali_record_and_a_stale_handle_never_a_newer_one() {
         can_discard: false,
         ubo: &[],
         undef_inputs: false,
+        forms_at_link: false,
         program: 0,
         awaits_program: None,
     };

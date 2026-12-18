@@ -45,7 +45,7 @@ use super::nir::{self, Alu, Kind, Nir, NirNode, Val, IDIV_RCP_SCALE, MAX_LOCALS,
 use super::select::{
     alu, f16_exact, f16_rtne, generic_layout, preloads, split, UboLayout, VaryingAt, LOOP_CAP, MAX_VARYINGS,
 };
-use super::{Defect, FsPrecision, MaliError};
+use super::{Defect, FsGate, FsPrecision, MaliError};
 use crate::gl::consts::{
     GL_BOOL, GL_BOOL_VEC2, GL_BOOL_VEC3, GL_BOOL_VEC4, GL_FLOAT, GL_INT, GL_INT_VEC2, GL_INT_VEC3, GL_INT_VEC4,
 };

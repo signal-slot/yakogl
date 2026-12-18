@@ -3,6 +3,8 @@
 //! The operand forms the selection admits at each place ([`ADMITTED`]), and
 //! the varying and read records.
 
+use super::{Alu, Leaf, Pairs, Swz, P};
+
 /// What a node of the colour is, as an operand or as an output word.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -186,6 +188,204 @@ pub const ADMITTED: u128 = {
          * `FADD.v2f16 r1, r4^, r2^` */
         | prod(Ubo, AddB)
 };
+
+/// The productions outside [`ADMITTED`] that this colour's pair graph draws
+/// with Mesa's words as it stands (fsopform step FO1,
+/// docs/notes/mali-fsopform-lowering.md section 7): each is taken only
+/// when every node of that form in that place has one of the shapes below,
+/// so a shape whose words differ keeps the refusal for the whole colour.
+/// `roots` are the colour's two words. The graph is the one of the IR this
+/// compile was given: the shader's own, or the one the link folded the
+/// vertex shader's constant lanes into.
+pub(super) fn drawn_forms(pr: &Pairs, roots: [u8; 2]) -> u128 {
+    let nodes = &pr.nodes[..pr.n];
+    let node = |x: u8| pr.nodes[x as usize];
+    let reads = |n: &P, i: u8| matches!(*n, P::Op(op, s) if s[..op.arity()].contains(&i));
+    /* a word of the colour that no operation reads */
+    let word = |i: usize| roots.contains(&(i as u8)) && !nodes.iter().any(|n| reads(n, i as u8));
+    let halves = |x: u8| match node(x) {
+        P::Leaf(Leaf::Const(b)) => Some([b as u16, (b >> 16) as u16]),
+        _ => None,
+    };
+    let zero = |h: u16| h & 0x7fff == 0;
+    /* a varying's or a uniform's pair in order */
+    let pair =
+        |x: u8| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H01, .. } | Leaf::Uniform { swz: Swz::H01, .. }));
+    let pair_or_neg = |x: u8| pair(x) || matches!(node(x), P::Op(Alu::Fneg, [y, ..]) if pair(y));
+    let mk = |x: u8| matches!(node(x), P::Leaf(Leaf::Mk { .. }));
+    /* the constant operands of the two words, when both words are `op` of a
+     * constant pair at source `k` and a lane beside a constant at the other:
+     * Mesa keeps one constant vector's two pairs as they are only while no
+     * component repeats (nir_opt_shrink_vectors drops a repeated one, the
+     * second word's pair is then no aligned pair of the load_const and its
+     * operation is drawn per lane: `vec4(-0.25, -0.25, 0.0, 0.5) * vec4(d,
+     * -0.0, b, a)` is `FMA.v2f16 r0, 0x0, r0^.h11, 0x0.neg` of the lane
+     * alone) */
+    let both_apart = |op: Alu, k: usize| {
+        let c = roots.map(|r| match node(r) {
+            P::Op(o, s) if o == op && mk(s[1 - k]) => halves(s[k]),
+            _ => None,
+        });
+        match c {
+            [Some(a), Some(b)] => {
+                let h = [a[0], a[1], b[0], b[1]];
+                (0..4).all(|i| (i + 1..4).all(|j| h[i] != h[j]))
+            }
+            _ => false,
+        }
+    };
+    let mut out = 0;
+
+    /* MA, a lane beside a constant first in a sum that is a word of the
+     * colour (deqp_fsopform_ma_rnd_expr3: `MKVEC.v2i16 r0, u2.w0.h0,
+     * r0^.h0`, `FADD.v2f16 r0, r0^, r1^.neg`; ma_inter_25's `FADD.v2f16 r0,
+     * r0^, u2.w1`), the second operand a pair in order, its negation, or a
+     * constant pair. Not drawn so, and refused:
+     * - a sum another operation reads (Mesa sums a lane's constants first,
+     *   deqp_fsopform_ob_rnd_expr0);
+     * - a constant pair with a zero half (Mesa drops `x + 0.0` and adds the
+     *   lane alone: deqp_fsopform_ma_inter_95's `FADD.v2f16 r0, r0^.h00,
+     *   0x40000000.h11`) or, in the second word, one whose constant vector's
+     *   first pair is not seen (`both_apart`);
+     * - the lane of a load whose pair is read swapped (the lane's narrowing
+     *   stands after the swapped conversion in Mesa);
+     * - a second `vec2` as the other operand (deqp_fsopform_ma_rnd_swz0: the
+     *   two `MKVEC` stand in the other order);
+     * - more than one one-lane tree in the colour (their order is not
+     *   Mesa's: deqp_fsopform_mafma_rnd_exp9).
+     * A `vec2` of a one-lane operation and a varying's lane is drawn the
+     * same way (random.swizzle.fragment.3). */
+    let mk_first = |n: &P| matches!(*n, P::Op(Alu::Fadd, [x, ..]) if pr.form(x) == Form::Mk);
+    let swapped = |k: u8| nodes.iter().any(|n| matches!(*n, P::Leaf(Leaf::Half { k: l, swz: Swz::H10, .. }) if l == k));
+    let lone = |x: u8| pr.scalar[x as usize] && matches!(node(x), P::Op(..));
+    let lone_trees = (0..pr.n)
+        .filter(|&i| lone(i as u8) && !nodes.iter().enumerate().any(|(j, n)| pr.scalar[j] && reads(n, i as u8)))
+        .count();
+    /* the colour's other word is a constant pair */
+    let beside_const = |i: usize| roots.iter().any(|&r| r as usize != i && halves(r).is_some());
+    let sum_const = |i: usize, y: u8, lane: bool| {
+        halves(y).is_some_and(|h| !zero(h[0]) && !zero(h[1]) && h[0] != h[1])
+            && (i as u8 == roots[0] && roots[0] != roots[1] || both_apart(Alu::Fadd, 1) || lane && beside_const(i))
+    };
+    let ma = nodes.iter().enumerate().filter(|(_, n)| mk_first(n)).all(|(i, n)| match *n {
+        P::Op(_, [x, y, _]) => {
+            let lane = matches!(node(x), P::Leaf(Leaf::Lane { x: a, first: false, .. }) if lone(a));
+            let first = match node(x) {
+                P::Leaf(Leaf::Mk { k, .. }) => !swapped(k),
+                P::Leaf(Leaf::Pack { x: a, y: b }) => lone(a) != lone(b),
+                _ => lane,
+            };
+            first && !pr.packed_apart[x as usize] && word(i) && (pair_or_neg(y) || sum_const(i, y, lane))
+        }
+        P::Leaf(_) => false,
+    });
+    if ma && lone_trees <= 1 && nodes.iter().any(mk_first) {
+        out |= prod(Form::Mk, Place::AddA);
+    }
+
+    /* MB, a lane then a constant second in a product that is a word of the
+     * colour, the first factor a pair in order (deqp_fsopform_mb_cond4:
+     * `MKVEC.v2i16 r2, r2^.h0, u2.w0.h0`, `FMA.v2f16 r0, r0^, r2^, 0x0.neg`)
+     * or, in both words, a constant pair of four different halves
+     * (random.basic_expression.fragment.70). The reciprocals' `vec2` second
+     * in the product with a lane alone is `float / vecN`
+     * (deqp_fsopform_mb_div_float_vec4: `MKVEC.v2i16 r2, r3^.h0, r2^.h0`,
+     * `FMA.v2f16 r2, r0.h00, r2^, 0x0.neg`). A `vec2` first as well, a
+     * product another operation reads and a constant pair in one word alone
+     * are not drawn so (random.basic_expression.fragment.19). */
+    let mk_second = |n: &P| {
+        matches!(*n, P::Op(Alu::Fmul, [_, y, _])
+            if pr.form(y) == Form::Mk && !matches!(node(y), P::Leaf(Leaf::Mk { first: true, .. })))
+    };
+    let rcp =
+        |x: u8| pr.scalar[x as usize] && matches!(node(x), P::Op(Alu::Frcp, [l, ..]) if matches!(node(l), P::Leaf(_)));
+    let uniform_pair = |x: u8| matches!(node(x), P::Leaf(Leaf::Uniform { swz: Swz::H01, .. }));
+    /* the product's one reader is a word of the colour, its product with a
+     * uniform's pair */
+    let scaled = |i: usize| {
+        let mut readers = nodes.iter().enumerate().filter(|(_, r)| reads(r, i as u8));
+        let by_uniform = |(j, r): (usize, &P)| {
+            matches!(*r, P::Op(Alu::Fmul, [a, u, _]) if a == i as u8 && uniform_pair(u)) && word(j)
+        };
+        readers.next().is_some_and(by_uniform) && readers.next().is_none()
+    };
+    let mb = nodes.iter().enumerate().filter(|(_, n)| mk_second(n)).all(|(i, n)| match *n {
+        P::Op(_, [x, y, _]) => match node(y) {
+            P::Leaf(Leaf::Mk { .. }) => {
+                word(i) && (pair(x) || halves(x).is_some() && both_apart(Alu::Fmul, 0))
+                    || halves(x).is_some_and(|h| h[0] == h[1] && !zero(h[0])) && scaled(i)
+            }
+            P::Leaf(Leaf::Pack { x: a, y: b }) => {
+                word(i) && rcp(a) && rcp(b) && matches!(node(x), P::Leaf(Leaf::Splat { .. }))
+            }
+            P::Leaf(Leaf::Lane { x: a, first: false, .. }) => {
+                word(i) && lone(a) && halves(x).is_some() && beside_const(i)
+            }
+            _ => false,
+        },
+        P::Leaf(_) => false,
+    });
+    if mb && nodes.iter().any(mk_second) {
+        out |= prod(Form::Mk, Place::MulB);
+    }
+
+    /* NG, a lane beside a constant under the fneg that is the first factor
+     * of a word's fused product, the second a constant pair of two halves,
+     * the addend a constant or a pair in order: the negation is a modifier
+     * of the product's source (deqp_fsopform_ns_rnd_expr64: `FMA.v2f16 r0,
+     * r0^.neg, u2.w1, r2^`). A pair of two slots under fneg is not drawn so
+     * (deqp_arith_op_unary_unary_minus_fs_mediump). */
+    let neg_mk = |n: &P| matches!(*n, P::Op(Alu::Fneg, [x, ..]) if pr.form(x) == Form::Mk);
+    let ng = nodes.iter().enumerate().filter(|(_, n)| neg_mk(n)).all(|(i, n)| {
+        let fused = |(j, r): (usize, &P)| match *r {
+            P::Op(Alu::Ffma, [a, b, c]) => {
+                a == i as u8
+                    && b != a
+                    && c != a
+                    && word(j)
+                    && halves(b).is_some_and(|h| h[0] != h[1])
+                    && (halves(c).is_some() || pair(c))
+            }
+            _ => false,
+        };
+        let mut readers = nodes.iter().enumerate().filter(|(_, r)| reads(r, i as u8));
+        matches!(*n, P::Op(_, [x, ..]) if mk(x)) && readers.next().is_some_and(fused) && readers.next().is_none()
+    });
+    if ng && nodes.iter().any(neg_mk) {
+        out |= prod(Form::Mk, Place::NegSrc);
+    }
+
+    /* SA, a lane alone first in a sum with a varying's pair read swapped or
+     * its negation, both words of the colour such sums: `float + vec4`,
+     * `float - vec4` (deqp_fsopform_sa_add_float_vec4: `FADD.v2f16 r2,
+     * r0.h00, r2^.h10`) */
+    let swapped_pair = |x: u8| matches!(node(x), P::Leaf(Leaf::Half { swz: Swz::H10, .. }));
+    let lane_sum = |i: usize| match nodes[i] {
+        P::Op(Alu::Fadd, [x, y, _]) => {
+            matches!(node(x), P::Leaf(Leaf::Splat { .. }))
+                && (swapped_pair(y) || matches!(node(y), P::Op(Alu::Fneg, [z, ..]) if swapped_pair(z)))
+                && word(i)
+        }
+        _ => false,
+    };
+    let splat_first = |n: &P| matches!(*n, P::Op(Alu::Fadd, [x, ..]) if pr.form(x) == Form::Splat);
+    let sa = roots[0] != roots[1]
+        && roots.iter().all(|&r| lane_sum(r as usize))
+        && (0..pr.n).filter(|&i| splat_first(&nodes[i])).all(lane_sum);
+    if sa {
+        out |= prod(Form::Splat, Place::AddA);
+    }
+    out
+}
+
+/// Whether a constant pair of the colour's graph has a negative zero half:
+/// what the link's first compile of a program's fragment shader refuses
+/// besides the forms (`FsGate::Linked`, mod.rs `compile_fs_for_vs`).
+pub(super) fn negative_zero(pr: &Pairs) -> bool {
+    pr.nodes[..pr.n]
+        .iter()
+        .any(|n| matches!(*n, P::Leaf(Leaf::Const(b)) if b as u16 == 0x8000 || (b >> 16) as u16 == 0x8000))
+}
 
 /// One load of the fragment shader: a 16-byte slot of the compacted
 /// generic varyings (`slot`, its first `comps` components, at byte

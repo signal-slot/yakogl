@@ -475,6 +475,7 @@ fn vs_meta(ubo: &[crate::shaderc::online::mali::select::UboRow]) -> Result<super
         can_discard: false,
         ubo,
         undef_inputs: false,
+        forms_at_link: false,
         program: 0,
         awaits_program: None,
     };
