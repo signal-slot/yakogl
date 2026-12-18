@@ -675,6 +675,7 @@ mod tests {
             fence: nop,
             busy_wait_us: busy_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: repr(C) structs of integers, raw pointers and arrays of
         // them; all-zero is a valid value of each.

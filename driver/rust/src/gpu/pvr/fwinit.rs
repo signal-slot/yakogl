@@ -520,6 +520,7 @@ mod tests {
             fence: nop,
             busy_wait_us: nop_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: all-zero is the documented state before the first call.
         let mut k: Box<YdPvrKm> = Box::new(unsafe { core::mem::zeroed() });

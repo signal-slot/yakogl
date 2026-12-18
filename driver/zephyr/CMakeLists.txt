@@ -220,6 +220,11 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   if(DEFINED CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS)
     list(APPEND _yd_env "YAKOGL_PVR_WAIT_REPOST_MS=${CONFIG_YAKOGL_DRV_GPU_PVR_WAIT_REPOST_MS}")
   endif()
+  # The fence wait sleeps on the GPU interrupt (pvr_bringup.c's ISR) instead
+  # of the poll: gpu::pvr::render::IRQ_WAIT.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT)
+    list(APPEND _yd_features pvr-irq-wait)
+  endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)
     list(APPEND _yd_features pvr-kick-times)
   endif()

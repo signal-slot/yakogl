@@ -94,6 +94,13 @@ pvr-rering-every-ms = ["pvr"]
 # it from CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_EARLY and the value from
 # CONFIG_YAKOGL_DRV_GPU_PVR_REPOST_MS.
 pvr-repost-early = ["pvr"]
+# PowerVR fence wait, experiment (candidate 7 of
+# docs/notes/am62p-slow-terrain.md; docs/notes/pvr-irq-wait.md): the rest of
+# each millisecond of a wait sleeps on the GPU interrupt through the ops hook
+# wait_irq_us instead of the WAIT_POLL_US spin, counting elapsed time
+# (gpu::pvr::irq_wait). Off by default; a Zephyr image takes it from
+# CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT.
+pvr-irq-wait = ["pvr"]
 # Per-kick timestamps of the PowerVR render service (gpu::pvr::kick_times:
 # submit, MMU invalidate, post, geometry and fragment fence seen, wait), read
 # by the glmark2 sample. Opt-in instrument; a Zephyr image takes it from

@@ -30,6 +30,12 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/firmware/tisci/tisci.h>
 #include <errno.h>
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT
+#include <zephyr/irq.h>
+#include <zephyr/sys/atomic.h>
+#include <zephyr/dt-bindings/interrupt-controller/arm-gic.h>
+#include <zephyr/drivers/interrupt_controller/gic.h>
+#endif
 
 #include "pvr_ddk.h"
 #include "pvr_internal.h"
@@ -190,6 +196,90 @@ static int pvr_read_bvnc(struct pvr_data *data)
 	return 0;
 }
 
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT
+/*
+ * The fence wait's sleep on the GPU interrupt (candidate 7 of
+ * docs/notes/am62p-slow-terrain.md; docs/notes/pvr-irq-wait.md section 3).
+ *
+ * The line is the node's interrupts property: GIC SPI 241, level
+ * (driver/dts/arm64/ti/ti_am62p54_a53.dtsi), which Zephyr's devicetree gives
+ * as INTID 273. The ISR clears the OS0 event first (the line is level: an
+ * event left set re-fires at once), reads the clear back as the barrier the
+ * DDK's RGXAckIrqDedicated has, and then gives the binary semaphore that
+ * pvr_irq_wait_us sleeps on. The interrupt only wakes the wait: the wait
+ * re-reads the fragment UFO itself, so a give for an earlier kick costs one
+ * extra read.
+ *
+ * The line is connected at init and turned on by the first completed kick
+ * (pvr_irq_wait_us(0)), not at boot: the boot's OS0 event (pvr_fw_boot.c,
+ * after pvr_wait_for_fw_boot) and anything raised before the first kick
+ * then cannot wake the first wait.
+ */
+
+#define PVR_GPU_SPI 241u
+
+/* The devicetree's irq cell of a GIC_SPI is already the INTID (Zephyr's
+ * gen_defines adds the 32 SGIs and PPIs). */
+BUILD_ASSERT(DT_INST_IRQ(0, type) == GIC_SPI && DT_INST_IRQN(0) == GIC_SPI_INT_BASE + PVR_GPU_SPI,
+	     "the AM62P GPU is GIC SPI 241, INTID 273 (ti_am62p54_a53.dtsi, TI's Linux tree)");
+BUILD_ASSERT((DT_INST_IRQ(0, flags) & IRQ_TYPE_EDGE) == 0,
+	     "SPI 241 is level-sensitive: the ISR clears the OS0 event before it returns");
+
+static K_SEM_DEFINE(pvr_irq_sem, 0, 1);
+static mm_reg_t pvr_irq_regs;
+static atomic_t pvr_irq_on;
+
+/* RGXAckIrqDedicated (gpu::pvr::rgxlayer::ack_irq): true if an OS0 event was
+ * pending, and it is cleared. */
+static bool pvr_irq_ack(void)
+{
+	if ((pvr_rd32(pvr_irq_regs, RGX_CR_IRQ_OS0_EVENT_STATUS) &
+	     RGX_CR_IRQ_OS0_EVENT_STATUS_SOURCE_EN) == 0) {
+		return false;
+	}
+	pvr_wr32(pvr_irq_regs, RGX_CR_IRQ_OS0_EVENT_CLEAR, RGX_CR_IRQ_OS0_EVENT_CLEAR_SOURCE_EN);
+	(void)pvr_rd32(pvr_irq_regs, RGX_CR_IRQ_OS0_EVENT_CLEAR);
+	return true;
+}
+
+static void pvr_isr(const void *arg)
+{
+	ARG_UNUSED(arg);
+	if (pvr_irq_ack()) {
+		k_sem_give(&pvr_irq_sem);
+	}
+}
+
+static void pvr_irq_connect(mm_reg_t regs)
+{
+	pvr_irq_regs = regs;
+	IRQ_CONNECT(DT_INST_IRQN(0), DT_INST_IRQ(0, priority), pvr_isr, NULL,
+		    DT_INST_IRQ(0, flags));
+	LOG_INF("irq %d connected (on after the first completed kick)", DT_INST_IRQN(0));
+}
+
+int32_t pvr_irq_wait_us(uint32_t us)
+{
+	uint32_t t0;
+
+	if (us == 0) {
+		if (atomic_cas(&pvr_irq_on, 0, 1)) {
+			(void)pvr_irq_ack();
+			k_sem_reset(&pvr_irq_sem);
+			irq_enable(DT_INST_IRQN(0));
+			LOG_INF("irq %d on: fence waits sleep on it", DT_INST_IRQN(0));
+		}
+		return 0;
+	}
+	if (atomic_get(&pvr_irq_on) == 0) {
+		return -EAGAIN;
+	}
+	t0 = k_cycle_get_32();
+	(void)k_sem_take(&pvr_irq_sem, K_USEC(us));
+	return (int32_t)MIN(k_cyc_to_us_floor32(k_cycle_get_32() - t0), (uint32_t)INT32_MAX);
+}
+#endif /* CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT */
+
 /* The carveout's physical base (pvr_internal.h PVR_GPU_MEM_PHYS): the Linux
  * harness allocates it at runtime; here it is the device tree's memory-region. */
 unsigned long long pvr_carveout_phys;
@@ -227,6 +317,11 @@ static int pvr_init(const struct device *dev)
 	}
 
 	LOG_INF("GPU bring-up milestone 1 complete (power + BVNC readback)");
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT
+	/* Connected only: irq_enable waits for the first completed kick. */
+	pvr_irq_connect(data->regs);
+#endif
 
 	/* The core clock as the GPU sees it: RGX_CR_TIMER (0x0160) is a free-running
 	 * 48-bit counter advancing once every 256 core clock cycles (DDK

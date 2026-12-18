@@ -660,6 +660,7 @@ mod at_maximum_tests {
             fence: nop,
             busy_wait_us: nop_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: all-zero is the documented state before the first call.
         let mut k: Box<YdPvrKm> = Box::new(unsafe { core::mem::zeroed() });
@@ -699,6 +700,7 @@ mod at_maximum_tests {
             fence: nop,
             busy_wait_us: nop_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: all-zero is the documented state before the first call.
         let mut k: Box<YdPvrKm> = Box::new(unsafe { core::mem::zeroed() });
@@ -935,6 +937,7 @@ mod fwccb_check_tests {
             fence: nop,
             busy_wait_us: busy_wait,
             log,
+            wait_irq_us: None,
         });
         // SAFETY: all-zero is the documented state before the first call.
         let mut k: Box<YdPvrKm> = Box::new(unsafe { core::mem::zeroed() });

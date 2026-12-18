@@ -113,4 +113,14 @@ int pvr_fw_boot(mm_reg_t regs);
  * asked to power off. 0, -ETIMEDOUT if the GPU did not idle, -EIO. */
 int pvr_fw_stop(void);
 
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT
+/* The fence wait's sleep on the GPU interrupt (pvr_bringup.c; the ops hook
+ * wait_irq_us of struct yd_pvr_km_ops, docs/notes/pvr-irq-wait.md section 3).
+ * us > 0: sleep until the interrupt or us microseconds; the microseconds
+ * slept, -EAGAIN while the interrupt is not on yet. us == 0: a kick has
+ * completed; the first call clears the OS0 event and turns the interrupt
+ * on. */
+int32_t pvr_irq_wait_us(uint32_t us);
+#endif
+
 #endif /* PVR_INTERNAL_H */
