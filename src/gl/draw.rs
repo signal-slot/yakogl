@@ -1526,10 +1526,39 @@ fn map_blend_eq(e: GLenum) -> u32 {
     }
 }
 
+/// Calls of the helpers a draw used to repeat, for the unit tests
+/// (`a_draw_works_its_target_facts_out_once`): per thread, as the tests run.
+#[cfg(test)]
+pub(crate) mod call_count {
+    #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+    pub(crate) struct Calls {
+        pub disabled_channels: u32,
+        pub fb_target_n: u32,
+    }
+
+    std::thread_local! {
+        static CALLS: core::cell::Cell<Calls> = const { core::cell::Cell::new(Calls { disabled_channels: 0, fb_target_n: 0 }) };
+    }
+
+    pub(crate) fn bump(f: impl FnOnce(&mut Calls)) {
+        CALLS.with(|c| {
+            let mut n = c.get();
+            f(&mut n);
+            c.set(n);
+        });
+    }
+
+    pub(crate) fn take() -> Calls {
+        CALLS.with(|c| c.replace(Calls::default()))
+    }
+}
+
 /// The channels glColorMask disables, as `shc_blend_key_mask_off` bits.
 /// Every channel when the draw buffers write no colour at all
 /// ([`framebuffer::colour_writes_off`]).
 fn disabled_channels(c: &GlContext) -> u32 {
+    #[cfg(test)]
+    call_count::bump(|n| n.disabled_channels += 1);
     if framebuffer::colour_writes_off(c) {
         return 0xf;
     }
@@ -1542,15 +1571,6 @@ fn disabled_channels(c: &GlContext) -> u32 {
     off
 }
 
-/// Does a draw write more than one colour target: is the `num_targets`
-/// [`resolve_targets`] gives more than one?
-fn several_targets(c: &GlContext) -> bool {
-    /* the list starts at the frame's own attachment (`frame_attachment`): a
-     * draw buffer list of attachment 1 alone is one target, not two */
-    let first = framebuffer::frame_attachment(c);
-    (1..GLES_MAX_TARGETS as u8).any(|i| i != first && framebuffer::fb_target_n(c, i).is_some())
-}
-
 /// The render-target class a fragment shader drawing into `fmt` is compiled
 /// for: [`gles_surf_rt_class`], but the back end's own on the PowerVR, which
 /// accumulates RGB10_A2 as the sRGB class's four halves
@@ -1558,13 +1578,14 @@ fn several_targets(c: &GlContext) -> bool {
 /// target only: beside others the format keeps the core's class, the
 /// one-dword slot `target_key.rs` gives it, and the PowerVR back end refuses
 /// that draw by name (`REFUSE_RGB10A2_MRT`) rather than the compiler a
-/// halves variant of several outputs.
-fn target_rt_class(c: &GlContext, fmt: u8) -> u32 {
+/// halves variant of several outputs. `several`: the draw writes more than
+/// one colour target ([`resolve_targets`]' `num_targets`).
+fn target_rt_class(fmt: u8, several: bool) -> u32 {
     #[cfg(feature = "gpu-powervr")]
-    if !several_targets(c) {
+    if !several {
         return crate::pvr::backend::rt_class(fmt);
     }
-    let _ = c;
+    let _ = several;
     gles_surf_rt_class(fmt)
 }
 
@@ -1572,9 +1593,14 @@ fn target_rt_class(c: &GlContext, fmt: u8) -> u32 {
 /// FS variant is needed (blending off or ONE/ZERO, which is a plain replace,
 /// and every channel written). A mask with every channel off is handled by
 /// the ISP (`GlesDraw::color_write`), not by a variant.
-fn current_blend_key(c: &GlContext) -> u32 {
+///
+/// Two facts of the draw come in as the build worked them out, so the key
+/// does not work them out again: `several`, the draw writes more than one
+/// colour target ([`resolve_targets`]' `num_targets`), and `off`, the
+/// [`disabled_channels`].
+fn blend_key(c: &GlContext, several: bool, off: u32) -> u32 {
     let mut key = SHC_BLEND_KEY_REPLACE;
-    let off = disabled_channels(c);
+    let all_off = off;
     /* the render target the fragment output lands in: attachment 0, or the
      * one the draw buffers select (framebuffer::frame_attachment) -- the
      * variant packs the output for the image actually written */
@@ -1584,7 +1610,7 @@ fn current_blend_key(c: &GlContext) -> u32 {
     /* integer and other-class targets in one draw: the mixed key of the
      * per-target list, which carries neither blend nor colour mask (the back
      * end refuses a draw that has either, by name) */
-    if several_targets(c) {
+    if several {
         if let Some(k) = super::target_keys::draw_mixed_key(c) {
             return k;
         }
@@ -1600,7 +1626,7 @@ fn current_blend_key(c: &GlContext) -> u32 {
         let own = ((1u32 << l.channels) - 1) & u32::from(framebuffer::fb_target_channel_mask_n(c, n));
         let off = off & own;
         /* every channel off is the ISP's (`GlesDraw::color_write`), as below */
-        let mask = if off != 0 && disabled_channels(c) != 0xf { shc_blend_key_mask_off(off) } else { 0 };
+        let mask = if off != 0 && all_off != 0xf { shc_blend_key_mask_off(off) } else { 0 };
         return shc_blend_key_int_rt(rt) | mask;
     }
     /* GL_RGBA32F: four 32-bit lanes, the RGBA32UI variant, whose 32-bit
@@ -1632,13 +1658,13 @@ fn current_blend_key(c: &GlContext) -> u32 {
      * colour mask; with either, the key below is the one-target sRGB key,
      * whose halves the PowerVR back end refuses by name to store into
      * several attachments. */
-    if gles_surf_is_srgb(fmt) && several_targets(c) && key == SHC_BLEND_KEY_REPLACE && off == 0 {
+    if gles_surf_is_srgb(fmt) && several && key == SHC_BLEND_KEY_REPLACE && off == 0 {
         return SHC_BLEND_KEY_SRGB_ENCODED;
     }
     /* a float or sRGB render target takes the fragment shader variant that
      * packs its output for that class (a non-zero key even for plain
      * replace) */
-    key |= shc_blend_key_target(target_rt_class(c, fmt), off);
+    key |= shc_blend_key_target(target_rt_class(fmt, several), off);
     if key == SHC_BLEND_KEY_REPLACE {
         0
     } else {
@@ -4681,6 +4707,9 @@ fn build_common(
     d.blend_eq_rgb = map_blend_eq(c.blend_eq) as u8;
     d.blend_eq_alpha = map_blend_eq(c.blend_eq_a) as u8;
     d.blend_color = c.blend_color; /* GLclampf is f32 */
+    /* worked out once for the blend key and the colour write below */
+    let channels_off = disabled_channels(c);
+    let several = d.num_targets > 1;
     let mut stencil_only_variant = false; /* see below; folded into d.color_write */
     let mut fs: &ShcShader = base_fs;
     /* the draw's fragment shader is a blend variant (see wide128_select) */
@@ -4701,7 +4730,7 @@ fn build_common(
          * variant either, and the modes the descriptor cannot express need
          * a blend shader, which is the back end's, not a key's. */
         let fixed_function_blend = v3d || cfg!(feature = "gpu-vivante") || cfg!(feature = "gpu-mali");
-        let mut key = if fixed_function_blend { 0 } else { current_blend_key(c) };
+        let mut key = if fixed_function_blend { 0 } else { blend_key(c, several, channels_off) };
         /* A colour mask with every channel off is normally an ISP tag-write
          * disable (no fragment shader runs, GlesDraw::color_write = false). A
          * shader with `discard` runs as a punch-through pass whose depth and
@@ -4710,17 +4739,17 @@ fn build_common(
          * stencil exactly this way, gl_test case 38). Such draws run the
          * ZERO/ONE blend variant instead: the shader executes, its output
          * writes the destination colour back unchanged. */
-        let stencil_only_discard = !fixed_function_blend && disabled_channels(c) == 0xf && p.rfs.uses_discard != 0;
+        let stencil_only_discard = !fixed_function_blend && channels_off == 0xf && p.rfs.uses_discard != 0;
 
         if stencil_only_discard {
             /* in the target's class: the colour written back is read and
              * packed as the target holds it (an F16X4 or sRGB pixel is two
              * dwords of halves, not one of bytes; several sRGB attachments
              * hold RGBA8 bytes, `SHC_BLEND_KEY_SRGB_ENCODED`) */
-            let cls = if gles_surf_is_srgb(d.target_format) && several_targets(c) {
+            let cls = if gles_surf_is_srgb(d.target_format) && several {
                 SHC_RT_RGBA8
             } else {
-                target_rt_class(c, d.target_format)
+                target_rt_class(d.target_format, several)
             };
             key = shc_blend_key(SHC_BF_ZERO, SHC_BF_ONE, SHC_BF_ZERO, SHC_BF_ONE, SHC_BLEND_ADD, SHC_BLEND_ADD)
                 | shc_blend_key_target(cls, 0);
@@ -5642,9 +5671,9 @@ fn build_common(
     /* colour write mask: all-off is honoured by the ISP (depth/stencil-only
      * draws) unless the shader discards, when the ZERO/ONE variant above keeps
      * the fragment shader running; per-channel masks are variants too */
-    d.color_write = disabled_channels(c) != 0xf || stencil_only_variant;
+    d.color_write = channels_off != 0xf || stencil_only_variant;
     /* and the mask itself, for a backend that masks in hardware */
-    d.color_mask = (!disabled_channels(c) & 0xf) as u8;
+    d.color_mask = (!channels_off & 0xf) as u8;
     /* an R or RG integer texture drawn as its four-channel surface: only the
      * format's channels (the others read 0, 0, 1) */
     let app_mask = d.color_mask;
@@ -7044,6 +7073,33 @@ mod tests {
         assert_eq!(gl.error(), GL_NO_ERROR, "a refusal is no GL error");
         assert!(gl.draws().is_empty(), "nothing reached the backend");
         crate::backend::draws_refused().wrapping_sub(before)
+    }
+
+    /// The blend key a draw of the context's state now takes: the facts
+    /// `blend_key` takes as the build works them out.
+    fn current_blend_key(c: &GlContext) -> u32 {
+        let mut d = GlesDraw::ZERO;
+        resolve_targets(c, &mut d);
+        blend_key(c, d.num_targets > 1, disabled_channels(c))
+    }
+
+    /// A draw works out once whether glColorMask turns channels off
+    /// (`disabled_channels`: the blend key, the stencil-only test and the
+    /// colour write read it), and looks each colour attachment up once
+    /// (`framebuffer::fb_target_n`, in `resolve_targets` and
+    /// `frame_attachment`): the blend key takes "more than one target" from
+    /// the draw's own `num_targets` instead of looking them up again.
+    #[test]
+    fn a_draw_works_its_target_facts_out_once() {
+        let gl = Gl::new(16, 16);
+        basic(&gl);
+        let _ = draw_tri(&gl);
+        let _ = call_count::take();
+        let _ = draw_tri(&gl);
+        let n = call_count::take();
+        assert_eq!(n.disabled_channels, 1, "{n:?}");
+        /* resolve_targets: attachments 1..GLES_MAX_TARGETS, once each */
+        assert_eq!(n.fb_target_n, GLES_MAX_TARGETS as u32 - 1, "{n:?}");
     }
 
     fn draw_tri(gl: &Gl) -> RecordedDraw {
