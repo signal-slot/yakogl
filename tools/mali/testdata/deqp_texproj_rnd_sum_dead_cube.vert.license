@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2.functional.shaders.random.texture.fragment.102 as dEQP-GLES2 (VK-GL-CTS 93bca01, NOTICE 5) writes it, as tools/cts/deqp-es2-programs.sh takes it from the host run's .qpa (HOST-ONLY run at da11eb6, plan #494 item fix-tex-proj-computed).
