@@ -369,6 +369,12 @@ pub struct PvrPdsRenderVertexInfo {
     pub vdm_pds_data_size_units: u32,
     pub vdm_pds_temp_size_units: u32,
     pub vdm_usc_unified_size_units: u32,
+    /// The streams whose address dword the generator reports (its stream
+    /// count, or 0: the program cannot be patched).
+    pub stream_addr_count: u32,
+    /// Each stream's address word in the data segment: the dword of its low
+    /// half, the high half follows (Mesa's stream_patch_offsets).
+    pub stream_addr_dw: [u16; PVR_PDS_VERTEX_MAX_STREAMS as usize],
 }
 
 /// `struct pvr_pds_render_kick_usc_info`.
@@ -698,13 +704,15 @@ const _: () = assert!(offset_of!(PvrVdmFieldRefusal, value) == 8);
 const _: () = assert!(offset_of!(PvrVdmFieldRefusal, max) == 16);
 const _: () = assert!(offset_of!(PvrVdmFieldRefusal, unit_bytes) == 20);
 
-const _: () = assert!(size_of::<PvrPdsRenderVertexInfo>() == 24);
+const _: () = assert!(size_of::<PvrPdsRenderVertexInfo>() == 60);
 const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, data_size_dw) == 0);
 const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, code_size_dw) == 4);
 const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, temps_used) == 8);
 const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, vdm_pds_data_size_units) == 12);
 const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, vdm_pds_temp_size_units) == 16);
 const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, vdm_usc_unified_size_units) == 20);
+const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, stream_addr_count) == 24);
+const _: () = assert!(offset_of!(PvrPdsRenderVertexInfo, stream_addr_dw) == 28);
 
 const _: () = assert!(size_of::<PvrPdsRenderKickUscInfo>() == 12);
 const _: () = assert!(offset_of!(PvrPdsRenderKickUscInfo, data_size_dw) == 0);
