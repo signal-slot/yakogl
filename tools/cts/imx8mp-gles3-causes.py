@@ -16,8 +16,17 @@ ids (a reset can be a GPU hang); a Hang line takes the hang ids only. Within tha
 last case goes to the first id whose glob matches the case (map order, as in imx8mp-gles3-compare.py); a line
 without a case, or whose case no id matches, goes to every id whose glob and one of entry NN's globs match one
 another (either glob matching the other as a name). A line no id fits is 'unclassified'.
-Output, one TSV row per marker line: kind (WDOG1 | Hang), eNN, the cause ids comma-separated or 'unclassified',
-the line. Exit 1 on an unreadable file, a malformed map line or an entry outside the table.
+A slice with no marker line at all (every 5b091df8 X2 slice) is read from the records it carries instead, by the
+rules imx8mp-gles3-slice.py uses to write the markers: a `board.sh <board> eNN rc=.. verdict=.. resets=..` line of
+the README (verdict done_with_resets or a numeric resets= above 0: WDOG1; verdict no_record, failed or died_after=...:
+Hang; not_back, refused and done are no event); an entry's `recoveries N` (N > 0) in the README's console-scan
+prose (`- eNN ...: `recoveries N``), or the `recover: GPU reset and re-initialised` lines of its eNN.console.txt
+when the slice carries one (that file wins over the prose): Recovery, one line per entry; and a case of
+results.tsv or cases.tsv (else) that ended Crash, Timeout, InternalError or ResourceError: Hang, named as the
+last case, in the first table entry whose glob matches it. A Recovery takes the ids with a 'recover' or
+'fence' word and then, as a reset does, the hang ids. The same verdict line printed twice in a README counts once.
+Output, one TSV row per event: kind (WDOG1 | Hang | Recovery), eNN, the cause ids comma-separated or
+'unclassified', the line (a marker line as written; for a record event a line made from the record). Exit 1 on an unreadable file, a malformed map line or an entry outside the table.
 """
 import argparse
 import fnmatch
@@ -28,6 +37,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 MARK = re.compile(r"^(WDOG1|Hang):? e(\d+)\b:?\s*(.*)$")
 LAST = re.compile(r"; last case (\S+)\s*$")
+VERDICT = re.compile(r"^board\.sh\s+\S+\s+e(\d+)(?:-p\d+)?\s+rc=\S+\s+verdict=\S+")
+RECOV = re.compile(r"^[-*]\s+((?:e\d+[,\s]*(?:and\s+)?)+).*`recoveries (\d+)`")
+CONSOLE = re.compile(r"^e(\d+)\.console\.txt$")
+CASE = re.compile(r"deqp: (\w+) (dEQP-\S+)\s*$")
+FAULTS = ("Crash", "Timeout", "InternalError", "ResourceError")
 
 
 def die(msg):
@@ -59,8 +73,8 @@ def parse_table(path):
     return ents
 
 
-def event_pool(rules, word):
-    return [(c, g) for c, g in rules if word in c.split("-")]
+def event_pool(rules, *words):
+    return [(c, g) for c, g in rules if any(w in c.split("-") for w in words)]
 
 
 def overlaps(a, b):
@@ -70,8 +84,9 @@ def overlaps(a, b):
 def attribute(kind, entry, case, rules, ents):
     if entry >= len(ents):
         die(f"{kind} e{entry:02d}: entry outside the table ({len(ents)} entries)")
-    pools = [event_pool(rules, "wdog1"), event_pool(rules, "hang")] if kind == "WDOG1" \
-        else [event_pool(rules, "hang")]
+    hang = event_pool(rules, "hang")
+    pools = {"WDOG1": [event_pool(rules, "wdog1"), hang],
+             "Recovery": [event_pool(rules, "recover", "fence"), hang]}.get(kind, [hang])
     for pool in pools:
         if case:
             for c, g in pool:
@@ -86,21 +101,94 @@ def attribute(kind, entry, case, rules, ents):
     return []
 
 
+def slice_dir(path):
+    return path if os.path.isdir(path) else os.path.dirname(os.path.abspath(path))
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError as e:
+        die(f"{path}: {e.strerror}")
+
+
 def marker_lines(path):
     if os.path.isdir(path):
         path = os.path.join(path, "README.md")
-    try:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-    except OSError as e:
-        die(f"{path}: {e.strerror}")
-    for raw in text.splitlines():
+    for raw in read_text(path).splitlines():
         line = raw.strip()
         if line.startswith(("- ", "* ")):
             line = line[2:].strip()
         m = MARK.match(line)
         if m:
             yield m.group(1), int(m.group(2)), m.group(3), line
+
+
+def kv(line, key):
+    m = re.search(r"\b%s=(\S+)" % key, line)
+    return m.group(1) if m else ""
+
+
+def record_events(path, ents):
+    """(kind, entry, rest, line) events of a slice without marker lines, from the records it carries."""
+    d = slice_dir(path)
+    readme = path if os.path.isfile(path) else os.path.join(d, "README.md")
+    out, seen, prose = [], set(), {}
+    for raw in read_text(readme).splitlines():
+        line = raw.strip()
+        m = VERDICT.match(line)
+        if m:
+            e, v, r = int(m.group(1)), kv(line, "verdict"), kv(line, "resets")
+            kind = "WDOG1" if v == "done_with_resets" or (r.isdigit() and int(r) > 0) else \
+                "Hang" if v in ("no_record", "failed") or v.startswith("died_after") else None
+            if kind and (kind, e, v, r) not in seen:
+                seen.add((kind, e, v, r))
+                out.append((kind, e, "", "%s e%02d: rc=%s verdict=%s resets=%s back_after=%s" % (
+                    kind, e, kv(line, "rc"), v, r, kv(line, "back_after"))))
+            continue
+        m = RECOV.match(line)
+        if m and int(m.group(2)) > 0:
+            for e in [int(x) for x in re.findall(r"\be(\d+)\b", m.group(1))]:
+                prose[e] = int(m.group(2))
+    consoles = {}
+    for name in sorted(os.listdir(d)):
+        m = CONSOLE.match(name)
+        if m:
+            consoles[int(m.group(1))] = read_text(os.path.join(d, name))
+    for e, n in sorted(prose.items()):
+        if e not in consoles:
+            out.append(("Recovery", e, "", "Recovery e%02d: %d GPU recover%s (README console scan: recoveries %d)" % (
+                e, n, "y" if n == 1 else "ies", n)))
+    for e, con in sorted(consoles.items()):
+        n = len(re.findall(r"recover: GPU reset and re-initialised", con))
+        if n:
+            out.append(("Recovery", e, "", "Recovery e%02d: %d GPU recover%s (e%02d.console.txt)" % (
+                e, n, "y" if n == 1 else "ies", e)))
+        for raw in con.splitlines():
+            m = CASE.search(raw)
+            if m and m.group(1) in FAULTS:
+                out.append(("Hang", e, "; last case " + m.group(2),
+                            "Hang e%02d: a case ended %s (e%02d.console.txt); last case %s" % (e, m.group(1), e, m.group(2))))
+    for fname in ("results.tsv", "cases.tsv"):
+        fp = os.path.join(d, fname)
+        if not os.path.isfile(fp):
+            continue
+        for raw in read_text(fp).splitlines():
+            p = raw.split("\t")
+            if len(p) < 2 or p[1] not in FAULTS:
+                continue
+            e = next((i for i, gs in enumerate(ents) if any(fnmatch.fnmatchcase(p[0], g) for g in gs)), None)
+            if e is not None and not any(o[0] == "Hang" and o[1] == e and o[3].endswith(" " + p[0]) for o in out):
+                out.append(("Hang", e, "; last case " + p[0],
+                            "Hang e%02d: a case ended %s (%s); last case %s" % (e, p[1], fname, p[0])))
+        break
+    return out
+
+
+def events(path, ents):
+    marks = list(marker_lines(path))
+    return marks if marks else record_events(path, ents)
 
 
 def main():
@@ -114,7 +202,7 @@ def main():
     except OSError as e:
         die(f"{e.filename}: {e.strerror}")
     for path in a.readme:
-        for kind, entry, rest, line in marker_lines(path):
+        for kind, entry, rest, line in events(path, ents):
             m = LAST.search(rest)
             ids = attribute(kind, entry, m.group(1) if m else None, rules, ents)
             print("\t".join([kind, f"e{entry:02d}", ",".join(ids) or "unclassified", line]))
