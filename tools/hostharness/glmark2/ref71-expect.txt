@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Expected outcomes of the glmark2 host harness through the Pi 5's 7.1 table
+# (run.sh ... v3d71, GM2_OFFSCREEN=1), read by ref71-check.sh.
+#
+# A line is one scene, named as report.py's Scenes table names it (the entry
+# text, no backticks), then optionally a TAB and a flag:
+#   (none)     the scene comes out `ok` with refused=0 and GL errors=0
+#   nonblack   and its picture is not black (the run directory's
+#              logs/v3d71/<#>.log, glmark2-picture line `black no`)
+# A listed scene that stops meeting its line is a regression. A scene that is
+# not listed is not checked, so a scene that starts to pass is added here by
+# hand; the file holds no count.
+#
+# No scene carries `nonblack` yet: at the commit this file was made every
+# picture read back black (the draw does not reach the framebuffer through the
+# table yet). Add the flag to a scene when its picture is not black.
+build:use-vbo=false
+build:use-vbo=true
+texture:texture-filter=nearest
+texture:texture-filter=linear
+texture:texture-filter=mipmap
+shading:shading=gouraud
+shading:shading=blinn-phong-inf
+shading:shading=phong
+shading:shading=cel
+bump:bump-render=high-poly
+bump:bump-render=normals
+bump:bump-render=height
+effect2d:kernel=0,1,0;1,-4,1;0,1,0;
+effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;
+pulsar:quads=5:texture=false:light=false
+desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true
+desktop:windows=4:effect=shadow
+buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false
+buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false
+buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true
+ideas:speed=duration
+jellyfish
+terrain

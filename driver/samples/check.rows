@@ -35,6 +35,17 @@ row: zephyr  ok3572_c gl_test image (Mali), -Werror on our C files
 run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
+# The glmark2 host harness through the Pi 5's 7.1 table (run.sh v3d71,
+# off-screen): the scenes listed in tools/hostharness/glmark2/ref71-expect.txt
+# keep refused=0 and GL errors=0 (and a non-black picture where flagged)
+# (P12 row R2, docs/notes/rpi5-gate-rows.md). It builds the host library and
+# glmark2 and needs a glmark2 checkout (GLMARK2_SRC; the row is a gap without).
+row: tools   glmark2 host harness through the 7.1 table meets ref71-expect.txt
+run: tools/hostharness/glmark2/ref71-check.sh --run
+quick: no
+needs: $GLMARK2_SRC/src/default-benchmarks.h
+  no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
+
 # glmark2-es2 for the Forlinx OK3572-C (RK3572, Mali-G310; driver/samples/
 # zephyr/glmark2, boards/ok3572_c.conf, the board layer without a screen,
 # driver/zephyr/lib/board/ok3572_c/board_ok3572_c.c): built only, as the
