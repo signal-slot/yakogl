@@ -26,9 +26,10 @@ cat > "$work/fake.py" <<'PY'
 # Fake RFC 2217 server. argv: MODE PORTFILE RECVFILE
 #   MODE ok     acknowledge the baud rate, send the payload, keep the line open
 #        wrong  answer the baud rate with 9600
-#        busy   send "busy" and close
-#        busyreset  send "busy", let the client's bytes arrive, close unread:
-#               Linux then resets the connection (RST) after the answer
+#        busy   send "busy", wait until the client's whole opening (four
+#               subnegotiations) has arrived, then close
+#        busyreset  the same, then close with SO_LINGER 0: the connection is
+#               reset (RST) after the answer
 #        close  accept and close
 import re, socket, struct, sys, threading, time
 mode, portfile, recvfile = sys.argv[1:4]
@@ -40,18 +41,25 @@ PAYLOAD = (b"hello\xff\xffworld\r\n"
            + b"login: ")
 srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 srv.bind(("127.0.0.1", 0)); srv.listen(8)
-open(portfile, "w").write(str(srv.getsockname()[1]))
+# the port goes out through the FIFO PORTFILE: the reader blocks until it is there
+with open(portfile, "w") as f: f.write(str(srv.getsockname()[1]))
 SBRE = re.compile(rb"\xff\xfa(.*?)\xff\xf0", re.S)
 def serve(c):
     if mode == "close":
         c.close(); return
-    if mode == "busy":
-        c.sendall(b"busy\r\n"); c.settimeout(1)
-        try: c.recv(4096)
-        except OSError: pass
-        c.close(); return
-    if mode == "busyreset":
-        c.sendall(b"busy\r\n"); time.sleep(0.5)
+    if mode in ("busy", "busyreset"):
+        c.sendall(b"busy\r\n")
+        # Event, not time: close only once the client has sent all four
+        # subnegotiations of its opening, so its writes cannot hit a closed
+        # socket before it has read the answer.
+        got = b""
+        while got.count(b"\xff\xf0") < 4:
+            try: d = c.recv(4096)
+            except OSError: d = b""
+            if not d: break
+            got += d
+        if mode == "busyreset":
+            c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         c.close(); return
     c.sendall(bytes((IAC, DO, 44, IAC, WILL, 44, IAC, DO, 0, IAC, WILL, 0, IAC, DO, 3, IAC, WILL, 3)))
     buf, sent = b"", False
@@ -84,10 +92,9 @@ PY
 
 # start MODE: starts a fake server, sets $port and $recv
 start() {
-    rm -f "$work/port"; recv="$work/recv.$1.$RANDOM"; : > "$recv"
+    rm -f "$work/port"; mkfifo "$work/port"; recv="$work/recv.$1.$RANDOM"; : > "$recv"
     python3 "$work/fake.py" "$1" "$work/port" "$recv" & pids+=($!)
-    for _ in $(seq 100); do [ -s "$work/port" ] && break; sleep 0.05; done
-    port=$(cat "$work/port")
+    read -r port < "$work/port"     # blocks until the server has bound and says so
 }
 waitfor() { # file, bytes-pattern file ... : wait until FILE contains the bytes of PATTERNFILE
     for _ in $(seq 100); do python3 - "$1" "$2" <<'PY' && return 0
