@@ -7,7 +7,7 @@ and draw index, the limits, `Clear Render Targets`, TFU `IOC`) and how a
 build selects 7.1.
 
 Design note of ROADMAP stage 5, step P9 (`docs/notes/pre-study-rpi5.md`,
-section 8, the P9 row at line 612): the `src/v3d` back-end table for the
+section 8, the P9 row at line 620): the `src/v3d` back-end table for the
 Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10), done when the first six gl_test
 cases run on the board. It is written before the code so that the items that
 build it (the C job builder, the Rust table, the Zephyr side, the image) can
@@ -21,25 +21,25 @@ from a file and cited. Two prefixes:
   cites them it cites the line the repository's own notes and C sources already
   took from the Mesa 26.2.1 tree (named in each row), never a fresh reading.
 
-Read first: `docs/notes/pi4-v3d-bringup.md` ("gl_test on the V3D", about
-line 322), `driver/docs/rpi5-v3d71-facts.md` (sections 1, 2, 12, 14),
+Read first: `docs/notes/pi4-v3d-bringup.md` ("gl_test on the V3D", line
+324), `driver/docs/rpi5-v3d71-facts.md` (sections 1, 2, 12, 14),
 `docs/notes/pre-study-rpi5.md` sections 3, 6 and 9,
-`docs/online-shaderc/v3d-backend.md` ("M6: the GL core on the V3D", line 1379)
+`docs/online-shaderc/v3d-backend.md` ("M6: the GL core on the V3D", line 1382)
 and `docs/notes/v3d71-backend.md`.
 
 ## 1. What exists and what P9 adds
 
-| Piece | State on `origin/main` (d48ba327) |
+| Piece | State on `origin/main` (8248c9347) |
 |---|---|
 | The 4.2 table | `yakogl_backend_v3d` (`src/v3d/backend.rs:7556`), chosen by `g_backend` for `gpu-v3d` (`src/backend.rs:40-42`, the pick `v3d_table` is `src/v3d/mod.rs:43-52`); the module is cfg-gated by `gpu-v3d` (`src/v3d/mod.rs:11`) |
 | 4.2 job builder | `driver/src/v3d/v3d_job.c`, `v3d_frame.c` (one generation per translation unit, `V3D_CL_VER` 42 by default: `driver/src/v3d/v3d_frame.h:25-26`, `v3d_cl.h:88-92`) |
-| 7.1 packets and frame | `v3d_cl.h` with `-DV3D_CL_VER=71`; the 7.1 triangle frame `driver/src/v3d/v3d_frame71_tri.c` (declared `v3d_frame.h:270-313`); texture state `v3d_tex71.*`; TFU `v3d_tfu71.*`; the 7.1 job builder `driver/src/v3d/v3d_job71.{c,h}` (checked by `tools/v3d/check71.d/job71.sh` against Mesa's 7.1 references, G1 included, section 5) |
+| 7.1 packets and frame | `v3d_cl.h` with `-DV3D_CL_VER=71`; the 7.1 triangle frame `driver/src/v3d/v3d_frame71_tri.c` (declared `v3d_frame.h:294-337`); texture state `v3d_tex71.*`; TFU `v3d_tfu71.*`; the 7.1 job builder `driver/src/v3d/v3d_job71.{c,h}` (checked by `tools/v3d/check71.d/job71.sh` against Mesa's 7.1 references, G1 included, section 5) |
 | 7.1 compiler | the `*71.rs` files under `src/shaderc/online/v3d/`; host checks `tools/v3d/check71.d/`, `tests/v3d71_*.rs` |
 | 7.1 on the board | `v3d_triangle` PASS with Mesa's shaders and ours (`cbf65c141:tools/cts/RESULTS.md`, "V3D 7.1: Raspberry Pi 5 on Zephyr") |
 | `src/v3d/**` for 7.1 | pure modules only, each host-tested through `#[path]` in its test and now in `src/v3d/mod.rs` under `gpu-v3d71` (`:22-32`, the `pub mod` lines from `:55`), and still each host-tested through `#[path]` in its test: `attr71.rs` (`tests/v3d71_attr.rs`), `rt71.rs` (`v3d71_rt.rs`), `draw71.rs` (`v3d71_draw.rs`), `frame71.rs` (`v3d71_frame.rs`), `ident71.rs` (`v3d71_ident.rs`), `format71.rs` (`v3d71_fmt.rs`), `sampler71.rs` (`v3d71_sampler.rs`). The table itself (`table71.rs`, `yakogl_backend_v3d71`), `ffi71.rs`, `backend71.rs` and the `gpu-v3d71` feature (`Cargo.toml:177`) are merged |
 
 How the Pi 4 did the same step (`pi4-v3d-bringup.md`, "gl_test on the V3D",
-line 322): one `v3d_gl_test` image, the list 5, 58, 59, 66, 67, 102 on one
+line 324): one `v3d_gl_test` image, the list 5, 58, 59, 66, 67, 102 on one
 context, a clear quad (`COLOR_WRITE_MASKS`) for scissored, stencil-masked and
 colour-masked clears; **4 of 6** at first, 59 and 67 refused by name (the Pi 5 passes all six, section 5). The
 cases in `driver/tools/pvrlab/gl_test.c`: 5 scissor (`case_scissor` `:2390`), 58 `glClear`
@@ -52,12 +52,12 @@ object does not have (`case_fbods` `:8763`), 102 a colour clear under a partial
 
 | # | 4.2 (what the Pi 4 table does) | 7.1.10 (what the new table does) | Citation |
 |---|---|---|---|
-| 1 | GL Shader State Record: **36 bytes** (last field, Coordinate Shader Uniforms Address, at byte 32). Carries the flags "Coordinate/Vertex shader has separate input and output VPM blocks" (bits 10, 11) and "Address of default attribute values" (byte 8). The builder sets `address_of_default_attribute_values = j->defaults` | **32 bytes** (last field at byte 28). Those three fields are gone; adds `Never defer FEP depth writes` (bit 20). Each stage's code, NaN, thread and uniforms-address fields sit 4 bytes lower than in 4.2 (Fragment code at bit 67, not 99). "No prim pack" and the others keep their bit numbers | 4.2: `X:1197-1254`; 7.1: `X:1256-1311`; builder: `driver/src/v3d/v3d_job.c:934` (the emit; `:978` sets the default-attribute address); **7.1 code**: the 32-byte record is reserved 32-byte aligned and emitted as `GL_SHADER_STATE_RECORD_DRAW_INDEX` by `driver/src/v3d/v3d_job71.c:720-765` (reserve `:725`, emit `:728`), compared with Mesa's record in `job71.sh` part (f); `v3d_frame71_tri.c:297-348` (reserve `:298`, emit `:310`) |
-| 2 | no variant | **Draw-index variant**, `GL Shader State Record Draw Index`, "exclusive to 2712D0 (V3D 7.1.10)": the same 32 bytes and the same address layout as item 1, but the ID flags are renumbered to add `cs_basevertex` (5), `cs_drawindex` (6), `vs_basevertex` (10), `vs_drawindex` (11): vertex/instance/base-instance of the vertex stage move to 7, 8, 9, and every flag from "Fragment shader does Z writes" on moves up (Z writes 12, early-z 13, real pixel centre W 15 ... Never defer FEP depth writes 23; the plain 7.1 record has them at 8, 9, 12 ... 20). Mesa uses it iff `v3d_device_has_draw_index`: `ver > 71 \|\| (ver == 71 && rev >= 10)`. The Pi 5 board is 7.1.10 (IPREV 10), so **the table uses the draw-index record only**; the plain 7.1 record is for 7.1.2 to 7.1.7, which the table refuses (section 4). Our programs read neither `gl_DrawID` nor `gl_BaseVertex`, so the four new bits are 0 (what `v3d_frame71_tri.c` does) | `X:1313-1375` (comment `X:1313`); `M:common/v3d_device_info.h:94-97`; `driver/src/v3d/v3d_frame71_tri.c:297-348`; board identity `driver/docs/rpi5-v3d71-facts.md:672` (IPREV 10, IPIDX 16, compat_rev 2); **7.1 code**: the same `GL_SHADER_STATE_RECORD_DRAW_INDEX` emit (`v3d_job71.c:728`, the comment above it names `v3d_device_has_draw_index`); the revision rule `IPREV >= 10` is `src/v3d/ident71.rs:13` (`MIN_IPREV`) and `:57-62` (`check`), tested by `tests/v3d71_ident.rs` |
+| 1 | GL Shader State Record: **36 bytes** (last field, Coordinate Shader Uniforms Address, at byte 32). Carries the flags "Coordinate/Vertex shader has separate input and output VPM blocks" (bits 10, 11) and "Address of default attribute values" (byte 8). The builder sets `address_of_default_attribute_values = j->defaults` | **32 bytes** (last field at byte 28). Those three fields are gone; adds `Never defer FEP depth writes` (bit 20). Each stage's code, NaN, thread and uniforms-address fields sit 4 bytes lower than in 4.2 (Fragment code at bit 67, not 99). "No prim pack" and the others keep their bit numbers | 4.2: `X:1197-1254`; 7.1: `X:1256-1311`; builder: `driver/src/v3d/v3d_job.c:934` (the emit; `:978` sets the default-attribute address); **7.1 code**: the 32-byte record is reserved 32-byte aligned and emitted as `GL_SHADER_STATE_RECORD_DRAW_INDEX` by `driver/src/v3d/v3d_job71.c:721-765` (reserve `:725`, emit `:728`), compared with Mesa's record in `job71.sh` part (f); `v3d_frame71_tri.c:297-348` (reserve `:298`, emit `:310`) |
+| 2 | no variant | **Draw-index variant**, `GL Shader State Record Draw Index`, "exclusive to 2712D0 (V3D 7.1.10)": the same 32 bytes and the same address layout as item 1, but the ID flags are renumbered to add `cs_basevertex` (5), `cs_drawindex` (6), `vs_basevertex` (10), `vs_drawindex` (11): vertex/instance/base-instance of the vertex stage move to 7, 8, 9, and every flag from "Fragment shader does Z writes" on moves up (Z writes 12, early-z 13, real pixel centre W 15 ... Never defer FEP depth writes 23; the plain 7.1 record has them at 8, 9, 12 ... 20). Mesa uses it iff `v3d_device_has_draw_index`: `ver > 71 \|\| (ver == 71 && rev >= 10)`. The Pi 5 board is 7.1.10 (IPREV 10), so **the table uses the draw-index record only**; the plain 7.1 record is for 7.1.2 to 7.1.7, which the table refuses (section 4). Our programs read neither `gl_DrawID` nor `gl_BaseVertex`, so the four new bits are 0 (what `v3d_frame71_tri.c` does) | `X:1313-1375` (comment `X:1313`); `M:common/v3d_device_info.h:94-97`; `driver/src/v3d/v3d_frame71_tri.c:297-348`; board identity `driver/docs/rpi5-v3d71-facts.md:672` (IPREV 10, IPIDX 16, compat_rev 2); **7.1 code**: the same `GL_SHADER_STATE_RECORD_DRAW_INDEX` emit (`v3d_job71.c:728`, the comment above it names `v3d_device_has_draw_index`); the revision rule `IPREV >= 10` is `src/v3d/ident71.rs:13` (`MIN_IPREV`) and `:57-64` (`check`), tested by `tests/v3d71_ident.rs` |
 | 3 | A default-attribute-values BO: 16 vec4 slots of `(0,0,0,1.0)` per job, its address in the record | **None.** The record has no field for it, so no BO is allocated, nothing is written and the job has no `defaults` address. Mesa: the BO "is only needed on <= 4.2" | `M:common/v3d_device_info.h:114-121` (`v3d_device_needs_default_attribute_values`: `ver <= 42`); 4.2 builder `driver/src/v3d/v3d_job.c:379-389`, `v3d_frame.c:719`; `v3d_job.h:427` (`defaults`); 7.1 frame already has none: `v3d_frame71_tri.c:297-348`; **7.1 code**: `v3d_job71.c:712` and `:767-771` (no default-attribute buffer; the GFXH-930 dummy record points at the indirect buffer's first byte), `src/v3d/attr71.rs:16-21` and its refusal `:142` ("no default-attribute BO"), `tests/v3d71_attr.rs` |
-| 4 | at most **4** render targets, framebuffer at most **4096** px | **8** render targets, **7680** px. The table's limit answers (`max_render_targets`, `max_framebuffer_size` equivalents of `state.rs`'s refusals) read the 7.1 values; `Blend Cfg` takes an 8-bit RT mask and the Store packet's "Buffer to Store" has render targets 4 to 7. 4.2's builder refuses `rts > 4` (`mrt4-v3d-pvr.md:55`); the 7.1 builder lifts that to 8 only when a case needs it (P9's six cases use one target) | `M:common/v3d_limits.h:44` (`V3D_MAX_RENDER_TARGETS(ver)` = `ver < 71 ? 4 : 8`) and `:63` (`V3D_MAX_FRAMEBUFFER_SIZE(ver)` = `ver < 71 ? 4096u : 7680u`); `M:common/v3d_device_info.c:82-83`; `X:787` (7.1 Blend Cfg), `X:491-525` (Store, values at 7.1); **7.1 code**: `src/v3d/rt71.rs:40-47` (`MAX_RENDER_TARGETS` = 8, `MAX_SIZE` = 7680), `check_targets` and `check_size` (`src/v3d/rt71.rs`, `limits` test `tests/v3d71_rt.rs:309`); `driver/src/v3d/v3d_job71.h:67-68` (`V3D_JOB71_MAX_RTS`, `V3D_JOB71_MAX_SIZE`) and `v3d_job71.c:191-220` (`target_ok`) |
-| 5 | The 4.2 tile list clears with `CLEAR_TILE_BUFFERS` (two bytes, flags `clear_all_render_targets` and `clear_z_stencil_buffer`), emitted for a clear-only tile list and for the generic one; the Store packet also has a "Clear buffer being stored" bit | **`Clear Render Targets`** (packet 25, **one byte, no fields**) in place of both; the Store's clear bit is not used. Emitted in the first tile only for the initial clear (`do_double_initial_tile_clear`), and in the generic list when `job->clear_tlb`. Z and stencil clear values come from `Tile Rendering Mode Cfg (ZS Clear Values)` (sub-id 1 at 7.1, 2 at 4.2); the colour clear value moves into `Render Target Part1/2/3` | `X:485` (packet), `X:480-483` (4.2's); the store bit stays in the XML, `X:502`; Mesa `v3dx_rcl.c:331-340` and `:646-655` (the 7.1 branch), `:919-923` (ZS values), as read in `docs/notes/v3d71-clear-frame.md:82,130`; `pre-study-rpi5.md:181`; 4.2 builder `v3d_job.c:1323-1326`, `:1473-1475`, `v3d_frame.c:200`; **7.1 code**: `v3d_job71.c:1037` (tile list) and `:1167` (first tile of the render list) emit `CLEAR_RENDER_TARGETS`, `src/v3d/rt71.rs:49-51` (`CLEAR_RT_CODE` = 25) and `src/v3d/frame71.rs:262`, `:595` (`OP_CLEAR_RT`, `ClearRt`); the clear in a job that clears nothing is `CLRT` in job71.sh's `gl.allow` |
-| 6 | TFU (mipmaps): format and mip count in `ICFG` and `IOA`, output tiled only, TFU registers at 0x400 | TFU at 0x700 with a **new register `IOC`** (0x71c): `DIMTW` bit 0, `NUMMM` at bit 4, output format at bit 12 (raster 0, linear tile 3), stride at bit 16 (padded height in UIF blocks, or raster stride in texels). `ICFG` keeps only the input side and bit 0 = interrupt on completion; `COEF1..3` are always written; raster output works. `IOC` is passed as `args.v71.ioc` | encoders `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`, struct field `v3d_tfu71.h:71`; register `driver/docs/rpi5-v3d71-facts.md:72-76,192`; Mesa `v3dx_tfu.c:165-202` and `v3d_tfu.h:57-67`, as quoted in `v3d_tfu71.c:80-181`; the 4.2 submit has no `IOC` (`driver/src/v3d/v3d_hw.c:541-552`); **7.1 code**: Mesa's own 7.1 `gl_mipgen` job has `IOC` = `0x00086061` (DIMTW 1, NUMMM 6, FORMAT 6, STRIDE 8: `tools/v3d/pi5/gl_mipgen.stdout:2`, `tools/v3d/pi5/README.md:318`), and `tools/v3d/tfu71_check.c:579` checks that `v3d_tfu71` builds exactly that word (`:513-541` read the reference, `check71.d/tfu71.sh:44,72`); the constants are in `tools/v3d/tfu71_golden.tsv:11-14` |
+| 4 | at most **4** render targets, framebuffer at most **4096** px | **8** render targets, **7680** px. The table's limit answers (`max_render_targets`, `max_framebuffer_size` equivalents of `state.rs`'s refusals) read the 7.1 values; `Blend Cfg` takes an 8-bit RT mask and the Store packet's "Buffer to Store" has render targets 4 to 7. 4.2's builder refuses `rts > 4` (`mrt4-v3d-pvr.md:55`); the 7.1 builder lifts that to 8 only when a case needs it (P9's six cases use one target) | `M:common/v3d_limits.h:44` (`V3D_MAX_RENDER_TARGETS(ver)` = `ver < 71 ? 4 : 8`) and `:63` (`V3D_MAX_FRAMEBUFFER_SIZE(ver)` = `ver < 71 ? 4096u : 7680u`); `M:common/v3d_device_info.c:82-83`; `X:787` (7.1 Blend Cfg), `X:491-525` (Store, values at 7.1); **7.1 code**: `src/v3d/rt71.rs:40-47` (`MAX_RENDER_TARGETS` = 8, `MAX_SIZE` = 7680), `check_targets` and `check_size` (`src/v3d/rt71.rs`, `limits` test `tests/v3d71_rt.rs:309`); `driver/src/v3d/v3d_job71.h:67-68` (`V3D_JOB71_MAX_RTS`, `V3D_JOB71_MAX_SIZE`) and `v3d_job71.c:191-216` (`target_ok`) |
+| 5 | The 4.2 tile list clears with `CLEAR_TILE_BUFFERS` (two bytes, flags `clear_all_render_targets` and `clear_z_stencil_buffer`), emitted for a clear-only tile list and for the generic one; the Store packet also has a "Clear buffer being stored" bit | **`Clear Render Targets`** (packet 25, **one byte, no fields**) in place of both; the Store's clear bit is not used. Emitted in the first tile only for the initial clear (`do_double_initial_tile_clear`), and in the generic list when `job->clear_tlb`. Z and stencil clear values come from `Tile Rendering Mode Cfg (ZS Clear Values)` (sub-id 1 at 7.1, 2 at 4.2); the colour clear value moves into `Render Target Part1/2/3` | `X:485` (packet), `X:480-483` (4.2's); the store bit stays in the XML, `X:502`; Mesa `v3dx_rcl.c:331-340` and `:646-655` (the 7.1 branch), `:919-923` (ZS values), as read in `docs/notes/v3d71-clear-frame.md:77,84,132`; `pre-study-rpi5.md:186`; 4.2 builder `v3d_job.c:1323-1326`, `:1473-1475`, `v3d_frame.c:200`; **7.1 code**: `v3d_job71.c:1037` (tile list) and `:1167` (first tile of the render list) emit `CLEAR_RENDER_TARGETS`, `src/v3d/rt71.rs:49-51` (`CLEAR_RT_CODE` = 25) and `src/v3d/frame71.rs:262`, `:595` (`OP_CLEAR_RT`, `ClearRt`); the clear in a job that clears nothing is `CLRT` in job71.sh's `gl.allow` |
+| 6 | TFU (mipmaps): format and mip count in `ICFG` and `IOA`, output tiled only, TFU registers at 0x400 | TFU at 0x700 with a **new register `IOC`** (0x71c): `DIMTW` bit 0, `NUMMM` at bit 4, output format at bit 12 (raster 0, linear tile 3), stride at bit 16 (padded height in UIF blocks, or raster stride in texels). `ICFG` keeps only the input side and bit 0 = interrupt on completion; `COEF1..3` are always written; raster output works. `IOC` is passed as `args.v71.ioc` | encoders `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`, struct field `v3d_tfu71.h:71`; register `driver/docs/rpi5-v3d71-facts.md:72-76,192`; Mesa `v3dx_tfu.c:165-202` and `v3d_tfu.h:57-67`, as quoted in `v3d_tfu71.c:80-181`; the 4.2 submit has no `IOC` (`driver/src/v3d/v3d_hw.c:541-552`); **7.1 code**: Mesa's own 7.1 `gl_mipgen` job has `IOC` = `0x00086061` (DIMTW 1, NUMMM 6, FORMAT 6, STRIDE 8: `tools/v3d/pi5/gl_mipgen.stdout:2-3`, `tools/v3d/pi5/README.md:318`), and `tools/v3d/tfu71_check.c:579` checks that `v3d_tfu71` builds exactly that word (`:513-541` read the reference, `check71.d/tfu71.sh:44,72`); the constants are in `tools/v3d/tfu71_golden.tsv:11-16` |
 
 Items 1 to 3 are one change in the builder: the shader-state step emits
 `GL_SHADER_STATE_RECORD_DRAW_INDEX`, reserves 32 bytes, 32-byte aligned
@@ -88,7 +88,7 @@ section 10.
 | Revision split | one layout | **7.1.2 has no R/B swap bit** and its stride starts at bit 32; Mesa uses the 7.1.5 definition for all. The table therefore refuses revisions below 7.1.5 (section 4) rather than carrying two layouts | `X:1686-1690` | `src/v3d/texstate71.rs:157` (`check_revision`); `tests/v3d71_texstate.rs:273` (refusals) |
 | Driver structs | `v3d_tex.*` | `v3d_tex71.h:82-107` (`transfer_func` :96, `r_b_swap` and `reverse` :102, `array_stride_64` :106), unsupported-state refusals `v3d_tex71.h:118-123` (`v3d_tex71_pack_state`, :124) | | field names checked against the header by `tests/v3d71_texstate.rs:166` and `tests/v3d71_gl_tex.rs:463`; C side `tools/v3d/check71.d/tex71.sh` (`tools/v3d/tex71_check.c`) |
 | GL texture to record | `texture.rs` | GL target, format, levels to the layout (level 0 on 4 KiB, cube face stride) and the record | | `src/v3d/texture71.rs:531` (`compose`), `:399` (`layout`); `tests/v3d71_gl_tex.rs:328` (composed records equal Mesa's `gl_tex2d`, `gl_texfmt`, `gl_cube`, `gl_mipgen` dumps), `:370` (layout), `:400` (GL state to record) |
-| Texture data formats | no BSTC | new values 46 to 63 (BSTC, `rgba10x6`, BT.1886); not needed before ES 3 compressed formats. Per-GL-format TMU answers (transfer function, R/B swap source, swizzle) are tabulated | `pre-study-rpi5.md:193` (`X:271-284`) | `src/v3d/format71.rs:601` (`tmu_format71`), `:61` (`Transfer`); `tests/v3d71_fmt.rs:216` (every GL format answers with its Mesa row), `:250` (sRGB set) |
+| Texture data formats | no BSTC | new values 46 to 63 (BSTC, `rgba10x6`, BT.1886); not needed before ES 3 compressed formats. Per-GL-format TMU answers (transfer function, R/B swap source, swizzle) are tabulated | `pre-study-rpi5.md:198` (`X:271-284`) | `src/v3d/format71.rs:601` (`tmu_format71`), `:61` (`Transfer`); `tests/v3d71_fmt.rs:216` (every GL format answers with its Mesa row), `:250` (sRGB set) |
 | Sampler state | `v3d_tex.*` sampler | border colour as 32-bit words, filters, wrap, anisotropy, shadow compare | | `src/v3d/sampler71.rs:256` (`sampler71`), `:323` (`pack`); `tests/v3d71_sampler.rs:48` (CLE positions), `:157` (trilinear), `:198` (border) |
 | Mip chain | TFU 4.2 | TFU with `IOC` (item 6). **Board answer: the TFU works on the Pi 5** although its identity reads `TFU: no` (`tools/v3d/pi5/v3d_ident.txt:3`): `rpi5_tfu` PASS, one mip-chain job, levels 1-6 equal the 2x2 box filter, done by `TFUC` in 10 us, `IOC` 0x00086061, `HUB_IDENT1` 0x00081117 bit 17 = 0 (`2978efde9:tools/cts/RESULTS.md:729`; `tools/probes/rpi_5/rpi5_tfu/README.md:147-165`). Bit 17 does not gate the TFU on 7.x. `glGenerateMipmap` on 7.1 therefore goes through the TFU | section 2 item 6, section 6 | plan: `src/v3d/tfuplan71.rs:379` (`plan`; `ioc_mm` `:430`, `IOC_NUMMM_SHIFT` `:26`); `tests/v3d71_tfuplan.rs:68` (256x256 full chain, `ioc_mm` = 1 \| 8<<4 `:73`), `:106` (refusals), `:28` (constants equal the C header); C words: `tools/v3d/check71.d/tfu71.sh` (`tools/v3d/tfu71_check.c:579`, `IOC` 0x00086061) |
 | Cube map (U8) | non-seamless on 4.2 (`docs/v3d-noseamless-cube.md`) | seamless filtering is the first cube case; the record has no cube or seamless field, so the table predicts a seamless TMU and refuses a non-seamless request; U8 stays open until the board answers | `pre-study-rpi5.md` U8; `docs/notes/v3d71-cube-seamless.md` | `src/v3d/sampler71.rs:14-17,142-143`; `tests/v3d71_sampler.rs:277` (`seamless_cube`); six faces in `tests/v3d71_texstate.rs:232` |
@@ -118,10 +118,10 @@ the image is built, not by a run-time branch inside the 4.2 table. Pieces:
 - **Zephyr.** `CONFIG_YAKOGL_GPU_V3D71` beside `CONFIG_YAKOGL_GPU_V3D`
   (`zephyr/Kconfig:64`; the CMake switch is `zephyr/CMakeLists.txt:98-111`,
   `:256-260`), `src/osal/zephyr_v3d71.c` beside `zephyr_v3d.c` (whose init runs
-  `v3d_identify`, `:228`). The 4.2 `zephyr_v3d.c` and its Kconfig dependants
+  `v3d_identify`, `:219`). The 4.2 `zephyr_v3d.c` and its Kconfig dependants
   (`depends on YAKOGL_GPU_V3D`, e.g. `zephyr/Kconfig:298-399`) are not edited:
   the 7.1 symbol selects what it needs itself. On the tip the symbol exists:
-  `config YAKOGL_GPU_V3D71` at `zephyr/Kconfig:111-113` (`depends on
+  `config YAKOGL_GPU_V3D71` at `zephyr/Kconfig:111-115` (`depends on
   YAKOGL_GPU_V3D && SOC_BCM2712`, `select YAKOGL_RPI5_WDOG`, `YAKOGL_RPI5_MBOX`;
   its help text names the cargo feature `gpu-v3d71`, which implies `gpu-v3d`,
   `:118-119`), `zephyr/CMakeLists.txt:98-111` builds `src/osal/zephyr_v3d71.c`
@@ -307,18 +307,18 @@ case.
 
 ## 7. Check-list: each P9 figure and where it is cited
 
-Every line number was read on the tip (`d48ba327`). "Mesa/hardware" is the
+Every line number was read on the tip (`8248c9347`). "Mesa/hardware" is the
 reference, "7.1 code" the merged code that encodes it. Modules not yet merged
 are not cited.
 
 | Figure | Mesa / hardware | 7.1 code and its check |
 |---|---|---|
 | `gpu-v3d71`, `CONFIG_YAKOGL_GPU_V3D71` (section 4) | the decision itself; `Cargo.toml:163` (`gpu-v3d`, which the feature implies; `gpu-v3d71` is `:177`) | `zephyr/Kconfig:111-119`, `zephyr/CMakeLists.txt:98-111`, `:256-260`, `src/osal/zephyr_v3d71.c:228`. The cargo feature is `Cargo.toml:177` |
-| Shader record size, 32 bytes (item 1) | `X:1197-1254` (36 bytes), `X:1256-1311` (32 bytes) | `driver/src/v3d/v3d_job71.c:720-765`, `v3d_frame71_tri.c:297-348` (reserve `:298`, emit `:310`); `job71.sh` part (f) |
-| 7.1.10 draw-index variant (item 2) | `X:1313-1375`; `M:common/v3d_device_info.h:94-97`; `rpi5-v3d71-facts.md:672` | `v3d_job71.c:728`, `v3d_frame71_tri.c:303-304`; `src/v3d/ident71.rs:13,56-62` (`tests/v3d71_ident.rs`) |
+| Shader record size, 32 bytes (item 1) | `X:1197-1254` (36 bytes), `X:1256-1311` (32 bytes) | `driver/src/v3d/v3d_job71.c:721-765`, `v3d_frame71_tri.c:297-348` (reserve `:298`, emit `:310`); `job71.sh` part (f) |
+| 7.1.10 draw-index variant (item 2) | `X:1313-1375`; `M:common/v3d_device_info.h:94-97`; `rpi5-v3d71-facts.md:672` | `v3d_job71.c:728`, `v3d_frame71_tri.c:302-310`; `src/v3d/ident71.rs:13,57-64` (`tests/v3d71_ident.rs`) |
 | No default-attribute BO (item 3) | `M:common/v3d_device_info.h:114-121` | `v3d_job71.c:712`, `:767-771`; `src/v3d/attr71.rs:16-21`, `:142` (`tests/v3d71_attr.rs`) |
-| 8 targets, 7680 px (item 4) | `M:common/v3d_limits.h:44`, `:63`; `M:common/v3d_device_info.c:82-83` | `src/v3d/rt71.rs:40-47`, (`tests/v3d71_rt.rs:309`); `v3d_job71.h:67-68`, `v3d_job71.c:191-220`; `job71.sh` `multi` |
-| `Clear Render Targets` (item 5) | `X:485`; Mesa `v3dx_rcl.c:331-340`, `:646-655` | `v3d_job71.c:1037`, `:1167`; `src/v3d/rt71.rs:49-51`; `src/v3d/frame71.rs:262`, `:594` (`tests/v3d71_frame.rs`) |
+| 8 targets, 7680 px (item 4) | `M:common/v3d_limits.h:44`, `:63`; `M:common/v3d_device_info.c:82-83` | `src/v3d/rt71.rs:40-47`, (`tests/v3d71_rt.rs:309`); `v3d_job71.h:67-68`, `v3d_job71.c:191-216`; `job71.sh` `multi` |
+| `Clear Render Targets` (item 5) | `X:485`; Mesa `v3dx_rcl.c:331-340`, `:646-655` | `v3d_job71.c:1037`, `:1167`; `src/v3d/rt71.rs:49-51`; `src/v3d/frame71.rs:262`, `:595` (`tests/v3d71_frame.rs`) |
 | TFU `IOC` 0x00086061 (item 6) | `rpi5-v3d71-facts.md:76`, `:192`; Mesa `v3dx_tfu.c:165-202`; `tools/v3d/pi5/gl_mipgen.stdout:2` | `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`; `tools/v3d/tfu71_check.c:579`; `check71.d/tfu71.sh:44,72`; board: `2978efde9:tools/cts/RESULTS.md:729` (`rpi5_tfu` PASS, same word) |
 | G1 (D24S8 Z-only / stencil-only) | Mesa `zs_buffer_from_pipe_bits`; `tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif` | `v3d_job71.c:915-934`, `v3d_job71.h:280-281`; `check71.d/job71.sh:28-33`, `:214-216`; `tools/v3d/job71_check.c:1542,1191` |
 | Section 5 expectation, as of `lift5967`: all six drawn (2+3+4+3+9+6 = 27 jobs), 59 and 67 through the table's kept D24S8 buffers; the stencil read-lost name is now only for a target with no kept buffer (the section 5 text "4 of 6" was written before it) | the Pi 4 run, `pi4-v3d-bringup.md:322-335` (67 refused there by the alpha-bits name, absent since `381b0f09`) | kept buffers: `src/v3d/table71.rs:239` (`ZS_BUFS` = 16), `:966` (`ds_place`); 59 and 67 drawn: `tests/v3d71_case59_draws.rs:504,509`, `tests/v3d71_gl_5967.rs:72,92` (all six on one context, then 59 and 67 repeated past `ZS_BUFS`); the refusal remains for a tile-only window: `src/v3d/backend.rs:4017-4019`, `zskeep71.rs:485-486` (`tests/v3d71_zskeep.rs:446-454`, `tests/v3d71_glue.rs:1119-1133`); 67's GL_RGB frame drawn: `src/v3d/state.rs:1167`, `src/v3d/backend_tests.rs:3500-3538`, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs:1151-1165`. The host checks only that the stencil is loaded, not the pixels |
@@ -326,19 +326,20 @@ are not cited.
 ## 8. State on main (textures, cube, srgb_decode, gl_test verdicts)
 
 Added after sections 1 to 7, which are left as written (their line numbers
-are cited elsewhere). Everything below was read on `41ae431e5`; the
-`table71.rs` and `table71tex.rs` line numbers were re-read on `c3a882f94`. Section 7's last row (59 and 67 refused) was
+are cited elsewhere). Everything below was read on `8248c9347`, the
+`table71.rs` and `table71tex.rs` line numbers included. Section 7's last row (59 and 67 refused) was
 true of main until `lift5967`; section 8.4 and `v3d71-refusals.md` give the
 verdicts after it (both cases drawn through kept D24S8 buffers).
 
 ### 8.1 Texture copy cache and the TFU mip chain
 
 - The table samples no GL storage directly. `table71tex::Textures`
-  (`src/v3d/table71tex.rs:297`, `slots`; `NEW` `:302`) keeps a tiled copy per sampled
+  (`src/v3d/table71tex.rs:369`, the copies live in `Copies`, `slots` `:297`;
+  `NEW` `:449`) keeps a tiled copy per sampled
   texture, tiled by `copy` (`:525`), keyed by storage, size, levels, layers,
   type, format, `content_gen` and `target_kick` (`Key`, `:209-221`). A
   binding with `content_gen` 0 is copied for one draw (`:527`, `:588`).
-- At most `MAX_COPIES` = 64 copies are live (`:89`). `evict` (`:505-522`)
+- At most `MAX_COPIES` = 64 copies are live (`:89`). `evict` (`:507-522`)
   marks the least recently used one dead, a copy without a TFU chain first;
   it does not free it. Dead copies are freed only by `free_dead` (`:468`),
   which the table calls with an empty queue (`src/v3d/table71.rs:2023`,
@@ -346,10 +347,10 @@ verdicts after it (both cases drawn through kept D24S8 buffers).
   `free_all` (`:476`, called from `table71.rs:722`).
 - `bind` (`:599`) returns the copy and both records' values or a named
   refusal. The six `TABLE71TEX_REFUSALS` are at `:98` (the strings `:100-107`). An incomplete
-  texture binds a 1x1 black stand-in (`:617-668`), 6-layer for a cube.
+  texture binds a 1x1 black stand-in (`:617-666`), 6-layer for a cube.
 - `generate` (`:719`) is the `glGenerateMipmap` answer: 1 when the TFU made
   levels 1.. in a copy, 0 (named log line, `:722-726`) when the GL core
-  filters. `try_generate` (`:729-801`) copies level 0 into a chain-sized
+  filters. `try_generate` (`:729-799`) copies level 0 into a chain-sized
   layout, plans the jobs with `mip71::plan`, packs each with
   `v3d_tfu71_pack` (IOC word, section 3) and runs it with `osal_v3d71_tfu`
   (`:204`, `TFU_TIMEOUT_US` at `:95`); a failed job kills the copy and the
@@ -358,11 +359,11 @@ verdicts after it (both cases drawn through kept D24S8 buffers).
   `table71.rs:2572-2606` (`generate_mipmap` `:2578`, `return_mipmap_chain` `:2594`,
   `texture_released` `:2602`).
 - **Cube maps.** `generate` also takes a seamless cube map: `try_generate`
-  (`:729`) builds a cube binding (`:733-738`) and declines by name anything
-  other than six square faces (`:733-735`). `mip71::plan` (`:746`, `:779`;
+  (`:729`) builds a cube binding (`:737-741`) and declines by name anything
+  other than six square faces (`:734-736`). `mip71::plan` (`:746`, `:779`;
   `src/v3d/mip71.rs:194`, module docs `:34-37`) gives one TFU job per face, each at the face's
   `layer_stride` offset, run in turn (`:780-796`) into one copy whose chain
-  is kept (`:797`); `chain_back` (`:485-505`) returns every face's levels 1..
+  is kept (`:797`); `chain_back` (`:485-502`) returns every face's levels 1..
   and the chain copy between copies moves each layer at `layer_stride`
   (`:569-572`). Host test: `tests/v3d71_gl_cube_mip.rs:208` (six jobs, `IOC`
   set, one copy), `:216` (each job at its face, `IIA` = `IOA`). Mesa does not
@@ -396,7 +397,7 @@ sampler's value first, then the texture's, via
 when the extension is not exposed or there is no context). `bind` passes it
 to the glue as `srgb_decode` (`:642`), so SKIP_DECODE gives the RGBA8
 record's transfer function on a `GL_SRGB8_ALPHA8` texture. Only 2D and cube
-bindings are read (`:233-238`). `tests/v3d71_srgb_decode.rs` checks DECODE
+bindings are read (`:232-236`). `tests/v3d71_srgb_decode.rs` checks DECODE
 (`:220`), SKIP_DECODE (`:232`), a sampler over the texture (`:248`), an
 RGBA8 texture unchanged (`:277`) and the extension off (`:291`), against
 the `gl_texfmt` and `gl_tex2d` record words (`:211`).
