@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of a plan #494 item fix-c1-vceil16 pair: dEQP-GLES2.functional.shaders.operator.common_functions.ceil.mediump_vec2_vertex (VK-GL-CTS 93bca01), the program the host dEQP run compiled (deqp-es2-programs).

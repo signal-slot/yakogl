@@ -3020,6 +3020,9 @@ fn vs_reference_sources() -> Vec<&'static str> {
     /* an ivec3 uniform's compare against zero, the `umax` chain (plan #387
      * intval-vs16, vs16-2) */
     srcs.push(td!("deqp_vs16ref_uapi_ivec3.vert"));
+    /* a mediump vec4's `ceil`, the 16-bit `fceil` of two lanes (plan #494
+     * fix-c1-vceil16) */
+    srcs.push(td!("deqp_c1_vceil_mediump_vec4.vert"));
     srcs
 }
 
