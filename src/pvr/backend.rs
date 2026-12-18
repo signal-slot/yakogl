@@ -12484,7 +12484,10 @@ pub static yakogl_backend_pvr: YakoglBackend = YakoglBackend {
     generate_mipmap: Some(pvr_generate_mipmap),
     return_mipmap_chain: Some(pvr_return_mipmap_chain),
     linear_row_align: 0,
-    uniforms_host_only: false,
+    /* each draw's uniform arrays are snapshotted from the host arrays into
+     * the frame's arena (record_draw: `vs_uniform_cpu`, `fs_uniform_cpu`);
+     * the program's GPU copy was read by no draw */
+    uniforms_host_only: true,
     ds_write: Some(pvr_backend_ds_write),
     stencil_resolve: Some(pvr_backend_stencil_resolve),
     /* a 4x framebuffer object is drawn as the 4x window is (CR_ISP_AA 4X,

@@ -4037,6 +4037,41 @@ fn the_vertex_stage_gets_texture_descriptors_of_its_own() {
     assert_eq!((vk[1].1, vk[1].2), (8, TEX_DESC_DWORDS), "the block behind it");
 }
 
+/// The uniforms come from the host arrays the draw names, never from the
+/// GL core's GPU copy (`uniforms_host_only`: the GL core no longer writes
+/// that copy at every draw, issue #29257). The copy's addresses here are
+/// in no allocation: a read of them would fail the draw or the lookup.
+#[test]
+fn the_uniforms_come_from_the_host_arrays_not_the_gl_cores_copy() {
+    assert!(yakogl_backend_pvr.uniforms_host_only, "the GL core skips the copy");
+    let rig = Rig::new();
+    let mut ffs = *rig.ffs;
+    ffs.uniform_dwords = 8;
+    let mut fvs = *rig.fvs;
+    fvs.uniform_dwords = 8;
+    let vs_block: [u32; 8] = core::array::from_fn(|i| 0x5600 + i as u32);
+    let fs_block: [u32; 8] = core::array::from_fn(|i| 0xf500 + i as u32);
+    let mut d = rig.draw(3);
+    (d.vs, d.fs) = (&fvs, &ffs);
+    (d.vs_uniform_dwords, d.fs_uniform_dwords) = (8, 8);
+    d.vs_uniform_cpu = vs_block.as_ptr() as *const c_void;
+    d.fs_uniform_cpu = fs_block.as_ptr() as *const c_void;
+    (d.vs_uniform_gpu, d.fs_uniform_gpu) = (0xdead_0000, 0xdead_1000);
+
+    assert_eq!(draw(&d), 0);
+    let kicks = rig.dma_kicks();
+    let mut seen = Vec::new();
+    for k in &kicks {
+        for &(addr, dwords, _) in k {
+            assert!(addr >> 16 != 0xdead, "a DMA from the GL core's copy at 0x{addr:x}");
+            let words: Vec<u32> = (0..dwords as u64).map(|i| rig.gpu_u32(addr + 4 * i)).collect();
+            seen.push(words);
+        }
+    }
+    assert!(seen.contains(&vs_block.to_vec()), "the vertex block, from its host array: {seen:x?}");
+    assert!(seen.contains(&fs_block.to_vec()), "the fragment block, from its host array: {seen:x?}");
+}
+
 #[test]
 fn the_whole_uniform_block_reaches_the_shared_registers() {
     /* upstream 8fdf5b8: the compiler's push-constant count is not a bound on
