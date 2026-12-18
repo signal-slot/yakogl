@@ -1464,6 +1464,7 @@ fn compile_stage<'s>(
         if nir_fs::member_chain(&f) {
             nir_fs::member_words(m, &mut f);
         }
+        nir_fs::fselect_alone(&f)?;
         let mut p = prog(scratch)?;
         let sel = if fs.highp {
             /* the fp32 uniform block; a uniform declared at the other
@@ -1591,6 +1592,14 @@ fn compile_stage<'s>(
             let highp = |name: &str| fp32(name);
             nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
+                .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
+        } else if nir_fs::fselect_ints(&f) {
+            /* a mediump shader's `?:` of two 32-bit arms on an fp16
+             * compare's mask (nir_fs/fselect.rs): the mask widened once, a
+             * `CSEL.u32.eq` per lane, a highp shader's program
+             * (deqp_c1_fselect_ivec4_mp, deqp_c1_fselect_vec4_hp) */
+            let highp = |name: &str| fp32(name);
+            select::UboLayout::fs16(m, &f.nir, &highp)
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else {
             /* the fp16 uniform block (LowerPrecisionFloat16Uniforms); a

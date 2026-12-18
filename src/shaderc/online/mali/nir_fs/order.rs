@@ -79,7 +79,7 @@ pub fn order_keys(m: &Module<'_>, keys: &mut [u32]) {
             let at = (i + 1..n)
                 .find(|&j| matches!(m.instrs[j], ir::Op::StoreLocal { src, .. } if src.val.0 as usize == i))?;
             let ir::Op::StoreLocal { local, write_mask, .. } = m.instrs[at] else { return None };
-            if write_mask == 0xf {
+            if write_mask == 0xf || super::fselect::whole_store(m, &s, local, write_mask) {
                 return None;
             }
             /* the constructor's first assignment: the earliest store to the
