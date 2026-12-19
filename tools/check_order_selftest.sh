@@ -111,11 +111,34 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 fn now() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
 }
+// ORDER_PROBE_MEET (the control only): a directory where each run marks
+// itself live while it holds its memory, and waits until another run is
+// live too, at most MEET_WAIT. Two runs that the pool started together
+// then overlap for certain, however late a loaded runner starts the second
+// process; runs that the pool starts one after another never meet, so their
+// spans stay apart and the control still fails (issue #29272). A run that
+// is alone by design (the row's own run, the first run on threads) waits
+// the whole MEET_WAIT and goes on.
+const MEET_WAIT: Duration = Duration::from_secs(10);
+fn meet(dir: &str) -> std::path::PathBuf {
+    let me = std::path::Path::new(dir).join(format!("{}-{}", std::process::id(), now()));
+    std::fs::write(&me, b"").unwrap();
+    let start = std::time::Instant::now();
+    while start.elapsed() < MEET_WAIT {
+        let live = std::fs::read_dir(dir).unwrap().filter(|e| e.is_ok()).count();
+        if live >= 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    me
+}
 #[test]
 fn holds_memory() {
     let mb: usize = std::env::var("ORDER_PROBE_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let t0 = now();
     let held = std::hint::black_box(vec![1u8; mb << 20]);
+    let live = std::env::var("ORDER_PROBE_MEET").ok().map(|d| meet(&d));
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(held[held.len() - 1], 1);
     let t1 = now();
@@ -124,6 +147,9 @@ fn holds_memory() {
         // One write() for the line: writeln! on a File writes each piece
         // alone, and the pieces of overlapping runs mixed (issue #29097).
         f.write_all(format!("{t0} {t1}\n").as_bytes()).unwrap();
+    }
+    if let Some(me) = live {
+        std::fs::remove_file(me).unwrap();
     }
 }
 EOF
@@ -163,10 +189,19 @@ overlap() {
 # The order runs book their memory: a budget of one unit (128 MB,
 # tools/check_rustc_slot.py UNIT_MB) holds one run of a 64 MB test, so they
 # run one at a time; a budget of 4096 MB holds them all.
+# Only the control meets (ORDER_PROBE_MEET, in the test above): under the
+# small budget a run that waited for a second one would only make the row
+# slower, and the check there is that no two runs overlap.
 for budget in 128 4096; do
   : > "$tmp/spans.$budget"
-  out=$(YAKOGL_CHECK_MEM_BUDGET_MB=$budget ORDER_PROBE_MB=64 ORDER_PROBE_SPANS="$tmp/spans.$budget" \
-    probe_row holds_memory --order-cargo-test "holds_memory")
+  meet=
+  if [ "$budget" = 4096 ]; then
+    meet="$tmp/meet"
+    mkdir -p "$meet" || exit 2
+  fi
+  out=$(if [ -n "$meet" ]; then export ORDER_PROBE_MEET="$meet"; fi
+    YAKOGL_CHECK_MEM_BUDGET_MB=$budget ORDER_PROBE_MB=64 ORDER_PROBE_SPANS="$tmp/spans.$budget" \
+      probe_row holds_memory --order-cargo-test "holds_memory")
   has "holds_memory, budget $budget MB: every order run passed" '^order  holds_memory \(test\): [0-9]+ runs passed' "$out"
   has "holds_memory, budget $budget MB: the runs booked from the budget" \
     "^order  holds_memory \\(test\\): the first run on threads peaked at [0-9]+ MB alone; every other run booked [0-9]+ MB of the $budget MB budget" "$out"
