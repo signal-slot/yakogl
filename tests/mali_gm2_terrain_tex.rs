@@ -38,6 +38,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -120,6 +121,10 @@ fn the_family_keeps_its_contract() {
     );
 }
 
+/// A reciprocal step of a varying's lane (a form of
+/// [`forms_without_a_reference_stay_refused`]).
+const RCP_VARYING: &str = "gl_FragColor = texture2D(m0, v_uv) + texture2D(m0, v_uv + vec2(1.0 / v_n.x, 0.0));";
+
 /// Forms beside these that no reference draws stay refused: a step's
 /// uniform lane the colour reads too, a reciprocal step of a varying's
 /// lane, a coordinate that is a product by a uniform alone or by one lane
@@ -131,17 +136,34 @@ fn forms_without_a_reference_stay_refused() {
     let _one = one_at_a_time();
     let bodies = [
         "gl_FragColor = texture2D(m0, v_uv) + texture2D(m0, v_uv + vec2(1.0 / u.x, 0.0)) * u.x;",
-        "gl_FragColor = texture2D(m0, v_uv) + texture2D(m0, v_uv + vec2(1.0 / v_n.x, 0.0));",
+        RCP_VARYING,
         "vec2 st = u * v_uv; gl_FragColor = texture2D(m0, st) + texture2D(m1, st);",
         "vec2 st = s * v_uv + w; gl_FragColor = texture2D(m0, st) + texture2D(m1, st);",
         "vec2 st = u * v_uv + w; gl_FragColor = (texture2D(m0, st) + texture2D(m1, st)) * v_n.x;",
         "vec2 st = u * v_uv + w; gl_FragColor = (texture2D(m0, st) + texture2D(m1, st)) * vec4(v_n.xy, 1.0, 1.0);",
     ];
     for b in bodies {
+        /* the shader NIR path takes the reciprocal step of a varying's
+         * lane, byte-equal to its reference (the test below) */
+        if cfg!(feature = "mali-shader-nir") && b == RCP_VARYING {
+            continue;
+        }
         let fs = format!("{HEAD} {b} }}");
         match mali_ref::compile_pair(VS, &fs) {
             Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
             Err(e) => assert!(mali_ref::is_gap(&e), "`{b}`: {e}"),
         }
     }
+}
+
+/// The reciprocal step of a varying's lane on the shader NIR path: the
+/// pair of [`RCP_VARYING`] (gm2snir_terrtex_rcp_varying), byte-equal to
+/// its Mesa reference. The old walks refuse it (the test above).
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn a_reciprocal_step_of_a_varying_lane_matches_mesa_on_the_shader_nir_path() {
+    let _one = one_at_a_time();
+    let r = mali_ref::Reference::load("gm2snir_terrtex_rcp_varying");
+    assert_eq!(r.fs.trim(), format!("{HEAD} {RCP_VARYING} }}"), "the reference is the form's pair");
+    mali_ref::assert_matches("gm2snir_terrtex_rcp_varying");
 }
