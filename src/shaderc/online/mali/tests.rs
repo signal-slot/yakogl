@@ -1528,8 +1528,8 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
             .to_string(),
         MaliError::UboRowsFull,
     ));
-    /* a chain GLSL rebalances whose leaf is a local do_tree_grafting may
-     * graft (glsl.rs) */
+    /* a chain GLSL rebalances with a sum do_tree_grafting grafts into it
+     * (glsl.rs) */
     v.push((VS, REBALANCE_GRAFT.to_string(), MaliError::Rebalance));
     /* a mediump call's argument a full-width built-in reads that is not
      * known to vary: the front end records no class for it (lower.rs
@@ -2820,9 +2820,10 @@ const SEL_U_FAU65: &str = td!("sel_u_fau65.vert");
 const SEL_U_FAU130: &str = td!("sel_u_fau130.vert");
 const SEL_U_REBALANCE: &str = td!("sel_u_rebalance.vert");
 /// sel_u_rebalance's shape with a leaf from a local assigned once and read
-/// once, which do_tree_grafting may put into the tree.
+/// once, which do_tree_grafting puts into the tree: a sum, so the grafted
+/// right-hand side is part of the reduction GLSL rebuilds (glsl.rs `dsw`).
 const REBALANCE_GRAFT: &str =
-    "attribute vec4 p; void main(){ float t = p.x * p.y; gl_Position = vec4(t + p.z + p.w + p.x, p.yzw); }";
+    "attribute vec4 p; void main(){ float t = p.x + p.y; gl_Position = vec4(t + p.z + p.w, p.yzw); }";
 const PASSTHROUGH_VS: &str = SAMPLE_VS;
 const INTERP_FS: &str = SAMPLE_FS;
 

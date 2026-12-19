@@ -58,12 +58,15 @@
 //! are loads at each read (GLSL's variable dereferences), a value with one
 //! use by an ALU operation is an operand expression, and a value stored
 //! whole is an assignment's right-hand side. What it does not keep is
-//! refused by name rather than guessed: a tree the GLSL passes would
-//! change that reads a local `do_tree_grafting` may graft (assigned once,
-//! read once: opt_tree_grafting.cpp:389-401) is [`MaliError::Rebalance`]
-//! (a value with more than one use is a function parameter's argument, a
-//! variable leaf: [`PARAMETER`]); a constant moved across a change of
-//! width is [`MaliError::ArithConstant`]. A tree of no known class is
+//! refused by name rather than guessed. `do_tree_grafting` runs just
+//! before them (glsl_parser_extras.cpp:2602-2605): a local of `main`
+//! assigned once and read once in one block is its right-hand side at the
+//! read ([`Tree::graft`]), an expression of the reader's tree; a tree
+//! whose reduction holds such an expression is [`MaliError::Rebalance`]
+//! (the rebuild moves no graft). A value with more than one use is a
+//! function parameter's argument, a variable leaf ([`PARAMETER`]); a
+//! constant moved across a change of width is
+//! [`MaliError::ArithConstant`]. A tree of no known class is
 //! refused the same way (`Rebalance` for a chain of three or more,
 //! `ArithConstant` for a constant's walk).
 
@@ -1395,7 +1398,122 @@ impl Tree<'_, '_, '_> {
     /// The local `l` may be grafted into its one read
     /// (opt_tree_grafting.cpp:389-401: assigned once, whole, and read once).
     fn graftable(&self, l: usize) -> bool {
-        matches!(self.locals.get(l), Some(&(1, 1, 1)))
+        /* a global is no candidate (`is_global`, :393-395) */
+        l >= usize::from(self.m.global_locals) && matches!(self.locals.get(l), Some(&(1, 1, 1)))
+    }
+
+    /// The block (node range) holding node position `p`: `main`'s body or
+    /// a branch or loop body of a node.
+    fn block_of(&self, p: u32) -> Option<Range> {
+        let inside = |r: Range| p >= r.first && p - r.first < r.len;
+        if inside(self.m.body) {
+            return Some(self.m.body);
+        }
+        self.m.nodes.iter().find_map(|nd| match *nd {
+            IrNode::If { then_, else_, .. } => [then_, else_].into_iter().find(|&r| inside(r)),
+            IrNode::Loop { body, .. } => inside(body).then_some(body),
+            _ => None,
+        })
+    }
+
+    /// GLSL's `do_tree_grafting` (opt_tree_grafting.cpp, run just before
+    /// `do_rebalance_tree`, glsl_parser_extras.cpp:2602-2605) at the read
+    /// `load`: the right-hand side of the one store of a [`graftable`]
+    /// local, its swizzle composed with the read's, and the store, when the
+    /// graft moves it to the read. The visitor walks from the store
+    /// forward through its basic block (:331-354, the read after it in one
+    /// block, no `if` or loop between: :193-200, :271-275), grafts into an
+    /// operand or an assignment's right-hand side (:117-141, :176-186,
+    /// :257-265), and stops at an assignment of a variable the right-hand
+    /// side reads (:154-169).
+    ///
+    /// [`graftable`]: Tree::graftable
+    fn graft(&self, load: Src) -> Option<(Src, u32)> {
+        let Some(IrOp::LoadLocal { local, index: None, .. }) = self.op(load.val) else { return None };
+        let l = local.0 as usize;
+        if !self.graftable(l) || self.run_slot(l) || self.m.locals.get(l).is_none_or(|d| d.array_len > 1) {
+            return None;
+        }
+        if !matches!(self.uses(load.val), Use::Alu(_) | Use::Store(_)) {
+            return None;
+        }
+        let store = (0..self.instrs.len())
+            .find(|&i| matches!(self.instrs[i], IrOp::StoreLocal { local: x, index: None, .. } if x == local))?;
+        let IrOp::StoreLocal { src, .. } = self.instrs[store] else { return None };
+        let (ps, pr) = (*self.pos.get(store)?, *self.pos.get(load.val.0 as usize)?);
+        if ps == u32::MAX || pr == u32::MAX || ps >= pr {
+            return None;
+        }
+        let b = self.block_of(ps)?;
+        if pr - b.first >= b.len {
+            return None;
+        }
+        /* the locals the right-hand side reads */
+        let mut tree = [ValueId(0); MAX_TREE];
+        let mut n = 1usize;
+        tree[0] = src.val;
+        let mut k = 0usize;
+        let mut reads = [u32::MAX; MAX_TREE];
+        let mut nr = 0usize;
+        while k < n {
+            let v = tree[k];
+            k += 1;
+            match self.op(v)? {
+                IrOp::Alu(a, s) => {
+                    for x in &s[..a.arity()] {
+                        if !tree[..n].contains(&x.val) {
+                            if n == MAX_TREE {
+                                return None;
+                            }
+                            tree[n] = x.val;
+                            n += 1;
+                        }
+                    }
+                }
+                IrOp::LoadLocal { local: x, index, .. } => {
+                    if index.is_some() || nr == MAX_TREE {
+                        return None;
+                    }
+                    reads[nr] = x.0;
+                    nr += 1;
+                }
+                IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_) | IrOp::LoadUniform { .. } => {}
+                IrOp::LoadInput { .. } => {}
+                _ => return None,
+            }
+        }
+        for nd in &self.m.nodes[ps as usize + 1..pr as usize] {
+            let IrNode::Instr(id) = *nd else { return None };
+            if let Some(IrOp::StoreLocal { local: x, .. }) = self.op(ValueId(id.0)) {
+                if reads[..nr].contains(&x.0) {
+                    return None;
+                }
+            }
+        }
+        let swizzle = core::array::from_fn(|i| src.swizzle[load.swizzle[i] as usize & 3]);
+        Some((Src { val: src.val, swizzle }, store as u32))
+    }
+
+    /// The read `s` is grafted ([`Tree::graft`]) and what it becomes is an
+    /// expression: that expression (a `const` local's is its constant,
+    /// ast_to_hir.cpp:4841-4873, no expression).
+    fn graft_expr(&self, s: Src) -> Option<Src> {
+        let (g, store) = self.graft(s)?;
+        let konst = matches!(self.m.origin_of(ValueId(store)), Some(Origin::Init { konst: true }));
+        (!konst && matches!(self.op(g.val), Some(IrOp::Alu(..)))).then_some(g)
+    }
+
+    /// The value the store `u` writes is grafted into its local's read
+    /// ([`Tree::graft`]): that read, else `None`.
+    fn grafted_to(&self, u: u32) -> Option<ValueId> {
+        let Some(IrOp::StoreLocal { local, index: None, .. }) = self.op(ValueId(u)) else { return None };
+        if !self.graftable(local.0 as usize) {
+            return None;
+        }
+        let load = (u as usize + 1..self.instrs.len())
+            .find(|&i| matches!(self.instrs[i], IrOp::LoadLocal { local: x, .. } if x == local))?;
+        let load = ValueId(load as u32);
+        self.graft(Src::id(load)).is_some_and(|(_, s)| s == u).then_some(load)
     }
 
     /// The local `l` is one slot of a variable of several ([`same_run`]
@@ -1480,10 +1598,22 @@ impl Tree<'_, '_, '_> {
                 /* a graft keeps the read's conversion (on the grafted
                  * value), so a converted read ends it either way */
                 Self::read_at(m.local_prec_of(local), class)?;
-                if self.graftable(l) {
-                    return Err(Reduction::Unknown);
+                match self.graft(s) {
+                    /* not grafted: a dereference of the local */
+                    None => Ok(false),
+                    Some((g, store)) => {
+                        /* a `const` local's right-hand side is its folded
+                         * constant (ast_to_hir.cpp:4841-4873) */
+                        if let Some(Origin::Init { konst: true }) = m.origin_of(ValueId(store)) {
+                            return Ok(true);
+                        }
+                        match self.op(g.val) {
+                            /* an expression is the caller's ([`Tree::reduction`]) */
+                            Some(IrOp::Alu(..)) | None => Err(Reduction::Unknown),
+                            Some(_) => self.leaf(g, class),
+                        }
+                    }
                 }
-                Ok(false)
             }
             _ => Err(Reduction::Unknown),
         }
@@ -1523,6 +1653,30 @@ impl Tree<'_, '_, '_> {
             n += 1;
             let Some(IrOp::Alu(_, s)) = self.op(v) else { return Reduction::Unknown };
             for c in &s[..2] {
+                /* a grafted read is the right-hand side it was assigned,
+                 * an expression of the tree (its read's conversion
+                 * first, [`Tree::leaf`]) */
+                if let (Some(g), Some(IrOp::LoadLocal { local, .. })) = (self.graft_expr(*c), self.op(c.val)) {
+                    match Self::read_at(self.m.local_prec_of(local), class) {
+                        Ok(_) => {}
+                        Err(Reduction::Not) => return Reduction::Not,
+                        Err(_) => unknown = true,
+                    }
+                    if !matches!(self.uses(g.val), Use::Store(_)) {
+                        unknown = true;
+                    } else if self.direct(v, g) {
+                        if sp == MAX_TREE {
+                            return Reduction::Unknown;
+                        }
+                        stack[sp] = g.val;
+                        sp += 1;
+                    } else if self.width(g.val) != self.width(v) {
+                        return Reduction::Not;
+                    } else {
+                        unknown = true;
+                    }
+                    continue;
+                }
                 if matches!(self.op(c.val), Some(IrOp::Alu(..))) {
                     if !self.inline(c.val) {
                         /* a value of several uses: a dereference of the
@@ -1570,10 +1724,14 @@ impl Tree<'_, '_, '_> {
         for _ in 0..self.instrs.len() {
             match self.uses(v) {
                 Use::Alu(u) => v = ValueId(u),
-                Use::Store(u) => {
-                    return matches!(self.op(ValueId(u)), Some(IrOp::StoreOutput { slot, .. })
-                        if self.m.outputs.iter().any(|d| d.slot() == slot && super::mesa_invariant(d)));
-                }
+                Use::Store(u) => match self.grafted_to(u) {
+                    /* a grafted value is in its read's statement */
+                    Some(load) => v = load,
+                    None => {
+                        return matches!(self.op(ValueId(u)), Some(IrOp::StoreOutput { slot, .. })
+                            if self.m.outputs.iter().any(|d| d.slot() == slot && super::mesa_invariant(d)));
+                    }
+                },
                 _ => return false,
             }
         }
@@ -1598,6 +1756,17 @@ impl Tree<'_, '_, '_> {
             }
             _ => false,
         }
+    }
+
+    /// Where the value `v` is in GLSL's tree after the grafts
+    /// ([`Tree::graft`]): the read it is grafted into, in turn; else `v`.
+    fn graft_site(&self, mut v: ValueId) -> ValueId {
+        for _ in 0..MAX_TREE {
+            let Use::Store(u) = self.uses(v) else { break };
+            let Some(load) = self.grafted_to(u) else { break };
+            v = load;
+        }
+        v
     }
 
     /// The operations of an integer reduction at `v` (`iadd` or `imul` of
@@ -1659,7 +1828,7 @@ impl Tree<'_, '_, '_> {
                  * ir_rvalue_enter_visitor), and a leaf of its readers'
                  * trees ([`Tree::reduction`]) */
                 Use::Many => true,
-                _ => !self.whole_rhs(v),
+                _ => !self.whole_rhs(self.graft_site(v)),
             };
             self.visit(v, handled, 0)?;
         }
@@ -1691,7 +1860,8 @@ impl Tree<'_, '_, '_> {
     /// `handle_expression` (:259-281) on the reduction at `root`: the tree
     /// under a pseudo root `0.0 + tree` to a vine and back, then the
     /// result written over the tree's instructions in its post-order (the
-    /// order glsl_to_nir emits it), each leaf load where it is first read.
+    /// order glsl_to_nir emits it), each leaf load where it is first read,
+    /// after the statements of the span that are not the tree's.
     fn dsw(&mut self, root: ValueId) -> Result<(), MaliError> {
         let mut rec = [(0u32, [Child::L(Src::id(ValueId(0))); 2]); MAX_TREE + 1];
         let mut nrec = 1usize;
@@ -1717,6 +1887,12 @@ impl Tree<'_, '_, '_> {
                     nw += 1;
                     nrec += 1;
                     Child::E(nrec - 1)
+                } else if self.graft_expr(s[j]).is_some() {
+                    /* a grafted right-hand side inside the tree: its
+                     * instructions are before its store, away from the
+                     * tree's, and the store goes with the graft (not
+                     * rebuilt here) */
+                    return Err(MaliError::Rebalance);
                 } else {
                     Child::L(s[j])
                 };
@@ -1729,9 +1905,9 @@ impl Tree<'_, '_, '_> {
         let mut seq = [Child::L(Src::id(ValueId(0))); 2 * MAX_TREE + 2];
         let mut nseq = 0usize;
         post_order(&rec, top, &mut seq, &mut nseq)?;
-        /* the span the tree's instructions take in the node list: every
-         * node there is one of them (an expression or a leaf load), in
-         * ascending value order */
+        /* the span the tree's instructions take in the node list, in
+         * ascending value order: an expression or a leaf load of the tree,
+         * or a statement GLSL emits before it (below) */
         let first = rec[1..nrec].iter().map(|r| r.0).min().ok_or(MaliError::Defect(Defect::IrIndex))?;
         if rec[1..nrec].iter().any(|r| r.0 > root.0) {
             return Err(MaliError::Rebalance);
@@ -1778,8 +1954,44 @@ impl Tree<'_, '_, '_> {
             order[nord] = id;
             nord += 1;
         }
-        if nord != nids {
-            return Err(MaliError::Rebalance);
+        /* the span's other instructions, a constructor's lane stores
+         * (`vec_ctor.x = ..`, ast_function.cpp:1619-1632) and what they
+         * store: statements GLSL emits before the tree's own (the shader
+         * NIR's entry keeps its origin table in place: not moved there) */
+        let ntree = nord;
+        let mut other = [0u32; 2 * MAX_TREE + 2];
+        let mut nother = 0usize;
+        for &id in &ids[..nids] {
+            if !order[..ntree].contains(&id) {
+                other[nother] = id;
+                nother += 1;
+            }
+        }
+        if nother > 0 {
+            if !self.fold {
+                return Err(MaliError::Rebalance);
+            }
+            /* a leaf read of a local stays after every store of it, and
+             * no moved instruction reads one of the tree's */
+            let after = |t: u32, l| {
+                other[..nother]
+                    .iter()
+                    .any(|&o| o > t && matches!(self.instrs[o as usize], IrOp::StoreLocal { local, .. } if local == l))
+            };
+            let late_read = order[..ntree]
+                .iter()
+                .any(|&t| matches!(self.instrs[t as usize], IrOp::LoadLocal { local, .. } if after(t, local)));
+            let reads_tree = other[..nother].iter().any(|&o| {
+                let mut r = false;
+                self.instrs[o as usize].for_each_src(|s| r |= order[..ntree].contains(&s.val.0));
+                r
+            });
+            if late_read || reads_tree {
+                return Err(MaliError::Rebalance);
+            }
+            order.copy_within(0..ntree, nother);
+            order[..nother].copy_from_slice(&other[..nother]);
+            nord += nother;
         }
         /* an `if` reads no value of the span (the node list stays) */
         if self.m.nodes.iter().any(|nd| matches!(nd, IrNode::If { cond, .. } if ids[..nids].contains(&cond.val.0))) {
@@ -1810,7 +2022,11 @@ impl Tree<'_, '_, '_> {
                     let (x, y) = (src(rec[k].1[0]), src(rec[k].1[1]));
                     IrOp::Alu(a, [x, y, y])
                 }
-                None => old[j],
+                None => {
+                    let mut o = old[j];
+                    remap_srcs(&mut o, &|s: &mut Src| s.val = ValueId(map(s.val.0)));
+                    o
+                }
             };
             self.comps[to] = if k.is_some() { w } else { oldc[j] };
             if let Some(p) = self.prec.get_mut(to) {
