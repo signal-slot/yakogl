@@ -501,10 +501,12 @@ struct gles_draw {
 	uint32_t target_gens[GLES_MAX_TARGETS];
 	/* The ranges bound to each uniform block of the vertex and fragment
 	 * stage, when that stage's code reads its blocks in place from memory
-	 * (the PowerVR's online compiler, docs/notes/pvr-ubo-memory-load.md
-	 * section 9): entry k is block k of the stage's block table, num_*_ubos
-	 * of them. 0 entries for a stage whose code reads block members from
-	 * its uniform array (every other GPU): the GL core copied them there.
+	 * (the PowerVR's and the GC7000's online compilers,
+	 * docs/notes/pvr-ubo-memory-load.md section 9,
+	 * docs/notes/gc-ubo-const-limit.md section 9): entry k is block k of
+	 * the stage's block table, num_*_ubos of them. 0 entries for a stage
+	 * whose code reads block members from its uniform array (every other
+	 * GPU): the GL core copied them there.
 	 * A buffer named here is stamped with the draw's kick, so a write to it
 	 * before the kick completes goes to fresh storage. */
 	struct gles_ubo vs_ubos[GLES_MAX_STAGE_UBOS];

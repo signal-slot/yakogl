@@ -7,23 +7,25 @@
 //!
 //! The constant file of the GC7000UL is 320 registers, shared by the two
 //! stages. A block member is not copied into it: the code generator reads it
-//! with `load` from the per-draw copy of the stage's uniform array
-//! (select.rs `block_read` for a constant offset, `LoadUniformIdx` for a
-//! run-time index; the address is the `SHC_VIV_CONST_UBO_ADDR` slot the back
-//! end fills), as Mesa's etnaviv reads every user block
-//! (docs/notes/gc-ubo-const-limit.md). A 16384-byte block is 4096 dwords,
-//! more than three times the file.
+//! with `load` from the range bound to its block (select.rs `member_read`
+//! for a constant offset, `LoadUniformIdx` for a run-time index; the
+//! address is the block's `SHC_VIV_CONST_UBO_ADDR` slot, data `k + 1`, the
+//! back end fills), as Mesa's etnaviv reads every user block
+//! (docs/notes/gc-ubo-const-limit.md §9). A 16384-byte block is 4096
+//! dwords, more than three times the file.
 //!
 //! Each test goes through the GL API: the limit queries, then a program whose
 //! block is 1024 vec4 (std140: 16384 bytes; five members, since reflect.rs
 //! `fit_u8` holds one array to 255 elements) and which reads the block's last
 //! dword, `e[3].w`, by a constant and by a uniform index. The program
-//! links; the draw hands the back end the whole stage array; the code holds
-//! `load`s and no constant slot names a dword of the block. The stage's code
-//! is then run on the draw's array (tests/common's interpreter of encoded
-//! GC7000 instructions) and must produce the values uploaded to the buffer.
-//! A last program holds twelve such blocks in one stage, the combined limit:
-//! the last block's members are loaded from offsets past 64 KiB.
+//! links; the draw hands the back end the range bound to the block and no
+//! member in the stage array; the code holds `load`s from the block's slot
+//! and no constant slot names a dword of the block. The stage's code is
+//! then run on the draw's range and array (tests/common's interpreter of
+//! encoded GC7000 instructions, which refuses a `load` outside its memory)
+//! and must produce the values uploaded to the buffer. A last program holds
+//! twelve such blocks in one stage, the combined limit: each block has its
+//! own slot, and every member is `load`ed from inside its own block.
 //!
 //! The host does not run silicon: that a `load` at these offsets reads the
 //! same on the GC7000UL is a board measurement (issue #24).
@@ -40,7 +42,7 @@ use common::{run_mem, Run};
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard, Once};
-use yakogl::backend::{GlesDraw, GlesHeap, YakoglBackend};
+use yakogl::backend::{GlesDraw, GlesHeap, GlesUbo, YakoglBackend};
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
@@ -89,6 +91,10 @@ struct Stage {
     /// (name, dword offset, dwords) of each uniform row.
     rows: Vec<(String, u16, u16)>,
     block: Vec<u32>,
+    /// `shaderc::block_reads_in_place` of the stage.
+    in_place: Option<u16>,
+    /// The dwords of the range the draw hands over for each block.
+    ubos: Vec<Vec<u32>>,
     /// Registers of the stage's inputs, by name.
     inputs: Vec<(String, u8)>,
     pos_out: u8,
@@ -102,9 +108,20 @@ fn text_of(name: &[c_char]) -> String {
     name.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect()
 }
 
-unsafe fn stage_of(sh: *const ShcShader, cpu: *const c_void, dwords: u16) -> Stage {
+unsafe fn stage_of(sh: *const ShcShader, cpu: *const c_void, dwords: u16, ubos: &[GlesUbo]) -> Stage {
     let Some(sh) = sh.as_ref() else { return Stage::default() };
     Stage {
+        in_place: yakogl::shaderc::block_reads_in_place(sh),
+        ubos: ubos
+            .iter()
+            .map(|u| {
+                if u.cpu.is_null() {
+                    Vec::new()
+                } else {
+                    core::slice::from_raw_parts(u.cpu as *const u32, u.bytes as usize / 4).to_vec()
+                }
+            })
+            .collect(),
         code: core::slice::from_raw_parts(sh.usc, sh.usc_dw as usize).to_vec(),
         contents: sh.viv.const_contents().to_vec(),
         data: sh.viv.const_data().to_vec(),
@@ -122,8 +139,8 @@ unsafe fn stage_of(sh: *const ShcShader, cpu: *const c_void, dwords: u16) -> Sta
 
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
-    let vs = stage_of(d.vs, d.vs_uniform_cpu, d.vs_uniform_dwords);
-    let fs = stage_of(d.fs, d.fs_uniform_cpu, d.fs_uniform_dwords);
+    let vs = stage_of(d.vs, d.vs_uniform_cpu, d.vs_uniform_dwords, &d.vs_ubos[..usize::from(d.num_vs_ubos)]);
+    let fs = stage_of(d.fs, d.fs_uniform_cpu, d.fs_uniform_dwords, &d.fs_ubos[..usize::from(d.num_fs_ubos)]);
     *DRAWN.lock().unwrap_or_else(|e| e.into_inner()) = Some((vs, fs));
     0
 }
@@ -280,6 +297,9 @@ const LAST_DWORD: usize = BLOCK_BYTES / 4 - 1;
 const _: () = assert!(E_DWORD + 3 * 4 + 3 == LAST_DWORD);
 /// Where the interpreter's memory holds the stage's array.
 const UBO_BASE: u32 = 0x4000_0000;
+/// Where it holds the range of block `k`: `BLOCK_BASE + k * BLOCK_APART`.
+const BLOCK_BASE: u32 = 0x5000_0000;
+const BLOCK_APART: u32 = 0x0010_0000;
 
 /// The block's read: its last dword by a constant index and by a uniform
 /// index (`j`), and the first and the fourth array by another (`i`).
@@ -423,13 +443,15 @@ fn member_rows(st: &Stage) -> Vec<(u16, u16)> {
 
 /// What the code of the stage that declares the block must look like: the
 /// members read with `load` from the block's address, none of their dwords
-/// in the constant file.
+/// in the constant file; and the draw: the block's range, whole, and the
+/// stage array only as far as the code reads it.
 fn check_code(name: &str, st: &Stage) {
     let rows = member_rows(st);
     let dwords: usize = rows.iter().map(|r| usize::from(r.1)).sum();
     assert_eq!(dwords, (255 + 255 + 4) * 4, "{name}: the three arrays whole");
-    let end = rows.iter().map(|r| usize::from(r.0) + usize::from(r.1)).max().unwrap();
-    assert!(st.block.len() >= end, "{name}: the draw hands over {} dwords, the members end at {end}", st.block.len());
+    assert_eq!(st.in_place.map(usize::from), Some(st.block.len()), "{name}: the array as far as the code reads it");
+    assert_eq!(st.ubos.len(), 1, "{name}: one range, the block's");
+    assert_eq!(st.ubos[0].len(), BLOCK_BYTES / 4, "{name}: the range holds the whole block");
     let in_file: Vec<u32> = st
         .contents
         .iter()
@@ -448,6 +470,7 @@ fn check_code(name: &str, st: &Stage) {
     );
     let addr: Vec<usize> = (0..st.contents.len()).filter(|&k| st.contents[k] == SHC_VIV_CONST_UBO_ADDR).collect();
     assert_eq!(addr.len(), 1, "{name}: one slot for the block's address");
+    assert_eq!(st.data[addr[0]], 1, "{name}: the slot of block 0's range, not of the stage array");
     /* `load dst, offset, base`: every one takes its base from the address
      * slot's register and lane */
     let code = decoded(st);
@@ -460,9 +483,11 @@ fn check_code(name: &str, st: &Stage) {
     }
 }
 
-/// Run the stage's code on the draw's array, as the back end stages it: the
-/// constant file from its description, the array at [`UBO_BASE`] with the
-/// four dwords a `load` of the last element may fetch behind it.
+/// Run the stage's code on the draw's ranges and array, as the back end
+/// stages them: the constant file from its description, the array at
+/// [`UBO_BASE`] with the four dwords a `load` of its last element may fetch
+/// behind it, and block `k`'s range at `BLOCK_BASE + k * BLOCK_APART` with
+/// nothing behind it, so a `load` past the block is refused.
 fn run_stage(name: &str, st: &Stage, init: &[[u32; 4]]) -> Vec<[u32; 4]> {
     let mut file = vec![[0u32; 4]; st.contents.len().div_ceil(4).max(1)];
     for (k, (c, d)) in st.contents.iter().zip(&st.data).enumerate() {
@@ -470,13 +495,18 @@ fn run_stage(name: &str, st: &Stage, init: &[[u32; 4]]) -> Vec<[u32; 4]> {
             SHC_VIV_CONST_UNUSED => 0,
             SHC_VIV_CONST_LITERAL => *d,
             SHC_VIV_CONST_UNIFORM => st.block[*d as usize],
-            SHC_VIV_CONST_UBO_ADDR => UBO_BASE,
+            SHC_VIV_CONST_UBO_ADDR if *d == 0 => UBO_BASE,
+            SHC_VIV_CONST_UBO_ADDR => BLOCK_BASE + (*d - 1) * BLOCK_APART,
             other => panic!("{name}: constant kind {other} is not modelled by this test"),
         };
     }
-    let mut mem = st.block.clone();
-    mem.extend([0u32; 4]);
-    match run_mem(&decoded(st), init, &file, &[(UBO_BASE, &mem)]) {
+    let mut array = st.block.clone();
+    array.extend([0u32; 4]);
+    let mut mem: Vec<(u32, &[u32])> = vec![(UBO_BASE, &array)];
+    for (k, r) in st.ubos.iter().enumerate() {
+        mem.push((BLOCK_BASE + k as u32 * BLOCK_APART, r));
+    }
+    match run_mem(&decoded(st), init, &file, &mem) {
         Run::Done { regs, killed } => {
             assert!(!killed, "{name}: no discard");
             regs
@@ -544,9 +574,9 @@ fn a_16384_byte_block_in_the_vertex_stage_is_loaded_from_memory() {
     }
 }
 
-/// The block in both stages: each stage has its own copy of the array and
-/// its own address slot, and neither puts the block in the constant file, so
-/// the two files together stay far below the registers the GPU has.
+/// The block in both stages: each stage has its own address slot for the
+/// block's range, and neither puts the block in the constant file, so the
+/// two files together stay far below the registers the GPU has.
 #[test]
 fn a_16384_byte_block_in_both_stages_leaves_the_constant_file_free() {
     let _g = context();
@@ -578,10 +608,11 @@ const BLOCKS: usize = 12;
 /// What block `k`'s buffer holds more than block 0's, in every dword.
 const BLOCK_STEP: f32 = 2048.0;
 
-/// Twelve blocks of 16384 bytes, every member of each read: the stage's
-/// array is as long as GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS allows
-/// beside a small default block, and the last block's members are `load`ed
-/// from byte offsets past 64 KiB of the one address a stage has.
+/// Twelve blocks of 16384 bytes, every member of each read: as much block
+/// data as GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS allows beside a
+/// small default block. Each block has its own address slot (data `k + 1`)
+/// and range, and every member is `load`ed from inside its own block, so
+/// no offset passes 16384 bytes.
 #[test]
 fn twelve_blocks_of_16384_bytes_in_one_stage_are_loaded_from_memory() {
     let _g = context();
@@ -640,17 +671,22 @@ fn twelve_blocks_of_16384_bytes_in_one_stage_are_loaded_from_memory() {
             assert_eq!(glGetError(), GL_NO_ERROR, "the draw is accepted");
             DRAWN.lock().unwrap().take().expect("the draw reached the back end").1
         };
-        /* every member of every block has its row, behind the default block */
+        /* every member of every block has its row in the reflection */
         let members: usize =
             fst.rows.iter().filter(|(n, _, _)| n.starts_with("blk[")).map(|(_, _, dw)| usize::from(*dw)).sum();
         assert_eq!(members, BLOCKS * BLOCK_BYTES / 4, "the twelve blocks whole: {:?}", fst.rows.len());
-        assert!(fst.block.len() >= members, "the draw hands over {} dwords", fst.block.len());
-        assert!(
-            fst.block.len() as i64 <= geti(GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS),
-            "a stage within the combined limit"
-        );
-        let far = fst.rows.iter().map(|(_, off, _)| usize::from(*off) * 4).max().unwrap();
-        assert!(far > 64 * 1024, "a member past 64 KiB of the stage's address: {far}");
+        assert_eq!(fst.ubos.len(), BLOCKS, "a range for each block");
+        assert!(fst.ubos.iter().all(|r| r.len() == BLOCK_BYTES / 4), "each range holds its whole block");
+        assert_eq!(fst.in_place.map(usize::from), Some(fst.block.len()), "the array as far as the code reads it");
+        let mut slots: Vec<u32> = fst
+            .contents
+            .iter()
+            .zip(&fst.data)
+            .filter(|(c, _)| **c == SHC_VIV_CONST_UBO_ADDR)
+            .map(|(_, d)| *d)
+            .collect();
+        slots.sort();
+        assert_eq!(slots, (1..=BLOCKS as u32).collect::<Vec<_>>(), "one address slot per block, none for the array");
         let in_file =
             fst.contents.iter().zip(&fst.data).filter(|(c, d)| **c == SHC_VIV_CONST_UNIFORM && **d >= 4).count();
         assert!(in_file < 8, "the blocks are not in the constant file: {in_file} uniform dwords past the first row");

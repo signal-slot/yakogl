@@ -338,3 +338,91 @@ What stays as it was:
   past 64 KiB (`docs/notes/gc-ubo-block-raise.md` section 8), and the `ubo`
   and `state_query` images are not yet measured on the board at this change (the Armadillo-X2 stands in
   for the i.MX8MP; issue #24).
+
+## 9. Blocks read in place from the bound buffer (issue #30030)
+
+### 9.1 Why the copies went
+
+On the Armadillo-X2, the Mapbox map page spent about 2.4 ms of CPU in each
+draw of its line program, whose std140 block is 16384 bytes (`vec4` x
+1024). Every other GL call was under 1 ms (issue #30030). The cost was two
+copies a draw: the GL core copied each member word by word from the
+buffer's storage into the stage's flat array (`program::fill_uniform_blocks`
+/ `copy_block_member`), and the back end copied that array again into the
+frame arena (`ubo_copy`). The buffer's storage is non-cacheable on the
+board, so the first copy made about 4096 uncached reads a stage. This is
+the cost PR #29149 removed for the PowerVR
+(`docs/notes/pvr-ubo-memory-load.md` §9). The same fix applies here: the
+code reads each member where the buffer holds it, as Mesa's etnaviv reads
+a user UBO with `LOAD` from the UBO's own address.
+
+### 9.2 Why no member stays in a constant register
+
+A constant register is written as a command-stream word. To put a member
+there, the CPU has to read it from the buffer at each draw, which is the
+copy this change removes. So every block member is read with `load`, and
+none is in the constant file. This also matches Mesa's etnaviv, which never
+puts a user UBO in the constant file. In a register that mixes default rows
+with member rows (§8), the member lanes are now unused.
+
+### 9.3 The design
+
+- **Rows.** The table of where each member row's bytes are in its block
+  moved from `powervr/ubo_rows.rs` to `src/shaderc/online/block_rows.rs`
+  (`UboRows`), shared by both GPUs. It uses `ShcBlockMember::byte_of`.
+- **Slots.** The `SHC_VIV_CONST_UBO_ADDR` slot's data says which address it
+  holds: 0 is the frame-arena copy of the stage's flat array (a default row
+  read at a run-time index or spilled past the file), and `k + 1` is the
+  range bound to block `k` of the stage's block table. A stage has at most
+  `GLES_MAX_STAGE_UBOS` = 12 blocks (`codegen::compile` refuses more).
+- **Selector.** A member read is `load` from its block's slot at the
+  member's std140 byte (`select.rs` `member_read`). std140 puts every
+  vector and every column_major column inside one 16-byte chunk of the
+  block, and a block's size is a multiple of 16. So each read loads the
+  16-byte chunk that holds its lanes and swizzles them out, and no `load`
+  reads past the block. A row_major column has one lane in each row, so it
+  takes one `load` per chunk. A run-time index (`LoadUniformIdx`) adds
+  `clamp(index) * step` to the chunk's byte. `step` comes from
+  `UboRows::strided` and must be a multiple of 16, with the lanes in one
+  chunk; anything else is refused at compile.
+- **Record.** For a stage with blocks, `ShcShader::uniform_sh_dwords` holds
+  how much of the flat array the code reads from dword 0 (default rows
+  only, no member row; `codegen::array_dwords`).
+  `shaderc::block_reads_in_place` returns it, and the GL core then calls
+  `program::bind_uniform_blocks` instead of the copy and hands over only
+  that much of the array (the same GL core path as the PowerVR).
+- **Back end.** Per draw, `block_addresses` (`src/vivante/backend.rs`)
+  fills `GcDraw::vs_block_gpu` / `fs_block_gpu` and `shader.rs`
+  `const_value` writes them into the slots. A block's address is the bound
+  range itself when the range holds the whole block at a dword-aligned
+  32-bit address (`reads_range_in_place`). Otherwise (a short range, or no
+  buffer) it is a frame-arena copy of the range's whole dwords followed by
+  zeros up to the block's size, so every read stays inside the copy. That
+  copy is the only block copy a draw can still make. The program key
+  (`program_key`) hashes the block addresses, so two draws that differ only
+  in their ranges are not deduplicated.
+- **Writes between draws.** `bind_uniform_blocks` stamps each bound buffer
+  with the draw (`draw_stamp`). A later `glBufferSubData` in the same frame
+  then finds a kick still pending and moves the buffer to new storage
+  (`buffer::writable`), so an earlier draw keeps reading the old bytes.
+
+### 9.4 Tests
+
+`tests/gc_ubo_draw_16k.rs` draws through the real GL core and GC7000 back
+end. It reads each draw's constant registers back from the submitted
+streams and runs the compiled program in `tests/common`'s interpreter over
+a copy of all memory taken at the draw; the interpreter refuses a `load`
+outside every allocation. The cases are the PowerVR's
+(`tests/pvr_ubo_draw_16k.rs`): the first and last dword of a 16384-byte
+block in either stage, by constant and run-time index; matrices of both
+majors; arrays at a run-time index; bools; a range at an offset; a short
+range and no buffer (zeros); two blocks; `glBufferSubData` between two
+draws. One case checks that three draws of a 16384-byte block copy no
+block word on the CPU (`program::block_words_copied`) and that the slot is
+the buffer itself. On the code before this change it fails: 12288 words
+copied.
+
+Not measured on the board at this change: the frame time of the Mapbox
+page, and a chunk `load` from an application buffer on the GC7000
+silicon. The old code already used `load` at unaligned offsets from the
+arena copy, so the instruction is not new on the board.

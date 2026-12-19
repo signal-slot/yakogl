@@ -419,9 +419,10 @@ impl ShcBlockMember {
     /// component `r` at `4 * r`.
     ///
     /// The GL core copies a block into the row through this
-    /// (`program::copy_block_member`), and the PowerVR's code reads a member
-    /// in place through it (docs/notes/pvr-ubo-memory-load.md §9), so the
-    /// two agree by construction.
+    /// (`program::copy_block_member`), and the PowerVR's and the GC7000's
+    /// code reads a member in place through it
+    /// (docs/notes/pvr-ubo-memory-load.md §9,
+    /// docs/notes/gc-ubo-const-limit.md §9), so they agree by construction.
     pub fn byte_of(&self, row_dwords: u16, rel: u32) -> Option<u32> {
         let (cols, rows) = gl_type_shape(self.gl_type);
         let (cols, rows) = (cols as u32, rows as u32);
@@ -1033,6 +1034,11 @@ pub struct ShcShader {
     /// The prefix of that block the compiled shader actually reads (a
     /// contiguous `[0, N)` DMA). The application writes the whole block, but
     /// only this much has to reach the shared registers. 0 = the whole block.
+    ///
+    /// GC7000, a shader that declares a uniform block: the dwords from 0 of
+    /// the block its code reads, every default uniform; its block members
+    /// are read from the bound ranges (`shaderc::block_reads_in_place`), and
+    /// 0 means none.
     pub uniform_sh_dwords: u16,
     pub uniforms: *const ShcUniform,
     /// Rows in `uniforms`. Sixteen bits: GL ES limits uniforms by storage,

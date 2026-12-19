@@ -2983,6 +2983,9 @@ fn program_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     shaders_key(k, d);
     k.u32(d.vs_ubo_gpu as u32);
     k.u32(d.fs_ubo_gpu as u32);
+    for b in d.vs_block_gpu.iter().chain(&d.fs_block_gpu) {
+        k.u32(*b as u32);
+    }
     k.u32(u32::from(mirrors(d.gl.flip_y)));
     k.u32(d.gl.target_h);
     k.words(d.vs_uniforms);
@@ -3893,20 +3896,113 @@ fn staging_need(gl: &GlesDraw) -> usize {
         .sum();
     let index = if gl.index_cpu.is_null() { 0 } else { round(gl.index_bytes) };
     /* the two stage arrays' copies for `load` (ubo_copy), taken whether the
-     * program reads one or not: a default block is a few KiB, a stage with
-     * uniform blocks up to context.rs MAX_STAGE_UNIFORM_DWORDS dwords */
+     * program reads one or not: a default block is a few KiB (a stage with
+     * uniform blocks hands over its default rows only) */
     let ubo =
         round(u32::from(gl.vs_uniform_dwords) * 4 + UBO_TAIL) + round(u32::from(gl.fs_uniform_dwords) * 4 + UBO_TAIL);
-    attribs + index + ubo + MARGIN
+    /* and the copies of block ranges shorter than their blocks (block_gpu) */
+    let blocks: usize = stage_ubos(gl, false)
+        .iter()
+        .chain(stage_ubos(gl, true))
+        .filter(|u| !reads_range_in_place(u))
+        .map(|u| round(block_copy_bytes(u)))
+        .sum();
+    attribs + index + ubo + blocks + MARGIN
+}
+
+/// The ranges the GL core bound to a stage's uniform blocks
+/// (`GlesDraw::vs_ubos` / `fs_ubos`): one per block of its block table, for
+/// a stage whose code reads its blocks in place (every GC7000 stage that
+/// declares one, `shaderc::block_reads_in_place`).
+fn stage_ubos(gl: &GlesDraw, fragment: bool) -> &[GlesUbo] {
+    let (u, n) = if fragment { (&gl.fs_ubos, gl.num_fs_ubos) } else { (&gl.vs_ubos, gl.num_vs_ubos) };
+    &u[..usize::from(n).min(u.len())]
+}
+
+/// Whether the code reads block range `u` where the buffer holds it: the
+/// range holds the whole block, at a dword-aligned address the GPU's
+/// 32-bit `load` base reaches (`SHC_VIV_CONST_UBO_ADDR` is one dword).
+/// Every read stays inside the block (select.rs `member_read`), so inside
+/// the range.
+fn reads_range_in_place(u: &GlesUbo) -> bool {
+    u.gpu != 0 && u.gpu.is_multiple_of(4) && u.bytes >= u.size && u.gpu + u64::from(u.size) <= u64::from(u32::MAX)
+}
+
+/// The bytes of a block's frame-arena copy: the block's size, at least one
+/// 16-byte chunk (a `load` reads one).
+fn block_copy_bytes(u: &GlesUbo) -> u32 {
+    u.size.max(16).next_multiple_of(16)
+}
+
+/// Where the code reads block range `u` from (`SHC_VIV_CONST_UBO_ADDR`,
+/// data `k + 1`): the range itself when it holds the whole block
+/// ([`reads_range_in_place`]), so no byte of the block is copied on the
+/// CPU. Otherwise (a range shorter than the block, no buffer bound, storage
+/// with no device address) a frame-arena copy of the block's size: the
+/// range's whole dwords, read through its CPU view, then zeros, so a read
+/// past the range reads 0 and never leaves the copy. That is the only CPU
+/// copy of block bytes, as on the PowerVR
+/// (docs/notes/pvr-ubo-memory-load.md §9.2). 0 when the arena is full.
+fn block_gpu(f: &mut GcFrame, u: &GlesUbo) -> u64 {
+    if reads_range_in_place(u) {
+        return u.gpu;
+    }
+    let bytes = block_copy_bytes(u) as usize;
+    let Some((cpu, gpu)) = f.arena_alloc(bytes, 64) else {
+        return 0;
+    };
+    let have = if u.cpu.is_null() { 0 } else { (u.bytes.min(u.size) as usize / 4 * 4).min(bytes) };
+    // SAFETY: the arena handed out `bytes` bytes at `cpu`; the GL core's
+    // range holds `u.bytes` bytes at `u.cpu`, and `have` is no more.
+    unsafe {
+        if have != 0 {
+            core::ptr::copy_nonoverlapping(u.cpu as *const u8, cpu, have);
+        }
+        core::ptr::write_bytes(cpu.add(have), 0, bytes - have);
+    }
+    gpu
+}
+
+/// Fill `out[k]` for every block `k` the stage's code reads
+/// (`SHC_VIV_CONST_UBO_ADDR` with data `k + 1`) from its range in `ubos`
+/// ([`block_gpu`]). `false` when the arena cannot take a copy, or when the
+/// draw hands over no range for a block the code reads (the GL core hands
+/// one for every block of a stage that declares any, unbound ones too, so
+/// this is a draw built without `bind_uniform_blocks`: its block's size is
+/// not known, and no copy could hold every read).
+fn block_addresses(f: &mut GcFrame, sh: &ShcShader, ubos: &[GlesUbo], out: &mut [u64; GLES_MAX_STAGE_UBOS]) -> bool {
+    let contents = sh.viv.const_contents();
+    let data = sh.viv.const_data();
+    for (c, d) in contents.iter().zip(data) {
+        let Some(k) = (*c == crate::shaderc::SHC_VIV_CONST_UBO_ADDR).then(|| (*d as usize).checked_sub(1)).flatten()
+        else {
+            continue;
+        };
+        if k >= out.len() || out[k] != 0 {
+            continue;
+        }
+        let Some(u) = ubos.get(k) else {
+            glog_once!("yakogl/vivante: a draw hands over no range for uniform block {}; draw refused", k);
+            return false;
+        };
+        out[k] = block_gpu(f, u);
+        if out[k] == 0 {
+            return false;
+        }
+    }
+    true
 }
 
 /// Bytes past a block's last dword that a `load` of its last element may
 /// read: a load fetches four dwords whatever the element's width.
 const UBO_TAIL: u32 = 16;
 
-/// Does this stage read its uniform block from memory?
+/// Does this stage read its uniform array from memory: the
+/// `SHC_VIV_CONST_UBO_ADDR` slot with data 0 (a block's slot is its range,
+/// [`block_addresses`]).
 fn reads_ubo(sh: &ShcShader) -> bool {
-    sh.viv.const_contents().contains(&crate::shaderc::SHC_VIV_CONST_UBO_ADDR)
+    let data = sh.viv.const_data();
+    sh.viv.const_contents().iter().zip(data).any(|(c, d)| *c == crate::shaderc::SHC_VIV_CONST_UBO_ADDR && *d == 0)
 }
 
 /// Copy a stage's uniform block into the frame arena for `load`, with room
@@ -4010,9 +4106,10 @@ static UNIFORM_BLOCKS: Global<[[u32; GC_MAX_UNIFORM_DWORDS]; 2]> = Global::zeroe
 /// Copy one stage's uniform block out of the draw. `vertex` picks the buffer.
 /// A block larger than the constant registers is not copied: the block is
 /// read where the GL core keeps it. The constant file takes only the dwords
-/// the shader's slots name, and a block member past them is a `load` from the
-/// block's copy in memory (`ubo_copy`, select.rs `block_read`), so the whole
-/// block has to be reachable. `None` only for a block that is that large and
+/// the shader's slots name, and a default row past them is a `load` from the
+/// array's copy in memory (`ubo_copy`, select.rs `block_read`), so the whole
+/// array has to be reachable. (A uniform block member is not in this array:
+/// it is read from its bound range, `block_addresses`.) `None` only for a block that is that large and
 /// has no CPU mapping or is not dword aligned, which `gc_draw` refuses.
 ///
 /// # Safety
@@ -4727,6 +4824,13 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
         if d.fs_ubo_gpu == 0 {
             return -1;
         }
+    }
+    /* each block the code reads with `load`: its bound range in place, or a
+     * copy of a short one (block_gpu) */
+    if !block_addresses(f, vs, stage_ubos(gl, false), &mut d.vs_block_gpu)
+        || !block_addresses(f, fs, stage_ubos(gl, true), &mut d.fs_block_gpu)
+    {
+        return -1;
     }
     clock.lap(Step::BackUniforms);
 

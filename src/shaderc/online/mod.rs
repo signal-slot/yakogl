@@ -98,6 +98,11 @@ pub mod ast;
 /// `struct shc_backend` for this compiler: the GL core's three entry points,
 /// the compiled-shader cache, and the selection that makes it `g_shaderc`.
 pub mod backend;
+/// Which flat uniform dword is a uniform-block member and where it lies in
+/// its bound buffer: the PowerVR's and the GC7000's code generators read
+/// block members in place through it.
+#[cfg(any(feature = "gpu-powervr", feature = "gpu-vivante"))]
+pub mod block_rows;
 /// GLSL built-in functions to IR opcodes -- the language half. The machine
 /// half, opcodes to GC7000 instructions, is `vivante::builtins`.
 pub mod builtin_call;
