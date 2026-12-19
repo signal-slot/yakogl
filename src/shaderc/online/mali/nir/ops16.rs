@@ -77,19 +77,21 @@ pub(super) fn vs_fabs16(
 /// of the constant. Mesa computes it at 16 bits ([`vs_fmul16_input`]). The
 /// two-, three- and four-lane forms have a reference
 /// (deqp_cfold3_op_degrees_vec2, deqp_vscprod_degrees_mediump_vec3,
-/// deqp_vscprod_inv_loop0_mediump); None for any other, which keeps its
-/// walk.
+/// deqp_vscprod_inv_loop0_mediump), and so has the one-lane form of a
+/// mediump float local ([`vs_fmul16_width`]: deqp_cfold4_op_radians_float);
+/// None for any other, which keeps its walk.
 pub(super) fn vs_fmul16_input_ok(
     vs: &Nir<'_>,
     m: &Module<'_>,
     w: &Walk<'_>,
     s: &[ir::Src; 3],
     width: usize,
+    at: ValueId,
 ) -> Result<Option<usize>, MaliError> {
     for k in 0..2 {
-        let wd = vs_width16(w, s, 2, width);
+        let wd = vs_fmul16_width(m, w, s, k, width, at);
         let Val::Const(c) = lane(w, s[k], 0) else { continue };
-        if !(2..=4).contains(&wd) || !(0..wd).all(|i| lane(w, s[k], i) == Val::Const(c)) || half(c).is_err() {
+        if !(1..=4).contains(&wd) || !(0..wd).all(|i| lane(w, s[k], i) == Val::Const(c)) || half(c).is_err() {
             continue;
         }
         let load = |i: usize| match lane(w, s[1 - k], i) {
@@ -115,6 +117,41 @@ pub(super) fn vs_fmul16_input_ok(
         }
     }
     Ok(None)
+}
+
+/// The lanes [`vs_fmul16_input_ok`]'s product computes with the constant
+/// on side `k`: one for a float local's value, which the front end gives
+/// a built-in's result width with the lane repeated (`radians(in0)` of
+/// `mediump float in0 = a_in0.z` is four lanes of `in0`; Mesa's is one
+/// lane, `FADD.f32 r0.h0, r2^, 0x0.neg` then `FMA.v2f16 r0, r0^.h00,
+/// u5.w1, 0x0.neg`, deqp_cfold4_op_radians_float), else those up to the
+/// first undefined one ([`vs_width16`]) when two or more, else 0. Not a product an `exp2` reads
+/// (`exp`'s `x * log2 e`, made under its kernel: deqp_vskern16_exp) nor
+/// one of an attribute's lane itself (an invariant output's `1.0e4 *
+/// a_input.x`, deqp_res_const_other_cse0_mediump): those keep their walk.
+pub(super) fn vs_fmul16_width(
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    s: &[ir::Src; 3],
+    k: usize,
+    width: usize,
+    at: ValueId,
+) -> usize {
+    let wd = vs_width16(w, s, 2, width);
+    let local = matches!(m.def(s[1 - k].val), Some(IrOp::LoadLocal { index: None, .. }));
+    let exp2 = m.instrs.iter().any(|op| matches!(op, IrOp::Alu(AluOp::Fexp2, e) if e[0].val == at));
+    if wd >= 1
+        && local
+        && !exp2
+        && m.comps_of(s[1 - k].val) == 1
+        && (1..wd).all(|i| lane(w, s[1 - k], i) == lane(w, s[1 - k], 0))
+    {
+        1
+    } else if wd >= 2 {
+        wd
+    } else {
+        0
+    }
 }
 
 /// [`vs_fmul16_input_ok`]'s product as Mesa's NIR holds it: lower_precision
@@ -157,7 +194,13 @@ pub(super) fn vs_fmul16_input(
         *xi = match (whole[i], made) {
             (_, Some(f)) => Val::Lane(f as u16, l & 1),
             (true, None) => Val::Lane(vs.push_node(pair_of(n, l))?, l & 1),
-            (false, None) => Val::Lane(vs_node16w(vs, Alu::F2f16, [Val::Lane(n, l), u, u], 1)?, 0),
+            /* a float's lane is narrowed alone, its load cut at it
+             * ([`SCALAR_F2F16`]: deqp_cfold4_op_radians_float's
+             * `LD_ATTR_IMM.v3` for `a_in0.z`) */
+            (false, None) => {
+                let cut = if wd == 1 { SCALAR_F2F16 } else { u };
+                Val::Lane(vs_node16w(vs, Alu::F2f16, [Val::Lane(n, l), u, cut], 1)?, 0)
+            }
         };
     }
     for (i, o) in out.iter_mut().enumerate().take(wd) {

@@ -1201,10 +1201,18 @@ pub(super) fn walk<'s>(
              * pairs ([`vs_fmul16_input`]) */
             IrOp::Alu(AluOp::Fmul, s)
                 if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_fmul16_input_ok(&vs, m, w, &s, width)?.is_some() =>
+                    && vs_fmul16_input_ok(&vs, m, w, &s, width, ValueId(id.0))?.is_some() =>
             {
-                let k = vs_fmul16_input_ok(&vs, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
-                vs_fmul16_input(&mut vs, w, &s, k, width, &mut out)?;
+                let k = vs_fmul16_input_ok(&vs, m, w, &s, width, ValueId(id.0))?
+                    .ok_or(MaliError::Defect(Defect::IrIndex))?;
+                /* a float local's one lane, repeated as the front end
+                 * repeats it ([`vs_fmul16_width`]) */
+                let wd = vs_fmul16_width(m, w, &s, k, width, ValueId(id.0));
+                vs_fmul16_input(&mut vs, w, &s, k, wd, &mut out)?;
+                if wd == 1 {
+                    let x = out[0];
+                    out[1..width].fill(x);
+                }
             }
             /* one over fp16 uniforms and mediump attributes: fp16 too, the
              * uniform's words read whole ([`vs_alu16u`]) */
