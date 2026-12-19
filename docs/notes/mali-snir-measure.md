@@ -20,7 +20,13 @@ product's entry points) and through each stage of the new path, then groups
 the must-pass cases into four classes.
 
     python3 -I tools/mali/snir_deqp.py <out> [--programs DIR] [--deqp-run RUN]
-        [--mesa-cache DIR] [--slice DIR]... [--mustpass FILE] [--jobs N]
+        [--mesa-cache DIR | --no-mesa] [--slice DIR]... [--mustpass FILE] [--jobs N]
+
+The Mesa cache (section 2) is found by itself: `--mesa-cache`, else
+`$SNIR_DEQP_MESA`, else the path `tools/cts/deps-env.sh --present` prints for
+it. With no cache the run exits 2 and prints the build command
+(`tools/cts/deps-env.sh --build SNIR_DEQP_MESA`); pass `--no-mesa` to run
+without references (every program the new path selects is then `nomesa`).
 
 Inputs:
 
@@ -34,7 +40,8 @@ Inputs:
   partial, and the summary says so. Both inputs are read and joined by the
   program's text.
 - `--mesa-cache DIR` (default `$SNIR_DEQP_MESA`): Mesa 26.2.1's words, see
-  section 2. Without it every program the new path selects is `nomesa`.
+  section 2. `--no-mesa` instead: no references, every program the new path
+  selects is `nomesa`. The two exclude each other.
 - `--slice DIR` (any number): `tools/cts/log/<date>-<board>-gles2-*` slices
   with a `results.tsv`, for the cases that do not pass on the board (a later
   slice wins).
@@ -184,11 +191,20 @@ comparison and `snir_deqp.py` for the new path's stage-by-stage reasons.
 
 ## 6. The board switch in `tools/cts/t6-deqp-images.sh`
 
-Not landed: in main the script has no option for `CONFIG_YAKOGL_MALI_SHADER_NIR`
-(the plan items snir-t6-switch and snir-imx95-switch name it). Until it lands
-the board images are built on the old path; this note does not describe an
-interface that does not exist. When it lands, add its flag, its slice record
-field and its command here.
+Opt-in, never the default: the NanoPC-T6 dEQP images are built on the old
+path unless the shader NIR path is asked for.
+
+    MALI_SHADER_NIR=1 tools/cts/t6-deqp-images.sh <table> <fresh img-dir>
+
+builds the images with `CONFIG_YAKOGL_MALI_SHADER_NIR=y` (the crate's
+`mali-shader-nir` feature). Use a fresh `<img-dir>`: a resume into a directory
+of the other variant is refused. `--run` (with the same `MALI_SHADER_NIR=1`)
+reads the image's `.config` and writes `image-variant.txt` with `variant=snir`
+into the records directory (`variant=` for the default image).
+`tools/cts/t6-tree-slice.py` reads that file and gives the slice `variant=snir`
+(records of two variants are refused together). Such a slice is named
+`<date>-t6-gles2-<part>-<sha8>-snir`, so it is never mixed into the default
+state. The iMX95 images have the same switch.
 
 ## Which to use
 
