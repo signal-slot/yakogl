@@ -35,9 +35,38 @@ static struct yd_record_writer s_writer;
  * run), and was no record either. So the queued messages are printed first
  * (log_flush(): it returns once the log thread has none left), and the line
  * is written with interrupts locked, so that nothing on this CPU cuts into
- * it. In an interrupt (the fatal handler's record) log_flush() cannot sleep
- * and is left out; the fatal path makes logging synchronous itself.
+ * it.
+ *
+ * log_flush() sleeps until the log thread has emptied the buffer, so it is
+ * called only where that can happen (log_flush_possible()). A record is also
+ * written in PRE_KERNEL_1 (the i.MX8MP's progress mark and watchdog
+ * breadcrumb), before any thread exists: there k_sleep() went into the
+ * scheduler with no idle thread, and the Armadillo-X2 faulted in next_up()
+ * before its first console line (issue #29811). Before the log thread starts
+ * nothing else writes to the console, so the line cannot be mixed.
  */
+#if defined(CONFIG_LOG_PRINTK) && defined(CONFIG_LOG_MODE_DEFERRED)
+/* Set once enable_logger() (log_core.c, POST_KERNEL at
+ * CONFIG_LOG_CORE_INIT_PRIORITY) has created the log thread. */
+static bool s_log_thread_up;
+
+static int record_log_thread_up(void)
+{
+	s_log_thread_up = true;
+	return 0;
+}
+BUILD_ASSERT(CONFIG_LOG_CORE_INIT_PRIORITY < 99, "runs after enable_logger()");
+SYS_INIT(record_log_thread_up, POST_KERNEL, CONFIG_LOG_CORE_INIT_PRIORITY + 1);
+
+/* log_flush() may sleep here: the log thread exists, this is a thread and
+ * the caller did not lock interrupts. Not in an interrupt, and not in the
+ * fatal handler, which runs with interrupts locked (z_fatal_error()). */
+static bool log_flush_possible(unsigned int key)
+{
+	return s_log_thread_up && !k_is_in_isr() && arch_irq_unlocked(key);
+}
+#endif
+
 static void print_line(const uint32_t w[4])
 {
 #if defined(CONFIG_LOG_PRINTK) && defined(CONFIG_LOG_MODE_DEFERRED)
@@ -46,12 +75,13 @@ static void print_line(const uint32_t w[4])
 	int n = snprintk(line, sizeof(line), YK_RECORD_LINE_FMT, w[0], w[1], w[2], w[3]);
 
 	if (out != NULL && n > 0 && (size_t)n < sizeof(line)) {
-		unsigned int key;
+		unsigned int key = irq_lock();
 
-		if (!k_is_in_isr()) {
+		if (log_flush_possible(key)) {
+			irq_unlock(key);
 			log_flush();
+			key = irq_lock();
 		}
-		key = irq_lock();
 
 		for (int i = 0; i < n; i++) {
 			out(line[i]);
