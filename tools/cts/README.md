@@ -1273,6 +1273,15 @@ variable; no value is printed or written):
 tools/cts/t6-deqp-images.sh --run --unattended tools/cts/mali-gles2-tree.txt build/t6-img <outside-the-checkout>/<tree>
 ```
 
+The runner copies two small aarch64 helpers to the board, the kexec loader
+(`KEXEC_ZEPHYR`) and the MMIO reader (`MMIO_RD`). Give them as those
+variables, or let `nanopc-t6.sh` cross-build them with `CROSS_GCC` (default
+`aarch64-linux-gnu-gcc`). When either is missing and the host has no such
+compiler (farm task machines do not), `--run` copies `kexec_zephyr.c` and
+`mmio_rd.c` to the board over ssh, builds them there with the board's gcc,
+copies the binaries to `<out-dir>/helpers` and uses them (a dry run only says
+it would).
+
 The record directory must lie outside the checkout (the runner's rule).
 Attended runs set `T6_HAND=<name>` instead of `--unattended`, as before.
 Unattended, the script gives `nanopc-t6.sh --go` a `T6_HAND` that says
