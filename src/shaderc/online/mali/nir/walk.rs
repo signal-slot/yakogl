@@ -2948,7 +2948,19 @@ pub(super) fn walk<'s>(
     super::super::motion::apply(&mut vs, &mut varyings, moved)?;
     let p = position.ok_or(MaliError::NoPosition)?;
     if nnested != 0 {
-        let outs = position.iter().flatten().chain(point_size.iter()).chain(varyings.iter().flatten().flatten());
+        /* only the lanes this build stores: a varying the fragment shader
+         * does not read is dead at Mesa's link (`remove_dead_varyings`),
+         * its selects with it, and no read at all is the link's constant
+         * walk ([`super::super::vs_constants`]; random.conditionals.combined.15's
+         * `h`, `o + 4.0` or 1.0 by a nested `if`, unread: its `b` is the
+         * fragment shader's constant 1.0) */
+        let stored =
+            |l: usize, c: usize| reads.is_none_or(|r| r.iter().any(|&(rl, m)| usize::from(rl) == l && m >> c & 1 != 0));
+        let lanes = varyings
+            .iter()
+            .enumerate()
+            .flat_map(|(l, v)| v.iter().flatten().enumerate().filter(move |&(c, _)| stored(l, c)).map(|(_, v)| v));
+        let outs = position.iter().flatten().chain(point_size.iter()).chain(lanes);
         for v in outs {
             if let Val::Lane(n, _) | Val::Pair(n, _) = *v {
                 if vs.reads_node(n, |x, _| nested[..nnested].iter().any(|r| (r.0..r.1).contains(&x))) {
