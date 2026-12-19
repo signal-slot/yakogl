@@ -240,6 +240,7 @@ static int case_es3mrt4(void)
 	GLuint prog, fbo = 0, tex[4] = { 0, 0, 0, 0 };
 	GLint maxdb = 0, maxca = 0;
 	uint32_t fail = 0;
+	bool mask_ok = false;
 
 	glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxdb);
 	glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxca);
@@ -338,7 +339,12 @@ static int case_es3mrt4(void)
 
 	/* part 5: the PowerVR register budget */
 	fail |= es3mrt4_pairs(prog, draw_want);
+	/* The fail mask prints before the teardown error check: the mask is what
+	 * says which part failed, and the check used to return -1 on a GL error
+	 * before the line, hiding the mask (reTerminal run 7819eb3e). A teardown
+	 * GL error still fails the case. */
+	mask_ok = expect_int("mrt4 fail mask (0-3 clear, 4-7 draw, 8-11 none slot, 12-14 scissor, 15-23 register budget)", (long)fail, 0);
 	if (!check_gl_error("mrt4 teardown"))
 		return -1;
-	return expect_int("mrt4 fail mask (0-3 clear, 4-7 draw, 8-11 none slot, 12-14 scissor, 15-23 register budget)", (long)fail, 0) ? 0 : -1;
+	return mask_ok ? 0 : -1;
 }
