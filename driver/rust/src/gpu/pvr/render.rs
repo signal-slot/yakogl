@@ -1490,6 +1490,27 @@ fn mc_probe_after_kick(k: &mut YdPvrKm, r: &mut YdPvrRender) {
 
 /// Kick one render (geometry then fragment) with the caller's register
 /// blocks; `fence_out` is the sequence `wait_for` waits on.
+/// Experiment only (feature `test-knobs`, gl_test case 254, issue #29907):
+/// when set, the next geometry command reads its VDM control stream from
+/// [`FAULT_VDM_VA`], a general-heap address no allocation reaches. The
+/// geometry phase faults while the kicks before it still hold parameter
+/// pages: a GPU recovery with a freelist reconstruction, on purpose. Cleared
+/// by the kick that takes it. Never in a product archive
+/// (docs/notes/pvr-test-knobs.md).
+#[cfg(feature = "test-knobs")]
+pub static FAULT_NEXT_GEOM: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// The general heap's base plus 252 GiB: past every mapping this driver
+/// makes (the carveout is at most a few hundred MiB).
+#[cfg(feature = "test-knobs")]
+const FAULT_VDM_VA: u64 = GENERAL_HEAP_BASE + 0x3F_0000_0000;
+
+/// Arm [`FAULT_NEXT_GEOM`] (gl_test case 254).
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn pvr_debug_fault_next_geom() {
+    FAULT_NEXT_GEOM.store(true, core::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_out: &mut u32) -> i32 {
     if r.inited == 0 {
         return -errno::EINVAL;
@@ -1546,6 +1567,17 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         dk[CMDTA3D_SHARED_HWRT_DATA / 4] = hrt_fwaddr;
         dk[4] = kick.geom.vdm_ctrl_stream_base as u32;
         dk[5] = (kick.geom.vdm_ctrl_stream_base >> 32) as u32;
+        #[cfg(feature = "test-knobs")]
+        if FAULT_NEXT_GEOM.swap(false, core::sync::atomic::Ordering::Relaxed) {
+            dk[4] = FAULT_VDM_VA as u32;
+            dk[5] = (FAULT_VDM_VA >> 32) as u32;
+            crate::km_log!(
+                k,
+                Wrn,
+                "render: test knob: the geometry of fence {} reads its control stream from an unmapped address",
+                seq
+            );
+        }
         dk[8] = kick.geom.ppp_ctrl;
         dk[9] = kick.geom.te_psg;
         dk[12] = GEOM_FLAGS_FIRSTKICK | GEOM_FLAGS_LASTKICK;
