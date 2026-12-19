@@ -59,12 +59,15 @@
 //!
 //! # The SLC
 //!
-//! The pages of the PDS and USC heaps are mapped through the GPU's
-//! system-level cache (SLC, [`HEAP_L0`]), as Mesa's pvr maps its code and
-//! data sub-allocators (`pvr_bo.c`, `PVR_BO_ALLOC_FLAG_CPU_MAPPED` only;
+//! The pages of every pool heap (GENERAL, PDS, USC) are mapped through the
+//! GPU's system-level cache (SLC, [`HEAP_L0`]), as Mesa's pvr maps its code
+//! and data sub-allocators (`pvr_bo.c`, `PVR_BO_ALLOC_FLAG_CPU_MAPPED` only;
 //! the srv winsys turns that into `GPU_CACHE_INCOHERENT`, and the DDK sets
 //! `SLC_BYPASS_CTRL_EN` only on memory that is not cached,
-//! `rgxmmuinit.c:1225-1229`). The GENERAL heap still bypasses it.
+//! `rgxmmuinit.c:1225-1229`). What stays around the SLC is what Mesa
+//! allocates `GPU_UNCACHED`: the render-target structures and the
+//! freelists, which the render service maps itself with
+//! [`L0_FLAGS_DATA`](super::mem::L0_FLAGS_DATA).
 //!
 //! The SLC is not coherent with the CPU: a CPU write goes to DRAM and does
 //! not touch a line the GPU holds. What keeps it right is the firmware: it
@@ -73,7 +76,9 @@
 //! (`include/uapi/drm/pvr_drm.h`, `DRM_PVR_BO_BYPASS_DEVICE_CACHE`: "the
 //! device flushes its memory caches after every job, so this is not
 //! normally required for coherency"), and neither Mesa nor the DDK sends an
-//! SLC command around a kick. So no line survives into the next job, and
+//! SLC command around a kick. The flush is also what makes the GPU's own
+//! writes (render targets, read back or scanned out) reach DRAM before the
+//! kick's fence. So no line survives into the next job, and
 //! the rule for the CPU is the one it already keeps: it never writes a line
 //! that a job still in flight may read. Here every block is whole pages,
 //! a freed block is taken back only after the last kick that read it has
@@ -110,18 +115,16 @@
 
 use super::fwif::{GENERAL_HEAP_BASE, PDSCODEDATA_HEAP_BASE, USCCODE_HEAP_BASE};
 use super::km::{km, YdPvrKm};
-use super::mem::{
-    bo_alloc, bo_alloc_top, bo_rollback, bo_top_rollback, round_up, PvrGpuBo, L0_FLAGS_CACHED, L0_FLAGS_DATA, TOP_VA,
-};
+use super::mem::{bo_alloc, bo_alloc_top, bo_rollback, bo_top_rollback, round_up, PvrGpuBo, L0_FLAGS_CACHED, TOP_VA};
 use core::fmt;
 
 /// The heaps the pool serves, in `enum pvr_render_heap` order.
 pub const POOL_HEAPS: usize = 3;
 const HEAP_NAME: [&str; POOL_HEAPS] = ["general", "pds", "usc"];
 const HEAP_BASE: [u64; POOL_HEAPS] = [GENERAL_HEAP_BASE, PDSCODEDATA_HEAP_BASE, USCCODE_HEAP_BASE];
-/// The leaf flags each heap's pages are mapped with: the code heaps through
-/// the SLC, GENERAL around it (the module's "The SLC").
-pub const HEAP_L0: [u64; POOL_HEAPS] = [L0_FLAGS_DATA, L0_FLAGS_CACHED, L0_FLAGS_CACHED];
+/// The leaf flags each heap's pages are mapped with: every heap through the
+/// SLC (the module's "The SLC").
+pub const HEAP_L0: [u64; POOL_HEAPS] = [L0_FLAGS_CACHED; POOL_HEAPS];
 
 /// Table slots per heap. The fast path, not a limit: past it, frees go on
 /// the overflow chain.
