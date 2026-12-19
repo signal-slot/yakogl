@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Decode the PowerVR HWPerf drain's console lines into per-lane tables.
 
-usage: tools/pvr-hwperf/decode.py [--core-mhz MHZ] [LOG]
+usage: tools/pvr-hwperf/decode.py [--core-mhz MHZ] [--open-questions] [LOG]
 
 LOG is a console capture (a file, or stdin when absent or "-"). The lines
 read are the ones hwperf::drain_log prints (driver/rust/src/gpu/pvr/hwperf.rs,
@@ -55,6 +55,30 @@ task's start..finish over all lanes, so two tasks at once count once. It
 prints beside the lane sum, and their difference is the time counted on more
 than one lane. start_ns and end_ns on a kick line (newer logs) are the task's
 start and finish from the drain's first packet; the kick table shows them.
+
+--open-questions adds a block that answers two questions of
+docs/notes/am62p-slow-terrain.md from the kick lines (it needs post_ns,
+start_ns and end_ns; the glmark2 per-frame drains also give ufo_fail):
+
+  Q1: what the firmware does between posting a queued geometry kick and its
+      start. For each ta kick that took at least 500 us from post to start
+      (src=ref) and has a ta kick before it in the same drain, the post on the
+      GPU's clock is S - K (start less post-to-start); the time up to the
+      previous kick's end E is waiting for that kick, and the rest of K is
+      time with the lane free. It prints S - E, both parts and the kick's
+      verdict, then one line "Q1: wait-for-previous|fw-held|mixed|insufficient
+      data ...": wait-for-previous if every kick with data spent most of K
+      waiting for the previous one, fw-held if every one spent most of it
+      with the lane free, mixed if both occur.
+  Q2: why a frame's fence is only met after a re-post. For each glmark2 frame
+      with reposts, the stalled kick is the ta or 3d line with the longest
+      post-to-start, if that is 10 ms or more. One line a frame, "Q2: frame N:
+      cause1|cause2|insufficient data ...", after the stalled seq's ta and 3d
+      lines and those of seq+1..seq+3: cause2 (nothing started until the
+      re-post) if the ta line itself started 10 ms or more after its post,
+      cause1 (geometry ran, the fence was not signalled) if the ta line
+      started sooner and the late one is the 3d line, which is the fence
+      the frame waits for.
 
 The lane table comes from lane totals only, so the max GPU time is not in the
 log: the max column prints "-" and the drain says that no job refs are
@@ -410,6 +434,97 @@ def show_frames(frames, drains, w):
       f" {sum(f['reposts'] for f in frames)} re-posts\n")
 
 
+SLOW_NS = 500_000       # Q1: a queued kick this slow from post to start is looked at
+STALL_NS = 10_000_000   # Q2: a kick this late is the one the re-post freed
+
+
+def q1_rows(drains):
+    """Slow ta kicks with the split of post-to-start into wait for the
+    previous kick and time with the lane free, all in ns and the drain's
+    clock: post = S - K; the previous ta kick's end E; waited = clamp(E - post,
+    0, K); free = K - waited."""
+    rows, slow = [], 0
+    for d in drains:
+        prev = None
+        for k in d.get("kicks", []):
+            if k["lane"] != "ta":
+                continue
+            p, prev = prev, k["end_ns"]
+            K = post_to_start(k)
+            if K is None or K < SLOW_NS:
+                continue
+            slow += 1
+            if k["start_ns"] is None or p is None:
+                continue
+            post = k["start_ns"] - K
+            waited = min(max(p - post, 0), K)
+            rows.append({"seq": k["seq"], "K": K, "s_e": k["start_ns"] - p, "waited": waited,
+                         "free": K - waited, "ufo": k["ufo_fail"],
+                         "v": "wait-for-previous" if waited >= K - waited else "fw-held"})
+    return rows, slow
+
+
+def show_q1(drains, w):
+    rows, slow = q1_rows(drains)
+    w(f"\nopen questions (SLOW {ns_us(SLOW_NS)} us, STALL {ns_us(STALL_NS)} us):\n")
+    w(f"  Q1 per slow ta kick: {'seq':>6} {'post_to_start_us':>17} {'S_minus_prev_E_us':>18}"
+      f" {'waited_prev_us':>15} {'lane_free_us':>13} {'ufo_fail':>8} verdict\n")
+    for r in rows:
+        w(f"  {'':<20}{r['seq']:>6} {ns_us(r['K']):>17} {sns_us(r['s_e']):>18} {ns_us(r['waited']):>15}"
+          f" {ns_us(r['free']):>13} {'-' if r['ufo'] is None else r['ufo']:>8} {r['v']}\n")
+    kinds = {r["v"] for r in rows}
+    verdict = "mixed" if len(kinds) == 2 else (kinds.pop() if kinds else "insufficient data")
+    if rows:
+        tw, tf = sum(r["waited"] for r in rows), sum(r["free"] for r in rows)
+        w(f"Q1: {verdict}: {len(rows)} of {slow} slow ta kicks have a previous ta kick and a span;"
+          f" waiting for the previous {ns_us(tw)} us, lane free {ns_us(tf)} us\n")
+    else:
+        w(f"Q1: {verdict}: {slow} slow ta kicks, none with a previous ta kick in its drain and"
+          " post_ns, start_ns and end_ns\n")
+
+
+def q2_frame(f):
+    """(verdict, text) for one glmark2 frame with a re-post."""
+    kicks = [k for d in f["drains"] for k in d.get("kicks", [])]
+    lines = [(k, post_to_start(k)) for k in kicks]
+    lines = [(k, p) for k, p in lines if p is not None and k["lane"] in ("ta", "3d")]
+    if not lines:
+        return "insufficient data", "no ta or 3d kick line with a post time in the frame's drain"
+    stall, K = max(lines, key=lambda kp: kp[1])
+    if K < STALL_NS:
+        return ("insufficient data", f"longest post-to-start {ns_us(K)} us (seq {stall['seq']}"
+                f" {stall['lane']}) is under {ns_us(STALL_NS)} us; the stalled kick is not in the drain")
+    seq = stall["seq"]
+    near = [k for k in kicks if seq <= k["seq"] <= seq + 3 and k["lane"] in ("ta", "3d")]
+    ta = next((k for k in near if k["seq"] == seq and k["lane"] == "ta"), None)
+    desc = "; ".join(
+        f"seq {k['seq']} {k['lane']} post-to-start "
+        f"{'-' if post_to_start(k) is None else ns_us(post_to_start(k))} us"
+        f" start {'-' if k['start_ns'] is None else ns_us(k['start_ns'])} us"
+        f" end {'-' if k['end_ns'] is None else ns_us(k['end_ns'])} us"
+        f" ufo_fail {'-' if k['ufo_fail'] is None else k['ufo_fail']}"
+        for k in near)
+    tap = post_to_start(ta) if ta else None
+    if tap is None:
+        return "insufficient data", f"re-posted seq {seq} has no ta line with a post time: {desc}"
+    if tap >= STALL_NS:
+        return "cause2", f"nothing started until the re-post (seq {seq} geometry started {ns_us(tap)} us after its post): {desc}"
+    if ta["start_ns"] is None or ta["end_ns"] is None:
+        return "insufficient data", f"seq {seq} ta line has no start_ns or end_ns: {desc}"
+    if stall["lane"] == "3d":
+        return "cause1", f"geometry ran at once (seq {seq} {ns_us(tap)} us) and the later fence was not met: {desc}"
+    return "insufficient data", f"{desc}"
+
+
+def show_q2(frames, w):
+    rep = [f for f in frames if f["reposts"]]
+    if not rep:
+        w("Q2: insufficient data: no glmark2 frame with a re-post in the log\n")
+    for f in rep:
+        v, text = q2_frame(f)
+        w(f"Q2: frame {f['frame']}: {v}: {text}\n")
+
+
 def mean_us(vals):
     return ns_us(round(Fraction(sum(vals), len(vals))))
 
@@ -479,7 +594,7 @@ def show_per_kick(kicks, w):
         w(f"  note: {twice} kick lines repeat a seq and lane already seen; the first is used\n")
 
 
-def show(drains, warns, hz, out, frames=()):
+def show(drains, warns, hz, out, frames=(), open_q=False):
     w = out.write
     w(f"core clock {mhz(hz)} MHz (--core-mhz); 1 tick = {CLOCKS_PER_TICK} clocks\n")
     for i, d in enumerate(drains, 1):
@@ -550,6 +665,9 @@ def show(drains, warns, hz, out, frames=()):
         w("\nno pvr-hwperf drain lines in the log\n")
     if frames:
         show_frames(frames, drains, w)
+    if open_q:
+        show_q1(drains, w)
+        show_q2(frames, w)
     for m in warns:
         w(f"warning: {m}\n")
 
@@ -559,6 +677,8 @@ def main(argv=None):
     ap.add_argument("log", nargs="?", default="-", help="console log (default stdin)")
     ap.add_argument("--core-mhz", type=Fraction, default=Fraction(800),
                     help="GPU core clock in MHz (default 800)")
+    ap.add_argument("--open-questions", action="store_true",
+                    help="add the Q1 (post-to-start gap) and Q2 (re-posted frame) verdict block")
     a = ap.parse_args(argv)
     hz = round(a.core_mhz * 1_000_000)
     if hz <= 0:
@@ -570,7 +690,7 @@ def main(argv=None):
             lines = fh.read().splitlines()
     frames = []
     drains, warns = read(lines, frames)
-    show(drains, warns, hz, sys.stdout, frames)
+    show(drains, warns, hz, sys.stdout, frames, a.open_questions)
     return 0 if drains else 1
 
 
