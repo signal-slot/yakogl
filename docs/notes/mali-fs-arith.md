@@ -341,3 +341,74 @@ terrain fs `1637` is then past this refusal and meets refusal 3 of 5.1:
 (1536, `nir/nodes.rs` `push_node`), rule 6 of 5.3. The test pins that
 when the glmark2 corpus is at hand. Rules 4 to 7 of 5.3 remain, rule 6
 first.
+
+### 5.8 The node table (terrain-1637-nodes, rule 6)
+
+Measured on main b3d5a3c08 with the walk's table dumped when it filled
+(local instrumentation, never committed), then with the cap lifted
+locally to see the whole walk.
+
+**Where the nodes go.** The walk fills all 1536 slots with live nodes
+(none of them a slot `Nir::leave` freed); the whole fragment walk of
+1637 needs 1805:
+
+| Nodes | At the cap (1536) | Whole walk (1805) |
+|---|---|---|
+| fp16 one-lane `fadd` | 347 | 396 |
+| fp16 one-lane `fmul` | 277 | 360 |
+| fp16 one-lane `fneg` | 177 | 213 |
+| fp16 one-lane `ffma` | 109 | 136 |
+| fp16 one-lane `ffloor` | 84 | 104 |
+| fp16 `f2f16` (the helper's narrowings) | 44 | 48 |
+| fp16 `fabs`, `b2f`, `fcmp ge`, `fcmp lt` | 27, 24, 24, 24 | 36, 28, 28, 28 |
+| fp16 `fclamp(0, inf)`, `fmax`, `fmin` | 12, 12, 12 | 16, 12, 12 |
+| fp32 helper: `fmul`, `f2f32`, `fadd`, `ffloor`, `ffma`, `fneg` | 135, 48, 44, 44, 44, 44 | 144, 48 each |
+| the varying and three uniform loads | 4 | 4 |
+
+Every node is one lane (width 1): 1417 of the 1805 are fp16 lanes of
+scalarised operations, 384 the fp32 helper's (`mod289`/`permute`, 4
+octaves). No node is two equal lanes of one operation: a pair is only
+made after the walk, by the pair graph (`vectorise.rs`, `mates.rs`), as
+Mesa makes it (`nir_lower_alu_to_scalar`, then `nir_opt_vectorize`). A
+paired form in the walk would share at most one node of each fp16 lane
+pair, about 700 of the 1417 (an upper bound: the `z`/`w` lanes left alone
+and the lanes the octaves read apart would not pair), and the 213 `fneg`
+lanes are source modifiers in Mesa's program, not instructions. Keeping
+pairs as one node would move the pairing from after the walk into it, in
+front of every rule that reads a lane (mates, the pair graph, the colour
+routes): a redesign of the fp16 walk, not of the table.
+
+**What the cap costs.** The table and every per-node table of the walk
+are in the scratch arena (`Nir::new`), so the node count does not reach
+the stack through them. What did reach it were three bitsets of
+`MAX_NODES` bits inside the `Nir` struct (`member_f16`, `member_mat`,
+`medium32`), which travel with every by-value `Nir` and `Fs` through the
+frames of a compile. The deepest pair of tests/mali_locals.rs's survey
+(deqp_loops2_vs_do_dyn_conditional_continue, a vertex shader's loop):
+
+| Build | Deepest stack | terrain fs 1637's compile and link |
+|---|---|---|
+| main b3d5a3c08, cap 1536 | 247960 B (242 KiB, over the 240 KiB bound) | 219 KiB (stops at the table) |
+| cap 2048, bitsets inline | 249560 B (+1600 B) | 231 KiB |
+| cap 2048, bitsets in the scratch arena | 244536 B (238 KiB; 239 KiB with `mali-shader-nir`) | 228 KiB (walks to the end) |
+
+**The fix.** The three bitsets are scratch slices beside the node table
+(`nir/state.rs`), and the cap is sized from the measurement: 2048, which
+holds 1637's 1805 nodes with 243 to spare for the rules still to come
+(how many lanes rules 4, 5 and 7 add is not measured). The deepest stack falls below the bound again. The
+passes' own `[_; MAX_NODES]` tables on the stack still grow with the cap
+(`nir_fs`: `pairs.rs` `mate`/`apart`, `mates.rs`, `coords16.rs`,
+`coord_chain.rs`, `passes.rs`, `lane_tree.rs`, `vector16.rs`,
+`fs_rules.rs`, `Fs::live`/`int_hi`; `motion.rs` `Dom`; `nir/`
+`queries.rs`, `ffract16.rs`, `chain16.rs`, `narrowings.rs`); none of
+them is on the deepest path, which the survey checks. `MaliError::
+TooManyValues`' text keeps "1536 instructions", the board logs' key.
+
+**Past the table.** 1637 walks to its end and meets rule 4: the pair
+graph's last operand arm (`nir_fs/vectorise.rs`, `ColourForm`, "a
+gl_FragColor lane other than the varying's own lane") refuses a pair of
+two `fclamp(0, inf)` lanes over two `fadd` lanes, the `max(K -
+vec4(dots), 0.0)` of an octave (gm2_terrarith_6). The test is
+`tests/mali_gm2_terrain_nodes.rs`: it pins that refusal when the corpus
+is at hand, and holds four mediump shapes of 1536 to 2048 nodes, which the
+table refused before, as past the walk.
