@@ -453,7 +453,8 @@ pub const ROWS: [(Row, &str); 105] = [
     (row(Alu::Ffloor, 16, 2), "nir_op_ffloor of two 16-bit lanes: FROUND.v2f16.rtn"),
     /* two lanes of a vector `ceil` that `nir_opt_vectorize` paired
      * (tools/mali/testdata/deqp_fclres_ceil_vec4_mp: `FROUND.v2f16.rtp r0,
-     * r0^.h10`) */
+     * r0^.h10`); a mediump vertex `ceil` of a vector (tools/mali/testdata/
+     * deqp_c1_vceil_mediump_vec4: `FROUND.v2f16.rtp r1, r1^`) */
     (row(Alu::Fceil, 16, 2), "nir_op_fceil of two 16-bit lanes: FROUND.v2f16.rtp"),
     /* a colour lane paired with a constant (tools/mali/testdata/texmore_2:
      * `FMA.v2f16 r1, r3^.h00, 0x38000000.h11, r1^.h00`) */

@@ -83,6 +83,10 @@ const LOWERED: &[&str] = &[
     "op_common_max_vs_highp",
     "op_common_min_vs_highp",
     "op_common_sign_vs_highp",
+    /* plan #494 fix-c1-vceil16: mediump vertex `ceil`, Mesa's
+     * `FROUND.v2f16.rtp` (nir/ceilsign16.rs `vs_ceil16`,
+     * tests/mali_c1_vceil.rs) */
+    "op_common_ceil_vs_mediump",
     /* plan #494 fix-c1-vminmax: mediump vertex `min`, `max`, `clamp` of two
      * computed scalars, Mesa's `FMAX.v2f16` / `FMIN.v2f16` of the narrowed
      * halves (nir/div_clamp.rs `vs_minmax16`, tests/mali_c1_vminmax.rs) */
@@ -505,7 +509,6 @@ fn op_common_ceil_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_common_ceil_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_common_ceil_vs_mediump");
 }
