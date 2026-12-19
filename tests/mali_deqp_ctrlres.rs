@@ -42,7 +42,13 @@ mod mali_ref;
 /// `vs_side_over_limit` and `vs_peep_allfeat_10` (ctrl-vs-peephole64):
 /// a vertex `if` side of more than the GL front end's 8 operations is
 /// flattened under bifrost's limit of 64, its compare at the first select.
-const LOWERED: &[&str] = &["vs_nested_long", "fs_ivec_uniform_eq", "vs_side_over_limit", "vs_peep_allfeat_10"];
+///
+/// `vs_nested_bool` (plan #494 ctrl-vs-nested): the else-if ladder `if (c)
+/// .. else if (x) v = y;` whose then side leaves `v` as it was is Mesa's
+/// collapsed `if (x && !c)`, one select per lane on the `iand` of the masks
+/// (nir/ifs.rs `vs_collapse`).
+const LOWERED: &[&str] =
+    &["vs_nested_long", "fs_ivec_uniform_eq", "vs_side_over_limit", "vs_peep_allfeat_10", "vs_nested_bool"];
 
 /// The references that compile with other words than Mesa's.
 /// `vs_peep_cond_96`: compiles at main as well, its flattened `if` equal;
@@ -144,14 +150,16 @@ fn fs_struct_nested_select() {
     mali_ref::assert_matches("deqp_ctrlres_fs_struct_nested_select");
 }
 
-/// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.6` (CT1 step 4; refused at `nir.rs:6220`).
+/// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.6` (CT1 step 4;
+/// the collapsed else-if ladder, nir/ifs.rs `vs_collapse`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs_nested_bool() {
     mali_ref::assert_matches("deqp_ctrlres_vs_nested_bool");
 }
 
-/// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.79` (CT1 step 4; refused at `nir.rs:6220`).
+/// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.79` (CT1 step 4):
+/// its ladder collapses, then its varying lanes 1 and 3 hold one select,
+/// which Mesa stores twice (refused as `VaryingDuplicate`).
 #[test]
 #[ignore = "refused as a gap; checked by contract"]
 fn vs_nested_int_bool() {
