@@ -44,6 +44,14 @@
 //!   (`normalize(v_light)`): "a varying read both as a texture coordinate
 //!   and in the colour's arithmetic is not lowered yet".
 //!
+//! `real_height_program_links_and_draws` links glmark2's own bump height pair
+//! (vertex shader 270a, fragment shader 77c5, read from the glmark2 corpus,
+//! GPL-3.0 text that is never committed: `build/glmark2-host/shaders/` or
+//! `GLMARK2_CORPUS`; with none the test prints a SKIP line, and a named
+//! directory without the files fails). It sets the scene up as glmark2 does
+//! (a height map on unit 0, the `HeightMap` sampler, the two matrices,
+//! position, texcoord, normal and tangent arrays) and draws one frame.
+//!
 //! Not yet a tools/check.sh row (a later check-rows item adds it).
 //!
 //! ```text
@@ -67,7 +75,7 @@ use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
-use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
+use yakogl::gl::vertex::{glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::mali::backend::{mali_draw, yakogl_backend_mali};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::util::ENODEV;
@@ -547,4 +555,90 @@ fn high_poly_links_and_draws() {
     assert_eq!(s.num_textures, 0);
     assert_eq!(s.mali, -ENODEV, "the Mali takes the draw");
     finish(fbo, tex, &[]);
+}
+
+/// The corpus file of `stage` (`vert` or `frag`) whose name carries `hash`.
+fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
+    let named = std::env::var_os("GLMARK2_CORPUS");
+    let dir = match &named {
+        Some(d) => std::path::PathBuf::from(d),
+        None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
+    };
+    let suffix = format!(".{stage}.glsl");
+    let found = std::fs::read_dir(&dir).ok().and_then(|rd| {
+        rd.flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.starts_with(&format!("bump-{hash}")) && n.ends_with(&suffix))
+    });
+    match found {
+        Some(f) => Some(std::fs::read_to_string(dir.join(f)).expect("a corpus shader")),
+        None => {
+            assert!(named.is_none(), "GLMARK2_CORPUS={} has no bump-{hash}*{suffix}", dir.display());
+            None
+        }
+    }
+}
+
+#[test]
+fn real_height_program_links_and_draws() {
+    let (Some(vs), Some(fs)) = (corpus_shader("vert", "270a"), corpus_shader("frag", "77c5")) else {
+        eprintln!("SKIP real_height_program_links_and_draws: no glmark2 corpus (tools/hostharness/glmark2/run.sh)");
+        return;
+    };
+    let _g = context();
+    let (fbo, tex) = target(8, 8);
+    // glmark2 links first and asks for the attribute locations afterwards.
+    let (v, f) = (shader(GL_VERTEX_SHADER, &vs), shader(GL_FRAGMENT_SHADER, &fs));
+    // SAFETY: plain GL calls; the names are NUL-terminated.
+    let (p, a) = unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "the real bump height program links");
+        glUseProgram(p);
+        let a = [c"position", c"texcoord", c"normal", c"tangent"].map(|n| glGetAttribLocation(p, n.as_ptr()));
+        (p, a)
+    };
+    assert!(a.iter().all(|l| *l >= 0), "all four attributes resolve: {a:?}");
+    assert!(a.iter().enumerate().all(|(i, l)| a.iter().skip(i + 1).all(|m| m != l)), "distinct locations: {a:?}");
+    let (mvp, nm, hm) = (loc(p, c"ModelViewProjectionMatrix"), loc(p, c"NormalMatrix"), loc(p, c"HeightMap"));
+    assert!(mvp >= 0 && nm >= 0 && hm >= 0, "uniforms resolve: {mvp} {nm} {hm}");
+
+    #[rustfmt::skip]
+    let ramp = [0, 0, 0, 255, 255, 0, 0, 255,
+                0, 0, 0, 255, 255, 0, 0, 255];
+    let h = texture(GL_TEXTURE0, &ramp);
+    let ident: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let tangent: Vec<f32> = [1.0, 0.0, 0.0].repeat(6);
+    // SAFETY: the uniforms belong to the program in use; the arrays outlive the draw.
+    unsafe {
+        glUniform1i(hm, 0);
+        glUniformMatrix4fv(mvp, 1, 0, ident.as_ptr());
+        glUniformMatrix4fv(nm, 1, 0, ident.as_ptr());
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        let arrays: [(GLint, GLint, *const f32); 4] =
+            [(a[0], 3, POS.as_ptr()), (a[1], 2, UV.as_ptr()), (a[2], 3, NRM.as_ptr()), (a[3], 3, tangent.as_ptr())];
+        for (l, n, d) in arrays {
+            glVertexAttribPointer(l as GLuint, n, GL_FLOAT, 0, 0, d.cast());
+            glEnableVertexAttribArray(l as GLuint);
+        }
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glFinish();
+    }
+    assert_eq!(err(), GL_NO_ERROR, "the draw raises no GL error");
+    let s = SEEN.lock().unwrap().last().expect("the draw reached the back end").clone();
+    assert_eq!(s.num_textures, 1, "the height map is the one texture");
+    assert_eq!((s.tex[0].0, s.tex[0].1, s.tex[0].2, s.tex[0].3), (0, 2, 2, 0), "unit 0, 2x2, complete");
+    assert_eq!(s.mali, -ENODEV, "the Mali takes the draw");
+    // SAFETY: the attributes were enabled above.
+    unsafe {
+        for l in a {
+            glDisableVertexAttribArray(l as GLuint);
+        }
+    }
+    finish(fbo, tex, &[h]);
 }
