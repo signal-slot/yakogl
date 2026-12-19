@@ -23,7 +23,9 @@ $IMX8MP_OUT/x2/, and names the slice after --out when that is `<YYYY-MM[-DD]>-im
 of the commit and rows (the X2 campaign's `2026-11-imx8mp-gles3-x2-<hash8>-rowsAA-BB`), or
 `<YYYY-MM-DD>-x2-gles3-<hash8>-rowsAA-BB` (the name `slices.py check` holds an X2 slice to from 2026-12-07; the date
 is the name's). With that last name --out also gets a slice.txt (board=x2, set=gles3, the commit, the name's date,
-result=cases, listed=notpass); with results.tsv beside it, `slices.py cases` then builds cases.tsv. The older forms
+result=cases, listed=notpass), and with --campaign (or IMX8MP_BOARD=x2 in the environment, which then requires that
+name for --out) the campaign slice itself takes that name and board=x2, set=gles3, listed=all, its scope= saying
+Armadillo-X2 (the form `slices.py families --board x2 --set gles3` reads); with results.tsv beside it, `slices.py cases` then builds cases.tsv. The older forms
 write no slice.txt. A Verdin slice's README is byte for byte what it was before.
 --run-date is the day the session ran when it is not the slice's --date (the campaign's slice names keep
 2026-11-16, docs/es3/board-recipe-imx8mp.md): it goes into the "Run ..." lines, --date stays in the name. Page lines (`e<NN>-p<k>`) are counted per
@@ -310,8 +312,18 @@ C_RESULT = re.compile(r'^deqp: (\w+) (dEQP-\S+)\s*$')
 C_SUMMARY = re.compile(r'^deqp: summary: (\d+) cases begun, (\d+) with a result, (\d+) without')
 
 
-def campaign_name(date, h8, rw):
+def campaign_name(date, h8, rw, new=False):
+    """the campaign slice's name: `<date>-x2-gles3-<hash8>-rowsAA-BB` (new: board=x2, the form slices.py families
+    reads with --board x2) or the older `<date>-imx8mp-gles3-x2-<hash8>-rowsAA[-BB]`"""
+    if new:
+        return '%s-x2-gles3-%s-%s' % (date, h8, rw.tag())
     return '%s-imx8mp-gles3-x2-%s-%s' % (date, h8, rw.tag(True))
+
+
+def campaign_new(a, h8, rw):
+    """True when the campaign slice takes the X2 name: --out already ends in it, or IMX8MP_BOARD=x2 is set
+    (the session's own variable, docs/es3/board-recipe-imx8mp.md)"""
+    return bool(x2_new_name(a, h8, rw)) or os.environ.get('IMX8MP_BOARD') == 'x2'
 
 
 def read_console(path):
@@ -420,13 +432,13 @@ def campaign_cases(want, records, results_path, table_path, mustpass_path):
     return out, probs
 
 
-def campaign_files(a, name, rw, cases, h8):
+def campaign_files(a, name, rw, cases, h8, new=False):
     """{file name: text} of slice.txt, cases.tsv, the count table and rows.md with their sidecars"""
     lic = ('# SPDX-License-Identifier: Apache-2.0', '# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.')
     span, ent = rw.text(), rw.ent()
     st = list(lic) + [
         '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")' % name,
-        'board=imx8mp', 'set=gles3', 'commit=%s' % a.commit, 'date=%s' % a.date, 'result=cases', 'listed=all',
+        'board=%s' % ('x2' if new else 'imx8mp'), 'set=gles3', 'commit=%s' % a.commit, 'date=%s' % a.date, 'result=cases', 'listed=all',
         'scope=%s of tools/cts/imx8mp-gles3-tree.txt (%s), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)'
         % (span, ent)]
     ct = list(lic) + ['# %s: one line per case, from each entry\'s console (deqp: <Status> <case>) checked against '
@@ -638,7 +650,7 @@ def build(a):
         o += [X2_NOT_VERDIN, '',
               'Run %s, %s: the slice' % (a.run_date or a.date, X2_MEASURED),
               '`%s`, %s of `tools/cts/imx8mp-gles3-tree.txt` (%s, counted from 0 as the'
-              % (campaign_name(a.date, h8, rw) if a.campaign else x2_name(a, h8, rw), span, ent),
+              % (campaign_name(a.date, h8, rw, campaign_new(a, h8, rw)) if a.campaign else x2_name(a, h8, rw), span, ent),
               'selector does), one crash-route kexec per entry, from the campaign commit above. The Toradex Verdin iMX8M',
               'Plus is off the farm; by the owner\'s decision of 2026-11-27 these kexec-dev runs (board.sh\'s `DEV`, "never',
               'a row") are rows of this campaign. The procedure is `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3',
@@ -709,7 +721,8 @@ def campaign_prepare(a):
     if miss:
         raise Refuse('--campaign needs %s' % ' and '.join(miss))
     rw = parse_rows(a.rows)
-    name = campaign_name(a.date, a.commit[:8], rw)
+    new = campaign_new(a, a.commit[:8], rw)
+    name = campaign_name(a.date, a.commit[:8], rw, new)
     if os.path.basename(os.path.normpath(a.out)) != name:
         raise Refuse('--campaign: --out must end in the slice name %s' % name)
     if os.path.exists(os.path.join(a.out, 'results.tsv')):
@@ -719,13 +732,13 @@ def campaign_prepare(a):
     if probs:
         raise Refuse('--campaign: the consoles do not make a complete slice (rerun the entry with the console, or '
                      'leave it to a later slice):\n  ' + '\n  '.join(probs))
-    return name, rw, cases
+    return name, rw, cases, new
 
 
 def campaign_write(a, camp, readme, metas):
     """stage every file of the slice under --out, check it (redact, slices.py check), then move it in"""
-    name, rw, cases = camp
-    files = campaign_files(a, name, rw, scrub_details(cases, a.out), a.commit[:8])
+    name, rw, cases, new = camp
+    files = campaign_files(a, name, rw, scrub_details(cases, a.out), a.commit[:8], new)
     files['README.md'] = readme
     for e, t in metas.items():
         files['e%02d.meta.txt' % e] = t

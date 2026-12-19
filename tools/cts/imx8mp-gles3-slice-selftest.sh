@@ -539,8 +539,8 @@ crun "$cg/r/$cname" --results "$tmp/dash.tsv" > /dev/null 2> "$tmp/e.txt"
 [ $? = 2 ] && grep -q 'e52: no usable record' "$tmp/e.txt" && [ ! -e "$cg/r/$cname/slice.txt" ] \
 	&& ok "campaign: an entry without a usable record refused" || bad "campaign: dash row: $(cat "$tmp/e.txt")"
 rm -rf "$cg/r"
-crun "$cg/r/2026-12-10-x2-gles3-$c8-rows53-54" > /dev/null 2> "$tmp/e.txt"
-[ $? = 2 ] && grep -qF "must end in the slice name $cname" "$tmp/e.txt" && [ ! -e "$cg/r/2026-12-10-x2-gles3-$c8-rows53-54/README.md" ] \
+crun "$cg/r/2026-12-10-x2-gles3-$c8-rows53-55" > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -qF "must end in the slice name $cname" "$tmp/e.txt" && [ ! -e "$cg/r/2026-12-10-x2-gles3-$c8-rows53-55/README.md" ] \
 	&& ok "campaign: another --out name refused" || bad "campaign: --out name: $(cat "$tmp/e.txt")"
 rm -rf "$cg/r"
 mkdir -p "$cg/r/$cname"

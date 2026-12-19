@@ -80,3 +80,10 @@ run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test-ssh
 # split, resets) on slice excerpts; arms of different sha8 are refused.
 row: tools   am62p-wait-ab-verdict-selftest.sh (AM62P glmark2 wait arms: frame ms, re-posts, pictures, refusals)
 run: selftest_row tools/cts/am62p-wait-ab-verdict-selftest.sh
+
+# imx8mp-gles3-slice.py --campaign in its Armadillo-X2 name form
+# (<date>-x2-gles3-<sha8>-rows<a>-<b>): a synthetic run written with
+# IMX8MP_BOARD=x2 carries board=x2, set=gles3, listed=all and 'Armadillo-X2',
+# passes slices.py check and is read by slices.py families. No case count.
+row: tools   selftest_imx8mp_gles3_slice.sh (an X2 GLES3 slice from a synthetic run: board=x2, set=gles3, listed=all)
+run: selftest_row tools/cts/selftest_imx8mp_gles3_slice.sh
