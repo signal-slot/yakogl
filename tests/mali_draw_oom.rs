@@ -408,8 +408,10 @@ const COMPILER_REFUSED: &[&str] = &[
     // vertex uniform: they draw since)
     // two varying lanes of equal value
     "conditionals_varying_one_path",
-    // a varying lane computed from no attribute
-    "conditionals_attribute_select",
+    // (`conditionals_attribute_select` was refused as "a varying lane
+    // computed from no attribute" until plan #543 varyconst made a lane
+    // both sides of an `if` of an attribute store as one constant an
+    // interpolated one, tests/mali_deqp_varyconst.rs: it draws since)
     // (`random_declared_not_written` was refused as "a varying lane left
     // unwritten" until nir::fill gave each lane its own word and the vertex
     // shader stored in word order (Mesa's fs_assign_slot_groups): its
