@@ -29,7 +29,12 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_vredchain
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row) the lane compared with itself compiles
+//! (`a_self_compare_stays_refused`).
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -106,12 +111,34 @@ fn the_other_random_programs_match_mesa() {
 }
 
 /// A bvec reduction and a lane compared with itself stay refused: they
-/// are not this chain's (item fix-c1-vredbool, struct locals).
+/// are not this chain's (item fix-c1-vredbool, struct locals). The shader
+/// NIR path compiles the self compare as Mesa does, each lane's
+/// `feq a, a` (false for a NaN) and their `iand`: three
+/// `FCMP_*.f32.eq` in the varying program. Its words were byte-equal to a
+/// drm-shim draw of the pair (`tools/mali/deqp_ref.sh --instrument shim`)
+/// at plan #557 snir-fail-fsform; no reference of it is committed.
 #[test]
 fn a_self_compare_stays_refused() {
     let vs = "attribute highp vec4 a_position;\nattribute highp vec4 a_in0;\nvarying mediump vec4 v_color;\n\
               void main()\n{\n    gl_Position = a_position;\n    highp vec3 a = a_in0.zxy;\n    bool res = a == a;\n\
               mediump vec4 color = vec4(0.0, 0.0, 0.0, 1.0);\n    color.x = float(res);\n    v_color = color;\n}\n";
     let fs = "varying mediump vec4 v_color;\nvoid main()\n{\n    gl_FragColor = v_color;\n}\n";
-    assert!(mali_ref::compile_pair(vs, fs).is_err());
+    let pair = mali_ref::compile_pair(vs, fs);
+    if cfg!(feature = "mali-shader-nir") {
+        let pair = pair.unwrap_or_else(|e| panic!("refused: {e}"));
+        let fcmp = pair
+            .vs
+            .code
+            .iter()
+            .filter(|&&w| {
+                let mut s = String::new();
+                yakogl::shaderc::online::mali::isa::describe_word(w, &mut s).is_ok()
+                    && s.starts_with("FCMP_")
+                    && s.contains(".f32.eq")
+            })
+            .count();
+        assert_eq!(fcmp, 3, "one compare per lane");
+    } else {
+        assert!(pair.is_err());
+    }
 }
