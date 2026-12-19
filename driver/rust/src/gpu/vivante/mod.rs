@@ -46,6 +46,12 @@
 
 pub mod cmd;
 pub mod cmdbuf;
+/// The STM32MP257F part's PPU flop-reset job: yakogl-core's pure builder
+/// (`src/core/gpu/vivante/flop_reset.rs`), compiled here from the same file
+/// because this crate depends on no other ([`cmdbuf::ring_init_with`] runs
+/// it under [`hw::HwOptions::flop_reset`]).
+#[path = "../../../../../src/core/gpu/vivante/flop_reset.rs"]
+pub mod flop_reset;
 pub mod hw;
 pub mod irq;
 pub mod mmu;
@@ -79,6 +85,19 @@ pub const STLB_COUNT: u32 = 64;
 pub const OFF_RING: usize = 0x04_4000;
 pub const RING_SIZE: usize = 0x01_0000;
 pub const OFF_POOL: usize = 0x06_0000;
+/// The flop-reset job's input, output and shader buffers
+/// ([`flop_reset::TOTAL_BYTES`], each at a [`flop_reset::BUFFER_ALIGN`]
+/// boundary), in the gap the fixed layout leaves between the ring and the
+/// pool (`gc_internal.h` uses nothing there), so no pool allocation and no
+/// C change is needed. Written only with [`hw::HwOptions::flop_reset`] on.
+pub const OFF_FLOP_RESET: usize = 0x05_4000;
+const _: () = {
+    assert!(OFF_RING + RING_SIZE <= OFF_FLOP_RESET);
+    assert!(OFF_FLOP_RESET + flop_reset::TOTAL_BYTES <= OFF_POOL);
+    assert!(OFF_FLOP_RESET.is_multiple_of(flop_reset::BUFFER_ALIGN));
+    assert!(flop_reset::INPUT_BYTES.is_multiple_of(flop_reset::BUFFER_ALIGN));
+    assert!(flop_reset::OUTPUT_BYTES.is_multiple_of(flop_reset::BUFFER_ALIGN));
+};
 /// The window `gc_render_map_phys()` hands VAs from.
 pub const IMPORT_VA_BASE: u32 = 0x1000_0000;
 /// Event ids: 30 (INTR_ACKNOWLEDGE bits 29:0; 30 and 31 are the errors).
