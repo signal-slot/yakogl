@@ -83,6 +83,10 @@ const LOWERED: &[&str] = &[
      * one load in two words, split into one `ffma` per lane and their
      * `vec2` (nir_fs/fo_fmab.rs `lanes_apart`). */
     "mbf_mix_vec3",
+    /* Plan #494 fix-c1-fobasic (c1 F-FO-MA): a colour word of a lane beside
+     * a constant plus a constant pair whose high half is -0.0, the lane's
+     * sum alone beside the constant (nir_fs/fo_basic.rs `lane_sum`). */
+    "ma_inter_95",
 ];
 
 /// The references measured to differ from Mesa with the gate open, which
@@ -90,7 +94,6 @@ const LOWERED: &[&str] = &[
 /// it own them (FO2 and later, docs/notes/mali-fsopform-lowering.md). A
 /// step that lowers one moves it to [`LOWERED`].
 const STAYS_REFUSED: &[&str] = &[
-    "ma_inter_95",
     "ma_rnd_swz0",
     "mafma_rnd_exp9",
     "maob_rnd_cond40",
@@ -251,10 +254,10 @@ fn ma_inter_25() {
 }
 
 /// `fragment_ops.interaction.basic_shader.95`: `c - vec4(-2, b, -2, a)`:
-/// production `Mk@AddA`; with the gate off 10 words against Mesa's 9. Shape
-/// MA, step FO2 (`nir_fs.rs:15454`).
+/// production `Mk@AddA`, the `vec2(c.z, 1.0) + vec2(2.0, -0.0)` of the
+/// link drawn as Mesa's one-lane sum beside 1.0 (plan #494
+/// fix-c1-fobasic, nir_fs/fo_basic.rs). Shape MA.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ma_inter_95() {
     assert_matches("ma_inter_95");
 }
