@@ -78,9 +78,11 @@ fn write(m: &Module<'_>, s: &[ir::Src; 3]) -> Option<Write> {
 /// front end's selects come element 0 first, lane by lane, so the first one
 /// walked builds every element's every lane in Mesa's order, on the
 /// elements' values in the walk's locals (no element's store comes
-/// between), and the later ones are those nodes again (CSE'd). `lt2` is
-/// made before `lt3`: the back end's schedule then puts `lt3`'s
-/// `ICMP_OR` first, as Mesa's. `c` is the select's compare of lane `l`
+/// between), and the later ones are those nodes again (CSE'd). `lt3` is
+/// made before `lt2`: the tree is made at CSO creation (pan_shader.c:568),
+/// before the postprocess `nir_opt_move` run ([`vs_move_postprocess`]),
+/// and after that run and [`move_all`] the back end's schedule puts
+/// `lt3`'s `ICMP_OR` first, as Mesa's. `c` is the select's compare of lane `l`
 /// (the front end's `ieq(i, k)`), `t` and `e` its value and old value per
 /// lane as the walk has them, `lanes` its width. None for any other select
 /// (a vector's lane, an array of another length, a 16-bit arm), which keeps
@@ -144,8 +146,8 @@ pub(super) fn vs_index_tree(
         }
         Ok(())
     };
-    let lt2 = lt(vs, 2)?;
     let lt3 = lt(vs, 3)?;
+    let lt2 = lt(vs, 2)?;
     let c3 = vs.alu(Alu::Ior, lt2, lt3, u)?;
     each(vs, 3, c3, true)?;
     let n2 = vs.alu(Alu::Inot, lt2, u, u)?;
