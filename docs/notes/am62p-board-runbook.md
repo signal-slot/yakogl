@@ -357,6 +357,40 @@ not a new build. For a glmark2 image (only once the glmark2 calls exist) do the
 same with `GM` and `-DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y`. Keep `-DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF_BUF_KB=1024` the
 default; a larger one risks the "does not fit" refusal.
 
+**A GM image that drains around one scene, or sets the re-ring knob.** The
+glmark2 sample has two options of its own, both off by default
+(`driver/samples/zephyr/glmark2/Kconfig`, `src/gm_hwperf_scene.c`), so both
+arms come from one main commit with no local patch. They are more `-D`
+arguments on the west line that
+`tools/cts/common-images.sh --dry-run am62p tools/cts/common-tree.txt <dir> GM`
+prints (the line itself is the same with and without them):
+
+```text
+# HWPerf around terrain's first frames (the driver's knob and the sample's scene):
+  -DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y '-DCONFIG_GLMARK2_HWPERF_SCENE="terrain"' -DCONFIG_GLMARK2_HWPERF_FRAMES=8 '-DCONFIG_GLMARK2_ARGS="-b terrain"'
+# the re-ring arm of candidate 1 (alone for a glmark2 run, or with the line above):
+  -DCONFIG_GLMARK2_PVR_WAIT_RERING=y
+```
+
+An image with either option prints `glmark2: options: hwperf_scene="..."
+hwperf_frames=N (...), pvr_render_wait_rering=0|1` right after its
+`glmark2: upstream` line: that line is the record's arm, and an image with
+neither option does not print it. With a scene named, the buffer is drained
+once when the scene's frames start (`glmark2-hwperf: scene <name>: mark begin`
+to `mark end`: the boot and the set-up, not a measurement) and once after each
+of its first N frames. Before each frame's drain there is one line,
+`glmark2-hwperf: frame <i>: cntvct a..b cntfrq f cr_timer a..b frame_us u
+reposts a..b (+d) kicks_done a..b (+d)`: the CPU counter and `RGX_CR_TIMER` at
+the frame's start and end, and the driver's re-post total
+(`pvr_render_reposts`) and completed kicks at both. A frame with `+1` re-post
+is one whose fence was met after the 20 ms re-post; its `pvr-hwperf` lines
+follow, up to `glmark2-hwperf: frame <i>: drain end`. The swap does not wait
+for the frame's own last kicks, so their packets are in the next frame's
+drain. Name one scene in `CONFIG_GLMARK2_ARGS` too: a whole scene list
+overflows the buffer before the named scene starts (`fw_drops=` on the mark's
+drain says so). A scene named without `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF` makes
+no drain, and the options line says so. Neither option is for a score.
+
 ### Lines to read
 
 In the gl_test log, after the case's drain call (`hwperf.rs:831-877`, `Inf`
