@@ -48,6 +48,49 @@ expect "crash, no message" 101 "${HEAD}" 'crash\texit 101 without a panic messag
 expect "hang, killed" 137 "${HEAD}" 'hang\tkilled after the timeout'
 expect "hang, timeout status" 124 "" 'hang\tkilled after the timeout'
 
+# --diffs: a stubbed test binary run through the worker mode; one file per
+# differs/crash/hang row, none for pass and refused.
+mkdir -p "$tmp/o" "$tmp/d"
+cat >"$tmp/stub" <<'EOS'
+#!/bin/bash
+echo 'running 1 test'
+case "$STUB_MODE" in
+  pass) exit 0 ;;
+  refused) echo "thread 't' panicked at tests/x.rs:1:1:"; echo 'refused: arith'; exit 101 ;;
+  differs) echo "thread 't' panicked at tests/x.rs:1:1:"; echo 'a: differs from its reference:'; echo 'word 3: 0x1 != 0x2'; exit 101 ;;
+  crash) echo "thread 't' panicked at tests/x.rs:1:1:"; echo 'boom'; exit 101 ;;
+  hang) sleep 30 ;;
+esac
+EOS
+chmod +x "$tmp/stub"
+for m in pass refused differs crash hang; do
+  STUB_MODE=$m DEFECT_AUDIT_DIFFS=$tmp/d "$AUDIT" --run-one "$tmp/o" 1 "$tmp/stub" t "f::$m" >/dev/null 2>&1
+done
+checks_ran
+total=$((total + 1))
+got=$(cd "$tmp/d" && ls | tr '\n' ' ')
+if [ "$got" = 'f::crash.txt f::differs.txt f::hang.txt ' ] && grep -q 'word 3: 0x1 != 0x2' "$tmp/d/f::differs.txt"; then
+  echo "  ok    --diffs files: differs, crash, hang only, full text kept"
+else
+  failed=$((failed + 1)); echo "  FAIL  --diffs files: got '$got'"
+fi
+# without the option nothing is written
+rm -f "$tmp/d"/*
+STUB_MODE=differs "$AUDIT" --run-one "$tmp/o" 1 "$tmp/stub" t f::differs >/dev/null 2>&1
+checks_ran
+total=$((total + 1))
+if [ -z "$(ls "$tmp/d")" ]; then echo "  ok    no --diffs, no files"; else failed=$((failed + 1)); echo "  FAIL  files without --diffs"; fi
+
+# target dir: the caller's, else inside the worktree
+checks_ran
+total=$((total + 1))
+if [ "$(env -u CARGO_TARGET_DIR "$AUDIT" --target-dir /wt/a)" = /wt/a/target/deqp-defect-audit ] &&
+  [ "$(CARGO_TARGET_DIR=/x "$AUDIT" --target-dir /wt/a)" = /x ]; then
+  echo "  ok    target dir default and override"
+else
+  failed=$((failed + 1)); echo "  FAIL  target dir"
+fi
+
 if ! checks_end || [ "$failed" -ne 0 ]; then
   echo "deqp-defect-audit-selftest: $failed of $total checks failed" >&2
   exit 1
