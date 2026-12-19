@@ -39,5 +39,12 @@ pub(super) fn fne_mixed(f: &mut Fs<'_>, x: Val, y: Val, at: usize) -> Result<Opt
     if (half(f, x) && varying(f, y)) || (varying(f, x) && half(f, y)) {
         return f.node(Alu::Fcmp(Cmpf::Ne), [x, y, u], at).map(Some);
     }
+    /* a computed fp16 lane against a constant or an fp16 uniform's half:
+     * `fneu` kept by nir_opt_algebraic, `bi_emit_alu`'s `nir_op_fneu` at
+     * 16 bits, the other operand's half in the FAU (deqp_fne_comp_*) */
+    let other = |f: &Fs<'_>, v: Val| konst(v) || half(f, v);
+    if (f.is_f16(x) && other(f, y)) || (other(f, x) && f.is_f16(y)) {
+        return f.node(Alu::Fcmp(Cmpf::Ne), [x, y, u], at).map(Some);
+    }
     Ok(None)
 }

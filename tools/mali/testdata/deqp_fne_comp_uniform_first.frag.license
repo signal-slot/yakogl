@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #494 item nc-fne-computed, not a dEQP file: a mediump uniform != a computed fp16 lane (c != a * 2.0).
