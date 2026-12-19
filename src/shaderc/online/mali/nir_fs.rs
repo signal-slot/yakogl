@@ -68,7 +68,7 @@ mod fne_mixed;
 mod fold;
 mod fs_alu32;
 mod fselect;
-pub use self::fselect::{fselect_alone, fselect_ints};
+pub use self::fselect::{fselect16, fselect16_order, fselect_alone, fselect_ints};
 mod fs_bool;
 mod fs_int;
 mod fs_io;
