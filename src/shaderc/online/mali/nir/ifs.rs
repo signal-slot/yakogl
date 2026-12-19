@@ -140,9 +140,16 @@ pub(super) fn vs_if_end(
         Val::Const(c) => {
             /* Mesa removes this `if` (`nir_opt_dead_cf`): the locals its
              * dropped side computes and its kept side leaves constant are
-             * noted ([`Nir::dead_cf_const`], refused in [`build`]) */
+             * noted ([`Nir::dead_cf_const`], refused in [`build`]). Only a
+             * zero: what differs is the sign the fragment shader's fold
+             * gives it (conditionals.combined.10); a constant of another
+             * value the link propagates as Mesa does
+             * (deqp_varyconst_cond_comb_60: `i`'s 1.0 and 0.5 the
+             * fragment shader's colour, no varying left) */
             let (kept, dropped) = if c != 0 { (&t.locals, &*live.locals) } else { (&*live.locals, &t.locals) };
-            let to_const = |k: &Val, d: &Val| matches!(k, Val::Const(_)) && !matches!(d, Val::Const(_) | Val::Undef);
+            let to_const = |k: &Val, d: &Val| {
+                matches!(k, Val::Const(b) if b & 0x7fff_ffff == 0) && !matches!(d, Val::Const(_) | Val::Undef)
+            };
             for (i, (k, d)) in kept.iter().zip(dropped.iter()).enumerate() {
                 if k.iter().zip(d).any(|(k, d)| to_const(k, d)) {
                     vs.dead_cf_const[i / 64] |= 1 << (i % 64);

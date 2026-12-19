@@ -93,6 +93,12 @@ pub(super) fn walk<'s>(
     let join = &mut scratch.alloc_filled(1, None::<VsState>).map_err(|_| MaliError::OutOfScratch)?[0];
     let mut nifs = 0usize;
     let mut phis = 0u64;
+    /* those of `phis` an `if` of a divergent condition joined (an
+     * attribute behind it): the link's phi is divergent
+     * (`nir_divergence_analysis` of an `if`'s merge), so a lane both
+     * sides store as one constant is interpolated, not flat
+     * (deqp_varyconst_allfeat_vs_88) */
+    let mut phis_divergent = 0u64;
     /* the constant lanes of a mediump vector stored beside computed ones,
      * which the vertex shader stores (the `StoreOutput` arm below) */
     let mut kept = 0u64;
@@ -121,6 +127,17 @@ pub(super) fn walk<'s>(
     let origins = scratch.alloc_filled(MAX_VALUES, [0u16; 4]).map_err(|_| MaliError::OutOfScratch)?;
     let mut local_origins = [[0u16; 4]; MAX_LOCALS];
     let mut varying_origins = [[0u16; 4]; MAX_VARYINGS];
+    /* the origins of an `if` the walk folds (`nir_opt_dead_cf`), per depth:
+     * before it (`2 * depth`) and after its then side (`2 * depth + 1`), so
+     * that the side the fold drops leaves no origin of its own stores
+     * (random.all_features.vertex.88: `v_color`'s lanes keyed to the dead
+     * side's `log(log(d + ..))`, uniforms alone, made its constant lanes
+     * flat beside `-m`; Mesa's are interpolated,
+     * deqp_varyconst_allfeat_vs_88). A kept `if` is not looked at here. In
+     * the arena, for the frame size reason of `ifs` */
+    let folded_origins = scratch
+        .alloc_filled(2 * VS_IF_DEPTH, ([[0u16; 4]; MAX_LOCALS], [[0u16; 4]; MAX_VARYINGS]))
+        .map_err(|_| MaliError::OutOfScratch)?;
     /* the loop being walked ([`Step::LoopBegin`]) */
     let mut lp = VsLoop::None;
     /* the loops around it, innermost last (a nested counted loop,
@@ -720,11 +737,23 @@ pub(super) fn walk<'s>(
                     varyings: &mut varyings,
                 };
                 vs_if_begin(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond, vs.n, &live);
+                if let (Val::Const(_), Some(s)) = (cond, folded_origins.get_mut(2 * nifs)) {
+                    *s = (local_origins, varying_origins);
+                }
                 nifs += 1;
                 continue;
             }
             Step::Else => {
                 let f = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                if let Val::Const(_) = f.cond {
+                    let d = 2 * (nifs - 1);
+                    if let Some(s) = folded_origins.get_mut(d + 1) {
+                        *s = (local_origins, varying_origins);
+                    }
+                    if let Some(&s) = folded_origins.get(d) {
+                        (local_origins, varying_origins) = s;
+                    }
+                }
                 let live = VsLive {
                     locals: w.locals,
                     position: &mut position,
@@ -742,6 +771,17 @@ pub(super) fn walk<'s>(
                     point_size: &mut point_size,
                     varyings: &mut varyings,
                 };
+                let cond = ifs.get(nifs).and_then(Option::as_ref).map(|f| f.cond);
+                let divergent_if = matches!(cond, Some(Val::Lane(n, _)) if !vs.convergent(n));
+                /* a folded `if` that keeps its then side: the origins after
+                 * it (the else side's are those it left) */
+                if let (Some(Val::Const(c)), Some(&s)) = (cond, folded_origins.get(2 * nifs + 1)) {
+                    if c != 0 {
+                        (local_origins, varying_origins) = s;
+                    }
+                }
+                let before = phis;
+                phis = 0;
                 let (j, n) = vs_if_end(
                     &mut vs,
                     ifs,
@@ -753,6 +793,10 @@ pub(super) fn walk<'s>(
                     &nested[..nnested],
                     &mut collapsed,
                 )?;
+                if divergent_if {
+                    phis_divergent |= phis;
+                }
+                phis |= before;
                 if let Some(n) = n {
                     *nested.get_mut(nnested).ok_or(MaliError::ControlFlow)? = n;
                     nnested += 1;
@@ -2825,7 +2869,10 @@ pub(super) fn walk<'s>(
             let phi = phis & (1 << (o.location as usize * 4 + c)) != 0;
             match *l {
                 /* a constant both sides of an `if` store is a phi when the
-                 * link runs: stored flat ([`vs_join`]) */
+                 * link runs: stored flat ([`vs_join`]), or interpolated
+                 * where the `if`'s condition is divergent (`phis_divergent`:
+                 * read as an ordinary lane) */
+                Val::Const(_) if phi && phis_divergent & (1 << (o.location as usize * 4 + c)) != 0 => {}
                 Val::Const(_) if phi => vs.consts.push_flat(o.location, c as u8),
                 /* a constant lane of a mediump vector the link sees computed:
                  * stored by this stage, read interpolated (`kept`) */
@@ -3011,6 +3058,18 @@ pub(super) fn walk<'s>(
             let (mut flat, mut smooth) = (false, false);
             match l {
                 Val::Undef => return Err(MaliError::VaryingForm),
+                /* a phi of a divergent `if` (`phis_divergent`) whose sides
+                 * store one constant: interpolated, its own store of the
+                 * constant whether or not another lane holds it
+                 * (deqp_varyconst_allfeat_vs_88: `IADD_IMM.i32 r1, 0x0,
+                 * #0x0` and `#0x3E800000` stored in place beside `-m`, the
+                 * fragment shader's smooth `.v4`) */
+                Val::Const(_) if phis_divergent & (1 << (v.location as usize * 4 + c)) != 0 => {
+                    vs.prods |= 1 << Prod::VaryingComputed as u32;
+                    classes[nclasses] = (v.location, c as u8, false);
+                    nclasses += 1;
+                    continue;
+                }
                 Val::Const(_) if phis & (1 << (v.location as usize * 4 + c)) != 0 => {
                     flat = true;
                     const_flat = true;
