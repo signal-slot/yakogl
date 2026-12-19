@@ -301,6 +301,9 @@ pub(super) fn vs_reduce(
         }
         return Ok(acc);
     }
+    if let Some(v) = bs_reduce::vs_bs_reduce(vs, w, a, op, cs, s, n)? {
+        return Ok(v);
+    }
     match (a, op, n) {
         (AluOp::Ball, AluOp::Feq, 2) if side(0).or_else(|| side(1)).is_some() => {
             let v = side(0).or_else(|| side(1)).ok_or(MaliError::Arithmetic)?;
