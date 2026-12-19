@@ -286,11 +286,12 @@ pub fn poll(k: &YdPvrKm, r: &mut YdPvrRender) {
 
 // ---- post times that outlive the kick (HWPerf's join) -----------------------
 
-/// The post time of each of the last [`POST_RING`] kicks, kept after the kick
-/// completes (the stamp ring above is cleared then), for the HWPerf reader's
-/// join through `ext_job_ref` = `seq` ([`super::hwperf::Join`]). Slot
-/// `seq % POST_RING`; a later kick on the same slot overwrites it, and
-/// [`PostRing::get`] then answers `None` for the older `seq`.
+/// The post time and the submitting GL context of each of the last
+/// [`POST_RING`] kicks, kept after the kick completes (the stamp ring above is
+/// cleared then), for the HWPerf reader's join through `ext_job_ref` = `seq`
+/// ([`super::hwperf::Join`]). Slot `seq % POST_RING`; a later kick on the
+/// same slot overwrites it, and [`PostRing::get`] then answers `None` for the
+/// older `seq`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PostRing {
@@ -303,7 +304,9 @@ pub struct PostRing {
 pub struct PostSlot {
     pub t: u64,
     pub seq: u32,
-    pub pad: u32,
+    /// The kick's [`super::render::PvrRenderKick::ctx`]: the GL context that
+    /// submitted it (0: none named).
+    pub ctx: u32,
 }
 
 const _: () = {
@@ -318,29 +321,36 @@ impl Default for PostRing {
 }
 
 impl PostRing {
-    /// Kick `seq` was posted at counter value `t` (`seq` 0 is no kick).
-    pub fn record(&mut self, seq: u32, t: u64) {
+    /// Kick `seq` of GL context `ctx` was posted at counter value `t` (`seq`
+    /// 0 is no kick).
+    pub fn record(&mut self, seq: u32, t: u64, ctx: u32) {
         if seq != 0 {
-            self.slot[seq as usize % POST_RING] = PostSlot { t, seq, pad: 0 };
+            self.slot[seq as usize % POST_RING] = PostSlot { t, seq, ctx };
         }
     }
 
-    /// The post time of kick `seq`, or `None` for ref 0, a kick never
-    /// recorded or one whose slot a later kick took.
-    pub fn get(&self, seq: u32) -> Option<u64> {
+    /// The slot of kick `seq`, or `None` for ref 0, a kick never recorded or
+    /// one whose slot a later kick took.
+    pub fn slot(&self, seq: u32) -> Option<PostSlot> {
         let e = self.slot[seq as usize % POST_RING];
-        (seq != 0 && e.seq == seq).then_some(e.t)
+        (seq != 0 && e.seq == seq).then_some(e)
+    }
+
+    /// The post time of kick `seq` ([`PostRing::slot`]).
+    pub fn get(&self, seq: u32) -> Option<u64> {
+        self.slot(seq).map(|e| e.t)
     }
 }
 
 /// The kick-posted hook of the HWPerf join (feature `pvr-hwperf`, the
-/// Kconfig knob `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF`): kick `seq` was posted
-/// now, by the CPU counter. Without the feature nothing is read or written.
-pub fn post_recorded(r: &mut YdPvrRender, seq: u32) {
+/// Kconfig knob `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF`): kick `seq` of GL context
+/// `ctx` was posted now, by the CPU counter. Without the feature nothing is
+/// read or written.
+pub fn post_recorded(r: &mut YdPvrRender, seq: u32, ctx: u32) {
     #[cfg(feature = "pvr-hwperf")]
-    r.post_ring.record(seq, now());
+    r.post_ring.record(seq, now(), ctx);
     #[cfg(not(feature = "pvr-hwperf"))]
-    let _ = (r, seq);
+    let _ = (r, seq, ctx);
 }
 
 // ---- the reader ------------------------------------------------------------

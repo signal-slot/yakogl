@@ -109,6 +109,7 @@ _Static_assert(sizeof(struct pvr_render_kick) == 352, "struct pvr_render_kick");
 _Static_assert(offsetof(struct pvr_render_kick, width) == 0, "struct pvr_render_kick.width");
 _Static_assert(offsetof(struct pvr_render_kick, height) == 4, "struct pvr_render_kick.height");
 _Static_assert(offsetof(struct pvr_render_kick, samples) == 8, "struct pvr_render_kick.samples");
+_Static_assert(offsetof(struct pvr_render_kick, ctx) == 12, "struct pvr_render_kick.ctx");
 _Static_assert(offsetof(struct pvr_render_kick, geom) == 16, "struct pvr_render_kick.geom");
 _Static_assert(offsetof(struct pvr_render_kick, frag) == 32, "struct pvr_render_kick.frag");
 _Static_assert(offsetof(struct pvr_render_kick, frag_pr) == 232, "struct pvr_render_kick.frag_pr");

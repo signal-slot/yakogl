@@ -157,6 +157,12 @@ pub struct PvrRenderKick {
     pub width: u32,
     pub height: u32,
     pub samples: u32,
+    /// The GL context that submits the kick, as a number that stays the same
+    /// while the context lives (`gl::context::current_id`; 0: none named).
+    /// The driver keeps it beside the kick's post time, and its HWPerf drain
+    /// prints it on each kick line, so the GPU time splits by context. It
+    /// fills what was padding before `geom`: the size stays 352.
+    pub ctx: u32,
     pub geom: PvrRenderGeomRegs,
     pub frag: PvrRenderFragRegs,
     /// The partial-render block (zero today: nothing fills or reads it).

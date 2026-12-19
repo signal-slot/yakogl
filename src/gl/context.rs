@@ -1121,6 +1121,15 @@ pub fn current() -> Option<&'static mut GlContext> {
     unsafe { gl_ctx.as_mut() }
 }
 
+/// A number for the current context that stays the same while it lives: its
+/// slot in the pool plus one, 0 when no context is current. The PowerVR
+/// backend puts it on each kick (`PvrRenderKick::ctx`) so that the driver's
+/// HWPerf drain can split the GPU time by context. A later context can take
+/// the slot, and so the number, of one that was destroyed.
+pub fn current_id() -> u32 {
+    current().map_or(0, |c| u32::from(c.index) + 1)
+}
+
 /* ---- the owning thread -------------------------------------------------------
  * One thread issues every GL and EGL call of the process (GL_CORE_NOTES.md,
  * "Single-threaded by contract"; include/gles_osal.h, "threads"). The library
