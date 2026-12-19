@@ -18,7 +18,8 @@
 //!
 //! A program the online compiler refuses (link failure, or a draw refused as
 //! `GL_INVALID_OPERATION`) is allowed, but listed: `COMPILER_REFUSED` holds
-//! the labels that do not draw, and every other pair must draw with
+//! the labels that do not draw (`OLD_WALKS_REFUSED` those that only the old
+//! walks refuse), and every other pair must draw with
 //! `GL_NO_ERROR`, so a change in either direction fails the test.
 //!
 //! ```text
@@ -26,6 +27,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 
@@ -408,8 +410,6 @@ const COMPILER_REFUSED: &[&str] = &[
     // vertex uniform: they draw since)
     // two varying lanes of equal value
     "conditionals_varying_one_path",
-    // a varying lane computed from no attribute
-    "conditionals_attribute_select",
     // (`random_declared_not_written` was refused as "a varying lane left
     // unwritten" until nir::fill gave each lane its own word and the vertex
     // shader stored in word order (Mesa's fs_assign_slot_groups): its
@@ -419,6 +419,14 @@ const COMPILER_REFUSED: &[&str] = &[
     // vertex loop: its `c` folds to 0.75, a constant varying, and it draws)
 ];
 
+/// Labels the old walks refuse and the shader NIR path draws: a varying
+/// lane computed from no attribute (`conditionals_attribute_select`, the
+/// shader NIR path's words Mesa 26.2.1's on the drm-shim).
+#[cfg(not(feature = "mali-shader-nir"))]
+const OLD_WALKS_REFUSED: &[&str] = &["conditionals_attribute_select"];
+#[cfg(feature = "mali-shader-nir")]
+const OLD_WALKS_REFUSED: &[&str] = &[];
+
 #[test]
 fn cause6_shapes_never_draw_out_of_memory() {
     setup();
@@ -427,7 +435,7 @@ fn cause6_shapes_never_draw_out_of_memory() {
         let o = run(p.label, &p.vs, &p.fs);
         let refused = o != Outcome::Drawn;
         eprintln!("{}: {o:?}", p.label);
-        if refused != COMPILER_REFUSED.contains(&p.label) {
+        if refused != (COMPILER_REFUSED.contains(&p.label) || OLD_WALKS_REFUSED.contains(&p.label)) {
             bad.push(format!("{} -> {o:?}", p.label));
         }
     }
