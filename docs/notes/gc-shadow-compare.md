@@ -14,7 +14,8 @@ baseline. Both halves of the change are in the tree now: the sampler half
 of plan #380 selects, `select/tex_shadow.rs`; item shadow-compiler of plan
 #432 took the reference listing; section 4.4, pinned by
 `tests/es3_shadow_gc.rs`). Sections 3 and 6
-describe the tree before them and are kept as the record of it. **Nothing
+describe the tree before them and are kept as the record of it; section 6a
+is the HOST-ONLY before/after (432 compile refusals to 0 at `7bc781a11`). **Nothing
 here was run on a board**: what the texture engine does with these
 instructions is the board checks at the end of section 5.
 
@@ -546,6 +547,45 @@ Where the numbers come from:
 * **`vertex` 174** (2d 39, cube 39, 2d_array 39, 3d 57): picture verdicts only;
   vertex-stage look-ups compile.
 
+
+## 6a. Before/after (HOST-ONLY)
+
+Plan #380, item measure-after. **HOST-ONLY**: the Linux stand-in OSAL keeps
+the command stream and every `glReadPixels` reads black, so a picture verdict
+below is not a result; only the compile, link and GL-error columns mean
+anything. **Before** is section 6 above (the tree at `1949cd0c`, 432
+refusals) and the host table taken at `26d1c4a2` (`docs/es3/host-gles3-notpass.tsv`:
+432 `texture.shadow` rows, all RC5, "Failed to compile shader program"), and
+plan #380's item measure-before. **After** is this run, at main's tip
+**`7bc781a11`**, which holds the sampler half (`7f58523dd`), the compiler half
+(`8b2fa331d`, `755555c65`, the shadow offset and projective forms `2440d69cc`)
+and the plan's other fix items.
+
+Run: `tools/cts/host-deqp-run.sh --gpu=vivante --module=gles3
+--out=<dir under $TMPDIR> functional.texture.shadow.`, library built from
+`7bc781a11` (`YAKOGL_GPU=vivante`, online shaderc, `YAKOGL_REPORT_ES2=OFF`,
+256x256 pbuffer), dEQP from VK-GL-CTS `93bca0186` (the revision
+`tools/cts/README.md` pins) with the yakogl target applied, case list
+`tools/cts/gles3-mustpass.txt`.
+
+| `functional.texture.shadow.` | before (`1949cd0c` / `26d1c4a2`) | after (`7bc781a11`) |
+|---|---|---|
+| cases | 432 | 432 |
+| began | 432 | 432 |
+| compile refusals ("Failed to compile shader program") | **432** | **0** |
+| link failures | 0 | 0 |
+| upload refusals / GL errors | 0 | 0 |
+| NotSupported | 0 | 0 |
+| picture verdicts (not results) | 0 (all stopped at the compile) | 432 Fail, "Image verification failed" (black read-back) |
+
+So every case now reaches its draw: the 3 targets (2d, cube, 2d_array) x 6
+filters x 8 compare functions x 3 formats all compile with `texld` /
+`texldlpcf` (the group uses `texture()` only; no bias, level or gradient form
+is in it). What the 432 draws show is **only a board can judge** (the X2 item
+x2-board-texfn): whether the texture engine's compare works on `EXT_R32F`
+texels, PCF with LINEAR, the mip LINEAR to NEAREST rule against the
+`*_mipmap_linear` cases, and the 32F reference clamp (section 5).
+`texldgpcf` has no reference listing, and nothing here ran it.
 
 ## 7. Implementation items, as briefs
 
