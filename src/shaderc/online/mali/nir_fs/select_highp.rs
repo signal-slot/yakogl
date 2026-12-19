@@ -256,9 +256,11 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * only inside the `if` and after it) */
     let mut load_block = [0u8; MAX_VARYINGS];
     let mut load_local = [false; MAX_VARYINGS];
+    let mut hoisted = [false; MAX_VARYINGS];
     for (k, lb) in load_block.iter_mut().enumerate().take(f.nvar) {
         let mut block: Option<u8> = None;
         let mut readers = 0u32;
+        let mut def: Option<u8> = None;
         for &id in &f.nir.order[..f.nir.len] {
             let nd = f.nir.nodes[id as usize];
             let arity = match nd.kind {
@@ -288,8 +290,27 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                     };
                     block = Some(block.map_or(b, |x| f.nir.lca(x, b)));
                     readers |= 1 << (b & 31);
+                    if let Val::Lane(n, _) = *v {
+                        if matches!(f.nir.nodes[n as usize].kind, Kind::Input { .. }) {
+                            def = Some(f.nir.block[n as usize]);
+                        }
+                    }
                 }
             }
+        }
+        /* and never into a kept loop the load's own block is outside of
+         * (nir_opt_sink.c `adjust_block_for_loops`): a varying copied to a
+         * local before the loop and read only in it is loaded at the
+         * pre-header's tail (deqp_hpcounter_fs_for_dyn_basic_highp_float's
+         * `highp float one = v_one`: `LD_VAR_BUF_IMM ... index:0x10` after
+         * the `V2F32_TO_V2F16`s of `v_coords`, before the loop) */
+        if let (Some(mut b), Some(d)) = (block, def) {
+            let within = |r: &nir::LoopRegion, x: u8| f.nir.dominates(r.header, x) && !f.nir.dominates(r.exit, x);
+            while let Some(r) = f.nir.loops[..f.nir.nloops].iter().find(|r| within(r, b) && !within(r, d)) {
+                b = r.pre;
+                hoisted[k] = true;
+            }
+            block = Some(b);
         }
         *lb = block.unwrap_or(0);
         load_local[k] = readers & (1 << (*lb & 31)) != 0;
@@ -389,6 +410,11 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         let b = load_block[k];
         events[ne] = match cond_of(b) {
             Some(c) if !load_local[k] => (b, key_of(c as usize), TAIL_LOAD, k as u16),
+            /* a load kept out of a loop (`adjust_block_for_loops`, above)
+             * that no instruction of its block reads: `nir_opt_move` puts
+             * it at the block's end (nir_opt_move.c:109-121), after the
+             * pre-header's conversions */
+            _ if hoisted[k] && !load_local[k] => (b, u32::MAX, TAIL_LOAD, k as u16),
             /* a slot that holds a matrix varying's lanes stands before
              * every other load and every node, in the slots' order, before
              * `nir_opt_move` sinks each load to its first reader

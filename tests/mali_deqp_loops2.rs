@@ -33,6 +33,12 @@
 //! [`COMPILED`], or a `mali_ref::assert_matches` / `CapEdit` compare for a
 //! loop Mesa keeps) in the same commit.
 //!
+//! The six `loops.*_{uniform,dynamic}_iterations.basic_highp_float_fragment`
+//! loops (plan #494 sf-highp-counter, a highp float counter in a mediump
+//! shader, nir_fs/counter32.rs) are compared with [`CounterEdit`]: four on
+//! their `deqp_loops2_*` references, `for_dyn` and `wh_uni` on
+//! `tools/mali/testdata/deqp_hpcounter_*`, drawn the same way.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loops2
 //! ```
@@ -428,6 +434,171 @@ fn open_steps_compares() {
     for (name, _) in OPEN_STEPS {
         mali_ref::assert_matches(&format!("deqp_loops2_{name}"));
     }
+}
+
+/// One change the kept-loop cap makes to a Mesa fragment program of a
+/// highp float counter (plan #494 sf-highp-counter), at a position of the
+/// result, the edits applied in order (the rule of `tests/mali_loop_fp16.rs`).
+#[derive(Clone, Copy, Debug)]
+enum CounterEdit {
+    /// A word of the cap, inserted.
+    Add(usize, u64),
+    /// The reference's word, rewritten.
+    Fix(usize, u64),
+}
+
+/// The pass counter's words, as nir_fs/walk_loop.rs `walk_kept_loop` makes
+/// them: the pre-header's start (`.reconverge`, or `.wait1` where the
+/// varying's load is waited on), the header's count down, its compare with
+/// 0 and, the loop's test being a float compare's 32-bit mask, the
+/// `LSHIFT_OR.i32` that joins the two exits.
+fn is_counter_cap_word(w: u64) -> bool {
+    let mut s = String::new();
+    yakogl::shaderc::online::mali::isa::describe_word(w, &mut s).expect("a word");
+    ((s.starts_with("IADD_IMM.i32.reconverge ") || s.starts_with("IADD_IMM.i32.wait1 "))
+        && s.ends_with(", 0x0, #0x1000"))
+        || (s.starts_with("IADD_IMM.i32 ") && s.ends_with("^, #0xFFFFFFFF"))
+        || (s.starts_with("ICMP_OR.s32.lt.m1 ") && s.ends_with(", 0x0, 0x0"))
+        || (s.starts_with("LSHIFT_OR.i32 ") && s.contains("^, 0x0.b00, r"))
+}
+
+/// Reference `name` with the cap's `edits` applied to its fragment program,
+/// compared with ours: no difference left.
+fn assert_counter_capped(name: &str, edits: &[CounterEdit]) {
+    let mut r = mali_ref::Reference::load(name);
+    let at = r.json.find("\"fs.fragment\"").expect("fs.fragment");
+    let start = at + r.json[at..].find("\"words\": [").expect("words") + "\"words\": [".len();
+    let end = start + r.json[start..].find(']').expect("the words' end");
+    let mut words: Vec<u64> = r.json[start..end]
+        .split(',')
+        .filter_map(|x| u64::from_str_radix(x.trim().trim_matches('"'), 16).ok())
+        .collect();
+    for &e in edits {
+        match e {
+            CounterEdit::Add(at, w) => {
+                assert!(is_counter_cap_word(w), "{e:?}: not a word of the loop cap");
+                words.insert(at, w);
+            }
+            CounterEdit::Fix(at, w) => {
+                assert_ne!(words[at], w, "{e:?}: the reference already has the word");
+                words[at] = w;
+            }
+        }
+    }
+    let list: Vec<String> = words.iter().map(|w| format!("\n    \"{w:016x}\"")).collect();
+    r.json = format!("{}{}\n   {}", &r.json[..start], list.join(","), &r.json[end..]);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
+    let d = mali_ref::differences(&r, &pair);
+    assert!(d.is_empty(), "{name} (with the loop cap):\n{}", d.join("\n"));
+}
+
+/// The cap's edits of a uniform-bound `for` or `while` loop of a highp
+/// float counter (`for (highp float ndx = 0.05; ndx < uf_one; ndx +=
+/// uf_third)`, the same words for both): Mesa's one fp32 phi
+/// (`IADD_IMM.i32 r2, 0x0, #0x3D4CCCCD`), its test `FCMP_OR.f32.ge.m1 r1,
+/// r2, u2.w1` and step `FADD.f32 r2, r2^, u2.w0` on the uniforms' words
+/// (nir_fs/counter32.rs), beside the two 16-bit pair phis of `res`.
+const FOR_UNI_EDITS: &[CounterEdit] = &[
+    CounterEdit::Fix(3, 0x0110c23d4ccccdc0), // IADD_IMM.i32 r2, 0x0, #0x3D4CCCCD (Mesa: .reconverge)
+    CounterEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+    CounterEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: r3)
+    CounterEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+    CounterEdit::Add(8, 0x00f8c50480c0c003), // ICMP_OR.s32.lt.m1 r5, r3, 0x0, 0x0
+    CounterEdit::Add(9, 0x00b4c1011145c041), // LSHIFT_OR.i32 r1, r1^, 0x0.b00, r5^
+    CounterEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: r3.h1)
+    CounterEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: r3^.h0)
+    CounterEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: -7)
+    CounterEdit::Fix(17, 0x48a1c10000058644), // MKVEC.v2i16.wait r1, r4^.h0, u3.w0.h0 (Mesa: r3^.h0)
+];
+
+/// `loops.for_uniform_iterations.basic_highp_float_fragment`.
+#[test]
+fn fs_for_uni_basic_highp_float_is_mesa_with_the_loop_cap() {
+    assert_counter_capped("deqp_loops2_fs_for_uni_basic_highp_float", FOR_UNI_EDITS);
+}
+
+/// `loops.while_uniform_iterations.basic_highp_float_fragment`: the `for`
+/// form's words.
+#[test]
+fn fs_wh_uni_basic_highp_float_is_mesa_with_the_loop_cap() {
+    assert_counter_capped("deqp_hpcounter_fs_wh_uni_basic_highp_float", FOR_UNI_EDITS);
+}
+
+/// `loops.do_while_uniform_iterations.basic_highp_float_fragment`: the
+/// rotated loop, the step `FADD.f32` before the test, the swizzle repeated
+/// after the exit.
+#[test]
+fn fs_do_uni_basic_highp_float_is_mesa_with_the_loop_cap() {
+    assert_counter_capped(
+        "deqp_loops2_fs_do_uni_basic_highp_float",
+        &[
+            CounterEdit::Fix(3, 0x0110c23d4ccccdc0), // IADD_IMM.i32 r2, 0x0, #0x3D4CCCCD (Mesa: .reconverge)
+            CounterEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CounterEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: r3)
+            CounterEdit::Add(8, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CounterEdit::Add(9, 0x00f8c50480c0c003), // ICMP_OR.s32.lt.m1 r5, r3, 0x0, 0x0
+            CounterEdit::Add(10, 0x00b4c1011145c041), // LSHIFT_OR.i32 r1, r1^, 0x0.b00, r5^
+            CounterEdit::Fix(12, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: r3.h1)
+            CounterEdit::Fix(13, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: r3^.h0)
+            CounterEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: -7)
+            CounterEdit::Fix(17, 0x00a1c00010050440), // MKVEC.v2i16 r0, r0^.h1, r4.h0 (Mesa: r3.h0)
+            CounterEdit::Fix(18, 0x48a1c10010058644), // MKVEC.v2i16.wait r1, r4^.h1, u3.w0.h0 (Mesa: r3^.h1)
+        ],
+    );
+}
+
+/// The cap's edits of a varying-bound `for` or `while` loop of a highp
+/// float counter (`highp float one = v_one`, `ndx < uf_one*one; ndx +=
+/// uf_third*one`, the same words for both): `v_one` loaded at the
+/// pre-header's tail after `v_coords`' narrowing (nir_fs/select_highp.rs,
+/// `adjust_block_for_loops`), the bound `FMA.f32 r1, u2.w1, r2, 0x0.neg`
+/// in the header, the step fused, `FMA.f32 r3, u2.w0, r2, r3^`.
+const FOR_DYN_EDITS: &[CounterEdit] = &[
+    CounterEdit::Fix(4, 0x0110c33d4ccccdc0), // IADD_IMM.i32 r3, 0x0, #0x3D4CCCCD (Mesa: .wait1)
+    CounterEdit::Add(5, 0x1110c400001000c0), // IADD_IMM.i32.wait1 r4, 0x0, #0x1000
+    CounterEdit::Fix(7, 0x0091c50000000041), // MOV.i32 r5, r1^ (Mesa: r4)
+    CounterEdit::Add(10, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+    CounterEdit::Add(11, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+    CounterEdit::Add(12, 0x00b4c1011146c041), // LSHIFT_OR.i32 r1, r1^, 0x0.b00, r6^
+    CounterEdit::Fix(14, 0x00a1c10010050005), // MKVEC.v2i16 r1, r5.h1, r0.h0 (Mesa: r4.h1)
+    CounterEdit::Fix(15, 0x00a1c00010054540), // MKVEC.v2i16 r0, r0^.h1, r5^.h0 (Mesa: r4^.h0)
+    CounterEdit::Fix(17, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: -8)
+    CounterEdit::Fix(20, 0x48a1c10000058645), // MKVEC.v2i16.wait r1, r5^.h0, u3.w0.h0 (Mesa: r4^.h0)
+];
+
+/// `loops.for_dynamic_iterations.basic_highp_float_fragment`.
+#[test]
+fn fs_for_dyn_basic_highp_float_is_mesa_with_the_loop_cap() {
+    assert_counter_capped("deqp_hpcounter_fs_for_dyn_basic_highp_float", FOR_DYN_EDITS);
+}
+
+/// `loops.while_dynamic_iterations.basic_highp_float_fragment`: the `for`
+/// form's words.
+#[test]
+fn fs_wh_dyn_basic_highp_float_is_mesa_with_the_loop_cap() {
+    assert_counter_capped("deqp_loops2_fs_wh_dyn_basic_highp_float", FOR_DYN_EDITS);
+}
+
+/// `loops.do_while_dynamic_iterations.basic_highp_float_fragment`: the
+/// rotated loop, the bound and the fused step before the test.
+#[test]
+fn fs_do_dyn_basic_highp_float_is_mesa_with_the_loop_cap() {
+    assert_counter_capped(
+        "deqp_loops2_fs_do_dyn_basic_highp_float",
+        &[
+            CounterEdit::Fix(4, 0x0110c33d4ccccdc0), // IADD_IMM.i32 r3, 0x0, #0x3D4CCCCD (Mesa: .wait1)
+            CounterEdit::Add(5, 0x1110c400001000c0), // IADD_IMM.i32.wait1 r4, 0x0, #0x1000
+            CounterEdit::Fix(7, 0x0091c50000000041), // MOV.i32 r5, r1^ (Mesa: r4)
+            CounterEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CounterEdit::Add(12, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CounterEdit::Add(13, 0x00b4c1011146c041), // LSHIFT_OR.i32 r1, r1^, 0x0.b00, r6^
+            CounterEdit::Fix(15, 0x00a1c10010050005), // MKVEC.v2i16 r1, r5.h1, r0.h0 (Mesa: r4.h1)
+            CounterEdit::Fix(16, 0x00a1c00010054540), // MKVEC.v2i16 r0, r0^.h1, r5^.h0 (Mesa: r4^.h0)
+            CounterEdit::Fix(17, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: -8)
+            CounterEdit::Fix(20, 0x00a1c00010050540), // MKVEC.v2i16 r0, r0^.h1, r5.h0 (Mesa: r4.h0)
+            CounterEdit::Fix(21, 0x48a1c10010058645), // MKVEC.v2i16.wait r1, r5^.h1, u3.w0.h0 (Mesa: r4^.h1)
+        ],
+    );
 }
 
 /// The `IDX` references of [`OPEN_STEPS`] that compile since plan #377

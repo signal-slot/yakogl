@@ -1112,7 +1112,23 @@ pub(super) fn walk_kept_loop(
                 }
                 continue;
             }
+            /* a scalar local the mediump shader declares highp
+             * (`highp float ndx = 0.05`), entering with a constant or a
+             * highp island value: lower_precision leaves it fp32, one
+             * 32-bit phi, a root of the island ([`Fs::hp32`]) that
+             * [`counter32::counter32`] builds the test and step on
+             * (deqp_loops2_fs_for_uni_basic_highp_float's `IADD_IMM.i32
+             * r2, 0x0, #0x3D4CCCCD`) */
+            let hp_counter = !prec.highp
+                && float
+                && (matches!(v, Val::Const(_)) || f.hp32(v, 0))
+                && m.locals.get(l).is_some_and(|d| {
+                    let h = super::super::name_hash(d.name);
+                    d.ty.comps == 1 && h != 0 && prec.highp_locals.contains(&h)
+                })
+                && super::super::nir::local_class_of(m, ir::LocalId(l as u32))? == ir::Prec::High;
             let bits = match v {
+                _ if hp_counter => 32,
                 _ if !prec.highp && float => 16,
                 Val::Lane(n, _) => f.nir.nodes[n as usize].bits,
                 _ => 32,
@@ -1212,6 +1228,9 @@ pub(super) fn walk_kept_loop(
             };
             let id = f.nir.push_node(NirNode { kind: Kind::Phi, src: [v, Val::Undef, Val::Undef], bits, width: 1 })?;
             f.origin[id as usize] = last as u16;
+            if hp_counter {
+                f.int_hi[id as usize / 64] |= 1 << (id % 64);
+            }
             locals[l][c] = Val::Lane(id, 0);
             phis[nphi] = (id, l as u16, c as u8);
             nphi += 1;
