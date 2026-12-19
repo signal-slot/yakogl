@@ -748,6 +748,14 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             match (pr.nodes[x as usize], i % 2) {
                 (P::Leaf(Leaf::Zext(y) | Leaf::Lane { x: y, first: false, .. }), 0)
                 | (P::Leaf(Leaf::Lane { x: y, first: true, .. }), 1) => return Ok(y),
+                /* nor is a lane of a pair of lanes alone ([`loop_pair_apart`]):
+                 * the reader takes that lane, as NIR's reads `vec2(a, b).y`
+                 * as `b` */
+                (P::Leaf(Leaf::Pack { x: y, .. }), 0) | (P::Leaf(Leaf::Pack { y, .. }), 1)
+                    if loop_pair(f, a, b).is_some_and(|(u, v)| loop_pair_apart(f, u, v)) =>
+                {
+                    return Ok(y)
+                }
                 _ => {}
             }
             return lone_node(pr, P::Leaf(Leaf::Part { x, h: (i % 2) as u8 }), place);
