@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The pass-through shader of the pair as dEQP-GLES2 writes it, rebuilt from the generator es2fShaderLoopTests.cpp of VK-GL-CTS (LOOPCASE_SEQUENCE, while loop, dynamic count: iterCount 6 = ui_six, templates specialised line for line), not taken from a .qpa (plan #494, item pin-whdyn-seq).
