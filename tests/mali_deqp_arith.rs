@@ -781,13 +781,11 @@ fn op_selection_select_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_selection_select_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_selection_select_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_selection_select_fs_none() {
     mali_ref::assert_matches("deqp_arith_op_selection_select_fs_none");
 }

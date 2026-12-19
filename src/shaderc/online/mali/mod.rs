@@ -1556,6 +1556,8 @@ fn compile_stage<'s>(
             f.bool_words_apart = reads_member_words_apart(m, &f, true);
             member
                 .and_then(|()| nir_fs::convert_inputs16(&mut f, matrix_inputs(m)))
+                /* a `?:` of booleans loads its compare's lane where it selects */
+                .map(|()| nir_fs::fselect16_order(&mut f))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::int_colour16(&f) {

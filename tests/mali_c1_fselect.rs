@@ -22,10 +22,13 @@
 //! `MKVEC.v2i16` of the selects and constants right before each
 //! `FMA.v2f16`.
 //!
-//! Left refused ([`gaps`]): two boolean arms (`MUX.v2i16` of the three
-//! compares' masks, then the colour's `MUX.v2i16 0x0, 0x3C000000.h11, m`).
-//! Each is checked to refuse as a gap or to compile; one that compiles
-//! byte-equal prints so.
+//! Lowered too (plan #494, item fix-c1-fselectbool): two boolean arms, a
+//! `bool` or `bvec`'s compare masks. A 16-bit `MUX.v2i16` of the arms'
+//! masks on the condition's (`FCMP_OR.v2f16` of the else arm, the
+//! condition, the then arm, as Mesa's two `nir_opt_move` runs leave them),
+//! two lanes of a `bvec` one select, an arm of two masks that did not
+//! pair their `MKVEC.v2i16`; then the colour's `MUX.v2i16 0x0,
+//! 0x3C000000.h11, m`.
 //!
 //! The `deqp_c1_fselect_*` references are the dEQP programs of the host
 //! run (`$CONNECTED_DEPS_DIR/deqp-es2-programs-*`), drawn with
@@ -41,9 +44,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The gap that refuses the cases left (`MaliError::Arithmetic`'s message).
-const ARITHMETIC: &str = "arithmetic other than +, -, * and a dot or matrix product";
-
 /// One test per case lowered: the test's name, then the reference
 /// (`dEQP-GLES2.functional.shaders.operator.selection.` the case's prefix).
 macro_rules! pinned {
@@ -53,19 +53,6 @@ macro_rules! pinned {
             #[test]
             fn $test() {
                 mali_ref::assert_matches($name);
-            }
-        )*
-    };
-}
-
-/// One test per case left: refused as a gap, or it compiles.
-macro_rules! gaps {
-    ($($(#[$doc:meta])* $test:ident => $name:literal;)*) => {
-        $(
-            $(#[$doc])*
-            #[test]
-            fn $test() {
-                mali_ref::assert_gap_or_compiles_ref($name, ARITHMETIC);
             }
         )*
     };
@@ -120,9 +107,7 @@ pinned! {
     mediump_vec3 => "deqp_fsarx_sv_sel_vec3";
     /// `mediump_vec4_fragment`.
     mediump_vec4 => "deqp_c1_fselect_vec4_mp";
-}
 
-gaps! {
     /// `bool_fragment`.
     bool => "deqp_arith_op_selection_select_fs_none";
     /// `bvec2_fragment`.

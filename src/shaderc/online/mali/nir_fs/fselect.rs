@@ -22,8 +22,10 @@
 //! lane over the lanes `nir_lower_mediump_io` converts, on a route of its
 //! own ([`fselect16`], [`fselect16_order`]).
 //!
-//! Not lowered here, refused as before: two boolean arms (`MUX.v2i16` of
-//! masks, then the colour's `b2f`).
+//! Two boolean arms (compare masks) are a 16-bit select of masks, itself a
+//! mask ([`Fs::mask16`], [`select_bool`]): Mesa's `MUX.v2i16` of the arms'
+//! masks on the condition's, then the colour's `b2f` on [`bool_colour`]'s
+//! route, two lanes of a `bvec` one select ([`vectorize16`]).
 
 use super::*;
 
@@ -78,6 +80,10 @@ pub(super) fn select(f: &mut Fs<'_>, c: Val, y: Val, z: Val, at: usize) -> Resul
     /* two fp16 arms: the walk's 16-bit select on the compare's own mask
      * ([`select16`]) */
     if loaded16(f, y) && loaded16(f, z) {
+        return Ok(Some(f.node(Alu::Bcsel, [c, y, z], at)?));
+    }
+    /* two boolean arms: a 16-bit select of masks, itself a mask */
+    if f.mask16(y) && f.mask16(z) {
         return Ok(Some(f.node(Alu::Bcsel, [c, y, z], at)?));
     }
     if !ints && !hps {
@@ -144,6 +150,39 @@ pub(super) fn select16(f: &Fs<'_>, v: Val) -> bool {
             if compare(c) && loaded16(f, y) && loaded16(f, z)))
 }
 
+/// `v` is a 16-bit select of two masks ([`Fs::mask16`]) on such a compare
+/// as [`select16`]'s: dEQP's `res = in0 ? in1 : in2` of `bool`s and
+/// `bvec`s, a `MUX.v2i16 else, then, mask.h00` of the arms' compare masks
+/// (deqp_arith_op_selection_select_fs_none: `MUX.v2i16 r0, r1^.h00,
+/// r0^.h00, r2^.h00`), the colour's `b2f` of it the `MUX.v2i16 0x0,
+/// 0x3C000000.h11, m` of [`bool_colour`]'s route.
+pub(super) fn select_bool(f: &Fs<'_>, v: Val) -> bool {
+    let compare = |c: Val| {
+        f.mask16(c)
+            && matches!(f.alu_of(c), Some((Alu::Fcmp(_), [p, q, _]))
+                if matches!((p, q), (Val::Const(_), x) | (x, Val::Const(_)) if loaded16(f, x)))
+    };
+    /* an arm's mask, or its lane once the pairing made two compares one
+     * (`FCMP_OR.v2f16`, [`vectorize16`]) */
+    let mask = |v: Val| {
+        f.mask16(v)
+            || matches!(v, Val::Lane(n, c) if matches!(f.nir.nodes[n as usize],
+                NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, width: 2, .. }) && c < 2)
+    };
+    matches!(v, Val::Lane(n, 0) if matches!(f.nir.nodes[n as usize],
+        NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, src: [c, y, z] }
+            if compare(c) && mask(y) && mask(z)))
+}
+
+/// The mediump shader `f` reads a [`select_bool`]: on [`bool_colour`]'s
+/// route the two runs of `nir_opt_move` move the `vec2`s of its arms'
+/// masks as copies ([`nir::move_compares`]). Asked before the pairing
+/// ([`vectorize16`]), which makes two lanes' selects one.
+pub fn fselect_bools(f: &Fs<'_>) -> bool {
+    let live = |k: usize| f.live[k / 64] >> (k % 64) & 1 != 0;
+    !f.prec.highp && (0..f.nir.n).any(|k| live(k) && select_bool(f, Val::Lane(k as u16, 0)))
+}
+
 /// A live [`select16`].
 fn reads_select16(f: &Fs<'_>) -> bool {
     let live = |k: usize| f.live[k / 64] >> (k % 64) & 1 != 0;
@@ -178,16 +217,35 @@ pub fn fselect16(f: &Fs<'_>) -> bool {
 /// (0x20), then `v_in0` (0x0), its `FADD.f32 r3.h0`, the `FCMP_OR.v2f16`).
 pub fn fselect16_order(f: &mut Fs<'_>) {
     let key = |f: &Fs<'_>, n: usize| f.keys[f.origin[n] as usize];
+    let sel = |f: &Fs<'_>, k: usize| select16(f, Val::Lane(k as u16, 0)) || select_bool(f, Val::Lane(k as u16, 0));
     for k in 0..f.nir.n {
-        if !select16(f, Val::Lane(k as u16, 0)) {
+        if !sel(f, k) {
             continue;
         }
         let Val::Lane(c, _) = f.nir.nodes[k].src[0] else { continue };
         /* the first select reading the compare */
         let first = (0..f.nir.n)
-            .filter(|&j| select16(f, Val::Lane(j as u16, 0)) && f.nir.nodes[j].src[0] == Val::Lane(c, 0))
+            .filter(|&j| sel(f, j) && f.nir.nodes[j].src[0] == Val::Lane(c, 0))
             .min_by_key(|&j| key(f, j))
             .unwrap_or(k);
+        /* a `?:` of booleans: the compare too stands right before that
+         * select, after the arms' compares, as the front end leaves it
+         * (Mesa 26.2.1's NIR of deqp_arith_op_selection_select_fs_none
+         * before the link's `nir_opt_move`: the `flt` of `v_in1.x`, of
+         * `v_in2.y`, then of `v_in0.z`, then the `bcsel`); the two runs of
+         * the pass ([`nir::move_compares`], [`nir::move_compares_late`])
+         * then leave the else arm's compares, the condition's, the then
+         * arm's (`FCMP_OR.v2f16` of `in2`, `in0`, `in1`) */
+        if select_bool(f, Val::Lane(k as u16, 0)) {
+            let len = f.nir.len;
+            let at = |f: &Fs<'_>, n: usize| f.nir.order[..len].iter().position(|&o| o as usize == n);
+            if let (Some(pc), Some(ps)) = (at(f, c as usize), at(f, first)) {
+                if pc + 1 < ps {
+                    f.nir.order.copy_within(pc + 1..ps, pc);
+                    f.nir.order[ps - 1] = c;
+                }
+            }
+        }
         let src = f.nir.nodes[c as usize].src;
         for v in src[..2].iter() {
             if let (Val::Lane(n, _), Some((Alu::F2f16, _))) = (*v, f.alu_of(*v)) {

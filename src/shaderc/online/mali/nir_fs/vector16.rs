@@ -356,6 +356,17 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                 lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || (value16(f, x.src[s]) && value16(f, y.src[s]))
             })
     };
+    /* two lanes of a `?:` of `bvec`s on one `bool` ([`super::fselect::
+     * select_bool`]): Mesa's vector `bcsel`, cut into its `vec2`s by
+     * `nir_lower_alu_width` whatever its arms are; an arm of two compares
+     * that did not pair is their `vec2` (deqp_c1_fselect_bvec2: `MKVEC.v2i16
+     * r1, r2^.h0, r1^.h0` of `in2`, `MUX.v2i16 r0, r1^, r0^, r2^.h00`) */
+    let bool_select_pair = |f: &Fs<'_>, a: usize, b: usize| {
+        super::fselect::select_bool(f, Val::Lane(a as u16, 0))
+            && super::fselect::select_bool(f, Val::Lane(b as u16, 0))
+            && f.nir.nodes[a].src[0] == f.nir.nodes[b].src[0]
+            && one_op(f, a, b)
+    };
     let (chunks, nchunks) = sum_chunks16(f);
     let chunk_of = |n: usize| chunks[..nchunks].iter().find(|c| c.0 as usize == n || c.1 as usize == n);
     let same = |f: &Fs<'_>, a: usize, b: usize| {
@@ -373,6 +384,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                     || int_pair16(f, x.src[s], y.src[s])
                     || frame16(f, x.src[s], y.src[s])
             }) || chunk(f, a, b)
+                || bool_select_pair(f, a, b)
                 || (phi_store(f, a)
                     && phi_store(f, b)
                     && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
@@ -493,6 +505,26 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                         .iter()
                         .position(|&o| o as usize == a)
                         .ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let id = f.nir.insert_before(pos, v)?;
+                    f.origin[id as usize] = f.origin[a];
+                    if pos < k {
+                        k += 1;
+                    }
+                    Val::Pair(id, Swz::H01)
+                }
+                /* an arm of a [`bool_select_pair`] that is two masks: their
+                 * `vec2`, right after the later of the two, where the
+                 * front end's vector compare stood (Mesa 26.2.1's NIR of
+                 * deqp_c1_fselect_bvec2 at the link: the `flt` of each
+                 * lane, `vec2`, then the condition's `flt` and the
+                 * `bcsel`); a copy the two runs of `nir_opt_move` move
+                 * ([`super::fselect::fselect_bools`]) */
+                (p @ Val::Lane(n, _), q @ Val::Lane(m, _))
+                    if s > 0 && bool_select_pair(f, a, b) && lane_key(f, p) != lane_key(f, q) =>
+                {
+                    let v = NirNode { kind: Kind::Alu(Alu::Vec2), src: [p, q, Val::Undef], bits: 16, width: 2 };
+                    let at = |o: u16| f.nir.order[..f.nir.len].iter().position(|&x| x == o);
+                    let pos = at(n).max(at(m)).ok_or(MaliError::Defect(Defect::IrIndex))? + 1;
                     let id = f.nir.insert_before(pos, v)?;
                     f.origin[id as usize] = f.origin[a];
                     if pos < k {
