@@ -89,8 +89,9 @@
 //! # Textured draws (P10)
 //!
 //! [`fill`] refuses a program that reads a texture (`uniform71` names the
-//! TMU configuration and texture size words). [`fill_textured`] takes, next
-//! to the operations, one [`DrawTmu`] per [`Op::Draw`]: the draw's sampler
+//! TMU configuration and texture size words). [`fill_each_textured`] (and
+//! its collected host-test form [`fill_textured`]) takes, next to the
+//! operations, one [`DrawTmu`] per [`Op::Draw`]: the draw's sampler
 //! bindings as `v3d_job71_draw` takes them (`struct v3d_job71_tmu`, the
 //! record addresses the table placed and the base level's size;
 //! backend71tex places them). It checks every texture word of the draw's
@@ -152,7 +153,7 @@ const REF_BASE_INSTANCE: &str = "V3D 7.1: v3d_job71 does not write a program rea
 const REF_SEPARATE_STENCIL: &str = "V3D 7.1: a DEPTH32F_STENCIL8 buffer (a separate stencil image) is not filled yet";
 const REF_COLOR_COUNT: &str = "V3D 7.1: more colour attachments than render targets";
 
-/// The refusals of [`fill_textured`] (module `fill71`): the TMU table
+/// The refusals of [`fill_each_textured`] (module `fill71`): the TMU table
 /// rules of v3d_job71.c (`tmu_config`, `write_uniforms`) and the table count.
 pub const FILL71_TEX_REFUSALS: [&str; 6] =
     [REF_TMU_COUNT, REF_TMU_TWICE, REF_TMU_UNIT, REF_TMU_ADDRESS, REF_TMU_PAYLOAD, REF_TMU_SIZE];
@@ -1628,6 +1629,42 @@ pub struct DrawTmu<'a> {
     pub vs: &'a [ffi71::V3dJob71Tmu],
 }
 
+/// A stage's TMU table names each sampler unit once.
+fn units_once(tmu: &[DrawTmu<'_>]) -> Result<(), Refusal> {
+    for t in tmu {
+        for table in [t.fs, t.vs] {
+            if table.iter().enumerate().any(|(i, a)| table[..i].iter().any(|b| b.unit == a.unit)) {
+                return Err(refuse(REF_TMU_TWICE));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// [`fill_each`] for draws that sample textures: `tmu` holds one
+/// [`DrawTmu`] per [`Op::Draw`] of `ops`, in order (an empty one for a draw
+/// without textures). See the module docs, "Textured draws (P10)". The
+/// views' lists are the programs' own, texture words included; the sink
+/// gives `v3d_job71_draw` the tables (a view's GL draws take `tmu`'s
+/// entries in order, counted over the flush; a clear quad takes none).
+#[allow(clippy::too_many_arguments)]
+pub fn fill_each_textured<'a, F>(
+    fb: &Framebuffer<'_>,
+    rev: record71::Revision,
+    hist: &History,
+    quad: &ClearQuad<'a>,
+    ops: &'a [Op<'a>],
+    tmu: &[DrawTmu<'_>],
+    draws: &mut [DrawView<'a>],
+    mut sink: F,
+) -> Result<(), FillEach>
+where
+    F: FnMut(&JobView<'_, 'a>) -> Result<(), Refusal>,
+{
+    units_once(tmu)?;
+    fill_core(fb, rev, hist, quad, ops, Some(tmu), draws, &mut sink)
+}
+
 /// One job of [`fill_textured`]: the job and, per draw of
 /// [`FilledJob::draws`], its sampler bindings (empty for a clear quad).
 #[cfg(feature = "host-test")]
@@ -1663,13 +1700,7 @@ pub fn fill_textured<'t>(
     ops: &[Op<'_>],
     tmu: &[DrawTmu<'t>],
 ) -> Result<Vec<TexFilledJob<'t>>, Refusal> {
-    for t in tmu {
-        for table in [t.fs, t.vs] {
-            if table.iter().enumerate().any(|(i, a)| table[..i].iter().any(|b| b.unit == a.unit)) {
-                return Err(refuse(REF_TMU_TWICE));
-            }
-        }
-    }
+    units_once(tmu)?;
     let mut scratch = vec![DrawView::new(); ops.len().max(1)];
     let mut jobs = Vec::new();
     let mut next = 0usize;
