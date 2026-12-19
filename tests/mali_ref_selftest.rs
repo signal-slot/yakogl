@@ -14,6 +14,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -285,16 +286,25 @@ fn the_measure_reads_a_list() {
     assert!(m.detail.starts_with("vs: vs.varying: 0 words ours, 11 reference, first at word 0"), "{}", m.detail);
     let m = measure(&tri.vs, &tri.fs, None, Rule::Values);
     assert_eq!((m.verdict, &m.vs, &m.fs), ("NOREF", &StageVerdict::NoRef, &StageVerdict::NoRef));
-    /* a refused vertex shader (the loop of `a_refused_shape_stays_refused`):
-     * its stage REFUSED with the log, the other stage compiled and BLOCKED */
-    let vs = "attribute vec2 pos; uniform int n; void main(){ for (int i = 0; i < n; i++) gl_Position = vec4(pos, 0.0, 1.0); }";
-    let m = measure(vs, &tri.fs, Some(&tri.json), Rule::Values);
+    /* a refused vertex shader (the 513 locals of
+     * `a_refused_shape_stays_refused`, a table's limit on both paths): its
+     * stage REFUSED with the log, the other stage compiled and BLOCKED. The
+     * step is glCompileShader's on the old walks; with `mali-shader-nir` the
+     * vertex shader's record waits for its program and the old walks refuse
+     * it at glLinkProgram (`vs_linked`) */
+    let locals: String = (0..513)
+        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
+        .collect();
+    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
+    let m = measure(&vs, &tri.fs, Some(&tri.json), Rule::Values);
     assert_eq!(m.verdict, "REFUSED", "{}", m.detail);
-    assert!(m.detail.starts_with("vs (") && m.detail.contains("a loop in a vertex shader"), "{}", m.detail);
+    let step = if m.detail.starts_with("vs_linked (") { "vs_linked (" } else { "vs (" };
+    assert!(m.detail.starts_with(step), "{}", m.detail);
+    assert!(m.detail.contains("a shader with more than 256 local variables"), "{}", m.detail);
     assert!(matches!(&m.vs, StageVerdict::Refused(d) if d == &m.detail), "{:?}", m.vs);
     assert_eq!(m.fs, StageVerdict::Blocked);
     let row = measure_row("x", &m);
-    assert!(row.starts_with("x\tREFUSED\t-\tvs ("), "{row}");
+    assert!(row.starts_with(&format!("x\tREFUSED\t-\t{step}")), "{row}");
     assert_eq!(row.matches('\t').count(), 7, "eight fields: {row}");
 }
 

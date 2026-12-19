@@ -31,6 +31,7 @@
 //! uniform values.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -78,12 +79,21 @@ fn the_corpus_programs_are_measured_against_mesa() {
     }
     let td = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     assert_eq!(measure(&td, "tri_varying"), ("EQUAL", "-".to_string()));
-    let (word, _) = measure(&td, "fstex_cubeno_texcoord_rawtenth");
-    assert_eq!(word, "REFUSED");
-    /* a program against another program's reference, and one with none */
+    /* a program against another program's reference, one with none, and
+     * a refused one */
     let tmp = std::env::temp_dir().join(format!("mali_corpus_diff.{}", std::process::id()));
     std::fs::create_dir_all(&tmp).expect("a scratch directory");
     let copy = |from: &str, to: &str| std::fs::copy(td.join(from), tmp.join(to)).expect("a testdata file");
+    /* 513 locals: a table's limit on both paths (`tests/mali_ref_selftest.rs`
+     * `a_refused_shape_stays_refused`), with or without `mali-shader-nir` */
+    let locals: String = (0..513)
+        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
+        .collect();
+    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
+    std::fs::write(tmp.join("r.vert"), vs).expect("a scratch file");
+    copy("tri.frag", "r.frag");
+    copy("tri.expect.json", "r.expect.json");
+    let refused = measure(&tmp, "r");
     copy("tri_varying.vert", "x.vert");
     copy("tri_varying.frag", "x.frag");
     copy("tri.expect.json", "x.expect.json");
@@ -97,6 +107,8 @@ fn the_corpus_programs_are_measured_against_mesa() {
     std::fs::write(tmp.join("z.zero-uniforms"), "").expect("a marker");
     let z_zero = measure(&tmp, "z");
     std::fs::remove_dir_all(&tmp).expect("the scratch directory removed");
+    assert_eq!(refused.0, "REFUSED", "{refused:?}");
+    assert!(refused.1.contains("a shader with more than 256 local variables"), "{refused:?}");
     assert_eq!(x.0, "DIFFER", "{x:?}");
     /* tri draws no varying: tri_varying's varying program is the difference */
     assert!(x.1.starts_with("vs.varying: we have a varying program"), "{x:?}");
