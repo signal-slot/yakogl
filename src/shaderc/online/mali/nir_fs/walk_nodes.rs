@@ -115,8 +115,11 @@ pub(super) fn walk_nodes(
                  * ends in a `break` ([`kept_loop`]: `wrapper_unroll`): the
                  * one pass under `c` */
                 if let (Some(lp), true, true) = (lp, t.is_empty(), e == [Node::Break]) {
-                    if ends_in_break(nodes) && lp.nodes.as_ptr() == nodes.as_ptr() {
-                        let Some(brk) = nodes.iter().rposition(|n| *n == Node::Break) else {
+                    /* or that always returns, the return's `if` its end
+                     * ([`loop_return::always_returns`]) */
+                    let always = super::loop_return::always_returns(m, nodes);
+                    if (ends_in_break(nodes) || always.is_some()) && lp.nodes.as_ptr() == nodes.as_ptr() {
+                        let Some(brk) = always.or_else(|| nodes.iter().rposition(|n| *n == Node::Break)) else {
                             return Err(MaliError::Defect(Defect::IrIndex));
                         };
                         let pass = &nodes[k + 1..brk];

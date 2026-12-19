@@ -114,6 +114,8 @@ mod vectorise;
 mod walk;
 mod walk_if;
 mod walk_loop;
+/* a `return` in a kept loop as Mesa's break plus flag (plan #494 fix-loop-return) */
+mod loop_return;
 mod walk_nodes;
 mod words;
 
