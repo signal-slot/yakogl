@@ -138,6 +138,8 @@ mod bool_chain;
 use self::bool_chain::vs_reduction_inot_first;
 mod index_tree;
 use self::index_tree::vs_index_tree;
+mod alu32;
+use self::alu32::vs_alu32;
 mod forms;
 use self::forms::{vs_form16, AluSite};
 mod fma16;
