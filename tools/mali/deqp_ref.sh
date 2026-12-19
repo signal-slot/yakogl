@@ -15,6 +15,12 @@
 #     tools/mali/deqp_ref.sh tools/mali/testdata/deqp_shapes/intval_1.vert \
 #         tools/mali/testdata/deqp_shapes/intval_1.frag tools/mali/testdata/deqp_intval_1
 #
+#   deqp_ref.sh --prepare-shim
+#                         build the drm-shim once (Mesa extracted and built under
+#                         the lock) and exit. A caller that runs many references
+#                         at once (corpus_diff.py --stage ref) does this first,
+#                         so no parallel job extracts the tarball itself.
+#
 #   --instrument shim     Mesa's gallium panfrost on drm-shim, one draw with
 #                         --uniform-values, expect.json by
 #                         `pan_ref_diff.py extract --draw` (the gm2_* method).
@@ -52,9 +58,15 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 usage() { sed -n '9,12p' "$0" >&2; exit 2; }
 die() { echo "deqp_ref: $*" >&2; exit 1; }
 
-[ $# -ge 3 ] || usage
-VS=$1 FS=$2 OUT=$3
-shift 3
+PREPARE=""
+if [ "${1-}" = --prepare-shim ] && [ $# -eq 1 ]; then
+  PREPARE=1 VS=/dev/null FS=/dev/null OUT=/dev/null
+  set --
+else
+  [ $# -ge 3 ] || usage
+  VS=$1 FS=$2 OUT=$3
+  shift 3
+fi
 INSTRUMENT="" PRIM=triangles BINDINGS="" VALUES=--uniform-values
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -67,7 +79,7 @@ while [ $# -gt 0 ]; do
 done
 case "$INSTRUMENT" in ""|pan_shc|shim) ;; *) usage ;; esac
 case "$PRIM" in triangles|points) ;; *) usage ;; esac
-[ -f "$VS" ] && [ -f "$FS" ] || die "no such shader: $VS or $FS"
+[ -n "$PREPARE" ] || { [ -f "$VS" ] && [ -f "$FS" ]; } || die "no such shader: $VS or $FS"
 
 if [ -n "$BINDINGS" ] || [ -z "$VALUES" ]; then
   [ "${INSTRUMENT:-shim}" = shim ] || die "--attrib-bindings and --zero-uniforms need --instrument shim"
@@ -105,7 +117,7 @@ trap 'rm -rf "$TMP"' EXIT
 NAME="$(basename "$OUT")"
 mkdir -p "$(dirname "$OUT")"
 
-if [ "$INSTRUMENT" = shim ]; then
+if [ "$INSTRUMENT" = shim ] || [ -n "$PREPARE" ]; then
   WORK="${MESA_SHIM_WORK:-${DEPS:+$DEPS/mesa-shim}}"
   [ -n "$WORK" ] || die "set MESA_SHIM_WORK or CONNECTED_DEPS_DIR"
   # The first build runs once: jobs that start together (corpus_diff --jobs N)
@@ -125,6 +137,8 @@ if [ "$INSTRUMENT" = shim ]; then
     flock -u 9
     exec 9>&-
   fi
+  shim_built || die "no shim build at $WORK"
+  [ -z "$PREPARE" ] || { echo "deqp_ref: shim ready in $WORK" >&2; exit 0; }
   "$HERE/drm_shim_ref.sh" run "$WORK" "$VS" "$FS" "$TMP/$NAME" --prim "$PRIM" ${VALUES:+"$VALUES"} ${BINDINGS:+--attrib-bindings "$BINDINGS"} >&2
   # the trace field is the trace's file name, so the trace carries <name>.trace
   python3 -I "$HERE/pan_ref_diff.py" extract "$TMP/$NAME.trace" --draw > "$TMP/expect.json"
