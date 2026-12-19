@@ -184,10 +184,13 @@ const PLANE_BPP: u32 = 8;
 /// after the first plane's layers, `align4(w) * align4(h) * 8` bytes each --
 /// half the level, Mesa's `etna_resource_level_second_plane_offset`
 /// (etnaviv_resource.h:91-94, `size * depth / 2` of a level sized twice,
-/// etnaviv_resource.c:334-335).
+/// etnaviv_resource.c:334-335). The layers are the level's own
+/// ([`copy_layers`]): a cube's six faces and a 2D array's layers at every
+/// level, a volume's `max(depth >> level, 1)` slices -- Mesa's `lvl->depth`,
+/// which is `array_size` 1 times the minified depth for a 3D resource.
 pub fn second_plane_offset(t: &GlesTextureBind, level: u32) -> usize {
     let (lw, lh) = level_dims(t.width, t.height, level);
-    (align4(lw) * align4(lh) * PLANE_BPP) as usize * t.layers.max(1) as usize
+    (align4(lw) * align4(lh) * PLANE_BPP) as usize * copy_layers(t, level) as usize
 }
 
 /// A texture the vertex stage samples: a layered one as [`wanted`] says,
@@ -245,11 +248,13 @@ pub fn tiled_layout(w: u32, h: u32, layers: u32, levels: u32, bpp: u32) -> ([usi
 /// Does the copy of `t` halve its layers per level? A 3D texture's slices
 /// are a depth, and Mesa's setup_miptree (etnaviv_resource.c:311-346) gives
 /// level `l` `u_minify(depth0, l)` of them; a cube's faces and a 2D array's
-/// layers are `array_size`, the same at every level. A 128-bit volume is
-/// left out for now: its two planes keep the level-0 depth at every level
-/// (tests/es3_wide128_layers_gc.rs, es3_wide128_subimage_gc.rs pin that).
+/// layers are `array_size`, the same at every level. A 128-bit volume too:
+/// Mesa sizes its level as `2 * layer_stride` a slice (the G32R32 twin's,
+/// etnaviv_resource.c:331-335), `depth_l` of them, so each plane holds
+/// `depth_l` slices and the second starts `layer_stride * depth_l` into the
+/// level ([`second_plane_offset`]); tests/es3_tex3d_wide128_gc.rs.
 fn halves_depth(t: &GlesTextureBind) -> bool {
-    t.type_ == GLES_TEXTYPE_3D && gles_texfmt_bytes(t.format) != 16
+    t.type_ == GLES_TEXTYPE_3D
 }
 
 /// Layers level `l` of the copy of `t` holds ([`halves_depth`]).
