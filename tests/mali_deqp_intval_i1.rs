@@ -189,12 +189,11 @@ fn rand94_vertex_matches() {
 /// intval-i2-nir, tests/mali_deqp_intval_i2.rs).
 #[test]
 fn node_table_not_met() {
-    for n in [21] {
-        let r = mali_ref::Reference::load(&format!("deqp_ivtex_rand{n}"));
-        if let Err(e) = mali_ref::compile_pair(&r.vs, PLAIN_FS) {
-            assert_ne!(e, TOO_LARGE, "random.{n}'s vertex shader meets the node table");
-            assert!(mali_ref::is_gap(&e), "random.{n}: refused with no gap's message: {e}");
-        }
+    let n = 21;
+    let r = mali_ref::Reference::load(&format!("deqp_ivtex_rand{n}"));
+    if let Err(e) = mali_ref::compile_pair(&r.vs, PLAIN_FS) {
+        assert_ne!(e, TOO_LARGE, "random.{n}'s vertex shader meets the node table");
+        assert!(mali_ref::is_gap(&e), "random.{n}: refused with no gap's message: {e}");
     }
 }
 
