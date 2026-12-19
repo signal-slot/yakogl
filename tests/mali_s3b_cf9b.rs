@@ -13,8 +13,8 @@
 //!   and `divided_pair` admits a constant pair beside the reciprocal
 //!   first, Mesa's `FRCP.f16 r0, u2.w0.h00` then `FMA.v2f16 r1, r0.h00,
 //!   u2.w1, 0x0.neg` of the folded sum (1.2, 0.7).
-//! - A varying `mat4` (`dynamic_*`), `res[0].xyz + res[1].yzw + res[2].zwx
-//!   + res[3].wxy`: Bifrost vectorises the lanes before the `fdiv` is a
+//! - A varying `mat4` (`dynamic_*`), `res[0].xyz + res[1].yzw +
+//!   res[2].zwx + res[3].wxy`: Bifrost vectorises the lanes before the `fdiv` is a
 //!   product, so the factoring `fadd(fmul(a, b), fmul(a, c))` reaches some
 //!   sums only. x and y of the first sum are factored lane by lane (`FADD`,
 //!   `FMA.v2f16 r2, r8.h00, r2^.h00, 0x0.neg`, then `MKVEC.v2i16`), their
