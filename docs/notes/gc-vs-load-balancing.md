@@ -57,7 +57,8 @@ refused the shape, whatever its register pressure.
 
 ## 3. The change
 
-Bands 10..16 take band 9's ceiling, 18: the nearest band a blob measured,
+(Band 12|13 was measured later and changed; see section 5.) Bands 10..16
+took band 9's ceiling, 18: the nearest band a blob measured,
 enough for 16 outputs, the position and one working register, and under
 the lowest temps ever seen to wedge the board (27, band 2|3). Band 8 keeps
 16 (it is not in this item's evidence). Like bands 4..9, the bound is
@@ -85,3 +86,34 @@ the GC7000 too.
 Not covered on the host: the `gc-vs-outputs-14` draws that compiled before
 this change (14 outputs, 10 or more for triangles) and are wrong on the
 board. Their cause is in the draw, not in this ceiling.
+
+## 5. Band 12|13 measured on the board: 27
+
+Issue #29830: a map's line program (13 outputs, temps 23) was refused by
+the ceiling of 18. The band was then measured on the Armadillo-X2 with
+ladder arms, the record slice
+`tools/cts/log/2026-12-19-x2-gltest-02de0834-vslb/`.
+
+- The arm is `tests/ladder_rederive.rs` `gen(k, 13, false)`, the generator
+  of the band 2|3 rungs, with 13 vec4 varyings (num_out 13): its temps are
+  k + 1. A second shape writes the 13 varyings first and holds them to the
+  end (temps k + 15).
+- Every arm drew, and each fragment shader saw all 13 varyings right:
+  temps 18, 20, 22, 23, 24, 26 and 27 with the first shape (23, 26 and 27
+  three times each), 23 and 27 with the second (twice each). None wedged.
+- Arms above 27 were not run. WDOG1 expiring on a hung image has never been
+  seen on the X2, and the board has no remote power control.
+
+So band 12|13 takes 27, the highest count seen to draw. It is not a
+known limit. Two things follow:
+
+- The count that hangs is not the same in every band. The same generator
+  wedged band 2|3 at 27 and band 12|13 draws at 27. So a ceiling measured
+  in one band does not carry to another.
+- For the same reason, 10|11 and 14..16 keep 18: they were not probed.
+
+The tests: `abi.rs`
+`band_twelve_thirteen_admits_every_rung_that_drew_and_nothing_above`, and
+`tests/es3_vs_outputs_gc.rs`
+`thirteen_outputs_at_the_pressure_the_board_drew_compile_and_link` (the arm
+sources at temps 23 and 27 compile and link).

@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# n13-k22-c: the image's console lines of the run (board clock), from the Zephyr banner to the suite verdict
+21:11:21 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+21:11:21 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+21:11:21 yk-record: 594b0502 000000a1 00000045 00000002
+21:11:21 Secondary CPU core 1 (MPID:0x1) is up
+21:11:21 Secondary CPU core 2 (MPID:0x2) is up
+21:11:21 Secondary CPU core 3 (MPID:0x3) is up
+21:11:21 I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+21:11:21 I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+21:11:21 I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+21:11:21 yk-record: 594b0503 00000101 00000066 00000003
+21:11:21 yk-record: 594b0504 00000101 0000006a 00000004
+21:11:21 yk-record: 594b0505 00000102 0000006e 00000005
+21:11:21 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+21:11:21 yk-record: 594b0506 00000103 00000077 00000006
+21:11:21 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+21:11:21 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+21:11:21 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+21:11:21 yk-record: 594b0507 00000104 00000097 00000007
+21:11:21 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+21:11:21 yk-record: 594b0508 00000105 000000a7 00000008
+21:11:21 I: irq 35 connected
+21:11:21 yk-record: 594b0509 00000106 000000ad 00000009
+21:11:21 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+21:11:21 yk-record: 594b050a 00000107 000000b8 0000000a
+21:11:22 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+21:11:22 yk-record: 594b050b 00000108 000000c2 0000000b
+21:11:22 I: render service up: 30 events, pool 130688 KiB free
+21:11:22 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+21:11:22 yk-record: 594b050c 00000101 000000d2 0000000c
+21:11:22 yk-record: 594b050d 00000101 000000d6 0000000d
+21:11:22 I: osal(gc): ready
+21:11:22 gl_test:   vslb: arm n13_k22, num_out 13, host temps 23
+21:11:22 gl_test:   vslb: drawing k=22
+21:11:22 gl_test:   vslb: draw k=22 returned
+21:11:22 gl_test:   vslb: all thirteen arrive    ( 4, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+21:11:22 gl_test:   vslb: all thirteen arrive    (59, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+21:11:22 gl_test:   vslb: all thirteen arrive    (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+21:11:22 gl_test:   vslb: all thirteen arrive    ( 4,59) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+21:11:22 gl_test: case 97 varyings15: PASS
+21:11:22 yk-record: 594b0701 00000001 00000000 00000000
+21:11:22 gl_test: all: 0 of 1 cases failed (1 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 3
+21:11:22 gl_test: done
+21:11:22 I: gc_gl_test: the suite took 0 s
+21:11:22 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+21:11:22 osal(gc): ds surfaces peak 1/32, ds bytes peak 16384, ds given up 0, ds refused 0 (all live 0, no surface 0)
+21:11:22 osal(gc): log: 0 causes logged once, 0 repeats not printed
+21:11:22 yk-record: 594b010e 0061ff01 00000004 00000000
+21:11:22 I: gc_gl_test: 1 of 1 cases passed; failures: first case -1, second case -1; 0 skipped, the first case -1
+21:11:22 I: gc_gl_test: PASS

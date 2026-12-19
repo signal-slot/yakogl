@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-19-x2-gltest-02de0834-vslb: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=02de0834b692e791fbc81ad46302831612b0b571
+date=2026-12-19
+result=none
+variant=vslb
+scope=issue #29830 ladder: gl_test case 97 replaced by a 13-varying vertex shader arm (scratch commits on top of main, in scratch-arms.diff.txt), one image per arm, SEL=0, measured on the Armadillo-X2 (standing in for the Verdin i.MX8MP)

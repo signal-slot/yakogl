@@ -169,3 +169,55 @@ fn the_words_for_ten_to_sixteen_outputs() {
         assert_eq!(mesa_word(num_out + 1), word, "{} shares the band", num_out + 1);
     }
 }
+
+/// The ladder arm of issue #29830: tests/ladder_rederive.rs's shape (a chain
+/// of `k` values consumed in reverse, all live at once) with 13 vec4
+/// varyings. The X2 board ran exactly this source with k 17..26.
+fn ladder_arm_pair(k: usize) -> (String, String) {
+    let mut vs = String::from("attribute vec4 a_position;\n");
+    let mut fs = String::from("precision highp float;\n");
+    for j in 0..13 {
+        vs += &format!("varying vec4 v{j};\n");
+        fs += &format!("varying vec4 v{j};\n");
+    }
+    vs += "void main() {\n  vec4 p = a_position;\n  vec4 t0 = p * 1.000 + vec4(0.125);\n";
+    for i in 1..k {
+        let c = 1.0 + (i as f32) * 0.01;
+        let d = 0.125 + (i as f32) * 0.007;
+        vs += &format!("  vec4 t{i} = p * {c:.3} + t{prev} * {d:.3};\n", prev = i - 1);
+    }
+    vs += &format!("  vec4 s = t{};\n", k - 1);
+    for i in (0..k - 1).rev() {
+        vs += &format!("  s = s - t{i};\n");
+    }
+    vs += "  gl_Position = a_position;\n";
+    fs += "void main() {\n  vec4 r = vec4(0.0);\n";
+    for j in 0..13 {
+        vs += &format!("  v{j} = (s * {}.0);\n", j + 1);
+        fs += &format!("  r += v{j};\n");
+    }
+    vs += "}\n";
+    fs += "  gl_FragColor = r;\n}\n";
+    (vs, fs)
+}
+
+/// A 13-output vertex shader above the old band ceiling of 18 compiles and
+/// links. Issue #29830: the map's line program (13 outputs, temps 23) was
+/// refused as `LoadBalancingTempsUnmeasured { num_out: 13, temps: 23,
+/// temps_max: 18 }`. The board drew band 12|13 up to temps 27
+/// (docs/notes/gc-vs-load-balancing.md section 5), and these are the arm
+/// sources at 23 and 27.
+#[test]
+fn thirteen_outputs_at_the_pressure_the_board_drew_compile_and_link() {
+    for k in [22usize, 26] {
+        let (vs, fs) = ladder_arm_pair(k);
+        let (num_out, temps, word) = build(&vs, &fs).unwrap_or_else(|e| panic!("k {k}: {e}"));
+        assert_eq!(num_out, 13);
+        assert_eq!(word, mesa_word(13));
+        /* The test is about the ceiling, so the arm must land above the old
+         * 18 and at most at the measured 27. If the allocator gets better
+         * and this falls to 18 or below, raise k: the board's arms were
+         * named by the temps they had, not by k. */
+        assert!((19..=27).contains(&temps), "k {k}: temps {temps}");
+    }
+}
