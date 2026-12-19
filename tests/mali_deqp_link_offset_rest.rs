@@ -42,13 +42,17 @@
 //!   read only by lanes of `bvec4(0, 0.0, i, g).y` and `vec4(h, g, a,
 //!   f).x` that nothing takes (a value-level liveness, not a lane one), and
 //!   the fragment walk folds `0.0 * a` and loads no `a` (its record lays
-//!   `b` at 0, `k` at 4).
+//!   `b` at 0, `k` at 4). The shader NIR path (feature `mali-shader-nir`)
+//!   takes the pair as Mesa's pipeline does and gives Mesa's program to the
+//!   byte, both stages: with the feature it is pinned byte-equal, without
+//!   it the old walks' refusal stays pinned.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_link_offset_rest
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -98,9 +102,19 @@ fn cond12_loads_at_mesa_s_offset() {
     assert_eq!(load_offsets(&pair.fs.code), theirs, "the fragment shader's varying offsets");
 }
 
-/// conditionals.fragment.63 is refused at the link, naming `b`.
+/// conditionals.fragment.63 is refused at the link, naming `b`, on the old
+/// walks alone.
+#[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn cond63_is_refused_at_the_link() {
     let r = mali_ref::Reference::load("deqp_linkoff_cond63");
     mali_ref::assert_refused(&r.vs, &r.fs, "a varying at different offsets is not lowered yet ('b')");
+}
+
+/// conditionals.fragment.63 on the shader NIR path: Mesa's program to the
+/// byte (`a`, `b`, `k` at 0, 4, 8, loaded as one `.v3`).
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn cond63_matches_on_the_shader_nir_path() {
+    mali_ref::assert_matches("deqp_linkoff_cond63");
 }
