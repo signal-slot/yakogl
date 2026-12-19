@@ -85,7 +85,8 @@
 //! only in a library built with the crate's `test-knobs` feature
 //! (CONFIG_YAKOGL_TEST_KNOBS in a Zephyr image, YAKOGL_TEST_KNOBS in a CMake
 //! build). gl_test's Vivante arm (driver/tools/pvrlab/gl_test.c,
-//! `gl_test_lane_z_arms`) runs the selected cases once under each mode; the
+//! `lane_z_arms`) runs the selected cases once under each mode (arms 1-6,
+//! then 0); the
 //! DK image asks for it with CONFIG_GL_TEST_MP2_LANE_Z_AB=y beside
 //! CONFIG_GL_TEST_MP2_CASES (for example "189" or "47,182,189"), and each
 //! case prints its usual verdict line after a "gl_test: lane-z arm N <name>"
