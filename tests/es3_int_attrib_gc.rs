@@ -34,7 +34,7 @@
 //! stand-in OSAL that keeps every submitted stream (as tests/gc_divisor_int.rs).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_int_byte_short_attrib
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_int_attrib_gc
 //! ```
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
