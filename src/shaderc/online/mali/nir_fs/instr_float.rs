@@ -425,6 +425,15 @@ pub(super) fn instr_float(
                     /* `fmax(a, 0.0)` is `fclamp_pos(a)` (bifrost_nir_algebraic.py:34),
                      * folded into its producer (gm2_fsarith_1's `max(dot(N, L),
                      * 0.0)`, `FMA.v2f16.clamp_0_inf`) */
+                    /* of a value at most 1.0 Mesa's range analysis makes
+                     * it `fsat(a)` (nir_opt_algebraic.py's `fmax(a, 0.0)`
+                     * under `fp_is_le_1`), fused into the `fadd`
+                     * (gm2_terrarith_6's `max(0.5 - dot(v, v), 0.0)`:
+                     * `FADD.v2f16.clamp_0_1`; docs/notes/mali-fs-arith.md
+                     * 5.3 rule 4) */
+                    (AluOp::Fmax, _) if k == 0 && at_most_one(f, x) => {
+                        f.node(Alu::Fclamp(clamp::ZERO_ONE), [x, u, u], at)?
+                    }
                     (AluOp::Fmax, _) if k == 0 => f.node(Alu::Fclamp(clamp::ZERO_INF), [x, u, u], at)?,
                     (AluOp::Fmin, Some((Alu::Fclamp(clamp::ZERO_INF), [b, ..]))) if k == F32_ONE => {
                         f.node(Alu::Fclamp(clamp::ZERO_ONE), [b, u, u], at)?
@@ -445,4 +454,25 @@ pub(super) fn instr_float(
         _ => return Ok(None),
     }
     Ok(Some(out))
+}
+
+/// Lane `v` is at most 1.0 by the case of Mesa's range analysis
+/// (nir_range_analysis.c) rule 4 of docs/notes/mali-fs-arith.md 5.3 takes:
+/// `K - s` with `K` a constant in [0, 1] and `s` [`non_negative`].
+fn at_most_one(f: &Fs<'_>, v: Val) -> bool {
+    let unit = |c: Val| matches!(c, Val::Const(k) if (0.0..=1.0).contains(&f32::from_bits(k)));
+    let minus = |n: Val| matches!(f.alu_of(n), Some((Alu::Fneg, [s, ..])) if non_negative(f, s, 4));
+    matches!(f.alu_of(v), Some((Alu::Fadd, [p, q, _])) if unit(p) && minus(q) || unit(q) && minus(p))
+}
+
+/// Lane `v` is a sum of squares, `dot(v, v)` (`a * a`, `ffma(a, a, s)`
+/// or `s + t` of such), so not negative; `depth` bounds the walk down a
+/// sum's chain past a `dot`'s four lanes.
+pub(super) fn non_negative(f: &Fs<'_>, v: Val, depth: u8) -> bool {
+    match f.alu_of(v) {
+        Some((Alu::Fmul, [a, b, _])) => a == b,
+        Some((Alu::Ffma, [a, b, c])) => a == b && depth > 0 && non_negative(f, c, depth - 1),
+        Some((Alu::Fadd, [a, b, _])) => depth > 0 && non_negative(f, a, depth - 1) && non_negative(f, b, depth - 1),
+        _ => false,
+    }
 }

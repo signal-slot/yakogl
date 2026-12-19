@@ -412,3 +412,38 @@ vec4(dots), 0.0)` of an octave (gm2_terrarith_6). The test is
 `tests/mali_gm2_terrain_nodes.rs`: it pins that refusal when the corpus
 is at hand, and holds four mediump shapes of 1536 to 2048 nodes, which the
 table refused before, as past the walk.
+
+### 5.9 `fmax(K - dot(v, v), 0.0)` as `fsat` (terrain-1637-fsat, rule 4)
+
+gm2_terrarith_6 is byte-equal (tests/mali_gm2_terrain_fsat.rs). Three
+pieces, each Mesa's:
+
+- **The clamp.** `fmax(x, 0.0)` of a lane `x = K - s`, `K` a constant
+  in [0, 1] and `s` a sum of squares (`a * a`, `ffma(a, a, s)`, `s + t`
+  of such), is `Fclamp(ZERO_ONE)`, not `Fclamp(ZERO_INF)`
+  (`nir_fs/instr_float.rs` `at_most_one`, `non_negative`): Mesa's range
+  analysis proves `x <= 1` and the algebraic pass makes the `fmax` an
+  `fsat`, which the `fadd` takes as `.clamp_0_1`. The existing pair arm
+  for two `Fclamp(ZERO_ONE)` lanes then takes the pair.
+- **The dots under it.** The four `dot`s of `vec4(dot(..), ..)` are four
+  scalar IR instructions; `nir_opt_vectorize` pairs none of their `ffma`s
+  (the addends differ), so the pair of two such lanes is each lane's own
+  chain and the word their `vec2` (`nir_fs/vectorise.rs` `square_sums`;
+  a `dot` of three or four lanes is one instruction's chain,
+  `dot_chain`).
+- **The products' pairing.** `hash_alu_src` keys every source by its
+  aligned pair (`swizzle[0] & ~(max_vec - 1)`, nir_opt_vectorize.c), so
+  two `a * a` products of two such dots share a varying's lanes only in
+  one aligned pair: `y * y` with `x * x`, `z * z` with `w * w`
+  (`FMA.v2f16 r2, r0.h10, r0.h10, 0x0.neg`). `mates` applies the aligned
+  test to these squares only (`nir_fs/mates.rs` `dots`); applying it to
+  every operation moves deqp_fclane_vec3_local and
+  deqp_idxloc_fs_mat3_dl_sl (lanes of one vector `fmul`, which
+  `nir_lower_alu_width` splits by position, not by the hash) to a defect.
+
+In terrain fs 1637 the walk now takes `max(0.6 - vec4(dot(x0, x0), ..),
+0.0)` and stops below it, at `snoise`'s `v - i` of `coord = vec3(vUv.x,
+uvScale.y - vUv.y, -time)`: the pair of a varying's lane and a uniform
+minus a varying's lane as an operand is refused as `ColourForm` (the
+smallest form: `vec2 c = vec2(x.x, u.y - x.y); gl_FragColor = vec4(c *
+c, 0.0, 1.0);`). Rules 5 and 7 of 5.3 stay behind it.
