@@ -93,6 +93,19 @@ const LOWERED: &[&str] = &[
      * follows the compare (nir/walk.rs, the load move after
      * `move_compares`) */
     "a1_op_greater_or_equal_highp_float_vs",
+    /* plan #336 audit-diff: byte-equal at 09e7a434 already (the fragment
+     * `isOk` and the vertex swizzles' fragment check) */
+    "f1_swz_mediump_vec3_x_fs",
+    "r1_swz_mediump_vec4_qpts_vs",
+    "r1_swz_mediump_vec4_xyzw_vs",
+    "s1_swz_mediump_vec4_yyyy_fs",
+    /* plan #336 audit-diff: a mediump vertex compare against a constant at
+     * 16 bits, `bool(x)` of a mediump attribute and a one-lane fp16 value
+     * (nir/cmp16.rs `vs_cmp16`) */
+    "v1_conv_bool_to_bool_vs",
+    "v1_swz_mediump_bvec2_grg_vs",
+    "v1_uniform_info_float_both",
+    "v1_uniform_initial_float_vs",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -104,22 +117,14 @@ const DIFFERS: &[&str] = &[
     "f1_op_equal_mediump_vec4_fs",
     "f1_swz_mediump_vec3_rb_fs",
     "f1_swz_mediump_vec3_sp_fs",
-    "f1_swz_mediump_vec3_x_fs",
     "f1_swz_mediump_vec4_wwwy_fs",
     "l1_op_greaterthan_mediump_ivec2_fs",
     "o_fragdata_valid_dynamic_index",
     "r1_idx_vec2_static_loop_write_component_read_fs",
-    "r1_swz_mediump_vec4_qpts_vs",
-    "r1_swz_mediump_vec4_xyzw_vs",
     "s1_matrix_add_dynamic_lowp_mat2_vs",
-    "s1_swz_mediump_vec4_yyyy_fs",
-    "v1_conv_bool_to_bool_vs",
     "v1_matrix_div_dynamic_mediump_mat3_vs",
     "v1_op_postinc_lowp_int_vs",
     "v1_op_sqrt_mediump_vec4_vs",
-    "v1_swz_mediump_bvec2_grg_vs",
-    "v1_uniform_info_float_both",
-    "v1_uniform_initial_float_vs",
 ];
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec2_int_to_ivec3_fragment` (cause D1): the odd-lane miscompile: `ivec3(in0, in1)` read lane x of the bvec2 for lane y; `b2i32` of a 16-bit mask now widens the lane's own half (`IADD.v2u16 r2, r0.h11, 0x0`).
@@ -157,18 +162,16 @@ fn d1_conv_vec2_bvec2_to_ivec4_fs() {
     mali_ref::assert_matches("deqp_audit_d1_conv_vec2_bvec2_to_ivec4_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_vertex` (cause V1): mediump `bool()` of a vertex attribute at fp32 (`F2b`, `nir.rs:4909`).
+/// `dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_vertex` (cause V1): mediump `bool()` of a vertex attribute, now at 16 bits as Mesa: `FADD.f32 r0.h0`, `FCMP_OR.v2f16.ne.m1`, `S16_TO_S32`, `CSEL.u32.eq` (nir/cmp16.rs `vs_cmp16`).
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn v1_conv_bool_to_bool_vs() {
     mali_ref::assert_matches("deqp_audit_v1_conv_bool_to_bool_vs");
 }
 
-/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_bvec2_grg_vertex` (cause V1): mediump bvec compare at fp32 in the vertex walk.
+/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_bvec2_grg_vertex` (cause V1): mediump `bvec2(a_in0)` at 16 bits as Mesa: `V2F32_TO_V2F16`, one `FCMP_OR.v2f16.ne.m1`, each lane's `S16_TO_S32` before its `CSEL` (nir/cmp16.rs `vs_cmp16`).
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn v1_swz_mediump_bvec2_grg_vs() {
     mali_ref::assert_matches("deqp_audit_v1_swz_mediump_bvec2_grg_vs");
 }
@@ -197,18 +200,16 @@ fn v1_matrix_div_dynamic_mediump_mat3_vs() {
     mali_ref::assert_matches("deqp_audit_v1_matrix_div_dynamic_mediump_mat3_vs");
 }
 
-/// `dEQP-GLES2.functional.uniform_api.value.initial.get_uniform.basic.float_vertex` (cause V1): an fp32 compare of a widened fp16 uniform; Mesa `FCMP_OR.v2f16` against `2a66`.
+/// `dEQP-GLES2.functional.uniform_api.value.initial.get_uniform.basic.float_vertex` (cause V1): the compare of the fp16 `abs(u_var - 0.5)` at 16 bits as Mesa, `FCMP_OR.v2f16.lt.m1` against `2a66` (nir/cmp16.rs `vs_cmp16`).
 /// Rebuilt from es2fUniformApiTests.cpp `generateVertexSource`/`generateFragmentSource` (the uniform's value is a fixed literal, see the header).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn v1_uniform_initial_float_vs() {
     mali_ref::assert_matches("deqp_audit_v1_uniform_initial_float_vs");
 }
 
-/// `dEQP-GLES2.functional.uniform_api.info_query.basic.float_both` (cause V1): the same fp16 uniform compare, in both stages.
+/// `dEQP-GLES2.functional.uniform_api.info_query.basic.float_both` (cause V1): the same fp16 uniform compare as `v1_uniform_initial_float_vs`, at 16 bits as Mesa.
 /// Rebuilt from es2fUniformApiTests.cpp `generateVertexSource`/`generateFragmentSource` (the uniform's value is a fixed literal, see the header).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn v1_uniform_info_float_both() {
     mali_ref::assert_matches("deqp_audit_v1_uniform_info_float_both");
 }
@@ -251,7 +252,7 @@ fn f1_swz_mediump_vec3_sp_fs() {
     mali_ref::assert_matches("deqp_audit_f1_swz_mediump_vec3_sp_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec3_x_fragment` (cause F1): a scalar `isOk` (`abs(a-b) <= eps*abs(b)+eps`).
+/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec3_x_fragment` (cause F1): a scalar `isOk` (`abs(a-b) <= eps*abs(b)+eps`); byte-equal at 09e7a434.
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
 fn f1_swz_mediump_vec3_x_fs() {
@@ -297,7 +298,7 @@ fn f1_uniform_info_mat4_fs() {
     mali_ref::assert_matches("deqp_audit_f1_uniform_info_mat4_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_yyyy_fragment` (cause S1): the same opcodes in another order: Mesa does `abs(b)` and the `FMA` first.
+/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_yyyy_fragment` (cause S1): byte-equal at 09e7a434; the audit found Mesa's `abs(b)` and `FMA` in another order.
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
 fn s1_swz_mediump_vec4_yyyy_fs() {
@@ -372,14 +373,14 @@ fn r1_idx_vec2_static_loop_write_component_read_fs() {
     mali_ref::assert_matches("deqp_audit_r1_idx_vec2_static_loop_write_component_read_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_xyzw_vertex` (cause R1): the fragment `isOk`: Mesa does the `.zw` pair first and puts `ATEST` after the colour `MKVEC`.
+/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_xyzw_vertex` (cause R1): byte-equal at 09e7a434; the audit found the fragment `isOk` in another order (Mesa's `.zw` pair first, `ATEST` after the colour `MKVEC`).
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
 fn r1_swz_mediump_vec4_xyzw_vs() {
     mali_ref::assert_matches("deqp_audit_r1_swz_mediump_vec4_xyzw_vs");
 }
 
-/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_qpts_vertex` (cause R1): as `xyzw`, the `qpts` swizzle.
+/// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_vec4_qpts_vertex` (cause R1): as `xyzw`, the `qpts` swizzle; byte-equal at 09e7a434.
 /// Rebuilt from swizzles.test through the ShaderLibrary template of the existing `deqp_intval_reslib_*` pairs.
 #[test]
 fn r1_swz_mediump_vec4_qpts_vs() {

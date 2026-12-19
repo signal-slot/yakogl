@@ -55,11 +55,15 @@ pub(super) const SCALAR_F2F16: Val = Val::Const(1);
 
 /// The lanes of a mediump compare ([`vs_cmp16_ok`]): for each computed lane
 /// the operand that is not the constant, and the constant (fp32 bits).
-/// `k` is the side of the constant.
-pub(super) fn vs_cmp16_lanes(w: &Walk<'_>, s: &[ir::Src; 3], k: usize, width: usize) -> ([Val; 4], [u32; 4]) {
+/// `k` is the side of the constant; an `f2b` (`a`) has no second source,
+/// its constant is zero.
+pub(super) fn vs_cmp16_lanes(w: &Walk<'_>, a: AluOp, s: &[ir::Src; 3], k: usize, width: usize) -> ([Val; 4], [u32; 4]) {
     let (mut x, mut c) = ([Val::Undef; 4], [0u32; 4]);
     for i in 0..width {
         x[i] = lane(w, s[1 - k], i);
+        if a == AluOp::F2b {
+            continue;
+        }
         if let Val::Const(v) = lane(w, s[k], i) {
             c[i] = v;
         }
@@ -82,19 +86,33 @@ pub(super) fn vs_cmp16_ok(
     s: &[ir::Src; 3],
     width: usize,
 ) -> Result<Option<(usize, usize)>, MaliError> {
-    if !matches!(a, AluOp::Flt | AluOp::Fle) || width == 0 {
+    /* `bool(x)` is `fneu(x, 0.0)` (glsl_to_nir.cpp's `f2b`): the constant
+     * is the second source's zero (deqp_audit_v1_conv_bool_to_bool_vs's
+     * `FCMP_OR.v2f16.ne.m1 r0, r0^.h00, 0x0, 0x0`) */
+    let f2b = a == AluOp::F2b;
+    if !(f2b || matches!(a, AluOp::Flt | AluOp::Fle)) || width == 0 {
         return Ok(None);
     }
-    let wd = vs_width16(w, s, 2, width);
+    let wd = vs_width16(w, s, if f2b { 1 } else { 2 }, width);
     if wd == 0 {
         return Ok(None);
     }
-    let Some(k) = (0..2).find(|&k| (0..wd).all(|i| matches!(lane(w, s[k], i), Val::Const(_)))) else {
-        return Ok(None);
+    let k = if f2b {
+        1
+    } else {
+        let Some(k) = (0..2).find(|&k| (0..wd).all(|i| matches!(lane(w, s[k], i), Val::Const(_)))) else {
+            return Ok(None);
+        };
+        k
     };
     /* a source of no known class is not narrowed (the fp32 walk) */
-    let narrow = medium_src(vs, m, s[1 - k]).unwrap_or(false);
-    let (x, c) = vs_cmp16_lanes(w, s, k, wd);
+    let narrow = medium_src(vs, m, s[1 - k]).unwrap_or(false)
+        /* `bvec2(a_in0)` reads the attribute bare, which the front end
+         * records High (`IoDecl::prec`); Mesa narrows the `fneu` of a
+         * mediump attribute all the same (deqp_audit_v1_swz_mediump_bvec2_grg_vs:
+         * `V2F32_TO_V2F16 r0, r0^, r1^`, `FCMP_OR.v2f16.ne.m1 r0, r0^, 0x0, 0x0`) */
+        || (f2b && medium_input(m, s[0].val));
+    let (x, c) = vs_cmp16_lanes(w, a, s, k, wd);
     let c0 = c_first(&c[..wd]);
     if c[..wd].iter().any(|&v| v != c0 || half(v).is_err()) {
         return Ok(None);
@@ -112,6 +130,12 @@ pub(super) fn vs_cmp16_ok(
                      * and the mask's `S16_TO_S32`; lower_precision keeps
                      * the compare of a 16-bit variable at 16 bits) */
                     || (wd == 1 && vs_uniform16_lane(vs, v).is_some())
+                    /* one 16-bit lane the walk computed (the `abs(u_var -
+                     * 0.5)` of a mediump `compare_float`): lower_precision
+                     * keeps its compare at 16 bits too
+                     * (deqp_audit_v1_uniform_initial_float_vs:
+                     * `FCMP_OR.v2f16.lt.m1 r0, r0^.abs.h00, u6.w0, 0x0`) */
+                    || (wd == 1 && narrow && vs_is_f16(vs, v))
             }
             _ => false,
         };
@@ -120,6 +144,12 @@ pub(super) fn vs_cmp16_ok(
         }
     }
     Ok(Some((k, wd)))
+}
+
+/// Value `v` is a load of an attribute declared mediump or lowp.
+fn medium_input(m: &Module<'_>, v: ir::ValueId) -> bool {
+    let Some(IrOp::LoadInput { slot, .. }) = m.def(v) else { return false };
+    m.inputs.iter().any(|d| d.slot() == *slot && d.prec == Prec::Medium)
 }
 
 /// The 16-bit lane of an fp16 uniform under the `f2f32` its load gave it
@@ -156,11 +186,15 @@ pub(super) fn vs_cmp16(
     out: &mut [Val; 4],
 ) -> Result<(), MaliError> {
     let u = Val::Undef;
-    let (x, c) = vs_cmp16_lanes(w, s, k, wd);
+    let (x, c) = vs_cmp16_lanes(w, a, s, k, wd);
     let h = Val::Const(half(c_first(&c[..wd]))?);
     /* `flt(a, b)` as it is, GLSL's `a <= b` `fge(b, a)` (glsl_to_nir.cpp:
      * 2488): the constant's side after the swap */
-    let (op, kc) = if a == AluOp::Flt { (Cmpf::Lt, k) } else { (Cmpf::Ge, 1 - k) };
+    let (op, kc) = match a {
+        AluOp::Flt => (Cmpf::Lt, k),
+        AluOp::F2b => (Cmpf::Ne, 1),
+        _ => (Cmpf::Ge, 1 - k),
+    };
     let srcs = |v: Val| if kc == 0 { [h, v, u] } else { [v, h, u] };
     /* the lanes of each attribute the compare reads */
     let read = |n: u16, l: u8| x[..wd].contains(&Val::Lane(n, l));
@@ -191,6 +225,9 @@ pub(super) fn vs_cmp16(
     }
     for i in 0..wd {
         out[i] = match x[i] {
+            v @ Val::Lane(n, _) if wd == 1 && vs.nodes[n as usize].bits == 16 && vs_is_f16(vs, v) => {
+                Val::Lane(vs_node16w(vs, Alu::Fcmp(op), srcs(v), 1)?, 0)
+            }
             v if vs_uniform16_lane(vs, v).is_some() => {
                 let lane16 = vs_uniform16_lane(vs, v).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 Val::Lane(vs_node16w(vs, Alu::Fcmp(op), srcs(lane16), 1)?, 0)
