@@ -32,6 +32,7 @@
 
 use super::abi::{ConstSlot, IoReg};
 use super::arena::{AVec, Arena, ArenaError};
+use super::block_rows::{Refusal, Row, UboRows};
 use super::fold;
 use super::ir;
 use super::vivante::alloc::{Cond, OpType, MAX_BRANCH_TARGET};
@@ -643,6 +644,11 @@ struct Sel<'a> {
     /// Empty (every register in the file, at its own number) when the stage
     /// has no block members and spills nothing.
     reg_of: &'a [u16],
+    /// Which flat dwords are uniform-block members, and where each lies in
+    /// its block's bound range: a member is read with `load` from there
+    /// ([`Sel::member_read`]), never from the constant file or the stage
+    /// array (docs/notes/gc-ubo-const-limit.md §9).
+    rows: UboRows<'a>,
     /// The first register after the uniform registers kept in the file.
     first_literal: usize,
     /// [`SelectOptions::f20_literals`]: a float literal may be an f20
@@ -655,6 +661,24 @@ struct Sel<'a> {
 
 /// `Sel::reg_of` entry of a register left out of the constant file.
 const NOT_IN_FILE: u16 = u16::MAX;
+
+/// The `SHC_VIV_CONST_UBO_ADDR` datum of the draw's copy of the stage array
+/// ([`Sel::block_read`], a default array at a run-time index); block `k`'s
+/// range is `k + 1` ([`Sel::member_read`]).
+const ARRAY_ADDR: u32 = 0;
+
+/// A block-member read the table refuses ([`UboRows`]), as a selection
+/// error. A std140 layout never makes one: a read is one member's row, and
+/// its elements are a fixed number of bytes apart.
+fn refused(r: Refusal) -> SelectError {
+    SelectError::Unsupported(match r {
+        Refusal::DefaultAndBlock => "a uniform read across a default uniform and a block member",
+        Refusal::LeavesRow => "a uniform read across two block members",
+        Refusal::CrossesBlocks => "a uniform read across two uniform blocks",
+        Refusal::Padding => "a block-member read of a padding dword",
+        Refusal::NotStrided => "a block array at a run-time index whose elements are not evenly spaced",
+    })
+}
 
 /// How far behind the store `retarget_last_to` looks for the instruction that
 /// produced the stored value (`Sel::producer_behind`): the store itself and
@@ -1830,19 +1854,20 @@ impl<'a> Sel<'a> {
     /// uniforms and the stage's literals do not fit the file is read from
     /// the stage array in memory from its end, as a user block's members
     /// are. Literals and the address slot stay in the file.
-    fn uniform_block(&mut self, members: &[(u16, u16)], spill: usize) -> Result<(), SelectError> {
+    fn uniform_block(&mut self, spill: usize) -> Result<(), SelectError> {
         let used = self.m.uniform_dwords as usize;
         let regs = used.div_ceil(4);
         /* Which registers leave the file: every real dword is a block member.
-         * A register that mixes members with default-block uniforms stays and
-         * is read as a uniform is, since the two cannot be split. */
+         * A register that mixes members with default-block uniforms stays for
+         * its default dwords; its member lanes are left unused, since a member
+         * is read from its block's range ([`Sel::member_read`]) and the stage
+         * array does not hold it. */
         let mut reg_of: &'a [u16] = &[];
-        if !members.is_empty() || spill != 0 {
+        let rows = self.rows;
+        if !rows.is_empty() || spill != 0 {
             let member = self.arena.alloc_filled(regs * 4, false)?;
-            for &(off, n) in members {
-                for d in off as usize..(off as usize + n as usize).min(used) {
-                    member[d] = true;
-                }
+            for (d, m) in member.iter_mut().enumerate().take(used) {
+                *m = rows.row(d as u32) != Row::Default;
             }
             let table = self.arena.alloc_filled(regs, 0u16)?;
             for (r, e) in table.iter_mut().enumerate() {
@@ -1881,7 +1906,8 @@ impl<'a> Sel<'a> {
                 continue;
             }
             for d in r * 4..r * 4 + 4 {
-                let slot = if d < used { ConstSlot::uniform(d as u32) } else { ConstSlot::UNUSED };
+                let default = d < used && rows.row(d as u32) == Row::Default;
+                let slot = if default { ConstSlot::uniform(d as u32) } else { ConstSlot::UNUSED };
                 self.consts.push(self.arena, slot)?;
             }
         }
@@ -1895,11 +1921,18 @@ impl<'a> Sel<'a> {
         Ok(())
     }
 
-    /// Is the uniform read at `dword_off` a `load` from the block's copy in
-    /// memory: its register was left out of the constant file
-    /// (`uniform_block`).
+    /// Is the uniform read at `dword_off` a `load` from memory: a block
+    /// member, read from its block's range ([`Sel::member_read`]), or a
+    /// default dword whose register was left out of the constant file
+    /// (`uniform_block`), read from the stage array's copy
+    /// ([`Sel::block_read`]).
     fn reads_block_memory(&self, dword_off: u16) -> bool {
-        self.reg_of.get(dword_off as usize / 4) == Some(&NOT_IN_FILE)
+        self.is_member(dword_off) || self.reg_of.get(dword_off as usize / 4) == Some(&NOT_IN_FILE)
+    }
+
+    /// Is flat dword `dword_off` a uniform-block member's.
+    fn is_member(&self, dword_off: u16) -> bool {
+        self.rows.row(u32::from(dword_off)) != Row::Default
     }
 
     /// A read of `comps` dwords of the uniform block starting at `dword_off`.
@@ -1944,7 +1977,7 @@ impl<'a> Sel<'a> {
                 .dst(SelDst::Virtual { v: off, write_mask: 0x1 })
                 .operand(MOV_OPERAND, imm),
         )?;
-        let (ubo_reg, ubo_lane) = self.ubo_addr_reg()?;
+        let (ubo_reg, ubo_lane) = self.ubo_addr_reg(ARRAY_ADDR)?;
         let mut base = build::Src::reg(build::RGROUP_UNIFORM_0, ubo_reg);
         base.swizzle = [ubo_lane; 4];
         let x = SelSrc::Virtual { v: off, swizzle: [0; 4], neg: false, abs: false };
@@ -1968,6 +2001,81 @@ impl<'a> Sel<'a> {
                     },
                 ),
         )
+    }
+
+    /// A read of `comps` dwords of a uniform-block member at flat dword
+    /// `dword_off`: `load`s from the range bound to its block, at the bytes
+    /// the member's std140 layout names ([`UboRows::block_bytes`]):
+    ///
+    ///   mov      t.x, chunk_byte
+    ///   load.u32 v, t.x, u[block_addr]
+    ///   mov      dst, v.<lanes>
+    ///
+    /// Each `load` reads the whole 16-byte chunk (from the block's start)
+    /// that holds lanes of the read, and the `mov` picks them out. A std140
+    /// vector, or a column of a column-major matrix, lies in one chunk, so
+    /// it is one `load`; a column of a row-major matrix is one `load` per
+    /// chunk its lanes are in. A chunk is inside the block: a block's
+    /// std140 size is a multiple of 16 bytes (reflect.rs `data_size`), so no
+    /// `load` reads past the block, whether it fetches the lanes it writes
+    /// or all four. The lanes past `comps` repeat the last, as a narrower
+    /// uniform's read does.
+    fn member_read(&mut self, id: ir::InstrId, dword_off: u16, comps: u8) -> Result<(), SelectError> {
+        let load = build::op_id("load").ok_or(SelectError::Unsupported("the machine has no `load`"))?;
+        let n = usize::from(comps.clamp(1, 4));
+        let at = self.rows.block_bytes(u32::from(dword_off), n as u32).map_err(refused)?;
+        let (ubo_reg, ubo_lane) = self.ubo_addr_reg(u32::from(at.block) + 1)?;
+        let mut base = build::Src::reg(build::RGROUP_UNIFORM_0, ubo_reg);
+        base.swizzle = [ubo_lane; 4];
+        /* destination lane l reads read lane min(l, n - 1) */
+        let src_of = |l: usize| at.lane[l.min(n - 1)];
+        let mut chunks = [0u32; 4];
+        let mut count = 0;
+        for l in 0..n {
+            let c = at.lane[l] & !15;
+            if !chunks[..count].contains(&c) {
+                chunks[count] = c;
+                count += 1;
+            }
+        }
+        let dst = VReg(id.0);
+        for (j, &chunk) in chunks[..count].iter().enumerate() {
+            let off = VReg(self.next_vreg);
+            let got = VReg(self.next_vreg + 1);
+            self.next_vreg += 2;
+            let imm = build::Src::imm_s20(chunk as i32)
+                .map(SelSrc::Physical)
+                .map_err(|_| SelectError::Unsupported("a block offset too large for an immediate"))?;
+            self.emit(
+                SelInstr::new(self.mov, OpType::S32)
+                    .dst(SelDst::Virtual { v: off, write_mask: 0x1 })
+                    .operand(MOV_OPERAND, imm),
+            )?;
+            self.emit(
+                SelInstr::new(load, OpType::U32)
+                    .dst(SelDst::Virtual { v: got, write_mask: build::WRITE_MASK_ALL })
+                    .operand(0, SelSrc::Virtual { v: off, swizzle: [0; 4], neg: false, abs: false })
+                    .operand(1, SelSrc::Physical(base)),
+            )?;
+            /* The first chunk writes every lane (a lane of another chunk
+             * takes this chunk's first, and is written again below), so the
+             * value never has a lane nothing wrote. */
+            let mut mask = 0u8;
+            let mut swizzle = [0u8; 4];
+            for (l, sw) in swizzle.iter_mut().enumerate() {
+                if src_of(l) & !15 == chunk {
+                    mask |= 1 << l;
+                    *sw = ((src_of(l) & 15) / 4) as u8;
+                }
+            }
+            let write_mask = if j == 0 { build::WRITE_MASK_ALL } else { mask };
+            self.emit(
+                SelInstr::new(self.mov, OpType::F32)
+                    .dst(SelDst::Virtual { v: dst, write_mask })
+                    .operand(MOV_OPERAND, SelSrc::Virtual { v: got, swizzle, neg: false, abs: false }),
+            )?;
+        }
+        Ok(())
     }
 
     /// Place a vec4 literal in the constant file, packed.
@@ -2826,11 +2934,14 @@ impl<'a> Sel<'a> {
         )
     }
 
-    /// The constant register and lane holding the stage's uniform-block
-    /// address (`SHC_VIV_CONST_UBO_ADDR`, block 0), for `load`: the one
-    /// already placed, or a new register after everything else.
-    fn ubo_addr_reg(&mut self) -> Result<(u16, u8), SelectError> {
-        let want = ConstSlot { contents: crate::shaderc::SHC_VIV_CONST_UBO_ADDR, data: 0 };
+    /// The constant register and lane holding an address `load` reads
+    /// from (`SHC_VIV_CONST_UBO_ADDR`): `data` [`ARRAY_ADDR`] is the draw's
+    /// copy of the stage array, `data` `k + 1` the range bound to block `k`
+    /// of the stage's block table, as Mesa's etnaviv numbers its UBOs (the
+    /// default block is UBO 0). The one already placed, or a new register
+    /// after everything else.
+    fn ubo_addr_reg(&mut self, data: u32) -> Result<(u16, u8), SelectError> {
+        let want = ConstSlot { contents: crate::shaderc::SHC_VIV_CONST_UBO_ADDR, data };
         if let Some(i) = (0..self.consts.len()).find(|&i| self.consts[i] == want) {
             return Ok(((i / 4) as u16, (i % 4) as u8));
         }
@@ -2917,7 +3028,12 @@ impl<'a> Sel<'a> {
             ir::Op::LoadInput { slot: ir::IoSlot::FrontFacing, .. } => self.front_facing(id),
             ir::Op::LoadInput { slot: ir::IoSlot::FragCoord, .. } => self.frag_coord(id),
             ir::Op::LoadInput { slot: ir::IoSlot::PointCoord, .. } => self.point_coord(id),
-            /* A block member in memory: a `mov` and a `load` where it is. */
+            /* A block member: `load`s from its block's range. */
+            ir::Op::LoadUniform { dword_off, comps } if self.is_member(dword_off) => {
+                self.member_read(id, dword_off, comps)
+            }
+            /* A default dword spilled to memory: a `mov` and a `load` from
+             * the stage array's copy. */
             ir::Op::LoadUniform { dword_off, comps } if self.reads_block_memory(dword_off) => {
                 self.block_read(id, dword_off, comps)
             }
@@ -3084,6 +3200,21 @@ impl<'a> Sel<'a> {
                 if len == 0 {
                     return Err(SelectError::Unsupported("an indexed array of no elements"));
                 }
+                /* A block member's array: element 0's bytes in the block's
+                 * range and the bytes between elements, from the std140
+                 * layout. */
+                let member = if self.is_member(base_dw) {
+                    let (first, step) = self
+                        .rows
+                        .strided(u32::from(base_dw), u32::from(stride_dw), u32::from(len), u32::from(comps.max(1)))
+                        .map_err(refused)?;
+                    if len < 2 {
+                        return self.member_read(id, base_dw, comps);
+                    }
+                    Some((first, step))
+                } else {
+                    None
+                };
                 let idx = self.src(index)?;
                 let imm = |v: i32| {
                     build::Src::imm_s20(v)
@@ -3137,8 +3268,29 @@ impl<'a> Sel<'a> {
                  * shape tried (108, 116, 117, 120-122, 128, and with the clamp
                  * dropped and the array at its own base). */
                 let load = build::op_id("load").ok_or(SelectError::Unsupported("the machine has no `load`"))?;
-                let stride = imm(i32::from(stride_dw) * 4)?;
-                let (ubo_reg, ubo_lane) = self.ubo_addr_reg()?;
+                /* The element's address and the lanes `load` puts its value
+                 * in: the stage array's copy at the flat dword, or for a
+                 * member, its block's range at the 16-byte chunk that holds
+                 * element 0 ([`Sel::member_read`]), the chunks of the other
+                 * elements a whole number of chunks further. */
+                let (slot, stride_bytes, base_bytes, first_lane) = match member {
+                    None => (ARRAY_ADDR, i32::from(stride_dw) * 4, i32::from(base_dw) * 4, [0, 1, 2, 3]),
+                    Some((first, step)) => {
+                        let n = usize::from(comps.clamp(1, 4));
+                        let chunk = first.lane[0] & !15;
+                        if step % 16 != 0 || first.lane[..n].iter().any(|b| b & !15 != chunk) {
+                            return Err(SelectError::Unsupported(
+                                "a block array at a run-time index whose elements are not in 16-byte chunks",
+                            ));
+                        }
+                        let step = i32::try_from(step)
+                            .map_err(|_| SelectError::Unsupported("a block array stride too large"))?;
+                        let lanes: [u8; 4] = core::array::from_fn(|l| ((first.lane[l.min(n - 1)] & 15) / 4) as u8);
+                        (u32::from(first.block) + 1, step, chunk as i32, lanes)
+                    }
+                };
+                let stride = imm(stride_bytes)?;
+                let (ubo_reg, ubo_lane) = self.ubo_addr_reg(slot)?;
                 let mut base = build::Src::reg(build::RGROUP_UNIFORM_0, ubo_reg);
                 base.swizzle = [ubo_lane; 4];
                 let x = |v: VReg| SelSrc::Virtual { v, swizzle: [0; 4], neg: false, abs: false };
@@ -3149,8 +3301,8 @@ impl<'a> Sel<'a> {
                         .operand(0, addr)
                         .operand(1, stride),
                 )?;
-                if base_dw != 0 {
-                    let first = imm(i32::from(base_dw) * 4)?;
+                if base_bytes != 0 {
+                    let first = imm(base_bytes)?;
                     /* the constant first, the running offset second (SRC0 and
                      * SRC2, as the corpus's `add.s32 t2, u4.xxxx, void, t2`) */
                     let add = build::op_id("add").ok_or(SelectError::Unsupported("the machine has no `add`"))?;
@@ -3171,18 +3323,11 @@ impl<'a> Sel<'a> {
                 /* Element k is `comps` dwords from its start; lanes past them
                  * repeat the last, as a read of a narrower uniform does. */
                 let lane = comps.saturating_sub(1).min(3);
+                let swizzle = [0, 1.min(lane), 2.min(lane), 3.min(lane)].map(|l| first_lane[usize::from(l)]);
                 self.emit(
                     SelInstr::new(self.mov, OpType::F32)
                         .dst(SelDst::Virtual { v: VReg(id.0), write_mask: build::WRITE_MASK_ALL })
-                        .operand(
-                            MOV_OPERAND,
-                            SelSrc::Virtual {
-                                v: got,
-                                swizzle: [0, 1.min(lane), 2.min(lane), 3.min(lane)],
-                                neg: false,
-                                abs: false,
-                            },
-                        ),
+                        .operand(MOV_OPERAND, SelSrc::Virtual { v: got, swizzle, neg: false, abs: false }),
                 )
             }
             /* A local slot is a virtual register and a store to it is a write
@@ -5331,7 +5476,7 @@ pub fn select_keyed<'a>(
     arena: &'a Arena<'a>,
     front_flipped: bool,
 ) -> Result<Selected<'a>, SelectError> {
-    select_blocks(m, arena, front_flipped, &[])
+    select_blocks(m, arena, front_flipped, UboRows::EMPTY)
 }
 
 /// [`select`] without the expansion of constant-count loops ([`unrolled`]):
@@ -5340,7 +5485,7 @@ pub fn select_keyed<'a>(
 /// allocator's live ranges round a back edge), on shapes short enough that
 /// [`select`] would expand them.
 pub fn select_rolled<'a>(m: &'a ir::Module<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, SelectError> {
-    select_from(m, arena, false, &[], SelectOptions::now())
+    select_from(m, arena, false, UboRows::EMPTY, SelectOptions::now())
 }
 
 /// The longest constant `for` loop selection expands into its passes: Mesa
@@ -5394,19 +5539,20 @@ fn unrolled<'a>(m: &'a ir::Module<'a>, arena: &'a Arena<'a>) -> &'a ir::Module<'
     }
 }
 
-/// [`select_keyed`], with the uniform-block member rows of the stage:
-/// `(dword_off, dwords)` ranges of the module's uniform dwords that belong to
-/// a user block's members. A constant register all of whose dwords are
-/// members is not put in the constant file; its reads are `load`s from the
-/// block's copy in memory (`Sel::block_read`), as Mesa's etnaviv reads every
-/// user block (docs/notes/gc-ubo-const-limit.md).
+/// [`select_keyed`], with the uniform-block member table of the stage
+/// ([`UboRows::build`] of its reflection): which of the module's uniform
+/// dwords belong to a user block's members, and where each lies in its
+/// block. Every member read is a `load` from the range bound to its block
+/// (`Sel::member_read`), as Mesa's etnaviv reads every user block, and a
+/// constant register all of whose dwords are members is not put in the
+/// constant file (docs/notes/gc-ubo-const-limit.md §9).
 pub fn select_blocks<'a>(
     m: &'a ir::Module<'a>,
     arena: &'a Arena<'a>,
     front_flipped: bool,
-    members: &[(u16, u16)],
+    rows: UboRows<'a>,
 ) -> Result<Selected<'a>, SelectError> {
-    select_with(m, arena, front_flipped, members, SelectOptions::now())
+    select_with(m, arena, front_flipped, rows, SelectOptions::now())
 }
 
 /// [`select_blocks`] with the core's [`SelectOptions`] given by the caller
@@ -5415,7 +5561,7 @@ pub fn select_with<'a>(
     m: &'a ir::Module<'a>,
     arena: &'a Arena<'a>,
     front_flipped: bool,
-    members: &[(u16, u16)],
+    rows: UboRows<'a>,
     opts: SelectOptions,
 ) -> Result<Selected<'a>, SelectError> {
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
@@ -5423,7 +5569,7 @@ pub fn select_with<'a>(
     }
     /* Constant-count loops first: expanded, so `loop_convert` meets only the
      * loops that stay loops (`unrolled`). */
-    select_from(unrolled(m, arena), arena, front_flipped, members, opts)
+    select_from(unrolled(m, arena), arena, front_flipped, rows, opts)
 }
 
 /// The constant registers one stage may take: the GC7000's whole file
@@ -5454,20 +5600,20 @@ fn select_from<'a>(
     m: &'a ir::Module<'a>,
     arena: &'a Arena<'a>,
     front_flipped: bool,
-    members: &[(u16, u16)],
+    rows: UboRows<'a>,
     opts: SelectOptions,
 ) -> Result<Selected<'a>, SelectError> {
     let mark = arena.used();
     let mut spill = 0usize;
     for _ in 0..SPILL_PASSES {
-        let sel = select_pass(m, arena, front_flipped, members, opts, spill)?;
+        let sel = select_pass(m, arena, front_flipped, rows, opts, spill)?;
         let regs = sel.consts.len().div_ceil(4);
         if regs <= STAGE_CONST_REGS {
             return Ok(sel);
         }
-        let want = ConstSlot { contents: crate::shaderc::SHC_VIV_CONST_UBO_ADDR, data: 0 };
+        let want = ConstSlot { contents: crate::shaderc::SHC_VIV_CONST_UBO_ADDR, data: ARRAY_ADDR };
         let has_addr = sel.consts.contains(&want);
-        let in_file = in_file_uniform_regs(m, members).saturating_sub(spill);
+        let in_file = in_file_uniform_regs(m, rows).saturating_sub(spill);
         /* The address register a first spill adds, then whatever is over. */
         let more = regs - STAGE_CONST_REGS + usize::from(!has_addr);
         if in_file == 0 {
@@ -5476,23 +5622,20 @@ fn select_from<'a>(
         spill += more.min(in_file);
         // SAFETY: nothing allocated by the pass above is referenced any
         // more: `sel` was its only result and is not read again, and the
-        // counts taken from it are copies. `m` and `members` were allocated
+        // counts taken from it are copies. `m` and `rows` were allocated
         // before `mark`.
         unsafe { arena.reset_to(mark) };
     }
-    select_pass(m, arena, front_flipped, members, opts, spill)
+    select_pass(m, arena, front_flipped, rows, opts, spill)
 }
 
 /// The uniform registers [`Sel::uniform_block`] keeps in the constant file
 /// with nothing spilled: the block's registers less those all of whose
 /// dwords are user-block members.
-fn in_file_uniform_regs(m: &ir::Module<'_>, members: &[(u16, u16)]) -> usize {
+fn in_file_uniform_regs(m: &ir::Module<'_>, rows: UboRows<'_>) -> usize {
     let used = m.uniform_dwords as usize;
     (0..used.div_ceil(4))
-        .filter(|r| {
-            !(r * 4..(r * 4 + 4).min(used))
-                .all(|d| members.iter().any(|&(off, n)| (off as usize..off as usize + n as usize).contains(&d)))
-        })
+        .filter(|r| !(r * 4..(r * 4 + 4).min(used)).all(|d| rows.row(d as u32) != Row::Default))
         .count()
 }
 
@@ -5502,7 +5645,7 @@ fn select_pass<'a>(
     m: &'a ir::Module<'a>,
     arena: &'a Arena<'a>,
     front_flipped: bool,
-    members: &[(u16, u16)],
+    rows: UboRows<'a>,
     opts: SelectOptions,
     spill: usize,
 ) -> Result<Selected<'a>, SelectError> {
@@ -5560,11 +5703,12 @@ fn select_pass<'a>(
         under_control_flow,
         arm_flags,
         reg_of: &[],
+        rows,
         first_literal: 0,
         f20_literals: opts.f20_literals,
         s20_literals: opts.s20_literals,
     };
-    s.uniform_block(members, spill)?;
+    s.uniform_block(spill)?;
     /* gl_FragDepth and gl_FragCoord share r0 (FS_DEPTH_REG): a shader doing
      * both reads gl_FragCoord from a copy made here, before any instruction
      * can have written the depth, so `gl_FragDepth = x; ... gl_FragCoord.z`
@@ -6908,60 +7052,52 @@ mod tests {
         assert_eq!(e, SelectError::Unsupported("a uniform read past the block the module declares"));
     }
 
-    /// A user block's member is read with `mov t.x, byte_offset` and `load`
-    /// from the block's copy in memory, and its registers are not in the
-    /// constant file (docs/notes/gc-ubo-const-limit.md). A register that
-    /// mixes a member with a default-block uniform stays in the file.
+    /// A user block's member is read with `load` from the range bound to
+    /// its block, at its std140 bytes, and no member dword is in the
+    /// constant file (docs/notes/gc-ubo-const-limit.md §9). Here `x` shares
+    /// register 0 with the default uniform `d`: the register stays for `d`,
+    /// and its member lane is unused. `v` is one `load` of its chunk; the
+    /// column `m[1]` of a row-major mat2 has a lane in each of two chunks,
+    /// so two. The address is the block's slot (`data` 1), not the stage
+    /// array's (`data` 0), which nothing here reads.
+    #[cfg(not(feature = "report-es2"))] /* an ES 3.00 block */
     #[test]
-    fn block_members_are_loads_and_leave_the_constant_file() {
+    fn block_members_are_loads_from_their_block_and_leave_the_constant_file() {
+        use super::super::block_rows::UboRows;
+        use super::super::{lower, sema::Stage};
+        use crate::shaderc::{SHC_VIV_CONST_UBO_ADDR, SHC_VIV_CONST_UNIFORM, SHC_VIV_CONST_UNUSED};
+        const SRC: &str = "#version 300 es
+precision highp float;
+uniform float d;
+layout(std140) uniform B { float x; vec4 v; layout(row_major) mat2 m; };
+out vec4 o;
+void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
+";
         let _s = store::test_lock();
-        let instrs = [
-            ir::Op::LoadUniform { dword_off: 4, comps: 4 }, /* member: register 1 */
-            ir::Op::LoadUniform { dword_off: 8, comps: 1 }, /* default uniform: register 2 */
-            ir::Op::Alu(
-                ir::AluOp::Fadd,
-                [ir::Src::id(ir::ValueId(0)), ir::Src::id(ir::ValueId(1)), ir::Src::id(ir::ValueId(0))],
-            ),
-            ir::Op::StoreOutput { slot: ir::IoSlot::FragColor(0), src: ir::Src::id(ir::ValueId(2)) },
-        ];
-        let nodes: Vec<ir::Node> = (0..4).map(|i| ir::Node::Instr(ir::InstrId(i))).collect();
-        let m = ir::Module {
-            instrs: &instrs,
-            nodes: &nodes,
-            body: ir::Range { first: 0, len: 4 },
-            uniform_dwords: 12,
-            ..ir::Module::empty(SHC_STAGE_FRAGMENT)
-        };
         let load = build::op_id("load").unwrap();
-        /* the block is dwords 0..8 (registers 0 and 1), the default uniform dword 8 */
         let (loads, consts) = store::with_scratch(|a| {
-            let sel = select_blocks(&m, a, false, &[(0, 8)]).unwrap();
+            let text = a.alloc_str(SRC).unwrap();
+            let l = lower::compile_to_ir(a, Stage::Fragment, text).map_err(|e| e.msg).unwrap();
+            let rows = UboRows::build(a, &l.reflection).unwrap();
+            let m = a.alloc_copy(core::slice::from_ref(&l.module)).unwrap();
+            let sel = select_blocks(&m[0], a, false, rows).unwrap();
             (
                 sel.instrs.iter().filter(|i| i.op == load).count(),
                 sel.consts.iter().map(|c| (c.contents, c.data)).collect::<Vec<_>>(),
             )
         })
         .unwrap();
-        assert_eq!(loads, 1, "the member is one load; the default uniform is a register operand");
-        assert_eq!(consts.len(), 8, "register 2 (kept, now register 0) and the UBO address register");
-        assert_eq!(consts[0], (crate::shaderc::SHC_VIV_CONST_UNIFORM, 8), "the default uniform is register 0");
-        assert_eq!(consts.iter().filter(|c| c.0 == crate::shaderc::SHC_VIV_CONST_UBO_ADDR).count(), 1);
-
-        /* no members: the file is the block, as before */
-        let (loads, n) = store::with_scratch(|a| {
-            let sel = select_blocks(&m, a, false, &[]).unwrap();
-            (sel.instrs.iter().filter(|i| i.op == load).count(), sel.consts.len())
-        })
-        .unwrap();
-        assert_eq!((loads, n), (0, 12));
-
-        /* a register that mixes a member with a default uniform stays */
-        let (loads, n) = store::with_scratch(|a| {
-            let sel = select_blocks(&m, a, false, &[(4, 2)]).unwrap();
-            (sel.instrs.iter().filter(|i| i.op == load).count(), sel.consts.len())
-        })
-        .unwrap();
-        assert_eq!((loads, n), (0, 12), "half a register of members is not moved");
+        assert_eq!(loads, 4, "x, v, and m[1] in two chunks: {consts:?}");
+        assert_eq!(consts[0], (SHC_VIV_CONST_UNIFORM, 0), "d stays in register 0");
+        assert_eq!(consts[1], (SHC_VIV_CONST_UNUSED, 0), "x's lane of register 0 is not a uniform dword");
+        /* the member rows: x at dword 1, v at 4..8, m at 8..12 (dwords 2
+         * and 3 are the default block's padding before v) */
+        assert!(
+            !consts.iter().any(|c| c.0 == SHC_VIV_CONST_UNIFORM && (c.1 == 1 || c.1 >= 4)),
+            "no member dword in the file: {consts:?}"
+        );
+        let addrs: Vec<u32> = consts.iter().filter(|c| c.0 == SHC_VIV_CONST_UBO_ADDR).map(|c| c.1).collect();
+        assert_eq!(addrs, [1], "one address, block 0's range");
     }
 
     #[test]
@@ -7672,7 +7808,7 @@ mod tests {
         };
         store::with_scratch(|a| {
             /* the i.MX8MP's row: the ST row has no f20 immediates */
-            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true, s20_literals: true })
+            let s = select_with(&m, a, false, UboRows::EMPTY, SelectOptions { f20_literals: true, s20_literals: true })
                 .expect("selects");
             let imm = s
                 .instrs
@@ -8055,7 +8191,7 @@ mod tests {
         };
         store::with_scratch(|a| {
             /* the i.MX8MP's row: the ST row has no f20 immediates */
-            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true, s20_literals: true })
+            let s = select_with(&m, a, false, UboRows::EMPTY, SelectOptions { f20_literals: true, s20_literals: true })
                 .expect("selects");
             assert!(s.consts.is_empty(), "an immediate needs no constant file");
             assert_eq!(s.instrs.len(), 1);
@@ -9053,7 +9189,7 @@ mod lane_z_literal_tests {
             let l = lower::compile_to_ir(a, stage, text).map_err(|e| e.msg).expect("the front end takes it");
             let m = a.alloc_copy(core::slice::from_ref(&l.module)).unwrap();
             let m: &ir::Module<'_> = &m[0];
-            let sel = select_with(m, a, false, &[], opts).expect("selects");
+            let sel = select_with(m, a, false, UboRows::EMPTY, opts).expect("selects");
             let mut sel_f20 = Vec::new();
             for ins in sel.instrs {
                 for s in ins.srcs.iter().flatten() {
@@ -9067,7 +9203,7 @@ mod lane_z_literal_tests {
             let literals =
                 sel.consts.iter().filter(|c| c.contents == ConstSlot::literal(0).contents).map(|c| c.data).collect();
             let uniforms = reflect::uniform_rows(&l.reflection, a).unwrap();
-            let sh = codegen::assemble_from_ir_with(m, a, uniforms, false, &[], opts).expect("assembles");
+            let sh = codegen::assemble_from_ir_with(m, a, uniforms, false, UboRows::EMPTY, opts).expect("assembles");
             let (mut encoded_f20, mut max_const_regs, mut listing) = (Vec::new(), 0, String::new());
             for (i, q) in sh.usc_words().as_chunks::<4>().0.iter().enumerate() {
                 let instr = decode::decode_instr(q).expect("our own output decodes");
