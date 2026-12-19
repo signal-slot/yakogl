@@ -74,19 +74,34 @@
 //!   diagnostic A/B mode; no board run has checked it. The mode is read
 //!   when the context init is written (the frame's open), not when a
 //!   shader compiles. Pinned in tests/vivante_dual16_h1_knob.rs.
+//! - [`LANE_Z_FLOP_RESET`] (7): the shaders compile as under mode 0, and on
+//!   the ST row (`profile::GCNANOULTRA31_VIP2_ST`) every frame's stream
+//!   opens with galcore's PPU flop-reset job ([`super::flop_reset`], its
+//!   three buffers in the frame arena) before the context init, which puts
+//!   `GL_API_MODE` back to OPENGL (plan #548's flop-reset-knob; issue
+//!   #29705, docs/notes/stm32mp257f-dk-lane-z.md sections 5 and 6.1: galcore
+//!   and Linux etnaviv run the job at every power-on of this part, yakogl
+//!   never did). The reset is expected to stick until the GPU powers off,
+//!   so an A/B runs mode 7 after every other arm. Every other row, the
+//!   i.MX8MP's GC7000UL included, writes the words of mode 0. A diagnostic
+//!   A/B mode; no board run has checked it. The mode is read when a frame
+//!   opens, not when a shader compiles. Pinned in
+//!   tests/vivante_flop_reset_knob.rs.
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
 //! integer immediates are left as they are. Modes 0-3 leave every `mul` and
 //! `mad` where it was. Modes 0-4 write the draw state as it was before the
-//! knob, and every mode but 6 writes the context init as it was before it.
+//! knob, every mode but 6 writes the context init as it was before it, and
+//! every mode but 7 opens a frame with the context init.
 //!
 //! The knob's name and how a board session selects it: the C setter
 //! `gc_debug_set_lane_z_literals(mode)` (returns the previous mode) exists
 //! only in a library built with the crate's `test-knobs` feature
 //! (CONFIG_YAKOGL_TEST_KNOBS in a Zephyr image, YAKOGL_TEST_KNOBS in a CMake
 //! build). gl_test's Vivante arm (driver/tools/pvrlab/gl_test.c,
-//! `lane_z_arms`) runs the selected cases once under each mode (arms 1-6,
-//! then 0); the
+//! `lane_z_arms`) runs the selected cases once under each of its arms (0,
+//! 5, 6, 0, 7, 0: mode 7 after every other arm, and a last 0 that shows
+//! whether the flop reset stuck); the
 //! DK image asks for it with CONFIG_GL_TEST_MP2_LANE_Z_AB=y beside
 //! CONFIG_GL_TEST_MP2_CASES (for example "189" or "47,182,189"), and each
 //! case prints its usual verdict line after a "gl_test: lane-z arm N <name>"
@@ -122,6 +137,10 @@ pub const LANE_Z_DUAL16_SH_CONFIG: i32 = 5;
 /// `PS_MSAA_CONFIG` word written before yakogl's (dual16-study H1), on
 /// every row. Never a profile's state: a test mode only.
 pub const LANE_Z_PS_MSAA_CONFIG_INIT: i32 = 6;
+/// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row the PPU
+/// flop-reset job at the open of every frame, before the context init.
+/// Never a profile's state: a test mode only.
+pub const LANE_Z_FLOP_RESET: i32 = 7;
 
 /// Whether the context init writes Mesa's `PS_MSAA_CONFIG` word before
 /// yakogl's under `mode`: true only for [`LANE_Z_PS_MSAA_CONFIG_INIT`], on
@@ -172,6 +191,26 @@ pub const fn dual16_sh_config_for(part: &super::profile::ChipProfile, mode: i32)
         && part.revision == st.revision
         && part.product == st.product
         && part.customer == st.customer
+}
+
+/// Whether a frame of `part` opens with the PPU flop-reset job under `mode`:
+/// true only for [`LANE_Z_FLOP_RESET`] on the ST row (its model, revision,
+/// product and customer); every other mode and every other row opens a
+/// frame as it did before the mode existed.
+pub const fn flop_reset_for(part: &super::profile::ChipProfile, mode: i32) -> bool {
+    let st = &super::profile::GCNANOULTRA31_VIP2_ST;
+    mode == LANE_Z_FLOP_RESET
+        && part.model == st.model
+        && part.revision == st.revision
+        && part.product == st.product
+        && part.customer == st.customer
+}
+
+/// Whether the frame opened now starts with the PPU flop-reset job: the
+/// built part ([`super::profile::ACTIVE`]) under the knob as it stands. What
+/// `vivante::backend`'s `frame_open` asks.
+pub fn flop_reset() -> bool {
+    flop_reset_for(super::profile::ACTIVE, mode())
 }
 
 /// Whether the state written now sets the dual16 bits: the built part
@@ -238,7 +277,8 @@ pub fn set_mode(mode: i32) -> i32 {
 /// the constant file for the wide-mask integer literals too, 4 mode 3 with
 /// every fragment-shader `mul` and `mad` kept out of lanes z and w, 5 the
 /// dual16 `SH_CONFIG` and `PS_INPUT_COUNT` bits on the ST row, 6 Mesa's
-/// context-init `PS_MSAA_CONFIG` word before yakogl's); returns the
+/// context-init `PS_MSAA_CONFIG` word before yakogl's, 7 the PPU flop-reset
+/// job at every frame's open on the ST row); returns the
 /// previous mode, so a caller can put it back. A test knob: it
 /// exists only with the `test-knobs` feature. In the host-test build it sets
 /// the calling thread's mode, as [`set_mode`].

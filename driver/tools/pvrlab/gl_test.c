@@ -26455,19 +26455,31 @@ void gl_test_log(const char *line)
  * (LANE_Z_PS_MSAA_CONFIG_INIT); it is read when the context init is
  * written, which every frame's open does (vivante backend frame_open ->
  * emit_context_init), so the frames of an arm open under its mode and
- * gl_test_restore_context needs to re-emit nothing.
+ * gl_test_restore_context needs to re-emit nothing. Mode 7 opens every
+ * frame on the ST row with galcore's PPU flop-reset job before the context
+ * init (LANE_Z_FLOP_RESET, plan #548, issue #29705); it is read at the
+ * frame's open as mode 6 is. The flop reset is expected to stick until the
+ * GPU powers off, so no arm after 7 is a clean "before".
  *
  * gl_test_lane_z_ab: when the harness sets it non-zero (the DK image with
  * CONFIG_GL_TEST_MP2_LANE_Z_AB=y, beside CONFIG_GL_TEST_MP2_CASES), the
- * selected cases run seven times on the harness context, once an arm:
- * immediate, constant file, constant file with integers, the fs-zw-split,
- * dual16-sh-config, ps-msaa-config-init, then the profile's. Each arm starts with a
+ * selected cases run six times on the harness context, once an arm, in the
+ * order 0, 5, 6, 0, 7, 0: the profile's, dual16-sh-config,
+ * ps-msaa-config-init, the profile's again (after 5 and 6), flop-reset
+ * after every other arm, then a last profile arm that shows whether the
+ * flop reset stuck. The literal arms 1-4 no longer run (within a boot they
+ * gave identical pixels, docs/notes/stm32mp257f-dk-lane-z.md section 2);
+ * the setter still takes them. Each arm starts with a
  * "gl_test: lane-z arm <mode> <name>: gc_debug_set_lane_z_literals(<mode>)"
  * line and its cases print their usual lines; after the arms a
  * "gl_test: lane-z A/B: immediate rc R1, constant-file rc R2, profile rc R0,
  * constant-file-int rc R3, fs-zw-split rc R4, dual16-sh-config rc R5,
- * ps-msaa-config-init rc R6" line (the newest field is last,
- * so a reader of the first ones keeps working). The profile's arm runs last, so the tally, the "all:" line a
+ * ps-msaa-config-init rc R6, profile-first rc R0a,
+ * profile-before-flop-reset rc R0b, flop-reset rc R7" line (the newest
+ * fields are last, so a reader of the first ones keeps working). A field
+ * whose arm does not run (R1-R4) reads "-". "profile rc R0" is the last
+ * arm's, the one after the flop reset; R0a is the first arm's, R0b the
+ * arm between 6 and 7. The profile's arm runs last, so the tally, the "all:" line a
  * verdict tool reads last and the record are the image's own. Case 189 is
  * the first reader: failing with the immediates and passing with the
  * constant file confirms the cause on one image. 0 (the default) runs the
@@ -26483,12 +26495,13 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 	static const struct {
 		int mode;
 		const char *name;
-	} arms[] = { { 1, "immediate" }, { 2, "constant-file" },
-		   { 3, "constant-file-int" }, { 4, "fs-zw-split" },
-		   { 5, "dual16-sh-config" }, { 6, "ps-msaa-config-init" },
-		   { 0, "profile" } };
+	} arms[] = { { 0, "profile" }, { 5, "dual16-sh-config" },
+		   { 6, "ps-msaa-config-init" }, { 0, "profile" },
+		   { 7, "flop-reset" }, { 0, "profile" } };
 	enum { NARMS = sizeof(arms) / sizeof(arms[0]) };
 	int rcs[NARMS];
+	/* "-": an A/B line field whose arm this table no longer runs */
+	static const char none[] = "-";
 
 	for (unsigned i = 0; i < NARMS; i++) {
 		pr_info("gl_test: lane-z arm %d %s: gc_debug_set_lane_z_literals(%d)\n", arms[i].mode,
@@ -26500,10 +26513,11 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 		pr_info("gl_test: lane-z arm %d %s: rc %d\n", arms[i].mode, arms[i].name, rcs[i]);
 	}
 	gc_debug_set_lane_z_literals(0);
-	pr_info("gl_test: lane-z A/B: immediate rc %d, constant-file rc %d, profile rc %d, "
-		"constant-file-int rc %d, fs-zw-split rc %d, "
-		"dual16-sh-config rc %d, ps-msaa-config-init rc %d\n", rcs[0], rcs[1], rcs[NARMS - 1],
-		rcs[2], rcs[3], rcs[4], rcs[5]);
+	pr_info("gl_test: lane-z A/B: immediate rc %s, constant-file rc %s, profile rc %d, "
+		"constant-file-int rc %s, fs-zw-split rc %s, "
+		"dual16-sh-config rc %d, ps-msaa-config-init rc %d, "
+		"profile-first rc %d, profile-before-flop-reset rc %d, flop-reset rc %d\n",
+		none, none, rcs[NARMS - 1], none, none, rcs[1], rcs[2], rcs[0], rcs[3], rcs[4]);
 	return rcs[NARMS - 1];
 }
 #endif
