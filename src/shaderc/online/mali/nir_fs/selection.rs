@@ -1533,6 +1533,40 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                         }
                     }
                 }
+                /* every lazy conversion of a variable read before this
+                 * node, in the order of those reads: each `f2fmp` stands
+                 * at its variable's first live read, before the operation
+                 * (deqp_vrinflow_basic30's `d * vec4(0.25, c, b, a)`, the
+                 * constructor's `a` read first: `FADD.f32 r2.h0` of `a`,
+                 * `V2F32_TO_V2F16` of `d`'s pair, then the products) */
+                let at = pr.place[x as usize].0;
+                let mut before = [(u32::MAX, 0u8, 0u8); 4 * MAX_VARYINGS];
+                let mut nb = 0;
+                /* (not in a program with an unrolled loop, whose reads
+                 * stand pass after pass, [`Fs::key`]: deqp_posvaryres
+                 * _var_float_sloop's `res += var[i]` converts each pair in
+                 * its pass) */
+                let unrolled = f.pass[..f.nir.n].iter().any(|&q| q != 0);
+                for k in (0..f.nvar).filter(|&k| conv_order.lazy[k] && !unrolled) {
+                    for &c in conv_order.at_load[k].iter().take_while(|&&c| c != NO_LANE) {
+                        let pair = conv_form[k][c as usize] == Some(true);
+                        let first = |c: u8| lane_first_read(f, k, c);
+                        let key = if pair { first(c).min(first(c + 1)) } else { first(c) };
+                        if key < at && nb < before.len() {
+                            before[nb] = (key, k as u8, c);
+                            nb += 1;
+                        }
+                    }
+                }
+                before[..nb].sort_by_key(|b| b.0);
+                for &(_, k, c) in &before[..nb] {
+                    /* (a pair by the lane read first: its odd lane's read
+                     * first keeps that lane low, as [`flush`] makes it) */
+                    let first = |c: u8| lane_first_read(f, k as usize, c);
+                    let pair = conv_form[k as usize][c as usize] == Some(true);
+                    let lane = if pair && first(c + 1) < first(c) { c + 1 } else { c };
+                    flush(p, &mut lv, &mut rows, &|j, l| (j, l) == (k, lane))?;
+                }
                 let reads = |k: u8, c: u8| srcs[..ar].iter().any(|&s| lanes(s).contains(&Some((k, c))));
                 flush(p, &mut lv, &mut rows, &reads)?;
             }

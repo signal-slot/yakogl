@@ -60,18 +60,17 @@ const MATCHED: &[&str] = &[
     "tex_uniform_w",
     "tex_uniform_w_array",
     "flat_lane_vec4_v86",
+    /* plan #336 diff-row6: the lazy conversions in the order of their
+     * variables' first reads, `a` before `d` (nir_fs/selection.rs) */
+    "flat_lane_vec4_c30",
     /* kfold K2 (plan #387 mali-train-4): its fragment shader's constant
      * product folds */
     "flat_sep_rnd13",
 ];
 
 /// The references that compile with other words than Mesa's (hazards),
-/// without the `deqp_posvary_` prefix: uniform lanes inside a vec4 with
-/// attribute lanes (shape `flat_lane`), before them, moved after them.
-/// Since plan #402's lower-mixprec3 the fragment shader's varying load
-/// compiles: the same 15 words as Mesa's, its `V2F32_TO_V2F16` of `d.xy`
-/// before the `FADD.f32` of `d.z` where Mesa converts after it.
-const DIFFERS: &[&str] = &["flat_lane_vec4_c30"];
+/// without the `deqp_posvary_` prefix: none.
+const DIFFERS: &[&str] = &[];
 
 macro_rules! refused_ref {
     ($($name:ident, $why:literal;)*) => {$(
@@ -86,7 +85,6 @@ macro_rules! refused_ref {
 refused_ref! {
     flat_sep_kau_bs26, "refused as a gap; checked by contract";
     flat_sep_vec4_bs51, "refused as a gap; checked by contract";
-    flat_lane_vec4_c30, "compiles with other words than Mesa's (flat_lane)";
     loop_phi_array, "refused as a gap; checked by contract";
 }
 
@@ -173,6 +171,10 @@ matched_ref! {
     /// moved after the interpolated `b` and `a - 5.0` (word 2, stored as it
     /// is), one `.v3` load, `IADD.v2u16 r1, r2^.h00, 0x0` its word.
     flat_lane_vec4_v86;
+    /// `shaders.random.basic_expression.combined.30`: the uniform-only
+    /// lanes moved out, the `.v3` load's `FADD.f32 r2.h0` of `a` before the
+    /// `V2F32_TO_V2F16` of `d.xy`, as Mesa's `f2f16 %2.z`, `f2f16 %2.xy`.
+    flat_lane_vec4_c30;
 }
 
 /// The contract of every `deqp_posvary_*` reference (`mali_ref::assert_contract`).

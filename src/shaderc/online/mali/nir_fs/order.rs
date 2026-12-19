@@ -997,3 +997,41 @@ fn call_argument_locals(m: &Module<'_>, n: usize, grafted: &mut [Option<ir::Valu
         }
     }
 }
+
+/// GLSL IR's copy propagation (`opt_copy_propagation_elements`, a basic
+/// block at a time) and dead code: varying load `i` stored whole into a
+/// local (`gl_FragColor = d;`) whose next read in the same straight run
+/// takes it, the local then stored whole again before any other read, has
+/// that read rewritten to a read of the varying and its own store dropped.
+/// So the varying's load, and Mesa's `f2fmp` of it, stand at that read:
+/// the read's instruction, or None when the shape is another
+/// (deqp_vrinflow_basic30's `gl_FragColor = d; gl_FragColor =
+/// (gl_FragColor) * vec4(float(0.25), float(c), b, a);`: the constructor's
+/// temporary reads `a` before the product reads `d`, `f2f16 %2.z` of `a`
+/// before `f2f16 %2.xy` of `d` in the drm-shim's NIR).
+pub(super) fn copied_read(m: &Module<'_>, n: usize, i: usize) -> Option<usize> {
+    let comps = match m.instrs.get(i) {
+        Some(&ir::Op::LoadInput { slot: IoSlot::Varying(_), comps }) => comps,
+        _ => return None,
+    };
+    let mut users = (0..n).filter(|&u| {
+        let mut hit = false;
+        m.instrs[u].for_each_src(|s| hit |= s.val.0 as usize == i);
+        hit
+    });
+    let (Some(st), None) = (users.next(), users.next()) else { return None };
+    let full = (1u8 << comps) - 1;
+    let ir::Op::StoreLocal { local, index: None, src, write_mask } = m.instrs[st] else { return None };
+    if write_mask != full || src.val.0 as usize != i || (0..comps as usize).any(|c| src.swizzle[c] as usize != c) {
+        return None;
+    }
+    let touches = |u: usize| match m.instrs[u] {
+        ir::Op::StoreLocal { local: l, .. } | ir::Op::LoadLocal { local: l, .. } => l == local,
+        _ => false,
+    };
+    let mut after = (st + 1..n).filter(|&u| touches(u));
+    let (Some(rd), Some(w)) = (after.next(), after.next()) else { return None };
+    let read = matches!(m.instrs[rd], ir::Op::LoadLocal { index: None, comps: c, .. } if c == comps);
+    let kill = matches!(m.instrs[w], ir::Op::StoreLocal { index: None, write_mask, .. } if write_mask == full);
+    (read && kill && one_run(m, st, rd)).then_some(rd)
+}

@@ -619,8 +619,13 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
                 let k = f.var_key.get_mut(v as usize).ok_or(MaliError::VaryingLocation)?;
                 *k = (*k).min(f.keys[i]);
                 if f.ir_live.get(i).copied().unwrap_or(true) {
+                    /* (a load copied whole into a local stands at the
+                     * local's read, [`copied_read`]) */
+                    let n = m.instrs.len().min(MAX_VALUES);
+                    let read = copied_read(m, n, i).filter(|&r| f.keys[r] != u32::MAX);
+                    let at = read.map_or(f.keys[i], |r| f.keys[r].max(f.keys[i]));
                     let k = f.var_live_key.get_mut(v as usize).ok_or(MaliError::VaryingLocation)?;
-                    *k = (*k).min(f.keys[i]);
+                    *k = (*k).min(at);
                 }
             }
             ir::Op::LoadInput { slot: IoSlot::PointCoord, .. } => f.pcoord_key = f.pcoord_key.min(f.keys[i]),
