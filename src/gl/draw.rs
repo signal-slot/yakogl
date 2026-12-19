@@ -3153,6 +3153,23 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
         }
     }
     resolve_target_identity(c, d, lead);
+    resolve_target_alpha_bits(c, d, lead);
+}
+
+/// `GlesDraw::target_alpha_bits_rt`: the alpha width of the GL format behind
+/// each colour target the list holds (target `k` is attachment `k + lead`,
+/// [`framebuffer::fb_target_alpha_bits_n`]), 0 for one without alpha (an
+/// RGB8 renderbuffer, a GL_RGB texture). `[0]` is `target_alpha_bits`, which
+/// set_target_format resolved for the same attachment; a slot with no memory
+/// keeps 8, the width every back end assumed before the field.
+fn resolve_target_alpha_bits(c: &GlContext, d: &mut GlesDraw, lead: usize) {
+    d.target_alpha_bits_rt = [8; GLES_MAX_TARGETS];
+    d.target_alpha_bits_rt[0] = d.target_alpha_bits;
+    for k in 1..GLES_MAX_TARGETS - lead {
+        if d.targets[k].gpu != 0 {
+            d.target_alpha_bits_rt[k] = framebuffer::fb_target_alpha_bits_n(c, (k + lead) as u8);
+        }
+    }
 }
 
 /// `GlesDraw::target_id` / `target_gen` and their per-target arrays: the GL

@@ -1623,6 +1623,16 @@ pub struct GlesDraw {
     pub fs_ubos: [GlesUbo; GLES_MAX_STAGE_UBOS],
     pub num_vs_ubos: u8,
     pub num_fs_ubos: u8,
+    /// [`GlesDraw::target_alpha_bits`] for each `targets[k]`: the alpha bits
+    /// of the GL format attached to that draw buffer (8 for RGBA8, 4 for
+    /// RGBA4, 1 for RGB5_A1, 0 for GL_RGB8 / GL_RGB565 and any other format
+    /// without alpha). `[0]` is `target_alpha_bits`. 8 for
+    /// a slot with nothing attached and past `num_targets`, so a back end
+    /// that reads only `target_alpha_bits` sees no change. For a back end
+    /// that keeps every target as four channels and must make an alpha-less
+    /// target 1..3 read 1 (the V3D with four draw targets). In what was tail
+    /// padding.
+    pub target_alpha_bits_rt: [u8; GLES_MAX_TARGETS],
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1746,6 +1756,7 @@ impl GlesDraw {
         fs_ubos: [GlesUbo::ZERO; GLES_MAX_STAGE_UBOS],
         num_vs_ubos: 0,
         num_fs_ubos: 0,
+        target_alpha_bits_rt: [8; GLES_MAX_TARGETS],
     };
 }
 
