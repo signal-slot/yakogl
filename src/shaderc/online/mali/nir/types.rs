@@ -18,8 +18,14 @@ use super::*;
 /// The instructions one vertex shader may hold here (the fragment walk's
 /// too). The largest measured, femtovg's filter_image (24 unrolled
 /// passes), takes 1153; fill_color with 256 offset arms (case 194's
-/// offarm256) 611 (docs/notes/mali-int-and-size.md).
-pub const MAX_NODES: usize = 1536;
+/// offarm256) 611 (docs/notes/mali-int-and-size.md); glmark2 terrain fs
+/// 1637's fragment walk 1805, one node per lane of its scalarised fp16
+/// operations (docs/notes/mali-fs-arith.md 5.8). The walk's own tables of
+/// this many entries are in the scratch arena (`Nir::new`), its bitsets
+/// too, so the cap does not move the deepest stack of a compile
+/// (tests/mali_locals.rs); 5.8 names the passes' tables still on the
+/// stack, which grow with it off that path.
+pub const MAX_NODES: usize = 2048;
 /// The IR values the walk keeps lanes for (the fragment walk's too).
 /// offarm256 takes 1658, about six per arm; dEQP's uniform_api.random.79
 /// vertex shader 3272 (plan #377 lower-irvalues). Every table of this

@@ -13,10 +13,9 @@
 //! lane at fp16 (`FADD.v2f16 r2, r2^, r0.h00`) and widens the sum lane by
 //! lane for the outer call (`F16_TO_F32 r1, r2.h1`).
 //!
-//! terrain fs `1637` itself then meets its next refusal, the fragment
-//! walk's node table (`TooManyValues`, rule 6 of the note's 5.3), pinned
-//! here when the glmark2 corpus is at hand (it is GPL-3.0 text, never
-//! committed: `tests/mali_glmark2_corpus.rs` says how to make it).
+//! terrain fs `1637` itself then met the fragment walk's node table (rule
+//! 6 of the note's 5.3); its refusal past that is pinned in
+//! `tests/mali_gm2_terrain_nodes.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_terrain_highp
@@ -71,30 +70,4 @@ fn other_readers_of_the_result_are_a_gap_or_compile() {
     };
     mali_ref::assert_gap_or_compiles(vs, &fs("wrap(x) * 0.5"), "mixes highp and mediump");
     mali_ref::assert_gap_or_compiles(vs, &fs("wrap(x) + wrap(x.yxwz)"), "mixes highp and mediump");
-}
-
-/// terrain fs `1637` of the corpus is past the mixed-precision refusal:
-/// its next is the fragment walk's node table (`MAX_NODES`,
-/// docs/notes/mali-fs-arith.md 5.1 row 3 and 5.3 rule 6). With no corpus
-/// at `GLMARK2_CORPUS` or `build/glmark2-host/shaders` the test prints a
-/// SKIP line and returns.
-#[test]
-fn terrain_1637_meets_the_node_table_next() {
-    let _one = one_at_a_time();
-    let dir = std::env::var_os("GLMARK2_CORPUS")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"));
-    let find = |prefix: &str| {
-        std::fs::read_dir(&dir)
-            .ok()?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
-    };
-    let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
-        println!("SKIP terrain_1637_meets_the_node_table_next: no glmark2 corpus at {}", dir.display());
-        return;
-    };
-    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).expect("a corpus file");
-    mali_ref::assert_refused(&read(vs), &read(fs), "more than 2048 IR values (or 1536 instructions");
 }
