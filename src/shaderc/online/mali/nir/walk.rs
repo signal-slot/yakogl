@@ -56,6 +56,52 @@ pub(super) fn lane(w: &Walk<'_>, s: ir::Src, i: usize) -> Val {
     w.vals.get(s.val.0 as usize).map_or(Val::Undef, |v| v[s.swizzle[i] as usize & 3])
 }
 
+/// A matrix product's term `ffma(ck, v.k, acc)` ([`is_mat_term`]) whose
+/// sum below it, in lane `l`, is one surviving term of a lower column j <
+/// k, the others gone with a constant-zero scale (`fmul(a, 0.0)` and
+/// `fadd(a, 0.0)`, nir_opt_algebraic.py:277-278, :236). GLSL IR's sum is
+/// `((c0 * x + c1 * y) + c2 * z) + c3 * w` (lower_mat_op_to_vec.cpp:165-178),
+/// and the late fusion (:3818, `fadd(fmul(a, b), c)`, the first `fmul`
+/// source taken) makes the second surviving term the head and the first the
+/// `ffma` over it; the front end's order (`mat_times_column`, column 1
+/// first) is that order only while column 1 survives below column 0.
+/// Some: the lone term's column and scale lanes, Mesa's `ffma(cj, v.j,
+/// fmul(ck, v.k))` (deqp_foldvs_invzero_min: `u_mat * vec4(p.x, 0.0,
+/// p.zw)`, column 2 first, then 0 and 3). A scale lane only the back end
+/// folds ([`vs_fmul`]'s `late`) is a zero here too, as Mesa's fusion comes
+/// after it.
+fn mat_lone_term(m: &Module<'_>, w: &Walk<'_>, s: &[ir::Src; 3], l: usize) -> Option<(Val, Val)> {
+    let k = mat_column(m, s)?;
+    if lane(w, s[0], l) == Val::Undef {
+        return None;
+    }
+    let mut lone = None;
+    let mut cur = s[2].val;
+    loop {
+        let (t, last) = match m.def(cur) {
+            Some(IrOp::Alu(AluOp::Ffma, t)) if is_mat_term(m, t) => (t, false),
+            Some(IrOp::Alu(AluOp::Fmul, t)) => (t, true),
+            _ => return None,
+        };
+        let (c, v) = (lane(w, t[0], l), lane(w, t[1], l));
+        if c == Val::Undef {
+            return None;
+        }
+        if !is_zero(v) && !is_zero(c) {
+            if lone.is_some() {
+                return None;
+            }
+            lone = Some((mat_column(m, t)?, c, v));
+        }
+        if last {
+            break;
+        }
+        cur = t[2].val;
+    }
+    let (j, c, v) = lone?;
+    (j < k).then_some((c, v))
+}
+
 /// The vertex walk of [`build`]; `numbering` models Mesa's IR where it
 /// numbers the attribute locations ([`Nir::numbering_walk`]); without `pair` a kept-flat constant lane
 /// beside an interpolated lane is not refused ([`build`] asks whether that
@@ -1551,7 +1597,22 @@ pub(super) fn walk<'s>(
                         AluOp::Ffma if is_mat_term(m, &s) && (x(0) == Val::Undef || x(2) == Val::Undef) => Val::Undef,
                         AluOp::Ffma if is_mat_term(m, &s) => {
                             vs.note(Prod::MatProduct);
-                            vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                            /* the second surviving term of a product
+                             * whose zero term went is Mesa's head
+                             * ([`mat_lone_term`]); every lane's head
+                             * first, made at lane 0 (`held`), as Mesa's
+                             * vector `fmul` before the `ffma`s */
+                            if l == ord[0] {
+                                for (i, h) in held.iter_mut().enumerate().take(width) {
+                                    if mat_lone_term(m, w, &s, i).is_some() {
+                                        *h = vs.alu(Alu::Fmul, xs[0][i], xs[1][i], Val::Undef)?;
+                                    }
+                                }
+                            }
+                            match mat_lone_term(m, w, &s, l) {
+                                Some((c, v)) => vs.alu(Alu::Ffma, c, v, held[l])?,
+                                None => vs.alu(Alu::Ffma, x(0), x(1), x(2))?,
+                            }
                         }
                         /* the front end's `mod(x, y)`: `FMA.f32 r0,
                          * y.neg, floor, x` (gl_test case 221, gm2_fma_6) */
