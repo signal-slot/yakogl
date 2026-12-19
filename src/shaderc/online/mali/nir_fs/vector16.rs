@@ -265,7 +265,10 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
      * r4.h00` and the next three, then the outer level too, whose sides
      * are those lanes (deqp_loops2_fs_idx_tmp_vec4_sd). A `vec2` local's
      * pairs (deqp_gaps_loops_fs_kept_for_index's `MUX.v2i16 r0, r0^, r1^,
-     * r2^.h00`) */
+     * r2^.h00`). So does a select no unrolled pass made, the ladder of a
+     * read at a run-time index outside a loop (deqp_idx_read16_tmp_vec4's
+     * `MUX.v2i16 r10, r2, r0, r9.h00` and `MUX.v2i16 r9, r3, r1,
+     * r9^.h00` of a `vec4` element next to the varying) */
     let converted = |f: &Fs<'_>, v: Val| match v {
         Val::Lane(n, c) => match f.nir.nodes[n as usize] {
             NirNode { kind: Kind::Alu(Alu::F2f16), src, width, .. } => {
@@ -280,7 +283,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, ..], bits: 16, .. } = f.nir.nodes[id] else {
             return false;
         };
-        if !read16(f) || !f.nir.nodes[id].src[1..].iter().any(|&v| converted(f, v).is_some()) {
+        if !read16(f) || f.pass[id] == 0 || !f.nir.nodes[id].src[1..].iter().any(|&v| converted(f, v).is_some()) {
             return false;
         }
         let mut pairs = [None::<(u8, u8)>; 2];
@@ -311,6 +314,40 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
             NirNode { kind: Kind::Alu(Alu::Bcsel), src: [_, Val::Const(F32_ONE), Val::Const(0)], .. }
         ) && !f.is_vsel(Val::Lane(a as u16, 0))
     };
+    /* lanes 2k and 2k + 1 of one vector select of the ladder of a read at
+     * a run-time index outside a loop: the select is a vector when Mesa
+     * makes it (`nir_opt_peephole_select` of the `if`s of
+     * `nir_lower_indirect_derefs`, after the front end scalarised the
+     * rest), and `nir_lower_alu_width` cuts it into its `vec2`s whatever
+     * their sides are; a side of two values is their `vec2`
+     * (deqp_idx_read16_mat3: a column of `mat3`, `vec3(coords.yzwx) *
+     * 0.5`, whose products pair as `.zw` and `.yx`; `MKVEC.v2i16 r8,
+     * r4.h0, r3.h0`, then `MUX.v2i16 r5, r4, r8, r5^.h00` and the third
+     * lane's `MUX.v2i16 r9, r4.h11, r3.h11, r5.h00`) */
+    let lane_of = |f: &Fs<'_>, id: usize| {
+        (0..id).filter(|&o| f.nir.nodes[o].kind == Kind::Alu(Alu::Bcsel) && one_op(f, o, id)).count()
+    };
+    let value16 = |f: &Fs<'_>, v: Val| match v {
+        Val::Lane(n, _) => matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(_), bits: 16, .. }),
+        _ => false,
+    };
+    let chunk = |f: &Fs<'_>, a: usize, b: usize| {
+        let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
+        read16(f)
+            && x.kind == Kind::Alu(Alu::Bcsel)
+            && f.pass[a] == 0
+            && one_op(f, a, b)
+            && x.src[0] == y.src[0]
+            && matches!(x.src[0], Val::Lane(n, 0) if matches!(
+                f.nir.nodes[n as usize],
+                NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. }
+            ))
+            && lane_of(f, a) % 2 == 0
+            && lane_of(f, b) == lane_of(f, a) + 1
+            && (1..3).all(|s| {
+                lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || (value16(f, x.src[s]) && value16(f, y.src[s]))
+            })
+    };
     let same = |f: &Fs<'_>, a: usize, b: usize| {
         let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
         let Kind::Alu(op) = x.kind else { return false };
@@ -318,6 +355,7 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
             && b2f(f, a) == b2f(f, b)
             && ((0..op.arity())
                 .all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]) || int_pair16(f, x.src[s], y.src[s]))
+                || chunk(f, a, b)
                 || (phi_store(f, a)
                     && phi_store(f, b)
                     && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
@@ -419,6 +457,29 @@ pub(super) fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                     if pos < k {
                         k += 1;
                     }
+                    Val::Pair(id, Swz::H01)
+                }
+                /* the side of a [`chunk`] that is two values: their
+                 * `vec2`, one for the selects that read it
+                 * (`nir_opt_cse`), right before the first */
+                (p @ Val::Lane(..), q @ Val::Lane(..)) if lane_key(f, p) != lane_key(f, q) => {
+                    let v = NirNode { kind: Kind::Alu(Alu::Vec2), src: [p, q, Val::Undef], bits: 16, width: 2 };
+                    let pos = f.nir.order[..f.nir.len]
+                        .iter()
+                        .position(|&o| o as usize == a)
+                        .ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let made = f.nir.order[..pos].iter().copied().find(|&o| f.nir.nodes[o as usize] == v);
+                    let id = match made {
+                        Some(id) => id,
+                        None => {
+                            let id = f.nir.insert_before(pos, v)?;
+                            f.origin[id as usize] = f.origin[a];
+                            if pos < k {
+                                k += 1;
+                            }
+                            id
+                        }
+                    };
                     Val::Pair(id, Swz::H01)
                 }
                 (p @ Val::Lane(n, _), q) => {
