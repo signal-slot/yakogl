@@ -1094,6 +1094,38 @@ pub(super) fn walk<'s>(
                 vs_vchain16(&mut vs, a, &x, width, &mut out)?;
                 vchain_built = true;
             }
+            /* such a shader's vector insert at a constant index (`tmp[i] =
+             * coords.x` of an unrolled loop): a mixed pair is a 16-bit
+             * select under the constant mask ([`vs_vchain16_select`]) */
+            IrOp::Alu(AluOp::Bcsel, s)
+                if vs.chain16v
+                    && kept_loop.is_none()
+                    && outer_kept.is_none()
+                    && width >= 2
+                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
+                    && vs_vchain16_select_ok(&vs, m, w, &s, width)? =>
+            {
+                vs_vchain16_select(&mut vs, w, &s, width, &mut out)?;
+                vchain_built = true;
+            }
+            /* and its read of an array of mediump vectors at a run-time
+             * index: the index bisected, each pair selected at 16 bits
+             * ([`vs_vchain16_index`]) */
+            IrOp::Alu(AluOp::Bcsel, s)
+                if vs.chain16v
+                    && kept_loop.is_none()
+                    && outer_kept.is_none()
+                    && width >= 2
+                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
+                    && vs_vchain16_index_ok(&vs, m, w, &s, width)?.is_some() =>
+            {
+                let (ent, n) = vs_vchain16_index_ok(&vs, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let Some(&IrOp::Alu(AluOp::Ieq, [i, ..])) = m.def(s[0].val) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                vs_vchain16_index(&mut vs, w, i, &ent[..n], width, &mut out)?;
+                vchain_built = true;
+            }
             /* a product or sum the front end classed mediump over a
              * mediump local's narrowed lanes and constants: fp16, in lane
              * pairs ([`vs_alu16`]) */

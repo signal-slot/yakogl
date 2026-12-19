@@ -447,14 +447,22 @@ pub(super) fn vs_vchain16(
 pub(super) fn vs_vchain16_shrink(vs: &mut Nir<'_>) {
     for k in 0..vs.len {
         let id = vs.order[k];
-        let NirNode {
-            kind: Kind::Alu(Alu::Fmul),
-            src: [Val::Const(c), Val::Lane(y, 0), Val::Undef],
-            bits: 16,
-            width: 2,
-        } = vs.nodes[id as usize]
-        else {
-            continue;
+        /* a folded product, its constant first, or (read by a select's
+         * arm alone) one as written */
+        let (c, y, folded) = match vs.nodes[id as usize] {
+            NirNode {
+                kind: Kind::Alu(Alu::Fmul),
+                src: [Val::Const(c), Val::Lane(y, 0), Val::Undef],
+                bits: 16,
+                width: 2,
+            } => (c, y, true),
+            NirNode {
+                kind: Kind::Alu(Alu::Fmul),
+                src: [Val::Lane(y, 0), Val::Const(c), Val::Undef],
+                bits: 16,
+                width: 2,
+            } => (c, y, false),
+            _ => continue,
         };
         let lanes = match vs.nodes[y as usize] {
             NirNode { kind: Kind::Alu(Alu::Vec2), src, bits: 16, width: 2 } => [src[0], src[1]],
@@ -466,7 +474,9 @@ pub(super) fn vs_vchain16_shrink(vs: &mut Nir<'_>) {
         for (r, s) in vs.uses(id) {
             let rn = vs.nodes[r as usize];
             match rn.src[s] {
-                Val::Lane(_, h) if rn.width == 1 && h < 2 => read[usize::from(h)] = true,
+                Val::Lane(_, h) if rn.width == 1 && h < 2 && folded => read[usize::from(h)] = true,
+                Val::Pair(_, Swz::H00) if vs_vchain16_arm(rn, s) => read[0] = true,
+                Val::Pair(_, Swz::H11) if vs_vchain16_arm(rn, s) => read[1] = true,
                 _ => whole = true,
             }
         }
@@ -476,17 +486,25 @@ pub(super) fn vs_vchain16_shrink(vs: &mut Nir<'_>) {
         let h = usize::from(read[1]);
         let c = if c > 0xffff { (c >> (16 * h)) & 0xffff } else { c };
         vs.nodes[id as usize].width = 1;
-        vs.nodes[id as usize].src = [Val::Const(c), lanes[h], Val::Undef];
+        vs.nodes[id as usize].src =
+            if folded { [Val::Const(c), lanes[h], Val::Undef] } else { [lanes[h], Val::Const(c), Val::Undef] };
         if h == 1 {
             for n in 0..vs.n {
                 for s in vs.nodes[n].src.iter_mut() {
                     if *s == Val::Lane(id, 1) {
                         *s = Val::Lane(id, 0);
+                    } else if *s == Val::Pair(id, Swz::H11) {
+                        *s = Val::Pair(id, Swz::H00);
                     }
                 }
             }
         }
     }
+}
+
+/// Source `s` of node `rn` is an arm of a [`vs_vchain16_select`] select.
+fn vs_vchain16_arm(rn: NirNode, s: usize) -> bool {
+    matches!(rn, NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 2, .. }) && s > 0
 }
 
 /// A shader [`vs_vchain16`] built operations for is one whose words are
@@ -495,17 +513,40 @@ pub(super) fn vs_vchain16_shrink(vs: &mut Nir<'_>) {
 /// and its own code attribute loads, their narrowings, 16-bit products,
 /// sums and `vec2`s and the outputs' `f2f32`s alone. With anything else (a
 /// kept read loop, a run-time index's selects, a lane write's `MUX`) Mesa's
-/// words are not this walk's (deqp_cfold4_idx_mat4_static_dyn: 113 words
-/// against 77), and the shader keeps the constant product's refusal.
+/// words are not this walk's, and the shader keeps the constant product's
+/// refusal. A constant-index lane write's select and a uniform-indexed
+/// read's bisection are the chain's own forms ([`vs_vchain16_select`],
+/// [`vs_vchain16_index`]: deqp_cfold4_idx_vecsub_vec2_component,
+/// deqp_cfold4_idx_mat4_static_dyn).
 pub(super) fn vs_vchain16_plain(vs: &Nir<'_>) -> bool {
     vs.nloops == 0
         && vs.live_ifs().next().is_none()
         && vs.order[..vs.len].iter().filter(|&&n| usize::from(n) < vs.user_end).all(|&n| {
             let nd = vs.nodes[n as usize];
             match nd.kind {
-                Kind::Input { .. } => nd.bits == 32,
+                Kind::Input { .. } | Kind::Uniform { .. } => nd.bits == 32,
                 Kind::Alu(Alu::F2f16 | Alu::Fmul | Alu::Fadd | Alu::Vec2) => nd.bits == 16,
                 Kind::Alu(Alu::F2f32) => vs_is_f16(vs, nd.src[0]),
+                /* [`vs_vchain16_index`]'s bisection of a uniform index */
+                Kind::Alu(Alu::Icmp(Cmpf::Lt)) => {
+                    nd.bits == 32
+                        && matches!(nd.src, [Val::Lane(u, 0), Val::Const(_), Val::Undef]
+                            if matches!(vs.nodes[u as usize].kind, Kind::Uniform { .. }))
+                }
+                /* the selects of [`vs_vchain16_select`] (a constant mask)
+                 * and [`vs_vchain16_index`] (a bisecting compare) */
+                Kind::Alu(Alu::Bcsel) => {
+                    nd.bits == 16
+                        && nd.width == 2
+                        && match nd.src[0] {
+                            Val::Lane(c, 0) => matches!(
+                                vs.nodes[c as usize],
+                                NirNode { kind: Kind::Alu(Alu::Vec2), src: [Val::Const(_), Val::Const(_), _], .. }
+                                    | NirNode { kind: Kind::Alu(Alu::Icmp(Cmpf::Lt)), bits: 32, .. }
+                            ),
+                            _ => false,
+                        }
+                }
                 _ => false,
             }
         })
@@ -518,4 +559,215 @@ pub(super) fn vs_node16w(vs: &mut Nir<'_>, op: Alu, src: [Val; 3], width: u8) ->
         return Ok(i as u16);
     }
     vs.push_node(nd)
+}
+
+/// A [`Nir::chain16v`] shader's vector insert at a constant index: the
+/// front end's `bcsel(i == ivec(0, 1, ..), x, old)` of `tmp[i] = x` once the
+/// loop is unrolled (deqp_cfold4_idx_vecsub_vec2_component), every lane's
+/// condition a constant, one aligned pair's at least mixed, no arm lane
+/// undefined (`nir_opt_undef` takes the defined one first) and every arm
+/// lane one [`vs_vchain16_operands`] takes. Mesa's `nir_opt_algebraic`
+/// matches a constant condition only when every lane it reads holds one
+/// value, so the select of a mixed pair stays ([`vs_vchain16_select`]).
+pub(super) fn vs_vchain16_select_ok(
+    vs: &Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    s: &[ir::Src; 3],
+    width: usize,
+) -> Result<bool, MaliError> {
+    let cond = |i: usize| match lane(w, s[0], i) {
+        Val::Const(c @ (0 | u32::MAX)) => Some(c),
+        _ => None,
+    };
+    if (0..width).any(|i| cond(i).is_none()) {
+        return Ok(false);
+    }
+    let mixed = (0..width / 2).any(|p| cond(2 * p) != cond(2 * p + 1));
+    let undef = (0..width).any(|i| lane(w, s[1], i) == Val::Undef || lane(w, s[2], i) == Val::Undef);
+    if !mixed || undef {
+        return Ok(false);
+    }
+    vs_vchain16_operands(vs, m, w, &[s[1], s[2], s[2]], width)
+}
+
+/// [`vs_vchain16_select_ok`]'s select as Mesa's NIR holds it: bifrost's
+/// `nir_lower_alu_width` cuts it at its aligned pairs, where a pair whose
+/// two conditions are one constant is that arm (`bcsel(true, a, b)`), and
+/// a mixed pair is a 16-bit select of the narrowed arms under the
+/// constant mask, `MUX.v2i16 r0, r0^.h00, r1^.h00, u5.w1` with u5.w1 =
+/// 0xffff0000 (deqp_cfold4_idx_vecsub_vec2_component). An arm whose two
+/// lanes are one lane is that lane in both halves.
+pub(super) fn vs_vchain16_select(
+    vs: &mut Nir<'_>,
+    w: &Walk<'_>,
+    s: &[ir::Src; 3],
+    width: usize,
+    out: &mut [Val; 4],
+) -> Result<(), MaliError> {
+    let cond = |i: usize| lane(w, s[0], i) != Val::Const(0);
+    for i in (0..width).step_by(2) {
+        let j = i + 1;
+        if j == width || cond(i) == cond(j) {
+            for l in i..width.min(i + 2) {
+                out[l] = lane(w, s[if cond(l) { 1 } else { 2 }], l);
+            }
+            continue;
+        }
+        let mut arm = [Val::Undef; 2];
+        for (k, a) in arm.iter_mut().enumerate() {
+            let x = vs_vchain16_lane(vs, lane(w, s[k + 1], i))?;
+            let y = vs_vchain16_lane(vs, lane(w, s[k + 1], j))?;
+            *a = match (x, y) {
+                (Val::Lane(n, c), Val::Lane(n2, c2)) if n == n2 && c == c2 && c < 2 => {
+                    Val::Pair(n, if c == 0 { Swz::H00 } else { Swz::H11 })
+                }
+                _ => vs_vec16(vs, x, y)?,
+            };
+        }
+        let half = |b: bool| Val::Const(if b { 0xffff } else { 0 });
+        let mask = vs_node16(vs, Alu::Vec2, [half(cond(i)), half(cond(j)), Val::Undef])?;
+        let n = vs_node16w(vs, Alu::Bcsel, [Val::Lane(mask, 0), arm[0], arm[1]], 2)?;
+        out[i] = Val::Lane(n, 0);
+        out[j] = Val::Lane(n, 1);
+    }
+    Ok(())
+}
+
+/// The index and the constant of the front end's `ieq(i, k)` (a vector
+/// read at a run-time index, `lower.rs`), every lane the same constant.
+fn vs_ieq_index(m: &Module<'_>, c: ir::Src) -> Option<(ir::Src, u32)> {
+    let Some(&IrOp::Alu(AluOp::Ieq, [i, k, _])) = m.def(c.val) else { return None };
+    let Some(IrOp::ConstI32(v)) = m.def(k.val) else { return None };
+    let first = v.first().copied()?;
+    let uniform = k.swizzle.iter().all(|&l| v.get(l as usize) == Some(&first));
+    if !uniform || matches!(m.def(i.val), Some(IrOp::ConstI32(_))) {
+        return None;
+    }
+    Some((i, first as u32))
+}
+
+/// A [`Nir::chain16v`] shader's read of an array of mediump vectors (a
+/// matrix's columns) at a run-time index: the front end's
+/// `bcsel(i == 0, a[0], bcsel(i == 1, a[1], ..))`, of which this is the
+/// outermost select, two to four entries of two or four lanes, each lane
+/// one [`vs_vchain16_operands`] takes. The entries, in order, and their
+/// count.
+pub(super) fn vs_vchain16_index_ok(
+    vs: &Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    s: &[ir::Src; 3],
+    width: usize,
+) -> Result<Option<([ir::Src; 4], usize)>, MaliError> {
+    const WHOLE: [u8; 4] = [0, 1, 2, 3];
+    if !width.is_multiple_of(2) || s[0].swizzle.iter().any(|&l| l != s[0].swizzle[0]) {
+        return Ok(None);
+    }
+    let Some((i, 0)) = vs_ieq_index(m, s[0]) else { return Ok(None) };
+    if matches!(lane(w, i, 0), Val::Const(_) | Val::Undef) {
+        return Ok(None);
+    }
+    let mut ent = [s[1]; 4];
+    let mut n = 1;
+    let mut rest = s[2];
+    loop {
+        if rest.swizzle != WHOLE {
+            return Ok(None);
+        }
+        let next = match m.def(rest.val) {
+            Some(&IrOp::Alu(AluOp::Bcsel, [c, t, e])) => match vs_ieq_index(m, c) {
+                Some((j, k)) if j.val == i.val && j.swizzle[0] == i.swizzle[0] && k as usize == n => Some((t, e)),
+                _ => None,
+            },
+            _ => None,
+        };
+        match next {
+            Some((t, e)) if n < 3 => {
+                ent[n] = t;
+                n += 1;
+                rest = e;
+            }
+            _ => break,
+        }
+    }
+    ent[n] = rest;
+    n += 1;
+    for e in &ent[..n] {
+        if !vs_vchain16_operands(vs, m, w, &[*e, *e, *e], width)? {
+            return Ok(None);
+        }
+    }
+    Ok(Some((ent, n)))
+}
+
+/// [`vs_vchain16_index_ok`]'s read as Mesa's NIR holds it:
+/// `nir_lower_indirect_derefs` selects from the array by bisecting the
+/// index with `ilt` (nir_builder.c `_nir_select_from_array_helper`, the
+/// lower half first), and bifrost's `nir_lower_alu_width` cuts each vector
+/// select at its aligned pairs, an entry's pair of two narrowed values a
+/// `vec2` made before its select (deqp_cfold4_idx_mat4_static_dyn:
+/// `ICMP_OR.s32.lt.m1 r9, u5.w1, 0x1000000.b3, r8`, `MKVEC.v2i16 r10, r2.h0,
+/// r3.h0`, `MUX.v2i16 r11, r10, r0, r9.h00`).
+pub(super) fn vs_vchain16_index(
+    vs: &mut Nir<'_>,
+    w: &Walk<'_>,
+    i: ir::Src,
+    ent: &[ir::Src],
+    width: usize,
+    out: &mut [Val; 4],
+) -> Result<(), MaliError> {
+    /* a subtree: an entry, or the selects of its pairs */
+    #[derive(Clone, Copy)]
+    enum Part {
+        Entry(ir::Src),
+        Pairs([Val; 2]),
+    }
+    fn pair(vs: &mut Nir<'_>, w: &Walk<'_>, p: Part, k: usize) -> Result<Val, MaliError> {
+        match p {
+            Part::Pairs(v) => Ok(v[k]),
+            Part::Entry(e) => {
+                let x = vs_vchain16_lane(vs, lane(w, e, 2 * k))?;
+                let y = vs_vchain16_lane(vs, lane(w, e, 2 * k + 1))?;
+                vs_vec16(vs, x, y)
+            }
+        }
+    }
+    fn half(
+        vs: &mut Nir<'_>,
+        w: &Walk<'_>,
+        i: Val,
+        ent: &[ir::Src],
+        start: usize,
+        end: usize,
+        width: usize,
+    ) -> Result<Part, MaliError> {
+        if end - start == 1 {
+            return Ok(Part::Entry(ent[start]));
+        }
+        let mid = start + (end - start) / 2;
+        let lo = half(vs, w, i, ent, start, mid, width)?;
+        let hi = half(vs, w, i, ent, mid, end, width)?;
+        /* the entries' pairs stand before the compare: they are the
+         * vectors' own, cut where the vectors stood, and `nir_opt_move`
+         * moves each right before its select */
+        let mut te = [[Val::Undef; 2]; 2];
+        for (k, x) in te.iter_mut().enumerate().take(width / 2) {
+            *x = [pair(vs, w, lo, k)?, pair(vs, w, hi, k)?];
+        }
+        let c = vs.alu(Alu::Icmp(Cmpf::Lt), i, Val::Const(mid as u32), Val::Undef)?;
+        let mut v = [Val::Undef; 2];
+        for (vk, [t, e]) in v.iter_mut().zip(te).take(width / 2) {
+            *vk = Val::Lane(vs_node16w(vs, Alu::Bcsel, [c, t, e], 2)?, 0);
+        }
+        Ok(Part::Pairs(v))
+    }
+    let Part::Pairs(v) = half(vs, w, lane(w, i, 0), ent, 0, ent.len(), width)? else {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    };
+    for l in 0..width {
+        let Val::Lane(n, _) = v[l / 2] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+        out[l] = Val::Lane(n, (l % 2) as u8);
+    }
+    Ok(())
 }
