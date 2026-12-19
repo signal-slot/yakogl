@@ -156,6 +156,17 @@ pub(super) fn coord_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val) -> Result<u8, MaliE
     Ok(x)
 }
 
+/// `v` is a one-lane tree [`coord_lane`] takes: products of uniform lanes
+/// and constants fp16 holds, none of them 2.0.
+pub(super) fn coord_lane_form(f: &Fs<'_>, v: Val) -> bool {
+    match (f.alu_of(v), f.ubo_lane(v), v) {
+        (Some((Alu::Fmul, s)), ..) => coord_lane_form(f, s[0]) && coord_lane_form(f, s[1]),
+        (None, Some(_), _) => true,
+        (None, None, Val::Const(c)) => c != F32_TWO && f16_rtne(c).is_some(),
+        _ => false,
+    }
+}
+
 /// The z lane of a mediump cube direction ([`select`]): an fp32 constant
 /// ([`cube_lane`]), or a node of one lane read through the swizzle of its
 /// half.
@@ -172,7 +183,8 @@ pub(super) enum CubeLane {
 /// at the look-up: an int uniform's word converted (`S32_TO_F32 r0,
 /// u2.w0`), `float(int(v))` of a varying's lane (`FROUND.f32.rtz` of the
 /// load's word), or an fp16 node's half widened (`F16_TO_F32 r0,
-/// u2.w0.h0` of a mediump uniform).
+/// u2.w0.h0` of a mediump uniform). `Wide` is an fp32 sum or product of
+/// such lanes ([`cube_wide_lane`]), rows on the loads' words.
 #[derive(Clone, Copy)]
 pub(super) enum RawLane {
     F32(u32),
@@ -180,6 +192,7 @@ pub(super) enum RawLane {
     Int { base: u16, comp: u8 },
     Trunc(u8, u8),
     Node(u8, Swz),
+    Wide(Val),
 }
 
 impl RawLane {
@@ -189,6 +202,78 @@ impl RawLane {
             RawLane::Input(loc, c) | RawLane::Trunc(loc, c) => Some((loc, c)),
             _ => None,
         }
+    }
+}
+
+/// Lane `c` of load `k` is a lane of a `vec3` or `vec4` varying. Its
+/// `f2fmp` is one conversion of the variable's lanes, which NIR splits
+/// into scalars in lane order, so a pair of it and a single float's lane
+/// below it keeps the even lane low whichever lane a tree reads first
+/// (deqp_texcube_arith_51's `d` and `h.x` packed as x, y: `V2F32_TO_V2F16
+/// r1, r2^, r3^`, then `MKVEC.v2i16 r3, r1.h1, r2.h0` of `h.xy` before
+/// `MKVEC.v2i16 r1, r0.h0, r1^.h0` of `d`; deqp_texcube_arith_52).
+pub(super) fn wide_varying_lane(f: &Fs<'_>, k: usize, c: u8) -> bool {
+    let Some(v) = f.varyings[..f.nvar].get(k) else { return false };
+    (0..MAX_VARYINGS)
+        .any(|l| f.var_comps[l] >= 3 && f.lane_of[l].iter().flatten().any(|&(s, lane)| s == v.location && lane == c))
+}
+
+/// The key of the first live read of the variable whose lane `c` of load
+/// `k` is (a matrix's columns are one variable: its first column's), where
+/// lower_precision's `f2fmp` of it stands; `u32::MAX` for no variable.
+pub(super) fn lane_first_read(f: &Fs<'_>, k: usize, c: u8) -> u32 {
+    let Some(v) = f.varyings[..f.nvar].get(k) else { return u32::MAX };
+    let Some(l) =
+        (0..MAX_VARYINGS).find(|&l| f.lane_of[l].iter().flatten().any(|&(s, lane)| s == v.location && lane == c))
+    else {
+        return u32::MAX;
+    };
+    let base = f.mat_base(l as u8);
+    (0..MAX_VARYINGS).filter(|&x| f.mat_base(x as u8) == base).map(|x| f.var_live_key[x]).min().unwrap_or(u32::MAX)
+}
+
+/// Lane `v` of a mediump cube direction is an fp32 sum or product that
+/// lower_precision left unlowered, its leaves constants, varying lanes and
+/// `float(int(v))` of a varying's lane ([`cube_scalar_lane`]) or, in
+/// `int_ok`, an int uniform's float: Mesa computes it on the loads' fp32
+/// words (deqp_texcube_arith_allf11's `vec3(-2.0, true, int(c)).gbr + b`:
+/// `FROUND.f32.rtz r0, r0^`, `FADD_IMM.f32 r1, r1^, #0x3F800000`, `FADD.f32
+/// r0, r0^, r2^`, `FADD_IMM.f32 r2, r3^, #0xC0000000`). A widened fp16
+/// value in it has no reference.
+pub(super) fn cube_wide_lane(f: &Fs<'_>, v: Val, int_ok: bool) -> bool {
+    fn walk(f: &Fs<'_>, v: Val, int_ok: bool, depth: u8) -> bool {
+        match cube_scalar_lane(f, v) {
+            Some(ScalarLane::Const | ScalarLane::Input(..) | ScalarLane::Trunc(..)) => return depth > 0,
+            Some(ScalarLane::Int(_)) => return depth > 0 && int_ok,
+            Some(ScalarLane::Uniform(_)) => return false,
+            None => {}
+        }
+        let Val::Lane(n, _) = v else { return false };
+        let nd = f.nir.nodes[n as usize];
+        matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul))
+            && nd.bits == 32
+            && depth < 4
+            && nd.src[..2].iter().all(|&s| walk(f, s, int_ok, depth + 1))
+    }
+    walk(f, v, int_ok, 0)
+}
+
+/// The varying lanes an fp32 lane ([`cube_wide_lane`]) reads as the loads'
+/// words, `(location, lane)`, into `out` from `n`; the count after.
+pub(super) fn cube_wide_reads(f: &Fs<'_>, v: Val, out: &mut [(u8, u8); 8], n: usize) -> usize {
+    match cube_scalar_lane(f, v) {
+        Some(ScalarLane::Input(loc, c) | ScalarLane::Trunc(loc, c)) if n < out.len() => {
+            out[n] = (loc, c);
+            n + 1
+        }
+        Some(_) => n,
+        None => match f.alu_of(v) {
+            Some((Alu::Fadd | Alu::Fmul, [a, b, _])) => {
+                let n = cube_wide_reads(f, a, out, n);
+                cube_wide_reads(f, b, out, n)
+            }
+            _ => n,
+        },
     }
 }
 
@@ -251,6 +336,9 @@ pub(super) enum CubeDir {
     /// halves of one fp16 pair, or one of them the negation of its half
     /// alone.
     Face([CubeLane; 3]),
+    /// x and y one fp16 pair, z an fp32 operation of two raw varying
+    /// lanes, the loads' words ([`bias_pair`]'s form).
+    PairWide(u8, Alu, [(u8, u8); 2]),
 }
 
 impl CubeLane {
@@ -713,4 +801,95 @@ pub(super) fn dot_forms(f: &Fs<'_>) -> Result<(), MaliError> {
         }
     }
     Ok(())
+}
+
+/// The `FROUND.f32.rtz` rows of the `float(int(v))` leaves of a cube
+/// direction's fp32 lanes ([`cube_wide_lane`]), in lane order, before any
+/// of their sums: the constructor's conversions stand before the vector
+/// operation (deqp_texcube_arith_allf11: `ftrunc %2.x`, then the three
+/// `fadd`s). Each `(location, lane, row)` into `out`.
+pub(super) fn wide_truncs(
+    p: &mut Prog<'_>,
+    f: &Fs<'_>,
+    lv: &Leaves,
+    rows: &mut u128,
+    lanes: [RawLane; 3],
+    out: &mut [Option<(u8, u8, Src)>; 4],
+) -> Result<(), MaliError> {
+    let mut reads = [(0u8, 0u8); 8];
+    let mut n = 0;
+    for l in lanes {
+        if let RawLane::Wide(v) = l {
+            n = wide_trunc_leaves(f, v, &mut reads, n);
+        }
+    }
+    let mut j = 0;
+    for &(loc, c) in &reads[..n] {
+        if out[..j].iter().flatten().any(|t| (t.0, t.1) == (loc, c)) {
+            continue;
+        }
+        let slot = out.get_mut(j).ok_or(MaliError::TexCoord)?;
+        let (k, l) = index(f, loc, c)?;
+        let w = lv.raw[k as usize][l as usize & 3].map(Src::ssa).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        let r = row(p, rows, Row { op: Alu::Ftrunc, bits: 32, width: 1 }, &[w])?;
+        *slot = Some((loc, c, Src::ssa(r)));
+        j += 1;
+    }
+    Ok(())
+}
+
+/// The `float(int(v))` leaves of an fp32 lane, `(location, lane)`, into
+/// `out` from `n`; the count after.
+fn wide_trunc_leaves(f: &Fs<'_>, v: Val, out: &mut [(u8, u8); 8], n: usize) -> usize {
+    match cube_scalar_lane(f, v) {
+        Some(ScalarLane::Trunc(loc, c)) if n < out.len() => {
+            out[n] = (loc, c);
+            n + 1
+        }
+        Some(_) => n,
+        None => match f.alu_of(v) {
+            Some((Alu::Fadd | Alu::Fmul, [a, b, _])) => {
+                let n = wide_trunc_leaves(f, a, out, n);
+                wide_trunc_leaves(f, b, out, n)
+            }
+            _ => n,
+        },
+    }
+}
+
+/// The rows of an fp32 lane of a cube direction ([`cube_wide_lane`]) on
+/// the loads' words: its sums and products as they stand, a constant an
+/// operand, `float(int(v))` its row of [`wide_truncs`]. Any other leaf (an
+/// int uniform's float inside a sum) has no reference.
+pub(super) fn wide_rows(
+    p: &mut Prog<'_>,
+    f: &Fs<'_>,
+    lv: &Leaves,
+    rows: &mut u128,
+    truncs: &[Option<(u8, u8, Src)>; 4],
+    v: Val,
+) -> Result<Src, MaliError> {
+    let word = |loc: u8, c: u8| -> Result<Src, MaliError> {
+        let (k, l) = index(f, loc, c)?;
+        lv.raw[k as usize][l as usize & 3].map(Src::ssa).ok_or(MaliError::Defect(Defect::IrIndex))
+    };
+    match (cube_scalar_lane(f, v), v) {
+        (_, Val::Const(c)) => Ok(Src::of(Idx::Const(c))),
+        (Some(ScalarLane::Input(loc, c)), _) => word(loc, c),
+        (Some(ScalarLane::Trunc(loc, c)), _) => truncs
+            .iter()
+            .flatten()
+            .find(|t| (t.0, t.1) == (loc, c))
+            .map(|t| t.2)
+            .ok_or(MaliError::Defect(Defect::IrIndex)),
+        (Some(_), _) => Err(MaliError::TexCoord),
+        (None, _) => match f.alu_of(v) {
+            Some((op @ (Alu::Fadd | Alu::Fmul), [a, b, _])) => {
+                let a = wide_rows(p, f, lv, rows, truncs, a)?;
+                let b = wide_rows(p, f, lv, rows, truncs, b)?;
+                Ok(Src::ssa(row(p, rows, Row { op, bits: 32, width: 1 }, &[a, b])?))
+            }
+            _ => Err(MaliError::TexCoord),
+        },
+    }
 }

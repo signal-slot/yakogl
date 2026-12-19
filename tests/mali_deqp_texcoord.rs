@@ -51,6 +51,11 @@ const LOWERED: &[&str] = &[
      * (lanes.rs `cube_scalar_lane`) */
     "rnd_bias_ivec",
     "rnd_int_lane",
+    /* fix-tex-cube-arith (plan #494): a cube direction of fp16 vector
+     * arithmetic, x and y one fp16 pair and z alone, each widened
+     * (instr_tex.rs `cube_dir_measured`'s `arith`); `b - b` no bias */
+    "rnd_bias_const",
+    "rnd_bias_mul",
     /* lower-irindex3 (plan #402): the colour lane of the load the computed
      * coordinate's pair is converted from stands at the load
      * (nir_fs.rs `conversion_order`'s `coord_load`, `varying_coord_tree`'s
@@ -113,7 +118,6 @@ fn rnd_add_const() {
 
 /// `textureCube(a, d - vec3(0, c, b), 6.5)`: a vec3 varying minus a vector of a constant and two scalar varyings, a constant bias (`.computed_bias`; `shaders.random.texture.fragment.8`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_bias_const() {
     mali_ref::assert_matches("deqp_texcoord_rnd_bias_const");
 }
@@ -126,7 +130,6 @@ fn rnd_bias_ivec() {
 
 /// `textureCube(a, d * vec3(1, c, b), b - b)`: a vec3 varying times a vector of a constant, a global and a varying; the bias `b - b` folds (`shaders.random.texture.fragment.92`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_bias_mul() {
     mali_ref::assert_matches("deqp_texcoord_rnd_bias_mul");
 }
@@ -206,6 +209,74 @@ fn texcube_lane_82() {
 #[test]
 fn texcube_lane_contract() {
     mali_ref::assert_contract("deqp_texcube_lane_", LANE_LOWERED, &[]);
+}
+
+/// The `deqp_texcube_arith_*` references a lowering step made byte-equal,
+/// without the prefix: cube directions of fp16 vector arithmetic, x and y
+/// one fp16 pair and z alone, each widened at the look-up, and fp32 sums
+/// on the loads' words (plan #494 fix-tex-cube-arith; instr_tex.rs
+/// `cube_dir_measured`, selection.rs `CubeDir::PairWide`, lanes.rs
+/// `cube_wide_lane`).
+const ARITH_LOWERED: &[&str] = &["51", "52", "111", "129", "allf11"];
+
+/// `textureCube(a, vec3(c, d, c) - b)` of `c = g - f` (two uniforms), a
+/// float varying and a vec3 varying: one `FADD.v2f16` of the uniforms'
+/// difference, the pair `(c, d) - b.xy` of two `MKVEC.v2i16`, z `c - b.z`
+/// alone (`shaders.random.texture.fragment.51`).
+#[test]
+fn texcube_arith_51() {
+    mali_ref::assert_matches("deqp_texcube_arith_51");
+}
+
+/// `textureCube(a, f * vec3(e, d, c), b)` of a vec3 varying, a constant and
+/// a float varying also read as the bias: the pair `(f.x, f.y) * (-2.0, b)`,
+/// z the constant 0, the bias the load's word that the pair converts too
+/// (`shaders.random.texture.fragment.52`, `TexCoordShared` before).
+#[test]
+fn texcube_arith_52() {
+    mali_ref::assert_matches("deqp_texcube_arith_52");
+}
+
+/// `textureCube(l, vec3(-1, k, j) - vec3(m, -1.25, j), float(true) -
+/// float(m))` of an int uniform `j`: Mesa folds `float(j) - float(j)` to 0
+/// and keeps `k + 1.25` fp32 (`FADD_IMM.f32`); the walk keeps the int
+/// uniform's difference as an fp32 lane minus a widened fp16 negation, so
+/// the direction stays refused (`shaders.random.texture.fragment.62`).
+#[test]
+#[ignore = "refused as a gap; checked by texcube_arith_contract"]
+fn texcube_arith_62() {
+    mali_ref::assert_matches("deqp_texcube_arith_62");
+}
+
+/// `textureCube(a, c - b)` of a vec3 varying and a mediump vec3 uniform:
+/// the pair `c.xy - b.xy` and z `c.z - b.z`, both fp16
+/// (`shaders.random.texture.fragment.111`).
+#[test]
+fn texcube_arith_111() {
+    mali_ref::assert_matches("deqp_texcube_arith_111");
+}
+
+/// `textureCube(a, d + vec3(c, 8.0, c), b.t)`: the pair `d.xy + (c, 8.0)`,
+/// z `d.z + c` an fp32 sum of the loads' words, `c`'s word also the
+/// pair's conversion (`shaders.random.texture.fragment.129`).
+#[test]
+fn texcube_arith_129() {
+    mali_ref::assert_matches("deqp_texcube_arith_129");
+}
+
+/// `textureCube(a, vec3(float(-2.0), bool(1), int(c)).gbr + b)`: the int
+/// conversion keeps the sum fp32, three sums on the loads' words after
+/// `FROUND.f32.rtz` (`shaders.random.all_features.fragment.11`).
+#[test]
+fn texcube_arith_allf11() {
+    mali_ref::assert_matches("deqp_texcube_arith_allf11");
+}
+
+/// The contract of every `deqp_texcube_arith_*` reference
+/// (`mali_ref::assert_contract`).
+#[test]
+fn texcube_arith_contract() {
+    mali_ref::assert_contract("deqp_texcube_arith_", ARITH_LOWERED, &[]);
 }
 
 /// The words of `region` in an expect.json, or None when the region is
