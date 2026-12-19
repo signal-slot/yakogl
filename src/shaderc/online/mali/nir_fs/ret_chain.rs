@@ -27,6 +27,9 @@ pub(super) struct RetChain {
     t1: [Val; LANES],
     t2: [Val; LANES],
     e2: [Val; LANES],
+    /// The outer `if` fits the GL peephole's limit: its select is 32-bit
+    /// too, on the widened `iand` ([`ret_chain`], gm2_ideasop_6).
+    wide: bool,
 }
 
 /// Lane `v` is an outer select of such a chain: Some(the chain, every lane
@@ -44,10 +47,13 @@ pub(super) struct RetChain {
 ///   %43`, `%43 = f2f16 %38`).
 ///
 /// The limit is not modelled: the chain is taken where a reference draws
-/// it, the last return a difference of quotients (an `frcp` under it) and
-/// the third return a uniform's lanes, which Mesa widens at the load. A
-/// chain whose outer `if` fits the limit is 32-bit at every level
-/// (gm2_ideasop_6) and is not this form: None, and its refusal stays.
+/// it, the third return a uniform's lanes, which Mesa widens at the load,
+/// and the last return either a difference of quotients (an `frcp` under
+/// it: the outer `if` over the limit) or the first return's own value
+/// (`n.xyz - m.xyz` beside `vec3(n - m)`, one `fadd` after CSE: the outer
+/// `if` fits the limit and its select is 32-bit too, on the widened
+/// `iand`, gm2_ideasop_6). That the two are one value is checked where the
+/// nodes are made ([`ret_chain_lane`]).
 pub(super) fn ret_chain(f: &Fs<'_>, v: Val) -> Option<RetChain> {
     let sel = |v: Val| match f.alu_of(v) {
         Some((Alu::Bcsel, s)) if f.is_retsel(v) => Some(s),
@@ -64,6 +70,7 @@ pub(super) fn ret_chain(f: &Fs<'_>, v: Val) -> Option<RetChain> {
         t1: [Val::Undef; LANES],
         t2: [Val::Undef; LANES],
         e2: [Val::Undef; LANES],
+        wide: false,
     };
     /* the lanes are the slot's selects on this mask, in the order the
      * walk made them: the slot's components' */
@@ -84,11 +91,16 @@ pub(super) fn ret_chain(f: &Fs<'_>, v: Val) -> Option<RetChain> {
         if ch.n == LANES || (ch.n > 0 && [c0, c1] != ch.c) || ![(p, q), (q, p)].contains(&(c0, c1)) {
             return None;
         }
-        /* the third return a uniform's lane, the last one a divide's, no
-         * select of the slot */
-        if f.alu_of(t2).is_some() || f.uniform_dword(t2).is_none() || sel(e2).is_some() || !divides(f, e2, 0) {
+        /* the third return a uniform's lane, no select of the slot in the
+         * last one; every lane of it a divide's or none */
+        if f.alu_of(t2).is_some() || f.uniform_dword(t2).is_none() || sel(e2).is_some() {
             return None;
         }
+        let wide = !divides(f, e2, 0);
+        if ch.n > 0 && wide != ch.wide {
+            return None;
+        }
+        ch.wide = wide;
         ch.c = [c0, c1];
         (ch.lane[ch.n], ch.t0[ch.n], ch.t1[ch.n], ch.t2[ch.n], ch.e2[ch.n]) = (o, t0, t1, t2, e2);
         ch.n += 1;
@@ -128,7 +140,9 @@ fn wide_node(pr: &mut Pairs, p: P, place: (u32, u8)) -> Result<u8, MaliError> {
 /// 4. the last return's lanes, then those widened;
 /// 5. at the call's join: the inner mask widened and its select of each
 ///    lane, the middle one's, each lane's narrowing, then each lane's
-///    16-bit select on the `iand`.
+///    16-bit select on the `iand`; when the outer `if` fits the limit
+///    ([`RetChain`]'s `wide`), the `iand` widened and each lane's 32-bit
+///    select on it before the narrowing instead (gm2_ideasop_6).
 ///
 /// None for a lane of no chain.
 pub(super) fn ret_chain_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<Option<u8>, MaliError> {
@@ -190,12 +204,26 @@ pub(super) fn ret_chain_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout
             cur[l] = wide_node(pr, P::Op(Alu::Bcsel, [m, t[l], cur[l]]), at)?;
         }
     }
+    if ch.wide {
+        /* the outer select 32-bit: its then side is the last return's
+         * value (the same node), else no reference draws it */
+        if t0[..n] != e2[..n] {
+            return Err(MaliError::ColourForm);
+        }
+        let m = wide_node(pr, P::Op(Alu::I2i32, [mask, 0, 0]), at)?;
+        for l in 0..n {
+            cur[l] = wide_node(pr, P::Op(Alu::Bcsel, [m, we[l], cur[l]]), at)?;
+        }
+    }
     for x in cur.iter_mut().take(n) {
         *x = lone_node(pr, P::Op(Alu::F2f16, [*x, 0, 0]), at)?;
     }
     let mut node = None;
     for l in 0..n {
-        let x = lone_node(pr, P::Op(Alu::Bcsel, [mask, t0[l], cur[l]]), at)?;
+        let x = match ch.wide {
+            true => cur[l],
+            false => lone_node(pr, P::Op(Alu::Bcsel, [mask, t0[l], cur[l]]), at)?,
+        };
         pr.chain[pr.nchain] = (ch.lane[l], x);
         pr.nchain += 1;
         if ch.lane[l] == v {

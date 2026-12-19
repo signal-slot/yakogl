@@ -363,7 +363,7 @@ chain's. Nothing else moves.
 These stay refused:
 
 - a chain whose outer `if` fits the GL limit, 32-bit at every level
-  (gm2_ideasop_6, gm2_ideaslane_1);
+  (gm2_ideasop_6, gm2_ideaslane_1); 5.6 lowers gm2_ideasop_6's form;
 - the chain's lanes as the colour's own words (gm2_ideaslane_2) and the
   difference of quotients alone as the colour (gm2_ideasop_5): forms of
   the colour's words, with no item;
@@ -402,3 +402,29 @@ reductions, not glmark2 text. Each pairs a pass-through vertex shader
 The references' test is `tests/mali_gm2_ideas_operand.rs` (gm2_ideasop_5
 is in no test). The table's last column is the state before
 fix-op-ideas; 5.4 has the state after it.
+
+### 5.6 The `&&`'s select 32-bit too (plan #508 ideas-c565-andsel)
+
+gm2_ideasop_6 is c565's function with the last return `n.xyz - m.xyz`.
+After CSE that is the first return's `vec3(n - m)`, one `fadd`, read
+widened by the chain. The outer `if` then fits the GL peephole's limit,
+and its select is 32-bit as well: Mesa draws `LSHIFT_AND.v2i16` of the
+two kept masks, `S16_TO_S32` of it, one `CSEL.u32.eq` per lane between the
+inner chain and the widened `b - a`, and only then each lane's narrowing
+(`FADD.f32 r.h0`).
+
+`ret_chain` takes this form beside 5.4's. Which one it is follows the
+last return: a divide in it (an `frcp`) is 5.4's outer `if` over the limit,
+none is this one (`RetChain::wide`). `ret_chain_lane` makes 5.4's nodes in
+the same order up to the inner selects, then `I2i32` of the `iand` and the
+32-bit select of each lane on it, its then side the last return's widened
+node, then the narrowing. The first return and the last must be one node
+per lane; otherwise the lane is refused with the ColourForm text as
+before, since no reference draws that. The limit itself is still not
+modelled.
+
+gm2_ideasop_6 is byte-equal (`tests/mali_gm2_ideas_andsel.rs`, which also
+keeps gm2_ideasop_4 and gm2_ideas_2 on 5.4's form). A sweep of every
+`tools/mali/testdata` pair (`tests/mali_corpus_diff.rs`) before and after
+moves only gm2_ideasop_6 (REFUSED to EQUAL). gm2_ideaslane_1 keeps its
+refusal.
