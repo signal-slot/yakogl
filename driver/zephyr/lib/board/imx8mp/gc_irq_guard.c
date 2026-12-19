@@ -41,9 +41,8 @@ static void guard_isr(const void *arg)
 		hits[nhits].uptime_ms = k_uptime_get_32();
 		nhits++;
 	}
-	/* No printk here: on arm64 with FPU sharing, printk's argument
-	 * spilling needs the FPU, and the FPU is off in interrupt context
-	 * (arch/arm64/core/fpu.c). gc_irq_guard_report() prints the hits. */
+	/* No printk here: the handler only records the hit, and
+	 * gc_irq_guard_report() prints the hits from thread context. */
 }
 
 void gc_irq_guard_report(void)
