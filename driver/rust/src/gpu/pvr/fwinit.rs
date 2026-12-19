@@ -77,6 +77,18 @@ pub const FWINIT_HWPERF: u32 = 1 << 3;
 /// firmware image and today's 0xd8d28 bytes of init objects.
 pub const HWPERF_BUF_DEFAULT: u32 = 1 << 20;
 
+/// The bytes the HWPerf buffer has past the size the firmware is told:
+/// one largest packet (`RGX_HWPERF_MAX_PACKET_SIZE`). The firmware starts
+/// a packet before the end and finishes it past the end, then sets the wrap
+/// mark to where the data ends. The DDK pads the buffer by this much
+/// (`RGXHWPerfInitOnDemandL1Buffer`, services/server/devices/
+/// rgxhwperf_common.c, "Pad it enough to hold the biggest variable sized
+/// packet"; not vendored). Without it, on the AM62P the wrap mark read
+/// 2097160 and 2097168 for a 2097152-byte buffer, and those bytes were the
+/// first freelist's `psFreeListDevVAddr` and `ui64CurrentDevVAddr`, the
+/// next object in the heap (issue #30022).
+pub const HWPERF_BUF_PAD: u32 = super::hwperf::MAX_PACKET_SIZE as u32;
+
 /// `RGXFWIF_TRACEBUF.ui32LogType` for `flags`. Today's mask is every group
 /// but DEBUG, MTS and POW. With the partial-render knob the DEBUG group
 /// (0x80000000) is added; the SPM (0x100) and MAIN (0x2) groups that carry
@@ -324,7 +336,9 @@ pub fn build(k: &mut YdPvrKm, cfg: &YdPvrFwinit) {
         // The HWPerf buffer, page aligned (docs/notes/pvr-hwperf.md (d)).
         // The firmware faults on a filter without a buffer: the address and
         // size go in with it, and RIdx, WIdx and the wrap mark stay 0.
-        let (_, _, buf_fa) = obj(k, hwperf_size, 0x1000);
+        // The allocation is HWPERF_BUF_PAD bytes longer than the size the
+        // firmware is told: the firmware ends a packet past that size.
+        let (_, _, buf_fa) = obj(k, hwperf_size + HWPERF_BUF_PAD, 0x1000);
         // SAFETY: the HWPerf data and runtime configuration allocated above.
         unsafe {
             wr32(rc_p, RUNTIME_HWPERFCFG_BUF, buf_fa);
@@ -354,7 +368,7 @@ fn hwperf_buf_size(k: &YdPvrKm, cfg: &YdPvrFwinit) -> u32 {
     let want = want.div_ceil(8) * 8;
     // Room for every object still to come before the buffer: well under the
     // 64 KiB margin (the config slots are not in the main region).
-    let need = u64::from(k.heap_next) + 0x1_0000 + 0x1000 + u64::from(want);
+    let need = u64::from(k.heap_next) + 0x1_0000 + 0x1000 + u64::from(want) + u64::from(HWPERF_BUF_PAD);
     if need > u64::from(k.fw_main_size) {
         crate::km_log!(
             k,
@@ -604,7 +618,7 @@ mod tests {
     /// With FWINIT_HWPERF exactly these words change: the system data's
     /// HWPERF_EN, the HWPerf data's size and filter, the runtime HWPerf
     /// configuration's buffer address; the buffer is the last object, page
-    /// aligned, zeroed, and the heap ends after it.
+    /// aligned, zeroed, and the heap ends after it and its pad.
     #[test]
     fn hwperf_on_sets_flag_size_filter_and_buffer() {
         let off = built(0, 0);
@@ -631,8 +645,10 @@ mod tests {
         assert_eq!(buf_fa & 0xC000_0000, RISCV_SHARED_UNCACHED_DATA0_BASE);
         assert_eq!(buf_fa & 0xFFF, 0);
         assert!(buf_fa & (FW_HEAP_SIZE - 1) >= off.k.heap_next);
-        assert_eq!(on.k.heap_next, (buf_fa & (FW_HEAP_SIZE - 1)) + HWPERF_BUF_DEFAULT);
-        assert!((0..HWPERF_BUF_DEFAULT as usize).step_by(4).all(|o| word(&on, buf + o) == 0));
+        // The heap ends after the buffer and its pad: the next object is
+        // clear of what the firmware writes past the size (issue #30022).
+        assert_eq!(on.k.heap_next, (buf_fa & (FW_HEAP_SIZE - 1)) + HWPERF_BUF_DEFAULT + HWPERF_BUF_PAD);
+        assert!((0..(HWPERF_BUF_DEFAULT + HWPERF_BUF_PAD) as usize).step_by(4).all(|o| word(&on, buf + o) == 0));
 
         // Every other word of the carveout is as without the flag.
         let changed: Vec<usize> =

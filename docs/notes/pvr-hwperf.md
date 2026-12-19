@@ -210,6 +210,17 @@ past `RIdx` and counts a packet it cannot place in `ui32HWPerfDropCount`
 (`include/rogue/rgx_fwif_km.h:1676-1677`). The DDK reads the buffer from its
 MISR on any firmware interrupt; polling the same indices is equivalent.
 
+Correction (issue #30022): the firmware writes past the end. It starts a
+packet before the end of the size it is told and finishes it after, then
+sets `WrapCount` to where the data ends. On the AM62P a 2097152-byte buffer
+showed wrap marks of 2097160, 2097168 and 2097184. The DDK allocates the
+buffer one largest packet longer than that size (`RGX_HWPERF_MAX_PACKET_SIZE`,
+`RGXHWPerfInitOnDemandL1Buffer` in rgxhwperf_common.c, not vendored). Ours
+did not, and the bytes past the end were the first freelist's
+`RGXFWIF_FREELIST`, the next object in the heap: its array address read 0.
+`fwinit::HWPERF_BUF_PAD` is that pad. The drain still reads a wrapped
+stretch only up to the size, so the packet across the end is cut.
+
 The reader, after the measured frames (or at any point):
 1. invalidate the 40-byte `RGXFWIF_HWPERFDATA` (`KM::invd`, `km.rs:336-341`)
    and read `WIdx`, `WrapCount`, `DropCount`;
