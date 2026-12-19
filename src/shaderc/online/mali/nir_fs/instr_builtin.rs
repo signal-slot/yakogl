@@ -179,9 +179,10 @@ pub(super) fn instr_builtin(
          * `lower_fsqrt`'s `frcp(frsq(a))`: `FRSQ.f16`, then `FRCP.f16`,
          * on the lane's low half (fsvec_normalize_mediump's `FRSQ.f16
          * r2, r2^.h00`, fsvec_length_mediump's `FRSQ.f16 r0, r0^.h00`
-         * then `FRCP.f16 r0, r0^.h00`). `inversesqrt` of an fp16 uniform's
-         * half reads it in place (fsarith_77_vtransc: `FRSQ.f16 r2,
-         * u2.w1.h11` of `u_v.w`), and of a constant lane is NIR's fold
+         * then `FRCP.f16 r0, r0^.h00`). `inversesqrt` and `sqrt` of an fp16
+         * uniform's half read it in place (fsarith_77_vtransc: `FRSQ.f16
+         * r2, u2.w1.h11` of `u_v.w`; deqp_fsqrtu_sqrt_uvec4's `FRSQ.f16 r0,
+         * u2.w0.h11`, then `FRCP.f16`), and of a constant lane is NIR's fold
          * (`inversesqrt(vec2(1.0, u_v.w))`'s first lane). Of another lane
          * the walk did not compute (a varying's) there is no reference;
          * nor of `frcp` alone (`1.0 / x`) */
@@ -196,10 +197,7 @@ pub(super) fn instr_builtin(
                     *o = Val::Const(fold_rsq16(b)?);
                     continue;
                 }
-                if f.alu_of(x).is_none()
-                    && f.input_lane(x).is_none()
-                    && (a != AluOp::Frsq || f.uniform_dword(x).is_none())
-                {
+                if f.alu_of(x).is_none() && f.input_lane(x).is_none() && f.uniform_dword(x).is_none() {
                     return Err(MaliError::Arithmetic);
                 }
                 *o = f.node(Alu::Frsq, [x, Val::Undef, Val::Undef], at)?;
