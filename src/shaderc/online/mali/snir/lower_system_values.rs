@@ -40,7 +40,9 @@
 //! Of the intrinsics the switch names (:68-346) the generated table holds
 //! `load_vertex_id` (left as it is: `vertex_id_zero_based` is off),
 //! `load_input` (left: `lower_layer_fs_input_to_sysval` is off) and
-//! `load_deref`. Refused by name, before the shader changes: a system
+//! `load_deref`. gl_PointCoord's `load_point_coord` and gl_FrontFacing's
+//! `load_front_face` are the default case, `nir_load_system_value`.
+//! Refused by name, before the shader changes: a system
 //! value whose load intrinsic is not in the table (the special cases of
 //! the switch, :197-309, are all such values but `gl_FragCoord`), an
 //! array element of a system value, a matrix or array system value.
@@ -72,6 +74,7 @@ pub fn intrinsic_from_system_value(location: i32) -> Option<NirIntrinsic> {
         SYSTEM_VALUE_INSTANCE_ID => Some(NirIntrinsic::LoadInstanceId),
         SYSTEM_VALUE_FRAG_COORD => Some(NirIntrinsic::LoadFragCoord),
         SYSTEM_VALUE_PIXEL_COORD => Some(NirIntrinsic::LoadPixelCoord),
+        SYSTEM_VALUE_POINT_COORD => Some(NirIntrinsic::LoadPointCoord),
         SYSTEM_VALUE_FRONT_FACE => Some(NirIntrinsic::LoadFrontFace),
         SYSTEM_VALUE_SAMPLE_ID => Some(NirIntrinsic::LoadSampleId),
         _ => None,

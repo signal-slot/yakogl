@@ -195,7 +195,9 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
-fn stage_of(sh: &ShcShader) -> Stage {
+/// One record's words and facts, copied out (a stage another entry point
+/// made, as `tests/mali_snir_sysval.rs` takes the shader NIR path's).
+pub fn stage_of(sh: &ShcShader) -> Stage {
     let code = sh.usc_words().chunks(2).map(|c| c[0] as u64 | (c[1] as u64) << 32).collect();
     let uniforms = if sh.uniforms.is_null() {
         Vec::new()
