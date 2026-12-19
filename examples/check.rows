@@ -43,6 +43,11 @@ run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 examples/triangle imx8mp-tri
 row: zephyr  rpi4 examples/triangle image, -Werror on our C files
 run: zephyr_werror_image rpi_4b examples/triangle rpi4-triangle
 
+# The Armadillo-X2 on the imx8mp layer: its own app_armadillo_x2.conf and
+# .overlay in place of the Verdin's (examples/zephyr.cmake).
+row: zephyr  x2 examples/triangle image, -Werror on our C files
+run: zephyr_werror_image armadillo_x2/mimx8ml8/a53 examples/triangle x2-triangle
+
 # examples/triangle-rust: it builds, and its main() is the Rust one (the
 # kernel's weak main() also links, so an image whose link lost the Rust main
 # would build and boot an empty main).
