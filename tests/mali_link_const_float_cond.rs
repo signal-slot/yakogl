@@ -18,13 +18,17 @@
 //! `compile_vs_linked`, `link`), then is built again here to read the
 //! records: the link returns 0, the vertex record's generic slots are the
 //! varyings Mesa's program keeps, and each varying the fragment record
-//! reads sits at the offset of the vertex slot of the same name.
+//! reads sits at the offset of the vertex slot of the same name. A program
+//! the shader NIR path compiled (feature `mali-shader-nir`, a record with
+//! a `program` key) numbers its slots by its own packed layout: both
+//! records carry the same key and the pair is Mesa's to the byte.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_link_const_float_cond
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -105,6 +109,17 @@ fn links_with(reference: &str, kept: &[&str]) {
     let (rc, log, vs, fs) = program(&r.vs, &r.fs);
     assert_eq!(rc, 0, "{reference}: the link is refused: {log}");
     let (vr, fr) = (MaliShader::of(&vs).expect("a Mali record"), MaliShader::of(&fs).expect("a Mali record"));
+    /* a program of the shader NIR path (feature `mali-shader-nir`): its
+     * records name the program's own packed slots (`nir_opt_varyings`:
+     * `a` and `m` share one), not the GL locations, and the link pairs the
+     * two by `program` (link.rs `pair`); Mesa's set and offsets are in the
+     * words, which equal the reference's */
+    if vr.program != 0 {
+        assert_eq!(vr.program, fr.program, "{reference}: the two records are not one program's");
+        let d = mali_ref::outcome(reference).unwrap_or_else(|e| panic!("{reference}: refused: {e}"));
+        assert!(d.is_empty(), "{reference}: differs from its reference:\n{}", d.join("\n"));
+        return;
+    }
     let generic = |m: &MaliShader<'_>, loc: u8| {
         m.varyings.iter().find(|s| s.section == Section::Generic && s.varying == Some(loc) && s.mask != 0).copied()
     };

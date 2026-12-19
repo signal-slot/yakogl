@@ -24,6 +24,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -78,9 +79,13 @@ fn and_of_two_lt_with_a_common_first_operand_is_one_compare_of_fmin() {
 }
 
 /// `unitvec`'s condition alone, as a select of two constants: the `&&` of a
-/// varying's and a uniform's `.w == 0.0` is the 16-bit `iand` of two
-/// `FCMP_OR.v2f16.eq.m1` masks, as in gm2_ideas_2 (no fold:
-/// nir_opt_algebraic has no `iand` rule of two `feq`s).
+/// varying's and a uniform's `.w == 0.0`. The old walks build it as the
+/// 16-bit `iand` of two `FCMP_OR.v2f16.eq.m1` masks, as in gm2_ideas_2.
+/// Mesa does not: here the first `feq` is used once, and
+/// nir_opt_algebraic.py:1213 folds `iand(feq(a, 0), feq(b, 0))` into
+/// `feq(fabs(a) + fabs(b), 0)` (one `FADD.v2f16` of the two `.abs`, one
+/// `FCMP_OR`; [`AND16_MESA`]). The old walks' form is pinned for them alone.
+#[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn and_of_two_fp16_equalities_is_one_16_bit_iand() {
     let fs = "precision mediump float; varying vec4 v; uniform vec4 u; \
@@ -89,6 +94,57 @@ fn and_of_two_fp16_equalities_is_one_16_bit_iand() {
     let t = fragment_text(fs);
     assert_eq!(t.matches("FCMP_OR.v2f16.eq").count(), 2, "{t}");
     assert!(t.contains("LSHIFT_AND.v2i16"), "{t}");
+}
+
+/// [`and_of_two_fp16_equalities_is_one_16_bit_iand`]'s shader as Mesa
+/// 26.2.1 builds it: its `fs.fragment` words, drawn with
+/// `tools/mali/deqp_ref.sh <vs> <fs> <out> --instrument shim` (the vertex
+/// shader of `fragment_text`):
+///
+/// ```text
+/// LD_VAR_BUF_IMM.f32.slot0.v4.src_f32.center.store.wait0 @r0:r1:r2:r3, r61^, index:0x0
+/// FADD.f32.discard r0.h0, r3^, 0x0.neg
+/// FADD.v2f16 r0, r0^.abs.h00, u2.w1.abs.h11
+/// FCMP_OR.v2f16.eq.m1 r0, r0^.h00, 0x0, 0x0
+/// MUX.v2i16.wait0126 r0, 0x38000000.h11, 0x3C000000.h11, r0^.h00
+/// ATEST.wait0 @r60, r60^, 0x3F800000, atest_datum.w0
+/// IADD.v2u16 r1, r0.h00, 0x0
+/// MKVEC.v2i16 r2, r0^.h0, u3.w0.h0
+/// MOV.i32 r0, r1^
+/// MOV.i32.wait r1, r2^
+/// BLEND.slot1.v4.f16.end @r0:r1, blend_descriptor_0.w0, r60, target:0x0
+/// IADD_IMM.i32 r48, 0x0, #0x0
+/// BRANCHZI.eq.absolute 0x0, blend_descriptor_0.w1
+/// ```
+#[cfg_attr(not(feature = "mali-shader-nir"), allow(dead_code))]
+const AND16_MESA: [u64; 13] = [
+    0x085c80083200007d,
+    0x68a440100000c043,
+    0x00a5c0a00c008540,
+    0x00f5c00088c0c040,
+    0x40b9c0013c40dbda,
+    0x087dbc0200ead07c,
+    0x00a1c1000800c000,
+    0x00a1c20000058640,
+    0x0091c00000000041,
+    0x4891c10000000042,
+    0x787f4004733c00f0,
+    0x0110f000000000c0,
+    0x002fc1100000f1c0,
+];
+
+/// The same shader on the shader NIR path (feature `mali-shader-nir`):
+/// Mesa's fold and Mesa's words ([`AND16_MESA`]).
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn and_of_two_fp16_equalities_folds_as_mesa_does() {
+    let vs = "attribute vec4 p; attribute vec4 a; varying vec4 v; void main() { gl_Position = p; v = a; }";
+    let fs = "precision mediump float; varying vec4 v; uniform vec4 u; \
+              void main() { float s = 0.5; if (v.w == 0.0 && u.w == 0.0) s = 1.0; \
+              gl_FragColor = vec4(s, s, s, 1.0); }";
+    let pair = mali_ref::compile_pair(vs, fs).unwrap_or_else(|e| panic!("refused: {e}"));
+    let end = pair.fs.code.iter().rposition(|w| *w != 0).map_or(0, |i| i + 1);
+    assert_eq!(pair.fs.code[..end], AND16_MESA, "{}", fragment_text(fs));
 }
 
 /// The `||` of two fp16 masks (deqp_intval4_logical_or_fs, Mesa's `fmax`
