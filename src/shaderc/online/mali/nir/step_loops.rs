@@ -315,7 +315,12 @@ pub(super) fn vs_put_jloop(m: &Module<'_>, before: &[IrNode], body: ir::Range, s
             IrNode::If { cond, then_, else_ } if then_.is_empty() && m.nodes_of(else_) == [IrNode::Break] => Some(cond),
             _ => None,
         };
-        if let (Some(cond), IrNode::Break) = (head, nodes[b]) {
+        /* the unconditional `break` may be the end of an `if` whose
+         * condition folds to its then side (an inlined `if (true) return
+         * x;`, its result slot and flag stored before the `break`:
+         * deqp_vsloop_ret_dynamic_loop_always), whose stores join the pass */
+        let tail = vs_folded_break(m, nodes[b]);
+        if let (Some(cond), Some(tail)) = (head, tail) {
             if nodes[..h].iter().all(|nd| matches!(nd, IrNode::Instr(_))) {
                 let rest = ir::Range { first: body.first + h as u32 + 1, len: (b - h - 1) as u32 };
                 for nd in &nodes[..h] {
@@ -323,15 +328,16 @@ pub(super) fn vs_put_jloop(m: &Module<'_>, before: &[IrNode], body: ir::Range, s
                         vs_put(steps, k, Step::Instr(id));
                     }
                 }
-                match vs_side(m, rest, 1) {
-                    Ok(n) if steps.is_empty() => *k += n + 3,
-                    Ok(_) => {
+                match (vs_side(m, rest, 1), vs_side(m, tail, 1)) {
+                    (Ok(n), Ok(t)) if steps.is_empty() => *k += n + t + 3,
+                    (Ok(_), Ok(_)) => {
                         vs_put(steps, k, Step::If(cond));
                         vs_put_side(m, rest, steps, k);
+                        vs_put_side(m, tail, steps, k);
                         vs_put(steps, k, Step::Else);
                         vs_put(steps, k, Step::EndIf);
                     }
-                    Err(e) => vs_put(steps, k, Step::Refuse(e)),
+                    (Err(e), _) | (_, Err(e)) => vs_put(steps, k, Step::Refuse(e)),
                 }
                 return;
             }
@@ -396,5 +402,24 @@ pub(super) fn vs_put_jnodes(m: &Module<'_>, nodes: &[IrNode], steps: &mut [Step]
                 }
             }
         }
+    }
+}
+
+/// Node `nd` of a loop body as an unconditional `break`: the `break`
+/// itself (an empty range before it), or an `if` whose condition folds
+/// ([`vs_const_cond`]) to a side that ends in a `break` and jumps nowhere
+/// else, the range of that side's nodes before the `break`.
+fn vs_folded_break(m: &Module<'_>, nd: IrNode) -> Option<ir::Range> {
+    match nd {
+        IrNode::Break => Some(ir::Range::EMPTY),
+        IrNode::If { cond, then_, else_ } => {
+            let side = if vs_const_cond(m, cond)? { then_ } else { else_ };
+            let (last, before) = m.nodes_of(side).split_last()?;
+            if *last != IrNode::Break || vs_jumps(m, before) {
+                return None;
+            }
+            Some(ir::Range { first: side.first, len: side.len - 1 })
+        }
+        _ => None,
     }
 }

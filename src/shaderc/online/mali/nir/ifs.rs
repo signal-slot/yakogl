@@ -346,6 +346,13 @@ pub(super) fn vs_join(
              * unless read: undefined, as NIR's phi of an undef folds */
             e.locals[l][i] =
                 if a == Val::Undef || b == Val::Undef { Val::Undef } else { sel(vs, Some(pre.locals[l][i]), a, b)? };
+            /* one the `if` defines on one side, undefined before it: an
+             * undef source, which nir_opt_remove_phis drops (as a varying's
+             * above): the side's value (deqp_vsloop_ret_dynamic_loop_always's
+             * result slot, stored only where the inlined call returns) */
+            if (a == Val::Undef) != (b == Val::Undef) && pre.locals[l][i] == Val::Undef {
+                e.locals[l][i] = if a == Val::Undef { b } else { a };
+            }
         }
     }
     Ok(())
