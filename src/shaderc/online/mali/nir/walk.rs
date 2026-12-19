@@ -1047,6 +1047,18 @@ pub(super) fn walk<'s>(
                     _ => return Err(MaliError::FragOutput),
                 }
             }
+            /* a negated literal glsl.rs leaves to the walk, read by more
+             * than one product (`-2.0 * a` of a matrix), is the fp16 pair
+             * arm's ([`vs_alu16`]); in any other arm (a mat3's or mat4's
+             * column, a highp one) Mesa's `fneg(fadd(a, a))` has no
+             * reference (deqp_cfold3_fn_datatypes_mat3_vs,
+             * deqp_arithconst2_negmat4_vs): refused by name */
+            IrOp::Alu(AluOp::Fmul, s)
+                if neg_literal_operand(m, &s)
+                    && !(vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_pairs16(&vs, m, w, &s, width)?) =>
+            {
+                return Err(MaliError::ArithConstant);
+            }
             /* a mediump vector product or sum of a shader that halves a
              * mediump vector local's swizzled lanes again and again: fp16
              * on the narrowed pairs the chain started from, its constants
