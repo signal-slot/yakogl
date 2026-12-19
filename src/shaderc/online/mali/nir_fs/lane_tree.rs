@@ -764,6 +764,10 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             return lone_node(pr, P::Leaf(Leaf::Part { x, h: u8::from(n == hi) }), place);
         }
     }
+    /* a lane of a `sign` of swizzled lanes alone ([`builtin_pair::lane`]) */
+    if let Some(x) = builtin_pair::lane(f, pr, v, pair, ubo)? {
+        return Ok(x);
+    }
     let p = match (f.alu_of(v), f.texel(v), v) {
         /* the narrowed position's lane alone ([`Leaf::FragLane`]), the
          * operand of a one-lane operation in its own register (an ES 1.00
