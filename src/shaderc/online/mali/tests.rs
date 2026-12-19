@@ -4787,7 +4787,6 @@ fn a_chain_of_additions_is_mesa_s_rebalanced_tree() {
 /// The gaps that need a large program, each reached by one.
 fn stress_cases() -> Vec<(u32, String, MaliError)> {
     const VS: u32 = SHC_STAGE_VERTEX;
-    let attrs = |n: usize| (0..n).map(|i| format!("attribute vec4 a{i}; ")).collect::<String>();
     /* 40 matrix products in one block: past the scheduler's 512 a block
      * (sched.rs MAX_BLOCK_INSTRS; 30 fit) */
     let chain = |n: usize| {
@@ -4811,11 +4810,18 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
         prev = format!("t{s}");
     }
     let consts = format!("attribute vec4 a; uniform vec4 u; void main(){{ {body} gl_Position = {prev}; }}");
-    /* five vectors dotted with four others: all nine live at once */
-    let dots: Vec<String> = (0..5).flat_map(|x| (5..9).map(move |y| format!("dot(a{x}, a{y})"))).collect();
-    let lanes: Vec<String> =
-        dots.chunks(5).map(|q| format!("((({} * {} + {}) * {} + {}))", q[0], q[1], q[2], q[3], q[4])).collect();
-    let spill = format!("{} void main(){{ gl_Position = vec4({}); }}", attrs(9), lanes.join(", "));
+    /* 20 vec4 temporaries, summed, then each read again against the sum:
+     * all 80 words live at once, past the full file's 64 (ra.rs; the
+     * shape of tests/mali_gm2_terrain_ra.rs's references, whose 7 and 10
+     * temporaries the full file holds) */
+    let temps: String = (0..20).map(|i| format!("vec4 t{i} = a * {}.0 + p; ", i + 2)).collect();
+    let sum: Vec<String> = (0..20).map(|i| format!("t{i}")).collect();
+    let reads: Vec<String> = (0..20).map(|i| format!("t{i} * (s + {}.0)", i + 2)).collect();
+    let spill = format!(
+        "attribute vec4 a; void main(){{ vec4 p = a * a.yzwx; {temps}vec4 s = {}; gl_Position = {}; }}",
+        sum.join(" + "),
+        reads.join(" + ")
+    );
     /* a fused multiply-add chain: three vectorised nodes a step and pair */
     let chain = format!(
         "precision mediump float; varying vec4 a; varying vec4 b; void main(){{ vec4 t = a; {} gl_FragColor = t; }}",
