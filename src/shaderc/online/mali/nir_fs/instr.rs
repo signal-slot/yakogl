@@ -357,6 +357,11 @@ pub(super) fn instr_io(
              * to the mediump colour itself, no mediump variable between
              * (`gl_FragColor = a + b` of highp varyings): the store's
              * narrowing of such a lane has no reference */
+            if !prec.highp && lanes.iter().all(|&t| f.transc32_lane(t)) {
+                for t in lanes.iter_mut() {
+                    *t = f.narrow_stored(*t, at)?;
+                }
+            }
             if !prec.highp && lanes.iter().any(|&t| f.hp32_float(t)) {
                 f.mixed = true;
             }
