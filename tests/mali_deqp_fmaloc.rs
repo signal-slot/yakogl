@@ -57,14 +57,12 @@ fn fmaloc_fma_attrmat_unimat() {
 
 /// `asin(x)` of an attribute lane (`acos` is the same polynomial).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_asin() {
     mali_ref::assert_matches("deqp_fmaloc_fma_asin");
 }
 
 /// `atan(x)` of an attribute lane.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn fmaloc_fma_atan() {
     mali_ref::assert_matches("deqp_fmaloc_fma_atan");
 }

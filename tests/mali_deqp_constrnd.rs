@@ -107,7 +107,6 @@ fn constrnd_lod_const_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn constrnd_atan_const_vs() {
     mali_ref::assert_matches("deqp_constrnd_atan_const_vs");
 }

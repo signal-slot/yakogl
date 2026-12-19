@@ -94,7 +94,6 @@ fn sconv0() {
 
 /// `shaders.operator.common_functions.step.highp_float_vec2_fragment`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn step_vec2() {
     mali_ref::assert_matches("deqp_vrinflow_step_vec2");
 }

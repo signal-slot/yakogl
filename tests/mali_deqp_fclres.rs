@@ -104,7 +104,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `ceil(in0)` of a mediump vec4 in the operator harness (`.yzwx` swizzle): a pair of `Fceil` lanes (S8, `FROUND.v2f16.rtp`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn ceil_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_ceil_vec4_mp");
 }
@@ -179,7 +178,6 @@ fn mat2_add_mp() {
 
 /// `m0 + m1` of dynamic highp mat3s: two lanes of a matrix column the link keeps as one varying (S11 lane/lane).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn mat3_add_hp() {
     mali_ref::assert_matches("deqp_fclres_mat3_add_hp");
 }
@@ -206,7 +204,6 @@ fn mod_vec3_mp() {
 
 /// `sign(in0)` of a mediump vec4: a pair of `B2f` of compares (S8, `FCMP_OR.v2f16.lt.m1` and `MUX.v2i16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn sign_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_sign_vec4_mp");
 }

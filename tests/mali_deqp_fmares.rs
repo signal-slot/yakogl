@@ -121,7 +121,6 @@ fn k6_dyn_highp_mat3_mat3() {
 
 /// `attribute lowp mat2 * attribute vec2` (K6b; Mesa: fp16).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k6_dyn_lowp_mat2_vec2() {
     mali_ref::assert_matches("deqp_fmares_k6_dyn_lowp_mat2_vec2");
 }
@@ -167,7 +166,6 @@ fn k7_reflect_mediump_float() {
 
 /// `refract(vec3, vec3, float)` of highp attribute lanes (K7: the `refract` `ffma`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k7_refract_highp_vec3() {
     mali_ref::assert_matches("deqp_fmares_k7_refract_highp_vec3");
 }

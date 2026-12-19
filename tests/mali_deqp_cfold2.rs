@@ -109,7 +109,6 @@ fn cfold2_random_mixed_icmp() {
 
 /// Its `inot` of a constant false folds (step A): vertex arithmetic is next.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn cfold2_random_mixed_inot() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_inot");
 }
@@ -168,7 +167,6 @@ fn cfold2_random_mixed_rcp_inf() {
 
 /// Its constant operations fold now: fragment arithmetic is next.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn cfold2_random_mixed_rsq_inf() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_rsq_inf");
 }

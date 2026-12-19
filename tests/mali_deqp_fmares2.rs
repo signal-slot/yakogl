@@ -59,21 +59,18 @@ const WORDS: &[(&str, usize, usize)] = &[
 
 /// `atan(y, x)` of highp attribute `vec4`s (K10; Mesa: 44 `FMA.f32`, 8 `FRCP.f32`, the harness tail `FMA.v2f16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k10_atan2_highp_vec4() {
     mali_ref::assert_matches("deqp_fmares2_k10_atan2_highp_vec4");
 }
 
 /// `atan(vec3)` of a highp attribute (K10; Mesa: 21 `FMA.f32`, 3 `FRCP.f32`, the harness tail `FMA.v2f16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k10_atan_highp_vec3() {
     mali_ref::assert_matches("deqp_fmares2_k10_atan_highp_vec3");
 }
 
 /// `random.all_features.vertex.95`: `atan` of a highp vec4 with constant lanes, refused at lane 3 (K10; Mesa: 13 `FMA.f32`, 1 `FRCP.f32`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k10_random_allfeat95() {
     mali_ref::assert_matches("deqp_fmares2_k10_random_allfeat95");
 }
@@ -101,7 +98,6 @@ fn k11_random_trig94() {
 
 /// `random.trigonometric.vertex.19`: `asin` and `atan` in one shader, both fp32 (K12 = K9 + K10; Mesa: 44 `FMA.f32`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k12_random_trig19() {
     mali_ref::assert_matches("deqp_fmares2_k12_random_trig19");
 }
@@ -115,28 +111,24 @@ fn k12_random_trig4() {
 
 /// `acos(vec2)` of a mediump attribute (K9; Mesa: fp32 at mediump, 10 `FMA.f32`, `FRSQ.f32`+`FRCP.f32` per lane).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k9_acos_mediump_vec2() {
     mali_ref::assert_matches("deqp_fmares2_k9_acos_mediump_vec2");
 }
 
 /// `asin(vec3)` of a mediump attribute (K9; Mesa: fp32 at mediump, 24 `FMA.f32`, the Taylor select per lane).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k9_asin_mediump_vec3() {
     mali_ref::assert_matches("deqp_fmares2_k9_asin_mediump_vec3");
 }
 
 /// `random.trigonometric.vertex.32`: two `asin` of one mediump float (K9; Mesa: 8 `FMA.f32`, one chain shared).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k9_random_trig32() {
     mali_ref::assert_matches("deqp_fmares2_k9_random_trig32");
 }
 
 /// `random.trigonometric.vertex.77`: `asin` and `acos` of vec4s (K9; Mesa: 64 `FMA.f32`, 8 `FRSQ.f32`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k9_random_trig77() {
     mali_ref::assert_matches("deqp_fmares2_k9_random_trig77");
 }

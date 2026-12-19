@@ -248,14 +248,12 @@ fn k4_refract_vec4_fs() {
 
 /// `shaders.operator.angle_and_trigonometry.acos.highp_vec4_vertex`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k5_acos_highp_vec4_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_acos_highp_vec4_vs");
 }
 
 /// `shaders.operator.angle_and_trigonometry.asin.mediump_float_vertex`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k5_asin_mediump_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_asin_mediump_vs");
 }
@@ -277,7 +275,6 @@ fn k5_atan_mediump_vec2_vs() {
 /// `shaders.random.all_features.vertex.51`: `sin`/`cos` and `acos` of
 /// attributes in one vertex shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k5_random_allfeat51_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_random_allfeat51_vs");
 }

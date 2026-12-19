@@ -225,7 +225,6 @@ fn mat4_static() {
 
 /// `random.basic_expression.combined.70`: the random program, every varying lane a constant or a uniform.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn rnd_basic70() {
     mali_ref::assert_matches("deqp_posvaryres_rnd_basic70");
 }

@@ -117,7 +117,6 @@ fn uapi_struct_bvec_mat_arrays() {
 }
 
 #[test]
-#[ignore = "differs: the mat2 array element m3[1] is converted per lane with FADD.f32 and compared with pushed constants, not V2F32_TO_V2F16 and FADD_IMM; pinned by refusals_pinned"]
 fn uapi_unused_mat4_mat2() {
     assert_matches("deqp_fclane3_uapi_unused_mat4_mat2");
 }

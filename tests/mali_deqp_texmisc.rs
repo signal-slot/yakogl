@@ -145,13 +145,11 @@ fn texmisc_tk_rnd_cube_bias() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_int_to_float() {
     mali_ref::assert_matches("deqp_texmisc_fcm_int_to_float");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_ivec2_to_vec2() {
     mali_ref::assert_matches("deqp_texmisc_fcm_ivec2_to_vec2");
 }
@@ -169,7 +167,6 @@ fn texmisc_fcm_int_to_mat2() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_rnd_int_lanes() {
     mali_ref::assert_matches("deqp_texmisc_fcm_rnd_int_lanes");
 }

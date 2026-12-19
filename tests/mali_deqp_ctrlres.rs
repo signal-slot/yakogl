@@ -166,7 +166,6 @@ fn vs_nested_long() {
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.combined.66` (CT1 step 4; refused at `nir.rs:5223`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn vs_one_side_lane() {
     mali_ref::assert_matches("deqp_ctrlres_vs_one_side_lane");
 }

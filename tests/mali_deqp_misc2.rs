@@ -66,13 +66,11 @@ fn misc2_invariant_posonly() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn misc2_rebalance_funcsum_fs() {
     mali_ref::assert_matches("deqp_misc2_rebalance_funcsum_fs");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn misc2_rebalance_invariant() {
     mali_ref::assert_matches("deqp_misc2_rebalance_invariant");
 }
@@ -84,7 +82,6 @@ fn misc2_rebalance_random_fs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn misc2_rebalance_random_vs() {
     mali_ref::assert_matches("deqp_misc2_rebalance_random_vs");
 }
