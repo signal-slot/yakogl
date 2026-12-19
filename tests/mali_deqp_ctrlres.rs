@@ -48,7 +48,7 @@ mod mali_ref;
 /// collapsed `if (x && !c)`, one select per lane on the `iand` of the masks
 /// (nir/ifs.rs `vs_collapse`).
 const LOWERED: &[&str] =
-    &["vs_nested_long", "fs_ivec_uniform_eq", "vs_side_over_limit", "vs_peep_allfeat_10", "vs_nested_bool"];
+    &["vs_nested_long", "fs_ivec_uniform_eq", "vs_side_over_limit", "vs_peep_allfeat_10", "vs_nested_bool", "vs_peep_comb_10"];
 
 /// The references that compile with other words than Mesa's.
 /// `vs_peep_cond_96`: compiles at main as well, its flattened `if` equal;
@@ -186,15 +186,11 @@ fn vs_peep_allfeat_10() {
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.combined.10`
-/// (the same pair as `deqp_constres_n3_cond_combined_10`): refused. Its
-/// `if` over 8 operations is one the walk folds, and its dropped side
-/// computes the varying `a` the kept side leaves a link constant. The
-/// fragment shader's colour reads that constant through `vec4(-1, -1, b,
-/// 0).qtsp * a`, where Mesa's `fmul(a, -1.0)` is an `fneg` before the link
-/// (-0.0 lanes) and the fragment fold makes +0.0, so the vertex `if` stays
-/// refused until that fold is Mesa's (`nir/build.rs`).
+/// (the same pair as `deqp_constres_n3_cond_combined_10`): its `if` over 8
+/// operations is flattened, and the varying `a` its dropped side computes is
+/// a link constant the fragment shader's `fmul(a, -1.0)` negates, as Mesa's
+/// `fneg` before the link does ([`LOWERED`]).
 #[test]
-#[ignore = "refused: the fragment shader's -0.0 link constant would differ"]
 fn vs_peep_comb_10() {
     mali_ref::assert_matches("deqp_ctrlres_vs_peep_comb_10");
 }
