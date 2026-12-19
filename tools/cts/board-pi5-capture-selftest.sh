@@ -29,6 +29,12 @@
 # - the verdict (board.sh pi5 tally on the run's files): a console the bound
 #   cut off after its first end line is boot_verdict=cut_off, never a pass;
 #   one without an end line stays no_end_line;
+# - a dEQP image past its photo deadline: the case lines after its
+#   INCOMPLETE record, then its closing record ('v3d_deqp: build B
+#   INCOMPLETE END (...)', after dEQP's summary or at the lifetime's end): the
+#   wait ends on the closing record, not on the INCOMPLETE record, and keeps
+#   every case line; the pi4's and the reTerminal's END_RE_DEFAULT (end_seen,
+#   the bridge's loop) end there too, and DONE and STOPPED as before;
 # - BOARD_END_RE set: its first match is the end.
 # The console lines are made up here; they name no board, address or path.
 set -u
@@ -90,6 +96,7 @@ ytools() { echo verdict; }
 run() {
     local name=$1 kind=$2 bound=$3 t0 s w ended=0
     shift 3
+    STEPS="$*"
     RD=$D/$name
     mkdir -p "$RD"
     local f=$RD/feed.console
@@ -128,6 +135,9 @@ run() {
 }
 # got_all: console.txt is the appended lines, every one and in order
 got_all() { [ -s "$RD/fed.txt" ] && cmp -s <(head -n "$FED_AT_END" "$RD/fed.txt") <(head -n "$FED_AT_END" "$RD/got.txt"); }
+# fed_all: the wait ended after the writer's last step (not on an earlier line)
+# (every step's lines: the run's STEP arguments, each line ending in '|')
+fed_all() { [ "$FED_AT_END" = "$(printf '%s' "$STEPS" | tr -cd '|' | wc -c)" ]; }
 last_is() { [ "$(tail -n 1 "$RD/got.txt")" = "$1" ]; }
 has() { grep -qF -- "$1" "$2"; }
 
@@ -155,6 +165,27 @@ check "deqp: ended=1 before the bound (${T} s of 60)" eval '[ "$ENDED" = 1 ] && 
 check "deqp: console.txt holds every appended line in order" got_all
 check "deqp: the record screen and the image's last line 'v3d_deqp: build B DONE' are in console.txt, the last line last" \
     eval 'has "    0 PPPPPPPP" "$RD/got.txt" && last_is "v3d_deqp: build 0123abcd DONE, all passed: 57 cases, P 57 F 0 R 0 N 0 other 0"'
+
+echo "== a dEQP image past its photo deadline: the INCOMPLETE record, case lines after it, the summary, then the closing record"
+INC_END='v3d_deqp: build 0123abcd INCOMPLETE END (dEQP ended after the record): 3 cases, P 3 F 0 R 0 N 0 other 0'
+run inc any 60 \
+    'v3d_deqp: build 0123abcd|deqp: Pass dEQP-GLES2.a.x|v3d_deqp: case #0 P 40ms k2/8 c1/2 r0 dEQP-GLES2.a.x|v3d_deqp INCOMPLETE (the photo deadline came first): build 0123abcd|v3d_deqp: build 0123abcd INCOMPLETE (the photo deadline came first): 1 cases, P 1 F 0 R 0 N 0 other 0|' \
+    'deqp: Pass dEQP-GLES2.a.y|v3d_deqp: case #1 P 40ms k2/8 c1/2 r0 dEQP-GLES2.a.y|' \
+    'deqp: Pass dEQP-GLES2.a.z|v3d_deqp: case #2 P 40ms k2/8 c1/2 r0 dEQP-GLES2.a.z|deqp: done: 3 passed, 0 failed, 0 not supported, 0 warnings, complete=1|deqp: summary: 3 cases begun, 3 with a result, 0 without|' \
+    "$INC_END|"
+check "inc: ended=1 on the closing record (after the last step), before the bound (${T} s of 60), no timeout said" \
+    eval '[ "$ENDED" = 1 ] && [ "$T" -lt 30 ] && fed_all && ! has timeout "$RD/err"'
+check "inc: console.txt holds every appended line in order, the case lines after the INCOMPLETE record among them, the closing record last" \
+    eval 'got_all && has "v3d_deqp: case #2 P 40ms k2/8 c1/2 r0 dEQP-GLES2.a.z" "$RD/got.txt" && last_is "$INC_END"'
+
+echo "== past its photo deadline, the lifetime ends the run: the closing record without a summary"
+LIFE_END='v3d_deqp: build 0123abcd INCOMPLETE END (the lifetime ran out: the watchdog resets the SoC, later cases have no line): 2 cases, P 2 F 0 R 0 N 0 other 0'
+run life any 60 \
+    'v3d_deqp: build 0123abcd|deqp: Pass dEQP-GLES2.a.x|v3d_deqp: case #0 P 40ms k2/8 c1/2 r0 dEQP-GLES2.a.x|v3d_deqp: build 0123abcd INCOMPLETE (the photo deadline came first): 1 cases, P 1 F 0 R 0 N 0 other 0|' \
+    'deqp: Pass dEQP-GLES2.a.y|v3d_deqp: case #1 P 40ms k2/8 c1/2 r0 dEQP-GLES2.a.y|' \
+    "$LIFE_END|"
+check "life: ended=1 on the closing record (${T} s of 60), the case line after the INCOMPLETE record kept, the closing record last" \
+    eval '[ "$ENDED" = 1 ] && [ "$T" -lt 30 ] && fed_all && got_all && has "v3d_deqp: case #1 " "$RD/got.txt" && last_is "$LIFE_END"'
 
 echo "== a gl_test image: its end line is its last line"
 run gt any 60 \
@@ -213,6 +244,33 @@ check "cut (glmark2): boot_verdict=cut_off, rc not 0 ($V)" \
 V=$(tally noend 0)
 check "no end line: boot_verdict=no_end_line, rc not 0 ($V)" \
     eval 'grep -q " boot_verdict=no_end_line " <<<"$V" && ! grep -q " rc=0 " <<<"$V"'
+
+V=$(tally inc 1)
+check "inc: boot_verdict=complete, verdict failed, named INCOMPLETE (not done) ($V)" \
+    eval 'grep -q " boot_verdict=complete " <<<"$V" && grep -q "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE" <<<"$V"'
+
+echo "== the pi4's and the reTerminal's end (the bridge's loop and their console file: end_seen on END_RE_DEFAULT)"
+# their expressions, out of their own files
+for b in pi4 reterminal; do
+    re=$(sed -n "s/^    END_RE_DEFAULT='\(.*\)'\$/\1/p" "$HERE/../board/$b.sh")
+    if [ -z "$re" ]; then bad "$b: END_RE_DEFAULT not found in tools/board/$b.sh"; continue; fi
+    END_RE=$re
+    c=$D/$b-end.txt
+    # the INCOMPLETE record and the case lines after it: not the end
+    head -n 5 "$D/inc/got.txt" | sed 's/^/12:00:00 /' > "$c"
+    check "$b: a console up to the case lines after the INCOMPLETE record has not ended (the capture goes on)" eval '! end_seen "$c"'
+    sed 's/^/12:00:00 /' "$D/inc/got.txt" > "$c"
+    check "$b: the closing record after them ends it" end_seen "$c"
+    grep -v "INCOMPLETE END\|deqp: summary" "$D/inc/got.txt" | sed 's/^/12:00:00 /' > "$c"
+    check "$b: without the summary and the closing record, the INCOMPLETE record alone is no end" eval '! end_seen "$c"'
+    sed 's/^/12:00:00 /' "$D/life/got.txt" > "$c"
+    check "$b: the lifetime's closing record ends it" end_seen "$c"
+    sed 's/^/12:00:00 /' "$D/deqp/got.txt" > "$c"
+    check "$b: a DONE run ends as before (the summary, then the DONE record)" end_seen "$c"
+    printf '12:00:00 %s\n' 'v3d_deqp: build 0123abcd STOPPED EARLY by dEQP (complete=0; later cases never began): 9 cases, P 9 F 0 R 0 N 0 other 0' > "$c"
+    check "$b: a STOPPED record ends it as before" end_seen "$c"
+done
+END_RE=$END_RE_DEFAULT
 
 echo "== BOARD_END_RE set: its first match is the end"
 run re 're:^deqp: summary: ' 60 \

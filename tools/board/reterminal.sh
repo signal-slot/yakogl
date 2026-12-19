@@ -38,7 +38,12 @@ hook_reterminal_facts() {
     MARKER='board: PM watchdog resets'   # driver/zephyr/lib/board/rpi4/rpi_wdog.c, the rpi_4b images
     NB_WATCHDOG="the PM watchdog"
     RESET_RE='GPU reset (recovery'
-    END_RE_DEFAULT='^(deqp: summary: |v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)|v3d_gl_test RECORD end)'
+    # The end of a dEQP image's capture is its last line: the record's
+    # 'v3d_deqp: build B DONE|STOPPED ...', or after an INCOMPLETE record the
+    # closing 'v3d_deqp: build B INCOMPLETE END (...)' (v3d_board.c
+    # take_closing), which comes after the case lines that follow the
+    # INCOMPLETE record; ending on the INCOMPLETE record cut those cases off.
+    END_RE_DEFAULT='^(deqp: summary: |v3d_deqp: build [^ ]+ (DONE|STOPPED|INCOMPLETE END)|v3d_gl_test RECORD end)'
     LEGACY_RE=$END_RE_DEFAULT
     BOARD_HOST=${BOARD_HOST:-${RETERMINAL_HOST:-}}
     BOARD_UART=${BOARD_UART:-${RETERMINAL_UART:-}}
