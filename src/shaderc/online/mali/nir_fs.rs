@@ -140,6 +140,10 @@ mod fs_reduce;
 mod proj;
 use self::proj::*;
 
+/* a mat4 over a float whose swizzled column sums are the colour: the
+ * sums Mesa leaves unfactored (S3b C-S3B-CF9B) */
+mod cf9b_divcols;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,
