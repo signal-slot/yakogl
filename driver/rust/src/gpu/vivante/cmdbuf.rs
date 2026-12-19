@@ -30,8 +30,9 @@
 //! board's: what the C gc_cmdbuf.c ran from 2026-09-20 until it was deleted.
 
 use super::cmd::{link_header, Cmd};
+use super::flop_reset::{self, FlopResetBuffers};
 use super::regs::*;
-use super::{dmb_sy, hw, submit, GcCore, GcSubmit, CMDBUF_TAIL, EVENT_COUNT, OFF_RING, RING_SIZE};
+use super::{dmb_sy, hw, submit, GcCore, GcSubmit, CMDBUF_TAIL, EVENT_COUNT, OFF_FLOP_RESET, OFF_RING, RING_SIZE};
 use crate::env::Env;
 use crate::errno::{EFAULT, EINVAL, ETIMEDOUT};
 use crate::mmio::Mmio;
@@ -125,6 +126,105 @@ pub fn ring_init(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u32) {
     fe_start(c, m, c.ring_gpu, 2);
     c.fe_running = true;
     ylog!(env, Inf, "fe: running the idle loop at 0x{:08x} (WAIT {} cycles)", c.ring_gpu, wait_cycles(clock_hz));
+}
+
+/// [`ring_init`] with the opt-ins of `opts`: with [`hw::HwOptions::flop_reset`]
+/// on the ST part ([`hw::flop_reset_applies`]), the PPU flop-reset job runs
+/// once on the new ring and is waited for ([`flop_reset_run`]) before this
+/// returns, so before any client's submit. Otherwise exactly [`ring_init`].
+pub fn ring_init_with(
+    c: &mut GcCore,
+    m: &impl Mmio,
+    env: &impl Env,
+    clock_hz: u32,
+    opts: hw::HwOptions,
+) -> Result<(), i32> {
+    ring_init(c, m, env, clock_hz);
+    if c.identity().is_some_and(|id| hw::flop_reset_applies(id, opts)) {
+        flop_reset_run(c, m, env, clock_hz)?;
+    }
+    Ok(())
+}
+
+/// How long [`flop_reset_run`] waits for the job (a 64x6 image on two
+/// cores: microseconds; galcore waits for idle without a bound).
+pub const FLOP_RESET_TIMEOUT_MS: u32 = 100;
+
+/// The GPU addresses of the job's buffers at [`OFF_FLOP_RESET`]: input,
+/// output, shader, one after the other.
+pub fn flop_reset_buffers(c: &GcCore) -> FlopResetBuffers {
+    let base = (c.carveout_phys + OFF_FLOP_RESET as u64) as u32;
+    FlopResetBuffers {
+        input: base,
+        output: base + flop_reset::INPUT_BYTES as u32,
+        shader: base + (flop_reset::INPUT_BYTES + flop_reset::OUTPUT_BYTES) as u32,
+    }
+}
+
+/// The flop-reset job on the running ring: the input image and the
+/// instructions written to their buffers at [`OFF_FLOP_RESET`] (the output
+/// is not written, as in galcore), the job's command words appended to the
+/// ring after the idle loop and followed by a fresh idle loop, and the old
+/// WAIT turned into a LINK to them (the commit of [`ring_submit`]). Then the
+/// wait: the front end's DMA address inside the new idle loop and every
+/// module idle, within [`FLOP_RESET_TIMEOUT_MS`]; else the stall dump and
+/// -ETIMEDOUT. No register is written. The job leaves `GL_API_MODE` at
+/// OpenCL; the client's context init sets it first.
+pub fn flop_reset_run(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u32) -> Result<(), i32> {
+    let buffers = flop_reset_buffers(c);
+    let job = flop_reset::flop_reset_job(buffers, flop_reset::PPU_ENCODING_GALCORE);
+    let mem = c.mem();
+    let at = |gpu: u32| (gpu - buffers.input) as usize + OFF_FLOP_RESET;
+    for (i, &w) in flop_reset::INPUT_IMAGE.iter().enumerate() {
+        mem.w32(at(buffers.input) + i * 4, w);
+    }
+    for (i, &w) in job.instructions.iter().enumerate() {
+        mem.w32(at(buffers.shader) + i * 4, w);
+    }
+
+    // The segment: the job's words, then the new idle loop.
+    let seg = c.ring_pos;
+    for (i, &w) in job.commands.iter().enumerate() {
+        mem.w32(OFF_RING + (seg as usize + i) * 4, w);
+    }
+    let new_wait = emit_idle_loop(c, seg + flop_reset::COMMAND_WORDS as u32, clock_hz);
+    dmb_sy();
+    replace_wait(c, c.wait_pos, c.ring_gpu + seg * 4, (new_wait + IDLE_LOOP_WORDS - seg) / 2);
+    c.wait_pos = new_wait;
+
+    // Done when the front end is back in its idle loop and nothing is busy.
+    let lo = c.ring_gpu + new_wait * 4;
+    let hi = lo + IDLE_LOOP_WORDS * 4;
+    let mut us = 0;
+    loop {
+        let dma = hw::rd_fe(m, c.regs, VIVS_FE_DMA_ADDRESS);
+        if (lo..=hi).contains(&dma) {
+            break;
+        }
+        if us >= FLOP_RESET_TIMEOUT_MS * 1000 {
+            ylog!(
+                env,
+                Err,
+                "flop reset: the front end did not reach the idle loop at 0x{:08x} in {} ms",
+                lo,
+                FLOP_RESET_TIMEOUT_MS
+            );
+            ring_dump(c, m, env);
+            return Err(-ETIMEDOUT);
+        }
+        env.busy_wait_us(5);
+        us += 5;
+    }
+    fe_wait_idle(c, m, env, FLOP_RESET_TIMEOUT_MS)?;
+    ylog!(
+        env,
+        Inf,
+        "flop reset: PPU job ran (input 0x{:08x} output 0x{:08x} shader 0x{:08x}; opt-in)",
+        buffers.input,
+        buffers.output,
+        buffers.shader
+    );
+    Ok(())
 }
 
 /// One submit (the module text).

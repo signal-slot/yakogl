@@ -356,6 +356,34 @@ pub struct HwOptions {
     /// STM32MP257F-DK alone. It holds for every later `yd_gc_reset` and
     /// `yd_gc_hw_init`, recovery resets included.
     pub ahb_reset_release: bool,
+    /// The PPU flop reset of the STM32MP257F's GCNANOULTRA31_VIP2 (plan
+    /// #548, issue #29705; docs/notes/stm32mp257f-dk-lane-z.md sections 5
+    /// and 6.1). galcore 6.4.21 runs it at the end of
+    /// `gckHARDWARE_InitializeHardware` on every power-on and recovery
+    /// (gc_hal_kernel_hardware.c :2940-2953, :5873, :8793); Linux etnaviv
+    /// queues it at the start of every ring init (etnaviv_buffer.c
+    /// :106-108).
+    ///
+    /// On, and only on the ST identity ([`flop_reset_applies`]):
+    /// [`super::cmdbuf::ring_init_with`] puts the job
+    /// ([`super::flop_reset`], galcore's encoding) into the ring right
+    /// after the idle loop is running and waits for the front end to come
+    /// back to its idle loop with every module idle. Every ring init runs
+    /// it: the bring-up's, a recovery's (`reset_reinit`) and a power cycle's
+    /// (`gc_reinit`), before any client's submit. Nothing else changes; no
+    /// register write is added. Off: the ring is what it always was.
+    ///
+    /// From C: `yd_gc_flop_reset(true)` (ffi/vivante.rs) in the board
+    /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
+    /// `YAKOGL_STM32MP2_GC_FLOP_RESET`, default n).
+    pub flop_reset: bool,
+}
+
+/// Whether [`HwOptions::flop_reset`] runs the job on the part `id`: the
+/// option is on and the part is model 0x8000 revision 0x6205
+/// ([`DB_STM32MP257F`]'s model and revision). The GC7000UL never runs it.
+pub fn flop_reset_applies(id: &GcIdentity, opts: HwOptions) -> bool {
+    opts.flop_reset && id.model == DB_STM32MP257F.chip_id && id.revision == DB_STM32MP257F.board_revision
 }
 
 /// The `gc diag: after-reset` / `after-init` line (see [`DIAG_REGS`]).

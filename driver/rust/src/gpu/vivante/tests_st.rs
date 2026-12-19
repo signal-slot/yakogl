@@ -18,7 +18,7 @@
 use super::regs::*;
 use super::*;
 use crate::errno::*;
-use crate::model::{Model, TestEnv, GC};
+use crate::model::{Access, Model, TestEnv, GC};
 
 const CLOCK_HZ: u32 = 800_000_000;
 const CARVEOUT: usize = 8 * 1024 * 1024;
@@ -93,6 +93,8 @@ struct Walk {
     events: Vec<u32>,
     /// RS kicks executed.
     kicks: u32,
+    /// CL kicks executed (the flop-reset job's `CL_KICKER`).
+    cl_kicks: u32,
     /// The front end reached an idle loop (a WAIT) rather than an END or a
     /// word it does not know.
     idle: bool,
@@ -150,6 +152,9 @@ impl FrontEnd<'_> {
             w.events.push(v & VIVS_GL_EVENT_EVENT_ID__MASK);
         }
         self.states.insert(reg, v);
+        if reg == flop_reset::VIVS_CL_KICKER {
+            w.cl_kicks += 1;
+        }
         if reg == RS_KICKER {
             w.kicks += 1;
             self.resolve_clear();
@@ -298,4 +303,244 @@ fn a_submit_outside_the_carveout_is_refused_on_the_st_identity() {
     let mut b = bring_up(BASE_STM32MP257F);
     let s = GcSubmit { cmd_gpu: BASE_IMX8MP as u32, cmd_bytes: 64, flags: 0 };
     assert_eq!(cmdbuf::ring_submit(&mut b.c, &b.e, &s, 0, 1, CLOCK_HZ), Err(-EFAULT));
+}
+
+/* ---- the PPU flop reset at every ring init (hw::HwOptions::flop_reset) ---- */
+
+const OFF: hw::HwOptions = hw::HwOptions { ahb_reset_release: false, flop_reset: false };
+const ON: hw::HwOptions = hw::HwOptions { ahb_reset_release: false, flop_reset: true };
+
+/// The words of the ring where the job's segment starts (right after the
+/// first idle loop) and where its new idle loop is.
+const JOB_AT: u32 = cmdbuf::IDLE_LOOP_WORDS;
+const JOB_WAIT: u32 = JOB_AT + flop_reset::COMMAND_WORDS as u32;
+
+/// The address the front end is at once it is back in its idle loop after
+/// the job: the model does not run the ring, so the test puts it in
+/// FE_DMA_ADDRESS, as the GPU would.
+fn job_done_at(phys: u64) -> u32 {
+    (phys + OFF_RING as u64) as u32 + JOB_WAIT * 4
+}
+
+/// What one bring-up did: the GC accesses of reset, init, MMU and ring init,
+/// those of the ring init alone, its result, and the carveout's bytes.
+struct Run {
+    b: Bringup,
+    all: Vec<Access>,
+    ring: Vec<Access>,
+    rc: Result<(), i32>,
+    bytes: Vec<u64>,
+}
+
+/// A bring-up as `gc_render_init_dev` does it, on the ST identity or the
+/// GC7000UL's, with `opts`. `ring_init_with` stands in for `yd_gc_ring_init`
+/// when `with` is true, the old `ring_init` otherwise (the "before").
+fn bring_up_opts(phys: u64, st: bool, opts: hw::HwOptions, with: bool, dma: Option<u32>) -> Run {
+    let m = Model::new();
+    let e = TestEnv::default();
+    if st {
+        poke_st_identity(&m);
+    } else {
+        super::tests::poke_identity(&m);
+    }
+    if let Some(a) = dma {
+        m.poke(GC, VIVS_FE_DMA_ADDRESS, a);
+    }
+    let regs = m.base(GC);
+    let id = Box::new(hw::identify(&m, regs, &e).unwrap());
+    m.clear_log();
+    if with {
+        hw::reset_with(&m, regs, &e, &id, opts).unwrap();
+        hw::init_with(&m, regs, &e, opts);
+    } else {
+        hw::reset(&m, regs, &e, &id).unwrap();
+        hw::init(&m, regs, &e);
+    }
+    let mut carveout = Carveout(vec![0u64; CARVEOUT / 8]);
+    let mut c = GcCore::new(regs, carveout.0.as_mut_ptr().cast(), phys, CARVEOUT);
+    c.id = &*id;
+    mmu::init(&mut c, &e).unwrap();
+    mmu::enable(&mut c, &m, &e).unwrap();
+    let before = m.accesses().len();
+    let rc = if with {
+        cmdbuf::ring_init_with(&mut c, &m, &e, CLOCK_HZ, opts)
+    } else {
+        cmdbuf::ring_init(&mut c, &m, &e, CLOCK_HZ);
+        Ok(())
+    };
+    c.event_free = EVENT_ALL;
+    let all = gc_only(m.accesses());
+    let ring = gc_only(m.accesses()[before..].to_vec());
+    let bytes = carveout.0.clone();
+    Run { b: Bringup { m, e, id, _carveout: carveout, c }, all, ring, rc, bytes }
+}
+
+fn gc_only(a: Vec<Access>) -> Vec<Access> {
+    a.into_iter().filter(|x| matches!(x, Access::R(GC, ..) | Access::W(GC, ..))).collect()
+}
+
+fn writes(a: &[Access]) -> Vec<(u32, u32)> {
+    a.iter()
+        .filter_map(|x| match x {
+            Access::W(_, o, v) => Some((*o, *v)),
+            Access::R(..) => None,
+        })
+        .collect()
+}
+
+fn ring_words(c: &GcCore, from: u32, n: u32) -> Vec<u32> {
+    (from..from + n).map(|i| c.mem().r32(OFF_RING + i as usize * 4)).collect()
+}
+
+fn flop_lines(e: &TestEnv) -> usize {
+    e.lines.borrow().iter().filter(|l| l.1.starts_with("flop reset: ")).count()
+}
+
+#[test]
+fn flop_reset_is_off_by_default() {
+    assert_eq!(hw::HwOptions::default(), OFF);
+    assert!(!hw::flop_reset_applies(&GcIdentity { model: 0x8000, revision: 0x6205, ..Default::default() }, OFF));
+    assert!(hw::flop_reset_applies(&GcIdentity { model: 0x8000, revision: 0x6205, ..Default::default() }, ON));
+    // the GC7000UL, and the ST model at another revision, never
+    assert!(!hw::flop_reset_applies(&GcIdentity { model: 0x7000, revision: 0x6204, ..Default::default() }, ON));
+    assert!(!hw::flop_reset_applies(&GcIdentity { model: 0x8000, revision: 0x6204, ..Default::default() }, ON));
+}
+
+/// Off on both identities, and on with the GC7000UL's identity: every GC
+/// access (reset, init, MMU, ring init) and every byte of the carveout are
+/// what the functions without options gave before the option existed.
+#[test]
+fn flop_reset_off_or_on_the_gc7000_leaves_mmio_and_memory_byte_equal() {
+    for phys in [BASE_IMX8MP, BASE_STM32MP257F] {
+        for (st, opts) in [(false, OFF), (true, OFF), (false, ON)] {
+            let before = bring_up_opts(phys, st, OFF, false, None);
+            let now = bring_up_opts(phys, st, opts, true, None);
+            let what = format!("st {st} {opts:?} base {phys:#x}");
+            assert_eq!(now.rc, Ok(()), "{what}");
+            assert_eq!(now.all, before.all, "{what}: every GC access");
+            assert!(now.bytes == before.bytes, "{what}: the carveout, byte for byte");
+            assert_eq!(now.b.c.ring_pos, cmdbuf::IDLE_LOOP_WORDS, "{what}");
+            assert_eq!(now.b.c.wait_pos, 0, "{what}");
+            assert_eq!(flop_lines(&now.b.e), 0, "{what}");
+            let walk = FrontEnd { c: &now.b.c, states: Default::default() }.run();
+            assert!(walk.idle && walk.cl_kicks == 0, "{what}: {walk:?}");
+        }
+    }
+}
+
+/// On with the ST identity: the ring init writes the registers it always
+/// wrote and no other; the ring holds the idle loop turned into a LINK to
+/// exactly the job's words, then a new idle loop; the buffers hold the input
+/// image and the instructions at OFF_FLOP_RESET; the wait reads only
+/// FE_DMA_ADDRESS and IDLE_STATE. Then a client's fence retires as before.
+#[test]
+fn flop_reset_on_the_st_identity_runs_exactly_the_job_after_ring_init() {
+    for phys in [BASE_IMX8MP, BASE_STM32MP257F] {
+        let off = bring_up_opts(phys, true, OFF, true, None);
+        let mut on = bring_up_opts(phys, true, ON, true, Some(job_done_at(phys)));
+        assert_eq!(on.rc, Ok(()));
+        assert_eq!(writes(&on.all), writes(&off.all), "no register write added");
+        let n = off.ring.len();
+        assert_eq!(on.ring[..n], off.ring[..], "ring_init's own accesses first, unchanged");
+        assert!(
+            on.ring[n..]
+                .iter()
+                .all(|a| matches!(a, Access::R(_, o, _) if *o == VIVS_FE_DMA_ADDRESS || *o == VIVS_HI_IDLE_STATE)),
+            "after them, the wait's reads alone: {:x?}",
+            &on.ring[n..]
+        );
+
+        let c = &on.b.c;
+        let ring_gpu = (phys + OFF_RING as u64) as u32;
+        let base = (phys + OFF_FLOP_RESET as u64) as u32;
+        let buffers = flop_reset::FlopResetBuffers { input: base, output: base + 384, shader: base + 768 };
+        assert_eq!(cmdbuf::flop_reset_buffers(c), buffers);
+        let job = flop_reset::flop_reset_job(buffers, flop_reset::PPU_ENCODING_GALCORE);
+        // the first idle loop's WAIT is now a LINK over the whole segment
+        let seg_words = flop_reset::COMMAND_WORDS as u32 + cmdbuf::IDLE_LOOP_WORDS;
+        assert_eq!(ring_words(c, 0, 2), [cmd::link_header(seg_words / 2), ring_gpu + JOB_AT * 4]);
+        assert_eq!(ring_words(c, 2, 2), [0x4000_0002, ring_gpu], "the old LINK stays");
+        assert_eq!(ring_words(c, JOB_AT, flop_reset::COMMAND_WORDS as u32), job.commands);
+        let wait = off.b.c.mem().r32(OFF_RING);
+        assert_eq!(ring_words(c, JOB_WAIT, 4), [wait, 0, 0x4000_0002, ring_gpu + JOB_WAIT * 4], "a new idle loop");
+        assert_eq!((c.wait_pos, c.ring_pos), (JOB_WAIT, JOB_WAIT + 4));
+        let mem = c.mem();
+        let buf =
+            |at: usize, words: usize| (0..words).map(|i| mem.r32(OFF_FLOP_RESET + at + i * 4)).collect::<Vec<_>>();
+        assert_eq!(buf(0, 96), flop_reset::INPUT_IMAGE);
+        assert_eq!(buf(384, 96), [0; 96], "the output is not written");
+        assert_eq!(buf(768, 16), job.instructions);
+        // nothing else in the carveout moved
+        let at = |w: usize| w * 8;
+        let changed: Vec<usize> = (0..on.bytes.len()).filter(|&i| on.bytes[i] != off.bytes[i]).map(at).collect();
+        let in_ring = |o: usize| (OFF_RING..OFF_RING + (JOB_WAIT as usize + 4) * 4).contains(&o);
+        let in_bufs = |o: usize| (OFF_FLOP_RESET..OFF_FLOP_RESET + flop_reset::TOTAL_BYTES).contains(&o);
+        assert!(changed.iter().all(|&o| in_ring(o) || in_bufs(o)), "{changed:x?}");
+
+        // the front end's walk from the ring's first word: the job once,
+        // then the idle loop
+        let walk = FrontEnd { c, states: Default::default() }.run();
+        assert!(walk.idle, "{walk:?}");
+        assert_eq!((walk.cl_kicks, walk.events.len()), (1, 0));
+        assert_eq!(flop_lines(&on.b.e), 1);
+
+        // a client's work rides the ring after it
+        let (off_p, gpu) = on.b.pool(0);
+        for i in 0..16 {
+            on.b.c.mem().w32(off_p + i * 4, VIV_FE_NOP_HEADER_OP_NOP);
+        }
+        let (walk, h) = on.b.submit_and_retire(gpu, 64, 1);
+        assert!(walk.idle && h.ours && walk.events.len() == 1, "{walk:?} {h:?}");
+        assert_eq!(walk.cl_kicks, 1, "the job ran once, before the client's");
+        assert_eq!(on.b.c.fence_done(), 1);
+    }
+}
+
+/// Every ring init runs it: the bring-up's (power-on), a power cycle's
+/// (`gc_reinit`: reset, hw init, MMU enable, ring init) and a recovery's
+/// (`reset_reinit`: the same after a reset) -- once each, each time before
+/// the next client's work.
+#[test]
+fn flop_reset_runs_once_at_init_resume_and_recover() {
+    let phys = BASE_STM32MP257F;
+    let mut run = bring_up_opts(phys, true, ON, true, Some(job_done_at(phys)));
+    assert_eq!(run.rc, Ok(()));
+    let b = &mut run.b;
+    let job = flop_reset::flop_reset_job(cmdbuf::flop_reset_buffers(&b.c), flop_reset::PPU_ENCODING_GALCORE);
+    for (n, what) in [(1u32, "init"), (2, "resume"), (3, "recover")] {
+        if n > 1 {
+            // a client fence before the re-init moves the ring on
+            let (off_p, gpu) = b.pool(0);
+            for i in 0..16 {
+                b.c.mem().w32(off_p + i * 4, VIV_FE_NOP_HEADER_OP_NOP);
+            }
+            let (walk, h) = b.submit_and_retire(gpu, 64, n);
+            assert!(walk.idle && h.ours, "{what}: the client's fence retires");
+            b.c.fe_running = false;
+            b.c.mmu_on = false;
+            let regs = b.c.regs;
+            // the core reset clears the MMU's enable (the model keeps it)
+            b.m.poke(GC, VIVS_MMUv2_SEC_CONTROL, 0);
+            hw::reset_with(&b.m, regs, &b.e, &b.id, ON).unwrap();
+            hw::init_with(&b.m, regs, &b.e, ON);
+            mmu::enable(&mut b.c, &b.m, &b.e).unwrap();
+            assert_eq!(cmdbuf::ring_init_with(&mut b.c, &b.m, &b.e, CLOCK_HZ, ON), Ok(()), "{what}");
+        }
+        assert_eq!(ring_words(&b.c, JOB_AT, flop_reset::COMMAND_WORDS as u32), job.commands, "{what}");
+        let walk = FrontEnd { c: &b.c, states: Default::default() }.run();
+        assert!(walk.idle && walk.cl_kicks == 1, "{what}: {walk:?}");
+        assert_eq!(flop_lines(&b.e), n as usize, "{what}: one job per ring init");
+    }
+}
+
+/// A job that does not finish: the stall dump and -ETIMEDOUT from the ring
+/// init (the C's gc_ring_init fails the bring-up or the recovery), after the
+/// bounded wait.
+#[test]
+fn flop_reset_that_does_not_finish_times_out() {
+    let run = bring_up_opts(BASE_STM32MP257F, true, ON, true, None);
+    assert_eq!(run.rc, Err(-ETIMEDOUT));
+    let lines = run.b.e.lines.borrow();
+    assert!(lines.iter().any(|l| l.1.starts_with("flop reset: the front end did not reach the idle loop")));
+    assert!(lines.iter().any(|l| l.1.starts_with("ring: ")), "the stall dump");
 }

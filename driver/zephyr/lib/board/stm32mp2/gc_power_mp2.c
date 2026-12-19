@@ -73,6 +73,10 @@ static FUNC_NORETURN void refuse(const char *what, int32_t rc, const struct yd_m
  * every later yd_gc_reset and yd_gc_hw_init, as ST's galcore 6.4.21 does. */
 void yd_gc_ahb_reset_release(bool on);
 
+/* ffi/vivante.rs: the opt-in that runs the PPU flop-reset job on every later
+ * ring init (power-on, recovery, power cycle), as galcore and etnaviv do. */
+void yd_gc_flop_reset(bool on);
+
 int gc_board_power_on(mm_reg_t regs);
 int gc_board_power_on(mm_reg_t regs)
 {
@@ -138,6 +142,12 @@ int gc_board_power_on(mm_reg_t regs)
 		printk("gc_power: ahb-reset-release on\n");
 	} else {
 		printk("gc_power: ahb-reset-release off\n");
+	}
+	yd_gc_flop_reset(IS_ENABLED(CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET));
+	if (IS_ENABLED(CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET)) {
+		printk("gc_power: flop-reset on\n");
+	} else {
+		printk("gc_power: flop-reset off\n");
 	}
 	return 0;
 }

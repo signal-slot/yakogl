@@ -83,8 +83,15 @@ pub unsafe extern "C" fn yd_gc_identify(regs: usize, env: *const YdEnv, id: *mut
 /// and [`yd_gc_hw_init`]; off until [`yd_gc_ahb_reset_release`] sets it.
 static AHB_RESET_RELEASE: AtomicBool = AtomicBool::new(false);
 
+/// [`hw::HwOptions::flop_reset`] for every later [`yd_gc_ring_init`]; off
+/// until [`yd_gc_flop_reset`] sets it.
+static FLOP_RESET: AtomicBool = AtomicBool::new(false);
+
 fn hw_options() -> hw::HwOptions {
-    hw::HwOptions { ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed) }
+    hw::HwOptions {
+        ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
+        flop_reset: FLOP_RESET.load(Ordering::Relaxed),
+    }
 }
 
 /// Switch galcore's secure-AHB soft-reset release on (`true`) or off
@@ -95,6 +102,16 @@ fn hw_options() -> hw::HwOptions {
 #[unsafe(no_mangle)]
 pub extern "C" fn yd_gc_ahb_reset_release(on: bool) {
     AHB_RESET_RELEASE.store(on, Ordering::Relaxed);
+}
+
+/// Switch the STM32MP257F's PPU flop reset on (`true`) or off
+/// ([`hw::HwOptions::flop_reset`]: every ring init on model 0x8000
+/// revision 0x6205 runs the job and waits for it). Off by default. A board
+/// that wants it calls this before the device's init, in its
+/// `gc_board_power_on` (the STM32MP257F-DK: `gc_power_mp2.c`).
+#[unsafe(no_mangle)]
+pub extern "C" fn yd_gc_flop_reset(on: bool) {
+    FLOP_RESET.store(on, Ordering::Relaxed);
 }
 
 /// Reset the GPU at `regs` to idle (`gc_bringup_reset`), with the opt-ins
@@ -224,16 +241,17 @@ pub unsafe extern "C" fn yd_gc_cmd_build_pta_config(core: *const GcCore, index: 
     mmu::build_pta_config(unsafe { &*core }, index)
 }
 
-/// `gc_ring_init`; `clock_hz` is the core clock (devicetree).
+/// `gc_ring_init`; `clock_hz` is the core clock (devicetree). With
+/// [`yd_gc_flop_reset`] on, on the ST part, the flop-reset job runs on the
+/// new ring before this returns (-ETIMEDOUT when it does not finish).
 ///
 /// # Safety
-/// As [`yd_gc_mmu_init`].
+/// As [`yd_gc_mmu_init`]; `core->id` null or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yd_gc_ring_init(core: *mut GcCore, env: *const YdEnv, clock_hz: u32) -> i32 {
     // SAFETY: the caller's contract.
     let (c, env) = unsafe { (&mut *core, &*env) };
-    cmdbuf::ring_init(c, &hwio(), env, clock_hz);
-    0
+    rc(cmdbuf::ring_init_with(c, &hwio(), env, clock_hz, hw_options()))
 }
 
 /// `gc_ring_submit`.
