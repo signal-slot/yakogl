@@ -47,8 +47,16 @@ mod mali_ref;
 /// .. else if (x) v = y;` whose then side leaves `v` as it was is Mesa's
 /// collapsed `if (x && !c)`, one select per lane on the `iand` of the masks
 /// (nir/ifs.rs `vs_collapse`).
-const LOWERED: &[&str] =
-    &["vs_nested_long", "fs_ivec_uniform_eq", "vs_side_over_limit", "vs_peep_allfeat_10", "vs_nested_bool"];
+const LOWERED: &[&str] = &[
+    "vs_nested_long",
+    "fs_ivec_uniform_eq",
+    "vs_side_over_limit",
+    "vs_peep_allfeat_10",
+    "vs_nested_bool",
+    /* plan #494 fix-fsopform-twins: byte-equal since fix-fsopform-admit's
+     * measure; its test no longer ignored (cdf62204b) */
+    "vs_one_side_lane",
+];
 
 /// The references that compile with other words than Mesa's.
 /// `vs_peep_cond_96`: compiles at main as well, its flattened `if` equal;

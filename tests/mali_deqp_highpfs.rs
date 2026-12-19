@@ -74,6 +74,9 @@ const LOWERED: &[&str] = &[
     "l3_mat3_to_mat3_vs",
     "l3_vec3x3_to_mat3_fs",
     "l3_vec3x3_to_mat3_vs",
+    /* plan #494 fix-fsopform-twins: byte-equal since fix-fsopform-admit's
+     * measure; its test no longer ignored (cdf62204b) */
+    "pt_sub_float_vec4",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):

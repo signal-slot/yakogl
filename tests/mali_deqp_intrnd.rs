@@ -42,7 +42,9 @@ mod mali_ref;
 /// `dead_ivec_uniform_fs`: its two varyings' pair converted odd lane low
 /// (`V2F32_TO_V2F16 r0, r1^, r0^`; nir_fs.rs `conversion_order`, plan #402
 /// lower-varyload2).
-const LOWERED: &[&str] = &["dead_ivec_uniform_fs"];
+/// `dead_cond_fs`: byte-equal since fix-fsopform-admit's measure (plan #494
+/// fix-fsopform-twins; its test no longer ignored, cdf62204b).
+const LOWERED: &[&str] = &["dead_ivec_uniform_fs", "dead_cond_fs"];
 
 /// The references that compile with other words than Mesa's.
 /// `bool_varying_lane_fs` since its constant float `if`-condition folds
