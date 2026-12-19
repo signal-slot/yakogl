@@ -24,3 +24,16 @@ pub extern "C" fn gc_debug_set_draw_targets(n: i32) -> i32 {
     KNOB_DRAW_TARGETS.store(n as u8, Ordering::Relaxed);
     was
 }
+
+/// Let RGBA32I/UI colour targets through the two refusals (the GL core's
+/// `rt_format_drawable` and `draw_one`'s own) while `on` is non-zero: the
+/// switch of gl_test case 253 (rt128probe, docs/notes/gc-128bit-render-targets.md
+/// "The board probe"), which draws one RGBA32UI attachment as two G32R32F
+/// planes and reads it back. The case sets it for its own draws and clears
+/// it; nothing else calls it, and a build without `test-knobs` has no such
+/// symbol. Returns the state before the call.
+#[no_mangle]
+pub extern "C" fn gc_debug_set_rt128_probe(on: i32) -> i32 {
+    use crate::backend::KNOB_RT128_PROBE;
+    KNOB_RT128_PROBE.swap(on != 0, Ordering::Relaxed) as i32
+}
