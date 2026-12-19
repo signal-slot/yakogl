@@ -6,7 +6,7 @@ dEQP-GLES2 programs, program by program and case by case (issue #25298).
 HOST-ONLY: no board.
 
     python3 -I tools/mali/snir_deqp.py <out> [--programs DIR] [--deqp-run RUN]
-        [--mesa-cache DIR] [--slice DIR]... [--mustpass FILE] [--jobs N]
+        [--mesa-cache DIR | --no-mesa] [--slice DIR]... [--mustpass FILE] [--jobs N]
 
 The programs (both read, joined by their text):
 
@@ -22,7 +22,9 @@ The programs (both read, joined by their text):
                    case per program; without a run the per-case tables are
                    partial, and the output says so).
 
-Mesa's words: --mesa-cache DIR (default $SNIR_DEQP_MESA): the reference
+Mesa's words: --mesa-cache DIR (default $SNIR_DEQP_MESA, else the path
+tools/cts/deps-env.sh --present prints for SNIR_DEQP_MESA; --programs
+resolves DEQP_ES2_PROGRAMS the same way): the reference
 cache of tools/mali/corpus_diff.py (<key>.expect.json, <key>.noref with
 Mesa's reason, <key>.zero-uniforms), keyed by corpus_diff.py's program key.
 Fill it with corpus_diff.py's gather and ref stages, for example
@@ -31,7 +33,10 @@ Fill it with corpus_diff.py's gather and ref stages, for example
         --stage gather
     python3 -I tools/mali/corpus_diff.py <dir> --stage ref --ref-cache <cache> --jobs 32
 
-Without it every program the new path selects is `nomesa`.
+Without a usable cache the run exits 2 and prints the build command
+(tools/cts/deps-env.sh --build SNIR_DEQP_MESA). --no-mesa runs without
+references anyway: every program the new path selects is `nomesa`, and the
+report header says so.
 
 Ours: src/shaderc/online/mali/snir/deqp_measure_tests.rs (the lib test
 `the_new_path_on_the_deqp_programs`, built once, run in --jobs processes on
@@ -349,11 +354,13 @@ def norm(text):
     return re.sub(r"\d+", "N", text)
 
 
-def summarise(corpus, rows, cases, status, cache, out, seconds):
+def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
     md = ["# The new compile path on the dEQP-GLES2 programs (HOST-ONLY)", ""]
     md += ["- " + n for n in corpus.notes]
     if not corpus.complete_map:
         md.append("- the case map is the harvest's index.tsv (one case per program): the case tables are PARTIAL")
+    if no_mesa:
+        md.append("- RUN WITHOUT MESA REFERENCES (--no-mesa): nothing is compared with Mesa")
     md.append("- Mesa words: %s" % (cache or "none (every selected program is nomesa)"))
     md.append("- measure time: %.0f s" % seconds)
     md += ["", "## Programs", ""]
@@ -444,18 +451,66 @@ def summarise(corpus, rows, cases, status, cache, out, seconds):
     return text
 
 
+DEPS_ENV = os.path.join(ROOT, "tools", "cts", "deps-env.sh")
+BUILD_CMD = "tools/cts/deps-env.sh --build SNIR_DEQP_MESA"
+
+
+def resolve(arg, name):
+    """A dependency's path: the argument, then $name, then the line
+    `name=path` of deps-env.sh --present (None when the tree is absent)."""
+    if arg:
+        return arg
+    if os.environ.get(name):
+        return os.environ[name]
+    try:
+        r = subprocess.run(["bash", DEPS_ENV, "--present"], cwd=ROOT, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, text=True)
+    except OSError:
+        return None
+    if r.returncode != 0:
+        return None
+    for l in (r.stdout or "").splitlines():
+        k, _, v = l.partition("=")
+        if k.strip() == name and v.strip():
+            return v.strip()
+    return None
+
+
+def usable_cache(d):
+    """A finished cache (corpus_diff.py's ref stage writes `complete`) or
+    a hand-filled one with at least one reference."""
+    if not d or not os.path.isdir(d):
+        return False
+    if os.path.exists(os.path.join(d, "complete")):
+        return True
+    return any(n.endswith(".expect.json") for n in os.listdir(d))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("out")
-    ap.add_argument("--programs", default=os.environ.get("DEQP_ES2_PROGRAMS"))
+    ap.add_argument("--programs")
     ap.add_argument("--deqp-run")
-    ap.add_argument("--mesa-cache", default=os.environ.get("SNIR_DEQP_MESA"))
+    ap.add_argument("--mesa-cache")
+    ap.add_argument("--no-mesa", action="store_true", help="run without Mesa references (every program is nomesa)")
     ap.add_argument("--slice", action="append", default=[])
     ap.add_argument("--mustpass", default=os.path.join(ROOT, "tools", "cts", "gles2-mustpass.txt"))
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     a = ap.parse_args(argv)
+    if a.no_mesa and a.mesa_cache:
+        ap.error("--no-mesa and --mesa-cache exclude each other")
+    a.programs = resolve(a.programs, "DEQP_ES2_PROGRAMS")
     if not a.programs and not a.deqp_run:
-        ap.error("no programs: --programs (or DEQP_ES2_PROGRAMS) or --deqp-run")
+        ap.error("no programs: --programs, DEQP_ES2_PROGRAMS, deps-env.sh or --deqp-run")
+    cache = None
+    if not a.no_mesa:
+        cache = resolve(a.mesa_cache, "SNIR_DEQP_MESA")
+        if not usable_cache(cache):
+            sys.stderr.write("snir_deqp: no usable Mesa reference cache (%s).\nBuild it with: %s\n"
+                             "or pass --no-mesa to run without references.\n"
+                             % (cache or "SNIR_DEQP_MESA not found", BUILD_CMD))
+            return 2
+        cache = os.path.abspath(cache)
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     corpus = Corpus()
@@ -463,7 +518,6 @@ def main(argv=None):
         corpus.host_run(a.deqp_run)
     if a.programs:
         corpus.harvest(a.programs)
-    cache = os.path.abspath(a.mesa_cache) if a.mesa_cache else None
     with open(a.mustpass, encoding="utf-8") as f:
         mustpass = [l.strip() for l in f if l.strip()]
     status = board_status(a.slice)
@@ -483,8 +537,8 @@ def main(argv=None):
         f.write("case\tclass\tboard\treasons\n")
         for c, (cls, reasons) in cases.items():
             f.write("%s\t%s\t%s\t%s\n" % (c, cls, status.get(c, "-"), " + ".join(reasons) or "-"))
-    sys.stdout.write(summarise(corpus, rows, cases, status, cache, out, seconds))
+    sys.stdout.write(summarise(corpus, rows, cases, status, cache, out, seconds, a.no_mesa))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

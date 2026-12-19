@@ -11,6 +11,7 @@ loop, with the test binary replaced), the stage verdicts, the program rows,
 the case classes i to iv, and main's cases.tsv. No program, line or count of
 the real corpus is used.
 """
+import io
 import os
 import subprocess
 import sys
@@ -192,7 +193,7 @@ class Main(unittest.TestCase):
             with mock.patch.object(s, "test_binary", lambda: "exe"), \
                     mock.patch.object(s.subprocess, "run", fake_run), \
                     mock.patch("sys.stdout"):
-                s.main([out, "--programs", progs, "--mustpass", mp, "--slice", sl, "--jobs", "1"])
+                s.main([out, "--programs", progs, "--mustpass", mp, "--slice", sl, "--jobs", "1", "--no-mesa"])
             with open(os.path.join(out, "cases.tsv")) as f:
                 rows = [l.rstrip("\n").split("\t") for l in f]
             self.assertEqual(rows[0], ["case", "class", "board", "reasons"])
@@ -201,6 +202,84 @@ class Main(unittest.TestCase):
             with open(os.path.join(out, "programs.tsv")) as f:
                 self.assertEqual(len(f.readlines()), 4)
             self.assertTrue(os.path.exists(os.path.join(out, "summary.md")))
+
+
+class MesaCache(unittest.TestCase):
+    """The three paths: a cache found, none found (refusal), --no-mesa."""
+
+    def run_main(self, d, extra, env=None):
+        progs = os.path.join(d, "p")
+        os.makedirs(os.path.join(progs, "programs"), exist_ok=True)
+        with open(os.path.join(progs, "index.tsv"), "w") as f:
+            f.write("id\tcase\n")
+        mp = os.path.join(d, "mp.txt")
+        with open(mp, "w") as f:
+            f.write("g.x\n")
+        out = os.path.join(d, "out")
+
+        def fake_run(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        err = io.StringIO()
+        with mock.patch.object(s, "test_binary", lambda: "exe"), \
+                mock.patch.object(s.subprocess, "run", fake_run), \
+                mock.patch.dict(os.environ, env or {}), \
+                mock.patch("sys.stdout", io.StringIO()) as so, mock.patch("sys.stderr", err):
+            os.environ.pop("SNIR_DEQP_MESA", None) if not env else None
+            rc = s.main([out, "--programs", progs, "--mustpass", mp, "--jobs", "1"] + extra)
+        return rc, err.getvalue(), so.getvalue()
+
+    def cache(self, d, name="c"):
+        c = os.path.join(d, name)
+        os.makedirs(c)
+        with open(os.path.join(c, "complete"), "w"):
+            pass
+        return c
+
+    def pick(self, arg, env, deps):
+        def fake_run(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 0, deps, "")
+
+        with mock.patch.object(s.subprocess, "run", fake_run), mock.patch.dict(os.environ, env):
+            if "SNIR_DEQP_MESA" not in env:
+                os.environ.pop("SNIR_DEQP_MESA", None)
+            return s.resolve(arg, "SNIR_DEQP_MESA")
+
+    def test_resolution_order(self):
+        deps = "OTHER=/x\nSNIR_DEQP_MESA=/from/deps\n"
+        self.assertEqual(self.pick("/arg", {"SNIR_DEQP_MESA": "/env"}, deps), "/arg")
+        self.assertEqual(self.pick(None, {"SNIR_DEQP_MESA": "/env"}, deps), "/env")
+        self.assertEqual(self.pick(None, {}, deps), "/from/deps")
+        self.assertIsNone(self.pick(None, {}, "OTHER=/x\n"))
+
+    def test_cache_found_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = self.cache(d)
+            rc, _, so = self.run_main(d, [], env={"SNIR_DEQP_MESA": c})
+            self.assertIsNone(rc)
+            self.assertIn(c, so)
+            self.assertNotIn("WITHOUT MESA", so)
+
+    def test_no_cache_refuses_with_build_command(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(s, "resolve", lambda arg, name: arg if name == "SNIR_DEQP_MESA" else "x"):
+                rc, err, so = self.run_main(d, [])
+            self.assertEqual(rc, 2)
+            self.assertIn("--build SNIR_DEQP_MESA", err)
+            self.assertEqual(so, "")
+            self.assertFalse(os.path.exists(os.path.join(d, "out", "summary.md")))
+            os.makedirs(os.path.join(d, "empty"))  # an empty directory is no cache
+            rc, err, _ = self.run_main(d, ["--mesa-cache", os.path.join(d, "empty")])
+            self.assertEqual(rc, 2)
+            self.assertIn("--build SNIR_DEQP_MESA", err)
+
+    def test_no_mesa_runs_and_says_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, _, so = self.run_main(d, ["--no-mesa"])
+            self.assertIsNone(rc)
+            self.assertIn("WITHOUT MESA REFERENCES", so)
+            with open(os.path.join(d, "out", "summary.md")) as f:
+                self.assertIn("WITHOUT MESA REFERENCES", f.read())
 
 
 class TestBinary(unittest.TestCase):
