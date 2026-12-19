@@ -97,7 +97,7 @@ section 3.
 | a step the colour also reads | none in glmark2 | no reference |
 | both lanes stepped, `vec2(t, t)` | none in glmark2 | no reference |
 
-## 4. Terrain fs c549 and 4d26 (plan #508 study-tex-terrain)
+## 4. Terrain fs c549 and 4d26 (plan #508 study-tex-terrain, fix-tex-terrain)
 
 The two other terrain shaders with several look-ups stop at TexCount
 before any tilt-shift rule applies. c549 is the normal-from-height pass:
@@ -238,8 +238,9 @@ FMA.v2f16 r1, r2^, r1^, 0x0.neg                    the (b, a) pair times it; x, 
 
 ### 4.3 The rules
 
-Each rule is a scratch change measured against the references and then
-reverted. None is on main.
+Rules 1 to 3 are on main, and so is what rule 4 left refused (plan #508
+fix-tex-terrain; sections 4.5 and 4.6 say where). The measurements quoted
+under the rules are the study's scratch ones.
 
 1. **A reciprocal step (c549).** The `multi_forms` step set also takes an
    fp16 `frcp` of a step operand and the fp16 uniform lane it reads, when
@@ -296,3 +297,136 @@ reverted. None is on main.
 The new pairs go through `tests/shaderc71_mali_testdata.rs` (the V3D back
 ends) like every pair of tools/mali/testdata. They are not in
 tools/mali/testdata/cases.txt, the pan_shc control list.
+
+### 4.5 What is lowered (plan #508 fix-tex-terrain)
+
+gm2_terrtex_1 to _4 are byte-equal, words and facts, and so is the
+fragment stage of gm2_terrtex_5 (`tests/mali_gm2_terrain_tex.rs`). c549
+and 4d26 compile and link (`tests/fixtures/mali_glmark2_verdicts.txt`).
+Section 4.6 is the lit colour, which rule 4 had left refused.
+
+- **Rule 1** (`nir_fs/coord_chain.rs`, `nir_fs/coords16.rs`). `uniform_rcp`
+  is the fp16 `frcp` of a uniform's lane. It is no link of a refract chain
+  (`coord_chain`), and `multi_forms` takes it as a step operation. A
+  uniform's fp16 lanes are admitted when only such reciprocals read them,
+  or when no step and no coordinate reads them (the colour's `h`).
+- **Rule 2** (`nir_fs/coords16.rs`). `uniform_word` is the leaf: two fp16
+  uniform lanes that are the low and the high half of one word of the
+  uniform block. `pair_coords` keeps a memo of the coordinates
+  `uniform_coord` recognises (`fadd(fmul(<word>, <converted pair>),
+  <word>)`), so every look-up reading the same two lanes shares one node
+  and one widening. `multi_forms` admits that coordinate and its product,
+  nothing wider: a product by a uniform alone, or by one uniform lane
+  twice, stays refused.
+- **Rule 3** (`nir_fs/multi_colour.rs`, called from `select_highp`).
+  `colour_products` is nir_opt_algebraic.py:2394 on the one-lane fp16
+  products no coordinate reads. It is its own pass rather than a wider
+  `fs_rules.rs` or `glsl.rs` rule, because those run before the walk knows
+  which products are a coordinate's. `pair_built` makes the x and y lanes
+  of a constructor's two scalars times one constant a single operation of
+  two lanes over their `vec2` (`MKVEC.v2i16 r0, r1^.h0, r0^.h0`).
+  `pair_scaled`, after `vectorize16`, does the same for a (constant,
+  uniform lane) pair times the two lanes of one value (`MKVEC.v2i16 r2,
+  u5.w0.h0, r2^.h0`). `multi_forms`' colour takes a one-lane fp16 `ffma`
+  and `frsq`, a uniform's fp16 lane, and those `vec2`s.
+- **Still refused** (the last test of that file): a step's uniform lane the
+  colour reads too, a reciprocal step of a varying's lane, a coordinate
+  that is a product by a uniform alone, and one lane or two of a varying
+  the colour reads beside the look-ups.
+
+### 4.6 The lit colour of 4d26 (gm2_terrtex_4, _5)
+
+The references' NIR below is Mesa 26.2.1's on the drm-shim
+(`tools/mali/drm_shim_ref.sh run`, the `.stderr`; with `NIR_DEBUG=print_fs`
+the `.stdout` has the shader after each pass).
+
+**The tangent frame (gm2_terrtex_4).** The link packs `v_uv` and the three
+`vec3`s into three slots: `(uv, t.xy)`, `(t.z, b.xyz)`, `(n.xyz)`. Mesa
+converts each loaded vector by its aligned pairs, where
+`mat3(v_t, v_b, v_n)` names the varyings, before the first product:
+
+```
+16x2   %51 = f2f16 %2.zw            t.xy
+32x4   %53 = @load_var_buf_pan (0x10)
+16x2   %54 = f2f16 %53.xy           (t.z, b.x)
+16x2   %55 = f2f16 %53.zw           (b.y, b.z)
+32x4   %56 = @load_var_buf_pan (0x20)
+16x2   %57 = f2f16 %56.xy           n.xy
+16x2   %59 = vec2 %54.y, %55.x      b.xy
+16x2   %60 = fmul %59, %25.yy
+16     %61 = fmul %55.y, %25.y
+```
+
+- `convert_inputs16` pairs a `vec3`'s y and z when its x went beside the
+  lane before it in the slot (`vector16.rs`, `partner`).
+- `pair_coords` leaves a conversion right after its load unless a look-up
+  reads the varying as loaded. Only then does the conversion stand at its
+  first reader (gm2_texmulti_1).
+- A varying's x and y that are lanes of two conversions are one `vec2`,
+  made once before the first operation of two lanes that reads it
+  (`frame16` in `multi_colour.rs`, read by `vectorize16`'s `same` and its
+  sources). The lanes of one conversion pair as before.
+- `multi_forms` admits this colour when `lit_colour` holds: every varying
+  the colour reads, through a conversion no coordinate reads, is a `vec3`
+  read whole. One lane or two of a varying stay refused.
+
+**The light (gm2_terrtex_5).** 4d26 declares `lVector` `highp`
+(`HIGHP_OR_DEFAULT`). Mesa keeps the tree that reads it at fp32:
+
+- The fp16 sum stored to the local is widened at the assignment, lane by
+  lane (`f2f32 %108.x`, `%108.y`, `%109`). The walk's `StoreLocal` arm
+  makes those nodes roots of an island (`Fs::hp_local`), which `Fs::hp32`
+  follows. `FsPrecision` no longer has to call such a shader mixed
+  (`highp_locals_copy` in `walk.rs` takes the widened sum).
+- An operation of the island reads fp16 values beside it widened
+  (`instr_alu.rs`: the arm that took a highp varying's island with
+  constants only also takes fp16 lanes once a local's island exists).
+  `length(l) / u_lrange[k]` is `frcp(f2f32(u))`, not the widening of an
+  fp16 reciprocal. A mediump local read by the island (`eye`, `n`) is
+  widened in lane order in a statement of its own before the statement
+  that reads it (`lower_variables_visitor::handle_rvalue`'s `lowerp`
+  temporary, lower_precision.cpp:1256-1279, `base_ir->insert_before`),
+  which no later grafting moves: `eye`'s three `f2f32` stand where `h`'s
+  statement stood, though `h` itself is computed in `spe`'s statement
+  (`Fs::hp_reads`; its key is set in `walk` after `order_keys`).
+- A mediump variable that takes an island value narrows it (`f2f16`, the
+  walk's existing rule). The narrowed value is an fp16 lane like any other
+  from then on (the arm for gl_FragCoord's narrowed pair is not taken).
+- `pow(nh, u_gloss)` of two fp16 lanes is NIR's `fpow` at fp32 between
+  two widenings and a narrowing (`pow16` in `multi_colour.rs`, on this
+  route only; the pair graph has its own rows).
+- The island is drawn on the TEX_MULTI route alone, where `multi_forms`
+  checks its nodes. A shader with such a local on any other route is
+  mixed, as it was (`island_route`, asked in `mod.rs` once the layout
+  knows the look-ups' coordinates): terrain fs 1637 keeps its refusal.
+
+**The order of the light's pass.** Mesa's NIR has the pass in GLSL's order
+after `opt_tree_grafting`, and a copy of the shader without the loop gives
+the same NIR. `h`, `nh` and `sw` are read once, so `normalize(l + eye)`,
+the dot and the `pow` are computed inside `spe`'s statement, after
+`fall * u_lcol[k] * u_spe`. `nl` is read twice and keeps its statement.
+
+- In a shader with a local's island, a loop of one pass keeps each node at
+  its own instruction (`walk_loop`); several passes in that order have no
+  reference and keep the loop's last instruction, as before.
+- `grafted_locals` grafts a local whose assignment and read stand in one
+  straight run of a node list, in such a shader (`in_runs`). A local
+  assigned before the loop and read in it (`shine`) keeps its statement.
+- `order_keys` does not make a built-in's argument a statement of its own
+  there (`substituted`). Mesa's first NIR has `l + lowerp` three times,
+  once for each read of `normalize`'s parameter, and `nir_opt_cse` leaves
+  the first, inside the grafted tree. femtovg's `length(max(d, 0.0))`,
+  which measured the other rule, has no local's island and keeps it.
+
+With that order `bi_pressure_schedule` (sched.rs) finds the same schedule
+as Mesa's: the look-ups at `st` other than the detail map after the
+light's fp32 part, and the two `MOV.i32` before `BLEND`.
+
+**Not this section's.** The vertex stage of gm2_terrtex_5 differs from its
+reference in the FAU words of its varying program: `v_eye = -p.xyz` reads
+`u_mv`, whose columns Mesa loads four words wide there (the position
+program needs `p.w`) and the vertex compiler loads three wide. The
+words that differ read other FAU indices. glmark2's vs 18bc has the same
+shape, and its pair with 4d26 differs from Mesa's in the same way, the
+fragment stage being equal. The test compares gm2_terrtex_5's fragment
+stage only.
