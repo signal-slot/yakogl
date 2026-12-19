@@ -25,6 +25,7 @@ pub(super) fn instr_float(
     match *op {
         ir::Op::Alu(a @ (AluOp::Flt | AluOp::Fle | AluOp::Feq), s) => {
             let w = width_of(m, ir::ValueId(id.0));
+            let wide = !prec.highp && int_float_varying(f, vals, s, w);
             for (i, o) in out.iter_mut().enumerate().take(w) {
                 /* a compare of a highp varying's lanes ([`Fs::hp_lane`]),
                  * every other operand a constant: lower_precision leaves
@@ -74,6 +75,10 @@ pub(super) fn instr_float(
                  * `DISCARD.f32.eq r0^.h0, 0x0`) */
                 let pz = |v: Val| if v == Val::Const(F32_NEG_ZERO) { Val::Const(0) } else { v };
                 let (x, y) = (pz(x), pz(y));
+                if wide {
+                    *o = int_float_varying_lane(f, a, x, y, at)?;
+                    continue;
+                }
                 /* an integer's float on either side (fp32: lower_precision
                  * lowers no conversion from an integer) makes the compare
                  * fp32, an fp16 operand widened (`f2f32`): dEQP's
@@ -445,4 +450,42 @@ pub(super) fn instr_float(
         _ => return Ok(None),
     }
     Ok(Some(out))
+}
+
+/// A float compare of `w` lanes of a mediump shader in which some lane sets
+/// an integer's float against a varying's lane (`c == float(a)` of a
+/// `uniform mediump int a`, dEQP-GLES2 fragment_ops.interaction.basic_shader.91's
+/// `vec4(c, o, c, n) == vec4(m, l, a, k)`).
+///
+/// lower_precision lowers a whole GLSL expression or none of it, and an
+/// integer's conversion is not lowered (lower_precision.cpp), so such a
+/// compare stays fp32 in every lane: each varying's lane read at fp32 (its
+/// `f2fmp` gone at the link), a constant its fp32 word
+/// (`tools/mali/testdata/deqp_intvalue2_*`, tests/mali_intvalue2.rs).
+pub(super) fn int_float_varying(f: &Fs<'_>, vals: &[[Val; 4]], s: [ir::Src; 3], w: usize) -> bool {
+    (0..w.min(4)).any(|i| {
+        let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+        (f.int_float(x) && f.varying_lane(y)) || (f.int_float(y) && f.varying_lane(x))
+    })
+}
+
+/// One lane of an [`int_float_varying`] compare: `FCMP_OR.f32` of the
+/// lane's fp32 operands (deqp_intvalue2_ivb5's `c == float(a)`:
+/// `S32_TO_F32 r0, u2.w0`, `FCMP_OR.f32.eq.m1 r0, r1^, r0^, 0x0`), the
+/// `iand` of a `ball` fusing two into `FCMP_AND.f32` (deqp_intvalue2_ivb7's
+/// `vec2(c, b) == vec2(float(a), 0.5)`). A lane of other operands (an fp16
+/// value, a constant against the integer's float, which an algebraic rule
+/// may fold into an integer compare) has no reference: refused.
+pub(super) fn int_float_varying_lane(f: &mut Fs<'_>, a: AluOp, x: Val, y: Val, at: usize) -> Result<Val, MaliError> {
+    let int = f.int_float(x) || f.int_float(y);
+    let ok = |v: Val| f.varying_lane(v) || f.int_float(v) || (!int && matches!(v, Val::Const(_)));
+    if !ok(x) || !ok(y) {
+        return Err(MaliError::IntValue);
+    }
+    let u = Val::Undef;
+    match a {
+        AluOp::Flt => f.op32(Alu::Fcmp(Cmpf::Lt), [x, y, u], at),
+        AluOp::Fle => f.op32(Alu::Fcmp(Cmpf::Ge), [y, x, u], at),
+        _ => f.op32(Alu::Fcmp(Cmpf::Eq), [x, y, u], at),
+    }
 }

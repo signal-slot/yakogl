@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of a plan #543 item intvalue pair, written after the dEQP-GLES2 random shader generator's form of fragment_ops.interaction.basic_shader.91 (VK-GL-CTS 93bca01): the compare of a varying lane with a uniform int's float.
