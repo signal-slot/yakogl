@@ -281,7 +281,8 @@ pub const PVR_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
 /// `gc-wide128-flip`), and the ten narrow classes (R8/RG8 snorm, R8/RG8 and
 /// R16/RG16 integer, classes 30-39: EXT_R8_SNORM, EXT_G8R8_SNORM, EXT_R8I,
 /// EXT_G8R8I, EXT_R16I, EXT_G16R16I, etnaviv_format.c:89-91, 102-103,
-/// 119-121, 147-148; `gc-narrow-flip`). Not RGB10A2.
+/// 119-121, 147-148; `gc-narrow-flip`), and RGB10A2 (EXT_A2B10G10R10 to sample, PE
+/// A2B10G10R10 to render; `gc-rgb10a2`).
 pub const GC_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
     | texfmts(&[
         GLES_TEXFMT_SRGB8_A8,
@@ -289,6 +290,7 @@ pub const GC_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
         GLES_TEXFMT_ETC2_SRGB_RGBA,
         GLES_TEXFMT_R11G11B10F,
         GLES_TEXFMT_RGB9E5,
+        GLES_TEXFMT_RGB10A2,
         GLES_TEXFMT_RGB10A2UI,
         GLES_TEXFMT_RGBA8_SNORM,
         GLES_TEXFMT_RGBA8UI,
