@@ -51,6 +51,11 @@ const LOWERED: &[&str] = &[
      * pass's constants folded, the folded one first (nir.rs `vs_chain16`;
      * docs/notes/mali-deqp-constop.md section 17) */
     "idx_tmp_float_static",
+    /* the vector chain `coords = coords.yzwx * 0.5` at fp16 on the
+     * narrowed pairs (nir/chain16.rs `vs_vchain16`, fix-idx1-chain16) */
+    "idx_matrix_mat2_static",
+    "idx_tmp_vec4_staticloop",
+    "idx_varying_vec2_static",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -79,6 +84,9 @@ const MESA_WORDS: &[(&str, &str, &str, usize)] = &[
     ("inv_loop3_lowp", "vs.position", "FMA.v2f16 r3, r3^, u3.w0, 0x0.neg", 3),
     /* radians() at fp32, narrowed, then `* 25.0 + 0.50`: both kept */
     ("radians_highp_float", "vs.varying", "FMA.v2f16 r0, r0^, u6.w0, 0x38000000.h11", 1),
+    /* `r * -1.0 * -1.0 * 0.75 ... * -1.0` of `j.z`: the folded `r * 2.0`,
+     * the late `fadd(b, b)`, then its negation */
+    ("rnd_comb0", "vs.varying", "FADD.f32 r0, r0^, r0^", 1),
     ("rnd_expr24", "vs.varying", "FMA.f32 r0, r0^, 0x38000000.h1, r2^", 1),
     ("rnd_sconv4", "vs.varying", "FMA.v2f16 r1, u7.w1, r2^, r1^", 1),
 ];
@@ -100,7 +108,6 @@ fn degrees_mediump_vec3() {
 /// `coords = coords.yzwx * 0.5` over a mat2's two columns
 /// (`indexing.matrix_subscript.mat2_static_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn idx_matrix_mat2_static() {
     mali_ref::assert_matches("deqp_vscprod_idx_matrix_mat2_static");
 }
@@ -123,7 +130,6 @@ fn idx_tmp_vec3_dynwrite() {
 /// The chain over vec4 elements, read back in a static loop
 /// (`indexing.tmp_array.vec4_static_loop_write_static_loop_read_vertex`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn idx_tmp_vec4_staticloop() {
     mali_ref::assert_matches("deqp_vscprod_idx_tmp_vec4_staticloop");
 }
@@ -131,7 +137,6 @@ fn idx_tmp_vec4_staticloop() {
 /// The chain written to a varying vec2 array
 /// (`indexing.varying_array.vec2_static_loop_write_static_read`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn idx_varying_vec2_static() {
     mali_ref::assert_matches("deqp_vscprod_idx_varying_vec2_static");
 }
@@ -172,6 +177,15 @@ fn inv_loop3_lowp() {
 #[test]
 fn radians_highp_float() {
     mali_ref::assert_matches("deqp_vscprod_radians_highp_float");
+}
+
+/// Highp products of constant vectors beside mediump varyings, past the
+/// vertex fold refused in the fragment shader
+/// (`random.basic_expression.combined.0`).
+#[test]
+#[ignore = "refused as a gap; checked by contract"]
+fn rnd_comb0() {
+    mali_ref::assert_matches("deqp_vscprod_rnd_comb0");
 }
 
 /// A random expression with products of constant vectors

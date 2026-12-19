@@ -187,6 +187,7 @@ pub(super) fn walk<'s>(
             Step::Instr(id) => {
                 vs.exact_build = exact_values.get(id.0 as usize).copied().unwrap_or(false);
                 vs.exact_medium = vs.exact_build && m.prec_of(ValueId(id.0)) == Prec::Medium;
+                vs.medium_value = alu_sized::vs_medium_value(m, id);
                 /* a store after an exit test of a kept loop with jumps:
                  * the test is built first ([`vs_kj_flush`]) */
                 if let (Some(j), Some(s), Some(IrOp::StoreLocal { .. })) =
