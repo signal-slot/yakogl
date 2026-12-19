@@ -82,6 +82,28 @@ class RouteCells(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("in one file only: 1", out)
 
+    def test_a_hang_row_is_a_broken_rule_not_exit_2(self):
+        # route.sh's watchdog writes the hang verdict lower-case, digest `-`
+        hang = "no answer in 60 s: killed"
+        rc, out = self.run_tool(rows(("a", "EQUAL", "1", "-")), rows(("a", "hang", "-", hang)))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("hang: 1", out)
+        self.assertIn("EQUAL -> HANG (no words)", out)
+        self.assertIn("hang\ta: EQUAL -> HANG: %s" % hang, out)
+        self.assertIn("rule 1: 0", out)
+        # a hang on main breaks too, and never reads as equal or passed
+        rc, out = self.run_tool(rows(("a", "hang", "-", hang)), rows(("a", "EQUAL", "1", "-")))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("hang: 1", out)
+        self.assertIn("HANG -> EQUAL (no words)", out)
+        # a hang on both sides is still broken, not "same words" (both digests are `-`)
+        rc, out = self.run_tool(rows(("a", "hang", "-", hang)), rows(("a", "hang", "-", hang)))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("hang: 1", out)
+        self.assertIn("HANG -> HANG (no words)", out)
+        self.assertNotIn("same words", out)
+        self.assertIn("compiled, not Mesa's: main 0, tip 0", out)
+
     def test_a_malformed_row_is_exit_2(self):
         rc, out = self.run_tool("a\tSAME\t1\t-\n", rows(("a", "EQUAL", "1", "-")))
         self.assertEqual(rc, 2, out)

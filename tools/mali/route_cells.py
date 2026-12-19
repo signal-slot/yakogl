@@ -8,8 +8,9 @@
 MAIN.tsv and TIP.tsv are `tools/mali/route.sh measure` of one directory from
 two trees: one row per program pair, `name verdict digest detail`, the verdict
 EQUAL (both stages are the drm-shim reference's), DIFFER (compiled, not the
-reference's), REFUSED (refused by name) or NOREF (compiled, no reference), the
-digest that of the compiled words and facts (`-` when refused).
+reference's), REFUSED (refused by name), NOREF (compiled, no reference) or
+HANG (route.sh's watchdog killed the compile within its time limit; route.sh
+writes it lower-case, `hang`, with digest `-`).
 
 It prints the cells (main's verdict -> the tip's, "same words" when both
 compiled the same program), the rules and the count of programs compiled with
@@ -19,6 +20,8 @@ words that are not Mesa's on each side:
           tip (EQUAL -> DIFFER, REFUSED, or NOREF);
   rule 2: a program main refuses compiles on the tip with words that are not
           Mesa's (REFUSED -> DIFFER);
+  hang: a program that hangs on either side (HANG -> anything, anything ->
+        HANG), a broken rule of its own, never read as equal or passed;
   needs a reference: a program that moved and has no reference on the tip
           (-> NOREF with other words), so neither rule can be read;
   compiled, not Mesa's: the DIFFER rows of each side.
@@ -30,7 +33,10 @@ moved program lacks a reference; 1 otherwise; 2 on a malformed file.
 import collections
 import sys
 
-VERDICTS = ("EQUAL", "DIFFER", "REFUSED", "NOREF")
+VERDICTS = ("EQUAL", "DIFFER", "REFUSED", "NOREF", "HANG")
+# route.sh's watchdog writes the hang verdict lower-case; load reads it in any
+# case and stores HANG.
+RULES = ("rule 1", "rule 2", "hang", "needs a reference", "in one file only")
 
 
 def load(path):
@@ -41,9 +47,11 @@ def load(path):
             if not line:
                 continue
             parts = line.split("\t")
-            if len(parts) != 4 or parts[1] not in VERDICTS:
+            if len(parts) != 4 or (parts[1] not in VERDICTS and parts[1].lower() != "hang"):
                 raise ValueError("%s:%d: not a route row: %r" % (path, n, line[:120]))
             name, verdict, digest, detail = parts
+            if verdict not in VERDICTS:
+                verdict = "HANG"
             if name in rows:
                 raise ValueError("%s:%d: %s twice" % (path, n, name))
             rows[name] = (verdict, digest, detail)
@@ -55,6 +63,9 @@ def cell(a, b):
     (va, da, _), (vb, db, _) = a, b
     if va == "REFUSED" and vb == "REFUSED":
         return "REFUSED -> REFUSED"
+    if va == "HANG" or vb == "HANG":
+        # a hang has no words: never "same words" with another `-` digest
+        return "%s -> %s (no words)" % (va, vb)
     if da == db:
         return "%s -> same words" % va
     return "%s -> %s" % (va, vb) + (" (other words)" if va != "REFUSED" and vb != "REFUSED" else "")
@@ -63,6 +74,8 @@ def cell(a, b):
 def broken(a, b):
     """The rule program (main a, tip b) breaks, or None."""
     (va, da, _), (vb, db, _) = a, b
+    if va == "HANG" or vb == "HANG":
+        return "hang"
     if va == "EQUAL" and vb != "EQUAL":
         return "rule 1"
     if va == "REFUSED" and vb == "DIFFER":
@@ -94,10 +107,10 @@ def main(argv):
     for k in sorted(cells):
         print("%-36s %6d" % (k, cells[k]))
     differ = lambda rows: sum(1 for v in rows.values() if v[0] == "DIFFER")
-    for r in ("rule 1", "rule 2", "needs a reference", "in one file only"):
+    for r in RULES:
         print("%s: %d" % (r, len(rules[r])))
     print("compiled, not Mesa's: main %d, tip %d" % (differ(m), differ(t)))
-    for r in ("rule 1", "rule 2", "needs a reference", "in one file only"):
+    for r in RULES:
         for row in rules[r]:
             print("%s\t%s" % (r, row))
     return 1 if any(rules.values()) else 0
