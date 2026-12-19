@@ -3,7 +3,7 @@
 //! What the three Vivante backend modules share: the resolved draw
 //! ([`GcDraw`]) and the frame being recorded ([`GcFrame`]).
 
-use crate::backend::{GlesDraw, GlesTextureBind};
+use crate::backend::{GlesDraw, GlesTextureBind, GLES_MAX_STAGE_UBOS};
 use crate::osal::{self, OsalGpuMem};
 use crate::shaderc::ShcShader;
 
@@ -66,9 +66,15 @@ pub struct GcDraw<'a> {
     pub fs_uniforms: &'a [u32],
     /// The frame-arena copies of those two blocks, for a program that reads
     /// a uniform array at a run-time index with `load`
-    /// (`SHC_VIV_CONST_UBO_ADDR`); 0 when the stage reads none.
+    /// (`SHC_VIV_CONST_UBO_ADDR`, data 0); 0 when the stage reads none.
     pub vs_ubo_gpu: u64,
     pub fs_ubo_gpu: u64,
+    /// Where each stage's code reads block `k` of its block table with
+    /// `load` (`SHC_VIV_CONST_UBO_ADDR`, data `k + 1`): the bound range
+    /// itself, or a frame-arena copy of a range shorter than the block
+    /// (backend.rs `block_gpu`); 0 for a block the code does not read.
+    pub vs_block_gpu: [u64; GLES_MAX_STAGE_UBOS],
+    pub fs_block_gpu: [u64; GLES_MAX_STAGE_UBOS],
 
     pub streams: [GcStream; GC_MAX_VERTEX_ELEMENTS],
     pub elems: [GcElem; GC_MAX_VERTEX_ELEMENTS],
@@ -110,6 +116,8 @@ impl<'a> GcDraw<'a> {
             fs_uniforms: &[],
             vs_ubo_gpu: 0,
             fs_ubo_gpu: 0,
+            vs_block_gpu: [0; GLES_MAX_STAGE_UBOS],
+            fs_block_gpu: [0; GLES_MAX_STAGE_UBOS],
             streams: [GcStream::default(); GC_MAX_VERTEX_ELEMENTS],
             elems: [GcElem::default(); GC_MAX_VERTEX_ELEMENTS],
             num_streams: 0,

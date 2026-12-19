@@ -571,10 +571,17 @@ fn const_value(d: &GcDraw, contents: u8, data: u32, block: &[u32], fragment: boo
         crate::shaderc::SHC_VIV_CONST_FRAGCOORD_Y_SCALE => {
             return if super::backend::mirrors(d.gl.flip_y) { (-1.0f32).to_bits() } else { 1.0f32.to_bits() };
         }
-        /* where the stage's uniform block was copied for `load`
-         * (select.rs LoadUniformIdx): the frame arena, per draw */
+        /* an address `load` reads from (select.rs `ubo_addr_reg`): data 0
+         * the frame-arena copy of the stage array, data k + 1 block k's
+         * range (backend.rs `block_gpu`), per draw */
         crate::shaderc::SHC_VIV_CONST_UBO_ADDR => {
-            return if fragment { d.fs_ubo_gpu as u32 } else { d.vs_ubo_gpu as u32 };
+            let (array, blocks) =
+                if fragment { (d.fs_ubo_gpu, &d.fs_block_gpu) } else { (d.vs_ubo_gpu, &d.vs_block_gpu) };
+            let gpu = match (data as usize).checked_sub(1) {
+                None => array,
+                Some(k) => blocks.get(k).copied().unwrap_or(0),
+            };
+            return gpu as u32;
         }
         /* gl_PointCoord.t' = t * scale + offset (select.rs `point_coord`):
          * the flip where this backend does NOT draw the target mirrored */

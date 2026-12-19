@@ -106,11 +106,11 @@ pub const MAX_STAGE_UNIFORM_BLOCKS: usize = 12;
 /// copy (docs/notes/pvr-ubo-memory-load.md §9).
 ///
 /// GC7000: 16384 as well. A block member is read with `load` from the
-/// per-draw copy of the stage array in memory (select.rs `block_read` and
-/// `LoadUniformIdx`, vivante/backend.rs `ubo_copy`), as Mesa's etnaviv reads
-/// a user block; it takes no constant register, so the block is not bounded
-/// by the constant file (docs/notes/gc-ubo-const-limit.md,
-/// tests/gc_ubo_memory_load.rs).
+/// bound buffer range itself (select.rs `member_read` and
+/// `LoadUniformIdx`, vivante/backend.rs `block_addresses`), as Mesa's
+/// etnaviv reads a user block; it takes no constant register, so the block
+/// is not bounded by the constant file (docs/notes/gc-ubo-const-limit.md
+/// §9, tests/gc_ubo_memory_load.rs, tests/gc_ubo_draw_16k.rs).
 ///
 /// The Mali, and the three above under `report-es2`: one block at most the
 /// stage's default block, MAX_UNIFORM_DWORDS * 4 = 6144 bytes: the GL core

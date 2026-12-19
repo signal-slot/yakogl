@@ -21,6 +21,8 @@
 
 use super::arena::{Arena, ArenaError};
 #[cfg(feature = "gpu-vivante")]
+use super::block_rows::UboRows;
+#[cfg(feature = "gpu-vivante")]
 use crate::shaderc::online::select::SelInstr;
 use crate::shaderc::ShcShader;
 #[cfg(feature = "gpu-vivante")]
@@ -415,21 +417,21 @@ pub fn assemble_from_ir_keyed(
     uniforms: &[crate::shaderc::ShcUniform],
     front_flipped: bool,
 ) -> Result<ShcShader, CompileError> {
-    assemble_from_ir_blocks(m, scratch, uniforms, front_flipped, &[])
+    assemble_from_ir_blocks(m, scratch, uniforms, front_flipped, UboRows::EMPTY)
 }
 
-/// [`assemble_from_ir_keyed`] with the `(dword_off, dwords)` ranges of the
-/// uniform rows that are user-block members, which `select::select_blocks`
-/// reads from memory instead of the constant file.
+/// [`assemble_from_ir_keyed`] with the stage's uniform-block member table
+/// ([`UboRows::build`]): `select::select_blocks` reads every member with
+/// `load` from the range bound to its block instead of the constant file.
 #[cfg(feature = "gpu-vivante")]
 pub fn assemble_from_ir_blocks(
     m: &ir::Module<'_>,
     scratch: &Arena<'_>,
     uniforms: &[crate::shaderc::ShcUniform],
     front_flipped: bool,
-    members: &[(u16, u16)],
+    rows: UboRows<'_>,
 ) -> Result<ShcShader, CompileError> {
-    assemble_from_ir_with(m, scratch, uniforms, front_flipped, members, select::SelectOptions::now())
+    assemble_from_ir_with(m, scratch, uniforms, front_flipped, rows, select::SelectOptions::now())
 }
 
 /// [`assemble_from_ir_blocks`] for the core `opts` describes rather than the
@@ -441,10 +443,10 @@ pub fn assemble_from_ir_with(
     scratch: &Arena<'_>,
     uniforms: &[crate::shaderc::ShcUniform],
     front_flipped: bool,
-    members: &[(u16, u16)],
+    rows: UboRows<'_>,
     opts: select::SelectOptions,
 ) -> Result<ShcShader, CompileError> {
-    assemble_from_ir_named(m, scratch, uniforms, front_flipped, members, opts).map(|(sh, _)| sh)
+    assemble_from_ir_named(m, scratch, uniforms, front_flipped, rows, opts).map(|(sh, _)| sh)
 }
 
 /// [`assemble_from_ir_with`], with the whole names of the rows it wrote,
@@ -455,10 +457,10 @@ pub fn assemble_from_ir_named<'s>(
     scratch: &Arena<'s>,
     uniforms: &[crate::shaderc::ShcUniform],
     front_flipped: bool,
-    members: &[(u16, u16)],
+    rows: UboRows<'_>,
     opts: select::SelectOptions,
 ) -> Result<Named<'s>, CompileError> {
-    let sel = select::select_with(m, scratch, front_flipped, members, opts)?;
+    let sel = select::select_with(m, scratch, front_flipped, rows, opts)?;
 
     /* The stage, because the fragment file's r0 is gl_FragCoord whether the
      * shader names it or not; the allocator cannot see that from `sel`. */
@@ -644,7 +646,28 @@ pub fn assemble_from_ir_named<'s>(
     /* The flag the PowerVR program carries for the same fact, so a reader of
      * the program need not know which GPU's fields to look at. */
     sh.writes_depth = u8::from(sel.ps_depth_out_reg.is_some());
+    if !rows.is_empty() {
+        sh.uniform_sh_dwords = array_dwords(uniforms, rows, sel.consts);
+    }
     Ok((sh, names.copied_into(scratch)?))
+}
+
+/// The dwords from 0 of a stage's flat uniform array that the code of a
+/// stage with uniform-block members reads (`ShcShader::uniform_sh_dwords`
+/// on the GC7000, `shaderc::block_reads_in_place`): every default row (the
+/// constant file's, and those read with `load` from the draw's copy of the
+/// array) and every dword the constant file names. A member row past them
+/// is never read: members are read from their blocks' ranges.
+#[cfg(feature = "gpu-vivante")]
+fn array_dwords(uniforms: &[crate::shaderc::ShcUniform], rows: UboRows<'_>, consts: &[abi::ConstSlot]) -> u16 {
+    let defaults = uniforms
+        .iter()
+        .filter(|u| u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK)
+        .filter(|u| rows.row(u32::from(u.dword_off)) == super::block_rows::Row::Default)
+        .map(|u| u32::from(u.dword_off) + u32::from(u.dwords));
+    let in_file =
+        consts.iter().filter(|c| c.contents == crate::shaderc::SHC_VIV_CONST_UNIFORM).map(|c| c.data.saturating_add(1));
+    defaults.chain(in_file).max().unwrap_or(0).min(u32::from(u16::MAX)) as u16
 }
 
 /// Every OUTPUT register the ABI pins for this shader: these must hold their
@@ -1085,23 +1108,23 @@ fn compile_vivante<'s>(
     let uniforms = reflect::uniform_rows(&lowered.reflection, scratch)?;
     let blocks = Blocks::of(&lowered.reflection);
     let attrib = |e| CompileError::BackEnd(BackEndError::Attrib(e));
-    /* The rows of the block members: their dwords are read from the block's
-     * copy in memory, not the constant file (`select::select_blocks`). */
-    let members = scratch.alloc_filled(lowered.reflection.block_members.len(), (0u16, 0u16))?;
-    let mut n = 0;
-    for bm in lowered.reflection.block_members {
-        if let Some(r) = lowered.reflection.uniforms.get(bm.row as usize) {
-            members[n] = (r.dword_off, r.dwords);
-            n += 1;
-        }
+    /* The block members: each is read from the range bound to its block,
+     * not the constant file (`select::select_blocks`); the draw hands over
+     * one range per block of the stage, GLES_MAX_STAGE_UBOS at most. */
+    if lowered.reflection.blocks.len() > crate::backend::GLES_MAX_STAGE_UBOS {
+        return Err(select::SelectError::Unsupported(
+            "a stage with more uniform blocks than MAX_VERTEX_UNIFORM_BLOCKS / MAX_FRAGMENT_UNIFORM_BLOCKS",
+        )
+        .into());
     }
+    let rows = UboRows::build(scratch, &lowered.reflection)?;
     if stage == crate::shaderc::SHC_STAGE_VERTEX {
         if let Some(map) = map {
             let (m, _) =
                 super::powervr::abi::with_attrib_map(scratch, &lowered.module, lowered.reflection.attribs, map)
                     .map_err(attrib)?;
             let opts = select::SelectOptions::now();
-            let (sh, names) = assemble_from_ir_named(m, scratch, uniforms, false, &members[..n], opts)?;
+            let (sh, names) = assemble_from_ir_named(m, scratch, uniforms, false, rows, opts)?;
             return Ok((sh, blocks.named(names)));
         }
         /* More attribute locations declared than the front end has vertex
@@ -1125,8 +1148,7 @@ fn compile_vivante<'s>(
     }
     let _ = keep;
     let opts = select::SelectOptions::now();
-    let (mut sh, names) =
-        assemble_from_ir_named(&lowered.module, scratch, uniforms, front_flipped, &members[..n], opts)?;
+    let (mut sh, names) = assemble_from_ir_named(&lowered.module, scratch, uniforms, front_flipped, rows, opts)?;
     /* Says the draw has to pick between the two senses (the GL core asks for
      * the variant only for a shader that says so). */
     sh.reads_front_facing = u8::from(stage == crate::shaderc::SHC_STAGE_FRAGMENT && lowered.module.uses_front_facing);

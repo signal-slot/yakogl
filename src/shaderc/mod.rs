@@ -934,19 +934,36 @@ pub fn fragment_outputs(sh: &ShcShader) -> &'static [ShcFragOutput] {
 }
 
 /// Whether `sh`'s code reads its uniform-block members in place, from the
-/// ranges bound to its blocks (the PowerVR's online compiler,
-/// docs/notes/pvr-ubo-memory-load.md §9), and if so, the dwords of its flat
-/// uniform array the code reads (`UboRecord::array_dwords`): the draw then
-/// copies no member into the array, hands over no more of it than these,
-/// and hands over the bound ranges instead (`GlesDraw::vs_ubos`). `None`
-/// for every other shader: its code reads the member rows of the flat
-/// array, which the GL core fills from the bound ranges at each draw.
+/// ranges bound to its blocks, and if so, the dwords of its flat uniform
+/// array the code reads: the draw then copies no member into the array,
+/// hands over no more of it than these, and hands over the bound ranges
+/// instead (`GlesDraw::vs_ubos`). `None` for every other shader: its code
+/// reads the member rows of the flat array, which the GL core fills from
+/// the bound ranges at each draw.
+///
+/// - The PowerVR's online compiler: its record says so
+///   (`UboRecord::array_dwords`, docs/notes/pvr-ubo-memory-load.md §9).
+/// - The GC7000: every shader that declares a uniform block, whether our
+///   compiler made it now or made the precompiled row; the dwords are its
+///   `uniform_sh_dwords` (`codegen::array_dwords`,
+///   docs/notes/gc-ubo-const-limit.md §9).
 pub fn block_reads_in_place(sh: &ShcShader) -> Option<u16> {
     #[cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali")))]
     {
         online::backend::pvr_ubo_record(sh).map(|r| r.array_dwords)
     }
-    #[cfg(not(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali"))))]
+    #[cfg(feature = "gpu-vivante")]
+    {
+        if uniform_blocks(sh).blocks.is_empty() {
+            None
+        } else {
+            Some(sh.uniform_sh_dwords)
+        }
+    }
+    #[cfg(not(any(
+        all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali")),
+        feature = "gpu-vivante"
+    )))]
     {
         let _ = sh;
         None

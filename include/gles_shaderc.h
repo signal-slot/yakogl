@@ -342,7 +342,10 @@ struct shc_shader {
 	 * only this much has to reach the shared registers -- a Quick 3D
 	 * material writes a hundred dwords and reads a dozen, and shared
 	 * registers are what limits how many tasks the USC runs at once.
-	 * 0 = the whole block. */
+	 * 0 = the whole block.
+	 * GC7000, a shader that declares a uniform block: the dwords from 0
+	 * of the block its code reads (every default uniform); its block
+	 * members are read from the bound ranges, and 0 means none. */
 	uint16_t uniform_sh_dwords;
 	const struct shc_uniform *uniforms;   /* name reflection (block members + samplers) */
 	uint16_t num_uniforms;                /* rows in uniforms (16 bits: #7106) */

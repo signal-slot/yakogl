@@ -1614,7 +1614,8 @@ pub struct GlesDraw {
     /// stage's block table (`shaderc::uniform_blocks`), `num_*_ubos` of
     /// them, the table's length. 0 entries for a stage whose code reads
     /// block members from its uniform array, as every GPU but the
-    /// PowerVR's does; the GL core then copied the members there. A buffer
+    /// PowerVR's and the GC7000's does; the GL core then copied the members
+    /// there. A buffer
     /// whose range is here is stamped with the draw's kick
     /// (`GlBuffer::last_use`), so a write to it before the kick completes
     /// goes to fresh storage and the draw reads the bytes it was drawn
