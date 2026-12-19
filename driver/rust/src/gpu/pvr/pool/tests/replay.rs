@@ -50,7 +50,7 @@ mod pr_scratch;
 
 use super::*;
 use crate::gpu::pvr::fwif::{PDSCODEDATA_HEAP_BASE, PMMETA_PROTECT_HEAP_BASE, USCCODE_HEAP_BASE};
-use crate::gpu::pvr::mem::{bo_alloc, bo_alloc_pm, pool_align};
+use crate::gpu::pvr::mem::{bo_alloc, bo_alloc_pm, pool_align, L0_FLAGS_DATA};
 use std::eprintln;
 
 const PDS: usize = 1;
