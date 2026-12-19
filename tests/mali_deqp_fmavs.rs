@@ -15,9 +15,11 @@
 //! attribute vector at 16 bits (`is_attr_vec_mat_term`, `vs_mat16_inputs`)
 //! and `reflect` of floats (`is_reflect1`). The trigonometric forms are
 //! lowered by fmavs-trig-lower2 (nir/trig.rs, tests/mali_deqp_fmavs_trig.rs):
-//! `acos`, `asin` and `random_allfeat51` byte-equal, `atan2_highp_float`
-//! compiling with its `a_in1` load placed elsewhere than Mesa's; the
-//! mediump `atan` and the `refract` forms stay refused.
+//! `acos`, `asin` and `random_allfeat51` byte-equal; the mediump `atan`
+//! and the `refract` forms stay refused. `atan2_highp_float` is byte-equal
+//! since plan #336 diff-row3 (nir_atan2's order in the front end's Mali
+//! build, one `nir_opt_move` run of loads and compares, nir/opt_move.rs
+//! `move_all`).
 //!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
 //! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
@@ -55,13 +57,13 @@ const LOWERED: &[&str] = &[
     /* plan #543 fma (nir/trig.rs `refract_ffma_float`): `refract` of highp
      * floats, whose steps record one lane */
     "refract_highp_float_float",
+    /* plan #336 diff-row3: `atan(y, x)` of highp floats, `a_in0`'s load
+     * after the first compare (nir/opt_move.rs `move_all`) */
+    "atan2_highp_float",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-/* `atan(y, x)`: the lowering's words, but the `a_in1` load stands after
- * the first compare and in other registers (`LD_ATTR_IMM.v3 @r2:r3:r4`,
- * Mesa's `@r4:r5:r6` before the `FCMP`) */
-const DIFFERS: &[&str] = &["atan2_highp_float"];
+const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[("atan_mediump_float", TEXT_ARITH), ("inv_hp_sub_lowp", TEXT_FMA)];
@@ -112,7 +114,6 @@ fn asin_highp_vec4() {
 /// `atan(in0, in1)` of highp floats
 /// (`operator.angle_and_trigonometry.atan2.highp_float_vertex`).
 #[test]
-#[ignore = "differs; pinned by refusals_pinned"]
 fn atan2_highp_float() {
     mali_ref::assert_matches("deqp_fmavs_atan2_highp_float");
 }

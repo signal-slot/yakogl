@@ -1380,6 +1380,13 @@ fn atan2<'a, E: Emit<'a>>(e: &mut E, y: Src, x: Src) -> R<'a, Src> {
     let one = e.constant([1.0; 4])?;
 
     let ax = alu(e, AluOp::Fabs, [x, x, x])?;
+    /* The Mali back end compiles to Mesa 26.2.1's words, so its IR keeps
+     * nir_atan2's order where the order reaches the words (the vertex walk's
+     * `nir_opt_move`, nir/opt_move.rs `move_all`): |y| is built at the
+     * `|x| == |y|` compare, and `fneg(arc)` before the sign's `fmin`. The
+     * other back ends keep the order their outputs were made with (one GPU
+     * per build, src/core/lib.rs). */
+    #[cfg(not(feature = "gpu-mali"))]
     let ay = alu(e, AluOp::Fabs, [y, y, y])?;
 
     /* flip = x <= 0, the left half-plane. */
@@ -1403,6 +1410,11 @@ fn atan2<'a, E: Emit<'a>>(e: &mut E, y: Src, x: Src) -> R<'a, Src> {
     let arcp = alu(e, AluOp::Fabs, [rcp_st, rcp_st, rcp_st])?;
     let q = alu(e, AluOp::Fmul, [ass, arcp, arcp])?;
 
+    /* nir_atan2's `nir_feq(b, nir_fabs(b, x), nir_fabs(b, y))`: the
+     * reference build evaluates the arguments last first, so |y| is new
+     * here and |x| is the one above (CSE) */
+    #[cfg(feature = "gpu-mali")]
+    let ay = alu(e, AluOp::Fabs, [y, y, y])?;
     let eq = alu(e, AluOp::Feq, [ax, ay, ay])?;
     let tan = alu(e, AluOp::Bcsel, [eq, one, q])?;
 
@@ -1414,8 +1426,14 @@ fn atan2<'a, E: Emit<'a>>(e: &mut E, y: Src, x: Src) -> R<'a, Src> {
     /* The sign, and not with Fsign: where x < 0 the answer must distinguish
      * the two sides of y = 0, and `min(y, 1/t)` is the test that does it --
      * Mesa's own, kept rather than simplified. */
+    /* `nir_bcsel(b, nir_flt(b, nir_fmin(b, y, rcp_scaled_t), zero),
+     * nir_fneg(b, arc), arc)`, its arguments built last first in Mesa's
+     * reference build: the `fneg` before the `fmin` (Mali only, as |y|) */
+    #[cfg(feature = "gpu-mali")]
+    let narc = alu(e, AluOp::Fneg, [arc, arc, arc])?;
     let m = alu(e, AluOp::Fmin, [y, rcp_st, rcp_st])?;
     let neg = alu(e, AluOp::Flt, [m, zero, zero])?;
+    #[cfg(not(feature = "gpu-mali"))]
     let narc = alu(e, AluOp::Fneg, [arc, arc, arc])?;
     alu(e, AluOp::Bcsel, [neg, narc, arc])
 }

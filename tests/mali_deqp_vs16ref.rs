@@ -82,19 +82,16 @@ fn vs16ref_bcmp_ne_bvec4() {
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_cmp_eq_mediump_vec3() {
     mali_ref::assert_matches("deqp_vs16ref_cmp_eq_mediump_vec3");
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_cmp_lt_mediump_vec3() {
     mali_ref::assert_matches("deqp_vs16ref_cmp_lt_mediump_vec3");
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_cmp_ne_mediump_vec3() {
     mali_ref::assert_matches("deqp_vs16ref_cmp_ne_mediump_vec3");
 }
@@ -174,13 +171,7 @@ fn vs16ref_xor_bool() {
 
 /// References that compile at the tip, to other words than Mesa's (the
 /// varying region differs).
-const DIFFERS: &[&str] = &[
-    "deqp_vs16ref_cmp_eq_mediump_vec3",
-    "deqp_vs16ref_cmp_lt_mediump_vec3",
-    "deqp_vs16ref_cmp_ne_mediump_vec3",
-    "deqp_vs16ref_not_bool",
-    "deqp_vs16ref_xor_bool",
-];
+const DIFFERS: &[&str] = &["deqp_vs16ref_not_bool", "deqp_vs16ref_xor_bool"];
 
 /// The references that compile byte-equal (their tests run): plan #387
 /// intval-vs16 step vs16-1, the mediump compares of an attribute against a
@@ -190,6 +181,13 @@ const MATCHED: &[&str] = &[
     "deqp_vs16ref_bcmp_eq_bvec3",
     "deqp_vs16ref_bcmp_ne_bvec3",
     "deqp_vs16ref_or_bool",
+    /* plan #336 diff-row3: `equal` / `lessThan` / `notEqual` of two mediump
+     * attribute vec3s; `b2f`'s 1.0 stands between the first compare and
+     * its select, so the two loads keep their order (nir/opt_move.rs
+     * `move_all`) */
+    "deqp_vs16ref_cmp_eq_mediump_vec3",
+    "deqp_vs16ref_cmp_lt_mediump_vec3",
+    "deqp_vs16ref_cmp_ne_mediump_vec3",
     /* plan #387 mali-train-3b: `bvecN ==` against true and false lanes */
     "deqp_vs16ref_uapi_bvec3_mix",
     "deqp_vs16ref_uapi_bvec4_mix",
@@ -201,8 +199,7 @@ const MATCHED: &[&str] = &[
      * selects join it */
     "deqp_vs16ref_uapi_struct_int_ivec4",
     /* plan #494 ctrl-vs-nested: an attribute read by one compare alone
-     * follows the compare (nir/walk.rs, the load move after
-     * `move_compares`) */
+     * follows the compare (nir/opt_move.rs `move_all`) */
     "deqp_vs16ref_lt_lowp_float",
     "deqp_vs16ref_lt_mediump_float",
     "deqp_vs16ref_ne_mediump_float",
