@@ -87,6 +87,18 @@
 //!   A/B mode; no board run has checked it. The mode is read when a frame
 //!   opens, not when a shader compiles. Pinned in
 //!   tests/vivante_flop_reset_knob.rs.
+//! - [`LANE_Z_VS_8B8_INIT`] (8) and [`LANE_Z_USC_CONTROL_INIT`] (9): the
+//!   shaders compile as under mode 0, and on the ST row
+//!   (`profile::GCNANOULTRA31_VIP2_ST`) the frame's context init writes one
+//!   more state word right after `SH_CONFIG`: mode 8 `VS_HALTI5_UNK008B8`
+//!   (0x08B8) = 0x300, mode 9 `GL_USC_CONTROL` (0x3884) = 0x20000 (UNK16 2,
+//!   L1 cache ratio 0). ST's galcore context buffer (gcnano-binaries
+//!   c981b560, gc_hal_kernel_context.c:2013-2023 and :1909-1926) writes both;
+//!   Mesa and yakogl never do (plan #548's knob-modes-89; issue #29705
+//!   candidates 3 and 4, docs/notes/stm32mp257f-dk-lane-z.md section 6.1).
+//!   Every other row writes the words of mode 0. Diagnostic A/B modes; no
+//!   board run has checked them. Read when the context init is written.
+//!   Pinned in tests/vivante_usc_vs_knob.rs.
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
 //! integer immediates are left as they are. Modes 0-3 leave every `mul` and
@@ -141,6 +153,37 @@ pub const LANE_Z_PS_MSAA_CONFIG_INIT: i32 = 6;
 /// flop-reset job at the open of every frame, before the context init.
 /// Never a profile's state: a test mode only.
 pub const LANE_Z_FLOP_RESET: i32 = 7;
+/// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row
+/// `VS_HALTI5_UNK008B8` = 0x300 in the context init. A test mode only.
+pub const LANE_Z_VS_8B8_INIT: i32 = 8;
+/// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row
+/// `GL_USC_CONTROL` = 0x20000 in the context init. A test mode only.
+pub const LANE_Z_USC_CONTROL_INIT: i32 = 9;
+
+/// The extra context-init state word `part` writes under `mode` right after
+/// `SH_CONFIG`: `Some((register, value))` only for modes 8 and 9 on the ST
+/// row (its model, revision, product and customer), `None` otherwise.
+pub const fn st_init_word_for(part: &super::profile::ChipProfile, mode: i32) -> Option<(u32, u32)> {
+    let st = &super::profile::GCNANOULTRA31_VIP2_ST;
+    if !(part.model == st.model
+        && part.revision == st.revision
+        && part.product == st.product
+        && part.customer == st.customer)
+    {
+        return None;
+    }
+    match mode {
+        LANE_Z_VS_8B8_INIT => Some((0x0000_08B8, 0x0000_0300)),
+        LANE_Z_USC_CONTROL_INIT => Some((0x0000_3884, 0x0002_0000)),
+        _ => None,
+    }
+}
+
+/// [`st_init_word_for`] for the built part under the knob as it stands: what
+/// `vivante::backend`'s `emit_context_init` asks.
+pub fn st_init_word() -> Option<(u32, u32)> {
+    st_init_word_for(super::profile::ACTIVE, mode())
+}
 
 /// Whether the context init writes Mesa's `PS_MSAA_CONFIG` word before
 /// yakogl's under `mode`: true only for [`LANE_Z_PS_MSAA_CONFIG_INIT`], on
@@ -278,7 +321,8 @@ pub fn set_mode(mode: i32) -> i32 {
 /// every fragment-shader `mul` and `mad` kept out of lanes z and w, 5 the
 /// dual16 `SH_CONFIG` and `PS_INPUT_COUNT` bits on the ST row, 6 Mesa's
 /// context-init `PS_MSAA_CONFIG` word before yakogl's, 7 the PPU flop-reset
-/// job at every frame's open on the ST row); returns the
+/// job at every frame's open on the ST row, 8 `VS_HALTI5_UNK008B8` = 0x300 and
+/// 9 `GL_USC_CONTROL` = 0x20000 after `SH_CONFIG` on the ST row); returns the
 /// previous mode, so a caller can put it back. A test knob: it
 /// exists only with the `test-knobs` feature. In the host-test build it sets
 /// the calling thread's mode, as [`set_mode`].
