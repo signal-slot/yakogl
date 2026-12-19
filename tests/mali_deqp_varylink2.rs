@@ -52,9 +52,10 @@ use yakogl::shaderc::online::mali::isa;
 /// `vec_uniform` links since plan #494 fix-halfswap-c1: its fragment
 /// program is Mesa's, its vertex shader's varying program loads and stores
 /// in another order than Mesa's.
-/// `loop_bcast` differs by the kept-loop cap's words alone, which its test
-/// pins ([`LOOP_BCAST_CAP`]).
-const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform", "loop_bcast"];
+/// (`loop_bcast` is Mesa's words with the kept-loop cap's, its 16-bit sum
+/// phi narrowed once at the store, pinned by its test with
+/// [`LOOP_BCAST_CAP`]: not one of these.)
+const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2", "vec_uniform"];
 
 /// One change the kept-loop cap makes to Mesa's `vs.varying` (as
 /// `tests/mali_deqp_vsloopvary.rs`'s). Positions are of the result, the

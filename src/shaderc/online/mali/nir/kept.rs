@@ -212,6 +212,22 @@ pub(super) fn vs_kept_begin(
             locals[l][0] = Val::Lane(p, 0);
             locals[l][1] = Val::Lane(p, 1);
         }
+        /* the same local written at run-time lanes before the loop
+         * (`tmp[ui_zero] = coords.x; tmp[ui_one] = coords.y * 0.5; ..`,
+         * then `res += tmp[i]`): [`vs_ladder16`] */
+        for (l, d) in m.locals.iter().enumerate().take(MAX_LOCALS) {
+            if masks[l] != 0
+                || d.ty.scalar != ir::ScalarType::F32
+                || !(2..=4).contains(&d.ty.comps)
+                || m.local_prec_of(ir::LocalId(l as u32)) != Prec::Medium
+                || !reads_local(m, nodes, l)
+            {
+                continue;
+            }
+            if let Some(lanes) = vs_ladder16(vs, &locals[l], usize::from(d.ty.comps))? {
+                locals[l] = lanes;
+            }
+        }
     }
     let header = vs.new_block(pre)?;
     vs.cur = header;
@@ -393,4 +409,184 @@ fn vs_pair_product32(vs: &Nir<'_>, a: Val, b: Val) -> Option<(u16, Val)> {
         (false, 0) => None,
         (false, _) => Some((n, Val::Const(ha | (hb << 16)))),
     }
+}
+
+/// The lanes `lanes[..comps]` of a mediump vector local a kept loop reads
+/// and does not store, written before the loop at run-time lanes from one
+/// 32-bit attribute load (dEQP's `tmp[ui_zero] = coords.x; tmp[ui_one] =
+/// coords.y * 0.5; ..` before `for (..) res += tmp[i]`: the front end's
+/// lane ladder, `bcsel(ui_k == c, v_k, ..)` per lane on the first write's
+/// value, which `nir_opt_undef` keeps for every lane), rebuilt as Mesa's
+/// NIR has them after lower_precision and `nir_opt_vectorize`
+/// (deqp_vlx_vec_vec{2,4}_dynsubw_dlr, deqp_loops2_vs_idx_vec3_dynsubw_dlr):
+/// the load narrowed per aligned pair (`V2F32_TO_V2F16`), each product at
+/// 16 bits (the two products of one pair one two-lane `FMA.v2f16`, their
+/// constants one word), and per aligned pair of the local a two-lane
+/// select per write on the compares' `vec2` (`MKVEC.v2i16` of the two
+/// `ICMP_OR.u32.eq`, `MUX.v2i16 p, v.h00, mask`), a vec3's third lane
+/// a one-lane select. The body's run-time read is then
+/// [`vs_bisect16`]'s and the sum a 16-bit phi. None for any other form.
+fn vs_ladder16(vs: &mut Nir<'_>, lanes: &[Val; 4], comps: usize) -> Result<Option<[Val; 4]>, MaliError> {
+    const MAX_WRITES: usize = 4;
+    let u = Val::Undef;
+    /* an atom: the load's lane, times a constant or not */
+    let atom = |vs: &Nir<'_>, v: Val| -> Option<(u16, u8, Option<u32>)> {
+        let Val::Lane(n, c) = v else { return None };
+        let input = |x: u16| matches!(vs.nodes[x as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. });
+        match vs.nodes[n as usize] {
+            NirNode { kind: Kind::Input { .. }, bits: 32, .. } => Some((n, c, None)),
+            NirNode {
+                kind: Kind::Alu(Alu::Fmul),
+                src: [Val::Lane(x, k), Val::Const(q), _] | [Val::Const(q), Val::Lane(x, k), _],
+                bits: 32,
+                width: 1,
+            } if c == 0 && input(x) => Some((x, k, Some(q))),
+            _ => None,
+        }
+    };
+    /* each lane's writes, the first one's value the base */
+    let mut base = u;
+    let mut writes = [(u, u); MAX_WRITES];
+    let mut nw = usize::MAX;
+    for (c, &lane) in lanes.iter().enumerate().take(comps) {
+        let mut chain = [(u, u); MAX_WRITES];
+        let mut k = 0;
+        let mut v = lane;
+        while let Val::Lane(n, 0) = v {
+            let NirNode { kind: Kind::Alu(Alu::Bcsel), src: [cnd, t, e], bits: 32, width: 1 } = vs.nodes[n as usize]
+            else {
+                break;
+            };
+            let Val::Lane(q, 0) = cnd else { return Ok(None) };
+            let NirNode {
+                kind: Kind::Alu(Alu::Icmp(Cmpf::Eq)),
+                src: [i, Val::Const(kc), Val::Undef],
+                bits: 32,
+                width: 1,
+            } = vs.nodes[q as usize]
+            else {
+                return Ok(None);
+            };
+            if kc as usize != c || k == MAX_WRITES || matches!(i, Val::Const(_)) {
+                return Ok(None);
+            }
+            chain[k] = (i, t);
+            k += 1;
+            v = e;
+        }
+        chain[..k].reverse();
+        if nw == usize::MAX {
+            (base, writes, nw) = (v, chain, k);
+        } else if v != base || k != nw || chain[..k] != writes[..k] {
+            return Ok(None);
+        }
+    }
+    if nw == 0 || nw == usize::MAX {
+        return Ok(None);
+    }
+    /* every value an atom of one load */
+    let mut atoms = [(0u16, 0u8, None); MAX_WRITES + 1];
+    for (j, v) in core::iter::once(base).chain(writes[..nw].iter().map(|w| w.1)).enumerate() {
+        let Some(a) = atom(vs, v) else { return Ok(None) };
+        if a.0 != atoms[0].0 && j > 0 {
+            return Ok(None);
+        }
+        if a.2.is_some_and(|q| half(q).is_err()) {
+            return Ok(None);
+        }
+        atoms[j] = a;
+    }
+    let load = atoms[0].0;
+    /* the load narrowed per aligned pair any value reads, in pair order;
+     * a lane whose mate no value reads alone, the load cut at it
+     * ([`SCALAR_F2F16`]; deqp_loops2_vs_idx_vec3_dynsubw_dlr's
+     * `LD_ATTR_IMM.v3` and `FADD.f32 r1.h0, r2^, 0x0.neg`) */
+    let read = |c: u8| atoms[..=nw].iter().any(|a| a.1 == c);
+    let mut narrow = [(0u16, false); 2];
+    for p in 0..2u8 {
+        let (lo, hi) = (read(2 * p), read(2 * p + 1));
+        if lo && hi {
+            let src = [Val::Lane(load, 2 * p), Val::Lane(load, 2 * p + 1), u];
+            narrow[usize::from(p)] = (vs_node16w(vs, Alu::F2f16, src, 2)?, true);
+        } else if lo || hi {
+            let c = if lo { 2 * p } else { 2 * p + 1 };
+            let f = vs_node16w(vs, Alu::F2f16, [Val::Lane(load, c), u, SCALAR_F2F16], 1)?;
+            narrow[usize::from(p)] = (f, false);
+        }
+    }
+    let lane16 = |a: (u16, u8, Option<u32>)| match narrow[usize::from(a.1 / 2)] {
+        (f, true) => Val::Lane(f, a.1 % 2),
+        (f, false) => Val::Lane(f, 0),
+    };
+    /* the products, the two of one pair one two-lane product, each made
+     * right before the write that first stores it (Mesa's `z * 0.25` and
+     * `w * 0.125`, one `FMA.v2f16 r1, r1^, u7.w1`, after the first write's
+     * selects; deqp_vlx_vec_vec4_dynsubw_dlr) */
+    let mut vals = [u; MAX_WRITES + 1];
+    let product = |vs: &mut Nir<'_>, vals: &mut [Val; MAX_WRITES + 1], j: usize| -> Result<(), MaliError> {
+        let a = atoms[j];
+        if vals[j] != u {
+            return Ok(());
+        }
+        let Some(q) = a.2 else {
+            vals[j] = lane16(a);
+            return Ok(());
+        };
+        let (f, whole) = narrow[usize::from(a.1 / 2)];
+        let mate = (j + 1..=nw).find(|&i| atoms[i].2.is_some() && atoms[i].1 == a.1 ^ 1 && vals[i] == u);
+        match mate.filter(|_| whole) {
+            Some(i) => {
+                let (lo, hi) = if a.1 % 2 == 0 { (j, i) } else { (i, j) };
+                let (hl, hh) = (half(atoms[lo].2.unwrap_or(0))?, half(atoms[hi].2.unwrap_or(0))?);
+                let k = if hl == hh { hl } else { hl | (hh << 16) };
+                let p = vs_node16w(vs, Alu::Fmul, [Val::Lane(f, 0), Val::Const(k), u], 2)?;
+                vals[lo] = Val::Lane(p, 0);
+                vals[hi] = Val::Lane(p, 1);
+            }
+            None => {
+                let p = vs_node16w(vs, Alu::Fmul, [lane16(a), Val::Const(half(q)?), u], 1)?;
+                vals[j] = Val::Lane(p, 0);
+            }
+        }
+        Ok(())
+    };
+    product(vs, &mut vals, 0)?;
+    /* the selects, per write, per aligned pair of the local (a vec3's third
+     * lane alone), as the front end's writes stand */
+    let splat = |vs: &mut Nir<'_>, v: Val| vs_node16w(vs, Alu::Vec2, [v, v, u], 2);
+    let np = comps.div_ceil(2);
+    let mut cur = [u; 2];
+    for (j, c) in cur.iter_mut().enumerate().take(np) {
+        *c = if 2 * j + 1 < comps { Val::Lane(splat(vs, vals[0])?, 0) } else { vals[0] };
+    }
+    for (w, &(i, _)) in writes[..nw].iter().enumerate() {
+        product(vs, &mut vals, w + 1)?;
+        for (j, c) in cur.iter_mut().enumerate().take(np) {
+            let (c0, c1) = (2 * j, 2 * j + 1);
+            let e0 = vs.alu(Alu::Icmp(Cmpf::Eq), i, Val::Const(c0 as u32), u)?;
+            let nd = if c1 < comps {
+                let e1 = vs.alu(Alu::Icmp(Cmpf::Eq), i, Val::Const(c1 as u32), u)?;
+                let mask = vs_node16w(vs, Alu::Vec2, [e0, e1, u], 2)?;
+                let t = splat(vs, vals[w + 1])?;
+                NirNode {
+                    kind: Kind::Alu(Alu::Bcsel),
+                    src: [Val::Lane(mask, 0), Val::Lane(t, 0), *c],
+                    bits: 16,
+                    width: 2,
+                }
+            } else {
+                NirNode { kind: Kind::Alu(Alu::Bcsel), src: [e0, vals[w + 1], *c], bits: 16, width: 1 }
+            };
+            *c = Val::Lane(vs.push_node(nd)?, 0);
+        }
+    }
+    let mut out = [u; 4];
+    for (j, &c) in cur.iter().enumerate().take(np) {
+        out[2 * j] = c;
+        if 2 * j + 1 < comps {
+            let Val::Lane(n, 0) = c else { return Ok(None) };
+            out[2 * j + 1] = Val::Lane(n, 1);
+        }
+    }
+    Ok(Some(out))
 }

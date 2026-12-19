@@ -21,7 +21,9 @@
 //! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling and every
 //! other one compiles or is refused as a gap, never a back-end defect or a
 //! panic. The ones a lowering takes are `#[ignore]`d `assert_matches` tests at
-//! the end.
+//! the end. `vec_vec2_dynsubw_dlr` and `vec_vec4_dynsubw_dlr` (X2, a kept
+//! loop) are Mesa's words with the kept-loop cap's, compared word for word
+//! by `tests/mali_vs_loopcarry16.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vlx
@@ -90,8 +92,6 @@ lowered! {
     m_mat4_dynw_dlr => "mat4_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
     m_tmp_vec2_dynw_dlr => "tmp_vec2_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
     m_tmp_vec3_dynw_dlr => "tmp_vec3_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
-    m_vec_vec2_dynsubw_dlr => "vec_vec2_dynsubw_dlr", "kept loop with equal varying lanes (mali-vlx-lowering.md X2)";
-    m_vec_vec4_dynsubw_dlr => "vec_vec4_dynsubw_dlr", "kept loop with equal varying lanes (mali-vlx-lowering.md X2)";
     m_struct_local_assignment => "struct_local_dynamic_loop_assignment", "kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
     m_struct_local_nested_assignment => "struct_local_nested_dynamic_loop_assignment", "kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
     m_struct_local_nested_array => "struct_local_dynamic_loop_nested_struct_array", "kept loop of MUXes (mali-vlx-lowering.md X4)";
