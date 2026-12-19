@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-16f-target: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
-# Cause: 16F colour target, unexplained remainder (board): fragment_out.array.float.rgba16f_* draws three RGBA16F targets, attachment 1.. maps correctly at 9bc82915 (fb_target_n:1235), so none of the fixes named for the other gc-16f ids explains it; f3409705 is PowerVR only (cause id gc-16f-target of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# Cause: 16F colour target, several targets drawn linear (host-fixed, X2 rerun pending): fragment_out.array.float.rgba16f_* draws three RGBA16F targets; the PE misplaces 64-bit pixels in a LINEAR surface, and a draw of several targets with a 64-bit one among them took the tiled shadows (src/vivante/wide_target.rs) only with a CPU view of every attachment, which src/vivante/backend.rs attachment_view gave attachments 1.. only under cfg(test), so the board drew them linear. The fix has landed on the host: the GL core hands every attachment's CPU view over (GlesDraw::target_cpus) and attachment_view uses it in production builds (tests/gc_16f_array_targets.rs, tests/es3_16f_mrt_gc.rs). An X2 rerun is still needed; the patterns stay until it shows these cases passing (cause id gc-16f-target of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_float
