@@ -96,6 +96,52 @@ attributes. Indices are `FE_INDEX_STREAM_BASE_ADDR` (reloc) plus
 Unlike the PowerVR, non-float attributes are a hardware format here, so
 YakoGL's per-draw float conversion of byte and short attributes can go.
 
+#### Vertex streams (gc-vs-outputs-14)
+
+On HALTI5 an element is `NFE_GENERIC_ATTRIB_CONFIG0` (stream, START: its byte
+offset in the stream's vertex) and `CONFIG1` (END, NONCONSECUTIVE). Mesa 26.2.1
+etnaviv builds them in `etna_vertex_elements_state_create`
+(`src/gallium/drivers/etnaviv/etnaviv_state.c:724-772`): elements are taken
+in order, a run is a stretch of elements of one stream each starting where the
+previous one ends, END is measured from the start of the run, and
+NONCONSECUTIVE is set on the run's last element only. START, END and the
+stream's stride are 8-bit fields (`end_offset - start_offset < 256` is
+asserted there).
+
+Which arrays share a stream is decided above the driver: Mesa's GL front end
+merges the arrays of one buffer, or of one client range, that have one stride
+and one divisor and lie within one stride of each other into one binding
+(`src/mesa/main/arrayobj.c:673-740`), and etnaviv gives each binding a stream.
+dEQP's interleaved client arrays (the transform_feedback.array cases: a vec4
+position and nine vec3 columns, stride 124) are one stream of ten consecutive
+elements on Mesa.
+
+YakoGL's GL core cannot hand the back end that layout: it converts every client
+array into a packed float scratch of its own (`src/gl/draw.rs`, `pa.cpu`), and
+the back end gave each attribute a stream. On the GC7000UL (measured on the
+Armadillo-X2, standing in for the Verdin i.MX8MP) triangle draws with ten
+such streams hung the GPU while every VS state word (`VS_OUTPUT_COUNT`,
+`VS_INPUT_COUNT`, `VS_TEMP_REGISTER_CONTROL`, `VS_LOAD_BALANCING`, the HALTI5
+output words, the PA and PS varying words) already equalled what Mesa
+etnaviv computes for the same shader (`etnaviv_shader.c`, `etnaviv_emit.c`,
+`etnaviv_compiler_nir.c`); the stream layout was the one difference left.
+
+So `build_vertex_input` (`src/vivante/backend.rs`) interleaves the staged
+arrays again: the staged arrays of one divisor and one row count share one
+stream, laid out in element order into one per-draw copy in the frame arena,
+each at its offset in the vertex, and the elements follow etnaviv's
+START/END/NONCONSECUTIVE rule. The reproducer's draw then has Mesa's stream
+and element words. An array of a buffer object fetched in place, and a disabled
+array's constant (stride 0), keep a stream of their own, as before: Mesa would
+merge interleaved buffer arrays too, but the hang was only seen with staged
+arrays, and `tests/gc_divisor_shared.rs` pins the unmerged buffer layout. A
+shared stream stops growing before its stride would pass 255.
+`tests/gc_vs_outputs_14.rs` holds the layout and the unchanged VS words.
+
+The board check of this cause is the X2 rerun of the gc-vs-outputs-14 cases;
+until it passes, the stream layout is the leading candidate, not a measured
+cause: the points cases with ten streams passed on the board.
+
 ### Shaders (`ETNA_DIRTY_SHADER`)
 
 The instruction words live in memory and the core fetches them through its
