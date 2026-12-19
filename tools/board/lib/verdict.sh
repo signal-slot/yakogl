@@ -185,6 +185,10 @@ verdict_line() {
     refused) bv=refused; verdict=refused; rcc=$(mget refused_rc "$dir") ;;
     tryboot)
         if [ "$(mget back "$dir")" != 1 ]; then bv=not_back; rcc=${rcc:-5}
+        # the pi5's console file wait ended at RUN_BOUND after the image's first
+        # end line but before its last (console_file_wait): the console is cut
+        # off, whatever its first end line says, and never a pass
+        elif [ "$BOARD" = pi5 ] && [[ $(mget console_file_end "$dir") == "timeout: the image's last line"* ]]; then bv=cut_off
         elif end_seen "$console"; then bv=complete
         else bv=no_end_line; fi
         ;;
