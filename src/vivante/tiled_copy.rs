@@ -242,6 +242,58 @@ pub fn tiled_layout(w: u32, h: u32, layers: u32, levels: u32, bpp: u32) -> ([usi
     (off, at)
 }
 
+/// Does the copy of `t` halve its layers per level? A 3D texture's slices
+/// are a depth, and Mesa's setup_miptree (etnaviv_resource.c:311-346) gives
+/// level `l` `u_minify(depth0, l)` of them; a cube's faces and a 2D array's
+/// layers are `array_size`, the same at every level. A 128-bit volume is
+/// left out for now: its two planes keep the level-0 depth at every level
+/// (tests/es3_wide128_layers_gc.rs, es3_wide128_subimage_gc.rs pin that).
+fn halves_depth(t: &GlesTextureBind) -> bool {
+    t.type_ == GLES_TEXTYPE_3D && gles_texfmt_bytes(t.format) != 16
+}
+
+/// Layers level `l` of the copy of `t` holds ([`halves_depth`]).
+pub fn copy_layers(t: &GlesTextureBind, l: u32) -> u32 {
+    let layers = t.layers.max(1) as u32;
+    if halves_depth(t) {
+        (layers >> l).max(1)
+    } else {
+        layers
+    }
+}
+
+/// The copy of a 3D texture laid out as Mesa lays out a volume
+/// (etnaviv_resource.c:331-342): level `l` holds `max(depth >> l, 1)`
+/// slices, each `align4(w_l) * align4(h_l) * bpp` bytes from the next, and
+/// the level after it starts `align(layer_stride, 64) * depth_l` bytes on --
+/// so level 2 of a 32x32x32 RGBA8 chain is at 128 KiB + 16 KiB, where
+/// reserving the level-0 depth at level 1 put it at 128 KiB + 32 KiB. Level
+/// 0 and level 1 start where [`tiled_layout`] puts them. Returns the offsets
+/// and the total.
+pub fn volume_tiled_layout(w: u32, h: u32, depth: u32, levels: u32, bpp: u32) -> ([usize; 16], usize) {
+    let mut off = [0usize; 16];
+    let mut at = 0usize;
+    for (l, o) in off.iter_mut().enumerate().take(levels.min(16) as usize) {
+        *o = at;
+        let (lw, lh) = level_dims(w, h, l as u32);
+        let layer = (align4(lw) * align4(lh) * bpp) as usize;
+        let d = (depth >> l).max(1) as usize;
+        at += ((layer + LEVEL_ALIGN - 1) & !(LEVEL_ALIGN - 1)) * d;
+    }
+    (off, at)
+}
+
+/// The layout of the copy of `t` at `bpp` bytes a texel: a volume's
+/// ([`volume_tiled_layout`], [`halves_depth`]) or a stack of the level-0
+/// layer count at every level ([`tiled_layout`]).
+pub fn copy_layout(t: &GlesTextureBind, bpp: u32) -> ([usize; 16], usize) {
+    if halves_depth(t) {
+        volume_tiled_layout(t.width, t.height, t.layers.max(1) as u32, t.mip_levels as u32, bpp)
+    } else {
+        tiled_layout(t.width, t.height, t.layers.max(1) as u32, t.mip_levels as u32, bpp)
+    }
+}
+
 /// The linear storage's layout, as the GL core keeps it for this backend and
 /// as `texture.rs` build_descriptor walks it: level `l` at a 64-byte boundary,
 /// its layers `stride_texels * h_l * bpp` bytes apart, rows `stride_texels *
@@ -272,8 +324,7 @@ const fn tiled_offset(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
 /// # Safety
 /// `src` holds the linear storage of `t` and `dst` the tiled layout's bytes.
 unsafe fn tile(t: &GlesTextureBind, src: *const u8, dst: *mut u8, bpp: u32) {
-    let layers = t.layers.max(1) as u32;
-    let (toff, _) = tiled_layout(t.width, t.height, layers, t.mip_levels as u32, bpp);
+    let (toff, _) = copy_layout(t, bpp);
     let loff = linear_layout(t, bpp);
     let pitch = t.stride_texels * bpp;
     for l in 0..t.mip_levels.min(16) as u32 {
@@ -281,7 +332,9 @@ unsafe fn tile(t: &GlesTextureBind, src: *const u8, dst: *mut u8, bpp: u32) {
         let tw = align4(lw);
         let layer_tiled = (tw * align4(lh) * bpp) as usize;
         let layer_linear = (pitch * lh) as usize;
-        for k in 0..layers {
+        /* a volume's level l is its first depth_l slots of the storage (the
+         * GL core's `depth_at`), its slices packed in the copy */
+        for k in 0..copy_layers(t, l) {
             let s = loff[l as usize] + k as usize * layer_linear;
             if bpp == 16 {
                 /* the two planes of a 128-bit level, each a layer of 8-byte
@@ -490,8 +543,7 @@ fn refresh(t: &GlesTextureBind, kick_pending: &impl Fn(u32) -> bool, finish: &im
         }
     }
     let bpp = gles_texfmt_bytes(t.format);
-    let layers = t.layers.max(1) as u32;
-    let (_, total) = tiled_layout(t.width, t.height, layers, t.mip_levels as u32, bpp);
+    let (_, total) = copy_layout(t, bpp);
     /* a copy of 64-bit texels starts on a page: room to move up to one */
     let align = if wide_texels(t) { WIDE_BASE_ALIGN } else { 1 };
     let alloc = if total == 0 { 0 } else { total + align - 1 };
@@ -645,7 +697,7 @@ pub fn lookup(t: &GlesTextureBind, kick: u32) -> Option<(u64, [usize; 16], u32, 
     let e = cache().entries.iter_mut().flatten().find(|e| e.key == key && !e.stale)?;
     e.used_by = kick;
     let bpp = gles_texfmt_bytes(t.format);
-    let (off, _) = tiled_layout(t.width, t.height, t.layers.max(1) as u32, t.mip_levels as u32, bpp);
+    let (off, _) = copy_layout(t, bpp);
     /* a 128-bit texture's layer step is one plane's: each plane is a stack of
      * G32R32 layers (Mesa's layer_stride of the 64-bit twin,
      * etnaviv_resource.c:315-331) */
