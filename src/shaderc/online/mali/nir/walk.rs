@@ -3401,7 +3401,7 @@ pub(super) fn walk<'s>(
     }
     shrink(&mut vs, m)?;
     move_members16(&mut vs);
-    opt_move(&mut vs, scratch)?;
+    vs_move_postprocess(&mut vs, scratch)?;
     /* a fragment expression the link moved in (`nir_opt_varyings`) is
      * cloned before the link's own `nir_opt_move` run (bifrost_nir.c:889),
      * so the loads it reads move twice: two attribute loads that share it
@@ -3433,7 +3433,7 @@ pub(super) fn walk<'s>(
     /* `move_all` has `nir_move_copies` too: a `vec2` of fp16 halves right
      * before the operation that reads it (deqp_intval_opvs_mul_ivec3_mediump:
      * each `MKVEC.v2i16` before its `FMA.v2f16`) */
-    move_compares(&mut vs, scratch, true)?;
+    vs_move_late(&mut vs, scratch)?;
     /* that run moves the loads too (`nir_move_load_input`), walked
      * backwards: a load read by one compare alone is reached after the
      * compare has moved, and follows it (deqp_ctrlres_vs_nested_bool's
