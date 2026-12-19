@@ -67,8 +67,13 @@
 //! `break` (:846-866), and `discard` as `nir_discard` (:811-823), which is
 //! `demote` on panfrost (`discard_is_demote`, nir_builder.h:2367-2373).
 //!
-//! Refused by name: a `return` before the end of `main`
-//! (`nir_lower_returns`' flag), a loop whose body ends in a `break` (the
+//! A `return` of `main` in a branch (the front end keeps it there with the
+//! origin table, lower.rs) is glsl_to_nir's `nir_jump_return`
+//! (:870-891), which `nir_lower_returns` takes after the translation
+//! (lower_returns.rs).
+//!
+//! Refused by name: a `return` before the end of `main` beside a call of
+//! the shader's own functions, a loop whose body ends in a `break` (the
 //! jump flag of `nir_lower_continue_constructs`), a built-in's call inside
 //! a condition's expression (its `_retval` stays), a `?:` of a constant
 //! condition, an increment read as a value in other shapes.
@@ -121,6 +126,9 @@ pub(super) enum L<'a> {
     },
     Break,
     Continue,
+    /// A `return` of `main` before its end (`ir_return`), last in its
+    /// branch; `nir_lower_returns` takes it (lower_returns.rs).
+    Return,
     /// `execute_flag = true` or `false` (lower_jumps.cpp:176-189, :597-603).
     SetFlag(bool),
     /// The `if` of a `?:`, `&&` or `||` ([`select`]) of the value `v`:
@@ -212,7 +220,24 @@ pub(super) fn structure<'a>(
         _ => nodes,
     };
     let tree = shape_list(m, k, uses, chain, body, arena, None, 0)?;
+    /* nir_lower_returns runs on main before nir_inline_functions
+     * (gl_nir_linker.c:149-150), so main's `return` variable comes before
+     * the callees' locals; the pass here runs after the translation
+     * inlined them (lower_returns.rs) */
+    if !bodies.is_empty() && body.iter().any(|n| holds_return(m, *n)) {
+        return Err(shape("a return before the end of main beside a call of the shader's own function (not built)"));
+    }
     group_calls(tree, bodies, arena)
+}
+
+/// A `return` under the node `n` ([`L::Return`]).
+fn holds_return(m: &Module<'_>, n: Node) -> bool {
+    match n {
+        Node::Return => true,
+        Node::If { then_, else_, .. } => m.nodes_of(then_).iter().chain(m.nodes_of(else_)).any(|x| holds_return(m, *x)),
+        Node::Loop { body, .. } => m.nodes_of(body).iter().any(|x| holds_return(m, *x)),
+        Node::Instr(_) | Node::Break | Node::Continue => false,
+    }
 }
 
 /// The calls' bodies of `tree` as [`L::Call`]s: the items of a list whose
@@ -249,7 +274,7 @@ fn first_value(l: &L<'_>) -> Option<u32> {
         }
         L::Loop { body, cont, .. } => [min(body), min(cont)].into_iter().flatten().min(),
         L::Call { list, .. } => min(list),
-        L::Break | L::Continue | L::SetFlag(_) => None,
+        L::Break | L::Continue | L::Return | L::SetFlag(_) => None,
     }
 }
 
@@ -336,7 +361,7 @@ fn count_body(list: &[L<'_>], k: u32, under: bool, found: &mut u32, inside: &mut
                 *found += u32::from(body == k);
                 count_body(list, k, under || body == k, found, inside);
             }
-            L::Break | L::Continue | L::SetFlag(_) => {}
+            L::Break | L::Continue | L::Return | L::SetFlag(_) => {}
         }
     }
 }
@@ -351,7 +376,7 @@ fn count_range(list: &[L<'_>], lo: u32, hi: u32) -> u32 {
             }
             L::Loop { body, cont, .. } => count_range(body, lo, hi) + count_range(cont, lo, hi),
             L::Call { list, .. } => count_range(list, lo, hi),
-            L::Break | L::Continue | L::SetFlag(_) => 0,
+            L::Break | L::Continue | L::Return | L::SetFlag(_) => 0,
         })
         .sum()
 }
@@ -510,7 +535,8 @@ fn shape_list<'a>(
                 out = kept;
                 out.push(arena, L::Continue).map_err(oom)?;
             }
-            Node::Return => return Err(shape("a return before the end of main (nir_lower_returns; not built)")),
+            /* the last node of its branch (lower.rs) */
+            Node::Return => out.push(arena, L::Return).map_err(oom)?,
         }
     }
     selects_of(m, uses, out.into_slice(), arena, depth)
@@ -767,7 +793,8 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
                 steps_of(m, cont, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
-            L::Break | L::Continue => out.push(arena, Step::Edge).map_err(oom)?,
+            /* a jump ends a basic block (ir_basic_block.cpp:47-90) */
+            L::Break | L::Continue | L::Return => out.push(arena, Step::Edge).map_err(oom)?,
             /* made by lower_jumps, after the grafting */
             L::SetFlag(_) => {}
             L::Select { then_, else_, .. } => {
@@ -814,7 +841,7 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
     }
     for l in list {
         match *l {
-            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) => {}
+            L::Instr(_) | L::Break | L::Continue | L::Return | L::SetFlag(_) => {}
             L::If { cond, then_, else_ } => {
                 match *cond {
                     Cond::Ir(s) if s.swizzle[0] == 0 && width(m, s.val) == 1 => {
@@ -956,7 +983,7 @@ fn defer_conds_of(
                 defer_conds_of(m, uses, chain, steps, list, selects, depth + 1)?;
                 continue;
             }
-            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) => continue,
+            L::Instr(_) | L::Break | L::Continue | L::Return | L::SetFlag(_) => continue,
         };
         for x in lists {
             defer_conds_of(m, uses, chain, steps, x, selects, depth + 1)?;
@@ -1029,6 +1056,8 @@ enum Strength {
     ClearsFlag,
     Continue,
     Break,
+    /// `strength_return`: control leaves the function.
+    Return,
 }
 
 /// lower_jumps.cpp's `block_record` (:135-158).
@@ -1042,7 +1071,13 @@ struct Rec {
 /// removes, moves, lowers and guards.
 pub(super) fn lower_jumps<'a>(tree: &[L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
     let mut flag = false;
-    Ok(lower_list(tree, arena, &mut flag, 0)?.0)
+    let body = lower_list(tree, arena, &mut flag, 0)?.0;
+    /* a void function's return at its end goes (`visit(ir_function_
+     * signature)`, :795-805): a constant `if` that returns, taken */
+    Ok(match body.split_last() {
+        Some((L::Return, rest)) => rest,
+        _ => body,
+    })
 }
 
 /// The jump that ends `list`, a `break` or `continue` (`get_jump_strength`,
@@ -1083,6 +1118,14 @@ fn lower_list<'a>(
                     return Err(shape("a call's body with an execute flag outside its loops"));
                 }
                 out.push(arena, L::Call { body, list: b }).map_err(oom)?;
+            }
+            /* visit(ir_return) (:281-298): what follows is dead; no
+             * lowering of a return here (`get_jump_strength`, :287-297,
+             * has none), nir_lower_returns takes it */
+            L::Return => {
+                out.push(arena, l).map_err(oom)?;
+                rec.min = Strength::Return;
+                break;
             }
             /* visit(ir_loop_jump) (:260-279): what follows is dead */
             L::Break | L::Continue => {
@@ -1470,6 +1513,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 /* visit(ir_loop_jump) (:846-866) */
                 L::Break => self.b.jump(JumpKind::Break)?,
+                /* visit(ir_return) (glsl_to_nir.cpp:870-891), of no value */
+                L::Return => self.b.jump(JumpKind::Return)?,
                 L::Continue => return Err(shape("a continue do_lower_jumps leaves (not built)")),
                 L::SetFlag(b) => self.set_flag(b)?,
                 L::Select { v, sel, then_, else_ } => self.select_if(v, sel, then_, else_)?,

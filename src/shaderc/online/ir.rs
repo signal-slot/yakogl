@@ -573,7 +573,8 @@ pub enum Node {
     },
     Break,
     Continue,
-    /// `return` from `main`.
+    /// `return` from `main`: its last node; with [`Module::origin`] also
+    /// the last node of a branch ([`Module::returns_early`]).
     Return,
 }
 
@@ -1321,10 +1322,14 @@ pub struct Module<'a> {
     /// pass that renumbers them gives its module the rule of
     /// [`Module::prec`].
     pub user_calls: &'a [UserCall<'a>],
-    /// `main` has a `return` before its end. The front end has rewritten
-    /// it (the code after it moved into the other branch, or a flag); Mesa
-    /// keeps the `return` until `nir_lower_returns`, which makes its own
-    /// flag. Only the Mali shader NIR reads it, to refuse such a stage.
+    /// `main` has a `return` before its end that the front end rewrote
+    /// with a flag of its own (a return in a loop, or in a branch that
+    /// returns on some paths only); Mesa keeps the `return` until
+    /// `nir_lower_returns`, which makes its own flag. Only the Mali shader
+    /// NIR reads it, to refuse such a stage. A return of the other form
+    /// (the code after its `if` moved into the other branch) stays a
+    /// [`Node::Return`] where it stood, last in its branch, with
+    /// [`Module::origin`], which the Mali shader NIR takes.
     pub returns_early: bool,
     /// The body reads a built-in constant (`gl_MaxTextureImageUnits`),
     /// which the IR has as the front end's integer. Mesa reads a `const`
