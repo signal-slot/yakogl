@@ -1264,8 +1264,9 @@ struct V3dState {
     /// is the slot given up next when every one is taken.
     clear_program_mrt: [MrtClearProgram; MRT_CLEAR_PROGRAMS],
     clear_program_mrt_next: usize,
-    /// The programs built again for 32-bit float colour targets
-    /// (`f32_rt_program`), each built on first use; `f32_rt_programs_next`
+    /// The programs built again for the draw's colour targets, 32-bit float
+    /// ones and ones with no attachment slot (`f32_rt_program`), each built
+    /// on first use; `f32_rt_programs_next`
     /// is the slot given up next when every one is taken.
     f32_rt_programs: [F32RtProgram; F32_RT_PROGRAMS],
     f32_rt_programs_next: usize,
@@ -4287,31 +4288,39 @@ fn release_clear_program(p: &mut ClearProgram) {
 /// f16 pairs it always was (tests/es3_half_float_rt_v3d.rs).
 const F32_RT_WRITES: bool = cfg!(feature = "color-buffer-float") && !crate::REPORT_ES2;
 
-/// How many programs for 32-bit float targets the backend keeps at once: a
-/// (program, targets) pair each, built the first time it is drawn. When the
-/// table is full the oldest slot is given up, as the several-attachment
-/// clear programs' is ([`mrt_clear_program`]).
+/// How many render-target variants of programs the backend keeps at once:
+/// a (program, 32-bit float targets, dropped targets) key each, built the
+/// first time it is drawn. When the table is full the oldest slot is given
+/// up, as the several-attachment clear programs' is ([`mrt_clear_program`]).
 const F32_RT_PROGRAMS: usize = 8;
 
-/// A program built again for 32-bit float targets
-/// (`shaderc::online::backend::v3d_f32_rt_variant`): the GL core's program
-/// it was built from and the targets (`mask`), which name the slot; the
-/// variant's record; and its code where the V3D fetches it. The slot holds
-/// a reference to both records: while it does, the plain program's code
-/// address names that program and no other, so a draw finds its variant by
-/// the address without asking the compiler.
+/// A program built again for the draw's render targets
+/// (`shaderc::online::backend::v3d_rt_variant`): the GL core's program it
+/// was built from, the 32-bit float targets (`mask`) and the targets with no
+/// attachment slot whose outputs it leaves out (`drop`), which name the
+/// slot; the variant's record; and its code where the V3D fetches it. The
+/// slot holds a reference to both records: while it does, the plain
+/// program's code address names that program and no other, so a draw finds
+/// its variant by the address without asking the compiler.
 #[derive(Clone, Copy)]
 struct F32RtProgram {
     built: bool,
     base: ShcShader,
     mask: u8,
+    drop: u8,
     fs: ShcShader,
     code: OsalGpuMem,
 }
 
 impl F32RtProgram {
-    const NOT_BUILT: F32RtProgram =
-        F32RtProgram { built: false, base: ShcShader::ZERO, mask: 0, fs: ShcShader::ZERO, code: OsalGpuMem::ZERO };
+    const NOT_BUILT: F32RtProgram = F32RtProgram {
+        built: false,
+        base: ShcShader::ZERO,
+        mask: 0,
+        drop: 0,
+        fs: ShcShader::ZERO,
+        code: OsalGpuMem::ZERO,
+    };
 }
 
 /// Bit n: render target n of `target` is a 32-bit float one (the row's
@@ -4330,6 +4339,18 @@ fn f32_rt_mask(target: &Target) -> u8 {
     })
 }
 
+/// The render-target key of a draw into `target` with a program writing
+/// `rt_mask` (bit n: RT n): the 32-bit float targets it writes, in the build
+/// that writes them ([`F32_RT_WRITES`]), and the RTs it writes that the job
+/// configures no slot for, whose outputs the variant leaves out (in every
+/// build: ES 3.0 MRT needs no float targets). `(0, 0)`: the plain program.
+fn rt_variant_key(target: &Target, rt_mask: u8) -> (u8, u8) {
+    let slots = u32::from(target.rts.max(1)).min(GLES_MAX_TARGETS as u32);
+    let drop = rt_mask & !(((1u32 << slots) - 1) as u8);
+    let f32 = if F32_RT_WRITES { f32_rt_mask(target) & rt_mask & !drop } else { 0 };
+    (f32, drop)
+}
+
 /// Give a slot's records and code back; the slot is `NOT_BUILT`.
 fn release_f32_rt_program(p: &mut F32RtProgram) {
     if p.built {
@@ -4341,10 +4362,13 @@ fn release_f32_rt_program(p: &mut F32RtProgram) {
 }
 
 /// The draw's program `fs` built for the 32-bit float targets in `mask`
-/// (bit n: RT n, only targets the program writes), and the address of its
-/// code: the fragment shader writes those targets as 32-bit TLB words
-/// (Mesa's `f32_color_rb` key; the plain program's f16 pairs would reach a
-/// 32F tile buffer as garbage). The first draw of a (program, targets) pair
+/// and without the outputs in `drop` (bit n: RT n, only targets the program
+/// writes), and the address of its code: the fragment shader writes the
+/// `mask` targets as 32-bit TLB words (Mesa's `f32_color_rb` key; the plain
+/// program's f16 pairs would reach a 32F tile buffer as garbage), and
+/// nothing to the `drop` targets, for which the draw has no attachment slot
+/// (ES 3.0 4.2.1 drops the write; Mesa's `fs_key->cbufs`). The first draw
+/// of a (program, targets) key
 /// asks the compiler and uploads the code; the draws after it find the slot
 /// by the plain program's code address, which the slot's reference keeps
 /// that program's. A program the application deleted stays in the compiler's
@@ -4359,10 +4383,13 @@ fn f32_rt_program(
     d: &GlesDraw,
     fs: &ShcShader,
     mask: u8,
+    drop: u8,
 ) -> Result<(&'static ShcShader, u64), state::Refusal> {
     use core::ffi::c_char;
-    const NO_VARIANT: state::Refusal = "a variant of the program for 32-bit float colour targets could not be built";
-    let held = |e: &F32RtProgram| e.built && e.mask == mask && e.base.usc == fs.usc && e.base.usc_dw == fs.usc_dw;
+    const NO_VARIANT: state::Refusal = "a variant of the program for the draw's colour targets could not be built";
+    let held = |e: &F32RtProgram| {
+        e.built && e.mask == mask && e.drop == drop && e.base.usc == fs.usc && e.base.usc_dw == fs.usc_dw
+    };
     let slot = match g.f32_rt_programs.iter().position(held) {
         Some(i) => i,
         None => {
@@ -4370,11 +4397,12 @@ fn f32_rt_program(
             let vs = unsafe { d.vs.as_ref() }.ok_or(NO_VARIANT)?;
             let mut log = [0 as c_char; 192];
             let mut v = ShcShader::ZERO;
-            let rc = crate::shaderc::online::backend::v3d_f32_rt_variant(vs, fs, mask, &mut v, &mut log);
+            let rc = crate::shaderc::online::backend::v3d_rt_variant(vs, fs, mask, drop, &mut v, &mut log);
             if rc != 0 {
                 glog_once!(
-                    "yakogl/v3d: no program for 32-bit float targets {:#x} ({}): {}; its draws are refused",
+                    "yakogl/v3d: no program for 32-bit float targets {:#x}, dropped targets {:#x} ({}): {}; its draws are refused",
                     mask,
+                    drop,
                     rc,
                     log_text(&log)
                 );
@@ -4392,7 +4420,7 @@ fn f32_rt_program(
                     osal::gpu_free(&mut code);
                 }
                 crate::shaderc::release_shader(&v);
-                glog_once!("yakogl/v3d: no GPU memory for the code of a program for 32-bit float targets");
+                glog_once!("yakogl/v3d: no GPU memory for the code of a render-target variant of a program");
                 return Err(NO_VARIANT);
             }
             // SAFETY: the allocation is `bytes` long, and the program's code
@@ -4414,7 +4442,7 @@ fn f32_rt_program(
             /* the slot's reference to the plain program: its code address
              * stays its own while the slot names it */
             crate::shaderc::retain_shader(fs);
-            g.f32_rt_programs[i] = F32RtProgram { built: true, base: *fs, mask, fs: v, code };
+            g.f32_rt_programs[i] = F32RtProgram { built: true, base: *fs, mask, drop, fs: v, code };
             i
         }
     };
@@ -7165,31 +7193,25 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     if d.index_count != 0 && fs.is_none() {
         return refuse(g, "a draw with no linked program");
     }
-    /* A colour output at a location the framebuffer has no attachment slot
-     * for: GL drops the write, but the TLB needs the RT configured to take
-     * it, and the job's RT count comes from the framebuffer (the tile size
-     * is fixed when the job starts). Refused by name until a program variant
-     * keyed by the RT count exists (docs, "Multiple render targets"). */
-    if let Some(fs) = fs.filter(|_| d.index_count != 0) {
-        let slots = u32::from(rts.max(1));
-        if u32::from(fs.v3d.fs.rt_mask) >> slots != 0 {
-            return refuse_unsupported(g, "a colour output with no attachment slot");
-        }
-    }
-    /* A colour output into a 32-bit float target (R32F, RG32F, RGBA32F):
-     * the program built for those targets, whose fragment shader writes
-     * them as 32-bit TLB words (`f32_rt_program`, Mesa's `f32_color_rb`).
-     * The key is the back end's: the formats of the targets the job
-     * configures, of which the GL core's program knows nothing. The draw
-     * goes on with that program and its code in place of the GL core's;
-     * the uniform block, the bindings and the attributes are the same
-     * (one source, one reflection). Before anything is recorded, like the
-     * refusals above. */
+    /* The program built for the draw's render targets (`f32_rt_program`),
+     * keyed by the back end from the targets the job configures, of which
+     * the GL core's program knows nothing:
+     * - a colour output into a 32-bit float target (R32F, RG32F, RGBA32F)
+     *   is written as 32-bit TLB words (Mesa's `f32_color_rb`);
+     * - a colour output at a location the draw has no attachment slot for
+     *   (past the framebuffer's attachments or the glDrawBuffers list) is
+     *   left out: ES 3.0 4.2.1 drops the write, and the TLB must not take
+     *   one for an RT the job does not configure (Mesa's `fs_key->cbufs`).
+     *   The job and its RT count stay the framebuffer's.
+     * The draw goes on with that program and its code in place of the GL
+     * core's; the uniform block, the bindings and the attributes are the
+     * same (one source, one reflection). Before anything is recorded, like
+     * the refusals above. */
     let f32_draw;
-    let (d, fs) = match fs.filter(|_| F32_RT_WRITES && d.index_count != 0) {
-        Some(plain) if f32_rt_mask(&target) & plain.v3d.fs.rt_mask != 0 => {
-            let mask = f32_rt_mask(&target) & plain.v3d.fs.rt_mask;
-            match f32_rt_program(g, d, plain, mask) {
+    let (d, fs) = match fs.filter(|_| d.index_count != 0) {
+        Some(plain) if rt_variant_key(&target, plain.v3d.fs.rt_mask) != (0, 0) => {
+            let (mask, drop) = rt_variant_key(&target, plain.v3d.fs.rt_mask);
+            match f32_rt_program(g, d, plain, mask, drop) {
                 Ok((variant, code_gpu)) => {
                     f32_draw = GlesDraw { fs: variant, fs_usc_gpu: code_gpu, ..*d };
                     (&f32_draw, Some(variant))

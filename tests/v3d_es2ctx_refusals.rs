@@ -21,7 +21,7 @@
 //! | draw_call: target outside the 32-bit address space | no: a guard (needs a target above 4 GiB) | - |
 //! | draw_call: target past 2048 a side (past 4096 since #1261) | past 2048: by the API yes (GL_MAX_RENDERBUFFER_SIZE), by dEQP-GLES2 no (no case clears or draws a target past 256 a side), taken since #1261; past 4096: no, GL_INVALID_VALUE at the storage | `a_2048_target_is_accepted`, `a_4096_target_is_accepted` |
 //! | extra_targets: attachments of different sizes / past the 32-bit space / 4x several attachments / 4x an ES 3.0 format | no: ES 2.0 has one colour attachment (no GL_EXT_draw_buffers) and no 4x target | - |
-//! | draw_call: a colour output with no attachment slot | no: gl_FragColor / gl_FragData[0] are output 0, the slot every target has | `fragcolor_and_fragdata_zero_have_a_slot` |
+//! | draw_call: a colour output with no attachment slot (removed by noslot-fix: the output is dropped) | no: gl_FragColor / gl_FragData[0] are output 0, the slot every target has | `fragcolor_and_fragdata_zero_have_a_slot` |
 //! | begin_job: a 64/128-bpp target with more tiles than the pools hold | no: the 64-bit target (GL_EXT_color_buffer_half_float) has 64x32 tiles, 8,192 at 4096x4096, under the pools' 16,384 | `a_half_float_target_draws` |
 //! | state::unsupported: a second index list in one draw | no: the GL core never sets `index_count2` | - |
 //! | record: depth/stencil read an earlier job wrote, no buffer to keep it | yes: a depth or stencil test in a second job | `depth_and_stencil_across_jobs` |

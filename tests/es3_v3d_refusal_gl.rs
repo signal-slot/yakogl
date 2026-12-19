@@ -537,10 +537,12 @@ fn clear_of_a_4096_target() -> GLenum {
     }
 }
 
-/// "a colour output with no attachment slot": a fragment shader writes
-/// locations 0 and 1 into a framebuffer with one attachment (ES 3.0 4.2.1
-/// drops the write of an output no draw buffer names), refused with -ENOTSUP.
-fn refused_output_without_a_slot() -> GLenum {
+/// A fragment shader writes locations 0 and 1 into a framebuffer with one
+/// attachment (ES 3.0 4.2.1 drops the write of an output no draw buffer
+/// names). Refused with -ENOTSUP ("a colour output with no attachment
+/// slot") until the back end drew it with the program's variant that leaves
+/// output 1 out (tests/es3_mrt_noslot_v3d.rs).
+fn output_without_a_slot() -> GLenum {
     let fb = fbo(&[GL_RGBA8], W, H);
     program(FS2);
     draw_triangle();
@@ -589,10 +591,13 @@ fn a_4096_target_is_no_longer_refused() {
     still_usable();
 }
 
+/// No longer a refusal (noslot-fix): the output with no attachment slot is
+/// dropped, the draw raises nothing and logs no refusal.
 #[test]
-fn an_output_without_a_slot_is_invalid_operation() {
+fn an_output_without_a_slot_is_no_longer_refused() {
     let _g = rig();
-    assert_eq!(refused_output_without_a_slot(), GL_INVALID_OPERATION, "{:?}", log_lines());
+    assert_eq!(output_without_a_slot(), GL_NO_ERROR, "{:?}", log_lines());
+    assert!(!log_lines().iter().any(|l| l.contains("draw refused")), "{:?}", log_lines());
     still_usable();
 }
 
@@ -600,9 +605,10 @@ fn an_output_without_a_slot_is_invalid_operation() {
 
 /// No longer a refusal (review R-09): a draw into {GL_NONE,
 /// GL_COLOR_ATTACHMENT1} raises nothing and logs no refusal. The mapping of
-/// -ENOTSUP to GL_INVALID_OPERATION (src/gl/draw.rs `submit_draw`) stays
-/// pinned through the real back end by
-/// `an_output_without_a_slot_is_invalid_operation`. (The other `-ENOTSUP`
+/// -ENOTSUP to GL_INVALID_OPERATION (src/gl/draw.rs `submit_draw`) was
+/// pinned through the real back end by the output without a slot until that
+/// was drawn too (src/v3d/backend_tests.rs `a_backend_gap_is_enotsup_and_counted`
+/// keeps the back end's side). (The other `-ENOTSUP`
 /// name, alpha-to-coverage, needs a multisampled target, which the GL core
 /// does not make for a framebuffer: `glRenderbufferStorageMultisample`
 /// answers GL_INVALID_OPERATION. The same holds for the two 4x refusals.)

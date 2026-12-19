@@ -27,7 +27,7 @@ How to read the row counts:
   (README of the 2026-10-31 run), which dEQP records as ResourceError and
   stops the image, and the latter into `GL_INVALID_OPERATION`, which fails
   one case. Since v3d-refuse-enotsup every refusal of legal GL state here is
-  `-ENOTSUP` (A1, A3-A7, A10, B1.3, B2.1, B2.3, B3.1-B3.3, B3.5, B3.6's and
+  `-ENOTSUP` (A1, A3-A7, A10 until noslot-fix, B1.3, B2.1, B2.3, B3.1-B3.3, B3.5, B3.6's and
   B3.7's 32-bit address guards, B3.9, B3.14's fixed limits, B3.16, B4.4-B4.6);
   a malformed draw or a guard keeps `-EINVAL` (A2, A9, B1.1, B1.2, B2.2, the
   rest), and no memory keeps `-EINVAL` (a kept copy) or `-ENOMEM` (a
@@ -72,7 +72,7 @@ section, not the code's literals.
 | A7 | 6617 | 4x multisampling of an ES 3.0 colour format | 4x RBO of R8, RG8, R16F, RGBA16F, RGB10_A2, sRGB, integers (`typed()` is every format but RGBA8, XRGB8 and RGB565, `state.rs:513`) | `msaa` | up to 22 (`fbo.msaa.4_samples.*`), 12 `rasterization.fbo.rbo_multisample_4`, 8 `fbo.blit.*msaa*`: the core's FBO is single-sampled today, so these rows are NotSupported/Fail before the back end, see C3 |
 | A8 | 6051 (`draw_clear_quad`; the string is gone) | a scissored or masked colour clear of several colour attachments | `glClearBufferiv/fv` with scissor test or colour mask on a multi-RT FBO | `mrt-clear`, **done**: the clear is one quad from `src/v3d/clear_mrt.rs` (`draw_clear_quad`, docs/notes/v3d-mrt-clear.md section 0); the string is no longer in the code | `fragment_ops.scissor.*` (21 rows: FO6 stops at `clear_int_buffer`, 20 NoResult behind it, one of them the stop itself), plus the several-attachment part of `fbo.color.repeated_clear.*` (55) and `fbo.color.clear.*` (24): the single-attachment integer clear is done (e883be8f), the several-attachment one with v3d-mrt-clear; the Pi 4 rerun of FO6 and M1 (#1261) says what they cost |
 | A9 | 6635 | a draw with no linked program | `glUseProgram(0)` with draws | none, a guard | 0 |
-| A10 | 6645 | a colour output with no attachment slot | a fragment shader writing `location = k` with fewer than k+1 attachments; also `glDrawBuffers` lists shorter than the program's outputs | none | `fragment_out.random.*` (50, of which 31 Fail, 19 NotSupported), `draw_buffers_indexed.random.*` (40 NotSupported, probably before the draw, C4). Upper bound 50 |
+| A10 | (removed; the string is gone) | a colour output with no attachment slot: **no longer refused** (noslot-fix). ES 3.0 4.2.1 drops the write of an output no draw buffer names, and `draw_call` now does too: it draws with the program's variant that leaves out the outputs at locations past the job's RTs (`rt_variant_key`'s `drop`, built by `f32_rt_program` through `shaderc::online::backend::v3d_rt_variant`; the compiler's `rt_drop` key clears those outputs in `prepare_fragment_keyed`, so select writes no TLB word for them and the code only they needed is gone, as Mesa's `fs_key->cbufs`). The job keeps the framebuffer's RT count; nothing is configured, loaded or stored for the dropped outputs. A program the compiler did not link has no variant and is refused by the variant's name ("a variant of the program for the draw's colour targets could not be built"); the 7.1 chain refuses the key by name (`link71::RT_DROP_NOT_YET`) | a fragment shader writing `location = k` with fewer than k+1 attachments; also `glDrawBuffers` lists shorter than the program's outputs; gl_test case 245 part 5 pair (a) | noslot-fix, **done** (`tests/es3_mrt_noslot_v3d.rs`) | `fragment_out.random.*` cannot reach it: the generator gives every output its own attachment (`tests/es3_fragout_random_v3d.rs`); what it reaches is case 245 pair (a) and short `glDrawBuffers` lists |
 
 ## B. The other refusal strings of `src/v3d`
 
@@ -185,8 +185,8 @@ it.
    (B1.1, C1): up to 239 rows. The biggest single bucket, and not a V3D
    refusal; the V3D half is three to four `rt_format` rows.
 2. **Fragment outputs without an attachment slot / draw buffer 0 GL_NONE**
-   (A10, B1.5): up to 50 `fragment_out.random.*` rows, plus the NONE share of
-   `draw_buffers_indexed.random` (40, mostly NotSupported).
+   (A10, B1.5): both drawn now, neither a refusal (B1.5 by review R-09, A10
+   by noslot-fix: the output is dropped, as ES 3.0 4.2.1 says).
 3. **Integer attributes** (B3.5): up to 20 `attribute_location.mixed_max_attributes.*`.
    Unconfirmed that it is this string.
 4. **Alpha-to-coverage** (B1.4): 7 rows, behind the 4x FBO of `msaa`.

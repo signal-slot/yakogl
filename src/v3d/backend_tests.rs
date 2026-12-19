@@ -4087,25 +4087,34 @@ fn a_none_draw_buffer_is_configured_and_never_given_an_address() {
 }
 
 /// A program writing a colour output at a location the framebuffer has no
-/// attachment slot for is refused by name and counted (the job's RT count
-/// is the framebuffer's, fixed when the job starts; GL would drop the
-/// write, which needs a program variant: docs, "not built"); with the slot
-/// it is drawn. Revert check: without the rt_mask check the first draw is
-/// recorded.
+/// attachment slot for is no refusal of its own: the draw asks for the
+/// program's variant without that output (`f32_rt_program`'s `drop` key; ES
+/// 3.0 4.2.1 drops the write), keeping the framebuffer's RT count. A
+/// program the compiler did not link (this rig's hand-made record) has no
+/// variant, and that refusal is the variant's; with the slot it is drawn as
+/// it is. tests/es3_mrt_noslot_v3d.rs draws real programs. Revert check:
+/// with the rt_mask refusal back, the first draw logs "a colour output with
+/// no attachment slot".
 #[test]
-fn a_colour_output_with_no_attachment_slot_is_refused() {
+fn a_colour_output_with_no_attachment_slot_asks_for_a_variant() {
     let rig = Rig::new();
     rig.init();
     let base = v3d_refused_draws();
     let p = program_writing(0b101);
-    assert_eq!(draw(&mrt_draw(&rig, &p, 2)), -ENOTSUP, "RT 2 written, two slots");
-    assert_eq!(rig.logs_with("a colour output with no attachment slot"), 1);
+    let no_variant = "a variant of the program for the draw's colour targets could not be built";
+    assert_eq!(draw(&mrt_draw(&rig, &p, 2)), -ENOTSUP, "RT 2 written, two slots: a variant");
+    let logs = rig.gl.logs();
+    assert!(
+        !logs.iter().any(|l| l.contains("a colour output with no attachment slot")),
+        "no refusal of its own: {logs:?}"
+    );
+    assert_eq!(logs.iter().filter(|l| l.contains(no_variant)).count(), 1, "{logs:?}");
     assert_eq!(v3d_refused_draws().wrapping_sub(base), 1, "counted");
     assert!(rig.draws().is_empty(), "nothing was recorded");
     let mut one = rig.draw();
     one.fs = &*p;
-    assert_eq!(draw(&one), -ENOTSUP, "RT 2 written, the default framebuffer's one slot");
-    assert_eq!(draw(&mrt_draw(&rig, &p, 3)), 0, "three slots: drawn");
+    assert_eq!(draw(&one), -ENOTSUP, "RT 2 written, the default framebuffer's one slot: a variant");
+    assert_eq!(draw(&mrt_draw(&rig, &p, 3)), 0, "three slots: drawn as it is");
     assert_eq!(rig.draws().len(), 1);
 }
 
@@ -4836,8 +4845,6 @@ fn a_backend_gap_is_enotsup_and_counted() {
     let mut d = rig.draw();
     (d.target_w, d.target_h) = (MAX_TARGET + 1, 16);
     gap(&d, "a target larger than the tile memory is sized for (4096x4096)");
-    let rt2 = program_writing(0b101);
-    gap(&mrt_draw(&rig, &rt2, 2), "a colour output with no attachment slot");
     let mut d = mrt_draw(&rig, &two, 2);
     d.samples = 4;
     gap(&d, "4x multisampling of several colour attachments");

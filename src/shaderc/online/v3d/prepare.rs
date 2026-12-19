@@ -2762,10 +2762,32 @@ pub fn prepare_fragment_with<'a>(
     cube_noseam: u32,
     a: &Arena<'a>,
 ) -> Result<Prepared<'a>, PrepError> {
+    prepare_fragment_keyed(m, trips, cube_noseam, 0, a)
+}
+
+/// [`prepare_fragment_with`] with the outputs of the render targets in
+/// `rt_drop` (bit n: RT n) left out, as if the shader never wrote them: the
+/// draw has no attachment slot there and ES 3.0 4.2.1 drops such a write
+/// (Mesa's `fs_key->cbufs`, nir_to_vir.c `vir_emit_tlb_color_write`). The
+/// RT leaves `rt_mask`, so select writes nothing for it, and `compact`
+/// removes the code only that output needed. With 0 it is
+/// [`prepare_fragment_with`].
+pub fn prepare_fragment_keyed<'a>(
+    m: &Module<'_>,
+    trips: &[Trip],
+    cube_noseam: u32,
+    rt_drop: u8,
+    a: &Arena<'a>,
+) -> Result<Prepared<'a>, PrepError> {
     if m.stage != SHC_STAGE_FRAGMENT {
         return Err(PrepError::WrongStage);
     }
     let mut w = walk(m, trips, cube_noseam, a)?;
+    for (rt, lanes) in w.color.iter_mut().enumerate() {
+        if rt_drop & (1 << rt) != 0 {
+            *lanes = [None; 4];
+        }
+    }
     /* A shader that writes no colour at all (legal GLSL: a depth pre-pass)
      * writes only the pass-through Z (select.rs, emit_frag_end, nir_to_vir.c:
      * 2113-2129). A lane of gl_FragColor never written is undefined: 0. */
@@ -2816,6 +2838,7 @@ pub fn prepare_fragment_with<'a>(
             rt_int |= 1 << rt;
         }
     }
+    rt_int &= !rt_drop;
     Ok(Prepared {
         stage: SHC_STAGE_FRAGMENT,
         ops,
