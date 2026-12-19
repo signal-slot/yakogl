@@ -1152,8 +1152,26 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
          * (deqp_fcr4_vec2_mat2_mul_lp's `v_coords * v_mat2`: the matrix's
          * load at index 0x0 and its two conversions, then `v_coords` at
          * 0x10, though the product reads `v_coords` first) */
+        /* an unrolled loop's array element stands at its first reader
+         * ([`unrolled_element`]) */
+        let first_reader = || {
+            let reads = |s: u8| match pr.nodes[s as usize] {
+                P::Leaf(Leaf::Pack { x, y }) => [x, y]
+                    .iter()
+                    .any(|&h| leaf_lanes(&pr.nodes[h as usize]).iter().flatten().any(|&(j, _)| j as usize == k)),
+                n => leaf_lanes(&n).iter().flatten().any(|&(j, _)| j as usize == k),
+            };
+            (0..pr.n)
+                .filter(|&i| {
+                    live[i] && matches!(pr.nodes[i], P::Op(a, s) if s[..a.arity().min(3)].iter().any(|&s| reads(s)))
+                })
+                .map(|i| pr.place[i].0)
+                .min()
+        };
         events[ne] = if matrix_slot(f, v.location) {
             (0, (v.offset / 16).min(255) as u8, LOAD, k as u8)
+        } else if let Some(at) = first_reader().filter(|&at| at > v.key() && unrolled_element(f, k)) {
+            (at, 0, LOAD, k as u8)
         } else {
             (v.key(), 0, LOAD, k as u8)
         };
