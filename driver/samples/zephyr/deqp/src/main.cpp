@@ -235,6 +235,19 @@ extern "C" int pvr_debug_set_draw_targets(int n);
 extern "C" int gc_debug_set_draw_targets(int n);
 #endif
 
+/*
+ * The lane-z level of this boot and the knob mode the cases run under
+ * (Kconfig DEQP_MP2_LANE_Z_LEVEL, DEQP_MP2_LANE_Z_MODE; the STM32MP257F-DK,
+ * docs/notes/stm32mp257f-dk-lane-z.md): src/mp2_lane_z.c prints "deqp:
+ * lane-z level=..." and "deqp: lane-z mode=...". Without the level line a
+ * non-zero mode is set here alone.
+ */
+#if defined(CONFIG_DEQP_MP2_LANE_Z_LEVEL)
+extern "C" void deqp_mp2_lane_z(void);
+#elif defined(CONFIG_DEQP_MP2_LANE_Z_MODE) && CONFIG_DEQP_MP2_LANE_Z_MODE != 0
+extern "C" int gc_debug_set_lane_z_literals(int mode);
+#endif
+
 extern "C" int main(void)
 {
 #if defined(CONFIG_GC_COMMON_RESULT_SNVS) || defined(CONFIG_DEQP_CASE_SLOT)
@@ -271,6 +284,13 @@ extern "C" int main(void)
     echo_case_filter(argv[1] + sizeof("--deqp-case=") - 1);
 #else
     echo_case_filter(CONFIG_DEQP_CASE);
+#endif
+#if defined(CONFIG_DEQP_MP2_LANE_Z_LEVEL)
+    /* before the first context of the cases: the boot's level, then the mode */
+    deqp_mp2_lane_z();
+#elif defined(CONFIG_DEQP_MP2_LANE_Z_MODE) && CONFIG_DEQP_MP2_LANE_Z_MODE != 0
+    printk("deqp: lane-z mode=%d was=%d\n", CONFIG_DEQP_MP2_LANE_Z_MODE,
+           gc_debug_set_lane_z_literals(CONFIG_DEQP_MP2_LANE_Z_MODE));
 #endif
 #ifdef CONFIG_YAKOGL_GPU_POWERVR
     /* the A/B switches: -1 leaves the library's default, and says so */
