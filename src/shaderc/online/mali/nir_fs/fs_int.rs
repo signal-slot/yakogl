@@ -17,6 +17,25 @@ impl<'s> Fs<'s> {
             let Val::Lane(n, 0) = v else { return false };
             match f.nir.nodes[n as usize] {
                 NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. } => true,
+                /* an fp32 compare of varying lanes as loaded, constants
+                 * and an int uniform's float (the late rule's compare of
+                 * a load, [`Fs::varying_cmp16`]; a `vec != vec` of them
+                 * lane by lane): its mask is 32 bits as an integer
+                 * compare's (`FCMP_OR.f32.ne.m1`, the chain folded into
+                 * the compares' third source; fragment_ops.interaction.
+                 * basic_shader.36, .43). A side widened from an fp16
+                 * operation has no reference */
+                NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 32, width: 1, src: [a, b, _] } => {
+                    let raw = |v: Val| match v {
+                        Val::Const(_) => true,
+                        _ => match f.alu_of(v) {
+                            None => f.input_lane(v).is_some(),
+                            Some((Alu::I2f, [w, ..])) => f.int_word(w),
+                            _ => false,
+                        },
+                    };
+                    raw(a) && raw(b)
+                }
                 NirNode { kind: Kind::Alu(Alu::Ior | Alu::Iand), bits: 32, width: 1, src: [a, b, _] } => {
                     depth < 8 && chain(f, a, depth + 1) && chain(f, b, depth + 1)
                 }
