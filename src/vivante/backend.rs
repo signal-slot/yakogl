@@ -3187,6 +3187,62 @@ pub fn emit_context_init(c: &mut GcCmd) {
     c.state_multi(nfe_generic_attrib_config0(0), &zero);
 }
 
+/// Under lane-z knob mode 7 on the ST row (`knobs_lane_z::flop_reset`,
+/// plan #548's flop-reset-knob): take the PPU flop-reset job's three buffers
+/// from `alloc` (the frame arena in [`frame_open`], each
+/// `flop_reset::BUFFER_ALIGN`-aligned, about 1 KiB), write the input image
+/// and the four instructions into them, and return the job's command words
+/// (galcore's encoding, `flop_reset::PPU_ENCODING_GALCORE`), which
+/// [`emit_frame_start`] puts in front of the context init. `Ok(None)` under
+/// every other mode and row, without calling `alloc`; `Err(())` when the
+/// knob asks for the job and `alloc` has no room. Public for
+/// tests/vivante_flop_reset_knob.rs.
+#[allow(clippy::result_unit_err)]
+pub fn flop_reset_prelude(
+    mut alloc: impl FnMut(usize, usize) -> Option<(*mut u8, u64)>,
+) -> Result<Option<[u32; yakogl_core::gpu::vivante::flop_reset::COMMAND_WORDS]>, ()> {
+    use yakogl_core::gpu::vivante::flop_reset;
+    if !super::knobs_lane_z::flop_reset() {
+        return Ok(None);
+    }
+    let a = flop_reset::BUFFER_ALIGN;
+    let (input_cpu, input) = alloc(flop_reset::INPUT_BYTES, a).ok_or(())?;
+    let (_, output) = alloc(flop_reset::OUTPUT_BYTES, a).ok_or(())?;
+    let (shader_cpu, shader) = alloc(flop_reset::SHADER_BYTES, a).ok_or(())?;
+    let job = flop_reset::flop_reset_job(
+        flop_reset::FlopResetBuffers { input: input as u32, output: output as u32, shader: shader as u32 },
+        flop_reset::PPU_ENCODING_GALCORE,
+    );
+    // SAFETY: `alloc` handed out INPUT_BYTES at `input_cpu` and SHADER_BYTES
+    // at `shader_cpu`, each 64-byte aligned (so u32-aligned) and not
+    // overlapping; INPUT_IMAGE is INPUT_BYTES / 4 words and the instructions
+    // SHADER_BYTES / 4. galcore leaves the output unwritten; so does this.
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            flop_reset::INPUT_IMAGE.as_ptr(),
+            input_cpu as *mut u32,
+            flop_reset::INPUT_IMAGE.len(),
+        );
+        core::ptr::copy_nonoverlapping(job.instructions.as_ptr(), shader_cpu as *mut u32, job.instructions.len());
+    }
+    Ok(Some(job.commands))
+}
+
+/// The words a frame's stream opens with: the `prelude`
+/// ([`flop_reset_prelude`]'s job, only under lane-z knob mode 7 on the ST
+/// row), then [`emit_context_init`], which writes `GL_PIPE_SELECT` 3D and
+/// `GL_API_MODE` OPENGL first and so takes the GPU back from the job's
+/// OpenCL mode. With no prelude this is the context init alone, as before
+/// the mode existed. Public for tests/vivante_flop_reset_knob.rs.
+pub fn emit_frame_start(c: &mut GcCmd, prelude: Option<&[u32]>) {
+    if let Some(words) = prelude {
+        for &w in words {
+            c.word(w);
+        }
+    }
+    emit_context_init(c);
+}
+
 /* ---- frames ------------------------------------------------------------- */
 
 fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
@@ -3220,7 +3276,12 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
     oq().on = 0; /* a new stream: nothing armed */
     /* ...and no state group known: the first draw writes every one */
     dedup::invalidate();
-    emit_context_init(&mut f.w);
+    /* lane-z knob mode 7 on the ST row: the PPU flop-reset job first, its
+     * buffers in this frame's arena (flushed with it at the submit) */
+    let Ok(prelude) = flop_reset_prelude(|bytes, align| f.arena_alloc(bytes, align)) else {
+        return -1;
+    };
+    emit_frame_start(&mut f.w, prelude.as_ref().map(|p| &p[..]));
     g.recording = true;
     frame_open_to_osal(true);
     g.target_gpu = target_gpu;
