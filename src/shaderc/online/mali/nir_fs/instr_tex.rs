@@ -489,6 +489,12 @@ pub(super) fn instr_tex(
 ///   _pairhalf). Each lane is `F16_TO_F32`'d at the look-up, a constant z
 ///   rounded to fp16 first ([`cube_lane`]).
 ///
+/// - arith: x and y fp16 trees, z one too, an fp32 sum or product of two
+///   raw varying lanes, a constant or a uniform's lane: x and y one pair,
+///   z alone (deqp_texlook_rnd_cube92, _cube117, deqp_texcube_arith_*).
+/// - wide: fp32 sums and products of raw lanes, constants and
+///   `float(int(v))` ([`cube_wide_lane`]; deqp_texcube_arith_allf11).
+///
 /// Measured otherwise, and so refused:
 /// - a raw constant fp16 does not hold (`vec3(a2, 0.1)`,
 ///   fstex_cubeno_texcoord_rawtenth): Mesa rounds it to fp16 and reads the
@@ -576,10 +582,11 @@ pub(super) fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir:
      * (deqp_fmaloc_tc_cube_const's `CUBEFACE1 r0, 0x0, 0x0, 0x0`,
      * deqp_texcoord_rnd_swizzle_const's `CUBEFACE1 r0, u2.w0, 0x3F800000,
      * 0x3F800000` of -3.0, deqp_texcoord_rnd_add_const's `IADD_IMM.i32`
-     * constant; plan #387 mali-train-5c, step TC-TC2). At the implicit
-     * level only: with a bias no reference draws it. A uniform's lane
-     * among them has no reference (Mesa would widen its fp16 half) */
-    let words = implicit && dir.iter().all(|&v| matches!(v, Val::Const(_)));
+     * constant; plan #387 mali-train-5c, step TC-TC2), at either level
+     * (deqp_tc5_rnd_20's bias `float(b)`: the bias's load after the cube
+     * rows). A uniform's lane among them has no reference (Mesa would
+     * widen its fp16 half) */
+    let words = dir.iter().all(|&v| matches!(v, Val::Const(_)));
     /* lanes that are each a value of its own at fp32 ([`cube_scalar_lane`]:
      * an int uniform's float, `float(int(v))` of a varying's lane, a
      * mediump uniform's lane widened, beside raw varying lanes and
@@ -599,7 +606,31 @@ pub(super) fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir:
                 ScalarLane::Input(loc, _) | ScalarLane::Trunc(loc, _) => whole_read(loc),
                 _ => true,
             }));
-    raw || pair || words || face || difference || scalar
+    /* fp32 sums and products of raw lanes beside such lanes
+     * ([`cube_wide_lane`]; an int uniform's float as a leaf too, which
+     * the selection refuses) */
+    let wide = dir.iter().any(|&v| cube_wide_lane(f, v, true))
+        && dir.iter().all(|&v| {
+            cube_wide_lane(f, v, true)
+                || matches!(
+                    cube_scalar_lane(f, v),
+                    Some(ScalarLane::Const | ScalarLane::Input(..) | ScalarLane::Trunc(..) | ScalarLane::Int(_))
+                )
+        });
+    /* fp16 vector arithmetic: x and y fp16 trees, z one too, an fp32
+     * operation of two raw lanes ([`bias_pair`]'s form), a constant or a
+     * uniform's lane. Mesa vectorises x and y as one pair and z alone, each
+     * widened at the look-up (`f2f32`), z on the loads' words where its
+     * operands are both conversions of them (deqp_texlook_rnd_cube92,
+     * _cube117, deqp_texcube_arith_51, _111, _129, deqp_tc5_rnd_126,
+     * deqp_texcoord_rnd_bias_const; the selection's `CubeDir::PairWide`) */
+    let fp16 = |v: Val| matches!(v, Val::Lane(n, _) if f.nir.nodes[n as usize].bits == 16);
+    let arith = dir[..2].iter().all(|&v| f.alu_of(v).is_some() && fp16(v) && tree(f, v, false, &leaf))
+        && ((f.alu_of(dir[2]).is_some() && fp16(dir[2]) && tree(f, dir[2], false, &leaf))
+            || bias_pair(f, dir[2]).is_some()
+            || matches!(dir[2], Val::Const(_))
+            || uniform(dir[2]));
+    raw || pair || words || face || difference || scalar || wide || arith
 }
 
 /// A mediump cube direction that is `a - b` of two `vec3` varyings, the
@@ -740,6 +771,15 @@ pub(super) fn bias_lane(f: &Fs<'_>, v: Val) -> Option<(u8, u8)> {
 /// 0.75`: `FADD.v2f16`, `F16_TO_F32`), whose forms the selection checks as
 /// a cube direction's lane ([`cube_lane`]). Anything else: `TexKind`.
 pub(super) fn bias_taken(f: &Fs<'_>, v: Val) -> Result<Val, MaliError> {
+    /* `b - b`: NIR's inexact `fadd(a, fneg(a))` is 0.0
+     * (nir_opt_algebraic.py), so Mesa's look-up has no bias word
+     * (deqp_texlook_rnd_cube92's `b - b`: `.computed`) */
+    let cancels = |a: Val, b: Val| matches!(f.alu_of(b), Some((Alu::Fneg, [x, ..])) if x == a);
+    if let Some((Alu::Fadd, [a, b, _])) = f.alu_of(v) {
+        if cancels(a, b) || cancels(b, a) {
+            return Ok(Val::Undef);
+        }
+    }
     match v {
         Val::Const(0) => Ok(Val::Undef),
         Val::Const(_) => Ok(v),
