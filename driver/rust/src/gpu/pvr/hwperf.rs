@@ -562,6 +562,19 @@ pub struct Task {
     /// (`CR_TIMER`), joined through `ext_job_ref` ([`Join`]); `None` when
     /// there was no join, the ref was 0, or the post time was gone.
     pub post: Option<u64>,
+    /// The GL context that submitted the task's kick, joined like `post`
+    /// (the kick's `PvrRenderKick::ctx`, kept in the render's post ring);
+    /// `None` when the join has no entry for the kick, `Some(0)` when the
+    /// kick named no context.
+    ///
+    /// Not the packet's `ui32DMContext`: the driver builds one firmware
+    /// render context for the whole process (`render::ctx_init`, called once
+    /// from driver/src/pvr_render.c), so every GL context's kicks carry the
+    /// same value. Not `ui32WorkTarget` either: it names an HWRT dataset,
+    /// picked by the target's size and samples (`render::hwrt_get`), so two
+    /// contexts drawing targets of one size share it, and one context's
+    /// frames move between the members of its pair.
+    pub ctx: Option<u32>,
     /// The stamp of the previous task's finish on the same lane, if any.
     pub prev_finish: Option<u64>,
     /// The firmware's failed fence checks for this kick before it started:
@@ -582,6 +595,7 @@ const EMPTY_TASK: Task = Task {
     finish: 0,
     bg: None,
     post: None,
+    ctx: None,
     prev_finish: None,
     ufo_fail: 0,
 };
@@ -624,21 +638,30 @@ impl ClockPair {
     }
 }
 
-/// How [`summarize_with`] finds a kick's post time: the clock pair and a
-/// lookup from a kick's `seq` (the packets' `ext_job_ref`) to its post time
-/// as a CPU counter value (`kick_times::PostRing::get`).
+/// What the join knows of one kick (`kick_times::PostSlot`): its post time
+/// as a CPU counter value and the GL context that submitted it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Posted {
+    pub cpu: u64,
+    pub ctx: u32,
+}
+
+/// How [`summarize_with`] finds a kick's post time and GL context: the clock
+/// pair and a lookup from a kick's `seq` (the packets' `ext_job_ref`) to what
+/// was recorded when it was posted (`kick_times::PostRing::slot`).
 #[derive(Clone, Copy)]
 pub struct Join<'a> {
     pub clock: ClockPair,
-    pub posted: &'a dyn Fn(u32) -> Option<u64>,
+    pub posted: &'a dyn Fn(u32) -> Option<Posted>,
 }
 
 impl Join<'_> {
-    fn post_cr(&self, ext: u32) -> Option<u64> {
+    /// The kick of `ext`, or `None` for ref 0 or a kick the lookup lacks.
+    fn lookup(&self, ext: u32) -> Option<Posted> {
         if ext == 0 {
             return None;
         }
-        self.clock.cpu_to_cr((self.posted)(ext)?)
+        (self.posted)(ext)
     }
 }
 
@@ -850,6 +873,7 @@ struct Open {
     ts: u64,
     bg: Option<u64>,
     post: Option<u64>,
+    ctx: Option<u32>,
     ufo_fail: u32,
 }
 
@@ -947,6 +971,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                 };
                 let q = &mut open[lane.idx()];
                 if start {
+                    let posted = join.and_then(|j| Some((j, j.lookup(h.ext_job_ref)?)));
                     match q.iter_mut().find(|e| e.is_none()) {
                         Some(slot) => {
                             *slot = Some(Open {
@@ -955,7 +980,8 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                                 wt: h.work_target,
                                 ts: p.hdr.ts,
                                 bg: last_bg,
-                                post: join.and_then(|j| j.post_cr(h.ext_job_ref)),
+                                post: posted.and_then(|(j, p)| j.clock.cpu_to_cr(p.cpu)),
+                                ctx: posted.map(|(_, p)| p.ctx),
                                 ufo_fail: ufo.take(lane, h.ext_job_ref),
                             })
                         }
@@ -979,6 +1005,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                         finish: p.hdr.ts,
                         bg: o.bg,
                         post: o.post,
+                        ctx: o.ctx,
                         prev_finish: prev_finish[lane.idx()],
                         ufo_fail: o.ufo_fail,
                     };
@@ -1227,13 +1254,17 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
 /// window's first stamp `base` ([`Summary::first_ts`]), in ns: the firmware's
 /// clock only. `ufo_fail=N` ([`Task::ufo_fail`]) follows when the drain read
 /// at least one UFO packet (`ufo`), and is left out when the firmware sent
-/// none, so a count of 0 means checked and never failed. New fields go at
-/// the end, so older readers keep working.
+/// none, so a count of 0 means checked and never failed. `ctx=0xN` follows
+/// when the line comes from a join (`join`, always so in [`drain_log_with`]):
+/// the GL context that submitted the kick ([`Task::ctx`]), `0x0` for a kick
+/// that named none, `none` when the post ring has no entry for it. New
+/// fields go at the end, so older readers keep working.
 struct KickLine<'a> {
     t: &'a Task,
     hz: u64,
     base: u64,
     ufo: bool,
+    join: bool,
 }
 
 impl core::fmt::Display for KickLine<'_> {
@@ -1265,6 +1296,12 @@ impl core::fmt::Display for KickLine<'_> {
         )?;
         if self.ufo {
             write!(f, " ufo_fail={}", t.ufo_fail)?;
+        }
+        if self.join {
+            match t.ctx {
+                Some(c) => write!(f, " ctx=0x{c:x}"),
+                None => f.write_str(" ctx=none"),
+            }?;
         }
         Ok(())
     }
@@ -1362,7 +1399,7 @@ pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>)
         );
         let base = s.first_ts.unwrap_or(0);
         for t in tasks.iter().take(s.tasks.min(KICK_LINES as u32) as usize) {
-            crate::km_log!(k, Inf, "{}", KickLine { t, hz, base, ufo: s.ufo > 0 });
+            crate::km_log!(k, Inf, "{}", KickLine { t, hz, base, ufo: s.ufo > 0, join: true });
         }
     }
     d.widx.min(i32::MAX as u32) as i32
@@ -1389,6 +1426,12 @@ pub unsafe extern "C" fn yd_pvr_hwperf_drain(k: *mut YdPvrKm, from: u32, core_cl
     drain_log(unsafe { super::km::km(k) }, from, core_clock_hz)
 }
 
+/// The join's lookup over a render's post ring: kick `seq`'s post time and GL
+/// context, as recorded by `kick_times::post_recorded`.
+fn ring_posted(r: &super::render::YdPvrRender, seq: u32) -> Option<Posted> {
+    r.post_ring.slot(seq).map(|e| Posted { cpu: e.t, ctx: e.ctx })
+}
+
 /// # Safety
 /// `k` as [`yd_pvr_hwperf_drain`]; `r` the render service's state
 /// (driver/src/pvr_render.c), not in use by a submit for the call.
@@ -1405,7 +1448,7 @@ pub unsafe extern "C" fn yd_pvr_hwperf_drain_join(
     // SAFETY: the caller's contract.
     let (k, r) = unsafe { (super::km::km(k), &*r) };
     let clock = ClockPair { cpu: cpu_count, cpu_hz, cr: cr_timer, core_hz: core_clock_hz };
-    let posted = |seq: u32| r.post_ring.get(seq);
+    let posted = |seq: u32| ring_posted(r, seq);
     drain_log_with(k, from, core_clock_hz, Some(&Join { clock, posted: &posted }))
 }
 
@@ -1522,6 +1565,7 @@ mod tests {
             finish: 0,
             bg: None,
             post: None,
+            ctx: None,
             prev_finish: None,
             ufo_fail: 0,
         }; 8];
@@ -1572,7 +1616,12 @@ mod tests {
     /// core clock 256 MHz makes one CR tick one CPU microsecond.
     const CLK: ClockPair = ClockPair { cpu: 5000, cpu_hz: 1_000_000, cr: 0, core_hz: 256_000_000 };
 
+    /// [`run_posted`] with every kick of GL context 0 (none named).
     fn run(b: &Buf, post: &dyn Fn(u32) -> Option<u64>) -> (Summary, Vec<Task>) {
+        run_posted(b, &|seq| post(seq).map(|cpu| Posted { cpu, ctx: 0 }))
+    }
+
+    fn run_posted(b: &Buf, posted: &dyn Fn(u32) -> Option<Posted>) -> (Summary, Vec<Task>) {
         let mut tasks = vec![
             Task {
                 lane: Lane::Ta,
@@ -1583,12 +1632,13 @@ mod tests {
                 finish: 0,
                 bg: None,
                 post: None,
+                ctx: None,
                 prev_finish: None,
                 ufo_fail: 0
             };
             16
         ];
-        let j = Join { clock: CLK, posted: post };
+        let j = Join { clock: CLK, posted };
         let (s, n) = summarize_with(&b.0, &mut tasks, Some(&j));
         tasks.truncate(n);
         (s, tasks)
@@ -1603,21 +1653,26 @@ mod tests {
         let hz = CLK.core_hz.into();
         // The window starts at the first packet, kick 1's BGSTART at 1000.
         assert_eq!(s.first_ts, Some(1000));
-        let line = |i: usize| KickLine { t: &t[i], hz, base: 1000, ufo: false }.to_string();
+        let line = |i: usize| KickLine { t: &t[i], hz, base: 1000, ufo: false, join: true }.to_string();
         assert_eq!(t.len(), 6);
         assert_eq!(
             line(0),
-            "pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=40000 gpu_ns=50000 post_ns=990000 start_ns=30000 end_ns=80000"
+            "pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=40000 gpu_ns=50000 post_ns=990000 start_ns=30000 end_ns=80000 \
+             ctx=0x0"
         );
         assert_eq!(
             line(2),
             "pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=530000 gpu_ns=50000 post_ns=1500000 start_ns=1030000 \
-             end_ns=1080000"
+             end_ns=1080000 ctx=0x0"
         );
-        // No post time for kick 3: the marker, and the task falls back.
+        // No post time for kick 3: the marker, and the task falls back; nor a
+        // context.
         let l = line(4);
         assert!(l.starts_with("pvr-hwperf kick seq=3 lane=ta src=fb "), "{l}");
-        assert!(l.contains(" post_ns=none start_ns=2030000 end_ns=2080000"), "{l}");
+        assert!(l.ends_with(" post_ns=none start_ns=2030000 end_ns=2080000 ctx=none"), "{l}");
+        // A line not from a join has no ctx field.
+        let l = KickLine { t: &t[0], hz, base: 1000, ufo: false, join: false }.to_string();
+        assert!(l.ends_with(" end_ns=80000"), "{l}");
     }
 
     // ---- failed fence checks per kick (UFO CHECK_FAIL) -----------------------
@@ -1657,9 +1712,9 @@ mod tests {
         // 3 UFO packets a kick, and the four failures.
         assert_eq!((s.ufo, s.ufo_fail, s.other), (2 * 3 + 4, 4, 0));
 
-        let line = KickLine { t: &out[2], hz: 800_000_000, base: 1000, ufo: s.ufo > 0 }.to_string();
+        let line = KickLine { t: &out[2], hz: 800_000_000, base: 1000, ufo: s.ufo > 0, join: false }.to_string();
         assert!(line.ends_with(" post_ns=none start_ns=329600 end_ns=345600 ufo_fail=2"), "{line}");
-        let line = KickLine { t: &out[0], hz: 800_000_000, base: 1000, ufo: true }.to_string();
+        let line = KickLine { t: &out[0], hz: 800_000_000, base: 1000, ufo: true, join: false }.to_string();
         assert!(line.ends_with(" ufo_fail=0"), "{line}");
 
         // Added over two ranges (a wrap), the counts sum.
@@ -1676,7 +1731,7 @@ mod tests {
         let mut out = [EMPTY_TASK; 1];
         let (s, n) = summarize(&b.0, &mut out);
         assert_eq!((n, s.ufo, s.ufo_fail, out[0].ufo_fail), (1, 0, 0, 0));
-        let line = KickLine { t: &out[0], hz: 800_000_000, base: 100, ufo: s.ufo > 0 }.to_string();
+        let line = KickLine { t: &out[0], hz: 800_000_000, base: 100, ufo: s.ufo > 0, join: false }.to_string();
         assert!(line.ends_with(" start_ns=0 end_ns=64000"), "{line}");
         assert!(!line.contains("ufo_fail"), "{line}");
     }
@@ -1763,7 +1818,7 @@ mod tests {
         let mut out = [EMPTY_TASK; 2];
         let (s, n) = summarize(&b.0, &mut out);
         assert_eq!((n, s.first_ts), (2, Some(100)));
-        let l = KickLine { t: &out[1], hz: 800_000_000, base: 100, ufo: false }.to_string();
+        let l = KickLine { t: &out[1], hz: 800_000_000, base: 100, ufo: false, join: false }.to_string();
         assert!(l.ends_with(" gpu_ns=96000 post_ns=none start_ns=32000 end_ns=128000"), "{l}");
     }
 
@@ -1904,7 +1959,7 @@ mod tests {
         let n = KT_RING as u32 + 3;
         let mut ring = PostRing::default();
         for seq in 1..=n {
-            ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+            ring.record(seq, 5000 + 1000 * u64::from(seq) - 10, 0);
         }
         // Kicks 1..=3 were overwritten by 9..=11.
         assert_eq!((ring.get(1), ring.get(3)), (None, None));
@@ -1923,7 +1978,7 @@ mod tests {
 
     /// The Join `yd_pvr_hwperf_drain_join` builds, over a render's post ring.
     fn drain_run(b: &Buf, r: &super::super::render::YdPvrRender) -> (Summary, Vec<Task>) {
-        run(b, &|seq| r.post_ring.get(seq))
+        run_posted(b, &|seq| ring_posted(r, seq))
     }
 
     fn render() -> Box<super::super::render::YdPvrRender> {
@@ -1935,7 +1990,7 @@ mod tests {
     fn wire_post_ring_records_and_looks_up_by_seq() {
         let mut r = render();
         for seq in 1..=3u32 {
-            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10, 0);
         }
         assert_eq!((r.post_ring.get(1), r.post_ring.get(3)), (Some(5990), Some(7990)));
         assert_eq!(r.post_ring.get(4), None);
@@ -1951,7 +2006,7 @@ mod tests {
         const _: () = assert!(POST_RING >= 64);
         let mut r = render();
         for seq in 1..=64u32 {
-            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10, 0);
         }
         let (s, t) = drain_run(&stream(64), &r);
         assert!(!t.is_empty());
@@ -1966,7 +2021,7 @@ mod tests {
         let mut r = render();
         let n = KT_RING as u32 * 2 + 1;
         for seq in 1..=n {
-            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10, 0);
         }
         // Slot 1 now holds kick n (= 17); kicks 1 and 9 are gone, 10..=17 stay.
         assert_eq!((r.post_ring.get(1), r.post_ring.get(9)), (None, None));
@@ -1979,14 +2034,14 @@ mod tests {
     #[test]
     fn wire_ref_not_in_ring_falls_back_and_ref_zero_never_joins() {
         let mut r = render();
-        r.post_ring.record(1, 5990);
+        r.post_ring.record(1, 5990, 0);
         let mut b = Buf::new();
         kick(&mut b, 1000, 1);
         kick(&mut b, 2000, 77); // never posted through this render
         kick(&mut b, 3000, 0); // ext_job_ref 0
 
         // A post recorded for seq 0 is refused, so a ref-0 packet finds nothing.
-        r.post_ring.record(0, 1);
+        r.post_ring.record(0, 1, 0);
         assert_eq!(r.post_ring.get(0), None);
         let (s, t) = drain_run(&b, &r);
         assert_eq!(t[0].k2s(), Some(K2s::Ref(40)));
@@ -1995,6 +2050,43 @@ mod tests {
         assert_eq!((s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0], s.k2s_neg_n), (1, 2, 0));
         assert_eq!(k2s_source(0, 0), "none");
         assert_eq!(k2s_source(0, 2), "fw-bgstart");
+    }
+
+    #[test]
+    fn wire_each_task_carries_the_gl_context_of_its_own_kick() {
+        use std::string::ToString;
+        // Two GL contexts take turns, as a page drawn into a texture (1) and
+        // the window that shows it (2). Every packet names the same firmware
+        // render context and HWRT (`kick` writes 0x1000 and 0xA000): only the
+        // post ring tells the contexts apart.
+        let mut r = render();
+        for seq in 1..=4u32 {
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10, 2 - seq % 2);
+        }
+        let mut b = stream(4);
+        kick(&mut b, 5000, 5); // no post recorded: no context known
+        let (_, t) = drain_run(&b, &r);
+        let got: Vec<_> = t.iter().map(|t| (t.ext_job_ref, t.lane, t.ctx)).collect();
+        assert_eq!(
+            got,
+            [
+                (1, Lane::Ta, Some(1)),
+                (1, Lane::ThreeD, Some(1)),
+                (2, Lane::Ta, Some(2)),
+                (2, Lane::ThreeD, Some(2)),
+                (3, Lane::Ta, Some(1)),
+                (3, Lane::ThreeD, Some(1)),
+                (4, Lane::Ta, Some(2)),
+                (4, Lane::ThreeD, Some(2)),
+                (5, Lane::Ta, None),
+                (5, Lane::ThreeD, None),
+            ]
+        );
+        assert!(t.iter().all(|t| t.work_target == 0xA000));
+        let line = |i: usize| KickLine { t: &t[i], hz: 800_000_000, base: 1000, ufo: false, join: true }.to_string();
+        assert!(line(3).starts_with("pvr-hwperf kick seq=2 lane=3d "), "{}", line(3));
+        assert!(line(3).ends_with(" ctx=0x2"), "{}", line(3));
+        assert!(line(8).ends_with(" post_ns=none start_ns=1289600 end_ns=1305600 ctx=none"), "{}", line(8));
     }
 
     #[test]

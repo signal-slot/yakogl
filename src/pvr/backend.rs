@@ -11895,6 +11895,10 @@ fn flush(p: &mut Pvr) -> i32 {
     b.kick.width = b.target_w;
     b.kick.height = b.target_h;
     b.kick.samples = b.samples;
+    /* the frame is the current context's: a switch flushes the frame of the
+     * context it leaves before the new one is current (egl.rs make_current,
+     * context.rs destroy_with) */
+    b.kick.ctx = crate::gl::context::current_id();
     b.kick.geom.vdm_ctrl_stream_base = b.vdm.gpu;
     b.kick.geom.ppp_ctrl = if b.opt(PVR_BACKEND_OPT_PPP_CTRL) != 0 {
         b.opt(PVR_BACKEND_OPT_PPP_CTRL)

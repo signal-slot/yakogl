@@ -1040,6 +1040,42 @@ fn a_pvr_draw_reports_each_of_its_parts_under_its_step() {
     assert!(with_platform(|p| core::mem::take(&mut p.draw_stats)).is_empty(), "a flush outside a draw is not timed");
 }
 
+/// Each kick names the GL context current when its frame closes
+/// (`PvrRenderKick::ctx` from `gl::context::current_id`, 0 with none), so
+/// the driver's HWPerf drain can split the GPU time of an application with
+/// two contexts (a page drawn into a texture, the window that shows it).
+#[test]
+fn each_kick_names_the_gl_context_current_when_its_frame_closes() {
+    use crate::gl::context::{current_id, gl_context_create, gl_context_destroy, gl_context_set_current};
+    let rig = Rig::new();
+    let first = current_id();
+    assert_ne!(first, 0, "the rig's context is current");
+    let d = rig.draw(3);
+    let frame = || {
+        assert_eq!(draw(&d), 0);
+        assert_eq!(pvr_backend_flush(), 0);
+    };
+    frame();
+    // SAFETY: tests are serialised by the rig; no reference to a context is held.
+    let other = unsafe { gl_context_create(4, 4) };
+    assert!(!other.is_null());
+    let second = current_id();
+    frame();
+    // SAFETY: as above.
+    unsafe { gl_context_set_current(core::ptr::null_mut()) };
+    frame();
+    // SAFETY: as above; the rig's context is live until the rig drops.
+    unsafe {
+        gl_context_set_current(rig.gl.ctx());
+        gl_context_destroy(other);
+        gl_context_set_current(rig.gl.ctx());
+    }
+    frame();
+    assert_ne!(second, first);
+    let ctx: Vec<u32> = rig.kicks().iter().map(|(k, _)| k.ctx).collect();
+    assert_eq!(ctx, [first, second, 0, first]);
+}
+
 fn varying(name: &str, vtxout_off: u8) -> crate::shaderc::ShcVarying {
     let mut v = crate::shaderc::ShcVarying { components: 4, vtxout_off, ..crate::shaderc::ShcVarying::ZERO };
     for (d, s) in v.name.iter_mut().zip(name.bytes()) {

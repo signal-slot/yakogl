@@ -29,8 +29,8 @@ hwperf::ticks_to_ns). The log's own *_ns fields are checked against that clock.
 A drain given a join also prints one line a task (at most 80 a drain):
 
   pvr-hwperf kick seq=.. lane=.. src=ref|fb|none k2s_ns=.. gpu_ns=..
-      post_ns=..|none [start_ns=.. end_ns=..] [ufo_fail=..]
-                                     (post_ns, start_ns, ufo_fail: newer logs)
+      post_ns=..|none [start_ns=.. end_ns=..] [ufo_fail=..] [ctx=0x..|none]
+                                (post_ns, start_ns, ufo_fail, ctx: newer logs)
 
 and the kick lines that carry post_ns give three more tables: one row a line,
 one row a kick (seq) with post-to-post, post-to-geometry-start and
@@ -40,6 +40,15 @@ start less the finish of the task before it on the same lane in that drain,
 S(N) - E(N-1)) and ufo_fail (the firmware's failed fence checks for that
 kick), with a summary line per lane and one for ufo_fail. Kick lines without
 post_ns (an older log) are skipped.
+
+ctx is the GL context that submitted the kick (hwperf::Task::ctx; 0x0: the
+kick named none, none: the driver had no record of the kick). When a drain's
+kick lines carry it, a last table gives one row per context: the kick lines,
+the TA and 3D GPU time (other lanes in one column) and the context's busy
+time, the union of its lines' start..end (lines without start_ns and end_ns
+are left out of it). Lines without the field (an older log) form the row
+"-". Like the other kick tables it covers only the kick lines the drain
+printed.
 
 The glmark2 sample's per-frame drains (driver/samples/zephyr/glmark2,
 GM_HWPERF) are framed by
@@ -95,6 +104,7 @@ TOTALS = re.compile(r"pvr-hwperf: (from=\S.*)$")
 OFF = re.compile(r"pvr-hwperf: off\b(.*)$")
 LANE = re.compile(r"pvr-hwperf (lane=\S.*)$")
 KICK = re.compile(r"pvr-hwperf kick (seq=\S.*)$")
+CTX = re.compile(r"0x[0-9a-f]+")
 MARK = re.compile(r"pvr-hwperf-([A-Za-z0-9_.]+): (begin|end)\b")
 GM_BEGIN = re.compile(r"glmark2-hwperf: (\S+) frame (\d+): reposts \+(\d+) \(total (\d+)\): drain begin")
 GM_END = re.compile(r"glmark2-hwperf: (\S+) frame (\d+): drain end\b")
@@ -263,13 +273,18 @@ def read(lines, frames=None):
             if ufo is not None and not ufo.isdigit():
                 warns.append(f"line {no}: kick line not read (ufo_fail={ufo!r} is not a number)")
                 continue
+            ctx = f.get("ctx")
+            if ctx is not None and ctx != "none" and not CTX.fullmatch(ctx):
+                warns.append(f"line {no}: kick line not read (ctx={ctx!r} is not 0x<hex> or none)")
+                continue
             cur.setdefault("kicks", []).append(
                 {"seq": f["seq"], "lane": f.get("lane", "?"), "src": f.get("src", "?"),
                  "k2s_ns": f["k2s_ns"], "gpu_ns": f["gpu_ns"],
                  "post_ns": None if post == "none" else int(post),
                  "start_ns": None if span[0] is None else int(span[0]),
                  "end_ns": None if span[1] is None else int(span[1]),
-                 "ufo_fail": None if ufo is None else int(ufo)})
+                 "ufo_fail": None if ufo is None else int(ufo),
+                 "ctx": ctx if ctx in (None, "none") else int(ctx, 16)})
             continue
         m = LANE.search(line)
         if m:
@@ -345,6 +360,50 @@ def show_kicks(d, w):
         w(f"  note: the drain has {t} tasks, {len(kicks)} kick lines: the sum covers only those\n")
     show_per_kick(kicks, w)
     show_gaps(kicks, w)
+    if any(k["ctx"] is not None for k in kicks):
+        show_contexts(kicks, w)
+
+
+def union_ns(spans):
+    """The length of the union of (start, end) spans, in their unit."""
+    total, end = 0, None
+    for a, b in sorted(spans):
+        if end is None or a > end:
+            total += b - a
+            end = b
+        elif b > end:
+            total += b - end
+            end = b
+    return total
+
+
+def ctx_name(c):
+    """A kick line's ctx as the table prints it: 0x.., none, or - (absent)."""
+    return "-" if c is None else c if c == "none" else f"0x{c:x}"
+
+
+def show_contexts(kicks, w):
+    """One row per GL context: kick lines, TA, 3D and other GPU time, busy."""
+    by = {}
+    for k in kicks:
+        by.setdefault(k["ctx"], []).append(k)
+    order = sorted(c for c in by if isinstance(c, int)) + [c for c in ("none", None) if c in by]
+    w("  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):\n")
+    w(f"  {'ctx':>10} {'tasks':>5} {'ta_n':>5} {'ta_gpu_us':>12} {'3d_n':>5} {'3d_gpu_us':>12}"
+      f" {'other_gpu_us':>12} {'busy_us':>12}\n")
+    unspanned = 0
+    for c in order:
+        ks = by[c]
+        ta = [k["gpu_ns"] for k in ks if k["lane"] == "ta"]
+        td = [k["gpu_ns"] for k in ks if k["lane"] == "3d"]
+        other = sum(k["gpu_ns"] for k in ks if k["lane"] not in ("ta", "3d"))
+        spans = [(k["start_ns"], k["end_ns"]) for k in ks
+                 if k["start_ns"] is not None and k["end_ns"] is not None]
+        unspanned += len(ks) - len(spans)
+        w(f"  {ctx_name(c):>10} {len(ks):>5} {len(ta):>5} {ns_us(sum(ta)):>12} {len(td):>5} {ns_us(sum(td)):>12}"
+          f" {ns_us(other):>12} {ns_us(union_ns(spans)) if spans else '-':>12}\n")
+    if unspanned:
+        w(f"  note: {unspanned} kick lines have no start_ns and end_ns: busy leaves them out\n")
 
 
 def post_to_start(k):

@@ -122,6 +122,10 @@ pub struct PvrRenderKick {
     pub width: u32,
     pub height: u32,
     pub samples: u32,
+    /// The GL context that submitted the kick (0: none named), recorded with
+    /// the post time for the HWPerf drain ([`super::kick_times::PostRing`]).
+    /// The firmware never sees it.
+    pub ctx: u32,
     pub geom: PvrRenderGeomRegs,
     pub frag: PvrRenderFragRegs,
     /// The partial-render block (zero today: nothing fills or reads it).
@@ -279,6 +283,7 @@ const _: () = {
 
 const _: () = {
     assert!(size_of::<PvrRenderKick>() == 352);
+    assert!(offset_of!(PvrRenderKick, ctx) == 12);
     assert!(offset_of!(PvrRenderKick, geom) == 16);
     assert!(offset_of!(PvrRenderKick, frag) == 32);
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, pbe_word) == 80);
@@ -1784,7 +1789,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         r.fwo
     );
     kick_times::posted(k, r, seq, t_submit, mmu_ticks, mmu_synced);
-    kick_times::post_recorded(r, seq);
+    kick_times::post_recorded(r, seq, kick.ctx);
     *fence_out = seq;
     0
 }

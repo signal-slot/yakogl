@@ -5,8 +5,9 @@
 # tools/testdata/pvr-hwperf/fixture.log and compare with expected.txt there
 # (its "# SPDX-" header lines aside); read the same log from stdin; check that --core-mhz changes the
 # microseconds; check the busy line and the busy_cut warning; check the gaps
-# per kick (post-to-start, start-minus-prev-end, ufo_fail) and the glmark2
-# frame lines; and check that a log with no drain exits 1.
+# per kick (post-to-start, start-minus-prev-end, ufo_fail), the glmark2
+# frame lines and the per GL context table; and check that a log with no
+# drain exits 1.
 # usage: sh tools/pvr-hwperf/decode_selftest.sh (the gate runs it as a
 # tools row, tools/check_selftests.py)
 set -eu
@@ -182,6 +183,37 @@ if grep -q '^Q1: wait-for-previous: ' "$tmp/wait" && grep -q '^Q1: fw-held: ' "$
 else
 	echo "FAIL Q1/Q2 verdicts:"
 	cat "$tmp/wait" "$tmp/none"
+	fail=1
+fi
+
+# The GL contexts (ctx on the kick lines): one table, in the one drain whose
+# lines carry ctx, a row per context with its TA and 3D time and the union of
+# its own spans; a line without ctx is the row "-", one without a span is left
+# out of busy, and a ctx that is not 0x<hex> or none is refused.
+if [ "$(grep -c '^  per GL context' "$tmp/got")" = 1 ] &&
+	grep -q '^         0x1     4     2       48.000     2      192.000        0.000      240.000$' "$tmp/got" &&
+	grep -q '^         0x2     2     1       32.000     1       64.000        0.000       96.000$' "$tmp/got" &&
+	grep -q '^        none     1     1       16.000     0        0.000        0.000       16.000$' "$tmp/got"; then
+	echo "ok   per GL context: tasks, TA and 3D time and busy per ctx"
+else
+	echo "FAIL per GL context table"
+	fail=1
+fi
+printf '%s\n' '[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=4 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 err=None' \
+	'pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=10000 gpu_ns=50000 post_ns=0 start_ns=0 end_ns=50000 ctx=0xa' \
+	'pvr-hwperf kick seq=1 lane=3d src=ref k2s_ns=10000 gpu_ns=30000 post_ns=0 start_ns=40000 end_ns=70000 ctx=0xa' \
+	'pvr-hwperf kick seq=2 lane=tdm src=ref k2s_ns=10000 gpu_ns=20000 post_ns=0 ctx=0xa' \
+	'pvr-hwperf kick seq=3 lane=ta src=ref k2s_ns=10000 gpu_ns=50000 post_ns=0 start_ns=80000 end_ns=130000' \
+	'pvr-hwperf kick seq=4 lane=ta src=ref k2s_ns=10000 gpu_ns=50000 post_ns=0 ctx=7' >"$tmp/ctx.log"
+"$py" -I "$here/decode.py" "$tmp/ctx.log" >"$tmp/ctx"
+if grep -q '^         0xa     3     1       50.000     1       30.000       20.000       70.000$' "$tmp/ctx" &&
+	grep -q '^           -     1     1       50.000     0        0.000        0.000       50.000$' "$tmp/ctx" &&
+	grep -q '^  note: 1 kick lines have no start_ns and end_ns: busy leaves them out$' "$tmp/ctx" &&
+	grep -q "kick line not read (ctx='7' is not 0x<hex> or none)" "$tmp/ctx"; then
+	echo "ok   per GL context: other lanes, a line without ctx or span, a bad ctx"
+else
+	echo "FAIL per GL context edge cases"
+	cat "$tmp/ctx"
 	fail=1
 fi
 
