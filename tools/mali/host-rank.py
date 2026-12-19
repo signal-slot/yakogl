@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# tools/mali/host-rank.py --self-test: one refusal text counted once across its
+# spellings (fixture tools/mali/testdata/host_rank/merge). Host only.
+# gate-row: row: tools   host-rank.py --self-test (spellings of one refusal text merge into one row)
+# gate-row: run: python3 -I tools/mali/host-rank.py --self-test
 """host-rank.py - rank the Mali online compiler's refusal texts by the
 must-pass dEQP cases whose FIRST refusal on the host each text is.
 

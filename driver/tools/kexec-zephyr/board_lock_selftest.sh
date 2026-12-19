@@ -194,6 +194,15 @@
 # fake ssh. The checks here run all three, so the gate does too.
 #
 # Needs bash, flock(1), strings(1) and python3. tools/check.sh runs it ("tools   board_lock.sh: ...").
+#
+# The board lock every board runner takes (board_lock.sh), without a board:
+# a second taker refuses at once and names the holder's pid and script, and
+# nanopc-t6.sh sources it with LOCK_WAIT 0 (a jump never waits onto a later
+# session); who_remote.sh, the runner's check for remote sessions on the
+# board, leaves out the ssh command it runs in and names every other. Every
+# check line of the script must run.
+# gate-row: row: tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits
+# gate-row: run: driver/tools/kexec-zephyr/board_lock_selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 run=0

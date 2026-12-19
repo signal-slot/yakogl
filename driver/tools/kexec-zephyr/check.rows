@@ -19,20 +19,3 @@
 row: tools   board-sudo-setup.sh --dry-run runs from a clean environment
 run: env -u FAULT_RECORD_ADDR -u KO_DIR -u KEXEC_DIR BOARD_HOST=torizon@gate.invalid
   driver/tools/kexec-zephyr/board-sudo-setup.sh --dry-run
-
-# The board lock every board runner takes (board_lock.sh), without a board:
-# a second taker refuses at once and names the holder's pid and script, and
-# nanopc-t6.sh sources it with LOCK_WAIT 0 (a jump never waits onto a later
-# session); who_remote.sh, the runner's check for remote sessions on the
-# board, leaves out the ssh command it runs in and names every other. Every
-# check line of the script must run.
-row: tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits
-run: driver/tools/kexec-zephyr/board_lock_selftest.sh
-
-# The judge of a NanoPC-T6 record (t6-verdict.sh, what nanopc-t6.sh's record
-# is read with), without a board: the predicted records in testdata/ pass,
-# and each altered record (a line missing, a value off, a stop line) gets its
-# exit code, verdict line and per-line counts. About 11 s. No input key: it
-# runs every time.
-row: tools   t6-verdict.sh: the predicted records pass, each altered record is named
-run: driver/tools/kexec-zephyr/t6-verdict-test.sh

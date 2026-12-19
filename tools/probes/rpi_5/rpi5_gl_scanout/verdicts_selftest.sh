@@ -43,6 +43,11 @@
 #   usage      argument count, unreadable file -> exit 2
 # Prints "verdicts_selftest: N checks, M failed"; exit 0 when none failed.
 # `sh verdicts_selftest.sh` works too: it re-runs itself under bash.
+#
+# rpi5_gl_scanout's log reader on synthetic logs (pass, each FAIL and
+# incomplete shape, redaction, usage), offline.
+# gate-row: row: tools   rpi5_gl_scanout verdicts.sh on synthetic logs (offline)
+# gate-row: run: selftest_row tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -u
 unset LC_ALL LANGUAGE

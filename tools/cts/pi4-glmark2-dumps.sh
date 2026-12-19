@@ -74,6 +74,13 @@
 #            origin/main commit's worktree) instead of this one; the commit
 #            goes into <img-dir>/<label>.commit and the record's dump.txt.
 # --dry-run  print what build, run or ssh would execute and run nothing.
+#
+# pi4-glmark2-dumps.sh --self-test: the scene selection, the frame-dump
+# decode and the build argument's `;` escaped as `\;` (CMake drops an
+# unescaped one from a -D value; docs/notes/pi4-glmark2-pictures-by-eye.md,
+# the effect2d scenes). Host only: no board, no build.
+# gate-row: row: tools   pi4-glmark2-dumps.sh --self-test (an effect2d kernel's ; stays escaped in the build argument)
+# gate-row: run: no_board_env tools/cts/pi4-glmark2-dumps.sh --self-test
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)

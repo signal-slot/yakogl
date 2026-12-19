@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The generator's self-test. Its comparisons with hal_nxp itself are rows of
+# tools/check.sh: they need HAL_NXP_DIR, and without it they are gaps.
+# gate-row: row: tools   hal-nxp gen_regs self-test
+# gate-row: run: python3 tools/hal-nxp/gen_regs.py --self-test
 """Generate a SoC's regs.rs from hal_nxp's PERI headers.
 
     tools/hal-nxp/gen_regs.py <hal_nxp checkout> > driver/rust/src/soc/imx8mp/regs.rs

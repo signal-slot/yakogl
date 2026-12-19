@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# driver/rust/src/soc/am62p/ti_pr114866.rs: the four D-PHY / DSI facts the
+# AM62Px TRM does not state, generated from TI's Zephyr driver vendored
+# unmodified in third_party/zephyr-pr114866-2026-07-29-2473da6b (the
+# generator refuses a file whose sha256 is not the pinned one).
+# gate-row: row: gen     driver/rust am62p ti_pr114866.rs == gen_dphy_data.py on third_party
+# gate-row: run: python3 tools/ti-zephyr/gen_dphy_data.py --check
 """Generate driver/rust/src/soc/am62p/ti_pr114866.rs from TI's vendored Zephyr DSI driver.
 
     tools/ti-zephyr/gen_dphy_data.py > driver/rust/src/soc/am62p/ti_pr114866.rs

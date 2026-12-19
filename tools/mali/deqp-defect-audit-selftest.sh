@@ -7,6 +7,11 @@
 # differs, crash by panic, by signal and by a test that did not run, hang).
 #
 #   tools/mali/deqp-defect-audit-selftest.sh   prints "...: N checks passed"
+#
+# tools/mali/deqp-defect-audit.sh: the classifier of the mali_deqp defect
+# audit, on canned test outputs (no cargo).
+# gate-row: row: tools   mali deqp-defect-audit classifier self-test
+# gate-row: run: tools/mali/deqp-defect-audit-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 AUDIT=$HERE/deqp-defect-audit.sh

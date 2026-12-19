@@ -14,6 +14,15 @@
 #   - mp2z_load and mp2z_window equal the DK DTS's zephyr,sram and
 #     tools/board-stm32mp2.sh's window;
 #   - negative cases: the lint and the DTS check fail on mutated scripts.
+#
+# The STM32MP257F-DK's U-Boot one-shot (driver/tools/uboot-mp2, docs/notes/
+# stm32mp257f-dk-uboot-boot.md), without a board: the scripts and their
+# mkimage step (selftest.sh; without U-Boot's mkimage on PATH it counts the
+# comparison as skipped, MP2_REQUIRE_MKIMAGE=1 fails it), and the runner
+# (oneshot.sh) through oneshot_selftest.sh with its tools stubbed. No input
+# key: each runs on synthetic input every time.
+# gate-row: row: tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step
+# gate-row: run: driver/tools/uboot-mp2/selftest.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

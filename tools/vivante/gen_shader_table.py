@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The shader-table generator's two guards, both of which exist because the
+# table it writes SHIPS. One: a directory under tools/shaders/ it was never
+# told about is a failure rather than rows nobody reviewed -- cts-runner's
+# 13 GPU-hanging wedge probes lived there, and a regeneration would have
+# shipped them. Two: the row comparison the rebuild refusal rests on,
+# exercised against the committed table so that a parser which has drifted
+# from the emitted shape fails here rather than reporting "nothing changed".
+# gate-row: row: tools   shader-table generator guards
+# gate-row: run: python3 tools/vivante/gen_shader_table.py --self-test
 """gen_shader_table.py - the offline shader table for the Vivante GC7000 backend.
 
 Runs glsl2vivante.py's translation + etna_shc over every shader under

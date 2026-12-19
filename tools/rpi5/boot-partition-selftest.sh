@@ -5,6 +5,13 @@
 # the config.txt lines, the one-shot rule (the test image only under
 # [tryboot], autoboot.txt's default the normal partition), the file list,
 # the sha256 pin, the refusals.
+#
+# The Pi 5 boot partition built from the repository (docs/standalone-boot.md,
+# "Raspberry Pi 5"): config.txt lines, the file list, the sha256 pin and the
+# refusals, on a stub firmware set, offline.
+# the same function (boot-config.sh): its tryboot lines are compared too.
+# gate-row: row: tools   rpi5 boot-partition.sh (config.txt, file list, pin, refusals; offline)
+# gate-row: run: selftest_row tools/rpi5/boot-partition-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../selftest_checks.sh"

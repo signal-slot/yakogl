@@ -4,6 +4,11 @@
 #
 # Self-test of tools/env/gate_prune.sh: a fake target tree under $TMPDIR, every
 # mode and every refusal. It deletes only inside that tree.
+#
+# gate_prune.sh on a fake target tree: every mode, both cargo build-dir
+# layouts (<profile>/deps and <profile>/build/<pkg>/<hash>/out), refusals.
+# gate-row: row: tools   gate_prune.sh (modes, old and new build-dir layout, refusals; fake tree)
+# gate-row: run: bash tools/env/gate_prune_selftest.sh
 
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)

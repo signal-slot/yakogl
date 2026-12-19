@@ -1,7 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-#
-# The generator's self-test. Its comparisons with hal_nxp itself are rows of
-# tools/check.sh: they need HAL_NXP_DIR, and without it they are gaps.
-row: tools   hal-nxp gen_regs self-test
-run: python3 tools/hal-nxp/gen_regs.py --self-test

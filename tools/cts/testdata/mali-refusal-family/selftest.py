@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# mali-refusal-family.py: each case of an OK3572 gles2 slice with the MaliError
+# family of its refusal, on a made-up slice (banner, probes, a cut message, a
+# link refusal, a result line split by the watchdog line).
+# gate-row: row: tools   mali-refusal-family selftest (refusal family per case, probes apart)
+# gate-row: run: python3 -I tools/cts/testdata/mali-refusal-family/selftest.py
 """Selftest of mali-refusal-family.py on a small made-up slice (no board data).
 
     python3 -I tools/cts/testdata/mali-refusal-family/selftest.py
