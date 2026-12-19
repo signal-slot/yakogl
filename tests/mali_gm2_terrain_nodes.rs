@@ -85,16 +85,19 @@ fn a_walk_past_2048_nodes_is_still_refused_as_too_many_values() {
     mali_ref::assert_refused(VS, &chain(200, |k| format!("floor(v * {k}) - v * x")), TOO_MANY);
 }
 
-/// terrain fs `1637` of the corpus walks to its end inside the table and
-/// meets the next rule: the pair graph's operand match refuses the pair of
-/// `fmax(K - dot(v, v), 0.0)` lanes (two `Fclamp(ZERO_INF)` lanes of two
-/// `fadd` lanes, `nir_fs/vectorise.rs`'s last operand arm) as
-/// `ColourForm`, rule 4 of the note's 5.3 (terrain-1637-fsat). The
+/// terrain fs `1637` of the corpus walks to its end inside the table and,
+/// past `max(0.6 - dot(x0, x0), 0.0)`'s pairs (rule 4 of the note's 5.3,
+/// tests/mali_gm2_terrain_fsat.rs), meets the next form: the pair of
+/// `coord = vec3(vUv.x, uvScale.y - vUv.y, -time)`'s first two lanes, a
+/// varying's lane beside a uniform minus a varying's lane, as the operand
+/// of `snoise`'s `v - i` (`nir_fs/vectorise.rs`'s varying-leaf arms), is
+/// refused as `ColourForm`; `vec2 c = vec2(x.x, u.y - x.y); gl_FragColor
+/// = vec4(c * c, 0.0, 1.0);` is the same refusal. The
 /// corpus is GPL-3.0 text, never committed (`tests/mali_glmark2_corpus.rs`
 /// says how to make it); with none at `GLMARK2_CORPUS` or
 /// `build/glmark2-host/shaders` the test prints a SKIP line and returns.
 #[test]
-fn terrain_1637_walks_past_the_node_table_to_the_fmax_pair() {
+fn terrain_1637_walks_past_the_fmax_pair_to_the_coord_pair() {
     let _one = one_at_a_time();
     let dir = std::env::var_os("GLMARK2_CORPUS")
         .map(std::path::PathBuf::from)
@@ -108,7 +111,7 @@ fn terrain_1637_walks_past_the_node_table_to_the_fmax_pair() {
     };
     let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
         println!(
-            "SKIP terrain_1637_walks_past_the_node_table_to_the_fmax_pair: no glmark2 corpus at {}",
+            "SKIP terrain_1637_walks_past_the_fmax_pair_to_the_coord_pair: no glmark2 corpus at {}",
             dir.display()
         );
         return;

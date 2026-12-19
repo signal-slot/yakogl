@@ -386,6 +386,20 @@ pub(super) fn vectorise(
             let y = lane_tree(f, pr, b, pair, ubo)?;
             P::Leaf(Leaf::Pack { x, y })
         }
+        /* two sums of squares (`dot(v, v)`) two scalar IR instructions
+         * made, under the `fsat` of `K - dot(v, v)` (docs/notes/
+         * mali-fs-arith.md 5.3 rule 4): `nir_opt_vectorize` pairs their
+         * products ([`mates`]) and not the `ffma`s, whose addends differ,
+         * so each lane is its own chain and the pair their `vec2`
+         * (gm2_terrarith_6: `FMA.v2f16 r3, r0.h00, r0.h00, r2.h00` and
+         * `FMA.v2f16 r5, r0.h11, r0.h11, r4.h00`, then `MKVEC.v2i16 r3,
+         * r3^.h0, r5^.h0`) */
+        _ if square_sums(f, pr, a, b) => {
+            pr.hint = None;
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
         /* a constant, then an `if`'s select of two constants on a computed
          * fp16 compare, as a word of the colour (the colour written in both
          * arms, whose equal lanes the output's per-lane stores fold): the
@@ -1434,4 +1448,23 @@ fn exp2_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, place: (u32, u8)) -> Result<u8,
     let (k, c) = index(f, loc, i)?;
     let raw = lone_node(pr, P::Leaf(Leaf::RawLane { k, c }), place)?;
     lone_node(pr, P::Op(Alu::Fexp2, [raw, 0, 0]), place)
+}
+
+/// Lanes `a` and `b` are two `dot(v, v)` chains of two scalar IR
+/// instructions ([`super::instr_float::non_negative`]), neither a lane of
+/// a vector operation (a `dot` of three or four lanes is one instruction's
+/// chain, [`dot_chain`]) nor paired by [`mates`].
+fn square_sums(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
+    let lone = |v: Val| {
+        matches!(v, Val::Lane(n, 0) if f.nir.nodes[n as usize].bits == 16
+            && (!f.is_vector_node(n) || dot_chain(f, n))
+            && pr.mate.get(n as usize).copied().flatten().is_none())
+    };
+    matches!((a, b), (Val::Lane(m, 0), Val::Lane(n, 0)) if f.origin[m as usize] != f.origin[n as usize])
+        && matches!(f.alu_of(a), Some((Alu::Ffma, _)))
+        && matches!(f.alu_of(b), Some((Alu::Ffma, _)))
+        && lone(a)
+        && lone(b)
+        && super::instr_float::non_negative(f, a, 4)
+        && super::instr_float::non_negative(f, b, 4)
 }
