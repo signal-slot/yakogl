@@ -105,6 +105,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* an input declared mediump or lowp, at 32 bits (an input is
              * never 16-bit storage, :1022-1060) */
             Some(&Op::LoadInput { slot, .. }) if m.inputs.iter().any(|d| d.slot() == slot && low(d.precision)) => true,
+            /* gl_FragCoord, gl_PointCoord: mediump system values (sysvals.rs) */
+            Some(&Op::LoadInput { slot, .. }) if super::sysvals::is_mediump_sysval(slot) => true,
             _ => self.medium(v),
         }
     }

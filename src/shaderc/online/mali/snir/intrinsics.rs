@@ -262,6 +262,7 @@ pub enum NirIntrinsic {
     LoadInterpolatedInput,
     LoadNoperspectiveVaryingsPan,
     LoadPixelCoord,
+    LoadPointCoord,
     LoadReg,
     LoadSampleId,
     LoadScratch,
@@ -303,7 +304,7 @@ pub struct NirIntrinsicInfo {
     pub sysval: bool,
 }
 
-pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 48] = [
+pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 49] = [
     NirIntrinsicInfo { name: "atest_pan", src_components: &[1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_pan", src_components: &[1, 1, 4], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::IoSemantics, 0), (NirIndex::SrcType, 2)], num_index_slots: 3, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_return_pan", src_components: &[], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
@@ -333,6 +334,7 @@ pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 48] = [
     NirIntrinsicInfo { name: "load_interpolated_input", src_components: &[2, 1], has_dest: true, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::Base, 0), (NirIndex::Component, 1), (NirIndex::DestType, 2), (NirIndex::IoSemantics, 3)], num_index_slots: 5, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "load_noperspective_varyings_pan", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_pixel_coord", src_components: &[], has_dest: true, dest_components: 2, dest_bit_sizes: 16, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
+    NirIntrinsicInfo { name: "load_point_coord", src_components: &[], has_dest: true, dest_components: 2, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_reg", src_components: &[1], has_dest: true, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::Base, 0), (NirIndex::LegacyFabs, 1), (NirIndex::LegacyFneg, 2)], num_index_slots: 3, flags: 1, sysval: false },
     NirIntrinsicInfo { name: "load_sample_id", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_scratch", src_components: &[1], has_dest: true, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::Access, 0), (NirIndex::AlignMul, 1), (NirIndex::AlignOffset, 2)], num_index_slots: 3, flags: 1, sysval: false },

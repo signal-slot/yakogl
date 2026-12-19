@@ -20,8 +20,8 @@
 //!   the 0.5 already.
 //! - `pan_nir_lower_var_special_pan`: `load_frag_coord_z` and `_w` become
 //!   `load_var_special_pan` of `BI_VARYING_NAME_FRAG_Z` or `_W` with a
-//!   noperspective `load_barycentric_pixel`. `load_point_coord` is not in
-//!   snir's intrinsic table, so no shader has it.
+//!   noperspective `load_barycentric_pixel`, and so does `load_point_coord`
+//!   (gl_PointCoord) with `BI_VARYING_NAME_POINT`.
 
 use super::nir_builder::{channel, intrinsics_pass, vec};
 use super::{metadata, Builder, Cursor, InstrId, Ix, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader};
@@ -32,6 +32,7 @@ type R<T> = Result<T, PassError>;
 const INTERP_MODE_NOPERSPECTIVE: i32 = 3;
 
 /// `enum bi_varying_name` (the generated bi_opcodes.h).
+pub const BI_VARYING_NAME_POINT: i32 = 0;
 pub const BI_VARYING_NAME_FRAG_W: i32 = 2;
 pub const BI_VARYING_NAME_FRAG_Z: i32 = 3;
 
@@ -74,6 +75,7 @@ pub fn pan_nir_lower_var_special_pan(sh: &mut Shader) -> R<bool> {
         let name = match intrinsic_op(sh, i) {
             Some(NirIntrinsic::LoadFragCoordZ) => BI_VARYING_NAME_FRAG_Z,
             Some(NirIntrinsic::LoadFragCoordW) => BI_VARYING_NAME_FRAG_W,
+            Some(NirIntrinsic::LoadPointCoord) => BI_VARYING_NAME_POINT,
             _ => return Ok(false),
         };
         let def = sh.instr(i).def;
