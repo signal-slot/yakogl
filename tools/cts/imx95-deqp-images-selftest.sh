@@ -79,7 +79,7 @@ rc=$?
 [ "$rc" = 0 ] && [ "$(echo "$out" | grep -c '\[-DEXTRA_CONF_FILE=mali-shader-nir.conf\]$')" = "$n" ] && [ ! -e "$tmp/img" ]
 check $? "(f) MALI_SHADER_NIR=1 --dry-run: every row carries mali-shader-nir.conf, nothing built (rc=$rc)"
 out=$(bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
-! echo "$out" | grep -q 'mali-shader-nir'
+case $out in *mali-shader-nir*) false ;; *) true ;; esac
 check $? "(f) without the switch no row names mali-shader-nir.conf"
 MALI_SHADER_NIR=2 bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" > /dev/null 2>&1
 [ $? -ne 0 ]
