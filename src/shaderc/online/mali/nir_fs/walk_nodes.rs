@@ -292,10 +292,18 @@ pub(super) fn walk_nodes(
                  * branches over the inner loop to the outer latch, `j != 1`
                  * over the inner body to the `j++` of the inner latch). A
                  * then side with more than the step has no reference */
-                let taken_mask = taken.filter(|t| t.0 == k).map(|t| t.1);
+                let mut taken_mask = taken.filter(|t| t.0 == k).map(|t| t.1);
+                /* a mediump do-while's `if (c0) { tail; continue; } else if
+                 * (c3) break;` ([`else_break`]): the second exit */
+                let dw_break = match (f.kept.is_some() && f.loops == 0 && !prec.highp, e.is_empty(), taken_mask) {
+                    (true, false, None) if f.kept_body == (nodes.as_ptr() as usize, nodes.len()) => {
+                        continue_before_tail(m, nodes).filter(|&kc| kc == k).and_then(|_| else_break(m, e))
+                    }
+                    _ => None,
+                };
                 if f.kept.is_some()
                     && f.loops == 0
-                    && (e.is_empty() || taken_mask.is_some())
+                    && (e.is_empty() || taken_mask.is_some() || dw_break.is_some())
                     && t.last() == Some(&Node::Continue)
                 {
                     if f.kept_body != (nodes.as_ptr() as usize, nodes.len()) {
@@ -317,7 +325,10 @@ pub(super) fn walk_nodes(
                         }
                         _ => rest,
                     };
-                    if rest.len() < s.len() || !same_instrs(m, s, &rest[rest.len() - s.len()..]) {
+                    /* a do-while's tail, its test too ([`continue_before_tail`]) */
+                    let tail = &rest[rest.len().saturating_sub(s.len())..];
+                    let dw_tail = !prec.highp && same_tail(m, s, tail);
+                    if rest.len() < s.len() || !(same_instrs(m, s, tail) || dw_tail) {
                         return Err(MaliError::LoopForm);
                     }
                     let (moved, step) = rest.split_at(rest.len() - s.len());
@@ -325,6 +336,22 @@ pub(super) fn walk_nodes(
                         Some(Node::Instr(id)) => id.0 as usize,
                         _ => after,
                     };
+                    /* the `break` on `iand(c3, !c0)`, a branch to the exit
+                     * before the rest; the rest's selects on `!c0` */
+                    if let Some(c3) = dw_break {
+                        if walk_nodes(f, m, &e[..e.len() - 1], vals, locals, prec, false, after, None)? != Flow::Next {
+                            return Err(MaliError::LoopForm);
+                        }
+                        let nc0 = f.inverse_compare(c)?;
+                        let c3v = vals.get(c3.val.0 as usize).map_or(Val::Undef, |v| v[c3.swizzle[0] as usize & 3]);
+                        let brk = f.op32(Alu::Iand, [c3v, nc0, Val::Undef], c3.val.0 as usize)?;
+                        let first = match rest.first() {
+                            Some(Node::Instr(id)) => id.0 as usize,
+                            _ => join,
+                        };
+                        walk_if(f, m, brk, &[Node::Break], &[], IfExit::Plain, vals, locals, prec, first)?;
+                        taken_mask = Some(nc0);
+                    }
                     /* a mediump body's rest of ALU work alone is flattened
                      * by the peephole into selects on the compare itself
                      * (`bcsel(c, before, after)`: deqp_loops_fs_cond_continue's
@@ -339,6 +366,11 @@ pub(super) fn walk_nodes(
                     };
                     if flow != Flow::Next {
                         return Err(MaliError::LoopForm);
+                    }
+                    /* the do-while's tail test is the loop's one terminator:
+                     * it takes the hidden counter, as a head test does */
+                    if dw_tail {
+                        f.kept_body = (step.as_ptr() as usize, step.len());
                     }
                     return walk_nodes(f, m, step, vals, locals, prec, false, after, None);
                 }

@@ -398,16 +398,15 @@ fn fs_wh_con_101_iterations_is_its_uniform_twin() {
 /// `function_call_inout` ones left it for [`COMPILED`] with
 /// `lower-vsloop3`, the LP7 vertex `sequence` ones (not the nested ones)
 /// with `lower-vsloop-seq`, `vs_for_dyn_nested_sequence` with
-/// `lower-vsloop-old`.
+/// `lower-vsloop-old`, the LP2 do-while `conditional_continue`,
+/// `double_continue` and `mixed_break_continue` ones for the `CapEdit`
+/// compares of tests/mali_deqp_loops_guard.rs with plan #494
+/// `fix-loop-guard-dowhile`.
 const OPEN_STEPS: &[(&str, &str)] = &[
-    ("fs_do_dyn_conditional_continue", "LP2"),
-    ("fs_do_dyn_double_continue", "LP2"),
-    ("fs_do_uni_double_continue", "LP2"),
     ("fs_do_dyn_infinite_with_conditional_break", "LP2"),
     ("fs_do_uni_infinite_with_conditional_break", "LP2"),
     ("fs_wh_dyn_infinite_with_conditional_break", "LP2"),
     ("fs_wh_uni_infinite_with_conditional_break", "LP2"),
-    ("fs_do_dyn_mixed_break_continue", "LP2"),
     ("fs_do_uni_nested_tricky_dataflow_2", "LP3"),
     ("fs_do_dyn_nested_tricky_dataflow_2", "LP3"),
     ("vs_wh_uni_nested_sequence", "LP7"),

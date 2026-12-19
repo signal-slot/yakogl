@@ -258,6 +258,13 @@ pub(super) fn kept_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[
             let k = nodes.len() - 1 - nodes.iter().rev().position(|n| !matches!(n, Node::Instr(_))).unwrap_or(0);
             return nodes[..k].iter().all(plain) && !ir_folds(m, tc.val, locals, 0);
         }
+        /* or `do { if (c1) continue; ..; } while (c2);`: the tail test the
+         * one terminator loop analysis counts by, the rest of the body under
+         * `!c1` ([`continue_before_tail`]; `c1` may fold on the first pass,
+         * `i == 0` of mixed_break_continue, and Mesa keeps the loop still) */
+        if continue_before_tail(m, nodes).is_some() {
+            return !ir_folds(m, tc.val, locals, 0);
+        }
         /* or `do { ..; if (c1) break; ..; } while (c2);`: the two exits one
          * terminator ([`break_before_tail`]) */
         if let Some((kb, _)) = break_before_tail(m, body) {
@@ -513,12 +520,86 @@ pub(super) fn same_instrs(m: &Module<'_>, a: &[Node], b: &[Node]) -> bool {
             ) => p == q && w == v && same_src(s, t),
             (Some(ir::Op::ConstI32(p)), Some(ir::Op::ConstI32(q))) => p == q,
             (Some(ir::Op::ConstF32(p)), Some(ir::Op::ConstF32(q))) => p == q,
+            /* a do-while tail's bound (`++i < ui_three`, [`same_tail`]) */
+            (Some(ir::Op::LoadUniform { .. }), Some(ir::Op::LoadUniform { .. })) => m.instr(x) == m.instr(y),
             (Some(&ir::Op::Alu(p, s)), Some(&ir::Op::Alu(q, t))) => {
                 p == q && (0..ir_arity(p)).all(|i| same_src(s[i], t[i]))
             }
             _ => false,
         }
     })
+}
+
+/// Runs `a` and `b` are the same do-while tail: instructions of the same
+/// operations ([`same_instrs`]), then the front end's test `if (c) {} else
+/// break;` (`Lower::break_unless`) on the value each run defines at one
+/// place. The front end copies a do-while's tail before each `continue`
+/// (6.3, `continue_in_a_do_while_runs_the_test`), as Mesa's ast_to_hir
+/// does (`condition_to_hir` before the jump).
+pub(super) fn same_tail(m: &Module<'_>, a: &[Node], b: &[Node]) -> bool {
+    let (
+        Some((&Node::If { cond: ca, then_: ta, else_: ea }, ia)),
+        Some((&Node::If { cond: cb, then_: tb, else_: eb }, ib)),
+    ) = (a.split_last(), b.split_last())
+    else {
+        return false;
+    };
+    let test = |t: ir::Range, e: ir::Range| t.len == 0 && m.nodes_of(e) == [Node::Break];
+    let pos = |r: &[Node], v: ir::ValueId| r.iter().position(|n| matches!(*n, Node::Instr(id) if id.0 == v.0));
+    test(ta, ea)
+        && test(tb, eb)
+        && same_instrs(m, ia, ib)
+        && ca.swizzle == cb.swizzle
+        && pos(ia, ca.val).is_some()
+        && pos(ia, ca.val) == pos(ib, cb.val)
+}
+
+/// A mediump `do .. while` body `instrs; if (c) { tail; continue; } rest;
+/// tail` (dEQP's `do { if (i == ui_two) continue; res = res.yzwx; } while
+/// (++i < ui_three);`, `double_continue` with a second `continue` that ends
+/// the body, which [`live_body`] drops): `tail` the step and the test
+/// `if (c2) {} else break;` the front end copies before the `continue`
+/// ([`same_tail`]), `rest` instructions and jump-free `if`s. The index of
+/// the `continue`'s `if`. Mesa's NIR has the tail once and `rest` under
+/// `!c`, flattened into selects on `c` (deqp_loops2_fs_do_uni_conditional_continue:
+/// `ICMP_OR.u32.eq`, four `MUX.v2i16`, the step and the test, one
+/// `BRANCHZ`; [`walk_nodes`]' kept `continue`).
+pub(super) fn continue_before_tail(m: &Module<'_>, nodes: &[Node]) -> Option<usize> {
+    let nodes = live_body(nodes);
+    let k = nodes.iter().position(|n| !matches!(n, Node::Instr(_)))?;
+    let Node::If { then_, else_, .. } = nodes[k] else { return None };
+    let t = m.nodes_of(then_);
+    if (else_.len != 0 && else_break(m, m.nodes_of(else_)).is_none()) || t.last() != Some(&Node::Continue) {
+        return None;
+    }
+    let s = &t[..t.len() - 1];
+    let rest = &nodes[k + 1..];
+    if rest.len() < s.len() || !same_tail(m, s, &rest[rest.len() - s.len()..]) {
+        return None;
+    }
+    let plain = |n: &Node| match *n {
+        Node::Instr(_) => true,
+        Node::If { then_, else_, .. } => !jumps_in(m, m.nodes_of(then_)) && !jumps_in(m, m.nodes_of(else_)),
+        _ => false,
+    };
+    rest[..rest.len() - s.len()].iter().all(plain).then_some(k)
+}
+
+/// The else side `e` of a do-while's `if (c0) { tail; continue; } else if
+/// (c3) break;` ([`continue_before_tail`]): instructions that store
+/// nothing, then `if (c3) break;`; that `if`'s condition. Mesa keeps the
+/// `break` as the loop's second exit, a branch before the step on
+/// `iand(c3, !c0)`, the rest of the body's selects on `!c0`
+/// (deqp_loops2_fs_do_dyn_mixed_break_continue: `ICMP_OR.u32.ne`,
+/// `ICMP_AND.u32.eq`, `BRANCHZ` over the exit's copies; the `for` form
+/// merges the `break` into its head test instead, deqp_loops_fs_mixed).
+pub(super) fn else_break(m: &Module<'_>, e: &[Node]) -> Option<ir::Src> {
+    let (&Node::If { cond, then_, else_ }, instrs) = e.split_last()? else { return None };
+    let pure = |n: &Node| {
+        matches!(*n, Node::Instr(id) if !matches!(m.instr(id),
+            Some(ir::Op::StoreLocal { .. } | ir::Op::StoreOutput { .. } | ir::Op::Discard)))
+    };
+    (else_.len == 0 && m.nodes_of(then_) == [Node::Break] && instrs.iter().all(pure)).then_some(cond)
 }
 
 /// The locals' lanes loop `body` stores (`nir_lower_vars_to_ssa` places a
@@ -659,6 +740,22 @@ impl Fs<'_> {
     fn live_half16(&mut self, x: Val, y: Val, at: usize) -> Result<Val, MaliError> {
         let Val::Lane(p, _) = self.pair16(x, y, at)? else { return Err(MaliError::LoopMediump) };
         self.pair16(Val::Lane(p, 0), Val::Const(0), at)
+    }
+
+    /// Lane `v`, a half of a 16-bit pair, copied out in block `block` as
+    /// the low half of a word of its own (`vec2(v, 0)`, `U16_TO_U32`);
+    /// another value as it is.
+    fn half_copy(&mut self, v: Val, block: u8, at: usize) -> Result<Val, MaliError> {
+        let Val::Lane(n, _) = v else { return Ok(v) };
+        let nd = self.nir.nodes[n as usize];
+        if nd.bits != 16 || nd.width != 2 {
+            return Ok(v);
+        }
+        let cur = self.nir.cur;
+        self.nir.cur = block;
+        let w = self.pair16(v, Val::Const(0), at);
+        self.nir.cur = cur;
+        w
     }
 }
 
@@ -1300,6 +1397,53 @@ pub(super) fn walk_kept_loop(
          * `n` and `outer`, whose copies stand before each edge's `JUMP`) */
         if edges[1].colour != f.colour {
             return Err(MaliError::LoopForm);
+        }
+        /* a mediump lane read after the loop that is half of an fp16 pair
+         * on an edge (the header's `res.y` at a do-while's second exit,
+         * [`else_break`]): the 16-bit scalar phi takes a copy of that half
+         * made on the edge (`U16_TO_U32 r0, r1.h1`, `bi_lower_mkvec_swz`),
+         * not the pair's register whole. The copies in the order Mesa's
+         * parallel copy sequentialises them: a low half, which takes its
+         * pair's register, after the pending high half of that pair
+         * (deqp_loops2_fs_do_dyn_mixed_break_continue: `res.y`, `res.z`,
+         * then `res.x` on the `break`'s edge, before its jump to the exit) */
+        if !prec.highp {
+            for (e, block) in [(e0, edges[0].block), (e1, edges[1].block)] {
+                let mut done = [0u8; MAX_LOCALS];
+                for low_late in [false, true] {
+                    for l in 0..f.nl {
+                        let read = lanes_read_after(m, l, body);
+                        for c in 0..4 {
+                            let v = f.table(e)[l][c];
+                            let same = f.table(e0)[l][c] == f.table(e1)[l][c];
+                            if read & (1 << c) == 0 || done[l] & (1 << c) != 0 || same {
+                                continue;
+                            }
+                            let Val::Lane(n, k) = v else { continue };
+                            if f.nir.nodes[n as usize].bits != 16 || f.nir.nodes[n as usize].width != 2 {
+                                continue;
+                            }
+                            /* the pair's high half still to copy */
+                            let waits = k == 0
+                                && (0..f.nl).any(|x| {
+                                    let rx = lanes_read_after(m, x, body);
+                                    (0..4).any(|d| {
+                                        rx & (1 << d) != 0
+                                            && done[x] & (1 << d) == 0
+                                            && f.table(e)[x][d] == Val::Lane(n, 1)
+                                            && f.table(e0)[x][d] != f.table(e1)[x][d]
+                                    })
+                                });
+                            if waits && !low_late {
+                                continue;
+                            }
+                            let w = f.half_copy(v, block, last)?;
+                            f.table_mut(e)[l][c] = w;
+                            done[l] |= 1 << c;
+                        }
+                    }
+                }
+            }
         }
         /* the lanes the edges leave different, by (rank, local) from the
          * smallest up: a scan, not a table on this frame */
