@@ -2260,6 +2260,50 @@ mod tests {
         assert!(!g.prec.contains(&Prec::Unknown), "{:?}", g.prec);
     }
 
+    /// An argument of a Medium asin, acos or pow whose value is 16-bit in
+    /// Mesa whatever NIR folds keeps its class (lower.rs `rounded16`,
+    /// `full_width_result`; plan #494 nc-prec-unknown):
+    /// - dEQP random.all_features.fragment.76's `asin(t - f)` of two
+    ///   mediump locals (16-bit storage; Mesa: `FADD_IMM.v2f16`, then
+    ///   `F16_TO_F32` into asin, deqp_precunknown_af76);
+    /// - vertex.49's `asin(sin(v_color))` and vertex.38's
+    ///   `asin(tan(v_color))` of the output read back (a transcendental of
+    ///   a load: no rule reduces it to its operand);
+    /// - vertex.38's outer `asin(asin(..))`: `nir_asin` of a 16-bit value
+    ///   returns `nir_f2f16` of its expansion, and no rule removes
+    ///   `f2f32(f2f16(a))`, so the outer asin reads the fp16 value: Medium.
+    ///
+    /// A mediump attribute is 32-bit storage: `asin(q * 1.0)` is
+    /// `f2f32(f2fmp(q))`, which NIR reduces to `q` read at 32 bits (B-G's
+    /// g10), so it stays Unknown.
+    #[test]
+    fn a_16_bit_argument_tree_keeps_its_class() {
+        let fs = compile(
+            "precision mediump float; varying vec4 j; vec4 f = vec4(1.5, 2.0, 0.25, 3.0);\n\
+             void main(){ vec4 t = vec4(-1.5, 0.5, -2.0, j.x); gl_FragColor = asin(t - f); }",
+            Stage::Fragment,
+        );
+        assert!(!fs.prec.contains(&Prec::Unknown), "{:?}", fs.prec);
+        for body in ["v = asin(sin(v));", "v = asin(asin(tan(v)));", "v = acos(sin(v) * 0.5 + cos(v));"] {
+            let g = compile(
+                &std::format!(
+                    "attribute highp vec4 p; varying mediump vec4 v;\n\
+                     void main(){{ gl_Position = p; v = p; {body} }}"
+                ),
+                Stage::Vertex,
+            );
+            assert!(!g.prec.contains(&Prec::Unknown), "{body}: {:?}", g.prec);
+        }
+        let outer = vs("varying mediump vec4 v; void main(){ gl_Position = p; v = p; v = asin(asin(tan(v))); }");
+        /* each asin's last select: the inner one's value, which the outer
+         * asin reads, is its fp16 value; the outer one stays High (its
+         * Medium reader, the store, narrows it) */
+        assert_eq!(alu(&outer, AluOp::Bcsel), [Prec::Medium, Prec::High]);
+        let g = vs("attribute mediump vec4 q; varying mediump vec4 v;\n\
+                    void main(){ gl_Position = p; v = asin(q * 1.0); }");
+        assert!(g.prec.contains(&Prec::Unknown), "{:?}", g.prec);
+    }
+
     /// The forms a pow argument is refused in, pinned on their own
     /// sources rather than by which corpus shaders hold them (round 8): a
     /// computed argument (glmark2's lit shaders, `pow(max(dot(N, H), 0.0),
