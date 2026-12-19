@@ -163,8 +163,6 @@ pub(super) fn walk<'s>(
     let mut laddered = false;
     /* the array a ladder reads is of `float`s ([`vs_ladder_flatten`]) */
     let mut ladder_scalar = false;
-    /* [`vs_vchain16`] built an operation of this shader */
-    let mut vchain_built = false;
     let group_of = scratch.alloc_filled(MAX_NODES, u16::MAX).map_err(|_| MaliError::OutOfScratch)?;
     let pass_of = scratch.alloc_filled(MAX_NODES, 0u8).map_err(|_| MaliError::OutOfScratch)?;
     let steps = vs_steps(m, scratch)?;
@@ -1105,165 +1103,15 @@ pub(super) fn walk<'s>(
                     _ => return Err(MaliError::FragOutput),
                 }
             }
-            /* a negated literal glsl.rs leaves to the walk, read by more
-             * than one product (`-2.0 * a` of a matrix), is the fp16 pair
-             * arm's ([`vs_alu16`]); in any other arm (a mat3's or mat4's
-             * column, a highp one) Mesa's `fneg(fadd(a, a))` has no
-             * reference (deqp_cfold3_fn_datatypes_mat3_vs,
-             * deqp_arithconst2_negmat4_vs): refused by name */
-            IrOp::Alu(AluOp::Fmul, s)
-                if neg_literal_operand(m, &s)
-                    && !(vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_pairs16(&vs, m, w, &s, width)?) =>
-            {
-                return Err(MaliError::ArithConstant);
-            }
-            /* a mediump vector product or sum of a shader that halves a
-             * mediump vector local's swizzled lanes again and again: fp16
-             * on the narrowed pairs the chain started from, its constants
-             * folded ([`vs_vchain16`]); not the product an `exp2` reads,
-             * which is `exp`'s `x * log2 e`, made fp16 under its kernel
-             * ([`vs_kernel16`]: deqp_vskern16_exp beside its
-             * `color = color * 0.50`) */
-            IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
-                if vs.chain16v
-                    && !m
-                        .instrs
-                        .iter()
-                        .any(|op| matches!(op, IrOp::Alu(AluOp::Fexp2, e) if e[0].val == ValueId(id.0)))
-                    && kept_loop.is_none()
-                    && outer_kept.is_none()
-                    && width >= 2
-                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_vchain16_operands(&vs, m, w, &s, width)? =>
-            {
-                let mut x = [[Val::Undef; 4]; 2];
-                for (k, xk) in x.iter_mut().enumerate() {
-                    for (i, l) in xk.iter_mut().enumerate().take(width) {
-                        *l = lane(w, s[k], i);
-                    }
-                }
-                vs_vchain16(&mut vs, a, &x, width, &mut out)?;
-                vchain_built = true;
-            }
-            /* such a shader's vector insert at a constant index (`tmp[i] =
-             * coords.x` of an unrolled loop): a mixed pair is a 16-bit
-             * select under the constant mask ([`vs_vchain16_select`]) */
-            IrOp::Alu(AluOp::Bcsel, s)
-                if vs.chain16v
-                    && kept_loop.is_none()
-                    && outer_kept.is_none()
-                    && width >= 2
-                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_vchain16_select_ok(&vs, m, w, &s, width)? =>
-            {
-                vs_vchain16_select(&mut vs, w, &s, width, &mut out)?;
-                vchain_built = true;
-            }
-            /* and its read of an array of mediump vectors at a run-time
-             * index: the index bisected, each pair selected at 16 bits
-             * ([`vs_vchain16_index`]) */
-            IrOp::Alu(AluOp::Bcsel, s)
-                if vs.chain16v
-                    && kept_loop.is_none()
-                    && outer_kept.is_none()
-                    && width >= 2
-                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_vchain16_index_ok(&vs, m, w, &s, width)?.is_some() =>
-            {
-                let (ent, n) = vs_vchain16_index_ok(&vs, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let Some(&IrOp::Alu(AluOp::Ieq, [i, ..])) = m.def(s[0].val) else {
-                    return Err(MaliError::Defect(Defect::IrIndex));
-                };
-                vs_vchain16_index(&mut vs, w, i, &ent[..n], width, &mut out)?;
-                vchain_built = true;
-            }
-            /* a product or sum the front end classed mediump over a
-             * mediump local's narrowed lanes and constants: fp16, in lane
-             * pairs ([`vs_alu16`]) */
-            IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
-                if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_pairs16(&vs, m, w, &s, width)? =>
-            {
-                vs_alu16(&mut vs, a, m, w, &s, width, id.0 as usize, &mut out)?;
-            }
-            /* a scalar mediump product or sum of a shader that halves a
-             * mediump local again and again: fp16, its constant chains
-             * folded ([`vs_chain16`]) */
-            IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
-                if vs.chain16
-                    && width == 1
-                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_chain16_operands(&vs, m, w, &s)? =>
-            {
-                out[0] = vs_chain16(&mut vs, a, [lane(w, s[0], 0), lane(w, s[1], 0)])?;
-            }
-            /* a mediump product of a mediump local's lanes, one
-             * attribute's, and one constant: fp16 on the load's narrowed
-             * pairs ([`vs_fmul16_input`]) */
-            IrOp::Alu(AluOp::Fmul, s)
-                if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_fmul16_input_ok(&vs, m, w, &s, width, ValueId(id.0))?.is_some() =>
-            {
-                let k = vs_fmul16_input_ok(&vs, m, w, &s, width, ValueId(id.0))?
-                    .ok_or(MaliError::Defect(Defect::IrIndex))?;
-                /* a float local's one lane, repeated as the front end
-                 * repeats it ([`vs_fmul16_width`]) */
-                let wd = vs_fmul16_width(m, w, &s, k, width, ValueId(id.0));
-                vs_fmul16_input(&mut vs, w, &s, k, wd, &mut out)?;
-                if wd == 1 {
-                    let x = out[0];
-                    out[1..width].fill(x);
-                }
-            }
-            /* one over fp16 uniforms and mediump attributes: fp16 too, the
-             * uniform's words read whole ([`vs_alu16u`]) */
-            IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd | AluOp::Ffma | AluOp::Fneg), s)
-                if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_uniform16(&vs, m, w, a, &s, width)? =>
-            {
-                if a == AluOp::Fmul && is_attr_vec_mat_term(m, a, &s) {
-                    vs_mat16_inputs(&mut vs, m, &s)?;
-                }
-                vs_alu16u(&mut vs, a, m, w, &s, width, &mut out)?;
-            }
-            /* a kept loop's head test of its fp16 counter ([`vs_kept_cmp16`]) */
-            IrOp::Alu(AluOp::Flt, s)
-                if kept_loop.is_some()
-                    && width == 1
-                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_kept_cmp16(&vs, w, &s).is_some() =>
-            {
-                let [x, y] = vs_kept_cmp16(&vs, w, &s).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let nd = NirNode { kind: Kind::Alu(Alu::Fcmp(Cmpf::Lt)), src: [x, y, Val::Undef], bits: 16, width: 1 };
-                out[0] = Val::Lane(vs.push_node(nd)?, 0);
-            }
-            /* the mediump sum an `int()` alone reads, of a mediump
-             * attribute's lane and a constant ([`vs_f2i_sum16`]): fp16 */
-            IrOp::Alu(AluOp::Fadd, s)
-                if width == 1
-                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
-                    && vs_f2i_sum16(&vs, m, w, ValueId(id.0), &s)?.is_some() =>
-            {
-                let (n, c, k) =
-                    vs_f2i_sum16(&vs, m, w, ValueId(id.0), &s)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let x = vs_narrow_input(&mut vs, n, c)?;
-                let k = Val::Const(u32::from(crate::shaderc::online::mesa_fold::f32_to_f16(f32::from_bits(k))));
-                out[0] = Val::Lane(vs_node16w(&mut vs, Alu::Fadd, [x, k, Val::Undef], 1)?, 0);
-            }
-            /* `abs` of a mediump local's lanes (mediump attributes'): fp16,
-             * one lane at a time ([`vs_fabs16`]) */
-            IrOp::Alu(AluOp::Fabs, s)
-                if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_abs16(&vs, m, w, &s, width)? =>
-            {
-                vs_fabs16(&mut vs, m, w, &s, width, &mut out)?;
-            }
-            /* `fract` of the same lanes: fp16 too ([`vs_ffract16`]) */
-            IrOp::Alu(AluOp::Ffract, s)
-                if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium && vs_abs16(&vs, m, w, &s, width)? =>
-            {
-                vs_ffract16(&mut vs, m, w, &s, width, &mut out)?;
-            }
-            /* `ceil` and `sign` of the same lanes ([`ceilsign16::vs_ceilsign16`]) */
-            IrOp::Alu(a @ (AluOp::Fceil | AluOp::Fsign), s)
-                if super::ceilsign16::vs_ceilsign16(&mut vs, m, w, a, &s, width, id.0, &mut out)? => {}
+            /* an operation one of the 16-bit forms takes ([`forms`]) */
+            IrOp::Alu(a, s)
+                if vs_form16(
+                    &mut vs,
+                    m,
+                    w,
+                    &AluSite { id: ValueId(id.0), a, s, width, kept: kept_loop.is_some() || outer_kept.is_some() },
+                    &mut out,
+                )? => {}
             IrOp::Alu(a, s) => {
                 /* a mediump operation of a lowp or mediump sampler's texels
                  * other than the fp16 arms' is fp16 in Mesa too, a form
@@ -3362,7 +3210,7 @@ pub(super) fn walk<'s>(
      * one lane read are that lane's ([`vs_vchain16_shrink`]); one with
      * more than the chain's own forms keeps the constant product's
      * refusal ([`vs_vchain16_plain`]) */
-    if vchain_built {
+    if vs.vchain_built {
         dce(&mut vs, None);
         if !vs_vchain16_plain(&vs) {
             return Err(MaliError::ArithConstant);

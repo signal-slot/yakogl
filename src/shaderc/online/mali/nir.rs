@@ -138,6 +138,8 @@ mod bool_chain;
 use self::bool_chain::vs_reduction_inot_first;
 mod index_tree;
 use self::index_tree::vs_index_tree;
+mod forms;
+use self::forms::{vs_form16, AluSite};
 mod fma16;
 use self::fma16::{vs_is_refract16, vs_reflect16, vs_reflect16_ok, vs_refract16, vs_refract16_ok, vs_refract16_select};
 mod kept_dwexits;

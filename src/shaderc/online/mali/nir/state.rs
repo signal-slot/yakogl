@@ -134,6 +134,8 @@ pub struct Nir<'s> {
     /// narrowed pairs it started from, each pass's constant folded
     /// ([`vs_vchain16`]).
     pub(super) chain16v: bool,
+    /// [`vs_vchain16`] built an operation of this shader.
+    pub(super) vchain_built: bool,
     /// The IR values no output of the vertex shader reads, one flag per
     /// value ([`vs_ir_dead`]; all false until the walk sets them): their
     /// precision class decides nothing ([`vs_class_of`]).
@@ -293,6 +295,7 @@ impl<'s> Nir<'s> {
             medium_value: false,
             chain16: false,
             chain16v: false,
+            vchain_built: false,
             ir_dead: scratch.alloc_filled(MAX_VALUES, false).map_err(oom)?,
             counted: 0,
             output_inputs: 0,
