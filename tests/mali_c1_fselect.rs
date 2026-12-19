@@ -15,11 +15,17 @@
 //! `CSEL.u32.eq` per lane (an integer's arms `F32_TO_S32.rtz` right before
 //! it), the result narrowed where the mediump `color` takes it.
 //!
-//! Left refused ([`gaps`]): two fp16 arms (a mediump or lowp float's
-//! `MUX.v2i16 else, then, mask.h00` over the varyings' converted pairs) and
-//! two boolean arms (`MUX.v2i16` of the three compares' masks, then the
-//! colour's `MUX.v2i16 0x0, 0x3C000000.h11, m`). Each is checked to refuse
-//! as a gap or to compile; one that compiles byte-equal prints so.
+//! Lowered too (plan #494, item fix-c1-fselect16): two fp16 arms, a
+//! mediump or lowp float's lanes. The varyings' lanes converted
+//! (`V2F32_TO_V2F16`, `FADD.f32 .h0`), the compare's varying loaded last,
+//! a `MUX.v2i16 else, then, mask.h00` per lane, the colour's arithmetic a
+//! `MKVEC.v2i16` of the selects and constants right before each
+//! `FMA.v2f16`.
+//!
+//! Left refused ([`gaps`]): two boolean arms (`MUX.v2i16` of the three
+//! compares' masks, then the colour's `MUX.v2i16 0x0, 0x3C000000.h11, m`).
+//! Each is checked to refuse as a gap or to compile; one that compiles
+//! byte-equal prints so.
 //!
 //! The `deqp_c1_fselect_*` references are the dEQP programs of the host
 //! run (`$CONNECTED_DEPS_DIR/deqp-es2-programs-*`), drawn with
@@ -82,6 +88,8 @@ pinned! {
     highp_vec3 => "deqp_c1_fselect_vec3_hp";
     /// `highp_vec4_fragment`.
     highp_vec4 => "deqp_c1_fselect_vec4_hp";
+    /// `lowp_float_fragment`.
+    lowp_float => "deqp_c1_fselect_float_lp";
     /// `lowp_int_fragment`.
     lowp_int => "deqp_c1_fselect_int_lp";
     /// `lowp_ivec2_fragment`.
@@ -90,6 +98,14 @@ pinned! {
     lowp_ivec3 => "deqp_c1_fselect_ivec3_lp";
     /// `lowp_ivec4_fragment`.
     lowp_ivec4 => "deqp_c1_fselect_ivec4_lp";
+    /// `lowp_vec2_fragment`.
+    lowp_vec2 => "deqp_c1_fselect_vec2_lp";
+    /// `lowp_vec3_fragment`.
+    lowp_vec3 => "deqp_c1_fselect_vec3_lp";
+    /// `lowp_vec4_fragment`.
+    lowp_vec4 => "deqp_c1_fselect_vec4_lp";
+    /// `mediump_float_fragment`.
+    mediump_float => "deqp_arith_op_selection_select_fs_mediump";
     /// `mediump_int_fragment`.
     mediump_int => "deqp_c1_fselect_int_mp";
     /// `mediump_ivec2_fragment`.
@@ -98,6 +114,12 @@ pinned! {
     mediump_ivec3 => "deqp_fsarx_si_sel_ivec3";
     /// `mediump_ivec4_fragment`.
     mediump_ivec4 => "deqp_c1_fselect_ivec4_mp";
+    /// `mediump_vec2_fragment`.
+    mediump_vec2 => "deqp_c1_fselect_vec2_mp";
+    /// `mediump_vec3_fragment`.
+    mediump_vec3 => "deqp_fsarx_sv_sel_vec3";
+    /// `mediump_vec4_fragment`.
+    mediump_vec4 => "deqp_c1_fselect_vec4_mp";
 }
 
 gaps! {
@@ -109,20 +131,4 @@ gaps! {
     bvec3 => "deqp_fsarx_sb_sel_bvec3";
     /// `bvec4_fragment`.
     bvec4 => "deqp_c1_fselect_bvec4";
-    /// `lowp_float_fragment`.
-    lowp_float => "deqp_c1_fselect_float_lp";
-    /// `lowp_vec2_fragment`.
-    lowp_vec2 => "deqp_c1_fselect_vec2_lp";
-    /// `lowp_vec3_fragment`.
-    lowp_vec3 => "deqp_c1_fselect_vec3_lp";
-    /// `lowp_vec4_fragment`.
-    lowp_vec4 => "deqp_c1_fselect_vec4_lp";
-    /// `mediump_float_fragment`.
-    mediump_float => "deqp_arith_op_selection_select_fs_mediump";
-    /// `mediump_vec2_fragment`.
-    mediump_vec2 => "deqp_c1_fselect_vec2_mp";
-    /// `mediump_vec3_fragment`.
-    mediump_vec3 => "deqp_fsarx_sv_sel_vec3";
-    /// `mediump_vec4_fragment`.
-    mediump_vec4 => "deqp_c1_fselect_vec4_mp";
 }

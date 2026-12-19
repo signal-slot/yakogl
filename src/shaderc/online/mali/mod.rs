@@ -1640,6 +1640,18 @@ fn compile_stage<'s>(
             let highp = |name: &str| fp32(name);
             select::UboLayout::fs16(m, &f.nir, &highp)
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
+        } else if nir_fs::fselect16(&f) {
+            /* a mediump shader's `?:` of two fp16 arms on an fp16 compare's
+             * mask (nir_fs/fselect.rs): the varying lanes converted as
+             * `nir_lower_mediump_io` does, a `MUX.v2i16` per lane, then a
+             * highp shader's program with the colour's lanes paired
+             * (deqp_c1_fselect_vec4_mp) */
+            let highp = |name: &str| fp32(name);
+            nir_fs::splat_words16(&mut f);
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
+                .map(|()| nir_fs::fselect16_order(&mut f))
+                .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
+                .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else {
             /* the fp16 uniform block (LowerPrecisionFloat16Uniforms); a
              * uniform declared highp is Mesa's fp32 one, refused */

@@ -115,6 +115,8 @@ impl<'s> Fs<'s> {
                 self.fc32_float(src[0]) || self.int_float(src[0]) || self.hp32(src[0], 0) || self.int_sum(src[0])
             }
             NirNode { kind: Kind::Alu(_), bits: 16, width: 2, .. } => !self.prec.highp,
+            /* or a `?:` of two fp16 varying lanes ([`super::fselect::select16`]) */
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, .. } => super::fselect::select16(self, v),
             _ => false,
         }
     }
