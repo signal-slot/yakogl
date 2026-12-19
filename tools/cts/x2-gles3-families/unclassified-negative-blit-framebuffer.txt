@@ -1,6 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# unclassified-negative-blit-framebuffer: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
-# Cause: NOT YET KNOWN. negative_api.buffer.blit_framebuffer Fails with 'Got invalid error': the error code the GL sets differs from the one dEQP expects; the slices do not give the expected one.
-# issue: to be filed (proposed: 'negative_api.buffer.blit_framebuffer: wrong GL error'); run: #24
-dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer	Got invalid error

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-negative-blit-msaa-off: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices (Armadillo-X2, same SoC and GPU as the Verdin).
+# Cause: the image is built without the msaa-fbo feature (MSAA_FBO=1 adds it), so backend_max_samples() is 0 and the multisample renderbuffers dEQP's negative_api.buffer.blit_framebuffer creates are stored single-sampled with no error (src/gl/msaa.rs, framebuffer.rs). Its multisample clauses of GLES 3.0.6 4.3.3 (GL_INVALID_OPERATION for a multisample draw framebuffer; for a multisample read framebuffer with other rectangles or formats) then find fb_samples() 0 and src/gl/blit.rs blit_framebuffer sets no error: 'Got invalid error'. The checks themselves are in src/gl/blit.rs (completeness, filter, mask, depth/stencil, integer/LINEAR clauses all present), so it is the same gap as gc-msaa-fbo-off and rc8-blit-msaa (the sibling blit_framebuffer_multisample is in rc8-blit-msaa). Not a crash, not NotSupported. Inferred from the source and the slices; the host dEQP run was not made (not traced on the host).
+# issue: #24
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer	Got invalid error
