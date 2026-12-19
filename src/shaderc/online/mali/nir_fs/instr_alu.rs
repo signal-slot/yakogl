@@ -29,6 +29,47 @@ pub(super) fn uniform_f2i32(f: &Fs<'_>, v: Val) -> Option<Val> {
         .filter(|_| !f.prec.highp)
 }
 
+/// `degrees`: Mesa's factor is the literal 57.29578 (builtin_functions.cpp
+/// `_degrees`, 0x42652EE1; the reference's FAU word), the front end's
+/// `180.0 / PI` in fp32 one ulp below it. The fp16 walk rounds both to the
+/// same half, so only an fp32 product takes the word, and only a call's
+/// product as the front end marks it (ir.rs `Module::degrees`): a source's
+/// own `x * 57.295776` is 0x42652EE0 in Mesa too, as written
+/// (fold-fs-degrees, foldfs_deg_*). The constant's lanes take Mesa's word
+/// for instruction `id` alone: what they held is returned, for
+/// [`degrees_restore`] once the product is built, since a source's product
+/// reads the same shared constant.
+fn degrees_word(
+    m: &Module<'_>,
+    id: ir::InstrId,
+    a: AluOp,
+    s: &[ir::Src; 3],
+    vals: &mut [[Val; 4]],
+) -> [Option<(usize, [Val; 4])>; 2] {
+    const DEGREES: u32 = (180.0 / core::f32::consts::PI).to_bits();
+    let mut kept = [None; 2];
+    if a == AluOp::Fmul && m.is_degrees(ir::ValueId(id.0)) {
+        for (x, k) in s[..2].iter().zip(&mut kept) {
+            if matches!(m.def(x.val), Some(ir::Op::ConstF32(c)) if c.iter().all(|&b| b == DEGREES)) {
+                if let Some(v) = vals.get_mut(x.val.0 as usize) {
+                    *k = Some((x.val.0 as usize, *v));
+                    *v = [Val::Const(DEGREES + 1); 4];
+                }
+            }
+        }
+    }
+    kept
+}
+
+/// The constant lanes [`degrees_word`] changed, as they were.
+fn degrees_restore(vals: &mut [[Val; 4]], kept: [Option<(usize, [Val; 4])>; 2]) {
+    for (k, v) in kept.into_iter().flatten() {
+        if let Some(x) = vals.get_mut(k) {
+            *x = v;
+        }
+    }
+}
+
 /// The arms of [`walk_instr`] for arithmetic shapes taken before the per-
 /// operation arms (highp, mixed precision, cancelled sums, products and
 /// their forms), in their order: `None` when none takes the instruction.
@@ -229,21 +270,8 @@ pub(super) fn instr_alu_forms(
                     })
                 }) =>
         {
-            /* `degrees`: Mesa's factor is the literal 57.29578
-             * (builtin_functions.cpp `_degrees`, 0x42652EE1; the
-             * reference's FAU word), the front end's `180.0 / PI` in
-             * fp32 one ulp below it. The fp16 walk rounds both to the
-             * same half, so only this fp32 product takes the word */
-            const DEGREES: u32 = (180.0 / core::f32::consts::PI).to_bits();
-            if a == AluOp::Fmul {
-                for x in &s[..2] {
-                    if matches!(m.def(x.val), Some(ir::Op::ConstF32(c)) if c.iter().all(|&b| b == DEGREES)) {
-                        if let Some(v) = vals.get_mut(x.val.0 as usize) {
-                            *v = [Val::Const(DEGREES + 1); 4];
-                        }
-                    }
-                }
-            }
+            /* `degrees`: Mesa's word for a call's product ([`degrees_word`]) */
+            let kept = degrees_word(m, id, a, &s, vals);
             if a == AluOp::Fsqrt {
                 /* `lower_fsqrt` on the vector before the lanes are
                  * split: every lane's `frsq`, then every lane's `frcp`
@@ -307,6 +335,7 @@ pub(super) fn instr_alu_forms(
             } else {
                 out = f.alu32(m, a, &s, vals, at)?;
             }
+            degrees_restore(vals, kept);
             if matrix_sums(m, a) {
                 f.scalar_sums(&mut out, at)?;
             }
@@ -423,11 +452,15 @@ pub(super) fn instr_alu_forms(
                 }) =>
         {
             let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
+            /* `degrees` of the uniform: Mesa's word ([`degrees_word`],
+             * foldfs_deg_unif) */
+            let kept = degrees_word(m, id, a, &s, vals);
             for (i, o) in out.iter_mut().enumerate().take(width_of(m, ir::ValueId(id.0))) {
                 let un = |v: Val| f.narrowed_uniform(v).unwrap_or(v);
                 let (x, y) = (un(lane(vals, s[0], i)), un(lane(vals, s[1], i)));
                 *o = f.op32(op, [x, y, Val::Undef], at)?;
             }
+            degrees_restore(vals, kept);
         }
         /* a product or sum on an fp32 value of a mediump shader (an
          * integer's conversion, case 79's `float(q.x) / 4.0`): lower_
