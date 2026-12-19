@@ -1218,6 +1218,47 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         mark(&pr, r, &mut proj_tree);
     }
     let mut proj_order = lone.filter(|t| t.proj).map(|t| proj_reads(f, f.nir.nodes[t.node as usize].src));
+    /* the fp32 `exp2` lanes ([`Leaf::Exp32`]): the operations where the
+     * expression stands, before every event (deqp_fexp2w32_exp2_intprod:
+     * the expansion, then the varying's load); each narrowing in the
+     * colour's lane order, so here when no lane ahead of it is converted
+     * at the store (deqp_fexp2w32_exp2_int's `LDEXP.f32`, `FADD.f32
+     * r0.h0`, then the varying's load and narrowing) and after the
+     * store's narrowings otherwise (deqp_fexp2w32_exp_int_lane) */
+    let mut exp32 = [(0u8, Src::NULL, false); 4];
+    let mut nexp32 = 0;
+    let colour = f.colour.ok_or(MaliError::NoColour)?;
+    for (i, v) in colour.iter().enumerate() {
+        let Some((Alu::Fexp2, [x, ..])) = f.alu_of(*v) else { continue };
+        let Some((d, k)) = super::instr_builtin::exp2_wide32(f, x) else { continue };
+        let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
+        let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+        let leaf = P::Leaf(Leaf::Exp32 { base, comp: (w - base) as u8, k });
+        let Some(n) = (0..pr.n).find(|&j| pr.nodes[j] == leaf) else { continue };
+        if val[n].is_some() || exp32[..nexp32].iter().any(|e| e.0 as usize == n) {
+            continue;
+        }
+        let u = Src::of(Idx::Ubo { base, comp: (w - base) as u8 });
+        let r = match k {
+            /* `bi_ldexp_to` (bifrost_compile.c:2957-2960), a row NIR
+             * alone makes ([`emit::NIR_ONLY`]) */
+            None => Src::ssa(alu(p, Op::LdexpF32, &[Src::of(Idx::Const(F32_ONE)), u])?),
+            Some((k, first)) => {
+                let i = Src::ssa(row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &[u])?);
+                let s = if first { [Src::of(Idx::Const(k)), i] } else { [i, Src::of(Idx::Const(k))] };
+                let m = Src::ssa(row(p, &mut rows, Row { op: Alu::Fmul, bits: 32, width: 1 }, &s)?);
+                Src::ssa(exp2_rows(p, m, Src::of(Idx::Const(F32_ONE)))?)
+            }
+        };
+        let early = colour[..i].iter().all(|l| matches!(l, Val::Const(_)) || l == v);
+        exp32[nexp32] = (n as u8, r, early);
+        nexp32 += 1;
+    }
+    for &(n, r, early) in &exp32[..nexp32] {
+        if early {
+            val[n as usize] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[r])?));
+        }
+    }
     for &(_, _, what, x) in events.iter() {
         if what == NODE && proj_tree[x as usize] {
             for m in proj_order.take().iter().flatten() {
@@ -1717,6 +1758,12 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     for (j, r) in roots.iter().enumerate() {
         if let (Some(x), Some(v)) = (wide32(&pr, *r), fp32[j]) {
             val[x as usize] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[v])?));
+        }
+    }
+    /* the fp32 `exp2` lanes' narrowings after the store's ([`Leaf::Exp32`]) */
+    for &(n, r, early) in &exp32[..nexp32] {
+        if !early {
+            val[n as usize] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[r])?));
         }
     }
     /* an int uniform's float beside a varying's lane ([`Leaf::MkInt`]):

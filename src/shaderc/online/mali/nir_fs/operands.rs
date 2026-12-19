@@ -187,7 +187,9 @@ pub(super) fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PA
          * store for a root that is it or its lane ([`select`]'s `wide32`);
          * read anywhere else (in a packed word, by an operation) it is a
          * form no reference draws */
-        P::Leaf(Leaf::Wide32 { .. }) => val[x as usize].ok_or(MaliError::FsOperandForm)?.swz(Swz::H00),
+        P::Leaf(Leaf::Wide32 { .. } | Leaf::Exp32 { .. }) => {
+            val[x as usize].ok_or(MaliError::FsOperandForm)?.swz(Swz::H00)
+        }
         /* read by its `exp2` alone ([`op`]) */
         P::Leaf(Leaf::Raw { .. } | Leaf::RawLane { .. } | Leaf::RawPair { .. }) => {
             return Err(MaliError::Defect(Defect::IrIndex))

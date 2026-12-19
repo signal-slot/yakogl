@@ -32,6 +32,17 @@ pub(super) fn vectorise(
     if let Some(v) = exp2_pair::word(f, pr, a, b, pair, ubo)? {
         return Ok(v);
     }
+    /* a varying's lane, then an fp32 `exp2` lane ([`Leaf::Exp32`]), as a
+     * colour word: each narrowed alone, the word packed after ATEST
+     * (deqp_fexp2w32_exp_int_lane: `FADD.f32 r1.h0` of the lane, `FADD.f32
+     * r0.h0` of the `exp`, then `MKVEC.v2i16 r1, r1^.h0, r0^.h0`) */
+    let exp32 = |v: Val| matches!(f.alu_of(v), Some((Alu::Fexp2, [x, ..])) if super::instr_builtin::exp2_wide32(f, x).is_some());
+    let lane = |v: Val| f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+    if lane(a) && exp32(b) && f.colour.is_some_and(|c| (a, b) == (c[2], c[3])) {
+        let x = lane_tree(f, pr, a, pair, ubo)?;
+        let y = lane_tree(f, pr, b, pair, ubo)?;
+        return pr.push(P::Leaf(Leaf::Pack { x, y }), place);
+    }
     /* a built-in on a varying's fp32 word ([`raw_transc`]) is drawn as a
      * lane alone beside a constant (the operator suites' `color.x = res`,
      * the constant under `color * 0.5 + 0.5` a tree of constants): beside

@@ -84,6 +84,12 @@ pub(super) fn instr_builtin(
                     *o = f.node(Alu::Fpow, [a, Val::Const(b), Val::Undef], at)?;
                     continue;
                 }
+                /* of an int uniform's float, or of its product with a
+                 * constant: an fp32 lane ([`exp2_wide32`]) */
+                if exp2_wide32(f, x).is_some() {
+                    *o = f.node(Alu::Fexp2, [x, Val::Undef, Val::Undef], at)?;
+                    continue;
+                }
                 let varying = f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
                 match x {
                     Val::Undef => return Err(MaliError::ColourForm),
@@ -299,4 +305,32 @@ pub(super) fn instr_builtin(
         _ => return Ok(None),
     }
     Ok(Some(out))
+}
+
+/// `exp2` of the fp32 lane `x` of a mediump fragment shader: the float of
+/// an int uniform's word (`i2f32`, which lower_precision does not lower),
+/// alone or times a constant (`exp(float(c))`'s `fmul(i2f32(c), log2(e))`).
+/// Mesa keeps that expression at fp32 and narrows its result where the
+/// value is stored, as for the vertex stage's highp lanes: `exp2(i2f32(a))`
+/// is `ldexp(1.0, a)` (nir_opt_algebraic.py:3300, `has_ldexp`; `LDEXP.f32
+/// r0, 0x3F800000, u2.w0`, deqp_fexp2w32_exp2_int), any other operand
+/// `bi_fexp_32` (bifrost_compile.c:2915-2921) of the product (`S32_TO_F32
+/// r0, u2.w0`, `FMA.f32 r0, r0^, u2.w1, 0x0.neg`, then `FMA_RSCALE.f32`,
+/// `F32_TO_S32`, `FEXP.f32`, deqp_fexp2w32_exp_int), each narrowed alone
+/// (`FADD.f32 r0.h0, r0^, 0x0.neg`; [`Leaf::Exp32`]). Some((the int
+/// uniform's front-end dword, the constant and whether it is the product's
+/// first source)), the constant None for `ldexp`.
+pub(super) fn exp2_wide32(f: &Fs<'_>, x: Val) -> Option<(u16, Option<(u32, bool)>)> {
+    let Val::Lane(n, _) = x else { return None };
+    if f.nir.nodes[n as usize].bits != 32 {
+        return None;
+    }
+    if let Some(d) = f.int_uniform_float(x) {
+        return Some((d, None));
+    }
+    match f.alu_of(x)? {
+        (Alu::Fmul, [a, Val::Const(k), _]) => Some((f.int_uniform_float(a)?, Some((k, false)))),
+        (Alu::Fmul, [Val::Const(k), a, _]) => Some((f.int_uniform_float(a)?, Some((k, true)))),
+        _ => None,
+    }
 }
