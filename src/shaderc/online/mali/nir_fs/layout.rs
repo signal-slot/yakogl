@@ -619,18 +619,19 @@ pub fn layout(
     /* the descriptor index of each: its sampler's rank among the samplers
      * the program reads (a look-up's, a size query's: texmore_46 reads
      * `tex` at 0 and `arr` at 1 with no look-up), by binding (the
-     * declaration order; [`TEX_INDEX`]) */
+     * declaration order; [`TEX_INDEX`]), an array's elements numbered
+     * together as Mesa's link does ([`sampler_desc_index`]) */
     let read_sampler = |f: &Fs<'_>, x: u8| {
         f.look_ups().iter().any(|t| t.live() && t.sampler == x)
             || f.sizes[..f.nsizes].iter().any(|q| q.live && q.sampler == x)
     };
     for j in 0..f.nlook {
         let b = f.look_ups[j].sampler;
-        f.look_ups[j].index = (0..b).filter(|&x| read_sampler(f, x)).count() as u8;
+        f.look_ups[j].index = sampler_desc_index(m, b, |x| read_sampler(f, x));
     }
     for k in 0..f.nsizes {
         let b = f.sizes[k].sampler;
-        f.sizes[k].index = (0..b).filter(|&x| read_sampler(f, x)).count() as u8;
+        f.sizes[k].index = sampler_desc_index(m, b, |x| read_sampler(f, x));
     }
     let decls = m.inputs.iter().filter(|d| d.kind == IoKind::Varying && read.get(d.location as usize) > Some(&0));
     /* a declared varying the colour reads no lane of: Mesa's link removes
