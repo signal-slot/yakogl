@@ -749,6 +749,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
             && !split_sum(f, lanes[2 * h], lanes[2 * h + 1])?
             && !split_minmax(f, lanes[2 * h], lanes[2 * h + 1])?
             && !split_product(f, lanes[2 * h], lanes[2 * h + 1])?
+            && !cf9b_divcols::lone_product(f, v)
         {
             let (a, b) = (lanes[2 * h], lanes[2 * h + 1]);
             let x = pair_node(f, pr, a, b, h as u8, ubo)?;
@@ -1147,7 +1148,7 @@ pub(super) fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboL
         _ => return Err(MaliError::ColourForm),
     };
     let x = lone_node(pr, p, place)?;
-    if matches!(p, P::Op(..)) {
+    if matches!(p, P::Op(..)) && !cf9b_divcols::summed_lane(f, v) {
         pr.org[x as usize] = column_origin(f, v);
     }
     Ok(x)
