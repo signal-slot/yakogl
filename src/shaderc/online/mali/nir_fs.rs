@@ -146,6 +146,10 @@ mod fs_reduce;
 mod proj;
 use self::proj::*;
 
+/* matrix colour pairs Mesa computes a lane at a time (plan #494
+ * fix-s3b-cf6m, S3b C-S3B-CF6M) */
+mod cf6m_pairs;
+
 use self::unfused::crossed_pairs;
 pub use self::{
     admitted::*, colnode::splat_words16, coords16::*, layout::*, order::*, pairs::*, select_highp::*, selection::*,

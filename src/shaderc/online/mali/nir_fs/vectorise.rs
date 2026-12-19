@@ -32,6 +32,11 @@ pub(super) fn vectorise(
     if let Some(v) = exp2_pair::word(f, pr, a, b, pair, ubo)? {
         return Ok(v);
     }
+    /* a vector times a matrix varying, a lane at a time (plan #494
+     * fix-s3b-cf6m) */
+    if let Some(v) = cf6m_pairs::columns(f, pr, a, b, pair, ubo)? {
+        return Ok(v);
+    }
     /* a built-in on a varying's fp32 word ([`raw_transc`]) is drawn as a
      * lane alone beside a constant (the operator suites' `color.x = res`,
      * the constant under `color * 0.5 + 0.5` a tree of constants): beside
