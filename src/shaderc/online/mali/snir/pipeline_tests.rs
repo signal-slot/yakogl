@@ -1745,7 +1745,9 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     if m.inlined_calls && m.user_calls.is_empty() {
         on[9] = true;
     }
-    if m.outputs.iter().any(|o| o.is_invariant()) {
+    /* the translation takes an invariant output but beside a call
+     * (from_ir/invariant.rs) */
+    if super::from_ir::has_invariant_output(m) && (m.inlined_calls || !m.user_calls.is_empty()) {
         on[8] = true;
     }
     BLOCKER_CLASSES.iter().zip(on).filter(|x| x.1).map(|x| *x.0).collect::<Vec<_>>().join(" + ")
