@@ -433,6 +433,12 @@ pub fn mask_colour(f: &Fs<'_>) -> bool {
             Kind::Preload { .. } | Kind::Uniform { .. } => true,
             Kind::Input { loc, .. } => (loc as usize) < MAX_VARYINGS && nd.bits == 32,
             Kind::Alu(Alu::Fcmp(_) | Alu::Ior | Alu::Iand) if nd.bits == 16 && masks => true,
+            /* a look-up those fp32 values read, at fp32 ([`Fs::tex32`]):
+             * lower_precision lowers no operation reading an integer's
+             * float, so the texture's result is read at 32 bits
+             * (deqp_sweep226_negapi_uni: `TEX_SINGLE .. .32.2d`, then
+             * `FADD.f32 r0, r0^, r4^`) */
+            Kind::Tex => divides && nd.bits == 32,
             Kind::Alu(op) => {
                 (nd.bits == 32 && (int(op) || (divides && arith(op))))
                     || paired(id)
