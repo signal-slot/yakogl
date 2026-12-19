@@ -51,6 +51,32 @@ fn narrowed(vs: &mut Nir<'_>, v: Val) -> Result<Val, MaliError> {
     }
 }
 
+/// The mediump product `id` is `exp`'s `x * log2 e`: a float of one
+/// attribute's lane and a constant, which an `exp2` alone reads. The walk
+/// makes it at 32 bits, and [`vs_kernel16`] of the `exp2` makes it again at
+/// 16 bits, the lane narrowed alone.
+pub(super) fn vs_exp_product(
+    vs: &Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    id: ValueId,
+    s: &[ir::Src; 3],
+    width: usize,
+) -> bool {
+    let float = s[..2].iter().all(|&sk| (1..width).all(|i| lane(w, sk, i) == lane(w, sk, 0)));
+    let input = |v: Val| {
+        matches!(v, Val::Lane(n, _)
+            if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }))
+    };
+    let (p, q) = (lane(w, s[0], 0), lane(w, s[1], 0));
+    let operands = input(p) && matches!(q, Val::Const(_)) || matches!(p, Val::Const(_)) && input(q);
+    let mut readers = m.instrs.iter().filter(|op| matches!(op, IrOp::Alu(_, e) if e.iter().any(|r| r.val == id)));
+    float
+        && operands
+        && matches!(readers.next(), Some(IrOp::Alu(AluOp::Fexp2, e)) if e[0].val == id)
+        && readers.next().is_none()
+}
+
 /// Lane `l` of the mediump operation `a` (IR value `id`, sources `s`, of
 /// `lanes` lanes) when it is one of this file's forms: its fp16 result, or
 /// for `exp2` the fp32 kernel of the widened fp16 product. None for any
