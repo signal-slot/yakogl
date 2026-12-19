@@ -153,9 +153,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     if m.uses_front_facing {
         return out("gl_FrontFacing");
     }
-    if m.reads_builtin_constant {
-        return out("a built-in constant (Mesa reads a const variable of its driver's limit)");
-    }
     if m.folds_an_index {
         return out("an index the front end folded to a constant (GLSL indexes at run time by the index's read)");
     }

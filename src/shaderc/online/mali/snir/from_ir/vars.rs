@@ -215,6 +215,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if region != 0 {
             return Ok(());
         }
+        /* the built-in constants' first (builtin_consts.rs) */
+        self.builtin_constant_initializers()?;
         /* the globals' constant initializers in the order of their
          * declarations, vectors (statements.rs) and matrices (mat_ctor.rs)
          * alike, then the global instructions' `const_temp`s */

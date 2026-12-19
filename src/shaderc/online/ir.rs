@@ -1013,6 +1013,50 @@ pub enum Origin {
     /// variable before its store. (`++x` read as a value is
     /// [`Origin::AssignValue`] on the read after the store.)
     PostCopy,
+    /// This `ConstI32` is a read of a built-in constant (`gl_MaxDrawBuffers`,
+    /// ES 1.00 section 7.4), a constant of its own (lower.rs
+    /// `builtin_constant`). GLSL reads a `const` variable of the driver's
+    /// limit (Mesa 26.2.1 builtin_variables.cpp `add_const`), which
+    /// constant folding resolves later. `id`: [`Origin::builtin_constant_name`].
+    BuiltinConstant { id: u8 },
+    /// This `StoreLocal` writes the element of an array local at an index
+    /// the front end folded to a constant (lower.rs `plan_indices`): `a[i++]
+    /// = x` where `i` is known. GLSL indexes the element at run time by the
+    /// index's value: it copies `i` to `_post_incdec_tmp` before the step
+    /// (Mesa 26.2.1 ast_to_hir.cpp:1104-1118) and dereferences the element
+    /// by the copy's read (glsl_to_nir.cpp:2916-2929). `arg`: the place in
+    /// [`Module::origin_args`] of the step's read of `i`, the value copied.
+    FoldedIndex { arg: u32 },
+}
+
+/// The built-in constants [`Origin::BuiltinConstant`] names, ES 1.00's then
+/// ES 3.00's own.
+const BUILTIN_CONSTANT_NAMES: [&str; 13] = [
+    "gl_MaxVertexAttribs",
+    "gl_MaxVertexUniformVectors",
+    "gl_MaxVaryingVectors",
+    "gl_MaxVertexTextureImageUnits",
+    "gl_MaxCombinedTextureImageUnits",
+    "gl_MaxTextureImageUnits",
+    "gl_MaxFragmentUniformVectors",
+    "gl_MaxDrawBuffers",
+    "gl_MaxVertexOutputVectors",
+    "gl_MaxFragmentInputVectors",
+    "gl_MinProgramTexelOffset",
+    "gl_MaxProgramTexelOffset",
+    "gl_MaxDualSourceDrawBuffersEXT",
+];
+
+impl Origin {
+    /// The `id` of [`Origin::BuiltinConstant`] for the constant `name`.
+    pub fn builtin_constant_id(name: &str) -> Option<u8> {
+        BUILTIN_CONSTANT_NAMES.iter().position(|n| *n == name).map(|i| i as u8)
+    }
+
+    /// The name of the built-in constant [`Origin::BuiltinConstant`] `id`.
+    pub fn builtin_constant_name(id: u8) -> Option<&'static str> {
+        BUILTIN_CONSTANT_NAMES.get(usize::from(id)).copied()
+    }
 }
 
 /// One entry of [`Module::aggregates`]: the GLSL type of a local of
@@ -1335,8 +1379,9 @@ pub struct Module<'a> {
     /// The front end took an array index that is no constant expression
     /// as the constant it knows (`int i = 4; a[i++] = x;`, lower.rs
     /// `plan_indices`). GLSL indexes such an element at run time, by the
-    /// index's own read (Mesa 26.2.1 glsl_to_nir.cpp:2916-2929). Only the
-    /// Mali shader NIR reads it, to refuse such a stage.
+    /// index's own read (Mesa 26.2.1 glsl_to_nir.cpp:2916-2929). Not set
+    /// when every such index is one [`Origin::FoldedIndex`] records. Only
+    /// the Mali shader NIR reads it, to refuse such a stage.
     pub folds_an_index: bool,
     /// The [`Prec`] of each instruction, by the same `ValueId` as
     /// [`Module::comps`]; for a `StoreOutput`, the output's declared

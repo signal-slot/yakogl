@@ -1068,7 +1068,10 @@ fn lower_ordered<'a>(
         global_locals: 0,
         returns_early: false,
         reads_builtin_constant: false,
+        builtin_reads: AVec::new(),
         folds_an_index: false,
+        folds_planned: 0,
+        folds_taken: 0,
         uses_discard: false,
         uses_front_facing: false,
         loop_steps: AVec::new(),
@@ -1172,7 +1175,7 @@ fn lower_ordered<'a>(
         global_locals: l.global_locals,
         returns_early: l.returns_early,
         reads_builtin_constant: l.reads_builtin_constant,
-        folds_an_index: l.folds_an_index,
+        folds_an_index: l.folds_an_index && l.folds_taken < l.folds_planned,
     })
 }
 
@@ -1335,8 +1338,17 @@ struct Lower<'x, 'a> {
     returns_early: bool,
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
+    /// The values made by a read of a built-in constant, each its own
+    /// ([`Lower::builtin_constant`]); [`Lower::int_const`] never gives one
+    /// of them for a literal.
+    builtin_reads: AVec<'a, ValueId>,
     /// An index was folded ([`ir::Module::folds_an_index`]).
     folds_an_index: bool,
+    /// The indices [`Lower::plan_indices`] folded, and those of them
+    /// [`Lower::folded_index_origin`] took: [`ir::Module::folds_an_index`]
+    /// is set when not all of them were taken.
+    folds_planned: u32,
+    folds_taken: u32,
     uses_discard: bool,
     /// The fragment shader reads `gl_FrontFacing`, which the back end has to
     /// arrange for rather than infer from the instructions.
@@ -2368,9 +2380,11 @@ impl<'a> Lower<'_, 'a> {
                 if let Some(v) = self.pure_value(idx, writes, 0) {
                     self.folded.push(self.a, (idx, v, false))?;
                     self.folds_an_index = true;
+                    self.folds_planned = self.folds_planned.saturating_add(1);
                 } else if let (false, Some((_, v, _))) = (cond, self.known_step(idx, stmt)) {
                     self.folded.push(self.a, (idx, v, true))?;
                     self.folds_an_index = true;
+                    self.folds_planned = self.folds_planned.saturating_add(1);
                 }
             }
         }
@@ -3480,10 +3494,12 @@ impl<'a> Lower<'_, 'a> {
                             && (op.is_none() || !side)
                         {
                             let v = value_of(self, l.comps, out)?;
+                            let step = self.instrs.len();
                             if side {
                                 self.evaluate_and_discard(idx, out)?;
                             }
-                            return self.store_local(l.column(k as u8), v, out);
+                            self.store_local(l.column(k as u8), v, out)?;
+                            return self.folded_index_origin(idx, step);
                         }
                     }
                 }
@@ -3615,9 +3631,7 @@ impl<'a> Lower<'_, 'a> {
         match *self.ast.expr(e) {
             /* A section 7.4 built-in constant: the integer itself. */
             Expr::Ident(name) if reflect::builtin_constant(name, self.ast.es3).is_some() => {
-                let v = reflect::builtin_constant(name, self.ast.es3).unwrap_or(0);
-                self.reads_builtin_constant = true;
-                self.int_const([v as i32; 4], out)
+                self.builtin_constant(name, out)
             }
             Expr::Ident(name) => {
                 /* A shadowed output reads back from its slot, which is what
@@ -6797,7 +6811,9 @@ impl<'a> Lower<'_, 'a> {
     fn int_const(&mut self, lanes: [i32; 4], out: &mut AVec<'a, Node>) -> R<'a, Src> {
         for n in out.as_slice() {
             if let Node::Instr(ir::InstrId(i)) = *n {
-                if self.instrs.as_slice().get(i as usize) == Some(&Op::ConstI32(lanes)) {
+                if self.instrs.as_slice().get(i as usize) == Some(&Op::ConstI32(lanes))
+                    && !self.builtin_reads.as_slice().contains(&ValueId(i))
+                {
                     return Ok(Src::id(ValueId(i)));
                 }
             }
@@ -6805,6 +6821,56 @@ impl<'a> Lower<'_, 'a> {
         let v = self.push_instr(Op::ConstI32(lanes))?;
         out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
         Ok(Src::id(v))
+    }
+
+    /// Record the store just made, of an element at the index `idx` the
+    /// front end folded to a constant ([`Lower::plan_indices`]), as
+    /// [`ir::Origin::FoldedIndex`] when GLSL's index is a read the IR
+    /// keeps: `i++` or `i--` of a local `i`, whose step (made from
+    /// instruction `step` on) reads `i` before the store. GLSL copies `i`
+    /// to `_post_incdec_tmp` and indexes the element by the copy at run
+    /// time (Mesa 26.2.1 ast_to_hir.cpp:1104-1118, glsl_to_nir.cpp
+    /// :2916-2929). Such an index is counted as taken
+    /// ([`Lower::folds_taken`]), with or without the table.
+    fn folded_index_origin(&mut self, idx: ExprId, step: usize) -> R<'a, ()> {
+        let Expr::Unary(UnOp::PostInc | UnOp::PostDec, x) = *self.ast.expr(idx) else { return Ok(()) };
+        let Expr::Ident(n) = *self.ast.expr(x) else { return Ok(()) };
+        let Some(i) = self.tracked_local(n) else { return Ok(()) };
+        let all = self.instrs.as_slice();
+        let Some(read) = (step..all.len().saturating_sub(1))
+            .find(|&k| matches!(all[k], Op::LoadLocal { local, index: None, .. } if local == i))
+        else {
+            return Ok(());
+        };
+        let store = ValueId((all.len() - 1) as u32);
+        if !matches!(all[store.0 as usize], Op::StoreLocal { index: None, .. }) {
+            return Ok(());
+        }
+        self.folds_taken = self.folds_taken.saturating_add(1);
+        let (arg, _) = self.origin_args(&[Src::id(ValueId(read as u32))])?;
+        if self.origins {
+            self.set_origin(store, ir::Origin::FoldedIndex { arg });
+        }
+        Ok(())
+    }
+
+    /// A read of the section 7.4 (ES 3.00: 7.3) built-in constant `name`:
+    /// the integer itself, a constant of its own (never one an equal
+    /// literal shares, [`Lower::int_const`]). GLSL reads a `const` variable
+    /// of the driver's limit there (Mesa 26.2.1 builtin_variables.cpp
+    /// `add_const`, ast_to_hir.cpp:2104-2122), which the table records as
+    /// [`ir::Origin::BuiltinConstant`].
+    fn builtin_constant(&mut self, name: &str, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        let v = reflect::builtin_constant(name, self.ast.es3).unwrap_or(0) as i32;
+        self.reads_builtin_constant = true;
+        let id = ir::Origin::builtin_constant_id(name);
+        let c = self.push_instr(Op::ConstI32([v; 4]))?;
+        out.push(self.a, Node::Instr(ir::InstrId(c.0)))?;
+        self.builtin_reads.push(self.a, c)?;
+        if let Some(id) = id {
+            self.set_origin(c, ir::Origin::BuiltinConstant { id });
+        }
+        Ok(Src::id(c))
     }
 
     /// An integer literal's exact value, `-` included: the path into an int

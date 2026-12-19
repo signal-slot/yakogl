@@ -970,6 +970,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.chain_deref(s, p.n, dynamic)
     }
 
+    /// [`Tx::slot_deref`] of the store `v`; at an index the front end
+    /// folded (folded_index.rs), the array's element at the index's read.
+    fn store_slot_deref(&mut self, v: ValueId, s: Slot) -> Result<DefId, PassError> {
+        let Some(index) = self.folded_index_read(v)? else { return self.slot_deref(s, None) };
+        let p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
+        if p.n != 1 || !matches!(p.steps[0], Step::Elem(_)) {
+            return Err(shape("a folded index of an array of arrays or structures (not built)"));
+        }
+        let var = self.holder_var(s.holder)?;
+        let d = self.b.deref_var(var)?;
+        let x = self.b.sh.deref_array_create(d, index)?;
+        self.b.insert(x)?;
+        Ok(self.b.sh.instr(x).def)
+    }
+
     /// [`Tx::slot_deref`] of the first `len` steps of slot `s`'s chain.
     fn chain_deref(&mut self, s: Slot, len: usize, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
         let mut p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
@@ -1056,7 +1071,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(true);
         }
         let at = self.statement_start();
-        let (deref, _) = self.at(at, |t| t.slot_deref(s, None))?;
+        let (deref, _) = self.at(at, |t| t.store_slot_deref(v, s))?;
         let comps = self.deref_comps(deref);
         let want = self.deref_bits(deref);
         /* a slot of the source's variable: a masked store is a store

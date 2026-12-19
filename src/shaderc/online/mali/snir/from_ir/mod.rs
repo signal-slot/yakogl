@@ -243,8 +243,10 @@ use crate::shaderc::online::arena::AVec;
 mod aggregates;
 mod alu;
 mod assign;
+mod builtin_consts;
 mod call;
 mod cf;
+mod folded_index;
 mod glsl_ir;
 mod int_bool;
 mod io_precision;
@@ -810,6 +812,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* `x++`'s value: a read of its copy where it is read (statements.rs) */
         if self.chain[i] == Chain::PostCopy {
             return self.post_copy_read(v);
+        }
+        /* a built-in constant's variable (builtin_consts.rs) */
+        if let Some(k) = builtin_consts::builtin_constant(self.m, v)? {
+            return self.builtin_constant_read(v, k, n);
         }
         /* a float, an int or a bool constant (int_bool.rs) */
         let Some((base, _, mut values)) = int_bool::konst(self.m, v) else {
