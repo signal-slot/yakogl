@@ -192,10 +192,15 @@ pub(super) fn walk<'s>(
                 vs.medium_value = alu_sized::vs_medium_value(m, id);
                 /* a store after an exit test of a kept loop with jumps:
                  * the test is built first ([`vs_kj_flush`]) */
-                if let (Some(j), Some(s), Some(IrOp::StoreLocal { .. })) =
+                /* (one of a local read nowhere after the loop, before
+                 * the next exit test: Mesa merges the two tests,
+                 * [`vs_dwexits_defer`]) */
+                if let (Some(j), Some(s), Some(&IrOp::StoreLocal { local, .. })) =
                     (kj.as_mut(), kept_loop.as_mut(), m.instr(id))
                 {
-                    vs_kj_flush(&mut vs, s, j)?;
+                    if j.nframes > 0 || !super::kept_dwexits::vs_dwexits_defer(m, steps, k, j.end, local.0 as usize) {
+                        vs_kj_flush(&mut vs, s, j)?;
+                    }
                 }
                 id
             }
@@ -429,7 +434,13 @@ pub(super) fn walk<'s>(
              * pass, each jump's condition folded, until a `break` leaves it */
             /* one whose first jump no pass folds is a loop Mesa keeps
              * ([`vs_jloop_kept`], [`Kj`]; plan #402 lower-vsloop2) */
-            Step::JLoop(end, body) if matches!(lp, VsLoop::None) && vs_jloop_kept(m, steps, k, body, w.locals) => {
+            /* (or a `do .. while` whose first jump holds in the first pass
+             * and whose bottom test no pass folds, [`vs_dwexits_kept`]) */
+            Step::JLoop(end, body)
+                if matches!(lp, VsLoop::None)
+                    && (vs_jloop_kept(m, steps, k, body, w.locals)
+                        || super::kept_dwexits::vs_dwexits_kept(m, steps, k, end as usize, body, w.locals)) =>
+            {
                 vs_kept_begin(&mut vs, m, body, w.locals, true, &mut kept_loop)?;
                 lp = VsLoop::Kept;
                 let nl = m.locals.len().max(1);
@@ -441,7 +452,7 @@ pub(super) fn walk<'s>(
                     npend: 0,
                     pend_len: 0,
                     rows: scratch
-                        .alloc_filled((Kj::SPARE + 1) * nl, [Val::Undef; 4])
+                        .alloc_filled((super::kept_dwexits::DW_ROW + 1) * nl, [Val::Undef; 4])
                         .map_err(|_| MaliError::OutOfScratch)?,
                     nl,
                 });
@@ -508,7 +519,19 @@ pub(super) fn walk<'s>(
                     let Some(fi) = j.nframes.checked_sub(1) else {
                         /* outside a `continue`'s `if`: one more test of the
                          * exit, as long as nothing was stored since the last */
-                        if !same {
+                        /* or one Mesa merges with it, the locals that
+                         * changed read nowhere after the loop
+                         * ([`vs_dwexits_merge`]) */
+                        let merged = !same
+                            && super::kept_dwexits::vs_dwexits_merge(
+                                m,
+                                steps,
+                                k,
+                                end_of_loop,
+                                j.row(Kj::PEND),
+                                &w.locals[..nl],
+                            );
+                        if !same && !merged {
                             vs_kj_flush(&mut vs, s, j)?;
                         }
                         if j.npend == j.pend.len() || s.next != Val::Undef {
@@ -582,6 +605,7 @@ pub(super) fn walk<'s>(
                     return Err(MaliError::Defect(Defect::IrIndex));
                 };
                 let mut again = false;
+                let mut second_exit = false;
                 while let Some(fi) = j.nframes.checked_sub(1) {
                     let Some(f) = j.frames[fi].as_mut() else { return Err(MaliError::Defect(Defect::IrIndex)) };
                     /* the else side is walked: now the then side */
@@ -594,13 +618,23 @@ pub(super) fn walk<'s>(
                         again = true;
                         break;
                     }
+                    /* both sides end in the bottom test, the first exit
+                     * built: a second exit ([`vs_dwexits_exit`]) */
+                    let second = super::kept_dwexits::vs_dwexits_take(s, j);
                     vs_kj_close(&mut vs, s, j, w.locals)?;
+                    if let Some(mask) = second {
+                        super::kept_dwexits::vs_dwexits_exit(&mut vs, s, j, mask, w.locals)?;
+                        second_exit = true;
+                    }
                 }
                 if again {
                     continue;
                 }
                 vs_kj_flush(&mut vs, s, j)?;
                 vs_kept_end(&mut vs, s, w.locals, false, false)?;
+                if second_exit {
+                    super::kept_dwexits::vs_dwexits_join(&mut vs, m, steps, j.end, s, j, w.locals)?;
+                }
                 kept_loop = None;
                 lp = VsLoop::None;
                 kj = None;
