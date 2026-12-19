@@ -382,6 +382,19 @@ pub(super) fn const_tree32(m: &Module<'_>, s: ir::Src, i: usize, depth: u8) -> O
              * f32::sqrt in the C API's and the images' builds) */
             (crate::shaderc::online::fmath::sqrt(v), true)
         }
+        /* `sin`, `cos`, `log2`, `exp2` as the front end's libm calls
+         * ([`mesa_fold::fold_glsl`]): deqp_fstransc_sqrt_computed's `const
+         * float b = log2(2.0) - log(2.0)`, rounded once to 0x386f's root */
+        ir::Op::Alu(a @ (AluOp::Fsin | AluOp::Fcos | AluOp::Flog2 | AluOp::Fexp2), x) => {
+            let (v, _) = const_tree32(m, x[0], c, depth + 1)?;
+            let l = match a {
+                AluOp::Fsin => mesa_fold::Libm::Sin,
+                AluOp::Fcos => mesa_fold::Libm::Cos,
+                AluOp::Flog2 => mesa_fold::Libm::Log2,
+                _ => mesa_fold::Libm::Exp2,
+            };
+            (mesa_fold::fold_glsl(l, v, 0.0), true)
+        }
         ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), x) => {
             let (p, bp) = const_tree32(m, x[0], c, depth + 1)?;
             let (q, bq) = const_tree32(m, x[1], c, depth + 1)?;
