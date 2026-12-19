@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The fragment shader of a height-map bump scene (the shape of glmark2-es2 bump:bump-render=height, an original rewrite with glmark2's constants folded in, no glmark2 text); Mesa 26.2.1 reference in deqp_glbump_height.expect.json.
