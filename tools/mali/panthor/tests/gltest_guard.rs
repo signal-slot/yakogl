@@ -234,7 +234,10 @@ fi
 exec sleep 300"#
         ),
     );
-    let out = sweep(&child, &["--timeout", "1", "--max-wedged", "2", "1", "2", "3", "4"]).output().unwrap();
+    // 5 s, not 1: cases 2 and 4 must finish inside it to be a PASS, and on a
+    // loaded runner a stand-in's sh took over 1 s, which made it a HANG and
+    // the sweep stopped (the gate of 2026-12-19). The hangs cost the timeout.
+    let out = sweep(&child, &["--timeout", "5", "--max-wedged", "2", "1", "2", "3", "4"]).output().unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(!text.contains("STOPPING"), "{text}");
     assert!(text.contains("4 case(s) run: HANG 2, PASS 2"), "{text}");
