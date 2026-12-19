@@ -207,6 +207,17 @@ measurement: "Interpolation was calculated using projected coordinateds"
 (the spelling is dEQP's) means the board fits the major-axis rule and at
 least one pixel does not fit the exact one.
 
+**Setup precision is not part of it.** dEQP raises the major-axis
+warning only when every pixel of the line still fits that rule; a setup
+that rounded wrong would leave pixels fitting neither rule, and dEQP
+then says Fail "Found invalid pixel values"
+(`docs/notes/pvr-rasterization-qw.md`, section 2). The X2 records hold
+these names as the warning, and the gap from the exact rule is the
+off-line term above, growing with the line's angle, not noise. NXP's
+driver agrees with our pictures within 1 LSB
+(`docs/es2-cts-failures.md`, section C): what the two drivers' own
+setups disagree on is at most that, below what moves a pixel.
+
 **Why no code fix exists.** Lines go to the GC7000UL as hardware lines: the
 back end passes `GL_LINES`, `GL_LINE_STRIP` and `GL_LINE_LOOP` through
 (`src/vivante/backend.rs`, the `GC_PRIM_LINES` map and the
