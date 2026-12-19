@@ -66,9 +66,11 @@
 //! closure ([`DrawTexOf`], over any [`TexBinding71`]), backend71's
 //! [`backend71::Lent71`] and a [`TexLent71`] for the TMU tables and the
 //! records; [`plan_views`] is its dry run. The predicted streams are
-//! backend71's ([`backend71::plan_lent`] over the masked lists), each
-//! texture word then written in as `texuni71::word` gives it: the same
-//! words [`resolve`] gives the owned form. The owned forms ([`Records71`],
+//! `uniform71`'s words of the program's own lists, each texture word then
+//! written in as `texuni71::word` gives it: the same words [`resolve`]
+//! gives the owned form. [`assemble_view_textured`] is the same with the
+//! bindings in a slice; it also takes a job of
+//! `fill71::fill_each_textured`, whose lists are the programs' own. The owned forms ([`Records71`],
 //! [`plan_draw`], [`TexBuilder71`], [`assemble_filled`]) stay for the host
 //! tests (`host-test` only).
 //!
@@ -985,12 +987,56 @@ fn own_lists<'a, B: 'a>(d: &Draw71<'a>, x: &DrawTexOf<'a, B>) -> Result<[&'a [ff
     })
 }
 
-/// Steps 1 to 3 for every draw of a job [`fill71::fill_each`] hands out, in
-/// the lent storage: each draw's bindings (`tex(i)` is `views[i]`'s; a
-/// clear quad's is [`DrawTexOf::default`]) get their records in `arena` and
-/// their TMU tables in `tl`, and each draw's streams are predicted into
-/// `lent` (backend71's plans over the masked lists, then each texture word
-/// as `texuni71::word` gives it). The table's dry run is this; the first
+/// One draw's plan as [`backend71::plan_lent`] gives it, its three streams
+/// predicted from the program's own `lists` into `pool` from `*used` on:
+/// every word is `uniform71`'s, a texture word the 0 of a masked list
+/// ([`plan_views`] writes it afterwards). So a view that came with masked
+/// lists and one that came with the program's own
+/// (`fill71::fill_each_textured`) are planned alike. On a refusal `*used`
+/// is as it was.
+fn plan_own(
+    table: &Table71,
+    d: &Draw71<'_>,
+    lists: [&[ffi71::V3dUniform]; 3],
+    ind_gpu: u32,
+    pool: &mut [u32],
+    used: &mut usize,
+) -> Result<backend71::LentPlan71, Refusal> {
+    let vp = uniform71::Viewport { scale: d.st.vp.scale, translate: d.st.vp.translate };
+    let mut streams = [backend71::Span71::default(); 3];
+    let mut at = *used;
+    for (s, (list, gl)) in [(lists[0], d.fs_gl), (lists[1], d.vs_gl), (lists[2], d.vs_gl)].into_iter().enumerate() {
+        let out = at
+            .checked_add(list.len())
+            .and_then(|end| pool.get_mut(at..end))
+            .ok_or_else(|| refuse("backend71", backend71::REF_STREAM_POOL))?;
+        for (o, u) in out.iter_mut().zip(list) {
+            *o = if is_texture_word(u.contents) {
+                0
+            } else {
+                uniform71::word(uniform71::Word { contents: u.contents, data: u.data }, &vp, gl)
+                    .map_err(|e| refuse("uniform71", e))?
+            };
+        }
+        streams[s] = backend71::Span71 { start: at, len: list.len() };
+        at += list.len();
+    }
+    // the rest of the plan (the attribute records, the shader record's
+    // description) reads no uniform list
+    let bare = Draw71 { fs_uniforms: &[], vs_uniforms: &[], cs_uniforms: &[], ..*d };
+    let mut plan = backend71::plan_lent(table, &bare, ind_gpu, &mut backend71::StreamPool71::new(&mut []))?;
+    plan.streams = streams;
+    *used = at;
+    Ok(plan)
+}
+
+/// Steps 1 to 3 for every draw of a job [`fill71::fill_each`] or
+/// `fill71::fill_each_textured` hands out, in the lent storage: each draw's
+/// bindings (`tex(i)` is `views[i]`'s; a clear quad's is
+/// [`DrawTexOf::default`]) get their records in `arena` and their TMU
+/// tables in `tl`, and each draw's streams are predicted into `lent` from
+/// the program's own lists ([`plan_own`]), each texture word then as
+/// `texuni71::word` gives it. The table's dry run is this; the first
 /// refusal ends it.
 pub fn plan_views<'v, B: TexBinding71 + 'v>(
     table: &Table71,
@@ -1011,7 +1057,7 @@ pub fn plan_views<'v, B: TexBinding71 + 'v>(
     }
     let mut records = LentRecords71 { tex: &mut *tl.tex, ntex: 0, samplers: &mut *tl.samplers, nsamplers: 0 };
     let mut nt = 0usize;
-    let mut pool = backend71::StreamPool71::new(&mut *lent.pool);
+    let mut words = 0usize;
     for (i, v) in views.iter().enumerate() {
         let d = backend71::draw_of_view(v)?;
         let x = tex(i);
@@ -1031,9 +1077,8 @@ pub fn plan_views<'v, B: TexBinding71 + 'v>(
             }
         }
         tl.spans[i] = TmuSpan71 { at, fs: x.fs.len(), vs: x.vs.len() };
-        lent.plans[i] = backend71::plan_lent(table, &d, ind_gpu, &mut pool)?;
+        lent.plans[i] = plan_own(table, &d, lists, ind_gpu, lent.pool, &mut words)?;
     }
-    let words = pool.used();
     // the texture words: the masked lists' constant 0 in the streams
     for (i, v) in views.iter().enumerate() {
         let d = backend71::draw_of_view(v)?;
@@ -1127,4 +1172,26 @@ pub fn assemble_view_tex<'v, B: TexBinding71 + 'v>(
         return Err(own(REF_RECORD_OUTSIDE));
     }
     Ok(TexJob71 { admitted, built, plan })
+}
+
+/// [`assemble_view_tex`] with the bindings in a slice: `tex[i]` is
+/// `job.draws[i]`'s (a clear quad's is [`DrawTex71::default`]), one entry
+/// per draw of the job ([`REF_BINDINGS`]). For a job
+/// `fill71::fill_each_textured` hands its sink the views' lists are the
+/// programs' own, so `lists` is `None`; for one of [`fill71::fill_each`]
+/// over [`mask`]ed lists it is the program's own. The lent form of
+/// [`assemble_filled`]: the same records, TMU tables and bytes.
+pub fn assemble_view_textured<'v>(
+    table: &Table71,
+    fb: &fill71::Framebuffer<'_>,
+    job: &'v fill71::JobView<'_, '_>,
+    tex: &'v [DrawTex71<'v>],
+    builder: &mut CTexBuilder71<'_>,
+    lent: &mut backend71::Lent71<'_>,
+    tl: &mut TexLent71<'_>,
+) -> Result<TexJob71, Refusal> {
+    if tex.len() != job.draws.len() {
+        return Err(own(REF_BINDINGS));
+    }
+    assemble_view_tex(table, fb, job, |i| tex.get(i).copied().unwrap_or_default(), builder, lent, tl)
 }
