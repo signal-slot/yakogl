@@ -37,7 +37,12 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_fofmab
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`,
+//! the second gate row) the five programs of `snir_equal!` compile
+//! byte-equal to their references; the old walks alone still refuse them.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -78,6 +83,29 @@ macro_rules! refused {
     };
 }
 
+/// One test per case the old walks refuse with the text and the shader
+/// NIR path (`mali-shader-nir`) compiles byte-equal to its reference.
+macro_rules! snir_equal {
+    ($($(#[$doc:meta])* $test:ident => $name:literal, $text:expr;)*) => {
+        $(
+            $(#[$doc])*
+            #[test]
+            fn $test() {
+                #[cfg(feature = "mali-shader-nir")]
+                {
+                    let _ = $text;
+                    mali_ref::assert_matches($name);
+                }
+                #[cfg(not(feature = "mali-shader-nir"))]
+                {
+                    let r = mali_ref::Reference::load($name);
+                    mali_ref::assert_refused(&r.vs, &r.fs, $text);
+                }
+            }
+        )*
+    };
+}
+
 pinned! {
     /// `common_functions.mix.mediump_vec3_fragment`: `mix(vec3, vec3,
     /// vec3)`, three `FMA.v2f16` of single halves, then the `MKVEC.v2i16`.
@@ -104,6 +132,9 @@ refused! {
     mix_vec3_hp => "deqp_c1_fofmab_mix_vec3_hp", MIXED_PRECISION;
     /// `common_functions.mix.highp_vec3_float_fragment`.
     mix_vec3_float_hp => "deqp_varyres_st_mix_vec3", MIXED_PRECISION;
+}
+
+snir_equal! {
     /// `geometric.reflect.highp_vec3_fragment`.
     reflect_vec3_hp => "deqp_arith_op_geometric_reflect_fs_highp", MIXED_PRECISION;
     /// `shaders.random.basic_expression.fragment.51`: a lane beside a

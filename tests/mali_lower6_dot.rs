@@ -17,7 +17,13 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_lower6_dot
 //! ```
 //!
+//! With the shader NIR path in the product (feature `mali-shader-nir`, the
+//! second gate row), which runs Mesa's passes, the plain dot written first
+//! compiles to gm2_l6dot_1's words as Mesa does
+//! (`the_plain_dot_written_first_keeps_its_own_order`).
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -85,7 +91,8 @@ fn a_negated_dot_whose_last_product_has_no_later_reader_is_refused() {
 /// the negated dot after it reads them (the walk's order; Mesa grafts both
 /// into the colour's expression, the negated one first, which this walk
 /// does not see): compiled as before this step, to words that are not
-/// gm2_l6dot_1's.
+/// gm2_l6dot_1's. The shader NIR path grafts as Mesa does: gm2_l6dot_1's
+/// fragment words.
 #[test]
 fn the_plain_dot_written_first_keeps_its_own_order() {
     let first = format!("float d = max(0.0, dot(n, l)); float s = max(0.0, dot(n, -l)); {BOTH}");
@@ -93,5 +100,9 @@ fn the_plain_dot_written_first_keeps_its_own_order() {
     let r = mali_ref::Reference::load_unset("gm2_l6dot_1");
     let b = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
     assert_eq!(a.fs.code.len(), b.fs.code.len());
-    assert_ne!(a.fs.code, b.fs.code);
+    if cfg!(feature = "mali-shader-nir") {
+        assert_eq!(a.fs.code, b.fs.code);
+    } else {
+        assert_ne!(a.fs.code, b.fs.code);
+    }
 }
