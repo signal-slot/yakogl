@@ -2075,8 +2075,50 @@ fn bound_colour_clear_pending(c: &GlContext) -> bool {
     pc.color && pc.fb == c.bound_framebuffer
 }
 
+/// The switch of [`gl_set_reattach_same_keeps`]: off by default, and off
+/// is the path every build took before it.
+static REATTACH_SAME_KEEPS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Option, off by default (plan #518, issue #1006): with `on` non-zero,
+/// attaching to the bound framebuffer the image an attachment point already
+/// holds (the same type, name, level and layer; at the packed depth/stencil
+/// point, both points) changes nothing: no parked or pending clear goes out
+/// and the point is not rewritten. glmark2 shadow re-attaches its depth
+/// texture every frame (`scene-shadow.cpp`, `DepthRenderTarget::enable`),
+/// and each re-attach emitted the window's parked clear as a clear-only kick
+/// (docs/notes/am62p-shadow-refract.md, "Kick 1 is dead"). Leaving it is
+/// sound: the images the parked clear and the pending clear were recorded
+/// for are the ones the point holds after the call. 0 turns it off again.
+#[no_mangle]
+pub extern "C" fn gl_set_reattach_same_keeps(on: i32) {
+    REATTACH_SAME_KEEPS.store(on != 0, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// The bound framebuffer's `attachment` point holds this image already
+/// (the packed depth/stencil point: both of its points do).
+fn holds_same(c: &GlContext, attachment: GLenum, type_: GLenum, name: GLuint, level: GLint, layer: GLint) -> bool {
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return false };
+    let same = |a: &GlAttachment| a.type_ == type_ && a.name == name && a.level == level && a.layer == layer;
+    match attachment {
+        GL_DEPTH_STENCIL_ATTACHMENT => same(&fb.depth) && same(&fb.stencil),
+        GL_COLOR_ATTACHMENT0 => same(&fb.color),
+        GL_DEPTH_ATTACHMENT => same(&fb.depth),
+        GL_STENCIL_ATTACHMENT => same(&fb.stencil),
+        a if a > GL_COLOR_ATTACHMENT0 && is_color_point(a) => {
+            fb.color_n.get((a - GL_COLOR_ATTACHMENT0) as usize - 1).is_some_and(same)
+        }
+        _ => false,
+    }
+}
+
 /// `set_attachment` on the bound framebuffer, releasing what the point held.
 fn replace_attachment(c: &mut GlContext, attachment: GLenum, type_: GLenum, name: GLuint, level: GLint, layer: GLint) {
+    if name != 0
+        && REATTACH_SAME_KEEPS.load(core::sync::atomic::Ordering::Relaxed)
+        && holds_same(c, attachment, type_, name, level, layer)
+    {
+        return; /* gl_set_reattach_same_keeps: nothing changes */
+    }
     super::draw::flush_parked_clear(c); /* to the images it was recorded for */
     /* A clear still pending on the bound framebuffer (glClear is lazy) that
      * writes this point goes out first, to the image the point holds now.
