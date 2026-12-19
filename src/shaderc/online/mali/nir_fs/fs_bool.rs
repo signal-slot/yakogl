@@ -70,15 +70,20 @@ impl<'s> Fs<'s> {
     /// `inot` of a compare Mesa keeps ([`Fs::int_lane`]'s `fneu` of a load
     /// whose other lanes are compared too).
     pub(super) fn mask16(&self, v: Val) -> bool {
-        matches!(v, Val::Lane(n, 0) if matches!(
-            self.nir.nodes[n as usize],
+        matches!(v, Val::Lane(n, 0) if match self.nir.nodes[n as usize] {
             NirNode {
                 kind: Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ior | Alu::Iand | Alu::Ixor | Alu::Inot),
                 bits: 16,
                 width: 1,
                 ..
+            } => true,
+            /* or a select of two such masks on one (`in0 ? in1 : in2` of
+             * bools, fselect.rs `select`) */
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, src: [c, y, z] } => {
+                self.mask16(c) && self.mask16(y) && self.mask16(z)
             }
-        )) && !self.prec.highp
+            _ => false,
+        }) && !self.prec.highp
     }
 
     /// `v` is the `b2f` of a 16-bit mask ([`Fs::mask16`]) at either width
