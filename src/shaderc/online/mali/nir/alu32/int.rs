@@ -89,15 +89,25 @@ pub(super) fn vs_int32(
                 Val::Lane(vs_node16w(vs, Alu::Fcmp(Cmpf::Ne), [h, Val::Const(0), Val::Undef], 1)?, 0)
             }
             None if a == AluOp::F2b => vs.alu(Alu::Fcmp(Cmpf::Ne), x(0), Val::Const(F32_ZERO), Val::Undef)?,
-            None => {
-                let x0 = vs_widen(vs, x(0))?;
-                match vs_alu_of(vs, x0) {
-                    /* `b2f(inot(a))` is `bcsel_pan(a, 0.0, 1.0)`
-                     * (bifrost_nir_algebraic.py:129) */
-                    Some((Alu::Inot, [c, ..])) => vs.alu(Alu::Bcsel, c, Val::Const(F32_ZERO), Val::Const(F32_ONE))?,
-                    _ => vs.alu(Alu::B2f, x0, Val::Undef, Val::Undef)?,
+            /* `inot` of a compare is the inverted compare
+             * first ([`vs_inot_cmp`]) */
+            None => match vs_inot_cmp(vs, x(0))? {
+                Some(c) => {
+                    let c = vs_widen(vs, c)?;
+                    vs.alu(Alu::B2f, c, Val::Undef, Val::Undef)?
                 }
-            }
+                None => {
+                    let x0 = vs_widen(vs, x(0))?;
+                    match vs_alu_of(vs, x0) {
+                        /* `b2f(inot(a))` is `bcsel_pan(a, 0.0, 1.0)`
+                         * (bifrost_nir_algebraic.py:129) */
+                        Some((Alu::Inot, [c, ..])) => {
+                            vs.alu(Alu::Bcsel, c, Val::Const(F32_ZERO), Val::Const(F32_ONE))?
+                        }
+                        _ => vs.alu(Alu::B2f, x0, Val::Undef, Val::Undef)?,
+                    }
+                }
+            },
         },
         AluOp::Flt => vs.alu(Alu::Fcmp(Cmpf::Lt), x(0), x(1), Val::Undef)?,
         /* GLSL's `<=` is `fge` with its sources swapped
