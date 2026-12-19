@@ -41,7 +41,14 @@ mod mali_ref;
 /// `--mat-columns` there: the first draw aliased the float attribute with
 /// the matrix's second column, one `LD_ATTR_IMM` short in `vs.varying`
 /// (docs/notes/mali-fcr4-lowering.md section 8).
-const LOWERED: &[&str] = &["cdot_cse0_highp", "sf_div_dynamic_mediump_mat3", "sf_mul_dynamic_mediump_mat2"];
+const LOWERED: &[&str] = &[
+    "cdot_cse0_highp",
+    "sf_div_dynamic_mediump_mat3",
+    "sf_mul_dynamic_mediump_mat2",
+    /* plan #336 diff-row5: a slot of two scalars converted right after
+     * its load, before the `.v4` load (selection.rs's LOAD flush) */
+    "nsz_basic_expression_fragment_4",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 /// CR-1's mediump case: its fragment program is byte-equal since
@@ -154,7 +161,6 @@ fn n3_cond_vertex_17() {
 /// CR-5: `#a + -(b + #c)` whose constants sum to 0.0
 /// (`random.basic_expression.fragment.4`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn nsz_basic_expression_fragment_4() {
     mali_ref::assert_matches("deqp_constres_nsz_basic_expression_fragment_4");
 }
