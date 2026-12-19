@@ -139,6 +139,17 @@ impl<'s> Fs<'s> {
                     _ => Err(MaliError::Defect(Defect::IrIndex)),
                 }
             }
+            /* a lane of a constant matrix column holding -1.0 times a
+             * vector's lane (`const_col_chain` leaves it): `fmul(a, -1.0)`
+             * is `fneg(a)` (nir_opt_algebraic.py:296) on the scalar lane, the
+             * column's other lanes not -1.0, which the late fusion takes as
+             * the `ffma`'s negated addend
+             * (deqp_s3b_hpmat_mul_const_mat2_vec2: `FMA.f32 r1, u2.w1, r0,
+             * r1^.neg` of `0.6 * v.x - v.y`) */
+            AluOp::Fmul if self.nir.nonuniform_const && minus_one_lane(x, y).is_some() => {
+                let o = minus_one_lane(x, y).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                self.op32(Alu::Fneg, [o, u, u], at)
+            }
             /* a constant GLSL IR's `reassociate_constant` never saw, times a
              * product with a constant: `fmul(#a, fmul(b, #c))` is
              * `fmul(fmul(a, c), b)`, the folded constant first
@@ -1001,5 +1012,14 @@ impl<'s> Fs<'s> {
             *o = self.lane32(m, a, srcs, s, id)?;
         }
         Ok(out)
+    }
+}
+
+/// The other operand of a product by the constant -1.0, when it is not a
+/// constant.
+fn minus_one_lane(x: Val, y: Val) -> Option<Val> {
+    match (x, y) {
+        (Val::Const(F32_MINUS_ONE), o) | (o, Val::Const(F32_MINUS_ONE)) if !matches!(o, Val::Const(_)) => Some(o),
+        _ => None,
     }
 }
