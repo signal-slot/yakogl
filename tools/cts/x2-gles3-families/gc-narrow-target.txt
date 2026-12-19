@@ -3,6 +3,7 @@
 # gc-narrow-target: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: R8, RG8, RGB8, RGB565 target after a clear, a blend or sharing (board) (cause id gc-narrow-target of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
 # issue: none yet
+# Fixed: the r8 and rg8 patterns are fixed by 1d1ac5387 and e81fa4a89 on origin/main (an R8/RG8 colour target keeps 0 in the green and blue it lacks; GL_R8/GL_RG8 textures held in 1 and 2 bytes a texel; host test gc_narrow_target); the rgb8 and rgb565 patterns are not fixed (no commit reaches RGB565; the host test only pins the RGB8 word); awaits an X2 rerun
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.fbo.color.blend.r8_src_over
 dEQP-GLES3.functional.fbo.color.blend.rg8_src_over
