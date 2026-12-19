@@ -220,6 +220,25 @@ pub(super) fn fold_const16(a: AluOp, p: u32, q: u32) -> Result<u32, MaliError> {
 /// false, 0)`, lane z the FAU half 0x8000).
 pub(super) fn fold_group16(a: AluOp, p: &[u32], q: &[u32], front_end: bool) -> Result<[u32; 4], MaliError> {
     let mut r = [0; 4];
+    /* `fmul(a, -1.0)` is an `fneg` before the link (nir_opt_algebraic,
+     * all lanes -1.0), so a link constant `a` is negated, its zero too:
+     * -0.0, not the zero product's +0.0 (conditionals.combined.10) */
+    if a == AluOp::Fmul && !front_end {
+        let neg_one = |s: &[u32]| s.iter().all(|&b| b == F32_MINUS_ONE);
+        let other = if neg_one(p) {
+            Some(q)
+        } else if neg_one(q) {
+            Some(p)
+        } else {
+            None
+        };
+        if let Some(o) = other {
+            for (r, &b) in r.iter_mut().zip(o) {
+                *r = b ^ F32_NEG_ZERO;
+            }
+            return Ok(r);
+        }
+    }
     if a == AluOp::Fmul && !front_end && (zero_lanes(p) || zero_lanes(q)) {
         return Ok(r);
     }
