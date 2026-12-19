@@ -611,7 +611,7 @@ that only add a manifest and a `lib.rs`.
     wrong: they test what the GL core does with an answer, not the back
     end (`gl::egl::tests::the_gc7000_offers_the_multisampled_config_while_msaa_is_on`,
     `the_v3d_offers_the_multisampled_config_while_msaa_is_on`,
-    `gl::texture::tests::tex_image_alpha_and_luminance_rows`,
+    `gl::texture::tests::teximage_uploads::tex_image_alpha_and_luminance_rows`,
     `narrow_off_keeps_luminance_in_rgba8`,
     `the_gc7000_narrow_la_knob_selects_the_rgba8_store`). They turned a
     back end's switch; in `gl`'s test binary, which holds no back end, the
