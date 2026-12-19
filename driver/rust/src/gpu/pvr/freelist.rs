@@ -28,10 +28,12 @@
 //!
 //! Before docs/source-form.md step 7 this was C in `pvr_fw_boot.c` (ours;
 //! the reconstruction began in a port of Linux drm/imagination's
-//! `pvr_free_list.c`). [`reconstruct`] now follows that file's
+//! `pvr_free_list.c`). [`reconstruct`] follows that file's
 //! `pvr_free_list_reconstruct` (Linux 7.3-rc5,
 //! drivers/gpu/drm/imagination/pvr_free_list.c, "GPL-2.0-only OR MIT", used
-//! here under MIT, Copyright (c) 2023 Imagination Technologies Ltd.). Same arrays, structures, answers and log lines
+//! here under MIT, Copyright (c) 2023 Imagination Technologies Ltd.) in its
+//! listing and its HWRT reset; since issue #29907 it writes the firmware
+//! structure's counts as the DDK does. Same arrays, structures, answers and log lines
 //! (`tools/pvr/km`). The compile-time bring-up switches of the C
 //! (`PVR_FL_FPM`, `PVR_FL_BACKING_PROTECT`, `PVR_FL_BACKING_NO_16K`,
 //! `PVR_FL_ARR_FAULT_TEST`) are gone; no build set them.
@@ -103,6 +105,18 @@ pub fn ready_pages(pages: u32, grow: u32, threshold: u32) -> u32 {
     r.min(grow) & !3
 }
 
+/// Where a list's pages sit in its PFN array: `(first, current_base)`, as
+/// entries. The current pages start at the current base, the stack base
+/// `(max - current) * 4` aligned down to 16 bytes
+/// (`RGX_BIF_PM_FREELIST_BASE_ADDR_ALIGNSIZE`; the DDK's `RGXCreateFreeList`
+/// and `RGXReconstructFreeList` compute it so). The ready pages lie just
+/// below it, so the first listed page is `ready` entries lower. [`build`],
+/// [`reconstruct`] and [`audit`] all use this.
+fn listing_layout(maxpages: u32, current: u32, ready: u32) -> (u32, u32) {
+    let cur_base = (maxpages.wrapping_sub(current).wrapping_mul(4) & !15) / 4;
+    (cur_base.saturating_sub(ready), cur_base)
+}
+
 /// Build a freelist of `npages` listed pages out of `maxpages`, growing by
 /// `grow`, and track it under `fl_id` for the firmware's requests. Every
 /// backed page except the grow reserve (`grow * fl_reserve_mult`) is listed
@@ -127,9 +141,9 @@ pub fn build(k: &mut YdPvrKm, gen_b: &mut u32, npages: u32, maxpages: u32, grow:
     assert!(!pages.cpu.is_null() && !arr.cpu.is_null(), "freelist: render pool exhausted");
     let pages_phys = bo_phys(k, &pages);
     let a = arr.cpu as *mut u32;
-    // the stack base's byte offset, aligned down to 16 (BASE_ADDR_ALIGNSIZE)
-    let byte_off = (maxpages.wrapping_sub(npages).wrapping_mul(4)) & !15;
-    let ebase = byte_off / 4;
+    // the first listed entry: the ready pages, then the current pages from
+    // the current base (`listing_layout`)
+    let (ebase, cur_base) = listing_layout(maxpages, current, ready);
 
     for i in 0..maxpages {
         // SAFETY: the array has maxpages entries.
@@ -151,8 +165,7 @@ pub fn build(k: &mut YdPvrKm, gen_b: &mut u32, npages: u32, maxpages: u32, grow:
         // so the DDK's RGXCreateFreeList sets them too.
         // The current pages' base: the ready pages lie below it, the PM
         // takes them by moving the base down (`free_list_fw_init`).
-        let cur_off = (maxpages.wrapping_sub(current).wrapping_mul(4)) & !15;
-        wr64(fl, FREELIST_CURRENT_DEVVADDR, arr.gpu + u64::from(cur_off));
+        wr64(fl, FREELIST_CURRENT_DEVVADDR, arr.gpu + u64::from(cur_base) * 4);
         wr32(fl, FREELIST_CURRENT_STACK_TOP, current.wrapping_sub(1));
         wr32(fl, FREELIST_MAX_PAGES, maxpages);
         wr32(fl, FREELIST_CURRENT_PAGES, current);
@@ -642,44 +655,47 @@ fn fw_before_the_answer(k: &YdPvrKm, i: usize) {
 }
 
 /// Answer FREELISTS_RECONSTRUCTION for freelist `id`, after a hardware
-/// recovery, as Linux drm/imagination's `pvr_free_list_reconstruct` does
-/// (Linux 7.3-rc5, drivers/gpu/drm/imagination/pvr_free_list.c, MIT; see the
-/// module comment):
-/// - the PFN array is re-populated with every page the list holds;
-/// - in the firmware structure only the stack top (from the firmware's own
-///   current page count) and the two allocated counts are written. The
-///   current, ready and grow-pending fields are the firmware's and stay as
-///   they are. This code used to overwrite them, with the host's count of
-///   listed pages (current + ready) and 0;
+/// recovery, as the DDK the AM62P's firmware comes with does
+/// (`RGXReconstructFreeList` and `_RGXFreeListReconstruction`, TI DDK 25.2,
+/// services/server/devices/rogue/rgxta3d.c:1388-1520; the file is not
+/// vendored, see [`reset_hwrts`]):
+/// - the PFN array is listed again with every page the list holds, current
+///   and ready, at the places the firmware will read them: the current
+///   pages from the current base, the stack base `(max - current) * 4`
+///   aligned down to 16 bytes (`RGX_BIF_PM_FREELIST_BASE_ADDR_ALIGNSIZE`),
+///   the ready pages just below it. [`build`] puts them there too;
+/// - the firmware structure gets the host's counts: max, grow, current and
+///   ready pages, the stack top `current - 1`, the current base, grow
+///   pending 0 and both allocated counts 0;
 /// - every HWRT data in `hwrts` (heap offsets of the render service's built
 ///   members) that uses the list goes to `RGXFWIF_RTDATA_STATE_HWR` and loses
-///   `HWRTDATA_HAS_LAST_TA` and `HWRTDATA_PARTIAL_RENDERED` ([`reset_hwrts`]) -
-///   a reconstruction drops the render state the partial render built on.
-///   This code used to leave them
-///   as the reset found them. On the AM62P (4c25118c), after one recovery
-///   each later one faulted the TA at VA 0x40, 536 times.
+///   `HWRTDATA_HAS_LAST_TA` and `HWRTDATA_PARTIAL_RENDERED` ([`reset_hwrts`]).
+///
+/// Until issue #29907 the firmware structure followed Linux drm/imagination's
+/// `pvr_free_list_reconstruct` (Linux 7.3-rc5, drivers/gpu/drm/imagination/
+/// pvr_free_list.c): only the stack top, from the firmware's own current
+/// count, and the allocated counts were written. After a recovery in an
+/// outside application on the AM62P the firmware's count was below the
+/// list's ("768 pages listed; firmware current 256 ready 0"): 512 listed
+/// pages lay outside the stack, the grow-pending flag stayed as the reset
+/// left it, and at the next out-of-memory the firmware asked for no grow and
+/// waited for a partial render ("SPM State = PR blocked" in its trace). The
+/// AM62P runs the DDK's firmware, whose own host side writes every count.
 ///
 /// The pages are listed in our order (`page_phys`: the build, then each
-/// grow, from the bottom of the stack), not upstream's (the build at the top,
-/// each grow below). Both list the same set, from the stack base `build`
-/// used: `max - listed` entries up, aligned down to 16 bytes. Until issue
-/// #29907 the listing started at `max - listed` itself. For the local list
-/// (26 pages, max 32, its base at entry 4) the pages went to entries 6..31,
-/// and the stack the firmware reads, entries 4..29, held two zero PFNs: on
+/// grow, from the bottom), not the DDK's (the build at the top, each grow
+/// below). Both list the same set. Until issue #29907 the listing started
+/// at `max - listed`, not aligned: for the local list (26 pages, max 32, its
+/// base at entry 4) the stack the firmware read held two zero PFNs, and on
 /// the AM62P the 3D faulted right after the recovery (gl_test case 254).
-/// Ours keeps the km records of the C for lists that grew from their own
-/// reserve. An unknown ID is ignored.
+/// An unknown ID is ignored.
 pub fn reconstruct(k: &mut YdPvrKm, id: u32, hwrts: &[u32]) {
     let Some(i) = by_id(k, id) else {
         return;
     };
     let t = k.fls[i];
     let listed = t.npages.wrapping_add(t.ready);
-    // From the base `build` listed them at: `max - listed` entries up,
-    // aligned down to 16 bytes (`RGX_BIF_PM_FREELIST_BASE_ADDR_ALIGNSIZE`,
-    // the firmware's stack base). The DDK aligns each block so
-    // (`_RGXFreeListReconstruction`, TI DDK 25.2 rgxta3d.c:1408-1414).
-    let start = (t.maxpages.wrapping_sub(listed).wrapping_mul(4) & !15) / 4;
+    let (start, cur_base) = listing_layout(t.maxpages, t.npages, t.ready);
     for j in 0..t.maxpages {
         // SAFETY: the array has maxpages entries.
         unsafe { arr_set(t.arr, j, 0) };
@@ -688,20 +704,33 @@ pub fn reconstruct(k: &mut YdPvrKm, id: u32, hwrts: &[u32]) {
     // backing, then each grow's pages wherever they came from. Before the
     // grow table, this was `backing_phys + j`, which after a grow from the
     // shared or the render pool handed the PM pages of other objects.
-    for j in 0..listed {
-        // SAFETY: start <= maxpages - listed, so start + j < maxpages.
+    // `start + listed` is `cur_base + current`, at most `maxpages`; the
+    // bound only matters for a list that holds more pages than its maximum.
+    for j in 0..listed.min(t.maxpages - start) {
+        // SAFETY: start + j < maxpages.
         unsafe { arr_set(t.arr, start + j, pfn(page_phys(k, i, j))) };
     }
     k.flush(t.arr, t.maxpages as usize * 4);
     let fl = k.heap_cpu(t.heap_off);
     k.invd(fl, FREELIST_SIZE);
     // SAFETY: the list's RGXFWIF_FREELIST.
-    let (current, ready) = unsafe {
-        let current = rd32(fl, FREELIST_CURRENT_PAGES);
-        wr32(fl, FREELIST_CURRENT_STACK_TOP, current.wrapping_sub(1));
+    let (fw_current, fw_ready, fw_pending) = unsafe {
+        let was = (
+            rd32(fl, FREELIST_CURRENT_PAGES),
+            rd32(fl, FREELIST_READY_PAGES),
+            fl.add(FREELIST_GROW_PENDING).read_volatile(),
+        );
+        let arr_gpu = rd64(fl, FREELIST_DEVVADDR);
+        wr32(fl, FREELIST_MAX_PAGES, t.maxpages);
+        wr32(fl, FREELIST_GROW_PAGES, t.grow);
+        wr32(fl, FREELIST_CURRENT_PAGES, t.npages);
+        wr32(fl, FREELIST_READY_PAGES, t.ready);
+        fl.add(FREELIST_GROW_PENDING).write_volatile(0);
+        wr32(fl, FREELIST_CURRENT_STACK_TOP, t.npages.wrapping_sub(1));
+        wr64(fl, FREELIST_CURRENT_DEVVADDR, arr_gpu + u64::from(cur_base) * 4);
         wr32(fl, FREELIST_ALLOCATED_PAGE_COUNT, 0);
         wr32(fl, FREELIST_ALLOCATED_MMU_PAGE_COUNT, 0);
-        (current, rd32(fl, FREELIST_READY_PAGES))
+        was
     };
     k.flush(fl, FREELIST_SIZE);
     let reset = reset_hwrts(k, t.fw_addr, hwrts);
@@ -709,12 +738,17 @@ pub fn reconstruct(k: &mut YdPvrKm, id: u32, hwrts: &[u32]) {
     crate::km_log!(
         k,
         Inf,
-        "freelist id={} reconstructed: {} pages listed; firmware current {} ready {}, stack top {}; {} HWRT datas reset to HWR",
+        "freelist id={} reconstructed: {} pages listed from entry {}, current {} from entry {}, ready {}, stack top {} (the firmware had current {} ready {} pending {}); {} HWRT datas reset to HWR",
         id,
         listed,
-        current,
-        ready,
-        current.wrapping_sub(1),
+        start,
+        t.npages,
+        cur_base,
+        t.ready,
+        t.npages.wrapping_sub(1),
+        fw_current,
+        fw_ready,
+        fw_pending,
         reset
     );
 }
@@ -781,9 +815,7 @@ pub fn audit(k: &YdPvrKm) -> u32 {
         let in_grow = |v: u32| grows.iter().any(|&g| g != 0 && v >= g && v - g < t.grow);
         let pfn_lo = (t.backing_phys >> 12) as u32;
         let pfn_hi = pfn_lo.wrapping_add(t.backed).wrapping_add(t.reserve);
-        let listed = t.npages.wrapping_add(t.ready);
-        // the first listed entry: the builder aligns the stack base down to 16 bytes
-        let base = (t.maxpages.wrapping_sub(listed).wrapping_mul(4) & !15) / 4;
+        let (base, _) = listing_layout(t.maxpages, t.npages, t.ready);
         k.invd(t.arr, t.maxpages as usize * 4);
         for i in 0..t.maxpages {
             // SAFETY: the array has maxpages entries.
@@ -1270,12 +1302,19 @@ mod grow_tests {
         let mut r = Rig::new(0);
         let f = &mut r.k.fls[0];
         (f.id, f.npages, f.maxpages, f.grow, f.backed) = (3, 26, 32, 0, 26);
+        let fl = r.k.fls[0].heap_off;
         r.arr[..32].iter_mut().for_each(|v| *v = 0xdead);
+        // SAFETY: the list's RGXFWIF_FREELIST in the Rig's buffer.
+        unsafe { wr64(r.k.heap_cpu(fl), FREELIST_DEVVADDR, 0xfa_0000_8000) };
         reconstruct(&mut r.k, 3, &[]);
         let backing = ((PHYS + 0x10_0000) >> 12) as u32;
         let want: Vec<u32> = (0..26).map(|j| backing + j).collect();
         assert_eq!(r.arr[4..30], want[..]);
         assert!(r.arr[..4].iter().chain(&r.arr[30..32]).all(|&v| v == 0), "{:x?}", &r.arr[..32]);
+        // the firmware's stack: from the same base, 26 pages
+        // SAFETY: as above.
+        assert_eq!(unsafe { rd64(r.k.heap_cpu(fl), FREELIST_CURRENT_DEVVADDR) }, 0xfa_0000_8010);
+        assert_eq!((r32(&r, fl, FREELIST_CURRENT_PAGES), r32(&r, fl, FREELIST_CURRENT_STACK_TOP)), (26, 25));
         assert_eq!(audit(&r.k), 0);
     }
 
@@ -1418,21 +1457,28 @@ mod grow_tests {
         r
     }
 
-    /// The reconstruction writes the stack top from the firmware's own
-    /// current count and zeroes the allocated counts. Current, ready and
-    /// grow-pending stay the firmware's (drm/imagination's
-    /// pvr_free_list_reconstruct). Before, it wrote current 1024 (the host's
-    /// listed count, current + ready), ready 0 and pending 0.
+    /// The reconstruction writes the host's counts, as the DDK's
+    /// `RGXReconstructFreeList` does: current 1024 and ready 0 (the host's),
+    /// the stack top 1023, the current base at entry 3072, grow pending 0 and
+    /// the allocated counts 0. Before issue #29907 it kept the firmware's
+    /// current 768, ready 256 and pending 1 (Linux's
+    /// `pvr_free_list_reconstruct`): 256 listed pages lay outside the stack,
+    /// and with pending left at 1 the firmware asked for no grow again.
     #[test]
-    fn reconstruction_leaves_the_firmware_counts_and_writes_the_stack_top() {
+    fn reconstruction_writes_the_host_counts() {
         let mut r = grown_twice();
-        reconstruct(&mut r.k, 1, &[]);
         let fl = r.k.fls[0].heap_off;
-        assert_eq!(r32(&r, fl, FREELIST_CURRENT_PAGES), 768, "current stays the firmware's");
-        assert_eq!(r32(&r, fl, FREELIST_READY_PAGES), 256, "ready stays the firmware's");
-        // SAFETY: as in grown_twice.
-        assert_eq!(unsafe { r.k.heap_cpu(fl).add(FREELIST_GROW_PENDING).read_volatile() }, 1, "grow pending stays");
-        assert_eq!(r32(&r, fl, FREELIST_CURRENT_STACK_TOP), 767, "the stack top from the firmware's current");
+        // SAFETY: the list's RGXFWIF_FREELIST in the Rig's buffer.
+        unsafe { wr64(r.k.heap_cpu(fl), FREELIST_DEVVADDR, 0xfa_0000_0000) };
+        reconstruct(&mut r.k, 1, &[]);
+        assert_eq!(r32(&r, fl, FREELIST_CURRENT_PAGES), 1024, "current is the host's");
+        assert_eq!(r32(&r, fl, FREELIST_READY_PAGES), 0, "ready is the host's");
+        // SAFETY: as above.
+        assert_eq!(unsafe { r.k.heap_cpu(fl).add(FREELIST_GROW_PENDING).read_volatile() }, 0, "no grow pending");
+        assert_eq!(r32(&r, fl, FREELIST_CURRENT_STACK_TOP), 1023);
+        // SAFETY: as above.
+        assert_eq!(unsafe { rd64(r.k.heap_cpu(fl), FREELIST_CURRENT_DEVVADDR) }, 0xfa_0000_0000 + 3072 * 4);
+        assert_eq!((r32(&r, fl, FREELIST_MAX_PAGES), r32(&r, fl, FREELIST_GROW_PAGES)), (MAX, GROW));
         assert_eq!(
             (r32(&r, fl, FREELIST_ALLOCATED_PAGE_COUNT), r32(&r, fl, FREELIST_ALLOCATED_MMU_PAGE_COUNT)),
             (0, 0)
@@ -1457,7 +1503,7 @@ mod grow_tests {
         reconstruct(&mut r.k, 1, &[HWRT_A, HWRT_B]);
         assert_eq!(
             r.logs().last().map(String::as_str),
-            Some("freelist id=1 reconstructed: 1024 pages listed; firmware current 768 ready 256, stack top 767; 1 HWRT datas reset to HWR")
+            Some("freelist id=1 reconstructed: 1024 pages listed from entry 3072, current 1024 from entry 3072, ready 0, stack top 1023 (the firmware had current 768 ready 256 pending 1); 1 HWRT datas reset to HWR")
         );
         assert_eq!((r32(&r, HWRT_A, HWRTDATA_STATE), r32(&r, HWRT_A, HWRTDATA_FLAGS)), (RTDATA_STATE_HWR, 0x1));
         assert_eq!(
@@ -1902,9 +1948,10 @@ mod ready_pages_tests {
     }
 
     /// A reconstruction lists every page the list holds, current and ready
-    /// (upstream inserts all nodes, then takes the ready pages off the
-    /// host's current count). Listing only the current pages would leave
-    /// the top of the stack empty.
+    /// (the DDK lists every block, then takes the ready pages off the
+    /// current count), and gives the firmware the host's split: the ready
+    /// pages lie below the current base, as `build` put them. Listing only
+    /// the current pages would leave the top of the stack empty.
     #[test]
     fn reconstruction_lists_current_and_ready_pages() {
         let mut r = rig(GLOBAL_GROW_THRESHOLD, 1);
@@ -1912,11 +1959,12 @@ mod ready_pages_tests {
         LOG.with(|l| l.borrow_mut().clear());
         reconstruct(&mut r.k, 1, &[]);
         assert_eq!(r.listed(), (4096 - 768, 768));
+        assert_eq!(r.fw(), (672, 96, 671, (4096 - 672) * 4));
         assert_eq!(audit(&r.k), 0);
         let l = LOG.with(|l| l.borrow().clone());
         assert_eq!(
             l.last().map(String::as_str),
-            Some("freelist id=1 reconstructed: 768 pages listed; firmware current 448 ready 64, stack top 447; 0 HWRT datas reset to HWR")
+            Some("freelist id=1 reconstructed: 768 pages listed from entry 3328, current 672 from entry 3424, ready 96, stack top 671 (the firmware had current 448 ready 64 pending 0); 0 HWRT datas reset to HWR")
         );
     }
 }
