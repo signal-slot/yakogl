@@ -103,7 +103,8 @@ pub(super) fn vs_alu16(
         vs.note_user(Prod::Identity);
         return Ok(());
     }
-    if vs_alu16_by_source(vs, op, &x, width, out)? {
+    let neglit = op == Alu::Fmul && neg_literal_operand(m, s);
+    if !neglit && vs_alu16_by_source(vs, op, &x, width, out)? {
         return Ok(());
     }
     for k in (0..width).step_by(2) {
@@ -134,7 +135,7 @@ pub(super) fn vs_alu16(
              * `FMA.v2f16 r0, 0x40000000.neg.h11, r0^.h00, 0x0.neg`, `FMA.v2f16
              * r1, u5.w1, r1^.h00, 0x0.neg`, `MKVEC.v2i16 r0, r0^.h0,
              * r1^.h0`, then `FADD_IMM.v2f16 r0, r0^, #0x38003800`) */
-            _ if crossed => {
+            _ if crossed && !neglit => {
                 for i in [k, k + 1] {
                     let mut src = [x[0][i], x[1][i], u];
                     for v in &mut src[..2] {
@@ -145,6 +146,24 @@ pub(super) fn vs_alu16(
                     out[i] = Val::Lane(vs_node16w(vs, op, src, 1)?, 0);
                 }
             }
+            /* a negated literal read by more than one product (`-2.0 *
+             * a` of a matrix: one `fneg(2.0)` for every column), which
+             * glsl.rs leaves to the walk ([`neg_literal_operand`]):
+             * `fmul(fneg(a), b)` is `fneg(fmul(a, b))`
+             * (nir_opt_algebraic.py:2387), the late `fmul(b, 2.0)` an
+             * `fadd(b, b)` (deqp_constprod_litfirst_mat_vs: `FADD.v2f16
+             * r0, r0^, r0^`, `FADD.v2f16 r0, r0^.neg, 0x0.neg` per column).
+             * Another literal or form has no reference: refused by name */
+            (Val::Lane(..), Val::Lane(..), Val::Const(a), Val::Const(b))
+                if neglit && !crossed && a == b && a == F32_TWO | F32_NEG_ZERO =>
+            {
+                let v = vs_vec16(vs, p, q)?;
+                let n = vs_node16(vs, Alu::Fadd, [v, v, u])?;
+                let r = vs_node16(vs, Alu::Fneg, [Val::Lane(n, 0), u, u])?;
+                out[k] = Val::Lane(r, 0);
+                out[k + 1] = Val::Lane(r, 1);
+            }
+            _ if neglit => return Err(MaliError::ArithConstant),
             _ => {
                 let v = vs_vec16(vs, p, q)?;
                 let kk = match (c, d) {
@@ -178,6 +197,21 @@ pub(super) fn vs_alu16(
         }
     }
     Ok(())
+}
+
+/// One operand of the IR product `s` is a negated float literal
+/// (`fneg(#c)`), which glsl.rs `Tree::neg_products` leaves to the walk
+/// where the literal is read by more than one product, a literal other
+/// than 1.0 in a lane the product reads (`* -1.0` is an fneg, which the
+/// walks make as before).
+pub(super) fn neg_literal_operand(m: &Module<'_>, s: &[ir::Src; 3]) -> bool {
+    s[..2].iter().any(|x| match m.def(x.val) {
+        Some(IrOp::Alu(AluOp::Fneg, [c, ..])) => match m.def(c.val) {
+            Some(IrOp::ConstF32(v)) => x.swizzle.iter().any(|&l| v[c.swizzle[l as usize & 3] as usize & 3] != F32_ONE),
+            _ => false,
+        },
+        _ => false,
+    })
 }
 
 /// The aligned lane pair `k` of a mediump vertex product ([`vs_alu16`])

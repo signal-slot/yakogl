@@ -2153,7 +2153,32 @@ impl Tree<'_, '_, '_> {
              * before the product takes it ([`Tree::hoist_operand`]) */
             let (nid, other) = match placed {
                 true => (nid, other),
-                false => self.hoist_operand(nid, other, p).ok_or(MaliError::ArithConstant)?,
+                false => match self.hoist_operand(nid, other, p) {
+                    Some(x) => x,
+                    /* a literal read by more than one product (`-2.0 *
+                     * a` of a matrix: one `fneg(2.0)` for every column)
+                     * has no place for a product per reader: left to the
+                     * walks, the negated literal first, as the rule writes
+                     * `fneg(fmul(a, b))` with `a` the literal. The vertex
+                     * walk takes a mediump column pair ([`super::nir`]'s
+                     * `vs_alu16`; deqp_constprod_litfirst_mat_vs), the
+                     * mediump fragment walk a column of two or four lanes
+                     * (`Fs::op`; deqp_constprod_litfirst_mat_fs,
+                     * deqp_arithconst2_negmat4_fs). A mat3's column in a
+                     * fragment shader loses its odd lanes' products there
+                     * (deqp_arithconst2_negmat3_fs): refused */
+                    None if self.shared_neg_literal(nid)
+                        && (self.m.stage == crate::shaderc::SHC_STAGE_VERTEX
+                            || (mediump_fragment && (w == 2 || w == 4))) =>
+                    {
+                        if k == 1 {
+                            self.instrs[p] = IrOp::Alu(AluOp::Fmul, [s[1], s[0], s[0]]);
+                        }
+                        any = true;
+                        continue;
+                    }
+                    None => return Err(MaliError::ArithConstant),
+                },
             };
             self.instrs[nid] = IrOp::Alu(AluOp::Fmul, [Src { val: c.val, swizzle }, other, other]);
             self.comps[nid] = self.comps[p];
@@ -2169,6 +2194,14 @@ impl Tree<'_, '_, '_> {
             self.count();
         }
         Ok(())
+    }
+
+    /// `nid`, a negated literal, is read by two or more products and by
+    /// nothing else.
+    fn shared_neg_literal(&self, nid: usize) -> bool {
+        self.uses[nid] == Use::Many
+            && self.readers(nid).count() > 1
+            && self.readers(nid).all(|(_, op)| matches!(*op, IrOp::Alu(AluOp::Fmul, _)))
     }
 
     /// A negated literal times a product, `fmul(fmul(a, b), fneg(#c))` in
