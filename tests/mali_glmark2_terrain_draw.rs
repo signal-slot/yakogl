@@ -21,6 +21,10 @@
 //! so the test moves only forward: a lowering that takes one fails that test
 //! and moves the shape into `PASSES`.
 //!
+//! With `mali-shader-nir` a stage the old walks refuse may wait for its
+//! program, and its refusal is then glLinkProgram's (the program's info
+//! log; docs/notes/mali-shader-nir.md 7.4).
+//!
 //! Pixels: the host has no Mali OSAL, so `mali_draw` ends at `-ENODEV` and
 //! nothing is written (as in `tests/mali_glmark2_cfl_draw.rs`).
 //!
@@ -31,6 +35,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 
@@ -245,8 +250,14 @@ fn try_program(vs: &str, fs: &str) -> Result<GLuint, String> {
         let mut ok: GLint = 0;
         glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
         if ok != 1 {
+            // The refusal of a stage that waited for its program (the
+            // shader NIR path, docs/notes/mali-shader-nir.md 7.4) is the
+            // program's info log, not the shader's.
+            let mut log = [0u8; 1024];
+            let mut n: GLsizei = 0;
+            glGetProgramInfoLog(p, log.len() as GLsizei, &mut n, log.as_mut_ptr().cast());
             glDeleteProgram(p);
-            return Err("link failed".into());
+            return Err(format!("link failed: {}", String::from_utf8_lossy(&log[..n as usize])));
         }
         Ok(p)
     }
@@ -731,7 +742,18 @@ fn refusal_leaves_the_context_usable() {
     );
     let (vs, fs) = (PASS_VS, fs.as_str());
     let v = shader(GL_VERTEX_SHADER, vs).unwrap();
+    // The old walks refuse it at glCompileShader. With the shader NIR path
+    // a stage the old walks refuse and the path may own waits for its
+    // program, and the refusal is glLinkProgram's
+    // (docs/notes/mali-shader-nir.md 7.4); the link below fails either way.
+    #[cfg(not(feature = "mali-shader-nir"))]
     assert!(shader(GL_FRAGMENT_SHADER, fs).is_err(), "the fragment shader is refused");
+    #[cfg(feature = "mali-shader-nir")]
+    {
+        let f = shader(GL_FRAGMENT_SHADER, fs).expect("the fragment shader waits for its program");
+        // SAFETY: a name shader made.
+        unsafe { glDeleteShader(f) };
+    }
     // Build the program as glmark2 does after a refusal: the vertex shader
     // attached, the refused one (an empty shader object) attached too, link.
     let bad = {

@@ -1531,14 +1531,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* lower_precision's find_lowerable_rvalues (lower_precision.cpp
          * :585-605) gives a temporary the precision of what is assigned to
          * it: highp for an operand that is not a constant, mediump for a
-         * lowerable one when nothing was assigned yet */
+         * lowerable one when nothing was assigned yet. A lone read of a
+         * mediump variable (a uniform too) is lowerable (:345-355), as
+         * for statements.rs `assignment_tmp` */
         let mut precision = 0;
         for p in sel.picks {
             let Pick::Src(x) = p else { continue };
             if super::int_bool::is_konst(m, x.val) {
                 continue;
             }
-            precision = match self.lowerable_rvalue(x.val) {
+            precision = match self.lowerable_rvalue(x.val) || super::statements::mediump_var(m, x.val) {
                 true if precision == 0 => 2,
                 true => precision,
                 false => 1,

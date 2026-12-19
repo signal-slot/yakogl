@@ -19,7 +19,8 @@
 //!   (the function alone) and gm2_ideas_2 (c565 whole), byte for byte;
 //! - a compare read only by the `&&` is nir_opt_algebraic.py:1213's
 //!   `feq(fadd(fabs(a), fabs(b)), 0.0)` in Mesa, which the walk does not
-//!   have: gm2_ideasop_1..3 stay refused as an operand form;
+//!   have: gm2_ideasop_1..3 stay refused as an operand form on the old
+//!   walks, and are byte-equal on the shader NIR path (`mali-shader-nir`);
 //! - the same function with an undivided last return (gm2_ideasop_6), 32-bit
 //!   at every level in Mesa, is `tests/mali_gm2_ideas_andsel.rs`'s;
 //! - `pow(max(0.0, dot(..)), #k)` (gm2_ideasop_7) is byte-equal.
@@ -29,13 +30,16 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+#[cfg(not(feature = "mali-shader-nir"))]
 const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 
 /// References of `names` that are not refused with `text`, each with what
 /// it does instead.
+#[cfg(not(feature = "mali-shader-nir"))]
 fn not_refused_with(names: &[&str], text: &str) -> Vec<String> {
     names
         .iter()
@@ -70,10 +74,21 @@ fn gm2_ideasop_7_pow_matches_its_reference() {
 
 /// A compare that only the `&&` reads: Mesa folds the two `feq` into one
 /// compare of `|a| + |b|`, a program the walk does not make.
+#[cfg(not(feature = "mali-shader-nir"))]
 #[test]
 fn an_and_of_a_compare_read_once_stays_an_operand_refusal() {
     let moved = not_refused_with(&["gm2_ideasop_1", "gm2_ideasop_2", "gm2_ideasop_3"], FS_OPERAND);
     assert!(moved.is_empty(), "{}", moved.join("\n"));
+}
+
+/// The same three on the shader NIR path, which runs Mesa's
+/// nir_opt_algebraic: byte-equal to their references.
+#[cfg(feature = "mali-shader-nir")]
+#[test]
+fn an_and_of_a_compare_read_once_matches_its_reference_on_the_shader_nir_path() {
+    for n in ["gm2_ideasop_1", "gm2_ideasop_2", "gm2_ideasop_3"] {
+        mali_ref::assert_matches(n);
+    }
 }
 
 /// c565's function alone, normalized: the fp32 selects of the two inner
