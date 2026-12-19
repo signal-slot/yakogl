@@ -152,6 +152,10 @@ enum Reduction {
 /// The most expressions of one tree the passes rebuild.
 const MAX_TREE: usize = 64;
 
+/// The most steps of one [`Tree::const_expr`] walk (a value of several
+/// uses is walked at each use).
+const MAX_CONST_WALK: usize = 4096;
+
 /// A stage's instructions, and the rest of its [`Shape`], rewritten.
 pub(super) type Rewritten<'s> = (&'s [IrOp], Shape<'s>);
 
@@ -2068,6 +2072,11 @@ impl Tree<'_, '_, '_> {
                 _ => continue,
             };
             let other = s[1 - at];
+            /* a constant expression is folded by the GLSL front end before
+             * `do_algebraic` runs ([`Tree::const_expr`]) */
+            if self.const_expr(other) {
+                continue;
+            }
             /* `op_expr`: an operand expression (one use, no swizzle) */
             if !self.inline(other.val) {
                 continue;
@@ -2357,6 +2366,13 @@ impl Tree<'_, '_, '_> {
                     continue;
                 }
             }
+            /* a negated literal times a constant expression of other
+             * operations (`-0.375` read by `asin`'s expansion, `-3.75 *
+             * tan(vec2(..))`): the GLSL front end folds the whole product
+             * ([`Tree::const_expr`]); no rule here applies */
+            if self.const_expr(other) {
+                continue;
+            }
             if clamped {
                 return Err(MaliError::ArithConstant);
             }
@@ -2544,6 +2560,63 @@ impl Tree<'_, '_, '_> {
             _ => return None,
         };
         Some(core::array::from_fn(|i| v[s.swizzle[i] as usize & 3]))
+    }
+
+    /// Value `s` is a constant expression: only literals under it, through
+    /// operations and the reads of a constant global (no input, uniform or
+    /// texel). The GLSL front end folds
+    /// such an expression whole before `do_algebraic` and NIR see it
+    /// (`ir_constant_expression.cpp`; a built-in call of constant
+    /// arguments, `asin(-0.375)`, `exp(acos(1.0))`, `-3.75 * tan(...)`,
+    /// by its body: ast_function.cpp `generate_call`, GLSL ES 1.00
+    /// included), so no algebraic rule of these passes applies to one; it
+    /// is left to the builders' constant folding. Measured:
+    /// `shaders.random.all_features.*` (deqp_negchain2_*). A walk of more
+    /// than [`MAX_CONST_WALK`] steps answers no (the rules apply, as
+    /// before).
+    fn const_expr(&self, s: Src) -> bool {
+        let mut budget = MAX_CONST_WALK;
+        self.const_walk(s, 0, &mut budget)
+    }
+
+    /// [`Tree::const_expr`], `budget` the steps left.
+    fn const_walk(&self, s: Src, depth: usize, budget: &mut usize) -> bool {
+        if depth > MAX_TREE || *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        match self.instrs.get(s.val.0 as usize) {
+            Some(IrOp::ConstF32(_) | IrOp::ConstI32(_) | IrOp::ConstBool(_)) => true,
+            Some(&IrOp::Alu(o, srcs)) => srcs[..o.arity()].iter().all(|&x| self.const_walk(x, depth + 1, budget)),
+            /* a `const` global the front end kept as a variable (its
+             * initializer not folded there, `const float e = sqrt(..).p`),
+             * or the temporary of a constructor in one (`vec3(3.5, g, b)`,
+             * stored lane by lane): GLSL reads its `constant_value`
+             * (ir_constant_expression.cpp
+             * `ir_dereference_variable::constant_expression_value`).
+             * Taken for a global every store of which is a constant
+             * expression at no index, made before any read of it */
+            Some(&IrOp::LoadLocal { local, index: None, .. }) => {
+                if local.0 as usize >= usize::from(self.m.global_locals) {
+                    return false;
+                }
+                let (mut stored, mut read) = (false, false);
+                for op in self.instrs.iter() {
+                    match *op {
+                        IrOp::StoreLocal { local: at, index, src, .. } if at == local => {
+                            if read || index.is_some() || !self.const_walk(src, depth + 1, budget) {
+                                return false;
+                            }
+                            stored = true;
+                        }
+                        IrOp::LoadLocal { local: at, .. } if at == local => read = true,
+                        _ => {}
+                    }
+                }
+                stored
+            }
+            _ => false,
+        }
     }
 
     /// Make a place for `fmul(c, x)` between `x` and its product `p` when

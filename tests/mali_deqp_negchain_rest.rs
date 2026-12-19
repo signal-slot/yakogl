@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The dEQP-GLES2 `shaders.random.all_features` cases that glsl.rs refused
+//! as `MaliError::ArithConstant` after fix-negproducts (plan #494, item
+//! nc-arithk-glsl; tipmeasure-s3d's NC-ARITHK-GLSL): fragment 38, 48, 56,
+//! 79 and vertex 6, 17, 77, 94. Each refusal (the mixed-width swap of
+//! `Tree::reassociate_constant`, a failed `Tree::hoist_operand` in
+//! `Tree::neg_products`, `Tree::neg_chain`) was on a constant expression
+//! the GLSL front end folds whole before `do_algebraic` and NIR see it: a
+//! built-in call of constant arguments (`asin(-0.375)`,
+//! `exp(acos(float(j)) * -0.25)`), a global's constant initializer
+//! (`-3.75 * tan(..)`), a read of a `const` global (`exp(-0.5 * e)`). glsl.rs `Tree::const_expr` now
+//! leaves such a tree to the builders' constant folding.
+//!
+//! The references `tools/mali/testdata/deqp_negchain2_*` are the cases'
+//! programs verbatim (VK-GL-CTS 93bca01, the host's FMA-contracted
+//! generator), made with `tools/mali/deqp_ref.sh --instrument shim`
+//! (Mesa 26.2.1). `vertex_77` compiles, not yet byte-equal, for two causes
+//! outside these passes (its varying `v_color`): `exp(b2f(c))` is Mesa's
+//! `bcsel(c, e, 1.0)` (a `CSEL` of the folded constants) where ours
+//! multiplies and runs `FEXP`, and the lane `exp(ae * -0.5)` of the
+//! non-`const` global `ae` is folded with `expf` (varying_use.rs, GLSL's
+//! constant rule) where Mesa's NIR folds `exp2f(x * log2(e))`, one ulp
+//! apart (`0x3E845CB2` against `0x3E845CB3`). The others now stop at a
+//! later gap, never at the constant product again (`REFUSED` names each
+//! one's refusal when this was written; a case that moves on is printed).
+//!
+//! ```text
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_negchain_rest
+//! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
+mod mali_ref;
+
+/// The refusal glsl.rs gave every case before (`MaliError::ArithConstant`).
+const ARITH_CONSTANT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
+
+/// The cases still refused, each with the gap that refuses it now.
+const REFUSED: &[(&str, &str)] = &[
+    ("all_features_fragment_38", "arithmetic other than +, -, *"),
+    ("all_features_fragment_48", "arithmetic other than +, -, *"),
+    ("all_features_fragment_56", "arithmetic other than +, -, *"),
+    ("all_features_fragment_79", "arithmetic other than +, -, *"),
+    ("all_features_vertex_6", "control flow (if, a loop, a return before the end)"),
+    ("all_features_vertex_17", "control flow (if, a loop, a return before the end)"),
+    ("all_features_vertex_94", "arithmetic other than +, -, *"),
+];
+
+/// The cases that compile, not byte-equal yet (see above).
+const DIFFERS: &[&str] = &["all_features_vertex_77"];
+
+#[test]
+fn no_constant_product_refusal() {
+    let mut broken = Vec::new();
+    for (name, gap) in REFUSED {
+        let name = format!("deqp_negchain2_{name}");
+        match mali_ref::outcome(&name) {
+            Err(e) if e.contains(ARITH_CONSTANT) => {
+                broken.push(format!("{name}: refused as a constant product again: {e}"))
+            }
+            Err(e) if !mali_ref::is_gap(&e) => broken.push(format!("{name}: refused with no gap's message: {e}")),
+            _ => {}
+        }
+        if let Some(m) = mali_ref::refusal_change(&name, gap) {
+            broken.push(m);
+        }
+    }
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
+}
+
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_negchain2_", &[], DIFFERS);
+}
