@@ -149,6 +149,16 @@ const LOWERED: &[&str] = &[
     "op_binary_mul_fs_mediump",
     "op_binary_sub_assign_fs_mediump",
     "op_unary_incdec_fs_mediump",
+    /* plan #402 lower-mixprec-old: `sin`, `cos`, `tan`, `log`, `log2` and
+     * `pow` of highp varying lanes in a mediump shader, the highp island's
+     * fp32 kernels narrowed where the mediump variable takes them (nir_fs.rs
+     * `hp32_op`, `hp_pow32_of`) */
+    "op_angle_cos_fs_highp",
+    "op_angle_sin_fs_highp",
+    "op_angle_tan_fs_highp",
+    "op_exponential_log2_fs_highp",
+    "op_exponential_log_fs_highp",
+    "op_exponential_pow_fs_highp",
     /* plan #402 lower-fraglane: `mod` of highp lanes in a mediump shader,
      * its `ffma` taken into the highp island with the negation on the
      * first factor (`FMA.f32 r0, r1^.neg, r2^, r0^`, nir_fs.rs
@@ -320,7 +330,6 @@ fn op_angle_atan_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_cos_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_cos_fs_highp");
 }
@@ -341,7 +350,6 @@ fn op_angle_cos_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_sin_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_sin_fs_highp");
 }
@@ -362,7 +370,6 @@ fn op_angle_sin_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_tan_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_tan_fs_highp");
 }
@@ -670,7 +677,6 @@ fn op_exponential_exp_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_exponential_log2_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_exponential_log2_fs_highp");
 }
@@ -691,7 +697,6 @@ fn op_exponential_log2_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_exponential_log_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_exponential_log_fs_highp");
 }
@@ -713,7 +718,6 @@ fn op_exponential_log_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_exponential_pow_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_exponential_pow_fs_highp");
 }
