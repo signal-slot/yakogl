@@ -1490,7 +1490,11 @@ pub(super) fn walk<'s>(
                             }
                             _ => None,
                         };
+                        /* or each lane an fp16 uniform's, widened for the
+                         * fp32 kernel ([`vs_kernel_uniform16`]) */
+                        let uni16 = vs_kernel_uniform16(&vs, m, id.0, a, &xs[0], lanes)?;
                         if wide
+                            && !uni16
                             && !(0..lanes)
                                 .filter(|&i| xs[0][i] != Val::Undef)
                                 .all(|i| load(xs[0][i]).is_some() && load(xs[0][i]) == load(xs[0][0]))
@@ -1499,6 +1503,7 @@ pub(super) fn walk<'s>(
                         }
                         if matches!(a, AluOp::Fsin | AluOp::Fcos | AluOp::Flog2 | AluOp::Fexp2)
                             && vs_alu_of(&vs, x(0)).is_some()
+                            && !uni16
                             && !(a == AluOp::Fexp2 && pow)
                         {
                             return Err(MaliError::Arithmetic);
